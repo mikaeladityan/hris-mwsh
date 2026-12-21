@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
@@ -22,7 +22,10 @@ const (
 	windowMessage = "Halaman melebihi batas data"
 )
 
-type handler struct{ pool *pgxpool.Pool }
+type handler struct {
+	pool     *pgxpool.Pool
+	activity *activity.Writer
+}
 
 // listQuery is the validated query of the list. The request validator checked the types and the bounds.
 type listQuery struct {
@@ -194,7 +197,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	logActivity(r.Context(), h.pool, actor, store.LogActivitiesCREATE, "User created: "+created.Email+" ("+created.Role.Name+")")
+	h.activity.Log(r.Context(), activity.Create, "User created: "+created.Email+" ("+created.Role.Name+")")
 	httpx.WriteSuccess(w, http.StatusCreated, created)
 	return nil
 }
@@ -237,7 +240,7 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	logActivity(r.Context(), h.pool, actor, store.LogActivitiesUPDATE, "User profile updated: "+updated.Id)
+	h.activity.Log(r.Context(), activity.Update, "User profile updated: "+updated.Id)
 	httpx.WriteSuccess(w, http.StatusOK, updated)
 	return nil
 }
@@ -256,7 +259,7 @@ func (h *handler) changeRole(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	logActivity(r.Context(), h.pool, actor, store.LogActivitiesUPDATE, "User role changed: "+id+" → "+updated.Role.Name)
+	h.activity.Log(r.Context(), activity.Update, "User role changed: "+id+" → "+updated.Role.Name)
 	httpx.WriteSuccess(w, http.StatusOK, updated)
 	return nil
 }
@@ -275,7 +278,7 @@ func (h *handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	logActivity(r.Context(), h.pool, actor, store.LogActivitiesUPDATE, "User status changed: "+id+" → "+string(updated.Status))
+	h.activity.Log(r.Context(), activity.Update, "User status changed: "+id+" → "+string(updated.Status))
 	httpx.WriteSuccess(w, http.StatusOK, updated)
 	return nil
 }
@@ -297,7 +300,7 @@ func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// The activity log never holds the password.
-	logActivity(r.Context(), h.pool, actor, store.LogActivitiesUPDATE, "User password reset: "+id)
+	h.activity.Log(r.Context(), activity.Update, "User password reset: "+id)
 	httpx.WriteSuccess(w, http.StatusOK, contract.ResponseSuccessFlag{Success: true})
 	return nil
 }
@@ -311,7 +314,7 @@ func (h *handler) hardDelete(w http.ResponseWriter, r *http.Request) error {
 	if err := hardDelete(r.Context(), h.pool, id, actor.ID); err != nil {
 		return err
 	}
-	logActivity(r.Context(), h.pool, actor, store.LogActivitiesCLEAN, "User hard-deleted: "+id)
+	h.activity.Log(r.Context(), activity.Clean, "User hard-deleted: "+id)
 	httpx.WriteSuccess(w, http.StatusOK, contract.MessageResult{Message: "User permanently deleted"})
 	return nil
 }
@@ -353,7 +356,7 @@ func (h *handler) setGrant(w http.ResponseWriter, r *http.Request) error {
 	}
 	const heading = "Act-as grant diatur:"
 	for _, line := range append(grantLogLines(heading, change.targetEmail, "sebelum", change.before), grantLogLines(heading, change.targetEmail, "sesudah", after)...) {
-		logActivity(r.Context(), h.pool, user, store.LogActivitiesUPDATE, line)
+		h.activity.Log(r.Context(), activity.Update, line)
 	}
 	httpx.WriteSuccess(w, http.StatusOK, change.grant)
 	return nil
@@ -369,7 +372,7 @@ func (h *handler) revokeGrant(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	for _, line := range grantLogLines("Act-as grant dicabut:", change.targetEmail, "sebelum", change.before) {
-		logActivity(r.Context(), h.pool, user, store.LogActivitiesUPDATE, line)
+		h.activity.Log(r.Context(), activity.Update, line)
 	}
 	httpx.WriteSuccess(w, http.StatusOK, contract.MessageResult{Message: "Act-as grant dicabut"})
 	return nil

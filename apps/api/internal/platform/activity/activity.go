@@ -28,8 +28,12 @@ const (
 	Logout = "LOGOUT"
 )
 
+// MaxDescription is the width of logging_activities.description, in characters. A module that
+// splits a long text over several entries sizes each part with it.
+const MaxDescription = 255
+
 const (
-	maxDescription = 255
+	maxDescription = MaxDescription
 	cutKeep        = 252
 	cutSuffix      = "..."
 )

@@ -127,36 +127,3 @@ func (s *service) prune(ctx context.Context, days int, keep lockGate) (pruneResu
 		}
 	}
 }
-
-// auditIdentity names who an activity log entry belongs to. In act-as, Email is the real actor and
-// ActAsTarget is the account acted as (BR12).
-type auditIdentity struct {
-	Email       string
-	ActAsTarget string
-}
-
-const systemEmail = "system@system.local"
-
-// describeFor puts the act-as prefix first, so a long description loses its end, not the prefix (BR12).
-// The column holds 255 characters.
-func describeFor(id auditIdentity, description string) string {
-	full := description
-	if id.ActAsTarget != "" {
-		full = "[act-as " + id.ActAsTarget + "] " + description
-	}
-	if r := []rune(full); len(r) > 255 {
-		return string(r[:252]) + "..."
-	}
-	return full
-}
-
-// logActivity writes one entry through db, a pool or a transaction.
-func logActivity(ctx context.Context, db store.DBTX, id auditIdentity, activity store.LogActivities, description string) error {
-	err := store.New(db).InsertActivityLog(ctx, store.InsertActivityLogParams{
-		Email: id.Email, Activity: activity, Description: describeFor(id, description),
-	})
-	if err != nil {
-		return fmt.Errorf("activitylog: write log: %w", err)
-	}
-	return nil
-}

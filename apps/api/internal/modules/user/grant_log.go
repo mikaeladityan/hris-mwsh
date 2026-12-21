@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 )
 
 const (
-	grantLogLineMax = logLimit // LoggingActivity.description; the logger cuts the text here.
+	grantLogLineMax = activity.MaxDescription // the writer cuts the text here.
 	listSeparator   = ", "
 	partMarkerMax   = len(" (999/999)")
 )

@@ -10,7 +10,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 )
 
@@ -45,13 +45,17 @@ func retentionArgs() CleanArgs { return CleanArgs{Days: RetentionDays, Retention
 
 type cleanupWorker struct {
 	river.WorkerDefaults[CleanArgs]
-	svc *service
-	log *slog.Logger
+	svc   *service
+	log   *slog.Logger
+	audit *activity.Writer
 }
 
 func newCleanupWorker(svc *service, log *slog.Logger) *cleanupWorker {
-	return &cleanupWorker{svc: svc, log: log}
+	return &cleanupWorker{svc: svc, log: log, audit: activity.New(svc.pool, log)}
 }
+
+// systemEmail names the retention run in the activity log: it has no user.
+const systemEmail = "system@system.local"
 
 // Work deletes the old rows in batches and writes the CLEAN entry (BR2, BR3, BR5). A payload that
 // breaks the 365-day floor or the 36500-day ceiling is cancelled before any delete: a retry could
@@ -59,22 +63,22 @@ func newCleanupWorker(svc *service, log *slog.Logger) *cleanupWorker {
 // of the rows and River retries the job.
 func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[CleanArgs]) error {
 	args := job.Args
-	identity := auditIdentity{Email: systemEmail}
+	actor, actAsTarget := systemEmail, ""
 	days := RetentionDays
 	if !args.Retention {
 		if args.Days < RetentionDays || args.Days > maxCleanDays || args.ActorEmail == "" {
 			return river.JobCancel(fmt.Errorf("activitylog: refused clean payload (days %d, actor %q)", args.Days, args.ActorEmail))
 		}
 		days = args.Days
-		identity = auditIdentity{Email: args.ActorEmail}
+		actor = args.ActorEmail
 		if args.ActAsActorEmail != "" {
-			identity = auditIdentity{Email: args.ActAsActorEmail, ActAsTarget: args.ActorEmail}
+			actor, actAsTarget = args.ActAsActorEmail, args.ActorEmail
 		}
 	}
 
 	res, err := w.svc.prune(ctx, days, func(ctx context.Context) (bool, error) { return ctx.Err() == nil, nil })
 	if res.Deleted > 0 || (!args.Retention && err == nil) {
-		w.logEnd(ctx, identity, args.Retention, res.Deleted, days)
+		w.logEnd(ctx, actor, actAsTarget, args.Retention, res.Deleted, days)
 	}
 	if err != nil {
 		return err
@@ -91,14 +95,14 @@ func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[CleanArgs]) err
 
 // logEnd is fail-safe: a failed audit write is logged and never fails the cleanup. It uses a context
 // that outlives a cancelled run, so the rows deleted so far stay accounted for.
-func (w *cleanupWorker) logEnd(ctx context.Context, id auditIdentity, retention bool, deleted, days int) {
+func (w *cleanupWorker) logEnd(ctx context.Context, actor, actAsTarget string, retention bool, deleted, days int) {
 	description := fmt.Sprintf("Bersihkan %d log aktivitas (lebih tua dari %d hari)", deleted, days)
 	if retention {
 		description = fmt.Sprintf("Retensi log: %d log lebih tua dari %d hari dihapus", deleted, days)
 	}
 	logCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if err := logActivity(logCtx, w.svc.pool, id, store.LogActivitiesCLEAN, description); err != nil {
+	if err := w.audit.LogAs(logCtx, actor, actAsTarget, activity.Clean, description); err != nil {
 		w.log.ErrorContext(ctx, "activitylog: write cleanup log", "error", err.Error())
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
@@ -17,12 +17,13 @@ import (
 )
 
 type controller struct {
-	deps deps.Deps
-	svc  *service
+	deps  deps.Deps
+	svc   *service
+	audit *activity.Writer
 }
 
 func newController(d deps.Deps) *controller {
-	return &controller{deps: d, svc: newService(d.Pool, d.Now)}
+	return &controller{deps: d, svc: newService(d.Pool, d.Now), audit: activity.New(d.Pool, d.Logger)}
 }
 
 func (c *controller) list(w http.ResponseWriter, r *http.Request) error {
@@ -50,14 +51,6 @@ func (c *controller) list(w http.ResponseWriter, r *http.Request) error {
 		"page": res.Page, "take": res.Take, "query": q.echo(values.Has),
 	})
 	return nil
-}
-
-// identityOf is the audit identity of the request user (BR12).
-func identityOf(u auth.User) auditIdentity {
-	if u.Act != nil {
-		return auditIdentity{Email: u.Act.Email, ActAsTarget: u.Email}
-	}
-	return auditIdentity{Email: u.Email}
 }
 
 type cleanRequest struct {
@@ -88,7 +81,7 @@ func (c *controller) clean(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Conflict("Pembersihan log sedang berjalan", "", nil)
 		}
 		jobID = res.Job.ID
-		return logActivity(r.Context(), tx, identityOf(user), store.LogActivitiesCLEAN,
+		return c.audit.LogTx(r.Context(), tx, activity.Clean,
 			"Memulai pembersihan log lebih lama dari "+strconv.Itoa(body.Days)+" hari")
 	})
 	if err != nil {

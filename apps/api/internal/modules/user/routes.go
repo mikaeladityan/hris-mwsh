@@ -5,6 +5,7 @@ package user
 import (
 	"net/http"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
@@ -15,7 +16,7 @@ import (
 // permission key, the extra guards of the operation, the request validator, then the handler, so 401 comes
 // before 403 and 403 before 422 (T8).
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := &handler{pool: d.Pool}
+	h := &handler{pool: d.Pool, activity: activity.New(d.Pool, d.Logger)}
 	route := func(pattern, perm string, fn func(http.ResponseWriter, *http.Request) error, guards ...httpx.Middleware) {
 		chain := []httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(perm)}
 		chain = append(chain, guards...)
