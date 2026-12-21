@@ -20,6 +20,8 @@ type imageRules struct {
 	badType string
 	// tooLarge is the 413 message when the image is over maxFile.
 	tooLarge string
+	// dimensions is the 422 message when the image size needs too much memory to decode.
+	dimensions string
 	// maxSide is the side of the square the stored image fits inside.
 	maxSide int
 	// output is the format of the stored image.
@@ -70,11 +72,13 @@ func readImage(r *http.Request, rules imageRules) (imageFile, error) {
 	contentType, err := checkImage(declared, data)
 	if err == nil {
 		// Decode and encode again: the stored bytes never hold the metadata of the source.
-		data, err = reencode(data, contentType, rules.maxSide, rules.output)
+		data, err = reencode(r.Context(), data, contentType, rules.maxSide, rules.output)
 	}
 	switch {
 	case errors.Is(err, errImageType):
 		return imageFile{}, httpx.Validation(rules.badType, nil)
+	case errors.Is(err, errImageDimensions):
+		return imageFile{}, httpx.Validation(rules.dimensions, nil)
 	case errors.Is(err, errImageCorrupt):
 		return imageFile{}, &httpx.AppError{Status: http.StatusInternalServerError, Class: "ImageProcessError", Code: "IMAGE_PROCESS_ERROR", Message: "Image processing failed"}
 	case err != nil:

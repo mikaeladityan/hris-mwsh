@@ -27,13 +27,14 @@ const (
 )
 
 var photoRules = imageRules{
-	maxBody:  maxPhotoBody,
-	maxFile:  maxPhotoImage,
-	missing:  "File required",
-	badType:  "Unsupported image type",
-	tooLarge: "Image too large",
-	maxSide:  512,
-	output:   formatJPEG,
+	maxBody:    maxPhotoBody,
+	maxFile:    maxPhotoImage,
+	missing:    "File required",
+	badType:    "Unsupported image type",
+	tooLarge:   "Image too large",
+	dimensions: "Image dimensions too large",
+	maxSide:    512,
+	output:     formatJPEG,
 }
 
 func (s *service) profile(ctx context.Context, accountID string) (contract.ResponseMeProfile, error) {

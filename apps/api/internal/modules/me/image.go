@@ -25,6 +25,8 @@ var (
 	errImageType = errors.New("me: the image type is not allowed")
 	// errImageCorrupt: the type is right but the header cannot be read.
 	errImageCorrupt = errors.New("me: the image cannot be read")
+	// errImageDimensions: the header shows a size that decodes into too much memory.
+	errImageDimensions = errors.New("me: the image is too large to decode")
 )
 
 // mediaType returns the type of a Content-Type value, lower case, without parameters.

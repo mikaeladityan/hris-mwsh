@@ -2,13 +2,17 @@ package me
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
 	"testing"
+	"time"
 
 	_ "golang.org/x/image/webp" // registers the WebP decoder for image.Decode in these tests
 )
@@ -302,4 +306,83 @@ func TestUploadRefusesAWebPThatCannotBeDecoded(t *testing.T) {
 	if e.store.putCount() != 0 {
 		t.Fatal("an object was stored for a corrupt image")
 	}
+}
+
+// pngHeaderOnly is a PNG signature and an IHDR chunk with a real CRC, and nothing else. DecodeConfig
+// reads it. A full decode of it fails. It stands for a decompression bomb without the memory of one.
+func pngHeaderOnly(t testing.TB, width, height uint32, bitDepth, colorType byte) []byte {
+	t.Helper()
+	ihdr := make([]byte, 13)
+	binary.BigEndian.PutUint32(ihdr[0:], width)
+	binary.BigEndian.PutUint32(ihdr[4:], height)
+	ihdr[8], ihdr[9] = bitDepth, colorType
+	var buf bytes.Buffer
+	buf.WriteString("\x89PNG\r\n\x1a\n")
+	_ = binary.Write(&buf, binary.BigEndian, uint32(len(ihdr)))
+	chunk := append([]byte("IHDR"), ihdr...)
+	buf.Write(chunk)
+	_ = binary.Write(&buf, binary.BigEndian, crc32.ChecksumIEEE(chunk))
+	return buf.Bytes()
+}
+
+// S2-F3: the pixel count passes the 40 MP cap (36 MP) but 16-bit RGBA needs 8 bytes a pixel: 288 MB.
+func TestUploadRefusesAnImageWhoseDecodedSizeIsOverTheBudgetWith422(t *testing.T) {
+	e := newEnv(t)
+	e.account("a1")
+	bomb := pngHeaderOnly(t, 6000, 6000, 16, 6)
+
+	photo := e.upload(e.token("a1"), photoPath, filePart("bomb.png", "image/png", bomb))
+	signature := uploadSignature(e, e.token("a1"), filePart("bomb.png", "image/png", bomb))
+
+	wantError(t, photo, 422, "ValidationError", "VALIDATION_ERROR")
+	wantError(t, signature, 422, "ValidationError", "VALIDATION_ERROR")
+	if e.store.putCount() != 0 {
+		t.Fatalf("a refused upload reached the storage")
+	}
+}
+
+func TestDecodedSizeBudget(t *testing.T) {
+	cases := []struct {
+		name  string
+		cfg   image.Config
+		allow bool
+	}{
+		{"8-bit RGBA 6000x6000 (144 MB)", image.Config{ColorModel: color.RGBAModel, Width: 6000, Height: 6000}, true},
+		{"8-bit RGBA at the 40 MP cap (160 MB)", image.Config{ColorModel: color.NRGBAModel, Width: 8000, Height: 5000}, true},
+		{"16-bit RGBA 6000x6000 (288 MB)", image.Config{ColorModel: color.RGBA64Model, Width: 6000, Height: 6000}, false},
+		{"16-bit gray 6000x6000 (72 MB)", image.Config{ColorModel: color.Gray16Model, Width: 6000, Height: 6000}, true},
+		{"over the pixel cap", image.Config{ColorModel: color.GrayModel, Width: 8001, Height: 5000}, false},
+		{"huge sides do not overflow", image.Config{ColorModel: color.RGBA64Model, Width: 1 << 31, Height: 1 << 31}, false},
+		{"no size", image.Config{ColorModel: color.RGBAModel}, false},
+	}
+	for _, c := range cases {
+		if got := withinDecodeBudget(c.cfg); got != c.allow {
+			t.Errorf("%s: withinDecodeBudget = %v, want %v", c.name, got, c.allow)
+		}
+	}
+}
+
+// S2-F3: two decodes run at once. A third waits and leaves when its context ends.
+func TestDecodeSlotsLimitConcurrencyAndHonorTheContext(t *testing.T) {
+	ctx := context.Background()
+	r1, err := acquireDecodeSlot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := acquireDecodeSlot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	if _, err := acquireDecodeSlot(waiting); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a third decode got %v, want the context error", err)
+	}
+	r1()
+	r3, err := acquireDecodeSlot(ctx)
+	if err != nil {
+		t.Fatalf("no slot after a release: %v", err)
+	}
+	r2()
+	r3()
 }

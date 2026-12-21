@@ -2,6 +2,7 @@ package me
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"image"
 	"image/color"
@@ -34,17 +35,34 @@ const (
 	jpegQuality = 80
 	// maxPixels refuses an image that would need too much memory to decode (a decompression bomb).
 	maxPixels = 40_000_000
+	// maxDecodedBytes is the memory budget of one decode: width × height × bytes per pixel of the color
+	// model. 16-bit PNG of 36 MP needs 288 MB under the pixel cap; this budget refuses it (S2-F3).
+	maxDecodedBytes = 160 * mib
+	// maxConcurrentDecodes is the number of decodes that run at once in the process.
+	maxConcurrentDecodes = 2
 )
 
 // reencode decodes an image of an allowed type, applies the EXIF orientation of a JPEG, fits the
 // result inside maxSide x maxSide pixels (never enlarges), and encodes it in the output format.
 // A source that cannot be decoded gives errImageCorrupt.
-func reencode(data []byte, declared string, maxSide int, out outputFormat) ([]byte, error) {
-	src, err := decodePixels(data, declared)
+func reencode(ctx context.Context, data []byte, declared string, maxSide int, out outputFormat) ([]byte, error) {
+	cfg, err := imageConfig(data, declared)
 	if err != nil {
 		return nil, errImageCorrupt
 	}
-	dst := fit(src, maxSide)
+	if !withinDecodeBudget(cfg) {
+		return nil, errImageDimensions
+	}
+	// The slot covers the decode and the fit: the full-size source lives until fit has copied it.
+	release, err := acquireDecodeSlot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dst, err := decodeAndFit(data, declared, maxSide)
+	release()
+	if err != nil {
+		return nil, errImageCorrupt
+	}
 	if declared == "image/jpeg" {
 		dst = orient(dst, jpegOrientation(data))
 	}
@@ -61,26 +79,29 @@ func reencode(data []byte, declared string, maxSide int, out outputFormat) ([]by
 	return buf.Bytes(), nil
 }
 
-// decodePixels reads the pixels of a JPEG, PNG, or WebP. It reads the dimensions first and refuses a huge image.
-func decodePixels(data []byte, declared string) (image.Image, error) {
-	var (
-		cfg image.Config
-		err error
-	)
+// imageConfig reads the header of a JPEG, PNG, or WebP: the dimensions and the color model, no pixels.
+func imageConfig(data []byte, declared string) (image.Config, error) {
 	switch declared {
 	case "image/jpeg":
-		cfg, err = jpeg.DecodeConfig(bytes.NewReader(data))
+		return jpeg.DecodeConfig(bytes.NewReader(data))
 	case "image/png":
-		cfg, err = png.DecodeConfig(bytes.NewReader(data))
+		return png.DecodeConfig(bytes.NewReader(data))
 	default:
-		cfg, err = webp.DecodeConfig(bytes.NewReader(data))
+		return webp.DecodeConfig(bytes.NewReader(data))
 	}
+}
+
+// decodeAndFit decodes the pixels and fits them in the output square. The caller checked the header first.
+func decodeAndFit(data []byte, declared string, maxSide int) (*image.NRGBA, error) {
+	src, err := decodePixels(data, declared)
 	if err != nil {
 		return nil, err
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxPixels {
-		return nil, errImageCorrupt
-	}
+	return fit(src, maxSide), nil
+}
+
+// decodePixels reads the pixels of a JPEG, PNG, or WebP.
+func decodePixels(data []byte, declared string) (image.Image, error) {
 	switch declared {
 	case "image/jpeg":
 		return jpeg.Decode(bytes.NewReader(data))
@@ -230,4 +251,52 @@ func exifOrientation(payload []byte) int {
 		return 0
 	}
 	return 0
+}
+
+// bytesPerPixel is the memory one pixel needs after decode, by the color model of the header. A model
+// this table does not know counts as 8 bytes (RGBA64): the safe side.
+func bytesPerPixel(m color.Model) int64 {
+	switch m {
+	case color.GrayModel:
+		return 1
+	case color.Gray16Model:
+		return 2
+	case color.YCbCrModel:
+		return 3
+	case color.RGBAModel, color.NRGBAModel, color.CMYKModel:
+		return 4
+	default:
+		if _, ok := m.(color.Palette); ok {
+			return 1
+		}
+		return 8
+	}
+}
+
+// withinDecodeBudget is true when the image has a size and both limits hold: at most maxPixels, and a
+// decoded size (width × height × bytes per pixel) of at most maxDecodedBytes (S2-F3). The pixel check
+// runs first, so the product below cannot overflow.
+func withinDecodeBudget(cfg image.Config) bool {
+	if cfg.Width <= 0 || cfg.Height <= 0 {
+		return false
+	}
+	pixels := int64(cfg.Width) * int64(cfg.Height)
+	if int64(cfg.Width) > maxPixels || int64(cfg.Height) > maxPixels || pixels > maxPixels {
+		return false
+	}
+	return pixels*bytesPerPixel(cfg.ColorModel) <= maxDecodedBytes
+}
+
+// decodeSlots limits the decodes that run at once in this process (S2-F3).
+var decodeSlots = make(chan struct{}, maxConcurrentDecodes)
+
+// acquireDecodeSlot waits for a free decode slot and returns its release function. It leaves with the
+// error of ctx when the request ends first.
+func acquireDecodeSlot(ctx context.Context) (func(), error) {
+	select {
+	case decodeSlots <- struct{}{}:
+		return func() { <-decodeSlots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
