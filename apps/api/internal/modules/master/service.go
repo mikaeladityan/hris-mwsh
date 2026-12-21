@@ -3,28 +3,16 @@ package master
 import (
 	"context"
 	"fmt"
-	"strings"
-
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master/store"
+	platformdb "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 )
-
-// likeEscaper makes a search text a plain substring in an ILIKE pattern: the backslash, % and _ lose their meaning.
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
-func searchParam(search string) pgtype.Text {
-	if search == "" {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: likeEscaper.Replace(search), Valid: true}
-}
 
 // listMasterUsers returns one page of the thin user list and the total row count. Two statements, whatever the page size.
 func listMasterUsers(ctx context.Context, db store.DBTX, q listQuery) ([]contract.ResponseMasterUser, int, error) {
 	queries := store.New(db)
-	search := searchParam(q.search)
+	search := platformdb.SubstringSearchText(q.search)
 	rows, err := queries.ListMasterUsers(ctx, store.ListMasterUsersParams{
 		Search: search, RowOffset: int32((q.page - 1) * q.take), RowLimit: int32(q.take), //nolint:gosec // the list window caps both at 10000
 	})

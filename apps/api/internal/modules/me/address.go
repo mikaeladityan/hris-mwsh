@@ -13,6 +13,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 const addressNotFound = "Address not found"
@@ -20,7 +21,7 @@ const addressNotFound = "Address not found"
 func toAddress(r store.ListAddressesRow) contract.ResponseAddress {
 	return contract.ResponseAddress{
 		Id: r.ID, Label: r.Label, Street: r.Street, City: r.City, Province: r.Province,
-		PostalCode: optString(r.PostalCode), IsDefault: r.IsDefault, CreatedAt: iso(r.CreatedAt), UpdatedAt: iso(r.UpdatedAt),
+		PostalCode: db.PtrFromText(r.PostalCode), IsDefault: r.IsDefault, CreatedAt: iso(r.CreatedAt), UpdatedAt: iso(r.UpdatedAt),
 	}
 }
 
@@ -41,7 +42,7 @@ func (s *service) listAddresses(ctx context.Context, userID string) ([]contract.
 func (s *service) createAddress(ctx context.Context, userID string, in contract.RequestAddress) (contract.ResponseAddress, error) {
 	params := store.CreateAddressParams{
 		UserID: userID, Label: in.Label, Street: in.Street, City: in.City, Province: in.Province,
-		PostalCode: pgText(in.PostalCode), IsDefault: in.IsDefault != nil && *in.IsDefault,
+		PostalCode: db.TextFromPtr(in.PostalCode), IsDefault: in.IsDefault != nil && *in.IsDefault,
 	}
 	if !params.IsDefault {
 		row, err := s.q().CreateAddress(ctx, params)
@@ -106,6 +107,10 @@ func (s *service) updateAddress(ctx context.Context, userID, id string, patch fi
 			return err
 		}
 		row, err := q.UpdateAddress(ctx, p)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// A parallel delete removed the row after AddressExists; the tx rolls back.
+			return notFound(addressNotFound)
+		}
 		out = toAddress(store.ListAddressesRow(row))
 		return err
 	})
@@ -144,6 +149,10 @@ func (s *service) setDefaultAddress(ctx context.Context, userID, id string) (con
 			return err
 		}
 		row, err := q.SetAddressDefault(ctx, store.SetAddressDefaultParams{ID: id, UserID: userID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// A parallel delete removed the row after AddressExists; the tx rolls back.
+			return notFound(addressNotFound)
+		}
 		out = toAddress(store.ListAddressesRow(row))
 		return err
 	})
@@ -163,7 +172,7 @@ func passOrWrap(err error, context string) error {
 }
 
 func (h *handler) accountUserID(r *http.Request) (string, error) {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return "", err
 	}

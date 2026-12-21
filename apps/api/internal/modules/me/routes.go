@@ -10,22 +10,12 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 type handler struct{ svc *service }
-
-// requestUser is the account that authenticate put in the context. In an act-as session it is the target.
-func requestUser(r *http.Request) (auth.User, error) {
-	user, ok := auth.UserFrom(r.Context())
-	if !ok {
-		return auth.User{}, httpx.Unauthorized("", "")
-	}
-	return user, nil
-}
 
 // decodeBody reads a JSON body that the request validator accepted already.
 func decodeBody(r *http.Request, into any) error {

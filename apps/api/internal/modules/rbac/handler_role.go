@@ -6,6 +6,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -64,7 +65,10 @@ func (h handler) updateRolePermissions(w http.ResponseWriter, r *http.Request) e
 	if len(body.Permissions) > len(rbac.Keys) {
 		return invalid("too_big", "Daftar hak akses melebihi jumlah permission key", "permissions")
 	}
-	user := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
 	role, err := h.svc.UpdateRolePermissions(r.Context(), r.PathValue("id"), body.Permissions, user.ID)
 	if err != nil {
 		return err

@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 )
 
 // ListPositions lists the Positions by rank (system Positions, which have no rank, last) with the
@@ -18,7 +19,7 @@ func (s *Service) ListPositions(ctx context.Context, includeSystem bool, search 
 
 func listPositions(ctx context.Context, q *store.Queries, includeSystem bool, id, search *string) ([]positionDTO, error) {
 	rows, err := q.ListPositions(ctx, store.ListPositionsParams{
-		IncludeSystem: includeSystem, PositionID: narg(id), Search: nargNonEmpty(search),
+		IncludeSystem: includeSystem, PositionID: db.TextFromPtr(id), Search: nargNonEmpty(search),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("list positions: %w", err)
@@ -44,7 +45,7 @@ func getPosition(ctx context.Context, q *store.Queries, id string) (positionDTO,
 
 // assertPositionNameFree: the table has no constraint on the name, so the lock keeps it unique.
 func assertPositionNameFree(ctx context.Context, q *store.Queries, name string, excludeID *string) error {
-	taken, err := q.PositionNameTaken(ctx, store.PositionNameTakenParams{Name: name, ExcludeID: narg(excludeID)})
+	taken, err := q.PositionNameTaken(ctx, store.PositionNameTakenParams{Name: name, ExcludeID: db.TextFromPtr(excludeID)})
 	if err != nil {
 		return fmt.Errorf("check position name: %w", err)
 	}
@@ -83,7 +84,7 @@ func (s *Service) CreatePosition(ctx context.Context, name string, crossDivision
 		out, err = getPosition(ctx, q, id)
 		return err
 	})
-	if pgCode(err) == pgUniqueViolation {
+	if db.ErrorCode(err) == pgUniqueViolation {
 		return positionDTO{}, conflict("Slug posisi sudah digunakan")
 	}
 	if err != nil {

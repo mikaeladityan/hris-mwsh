@@ -9,7 +9,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -114,9 +113,4 @@ func echo(values url.Values, pageNo, take int32, keys ...string) map[string]any 
 		}
 	}
 	return out
-}
-
-func requestUser(r *http.Request) auth.User {
-	user, _ := auth.UserFrom(r.Context())
-	return user
 }

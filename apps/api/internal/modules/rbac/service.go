@@ -35,14 +35,6 @@ const (
 	pgRestrictViolation   = "23001"
 )
 
-func pgCode(err error) string {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		return pgErr.Code
-	}
-	return ""
-}
-
 // Unique index names of the divisions table that a write can hit.
 const (
 	divisionSiblingNameKey = "divisions_sibling_name_key"
@@ -61,7 +53,7 @@ func pgConstraint(err error) string {
 // divisionUniqueConflict maps a unique violation of the divisions table to its 409 (BR8). It returns
 // nil for any other error, so the caller keeps its own handling.
 func divisionUniqueConflict(err error) *httpx.AppError {
-	if pgCode(err) != pgUniqueViolation {
+	if db.ErrorCode(err) != pgUniqueViolation {
 		return nil
 	}
 	switch pgConstraint(err) {
@@ -76,7 +68,7 @@ func divisionUniqueConflict(err error) *httpx.AppError {
 // isReferencedViolation reports a delete that a child row blocks. A RESTRICT foreign key fails with
 // 23001, not 23503 (L395); map both codes.
 func isReferencedViolation(err error) bool {
-	code := pgCode(err)
+	code := db.ErrorCode(err)
 	return code == pgForeignKeyViolation || code == pgRestrictViolation
 }
 
