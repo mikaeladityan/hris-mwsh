@@ -3,7 +3,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { activityLogKeys, activityLogQueries } from "./activity-log.queries";
 import * as activityLogService from "./activity-log.service";

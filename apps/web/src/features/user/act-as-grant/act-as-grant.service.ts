@@ -1,20 +1,19 @@
-import { apiFetch } from "@/lib/api";
+import { unwrapBff } from "@/lib/bff-result";
 import {
     ResponseActAsGrantSchema,
     type RequestActAsGrantDTO,
     type ResponseActAsGrantDTO,
 } from "@hris/shared/user/act-as-grant.schema";
-
-const BASE = "/users";
+import { actAsGrantGetFn, actAsGrantRevokeFn, actAsGrantSaveFn } from "./act-as-grant.functions";
 
 export const get = async (accountId: string): Promise<ResponseActAsGrantDTO> =>
-    ResponseActAsGrantSchema.parse(await apiFetch<unknown>(`${BASE}/${accountId}/act-as-grant`));
+    ResponseActAsGrantSchema.parse(unwrapBff(await actAsGrantGetFn({ data: { params: { id: accountId } } })));
 
 export const save = async (accountId: string, body: RequestActAsGrantDTO): Promise<ResponseActAsGrantDTO> =>
     ResponseActAsGrantSchema.parse(
-        await apiFetch<unknown>(`${BASE}/${accountId}/act-as-grant`, { method: "PUT", json: body }),
+        unwrapBff(await actAsGrantSaveFn({ data: { params: { id: accountId }, body } })),
     );
 
 export const revoke = async (accountId: string): Promise<void> => {
-    await apiFetch<unknown>(`${BASE}/${accountId}/act-as-grant`, { method: "DELETE" });
+    unwrapBff(await actAsGrantRevokeFn({ data: { params: { id: accountId } } }));
 };

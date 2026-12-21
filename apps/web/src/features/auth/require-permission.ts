@@ -1,5 +1,4 @@
 import { redirect } from "@tanstack/react-router";
-import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import type { PermissionKey } from "@/shared/permissions";
 import { currentUserAtom, isSuperAdminAtom } from "./auth.store";
@@ -16,9 +15,9 @@ interface RequirePermissionOptions {
  * `keys`. Layer this AFTER the shell's auth guard (which guarantees a session).
  *
  * Best-effort by design:
- * - Server: skipped. The protected shell is `ssr: false` and the user is never
- *   persisted into the singleton store on the server, so there is nothing to
- *   check; the client re-runs the guard on hydration.
+ * - Server: runs like in the browser. The shell renders on the server (ADR 0033 §9)
+ *   and the per-request store holds the user, so a user without the key gets the
+ *   redirect before the page HTML.
  * - No user loaded yet (e.g. mid-reload before `/me` resolves): skipped, to avoid
  *   a false redirect during the bootstrap race. Component-level `<Can>` gates and
  *   the backend's own 403 responses remain the hard enforcement layer.
@@ -31,8 +30,6 @@ export function requirePermission(
     keys: PermissionKey | PermissionKey[],
     options: RequirePermissionOptions = {},
 ): void {
-    if (isServer) return;
-
     const user = store.get(currentUserAtom);
     if (!user) return;
 

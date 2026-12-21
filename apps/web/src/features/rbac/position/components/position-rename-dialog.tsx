@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 import { RequestPositionSchema, type ResponsePositionDTO } from "@hris/shared/rbac/position/position.schema";
 import { useFormPosition } from "../use.position";

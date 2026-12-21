@@ -7,25 +7,14 @@ import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { nitro } from 'nitro/vite'
 
-// Same-origin dev proxy for /api/* → backend Hono. It keeps the refresh cookie
-// (SameSite=Strict) working while the FE (:3001) and the API (:3000) use different ports.
-const apiProxy = { target: 'http://localhost:3000', changeOrigin: true }
-
+// The dev server forwards nothing to the Go API (ADR 0033, X2, BR6): the browser calls only the BFF (server functions
+// and the `/api/files/*` server routes of this app). Only the server of this app reaches the API, through `API_URL`.
 const config = defineConfig({
   resolve: { tsconfigPaths: true },
-  server: {
-    proxy: {
-      '/api': apiProxy,
-    },
-  },
   plugins: [
     devtools(),
     nitro({
       rollupConfig: { external: [/^@sentry\//] },
-      // Nitro registers its dev middleware before Vite installs `server.proxy`, and it
-      // answers every extensionless path itself. The nitro dev proxy takes /api/** first,
-      // so these requests reach the API instead of the TanStack Start renderer.
-      devProxy: { '/api/**': apiProxy },
     }),
     tailwindcss(),
     tanstackStart({

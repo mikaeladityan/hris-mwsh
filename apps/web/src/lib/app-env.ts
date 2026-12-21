@@ -53,3 +53,59 @@ export function resolveAppEnv(env: AppEnvInput): AppEnv {
 }
 
 export const appEnv: AppEnv = resolveAppEnv(import.meta.env);
+
+// ── Server-only values (ADR 0033 §8). No `VITE_` prefix: they never reach the browser bundle (FS05). ──
+
+export type ServerEnv = Readonly<{
+    /** Origin of the Go API, for example `http://127.0.0.1:8080`. */
+    apiUrl: string;
+    /** Shared secret that the API checks on every call from the BFF (BR3). */
+    bffSecret: string;
+    redisUrl: string;
+    /** Public origin of this web app. The CSRF check compares `Origin` with it (BR5). */
+    appOrigin: string;
+    /** True when a trusted reverse proxy sets `X-Forwarded-For` (ADR 0033 §8). */
+    trustedProxy: boolean;
+}>;
+
+const MIN_BFF_SECRET_LENGTH = 32;
+
+function requireValue(env: Record<string, string | undefined>, name: string): string {
+    const value = env[name]?.trim();
+    if (!value) throw new Error(`Missing server env ${name}`);
+    return value;
+}
+
+function requireOrigin(env: Record<string, string | undefined>, name: string): string {
+    const value = requireValue(env, name);
+    let url: URL;
+    try {
+        url = new URL(value);
+    } catch {
+        throw new Error(`Invalid server env ${name}: it must be an absolute http(s) URL`);
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+        throw new Error(`Invalid server env ${name}: it must be an absolute http(s) URL`);
+    }
+    // A path, a query, or a fragment means a wrong setting: refuse it at start, never match a wrong origin later.
+    if (url.pathname !== "/" || url.search !== "" || url.hash !== "" || url.username !== "" || url.password !== "") {
+        throw new Error(`Invalid server env ${name}: use an origin only, without a path, a query, or credentials`);
+    }
+    // `URL.origin` lowercases the host and drops a default port, as the `Origin` header of a browser has it.
+    return url.origin;
+}
+
+/** Read and check the server env. A message names the variable and never prints a value. */
+export function readServerEnv(env: Record<string, string | undefined>): ServerEnv {
+    const bffSecret = requireValue(env, "BFF_SECRET");
+    if (bffSecret.length < MIN_BFF_SECRET_LENGTH) {
+        throw new Error(`Invalid server env BFF_SECRET: use at least ${MIN_BFF_SECRET_LENGTH} characters`);
+    }
+    return {
+        apiUrl: requireOrigin(env, "API_URL"),
+        bffSecret,
+        redisUrl: requireValue(env, "REDIS_URL"),
+        appOrigin: requireOrigin(env, "APP_ORIGIN"),
+        trustedProxy: env.TRUSTED_PROXY?.trim().toLowerCase() === "true",
+    };
+}

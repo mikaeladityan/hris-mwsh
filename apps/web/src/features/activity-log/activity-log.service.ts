@@ -1,47 +1,41 @@
-import { apiFetch } from "@/lib/api";
+import { unwrapBff } from "@/lib/bff-result";
 import type {
-    CleanJobState,
     QueryActivityLogDTO,
     RequestActivityLogDTO,
     ResponseActivityLogListDTO,
 } from "./activity-log.schema";
-
-const BASE = "/activity-logs";
+import { activityLogCleanFn, activityLogCleanStatusFn, activityLogListFn } from "./activity-log.functions";
 
 export type CleanEnqueueResult = { jobId: string };
-export type CleanStatusResult = { jobId: string; status: CleanJobState; deleted?: number };
+// The contract types `status` as a string; the callers compare it with the job states of `CLEAN_JOB_STATES`.
+export type CleanStatusResult = { jobId: string; status: string; deleted?: number };
 
-// `apiFetch.searchParams` accepts only scalars, so Date filters are serialised
-// to ISO here (mirrors the iam/audit `toQS` convention).
-const toQS = (q: QueryActivityLogDTO): string => {
-    const params = new URLSearchParams();
-    if (q.search) params.set("search", q.search);
-    if (q.email) params.set("email", q.email);
-    if (q.activity) params.set("activity", q.activity);
-    if (q.date_from) {
-        const d = q.date_from instanceof Date ? q.date_from : new Date(q.date_from);
-        params.set("date_from", d.toISOString());
-    }
-    if (q.date_to) {
-        const d = q.date_to instanceof Date ? q.date_to : new Date(q.date_to);
-        params.set("date_to", d.toISOString());
-    }
-    if (q.page !== undefined) params.set("page", String(q.page));
-    if (q.take !== undefined) params.set("take", String(q.take));
-    return params.toString();
-};
+// A server function carries JSON, so Date filters are serialised to ISO strings here.
+const toISO = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
 
+const toQuery = (q: QueryActivityLogDTO) => ({
+    ...(q.search ? { search: q.search } : {}),
+    ...(q.email ? { email: q.email } : {}),
+    ...(q.activity ? { activity: q.activity } : {}),
+    ...(q.date_from ? { date_from: toISO(q.date_from) } : {}),
+    ...(q.date_to ? { date_to: toISO(q.date_to) } : {}),
+    ...(q.page !== undefined ? { page: q.page } : {}),
+    ...(q.take !== undefined ? { take: q.take } : {}),
+});
+
+// The wire carries `created_at` as an ISO string; the shared DTO holds a `Date`. The response is not parsed (Zod stays
+// for forms), so this mapper makes the DTO type true.
 // GET /activity-logs — list + filter (perm activity_log:read)
-export const list = (q: QueryActivityLogDTO = {}): Promise<ResponseActivityLogListDTO> => {
-    const qs = toQS(q);
-    return apiFetch<ResponseActivityLogListDTO>(`${BASE}${qs ? `?${qs}` : ""}`);
+export const list = async (q: QueryActivityLogDTO = {}): Promise<ResponseActivityLogListDTO> => {
+    const result = unwrapBff(await activityLogListFn({ data: { query: toQuery(q) } }));
+    return { ...result, items: result.items.map((item) => ({ ...item, created_at: new Date(item.created_at) })) };
 };
 
 // POST /activity-logs/clean — enqueue async cleanup (perm activity_log:clean).
 // 202 -> { jobId }; 409 if another clean is already running.
-export const clean = (body: RequestActivityLogDTO): Promise<CleanEnqueueResult> =>
-    apiFetch<CleanEnqueueResult>(`${BASE}/clean`, { method: "POST", json: body });
+export const clean = async (body: RequestActivityLogDTO): Promise<CleanEnqueueResult> =>
+    unwrapBff(await activityLogCleanFn({ data: { body } }));
 
 // GET /activity-logs/clean/:jobId — poll job status (perm activity_log:clean).
-export const getCleanStatus = (jobId: string): Promise<CleanStatusResult> =>
-    apiFetch<CleanStatusResult>(`${BASE}/clean/${jobId}`);
+export const getCleanStatus = async (jobId: string): Promise<CleanStatusResult> =>
+    unwrapBff(await activityLogCleanStatusFn({ data: { params: { jobId } } }));

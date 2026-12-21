@@ -14,7 +14,7 @@ vi.mock("@/features/me/notification/notification.service", () => ({
     markRead: vi.fn(),
 }));
 
-import { actAsTokenAtom } from "@/features/auth/auth.store";
+import { actAsSessionAtom } from "@/features/auth/auth.store";
 import { NotificationBell } from "@/features/me/notification/components/notification-bell";
 import * as notificationService from "@/features/me/notification/notification.service";
 
@@ -29,9 +29,15 @@ const unreadRow = {
     read_at: null,
 };
 
+const ACT_AS_SESSION = {
+    target: { id: "t1", email: "t@example.test", name: "Target" },
+    started_at: new Date("2026-03-04T08:00:00.000Z"),
+    expires_at: new Date("2026-03-04T09:00:00.000Z"),
+};
+
 function renderBell(actAs: boolean) {
     const store = createStore();
-    if (actAs) store.set(actAsTokenAtom, "act-token");
+    if (actAs) store.set(actAsSessionAtom, ACT_AS_SESSION);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(
         <QueryClientProvider client={qc}>

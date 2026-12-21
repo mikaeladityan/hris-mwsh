@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RequestLoginSchema, RequestRefreshSchema, ResponseAuthMeSchema } from "@/features/auth/auth.schema";
+import { RequestLoginSchema, ResponseAuthMeSchema } from "@/features/auth/auth.schema";
 
 const ME_ACCOUNT = {
   id: "u1",
@@ -41,15 +41,5 @@ describe("RequestLoginSchema", () => {
   it("rejects an empty password (min 1)", () => {
     const r = RequestLoginSchema.safeParse({ email: "a@b.com", password: "" });
     expect(r.success).toBe(false);
-  });
-});
-
-describe("RequestRefreshSchema", () => {
-  it("accepts an empty object (refreshToken optional → cookie fallback)", () => {
-    expect(RequestRefreshSchema.safeParse({}).success).toBe(true);
-  });
-
-  it("rejects an empty-string refreshToken (min 1 when present)", () => {
-    expect(RequestRefreshSchema.safeParse({ refreshToken: "" }).success).toBe(false);
   });
 });

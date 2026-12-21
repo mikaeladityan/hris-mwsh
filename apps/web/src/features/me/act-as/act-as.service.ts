@@ -1,43 +1,43 @@
-import { apiFetch } from "@/lib/api";
+import { unwrapBff } from "@/lib/bff-result";
 import type { PaginatedResponse } from "@hris/shared";
 import {
-    ResponseActAsSessionSchema,
     ResponseActAsStatusSchema,
     type QueryActAsTargetDTO,
     type RequestActAsSessionStartDTO,
-    type ResponseActAsSessionDTO,
     type ResponseActAsSessionEndDTO,
     type ResponseActAsStatusDTO,
     type ResponseActAsTargetDTO,
 } from "@hris/shared/me/act-as/act-as.schema";
+import { actAsEndFn, actAsResumeFn, actAsStartFn, actAsStatusFn, actAsTargetsFn } from "./act-as.functions";
+import { ResponseActAsOpenSchema, type ResponseActAsOpenDTO } from "./act-as.schema";
 
-const BASE = "/me/act-as";
+type PaginatedWire<T> = { items: T[]; total: number; page: number; take: number };
 
 // Responses with dates are parsed, so `started_at` and `expires_at` are real Date objects.
 export const status = async (): Promise<ResponseActAsStatusDTO> =>
-    ResponseActAsStatusSchema.parse(await apiFetch<unknown>(BASE));
+    ResponseActAsStatusSchema.parse(unwrapBff(await actAsStatusFn({ data: {} })));
 
-export const listTargets = (
+// The contract types the `query` echo as a loose map. The echo is the query of this call, so the DTO gets it from here.
+const withQueryEcho = <T, Q extends object>({ items, total, page, take }: PaginatedWire<T>, query: Q): PaginatedResponse<T, Q> => ({
+    items,
+    total,
+    page,
+    take,
+    query,
+});
+
+export const listTargets = async (
     params: QueryActAsTargetDTO,
 ): Promise<PaginatedResponse<ResponseActAsTargetDTO, QueryActAsTargetDTO>> =>
-    apiFetch<PaginatedResponse<ResponseActAsTargetDTO, QueryActAsTargetDTO>>(`${BASE}/targets`, {
-        searchParams: params,
-    });
+    withQueryEcho(unwrapBff(await actAsTargetsFn({ data: { query: params } })), params);
 
-export const startSession = async (body: RequestActAsSessionStartDTO): Promise<ResponseActAsSessionDTO> =>
-    ResponseActAsSessionSchema.parse(
-        await apiFetch<unknown>(`${BASE}/session`, { method: "POST", json: body }),
-    );
+// Start and resume keep the act-as token on the server and rotate the session ID (ADR 0033 §7).
+export const startSession = async (body: RequestActAsSessionStartDTO): Promise<ResponseActAsOpenDTO> =>
+    ResponseActAsOpenSchema.parse(unwrapBff(await actAsStartFn({ data: { targetAccountId: body.target_account_id } })));
 
-export const resumeSession = async (): Promise<ResponseActAsSessionDTO> =>
-    ResponseActAsSessionSchema.parse(await apiFetch<unknown>(`${BASE}/session/resume`, { method: "POST" }));
+export const resumeSession = async (): Promise<ResponseActAsOpenDTO> =>
+    ResponseActAsOpenSchema.parse(unwrapBff(await actAsResumeFn()));
 
-/**
- * Ends the caller's session. With `actAsToken` the call carries that act-as token, so the server ends
- * only the session of its `sid` (also when expired); without it the own token ends the current session.
- */
-export const endSession = (actAsToken?: string): Promise<ResponseActAsSessionEndDTO> =>
-    apiFetch<ResponseActAsSessionEndDTO>(`${BASE}/session`, {
-        method: "DELETE",
-        ...(actAsToken ? { headers: { Authorization: `Bearer ${actAsToken}` } } : {}),
-    });
+/** Ends the act-as session of the current web session; the server holds the token. */
+export const endSession = async (): Promise<ResponseActAsSessionEndDTO> =>
+    unwrapBff(await actAsEndFn());

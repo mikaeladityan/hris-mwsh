@@ -1,13 +1,13 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
 import { isActAsAtom } from "@/features/auth/auth.store";
-import type { ApiClientError } from "@/lib/api";
+import type { ApiClientError } from "@/lib/api-error";
 import type {
     QueryActAsTargetDTO,
     RequestActAsSessionStartDTO,
-    ResponseActAsSessionDTO,
     ResponseActAsSessionEndDTO,
 } from "@hris/shared/me/act-as/act-as.schema";
+import type { ResponseActAsOpenDTO } from "./act-as.schema";
 import { ACT_AS_KEY, actAsQueries } from "./act-as.queries";
 import * as actAsService from "./act-as.service";
 
@@ -28,24 +28,24 @@ export function useActAsTargets(params: QueryActAsTargetDTO, enabled = true) {
     });
 }
 
-// ACTION — start, resume, end. Token handling lives in `use.act-as-session.ts`.
+// ACTION — start, resume, end. The tab state lives in `use.act-as-session.ts`; the token stays on the BFF.
 export function useActionActAs() {
     const qc = useQueryClient();
     const invalidate = () => qc.invalidateQueries({ queryKey: [ACT_AS_KEY], type: "all" });
 
-    const start = useMutation<ResponseActAsSessionDTO, ApiClientError, RequestActAsSessionStartDTO>({
+    const start = useMutation<ResponseActAsOpenDTO, ApiClientError, RequestActAsSessionStartDTO>({
         mutationKey: [ACT_AS_KEY, "start"],
         mutationFn: (body) => actAsService.startSession(body),
         onSuccess: () => void invalidate(),
     });
-    const resume = useMutation<ResponseActAsSessionDTO, ApiClientError, void>({
+    const resume = useMutation<ResponseActAsOpenDTO, ApiClientError, void>({
         mutationKey: [ACT_AS_KEY, "resume"],
         mutationFn: () => actAsService.resumeSession(),
     });
-    // `actAsToken`: the session to end with its own token; undefined ends the current session with the own token.
-    const end = useMutation<ResponseActAsSessionEndDTO, ApiClientError, string | undefined>({
+    // The BFF holds the act-as token, so the call carries no argument.
+    const end = useMutation<ResponseActAsSessionEndDTO, ApiClientError, void>({
         mutationKey: [ACT_AS_KEY, "end"],
-        mutationFn: (actAsToken) => actAsService.endSession(actAsToken),
+        mutationFn: () => actAsService.endSession(),
         onSuccess: () => void invalidate(),
     });
 

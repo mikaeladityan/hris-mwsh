@@ -1,22 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/features/user/user.functions", () => ({ userListFn: vi.fn() }));
 
-import { apiFetch } from "@/lib/api";
+import * as fns from "@/features/user/user.functions";
 import * as userService from "@/features/user/user.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
+const ok = (data: unknown) => ({ ok: true, data }) as never;
 afterEach(() => vi.clearAllMocks());
 
 describe("user list service (act-as flags)", () => {
     it("keeps can_act_as and has_act_as_grant on each row", async () => {
-        apiFetchMock.mockResolvedValueOnce({
-            items: [userRow({ can_act_as: true, has_act_as_grant: false })],
-            total: 1,
-            page: 1,
-            take: 20,
-            query: {},
-        });
+        vi.mocked(fns.userListFn).mockResolvedValueOnce(
+            ok({ items: [userRow({ can_act_as: true, has_act_as_grant: false })], total: 1, page: 1, take: 20, query: {} }),
+        );
 
         const result = await userService.list({ page: 1, take: 20 });
 
@@ -25,7 +21,7 @@ describe("user list service (act-as flags)", () => {
     });
 
     it("rejects a row without the act-as flags", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [userRow({})], total: 1, page: 1, take: 20, query: {} });
+        vi.mocked(fns.userListFn).mockResolvedValueOnce(ok({ items: [userRow({})], total: 1, page: 1, take: 20, query: {} }));
 
         await expect(userService.list({ page: 1, take: 20 })).rejects.toThrow();
     });

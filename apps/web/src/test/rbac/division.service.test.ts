@@ -1,76 +1,83 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/api")>();
-    return { ...actual, apiFetch: vi.fn() };
-});
+vi.mock("@/features/rbac/division/division.functions", () => ({
+    divisionListFn: vi.fn(),
+    divisionTreeFn: vi.fn(),
+    divisionCreateFn: vi.fn(),
+    divisionUpdateFn: vi.fn(),
+    divisionChangeVisibilityFn: vi.fn(),
+    divisionHardDeleteFn: vi.fn(),
+}));
 
-import { apiFetch, ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
+import * as fns from "@/features/rbac/division/division.functions";
 import * as divisionService from "@/features/rbac/division/division.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
-afterEach(() => apiFetchMock.mockReset());
+const ok = (data: unknown) => ({ ok: true, data }) as never;
+afterEach(() => vi.clearAllMocks());
 
-const BASE = "/rbac/divisions";
 const ID = "11111111-1111-4111-8111-111111111111";
 const PARENT = "22222222-2222-4222-8222-222222222222";
 const ISO = "2026-10-16T00:00:00.000Z";
 const division = { id: ID, name: "Mixing", slug: "mixing", parent_id: PARENT, created_at: ISO, updated_at: ISO, deleted_at: null };
 
 describe("divisionService", () => {
-    it("list GETs /rbac/divisions with page, take, search and parent_id", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [division], total: 1, page: 1, take: 20, query: {} } as never);
+    it("list calls divisionListFn with page, take, search and parent_id", async () => {
+        vi.mocked(fns.divisionListFn).mockResolvedValueOnce(ok({ items: [division], total: 1, page: 1, take: 20, query: {} }));
         const result = await divisionService.list({ page: 1, take: 20, search: "mix", parent_id: PARENT });
-        expect(apiFetchMock).toHaveBeenCalledWith(BASE, {
-            searchParams: { page: 1, take: 20, search: "mix", parent_id: PARENT, visibility: undefined },
+        expect(fns.divisionListFn).toHaveBeenCalledWith({
+            data: { query: { page: 1, take: 20, search: "mix", parent_id: PARENT, visibility: undefined } },
         });
         expect(result.items[0]?.created_at).toBeInstanceOf(Date);
     });
 
     it("list sends visibility for the hidden Divisions view (#114)", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [{ ...division, deleted_at: ISO }], total: 1, page: 1, take: 100, query: {} } as never);
+        vi.mocked(fns.divisionListFn).mockResolvedValueOnce(
+            ok({ items: [{ ...division, deleted_at: ISO }], total: 1, page: 1, take: 100, query: {} }),
+        );
         const result = await divisionService.list({ visibility: "hidden", take: 100 });
-        expect(apiFetchMock.mock.calls).toEqual([[BASE, {
-            searchParams: { page: undefined, take: 100, search: undefined, parent_id: undefined, visibility: "hidden" },
+        expect(vi.mocked(fns.divisionListFn).mock.calls).toEqual([[{
+            data: { query: { page: undefined, take: 100, search: undefined, parent_id: undefined, visibility: "hidden" } },
         }]]);
         expect(result.items[0]?.deleted_at).toBeInstanceOf(Date);
     });
 
-    it("tree GETs /rbac/divisions/tree and parses nested nodes", async () => {
-        apiFetchMock.mockResolvedValueOnce([
+    it("tree calls divisionTreeFn and parses nested nodes", async () => {
+        vi.mocked(fns.divisionTreeFn).mockResolvedValueOnce(ok([
             {
                 id: PARENT, name: "Produksi", slug: "produksi", parent_id: null, roles: [],
                 children: [{ id: ID, name: "Mixing", slug: "mixing", parent_id: PARENT, roles: [], children: [] }],
             },
-        ] as never);
+        ]));
         const tree = await divisionService.tree();
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/tree`);
+        expect(fns.divisionTreeFn).toHaveBeenCalledWith({ data: {} });
         expect(tree[0]?.children[0]?.name).toBe("Mixing");
     });
 
-    it("create POSTs name and parent_id", async () => {
-        apiFetchMock.mockResolvedValueOnce(division as never);
+    it("create calls divisionCreateFn with name and parent_id", async () => {
+        vi.mocked(fns.divisionCreateFn).mockResolvedValueOnce(ok(division));
         await divisionService.create({ name: "Mixing", parent_id: PARENT });
-        expect(apiFetchMock).toHaveBeenCalledWith(BASE, { method: "POST", json: { name: "Mixing", parent_id: PARENT } });
+        expect(fns.divisionCreateFn).toHaveBeenCalledWith({ data: { body: { name: "Mixing", parent_id: PARENT } } });
     });
 
-    it("update PATCHes only the changed fields, including a null parent", async () => {
-        apiFetchMock.mockResolvedValueOnce({ ...division, parent_id: null } as never);
+    it("update sends only the changed fields, including a null parent", async () => {
+        vi.mocked(fns.divisionUpdateFn).mockResolvedValueOnce(ok({ ...division, parent_id: null }));
         const updated = await divisionService.update(ID, { parent_id: null });
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${ID}`, { method: "PATCH", json: { parent_id: null } });
+        expect(fns.divisionUpdateFn).toHaveBeenCalledWith({ data: { params: { id: ID }, body: { parent_id: null } } });
         expect(updated.parent_id).toBeNull();
     });
 
-    it("changeVisibility PATCHes /:id/visibility and hardDelete DELETEs /:id/hard", async () => {
-        apiFetchMock.mockResolvedValue({ message: "ok" } as never);
+    it("changeVisibility and hardDelete call their functions with the id", async () => {
+        vi.mocked(fns.divisionChangeVisibilityFn).mockResolvedValue(ok({ message: "ok" }));
+        vi.mocked(fns.divisionHardDeleteFn).mockResolvedValue(ok({ message: "ok" }));
         await divisionService.changeVisibility(ID, "hide");
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${ID}/visibility`, { method: "PATCH", searchParams: { action: "hide" } });
+        expect(fns.divisionChangeVisibilityFn).toHaveBeenCalledWith({ data: { params: { id: ID }, query: { action: "hide" } } });
         await divisionService.hardDelete(ID);
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${ID}/hard`, { method: "DELETE" });
+        expect(fns.divisionHardDeleteFn).toHaveBeenCalledWith({ data: { params: { id: ID } } });
     });
 
     it("rejects an invalid tree body with ApiClientError 502", async () => {
-        apiFetchMock.mockResolvedValueOnce([{ id: 1 }] as never);
+        vi.mocked(fns.divisionTreeFn).mockResolvedValueOnce(ok([{ id: 1 }]));
         const error = await divisionService.tree().catch((caught: unknown) => caught);
         expect(error).toBeInstanceOf(ApiClientError);
         expect(error).toMatchObject({ status: 502 });

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ApiClientError } from "@/lib/api";
+import type { ApiClientError } from "@/lib/api-error";
 import type { ResponseNotificationDTO } from "@hris/shared/me/notification/notification.schema";
 import * as notificationService from "./notification.service";
 import { NOTIFICATION_KEY, notificationQueries } from "./notification.queries";
