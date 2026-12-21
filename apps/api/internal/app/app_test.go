@@ -1,4 +1,4 @@
-package main
+package app
 
 import (
 	"encoding/json"
@@ -28,10 +28,10 @@ const (
 )
 
 func TestMain(m *testing.M) {
-	os.Exit(dbtest.Run(m, "cmdapi"))
+	os.Exit(dbtest.Run(m, "app"))
 }
 
-// testHandler builds the real handler of cmd/api (newHandler, not a copy) on the test database and Redis.
+// testHandler builds the real handler of cmd/api (NewHandler, not a copy) on the test database and Redis.
 // rdb may be replaced to test an unhealthy process.
 func testHandler(t *testing.T, rdb *goredis.Client) http.Handler {
 	t.Helper()
@@ -43,7 +43,7 @@ func testHandler(t *testing.T, rdb *goredis.Client) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := newHandler(processDeps{
+	h, err := NewHandler(ProcessDeps{
 		Config: config.Config{
 			Env: "test", BFFSecret: testSecret, PasetoLocalKey: testKeyHex,
 			AccessTokenTTLSec: 900, RefreshTokenTTLSec: 2592000, RefreshCookieName: "REFRESH-TOKEN",

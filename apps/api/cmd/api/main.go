@@ -1,5 +1,5 @@
 // Command api is the HTTP server. It binds to loopback: the BFF is its one client (ADR 0031 §8).
-// handler.go mounts the modules; this file builds the process: config, pool, Redis, jobs, storage, server.
+// internal/app mounts the modules; this file builds the process: config, pool, Redis, jobs, storage, server.
 package main
 
 import (
@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
@@ -68,7 +69,7 @@ func run() error {
 		return err
 	}
 
-	handler, err := newHandler(processDeps{
+	handler, err := app.NewHandler(app.ProcessDeps{
 		Config: cfg, Pool: pool, Redis: rdb, Jobs: jobClient, Storage: objects, Logger: logger, Started: time.Now(),
 	})
 	if err != nil {

@@ -1,4 +1,6 @@
-package main
+// Package app builds the handler of the API from the process dependencies (ADR 0031 §2, §6). cmd/api
+// owns the process; this package owns the routing, so a test (internal/parity) can boot the real handler.
+package app
 
 import (
 	"context"
@@ -29,9 +31,9 @@ import (
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-// processDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
-// the object storage, and the parsed environment. newHandler builds the rest from them.
-type processDeps struct {
+// ProcessDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
+// the object storage, and the parsed environment. NewHandler builds the rest from them.
+type ProcessDeps struct {
 	Config config.Config
 	Pool   *pgxpool.Pool
 	Redis  *goredis.Client
@@ -43,11 +45,11 @@ type processDeps struct {
 	Started time.Time
 }
 
-// newHandler builds the handler of the API (ADR 0031 §2, §6). It mounts every module on one router
+// NewHandler builds the handler of the API (ADR 0031 §2, §6). It mounts every module on one router
 // with method patterns only, then wraps the router: the BFF credential first (BR3), then the client IP
 // (BR7). Only GET /health stands outside the credential: a local probe has no secret. Request ID and
 // recover wrap the whole.
-func newHandler(p processDeps) (http.Handler, error) {
+func NewHandler(p ProcessDeps) (http.Handler, error) {
 	cfg := p.Config
 	tokens, err := platformauth.NewTokens(cfg.PasetoLocalKey,
 		time.Duration(cfg.AccessTokenTTLSec)*time.Second, time.Duration(cfg.RefreshTokenTTLSec)*time.Second)

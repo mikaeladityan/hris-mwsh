@@ -18,7 +18,8 @@
 //	8        modules/user
 //	9        modules/activitylog
 //	10       modules/master
-//	11       cmd/api (wiring test)
+//	11       app (wiring test of the handler that cmd/api serves)
+//	12       parity (route table test)
 //
 // A new package picks the next free slot and adds it here. TestRedisSlotsAreNotShared fails when
 // two packages use one slot or a slot is missing from this list. Redis has 16 indexes by default:
