@@ -53,6 +53,10 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| launch | T1–T3 | claude:opus (orca) | e166720 → 8edea9e | worker spec | 0 | succeeded; orchestrator rerun: `bun scripts/check-skill-descriptions.ts` exit 0 (10440/11000), `bun test scripts/__tests__` exit 0 (266 pass) |
+| DESIGN r1 | – | codex:gpt-6-luna medium | 8edea9e | `codex exec -s read-only` | 0 | REVISE: F1 accepted, fixed in 54731a3 |
+| DESIGN r2 | – | codex:gpt-6-luna medium | 54731a3 | 5 slices | 0 | REVISE: 6 accepted (fixed in 4dd1a54), 1 rejected with evidence |
+| DESIGN r3 | – | codex:gpt-6-luna medium | 4dd1a54 | `codex exec -s read-only` | 0 | REVISE with one finding, rejected with evidence; loop closed |
 
 ## Record
 
