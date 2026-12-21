@@ -100,6 +100,15 @@ Notes:
   the password character rules (one helper for auth, me, user, rbac), and one JSON time format with three
   fraction digits (the TypeScript API wrote `.000Z`; Go `time.Time` trims zeros). T14 also runs `go mod tidy`
   (River `rivertype` becomes direct).
+- N7: Execution changes recorded by the orchestrator (2026-12-21). (1) AC12 in T14 checks the compiled
+  graph (`go list -deps -test ./...`), not `go list -m all`: the module graph lists `gorilla/mux` and
+  `httprouter` only as test or pruned dependencies of kin-openapi and prometheus. (2) T15 runs in two
+  launches: unit A ports the seed program to `cmd/seed` (the T14 unit 2 report found that T15 would delete
+  `apps/api/prisma/` and leave no Super Admin seed, which AC10 needs); unit B is the T15 row as written, and
+  `apps/api/package.json` `seed` calls `go run ./cmd/seed`. (3) The me module stores the photo as JPEG and
+  the signature as PNG, not WebP: the Go standard library and `golang.org/x/image` have no WebP encoder. The
+  contract answers a URL, so BR1 (method, path, status, envelope, error code) holds; the stored key and the
+  content type change.
 
 ## Ownership
 
@@ -459,3 +468,5 @@ BFF session and CSRF design, and the track split of the build. Next: ARC.
 | CODE fe r3 | fe track | codex:gpt-6-luna medium (cli, read-only) | bfe3df2 | delta, 1 slice; record `docs/reviews/2026-12-21-be-golang-bff-code-fe-r3.md` | 0 | APPROVED; fe track settled (security PASS, CODE APPROVED). T21 visual check stays for O7 |
 | T14 unit 1 | T14 | claude:sonnet (orca) | d0e64f2 → ece3e98 | `go test ./...` (24 packages); vet; gofmt; lint 0 issues; sqlc diff; oapi-codegen no diff; `go mod tidy`; govulncheck clean | 0 | checkpoint; orchestrator rerun: `go test -race -count=1 ./...` exit 0 (24 ok), `packages/contract gate` exit 0. Decisions: password rules stay user-only (TS parity), role assignment rules differ by design (only two helpers shared), strict query stays in me, `jsontime` type mapping in apps/api oapi-codegen.yaml fixed a `...05Z` time bug, clone name `rbacmodule`. Accepted difference: the validator email message is the Zod default text (status and code equal; the web form checks first). AC12 decision: check the compiled graph (`go list -deps -test`), not `go list -m all` (gorilla/mux and httprouter appear only as test or pruned module deps). Worker used `sed` once and a heredoc append (noted) |
 | launch be | T14 unit 2 | claude:sonnet (orca) | ece3e98 | spec `/tmp/hris-gobff/specs/t14b.md` | – | running; route table test against the contract, AC12 on the compiled graph, ported-tests inventory |
+| T14 unit 2 | T14 | claude:sonnet (orca) | ece3e98 → 08dfe5e | `go test -count=1 ./...`; `-race` on parity and app; lint 0 issues; vet; gofmt | 0 | succeeded; orchestrator rerun: parity and app ok with `-race`. Route table 238 subtests (BFF credential 401, no token 401, permission 403 with the TS message, guards), reverse check (runtime 404 per unlisted method plus a go/ast scan of route patterns), AC12 on the compiled graph, `ported-tests.txt` 107 lines. Handler wiring moved to `internal/app`. No module gap found. Finding: no Go seed program after T15 → N7 (2). Worker used `cp` and a probe `sed` (noted) |
+| launch be | T15 unit A | claude:sonnet (orca) | 08dfe5e | spec `/tmp/hris-gobff/specs/t15a.md` | – | running; `cmd/seed` port with the SEED_TARGET_DB guard, idempotent RBAC base, Super Admin, AC10 sign-in test (N7) |
