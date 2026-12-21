@@ -160,6 +160,10 @@ OWASP API Security Top 10:2023:
 
 ## Re-review:
 
-Re-review: pending the final `check:security` run.
+Re-review: fix units A and B (commits `5d23a75` to `14872ab`) were checked with `bun run --cwd apps/api gate` (exit 0), `bun run --cwd apps/api test` (exit 0, 26 packages `ok`),
+`bun test scripts/__tests__` (exit 0, 231 pass), and `bun scripts/check-parity.ts --strict` (exit 0).
+Findings O-F1 and S1-F1 to S1-F5, S1-F8, S1-F11, S1-F13, and S2-F1 to S2-F6 are fixed (S2-F5 in part: the contract bounds go to T23). S1-F6, S1-F7, S1-F9, S1-F10, S1-F12, and S2-F7 are accepted risks.
+No high or medium finding stays open.
+`bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD` exit 0: `security-quality: PASS (273 changed files, 1 security scope(s))`.
 
 Status: PASS
