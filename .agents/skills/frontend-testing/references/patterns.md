@@ -56,34 +56,57 @@ Source: `src/test/rbac/division.service.test.ts`.
 ```ts
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/api")>();
-    return { ...actual, apiFetch: vi.fn() };
-});
+vi.mock("@/features/rbac/division/division.functions", () => ({
+    divisionListFn: vi.fn(),
+    divisionCreateFn: vi.fn(),
+    // ... every server function that the service imports
+}));
 
-import { apiFetch } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
+import * as fns from "@/features/rbac/division/division.functions";
 import * as divisionService from "@/features/rbac/division/division.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
-afterEach(() => apiFetchMock.mockReset());
+const ok = (data: unknown) => ({ ok: true, data }) as never;
+afterEach(() => vi.clearAllMocks());
 
 describe("divisionService", () => {
-    it("list GETs /rbac/divisions with the visibility filter", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 100, query: {} } as never);
+    it("list calls divisionListFn with the visibility filter", async () => {
+        vi.mocked(fns.divisionListFn).mockResolvedValueOnce(ok({ items: [], total: 0, page: 1, take: 100, query: {} }));
 
         await divisionService.list({ visibility: "hidden", take: 100 });
 
-        expect(apiFetchMock.mock.calls).toEqual([["/rbac/divisions", {
-            searchParams: { page: undefined, take: 100, search: undefined, parent_id: undefined, visibility: "hidden" },
+        expect(vi.mocked(fns.divisionListFn).mock.calls).toEqual([[{
+            data: { query: { page: undefined, take: 100, search: undefined, parent_id: undefined, visibility: "hidden" } },
         }]]);
+    });
+
+    it("throws ApiClientError for a failure result", async () => {
+        vi.mocked(fns.divisionListFn).mockResolvedValueOnce({ ok: false, status: 403, message: "Forbidden" } as never);
+        await expect(divisionService.list()).rejects.toBeInstanceOf(ApiClientError);
     });
 });
 ```
 
 - The exact call list proves one call per operation and no call per row.
-- A blob export mocks `apiFetchBlob` in the same factory.
-- `ApiClientError` mapping inside `apiFetch` itself (401 refresh, 429, 403 inactive) is tested
-  once in `src/test/lib/api.test.ts`. Feature tests do not repeat it.
+- The result of a server function is a `BffResult`: `{ ok: true, data }` or `{ ok: false, status, message, body? }`.
+- The rules of the transport (`createApiClient`, `unwrapBff`, the session) have their own tests in
+  `src/test/lib/` (`api.server.test.ts`, `bff-result.test.ts`, `session-call.server.test.ts`). Feature tests do not repeat them.
+- A new server function needs no test of its own when it only forwards through `bffCall` and `apiInput`.
+  A server function with its own logic gets a test with fake deps, as `auth-session.server.test.ts` does.
+
+## Transport (`createApiClient`)
+
+Pass a fake `fetch` through `deps.fetch`. Source: `src/test/lib/api.server.test.ts`.
+
+```ts
+const fetchFake = vi.fn(async () => new Response(JSON.stringify({ data: { ok: true } }), { status: 200 }));
+const api = createApiClient({ apiUrl: "http://127.0.0.1:8080", bffSecret: "x".repeat(32), fetch: fetchFake });
+await api.call("/api/auth/me", "get", { accessToken: "t", clientIp: "203.0.113.7" });
+// assert the URL, the X-BFF-Secret, X-Client-IP, and Authorization headers, and that `redirect` is "error"
+```
+
+Cover: an unknown path throws `ApiPathError` with zero `fetch` calls; an unsafe path param throws; a non-2xx
+answer throws `ApiClientError` with the body; an invalid client IP sets no IP header.
 
 ## Query factory (logic suite)
 
@@ -164,14 +187,15 @@ it("generates a new key each time open transitions to true", () => {
 
 Cover four cases: a valid UUID; a new key per dialog open (not while an outcome is uncertain, FS12); the same key on a retry of an
 identical payload after a failure; a new key when the payload changes and after success.
-Service tests assert that `idempotency_key` is in the JSON body sent to `apiFetch`.
+Service tests assert that `idempotency_key` is in the `body` of the server function call.
 
 ## Mutation outcome (logic and UI suites, FQ08)
 
 Reference: the tests of `@/hooks/use-command-outcome` (`src/test/hooks/use.command-outcome.test.tsx`). No HRIS
-screen uses the layer yet. Simulate the transport with the shapes `apiFetch` really
-throws: `new ApiOutcomeUnknownError(...)` for a lost answer with the opt-in flag, `new ApiClientError(500, msg, null)`
-for a proxy or crash 5xx. Never `new ApiClientError(0, ...)`: `apiFetch` never produces it.
+screen uses the layer yet. Simulate the transport with the shapes that a service really
+throws: `new ApiOutcomeUnknownError("identity", ...)` for an identity change, a plain `Error` for a failed server
+function call, `new ApiClientError(500, msg, null)` for a proxy or crash 5xx. Never `new ApiClientError(0, ...)`:
+`unwrapBff` never produces it.
 
 Cover, per write hook that uses the outcome layer:
 
