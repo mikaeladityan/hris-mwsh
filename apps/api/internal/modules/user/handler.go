@@ -74,6 +74,16 @@ func requestUser(r *http.Request) (auth.User, error) {
 	return user, nil
 }
 
+// refuseRealActor is the "not your own account" rule for an act-as session (S2-F1). The user of the
+// request is the target account there, so the service compares the path id with the target. This
+// check compares it with the real actor too. Without a session it repeats the service rule.
+func refuseRealActor(user auth.User, targetID string) error {
+	if user.Act != nil && user.Act.ID == targetID {
+		return errSelfManage()
+	}
+	return nil
+}
+
 func decodeBody[T any](r *http.Request) (T, error) {
 	var v T
 	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
@@ -217,6 +227,9 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
 		in.lastName = trimmedLastName(last)
 	}
 	id := r.PathValue("id")
+	if err := refuseRealActor(actor, id); err != nil {
+		return err
+	}
 	updated, err := updateProfile(r.Context(), h.pool, id, in, actor.ID)
 	if err != nil {
 		return err
@@ -236,6 +249,9 @@ func (h *handler) changeRole(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id := r.PathValue("id")
+	if err := refuseRealActor(actor, id); err != nil {
+		return err
+	}
 	updated, err := changeRole(r.Context(), h.pool, id, body.RoleId, actor.ID)
 	if err != nil {
 		return err
@@ -255,6 +271,9 @@ func (h *handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id := r.PathValue("id")
+	if err := refuseRealActor(actor, id); err != nil {
+		return err
+	}
 	updated, err := changeStatus(r.Context(), h.pool, id, body.Status, actor.ID)
 	if err != nil {
 		return err
@@ -277,6 +296,9 @@ func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id := r.PathValue("id")
+	if err := refuseRealActor(actor, id); err != nil {
+		return err
+	}
 	if err := resetPassword(r.Context(), h.pool, id, body.Password, actor.ID); err != nil {
 		return err
 	}
@@ -292,6 +314,9 @@ func (h *handler) hardDelete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id := r.PathValue("id")
+	if err := refuseRealActor(actor, id); err != nil {
+		return err
+	}
 	if err := hardDelete(r.Context(), h.pool, id, actor.ID); err != nil {
 		return err
 	}
