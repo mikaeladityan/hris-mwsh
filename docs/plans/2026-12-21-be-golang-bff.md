@@ -88,6 +88,12 @@ Notes:
   moves to `golangci-lint`, the Go arch test, or T14. T15 lists each dropped test file with its new home.
 - N4: T11, T12, and T13 depend only on T8, so a second `be` executor can run one of them in its own
   worktree when the start bundle names one. The default is one `be` executor in order.
+- N5: Parallel `be` sub-tracks (user choice, 2026-12-21). After T8 the orchestrator creates worktrees
+  `refactor/be-golang-bff-be-rbac`, `-be-user`, `-be-activitylog` from the `be` head. Each sub-track writes
+  only `apps/api/internal/modules/<module>/` and its own `migrations/` file only when the module needs one
+  (none expected). It adds no dependency to `go.mod` and does not touch `cmd/`: its tests mount the module
+  routes on a test mux. The `be` track wires every module in `cmd/api` in T14. The orchestrator merges each
+  sub-track into `refactor/be-golang-bff-be` with `git merge --no-ff` before T14.
 
 ## Ownership
 
@@ -108,7 +114,7 @@ Notes:
 - Doc author: this session (`claude:opus-5-5`)
 - Doc reviewer: `codex:gpt-6-luna` effort medium (`cli` reviewer row)
 - Main executor (contract): `claude:sonnet` (Orca worker; smoke test in O3)
-- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (Orca workers)
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (Orca workers); after T8: `be-rbac = claude:sonnet` (T11), `be-user = claude:sonnet` (T12), `be-activitylog = claude:sonnet` (T13), each in its own worktree from the `be` head after T8 (user, 2026-12-21; N5)
 - Code reviewer: `codex:gpt-6-luna` effort medium (user choice; L557 proposes high)
 - Review cap: 5
 - Finish: push + draft PR + CI check
@@ -126,6 +132,9 @@ Notes:
   | contract | – | – | – | `packages/contract` gate, turbo typecheck |
   | be | `hris_gobff_be` | `hris_gobff_be_test` (template; per-package clones `hris_gobff_be_test_<pkg>`) | 6380, index 8 (dev), 1–7 (Go test packages) | `go test`, `goose`, `sqlc`, `golangci-lint` in `apps/api` |
   | fe | – | – | 6380, index 10 (BFF dev session) | `apps/web` Vitest, build, visual check against the `be` API on port 3100 |
+  | be-rbac (T11) | – | `hris_gobff_rbac_test` (template) | 6380, index 11 | `go test ./internal/modules/rbac/...` |
+  | be-user (T12) | – | `hris_gobff_user_test` (template) | 6380, index 12 | `go test ./internal/modules/user/... ./internal/modules/master/...` |
+  | be-activitylog (T13) | – | `hris_gobff_actlog_test` (template) | 6380, index 13 | `go test ./internal/modules/activitylog/...` |
   | orchestrator (O7) | reuses the `be` slot after the `be` track settles | | | baseline verify |
 - Toolchain: Go 1.27.x needed on the host before T7; the host has go1.26.0 (ASSUMPTION A4)
 
