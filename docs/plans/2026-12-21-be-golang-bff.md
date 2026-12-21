@@ -41,7 +41,7 @@ The full gate (`backend-verify`, `frontend-verify`) runs once on the final commi
 | T1 | docs | SA | discovery | `docs/plans/2026-12-21-be-golang-bff.md` → `## Discovery` | `feature-discovery` | – | Ready stop recorded (`ffc6e17`) | – |
 | T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note: every BR has an AC, every rejecting BR has a negative AC | T1 |
 | T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `## Discovery` → Ready; next ARC (Mikael). SA stops | T2 |
-| T4 | contract | ARC | shared contract | `packages/contract/` (`package.json`, `openapi/openapi.yaml`, `openapi/paths/*.yaml`, `openapi/components/*.yaml`, `openapi.bundled.yaml`, `permissions.yaml`, `scripts/generate.ts`, `scripts/check-route-coverage.ts`, `src/api.gen.ts`, `src/permissions.gen.ts`, `src/*.test.ts`), root `package.json` workspaces, `bun.lock` | `backend-endpoint`, `backend-auth`, `frontend-api-client` | ADR 0032 §1–§7; H06; S01 | One contract-lock commit (see N2). `bun test packages/contract` (fails first); `bun run --cwd packages/contract gate` (redocly lint, bundle, generate, `git diff --exit-code`, typecheck); `bun packages/contract/scripts/check-route-coverage.ts` lists 44 of 44 operations; `bunx turbo run typecheck --filter=@hris/api --filter=@hris/web` | T5 |
+| T4 | contract | ARC | shared contract | `packages/contract/` (`package.json`, `openapi/openapi.yaml`, `openapi/paths/*.yaml`, `openapi/components/*.yaml`, `openapi.bundled.yaml`, `permissions.yaml`, `scripts/generate.ts`, `scripts/check-route-coverage.ts`, `src/api.gen.ts`, `src/permissions.gen.ts`, `src/*.test.ts`), root `package.json` workspaces, `bun.lock` | `backend-endpoint`, `backend-auth`, `frontend-api-client` | ADR 0032 §1–§7; H06; S01 | One contract-lock commit (see N2). `bun test packages/contract` (fails first); `bun run --cwd packages/contract gate` (redocly lint, bundle, generate, `git diff --exit-code`, typecheck); `bun packages/contract/scripts/check-route-coverage.ts` lists 61 of 61 operations (the plan first said 44; the live Hono routes are 61, see the T4 ledger row); `bunx turbo run typecheck --filter=@hris/api --filter=@hris/web` | T5 |
 | T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every BR maps to a Verification, every endpoint has a consumer | T3 |
 | T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in `Execution Context`; next BE and FE (Mikael). ARC stops until T16 and T22 | T4, T5 |
 | T7 | be | BE | module scaffold | `apps/api/go.mod`, `apps/api/go.sum`, `apps/api/cmd/`, `apps/api/internal/platform/{config,db,httpx,logging,redis,jobs}/`, `apps/api/internal/contract/`, `apps/api/migrations/`, `apps/api/sqlc.yaml`, `apps/api/.golangci.yml`, `apps/api/internal/archtest/` | `backend-dev-flow`, `backend-database`, `backend-testing` | ADR 0031 §1–§6, §9–§10; ADR 0034 §1–§2 | `cd apps/api && go test -race ./internal/platform/... ./internal/archtest/...` (envelope, error body, DB clone per package, depguard fixture fail first); `go tool goose -dir migrations up` on the track test DB; `go tool sqlc diff`; `go tool golangci-lint run`; `go vet ./...`; `bun run --cwd packages/contract gate` covers `internal/contract/` | T6 |
@@ -116,7 +116,7 @@ Notes:
 - Team mode: solo
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-21-be-golang-bff.md` (AC1–AC19 from `## Discovery`; every endpoint is rebuilt)
-- Contract SHA: `PENDING`
+- Contract SHA: `3ffdc71`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
 - Environment per track (O3, 2026-12-21; Redis 6379 has no free index, so every slot uses the test Redis on 6380):
@@ -155,7 +155,7 @@ Notes:
 ### Codebase findings
 
 - `apps/api/src`: 6,857 lines of production TypeScript and 14,757 lines of tests (`wc -l`, 2026-12-21).
-  44 route handlers in 17 `*.route.ts` files under `modules/auth` and `modules/application/`
+  61 route handlers (57 under `/api/app`, 4 under `/api/auth`; counted from Hono `app.routes` at T4; an earlier grep said 44) in 17 `*.route.ts` files under `modules/auth` and `modules/application/`
   (`activity-log`, `master`, `me`, `rbac`, `user`).
 - Prisma: 12 models, one squashed migration `apps/api/prisma/migrations/20261221000000_hris_init/`
   with the `pg_trgm` extension and the trigger `accounts_sessions_revoked_at_monotonic`.
@@ -398,3 +398,7 @@ BFF session and CSRF design, and the track split of the build. Next: ARC.
 | PLAN r1 | – | codex:gpt-6-luna medium | 7f04d1e | `codex exec -s read-only` | 0 | REVISE, F1 high and F2 medium accepted and fixed in 7cc35db (`docs/reviews/2026-12-21-be-golang-bff-plan-r1.md`) |
 | PLAN r2 | – | codex:gpt-6-luna medium | 7cc35db | `codex exec -s read-only` | 0 | APPROVED (`docs/reviews/2026-12-21-be-golang-bff-plan-r2.md`) |
 | O3 smoke | – | claude:sonnet (orca) | 978c419 | worker probe in throwaway worktree `probe-sonnet` | 0 | pass: 02f1ecb, 5ad37e3, bun 1.4.5, pg_isready, redis PONG, worker_done, clean tree; runtime effort medium |
+| approval | – | user | – | ask-list commands for this session: `git worktree add` and `remove`, `git merge --no-ff`, `git push`, `gh.ts pr create` | – | user, 2026-12-21: "Setujui semua prompt untuk sesi ini" |
+| toolchain | – | orchestrator | – | `brew install go` | 0 | go1.27.5 at `/opt/homebrew/bin/go` (user asked for the upgrade) |
+| launch T4 | T4 | claude:sonnet (orca, effort medium) | cb43bf2 → 3ffdc71 | worker spec `/tmp/hris-gobff/t4-spec.md` | 0 | succeeded; orchestrator rerun: `bun run --cwd packages/contract gate` exit 0 (11 pass), route coverage `61 of 61`; worker piped one RED run through `tail` (noted); choices: QueryEcho loose object, Guid pattern ids, `x-permission` list for requireAnyPerm, `x-guards`, stale `packages/shared/src/http.ts` ignored (T23 removes it) |
+| self-review ARC hand-off | T6 | orchestrator | 3ffdc71 | contract SHA recorded | – | next BE and FE (Mikael) |
