@@ -48,10 +48,11 @@ describe("jotaiStore on the server", () => {
     expect(jotaiStore.get(currentUserAtom)?.id).toBe("b");
   });
 
-  it("never lets the state of a request reach the store used outside a request", () => {
+  it("throws outside a request and never returns a shared store (T21 finding 4, BR16)", () => {
     current.request = new Request("https://hris.example.com/a");
     jotaiStore.set(currentUserAtom, userOf("a"));
     current.request = null;
-    expect(jotaiStore.get(currentUserAtom)).toBeNull();
+    expect(() => jotaiStore.get(currentUserAtom)).toThrow(/request/i);
+    expect(() => jotaiStore.set(currentUserAtom, userOf("x"))).toThrow(/request/i);
   });
 });
