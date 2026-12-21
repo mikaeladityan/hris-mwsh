@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { navigationTarget } from "@/components/layout/navigation-target";
+import { isInternalNavigationUrl, navigationTarget } from "@/components/layout/navigation-target";
 
 describe("navigation destinations", () => {
     it("keeps ordinary destinations unchanged", () => {
@@ -17,5 +17,17 @@ describe("navigation destinations", () => {
 
     it.each([undefined, "https://example.com", "//example.com", "javascript:alert(1)"])("rejects a missing or external destination %s", url => {
         expect(navigationTarget({ url }, "/", {})).toBeNull();
+    });
+});
+
+describe("isInternalNavigationUrl", () => {
+    it("accepts a same-origin path", () => {
+        for (const url of ["/", "/me", "/user?page=2"]) expect(isInternalNavigationUrl(url)).toBe(true);
+    });
+
+    it("refuses an empty, external, protocol-relative, or backslash link", () => {
+        for (const url of [undefined, "", "me", "https://evil.example", "//evil.example", "/\\evil.example", "/\\/evil.example"]) {
+            expect(isInternalNavigationUrl(url)).toBe(false);
+        }
     });
 });
