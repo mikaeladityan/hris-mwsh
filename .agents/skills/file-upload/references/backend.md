@@ -1,10 +1,11 @@
 # File and Document Upload — Backend
 
-Canonical: `apps/api/src/modules/application/qc/attachment/`
-(`attachment.{route,controller,service}.ts`). It has the full set: owner permission per owner
-type, `assertDocumentFile`, an active limit, `expected_version`, an idempotency key with a request
-hash, S3 cleanup, a tombstone delete, and audit events.
-Simpler variant: `purchase/po/term-document/` (no idempotency key; PO lock + `purchaseOrderChange`).
+No HRIS module stores business documents yet. The first one becomes the canonical example
+(`implementations.md`). It has the full set: owner permission per owner type,
+`assertDocumentFile`, an active limit, `expected_version`, an idempotency key with a request
+hash, S3 cleanup, a tombstone delete, and audit events. Files:
+`<module>/<scope>/attachment.{route,controller,service}.ts`.
+HRIS upload today: `apps/api/src/modules/application/me/signature/` (image, S3 first, then the DB).
 
 Library helpers (business-agnostic, A08):
 
@@ -32,8 +33,8 @@ route.get("/:owner_type/:owner_slug/:attachment_slug/download", requireAnyPerm(.
 route.delete("/:owner_type/:owner_slug/:attachment_slug", requireAnyPerm(...WRITE_KEYS), validate("param", …), requireOwnerPerm("write"), validate("json", RemoveSchema), removeHandler);
 ```
 
-- A single-owner feature uses one `requirePerm(key)` (PO term document: `requireAnyPerm` over the
-  three category keys; the service checks the exact category).
+- A single-owner feature uses one `requirePerm(key)`. A feature with several categories may use
+  `requireAnyPerm` over the category keys; the service then checks the exact category.
 - `bodyLimit` runs before any body parse (S06). The service checks the exact `file.size` again.
 
 ## Controller
@@ -62,7 +63,7 @@ export const uploadHandler = async (c: Ctx) => {
 
 ## Service — upload
 
-Order (QC attachment and FG reject):
+Order:
 
 1. `authorizeOwner(type, slug, actor, "write")`: the owner exists, the actor holds the owner key
    and the category read key, the owner state allows attachments (S05). Out of scope → 404.
@@ -123,10 +124,10 @@ const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) =
 
 | File | Covers |
 |---|---|
-| `apps/api/src/test/qc/attachment/attachment.service.test.ts` | Upload, replay, conflict, stale version, limit, invalid bytes, cleanup on failure, download scope, tombstone delete |
-| `apps/api/src/test/qc/attachment/attachment.routes.test.ts` | 201/200 replay, 400 two files, 413 body limit, 401, 403 per owner type |
-| `apps/api/src/test/purchase/po/term-document/*.test.ts` | Variant with the PO lock and history |
-| `apps/api/src/test/inventory/document-attachment/document-file.test.ts` | Magic bytes per type; MIME mismatch; empty file |
+| `apps/api/src/test/<module>/<scope>/attachment.service.test.ts` | Upload, replay, conflict, stale version, limit, invalid bytes, cleanup on failure, download scope, tombstone delete |
+| `apps/api/src/test/<module>/<scope>/attachment.route.test.ts` | 201/200 replay, 400 two files, 413 body limit, 401, 403 per owner type |
+| `apps/api/src/test/me/signature/` | HRIS image upload: magic bytes, S3 first, cleanup on failure |
+| `apps/api/src/test/lib/document-file.test.ts` | Magic bytes per type; MIME mismatch; empty file |
 | `apps/api/src/test/lib/s3.test.ts` | Key shape and error mapping |
 
 Build test files from bytes (`%PDF-`, PNG signature), not from real documents.

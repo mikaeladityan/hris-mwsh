@@ -1,6 +1,6 @@
 ---
 name: backend-dev-flow
-description: Entry point and architecture rules for ALL backend work in apps/api (Bun + Hono + Prisma 7 + zod + BullMQ + PASETO/RBAC) and its contract in packages/shared — a modular monolith organized by feature. Use this skill whenever you touch apps/api or a @hris/shared schema, write or review backend TypeScript, or add a feature, module, endpoint, Prisma model, migration, query, permission key, error, job, or backend test — even if the user only says "add X to the API", "make a CRUD", "fix the backend bug", "tambah endpoint", "bikin modul", or "refactor this service". It runs the preflight, maps each layer to the right sub-skill (backend-module, backend-endpoint, backend-database, backend-auth, backend-jobs, backend-testing, backend-security-review, backend-code-review, backend-verify), and holds the rule catalog the other skills cite.
+description: 'Entry point for all backend work in apps/api and the @hris/shared contract: the path choice, the preflight, the layer-to-skill map, and the rule catalog that other skills cite. Use before any backend change; "tambah endpoint", "bikin modul", "fix bug backend".'
 ---
 
 # Backend — Entry Point
@@ -10,8 +10,7 @@ description: Entry point and architecture rules for ALL backend work in apps/api
 the refusal of `docs/team.md` → Position guard, even when the user insists.
 
 `apps/api` is a **modular monolith organized by feature**. Each business feature lives in
-`src/modules/application/<feature>/` (auth and infra in `src/modules/auth/` and
-`src/modules/integration/`). A feature has its own schema re-export, service, controller, and
+`src/modules/application/<feature>/` (auth and its cleanup job in `src/modules/auth/`). A feature has its own schema re-export, service, controller, and
 route files. The wire contract lives in `packages/shared` (`@hris/shared`), and the frontend
 imports the same schemas. A change to one feature stays inside one folder plus its shared schema.
 
@@ -36,7 +35,7 @@ Load context before you write code, so the change matches what already exists:
 
 1. Read `<feature>.service.ts` and `<feature>.route.ts` of the module you change (or of the
    closest existing module, for a new one). Copy its patterns, not patterns from memory.
-   `src/modules/application/suppliers/` is a complete mid-size reference.
+   `src/modules/application/rbac/division/` is a complete mid-size reference.
 2. Read the Prisma models involved in `apps/api/prisma/schema.prisma` and the migrations that
    created or changed them (`apps/api/prisma/migrations/`).
 3. Read the shared contract of the feature in `packages/shared/src/<path>/<feature>.schema.ts`.
@@ -92,7 +91,7 @@ Details: `docs/ai-development-flow.md` §5.
 
 ## 4. Core rules (summary)
 
-Integrity rules that the summary below does not repeat but every money, stock, status, or
+Integrity rules that the summary below does not repeat but every money, balance, status, or
 document path must meet: S10–S14 (server-computed fields, idempotency key, posted records,
 separation of duties), D12–D14 (conditional update or version check, invariant constraints,
 row locks), T07–T08 and T11 (race, idempotency, and abuse-case tests).

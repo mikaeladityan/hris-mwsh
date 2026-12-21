@@ -1,6 +1,6 @@
 ---
 name: export-csv
-description: CSV export end to end, backend and frontend in one skill — the typed table report endpoints (POST /report/csv and /report/print with scope ALL or SELECTED), the legacy GET /export endpoints, the 50,000-row cap checked with count() first, UTF-8 BOM + CRLF + formula-injection escaping, the header round trip with the import, permission keys (read or *:export), the activity log, and the frontend side (apiFetchBlob service, useActionTableReport, useTableReportSelection, GenericReportActions buttons, filename, and when the client-side helper in components/ui/table/export.ts is allowed). Use when you add or change an export or report download, a CSV column set, an export button, or a plan row for one, or when the user says "export CSV", "export Excel", "download data", "unduh CSV", "tambah tombol export", "export terpilih", "export semua", "laporan CSV", "CSV tidak bisa dibuka di Excel".
+description: 'CSV export in the API and the web app: table report endpoints (ALL or SELECTED), the row cap, BOM, CRLF, formula escaping, permission keys, the activity log, and export buttons. Use to add or change an export; "export CSV", "unduh data", "export terpilih".'
 ---
 
 # Export CSV (backend + frontend)
@@ -58,7 +58,7 @@ Details and code: `references/backend.md`.
 |---|---|---|
 | Service | `reportCsv(request)` → `reportRows` → BOM + CRLF + escaped cells | `backend-endpoint` |
 | Controller | `reportCsvHandler` → `logActivity` → `csvResponse(buffer, "<x>-report.csv")` | `backend-endpoint` |
-| Tests | `apps/api/src/test/reports/` pattern | `backend-testing` |
+| Tests | `apps/api/src/test/<module>/` (`references/tests.md`) | `backend-testing` |
 
 Implement a cited export cap with `assertReportSize` after a `count()`. Never write a new cap (L355).
 
@@ -68,7 +68,7 @@ Details: `references/frontend.md`. On `done` the hook shows the notification "CS
 diunduh".
 
 Filename: the frontend `filename` decides the saved name, because the blob download ignores
-`Content-Disposition`. Use an Indonesian, kebab-case name (`pengeluaran-fg.csv`).
+`Content-Disposition`. Use an Indonesian, kebab-case name (`data-karyawan.csv`).
 
 ## 5. Tests
 

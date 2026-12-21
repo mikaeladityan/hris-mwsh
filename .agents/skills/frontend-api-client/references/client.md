@@ -1,7 +1,8 @@
 # Data Layer — Source
 
-Code shapes for the shared transport and one example feature (`master/charge-category`). Every
-example is taken from the real files. Read those files before you copy a pattern.
+Code shapes for the shared transport and the real HRIS feature `rbac/division`
+(`src/features/rbac/division/`), with `src/features/user/` for list URL state. A pattern that no
+HRIS feature has yet uses the placeholders `X`, `x`, and `<feature>`; replace every one before use.
 
 | File | Owns |
 |---|---|
@@ -11,18 +12,20 @@ example is taken from the real files. Read those files before you copy a pattern
 | `src/lib/api-client.ts` | `api = hc<AppType>("/")` typed Hono client (available; no feature uses it yet) |
 | `src/lib/utils/error.ts` | `handleApiFormError`, legacy `FetchError` / `ResponseError` |
 | `src/shared/store.ts` | `errorAtom`, `notificationAtom`, `authErrorAtom` |
-| `src/features/master/charge-category/*` | Example service, queries, hooks, labels, picker |
+| `src/features/rbac/division/` | Real service, query factory, WRITE and ACTION hooks |
+| `src/features/rbac/rbac-keys.ts` | Real query roots and `invalidateKeys` across features |
+| `src/features/user/` | Real list hooks, table state, and an option list |
 
 Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders and URL state
 (`frontend-route`), form schemas and converters (`frontend-forms`).
 
 ## Contents
 
-- [Contract imports (`@hris/shared`)](#contract-imports-erpshared)
+- [Contract imports (`@hris/shared`)](#contract-imports-hrisshared)
 - [`src/lib/api.ts`](#srclibapits)
-- [Service — `charge-category.service.ts`](#service--charge-categoryservicets)
-- [Query factory — `charge-category.queries.ts`](#query-factory--charge-categoryqueriests)
-- [Feature hooks — `use.charge-category.ts`](#feature-hooks--usecharge-categoryts)
+- [Service — `division.service.ts`](#service--divisionservicets)
+- [Query factory — `division.queries.ts`](#query-factory--divisionqueriests)
+- [Feature hooks — `use.division.ts`](#feature-hooks--usedivisionts)
 - [Option lists and pickers](#option-lists-and-pickers)
 - [Infinite query](#infinite-query)
 - [Idempotency key (FS10)](#idempotency-key-fs10)
@@ -35,13 +38,14 @@ Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders an
 
 ```ts
 import type { PaginatedResponse } from "@hris/shared";
-import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO } from "@hris/shared";
 import {
-    QueryChargeCategorySchema,
-    type QueryChargeCategoryDTO,
-    type RequestChargeCategoryDTO,
-    type ResponseChargeCategoryDTO,
-} from "@hris/shared/master/charge-category/charge-category.schema";
+    ResponseDivisionListSchema,
+    ResponseDivisionSchema,
+    type QueryDivisionDTO,
+    type RequestDivisionDTO,
+    type ResponseDivisionDTO,
+    type ResponseDivisionListDTO,
+} from "@hris/shared/rbac/division/division.schema";
 ```
 
 - `@hris/shared` exports `.` (`src/index.ts`) and `./*` (`src/*.ts`). The path mirrors the
@@ -111,23 +115,35 @@ Behavior (`requestWithAuth`):
 The backend error body is `{ message, details?: [{ path, message }] }`. Check `res.ok`, never a
 discriminator field.
 
-## Service — `charge-category.service.ts`
+## Service — `division.service.ts`
+
+Shortened from `src/features/rbac/division/division.service.ts`:
 
 ```ts
 import { apiFetch } from "@/lib/api";
-import type { PaginatedResponse } from "@hris/shared";
-import type { QueryChargeCategoryDTO, RequestChargeCategoryDTO, ResponseChargeCategoryDTO } from "@hris/shared/master/charge-category/charge-category.schema";
+import {
+    ResponseDivisionListSchema, ResponseDivisionSchema,
+    type QueryDivisionDTO, type RequestDivisionDTO, type ResponseDivisionDTO, type ResponseDivisionListDTO,
+} from "@hris/shared/rbac/division/division.schema";
+import { parseRbacResponse } from "../rbac-response";
 
-const BASE = "/master/charge-category";
+const BASE = "/rbac/divisions";
 
-export const list = (params: QueryChargeCategoryDTO = {}): Promise<PaginatedResponse<ResponseChargeCategoryDTO, QueryChargeCategoryDTO>> =>
-    apiFetch<PaginatedResponse<ResponseChargeCategoryDTO, QueryChargeCategoryDTO>>(BASE, { searchParams: params });
-export const detail = (id: number): Promise<ResponseChargeCategoryDTO> => apiFetch<ResponseChargeCategoryDTO>(`${BASE}/${id}`);
-export const create = (body: RequestChargeCategoryDTO): Promise<ResponseChargeCategoryDTO> => apiFetch<ResponseChargeCategoryDTO>(BASE, { method: "POST", json: body });
-export const update = (id: number, body: Partial<RequestChargeCategoryDTO>): Promise<ResponseChargeCategoryDTO> => apiFetch<ResponseChargeCategoryDTO>(`${BASE}/${id}`, { method: "PUT", json: body });
-export const remove = (id: number): Promise<{ deleted: number }> => apiFetch<{ deleted: number }>(`${BASE}/${id}`, { method: "DELETE" });
+export const list = async (params: QueryDivisionDTO = {}): Promise<ResponseDivisionListDTO> =>
+    parseRbacResponse(ResponseDivisionListSchema, await apiFetch<unknown>(BASE, {
+        searchParams: { page: params.page, take: params.take, search: params.search, parent_id: params.parent_id, visibility: params.visibility },
+    }));
+export const create = async (body: RequestDivisionDTO): Promise<ResponseDivisionDTO> =>
+    parseRbacResponse(ResponseDivisionSchema, await apiFetch<unknown>(BASE, { method: "POST", json: body }));
+export const update = async (id: string, body: Partial<RequestDivisionDTO>): Promise<ResponseDivisionDTO> =>
+    parseRbacResponse(ResponseDivisionSchema, await apiFetch<unknown>(`${BASE}/${id}`, { method: "PATCH", json: body }));
+// hide = soft-delete, show = restore.
+export const changeVisibility = (id: string, action: "hide" | "show"): Promise<{ message: string }> =>
+    apiFetch(`${BASE}/${id}/visibility`, { method: "PATCH", searchParams: { action } });
 ```
 
+- Parse each response with its shared schema (FD02). `parseRbacResponse` turns a parse failure
+  into `ApiClientError(502)`.
 - Use the method the backend route declares (`PUT` or `PATCH`). Read the route file, or
   `docs/modules/<module>/api.md` and the plan before the `be` track merges.
 - An action without data returns `Promise<void>`. An export returns `Promise<Blob>` through
@@ -135,45 +151,67 @@ export const remove = (id: number): Promise<{ deleted: number }> => apiFetch<{ d
 - Always go through a service, never `apiFetch` in a component (FA02). The service is also the
   mock point for hook tests (FQ03).
 
-## Query factory — `charge-category.queries.ts`
+## Query factory — `division.queries.ts`
+
+From `src/features/rbac/division/division.queries.ts`; the roots live in `src/features/rbac/rbac-keys.ts`
+(`RBAC_KEYS.division = ["rbac.division"]`):
 
 ```ts
 import { queryOptions } from "@tanstack/react-query";
-import * as service from "./charge-category.service";
-import type { QueryChargeCategoryDTO } from "@hris/shared/master/charge-category/charge-category.schema";
+import { RBAC_KEYS } from "../rbac-keys";
+import * as divisionService from "./division.service";
 
-export const CHARGE_CATEGORY_KEY = "master.charge-category";
-export const chargeCategoryQueries = {
-    list: (params: QueryChargeCategoryDTO) => queryOptions({ queryKey: [CHARGE_CATEGORY_KEY, params], queryFn: () => service.list(params) }),
-    detail: (id: number) => queryOptions({ queryKey: [CHARGE_CATEGORY_KEY, id], queryFn: () => service.detail(id) }),
+export const divisionQueries = {
+    tree: () => queryOptions({ queryKey: [...RBAC_KEYS.division, "tree"] as const, queryFn: () => divisionService.tree(), staleTime: 30_000 }),
+    hidden: () => queryOptions({
+        queryKey: [...RBAC_KEYS.division, "hidden"] as const,
+        queryFn: () => divisionService.list({ visibility: "hidden", take: 100 }),
+        staleTime: 30_000,
+    }),
 };
 ```
+
+Every key of the feature starts with its root, so one `invalidateQueries({ queryKey: root })`
+reaches all of them (FD05). A list with params puts them in the key:
+`[...USER_LIST_KEY, params]` in `src/features/user/user.queries.ts`.
 
 The loader and the hook call the same factory with the same input, so the hook hits the cache
 that the loader filled. `setupRouterSsrQueryIntegration` handles hydration. A conditional
 single query spreads the factory: `useQuery({ ...xQueries.detail(id), enabled: !!id })` is
 fine only when nothing calls `.refetch()` on it (next section).
 
-## Feature hooks — `use.charge-category.ts`
+## Feature hooks — `use.division.ts`
 
-READ — list and detail in one hook, gated with `skipToken`. `refetch` calls only the active
-query:
+READ — one hook per query is the simplest shape (`useUserList`, `useUserDetail` in
+`src/features/user/use.user.ts`). Gate a query that may not run with `skipToken`
+(`useHiddenDivisions` in `src/features/rbac/division/use.division.ts`):
 
 ```ts
-export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) {
-    const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
+export function useHiddenDivisions(canManage: boolean) {
+    const options = divisionQueries.hidden();
+    const q = useQuery({ ...options, queryFn: canManage ? options.queryFn : skipToken });
+    return { items: q.data?.items ?? NO_DIVISIONS, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
+}
+```
+
+A combined list and detail hook gates both queries with `skipToken`, and `refetch` calls only
+the active query. No HRIS hook combines them; `X`, `x`, and `xQueries` are placeholders:
+
+```ts
+export function useX(params?: QueryXDTO, id?: string) {
+    const validId = typeof id === "string" && id.length > 0;
     const listActive = params !== undefined && !validId;
     const detailActive = validId && params === undefined;
     const list = useQuery({
-        queryKey: chargeCategoryQueries.list(params ?? {}).queryKey,
-        queryFn: listActive ? chargeCategoryQueries.list(params).queryFn : skipToken,
+        queryKey: xQueries.list(params ?? {}).queryKey,
+        queryFn: listActive ? xQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        queryKey: chargeCategoryQueries.detail(validId ? id : 0).queryKey,
-        queryFn: detailActive ? chargeCategoryQueries.detail(id).queryFn : skipToken,
+        queryKey: xQueries.detail(validId ? id : "").queryKey,
+        queryFn: detailActive ? xQueries.detail(id).queryFn : skipToken,
     });
     return {
-        chargeCategories: list.data, chargeCategory: detail.data,
+        items: list.data, item: detail.data,
         isLoading: list.isLoading || detail.isLoading, isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
@@ -184,11 +222,11 @@ export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) 
 }
 ```
 
-**Combined hook `refetch`.** At most one of the two queries is active (`isListActive`,
-`isDetailActive` in `use.charge-category.ts`). A `refetch()` on a `skipToken` query sends no request.
+**Combined hook `refetch`.** At most one of the two queries is active (`listActive`,
+`detailActive` above). A `refetch()` on a `skipToken` query sends no request.
 The query then goes to the `error` state with `Missing queryFn` (`ensureQueryFn`). The combined
 `isError` turns true. Refetch only the active query:
-`refetch: async () => { if (isListActive) await list.refetch(); if (isDetailActive) await detail.refetch(); }`.
+`refetch: async () => { if (listActive) await list.refetch(); if (detailActive) await detail.refetch(); }`.
 
 **Gotcha — `enabled: false` does not stop a manual `.refetch()`.** In TanStack Query v5,
 `enabled` blocks only automatic fetches (mount, focus, interval). A combined hook exposes
@@ -196,78 +234,80 @@ The query then goes to the `error` state with `Missing queryFn` (`ensureQueryFn`
 `detail.refetch()` with an empty id (`detail(slug ?? "")`). That sends a stray `GET /<feature>/`
 that returns 404, once per click. `skipToken` as `queryFn` blocks the request, but a manual
 refetch of that query still sets its `error` state (bug above). So gate the query with
-`skipToken` and gate the `refetch` call with the same condition. This happened in
-`inventory/rm/use.rm.ts` and five mirror modules (`fg`, `suppliers`, `suppliers/fragrance`,
-`outlet`, `warehouse`). Copy the gating of `queryFn` from `master/unit/use.unit.ts` and
-`use.charge-category.ts`, and the `refetch` from the example above, not from those files.
+`skipToken` and gate the `refetch` call with the same condition. This bug happened in six
+earlier list modules. Copy the gating of `queryFn` and the `refetch` from the example above.
+HRIS code that gates with `skipToken`: `src/features/rbac/account/use.account.ts`.
 
-WRITE — create and update:
-
-Adapted from `use.charge-category.ts`: the toast text follows DS-W03, the source still says "berhasil".
+WRITE — create and update, from `useFormDivision`. The toast text follows DS-W03:
 
 ```ts
-export function useFormChargeCategory() {
+export function useFormDivision() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: [CHARGE_CATEGORY_KEY], type: "all" });
 
-    const create = useMutation<ResponseChargeCategoryDTO, ApiClientError, RequestChargeCategoryDTO>({
-        mutationKey: [CHARGE_CATEGORY_KEY, "create"],
-        mutationFn: (body) => chargeCategoryService.create(body),
+    // Create errors are mapped by the form (field errors) and the dialog (toast).
+    const create = useMutation<ResponseDivisionDTO, ApiClientError, RequestDivisionDTO>({
+        mutationFn: (body) => divisionService.create(body),
         onSuccess: () => {
-            setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya ditambahkan" });
-            void invalidate();
+            setNotif({ title: "Tambah Divisi", message: "Divisi berhasil ditambahkan" });
+            invalidateKeys(qc, DIVISION_DEPENDENTS);
         },
     });
-    const update = useMutation<ResponseChargeCategoryDTO, ApiClientError, { id: number; body: Partial<RequestChargeCategoryDTO> }>({
-        mutationKey: [CHARGE_CATEGORY_KEY, "update"],
-        mutationFn: ({ id, body }) => chargeCategoryService.update(id, body),
-        onSuccess: () => { setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya diperbarui" }); void invalidate(); },
+    const update = useMutation<ResponseDivisionDTO, ApiClientError, { id: string; body: Partial<RequestDivisionDTO> }>({
+        mutationFn: ({ id, body }) => divisionService.update(id, body),
+        onSuccess: () => {
+            setNotif({ title: "Ubah Divisi", message: "Divisi berhasil diperbarui" });
+            invalidateKeys(qc, DIVISION_DEPENDENTS);
+        },
+        onError: (err) => setError({ message: err.message || "Gagal memperbarui divisi" }),
     });
     return { create, update };
 }
 ```
 
-ACTION — non-CRUD verbs (delete, status, bulk, restore). An action hook may set `errorAtom` in
-`onError` when no form shows the error:
+ACTION — non-CRUD verbs (delete, status, bulk, restore), from `useActionDivision`. An action
+hook may set `errorAtom` in `onError` when no form shows the error:
 
 ```ts
-const remove = useMutation<{ deleted: number }, ApiClientError, number>({
-    mutationFn: (id) => chargeCategoryService.remove(id),
+const hide = useMutation<{ message: string }, ApiClientError, string>({
+    mutationFn: (id) => divisionService.changeVisibility(id, "hide"),
     onSuccess: () => {
-        setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya dihapus" });
-        void qc.invalidateQueries({ queryKey: [CHARGE_CATEGORY_KEY], type: "all" });
+        setNotif({ title: "Sembunyikan Divisi", message: "Divisi disembunyikan" });
+        invalidateKeys(qc, DIVISION_DEPENDENTS);
     },
-    onError: (err) => setError({ message: err.message || "Gagal menghapus jenis biaya" }),
+    onError: (err) => setError({ message: err.message || "Gagal menyembunyikan divisi" }),
 });
 ```
 
-TABLE STATE and QUERY wrapper (full URL-state rules: `frontend-route`
+TABLE STATE and QUERY wrapper, shortened from `useUserTableState` and `useUserQuery` in
+`src/features/user/use.user.ts` (full URL-state rules: `frontend-route`
 `references/search-state.md`):
 
 ```ts
-const ROUTE_ID = "/(application)/master/charge-category/";
-const ROUTE_PATH = "/master/charge-category/";
+// `useSearch` resolves `from` against the route ID (group included);
+// `useNavigate` resolves `from` against the fullPath (group stripped).
+const ROUTE_ID = "/(application)/user/";
+const ROUTE_PATH = "/user/";
 
-export function useChargeCategoryTableState() {
+export function useUserTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = QueryChargeCategorySchema.parse(useSearch({ from: ROUTE_ID }));
+    const search = useSearch({ from: ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryChargeCategoryDTO>) =>
-            navigate({ from: ROUTE_PATH, search: (prev: QueryChargeCategoryDTO) => ({ ...prev, ...next }) }),
+        (next: Partial<QueryUserDTO>) => navigate({ from: ROUTE_PATH, search: (prev: QueryUserDTO) => ({ ...prev, ...next }) }),
         [navigate],
     );
     const commitSearch = useCallback((value: string) => {
-        void patch({ search: value.trim() || undefined, page: 1 });
+        void patch({ search: value || undefined, page: 1 });
     }, [patch]);
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
-    // sortBy / sortOrder; filters; queryParams via useMemo; setPage, setPageSize (resets page: 1)
+    // queryParams via useMemo; setPage, setPageSize (resets page: 1), filter setters
     // Never `useState(search.search)` + `useDebounce` + effect: see frontend-route search-state.md
 }
 
-export function useChargeCategoryQuery(params: QueryChargeCategoryDTO) {
-    const q = useChargeCategory(params);
-    return { data: q.chargeCategories?.items ?? [], meta: q.chargeCategories, ...q };
+export function useUserQuery(params: QueryUserDTO) {
+    const q = useUserList(params);
+    return { items: q.data?.items ?? [], total: q.data?.total ?? 0, isLoading: q.isLoading, isFetching: q.isFetching, isError: q.isError, refetch: q.refetch };
 }
 ```
 
@@ -279,59 +319,69 @@ export function useChargeCategoryQuery(params: QueryChargeCategoryDTO) {
 
 ## Option lists and pickers
 
-A picker hook in its own file (`use.<feature>-picker.ts`, kebab-case leaf) loads one page of
-options with a longer `staleTime`, then maps to `{ value, label, description }`:
+A picker hook loads its options with a longer `staleTime`, then maps them to
+`{ value, label, description }`. HRIS example: `useRoleOptions` in `src/features/user/use.user.ts`
+with `roleOptionQueries` in `user.queries.ts`:
 
 ```ts
-const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy: "name", sortOrder: "asc", take: 500 }), staleTime: 5 * 60_000 });
+export const roleOptionQueries = {
+    options: () => queryOptions({ queryKey: USER_ROLE_OPTIONS_KEY, queryFn: userService.listRoleOptions, staleTime: 5 * 60 * 1000 }),
+};
+export function useRoleOptions(options?: UseRoleOptionsOptions) {
+    const { data, isLoading } = useQuery(roleOptionQueries.options());
+    return { options: toRoleSelectOptions(data ?? [], options), isLoading };
+}
 ```
 
-- Explain in a comment why one page is complete (here: the server caps active categories at 200).
+- A new picker hook goes in its own file (`use.<feature>-picker.ts`, kebab-case leaf).
+- When a picker loads one page of a paged list, explain in a comment why one page is complete
+  (for example a server cap on the number of active rows).
 - Merge the options the record already carries, so a retired option never blocks an edit.
-- `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`) is the existing small-catalog case. It loads
-  active channels through the `channelQueries.all` infinite query of § Infinite query. `nextListPage` still bounds its pages.
-  A screen may use it for a filter.
-- A picker over a large list searches on the server and shows the first page (`rm-picker.tsx`).
+- A small catalog may load all pages through an infinite query (§ Infinite query). `nextListPage`
+  still bounds its pages. A screen may use it for a filter.
+- A picker over a large list searches on the server and shows the first page
+  (`useMasterUserSelect` in `src/features/master/user/use.user.ts`, `account-assign-picker.tsx`).
 - For list pagination, see `frontend-ui/references/data-table.md` → One core, three modes.
 - A deliberate projection (selector fields only) uses the shared `ResponseXOptionDTO`. Parse
   `ResponseXOptionSchema.array()` at the service or query boundary.
 
 ## Infinite query
 
-ERP pagination is `page` / `take` with a `total`. An infinite list derives the next page with `nextListPage`
-(`inventory/issuance/channel/channel.queries.ts`):
+HRIS pagination is `page` / `take` with a `total`. An infinite list derives the next page with
+`nextListPage` (`src/features/me/notification/notification.queries.ts`):
 
 ```ts
-all: (params: Omit<QueryIssuanceChannelDTO, "page"> = {}) =>
+list: () =>
     infiniteQueryOptions({
-        queryKey: ["inventory.fg.issuance.channel", "all", params],
+        queryKey: [NOTIFICATION_KEY, "list"],
         initialPageParam: 1,
-        queryFn: ({ pageParam }) => channelService.list({ ...params, page: pageParam, take: 100 }),
-        getNextPageParam: (lastPage) => nextListPage(lastPage),   // @hris/shared/lib/boundary (ADR 0013)
+        queryFn: ({ pageParam }) => notificationService.list({ page: pageParam, take: NOTIFICATION_LIST_TAKE_DEFAULT }),
+        getNextPageParam: (last) => nextListPage(last),   // @hris/shared/lib/boundary (ADR 0013)
+        staleTime: LIST_STALE_TIME,
     }),
 ```
 
-A list screen `feed` takes the query without `page` and `take`, and sets `take` itself
-(`purchase/po/po.queries.ts`):
+A list screen `feed` takes the query without `page` and `take`, and sets `take` itself. No HRIS
+list screen has one yet; `X` and `x` are placeholders:
 
 ```ts
-feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) =>
+feed: (query: Omit<QueryXDTO, "page" | "take"> = {}) =>
     infiniteQueryOptions({
-        queryKey: purchasePoKeys.feed(query),   // nests under the feature root key (FD05)
+        queryKey: xKeys.feed(query),   // nests under the feature root key (FD05)
         initialPageParam: 1,
-        queryFn: ({ pageParam }) => poService.list({ ...query, page: pageParam as number, take: 25 }),
+        queryFn: ({ pageParam }) => xService.list({ ...query, page: pageParam as number, take: 25 }),
         getNextPageParam: (lastPage) => nextListPage(lastPage),
     }),
 ```
 
 Read pages with `q.data?.pages.flatMap((page) => page.items)`. A table in mode 2 or 3
-loads the next page through the `DataTable` `loadMore` prop. A card list (PO lists on mobile) uses
+loads the next page through the `DataTable` `loadMore` prop. A card list (a list on mobile) uses
 `LoadMoreStatus` and `useLoadMoreSentinel` (`frontend-ui` `references/data-table.md`).
 
 ## Idempotency key (FS10)
 
-When the shared request schema has `idempotency_key`, the WRITE hook owns the key
-(`useFormFGStockAdjust` in `features/inventory/fg/stock/use.stock.ts`):
+When the shared request schema has `idempotency_key`, the WRITE hook owns the key. No HRIS
+feature has one yet:
 
 1. `useState(() => crypto.randomUUID())` per hook instance.
 2. A new key when the dialog opens (`open` goes from false to true).
@@ -345,8 +395,8 @@ When the shared request schema has `idempotency_key`, the WRITE hook owns the ke
 
 ## Mutation outcome states (FS12)
 
-A write can commit while the answer is lost. Treat that answer as uncertain, never as a failure (ADR 0015). Reference
-implementation: `useFormTrackingShipment` and the tracking shipment sheet.
+A write can commit while the answer is lost. Treat that answer as uncertain, never as a failure (ADR 0015). No HRIS
+screen uses the layer yet. Its tests: `src/test/hooks/use.command-outcome.test.tsx`, `src/test/hooks/use.command-key.test.tsx`.
 
 | Piece | Where | Rule |
 |---|---|---|
@@ -362,7 +412,7 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   before it. Only those unlock the form (L305). These keep the outcome uncertain: a 429, a 401/403/404, a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx.
   The generic 422 `VALIDATION_ERROR` also keeps it uncertain, because the route validator raises it too.
   So does a 400 outside the post-replay list. Prove each listed code by its
-  throw sites, not by a module-wide grep (review r3 F10 of the reference plan).
+  throw sites, not by a module-wide grep.
 - **Refresh after the commit.** Never return or await a refresh in `onSuccess`: a rejected `onSuccess` promise turns
   the committed mutation into `error`. Refresh after `mutateAsync` resolves. A refresh is fresh only when each target
   query ends in `success` with new data from a fetch this refresh started (L306). `refetchQueries` resolves for a
@@ -377,7 +427,7 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   send starts (an in-flight lock), not only after a failure, so an unmount during the send cannot reopen a new
   command. Claim the slot with the key before the mutation is queued; every slot transition names the attempt key and
   applies only when the slot still holds it (L307). While an attempt exists, the write forms that share the slot are
-  read-only (pilot: the other shipment sheets of the PO).
+  read-only.
 - **Multi-read recovery.** Model a recovery that waits on several reads as one state machine; test its
   response orders as one table (L541).
 - Tests: FQ08 (`frontend-testing/references/patterns.md` → Mutation outcome).
@@ -396,25 +446,28 @@ Use this pattern when a loaded list must show a confirmed change immediately.
 
 ## Cross-feature invalidation
 
-A mutation that changes data of other features invalidates their roots. Put a shared helper in
-`src/lib/` when two features need the same set (`src/lib/recipe-bom-cache.ts`):
+A mutation that changes data of other features invalidates their roots. HRIS example:
+`src/features/rbac/rbac-keys.ts` and `use.division.ts`. A Division name shows in the tree, in
+Role names, in account rows, and in the user Role dropdown:
 
 ```ts
-export const invalidateRecipeBom = async (client: QueryClient): Promise<void> => {
-    await Promise.all([
-        client.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" }),
-        client.invalidateQueries({ queryKey: ["forecast.recipe.bom"], type: "all" }),
-        client.invalidateQueries({ predicate: (query) => query.queryKey[0] === "forecast-rm" && query.queryKey[1] !== "run", type: "all" }),
-    ]);
-};
+// rbac-keys.ts
+export function invalidateKeys(qc: QueryClient, keys: readonly (readonly string[])[]): void {
+    for (const queryKey of keys) void qc.invalidateQueries({ queryKey, type: "all" });
+}
+// use.division.ts
+const DIVISION_DEPENDENTS = [RBAC_KEYS.division, RBAC_KEYS.role, RBAC_KEYS.account, USER_ROLE_OPTIONS_KEY] as const;
 ```
+
+Put a shared helper in `src/lib/` when features outside one module need the same set.
 
 ## Tests outline
 
 Recipes: `frontend-testing` `references/patterns.md`. Per feature, in `src/test/<module>/`:
 
 - `<feature>.service.test.ts` — `vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }))`. Assert the
-  exact calls: `expect(apiFetchMock.mock.calls).toEqual([["/master/unit", { searchParams: {...} }], ...])` (FQ07).
+  exact calls, for example `expect(apiFetchMock).toHaveBeenCalledWith("/rbac/divisions", { searchParams: {...} })`
+  in `src/test/rbac/division.service.test.ts` (FQ07).
 - `use.<feature>.test.tsx` — `/** @vitest-environment jsdom */`, `vi.mock` the service module,
   `renderHook` with a fresh `QueryClient` (`retry: false`) and a `JotaiProvider` around it.
   Assert the service call and `invalidateQueries` with `{ queryKey: [ROOT], type: "all" }`.

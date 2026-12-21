@@ -1,6 +1,6 @@
 # Anti-patterns — Habits That Do Not Port
 
-Each row is a habit from a React SPA, Next.js, an older TanStack setup, or old ERP code that is
+Each row is a habit from a React SPA, Next.js, an older TanStack setup, or older code that is
 wrong here. This is the only file in the skill that names banned APIs.
 
 | Habit | Why it is wrong here | Do this | Rule |
@@ -16,14 +16,14 @@ wrong here. This is the only file in the skill that names banned APIs.
 | `ResponseXSchema.extend(...)` to "add a missing field" | Patches the contract locally | Fix the shared schema (contract lock, flow §6.2) | FD01 |
 | `z.coerce.number()` in a form or search schema | Hides bad input, turns `""` into `0` | Convert at the form boundary; `zQueryNumber` / `zQueryBool` | FF04 |
 | `queryKey` / `queryFn` written inline in a hook and again in the loader | Two keys, double fetch, missed invalidation | One query factory in `<feature>.queries.ts` | FA06 |
-| `enabled: !!id` on a combined list + detail hook that exposes `refetch()` | Manual `refetch()` ignores `enabled`; stray `GET /<feature>/` 404s (real incident in `use.rm.ts` and five mirror modules) | `queryFn: id ? factory.detail(id).queryFn : skipToken` | FD10 |
+| `enabled: !!id` on a combined list + detail hook that exposes `refetch()` | Manual `refetch()` ignores `enabled`; stray `GET /<feature>/` 404s (a real incident in six list modules) | `queryFn: id ? factory.detail(id).queryFn : skipToken` | FD10 |
 | `refetch: () => Promise.all([list.refetch(), detail.refetch()])` in a combined hook | One query is always on `skipToken`; its `refetch()` sets the `error` state (`Missing queryFn`), so `isError` turns true after a "Refresh" click. | Call `refetch()` only on the active query, with the same condition as its `queryFn` (`frontend-api-client/references/client.md`) | FD10 |
-| Search input `useState(search.search ?? "")` + `useDebounce` + an effect that patches the URL | `useState` reads the URL once: back or forward navigation leaves stale text in the input; the mount effect resets `page` to 1. (`forecast/recipe/use.recipe.ts` keeps a guarded manual debounce; `frontend-route/references/search-state.md`) | `useDebouncedUrlInput(search.search ?? "", commitSearch)` from `@/shared/hooks` (`frontend-route/references/search-state.md`) | FD04, FT05 |
+| Search input `useState(search.search ?? "")` + `useDebounce` + an effect that patches the URL | `useState` reads the URL once: back or forward navigation leaves stale text in the input; the mount effect resets `page` to 1. (`frontend-route/references/search-state.md`) | `useDebouncedUrlInput(search.search ?? "", commitSearch)` from `@/shared/hooks` (`frontend-route/references/search-state.md`) | FD04, FT05 |
 | `queryClient.ensureQueryData` / `fetchQuery` / `prefetchQuery` in new code | Deprecated in TanStack Query 5.104 | `queryClient.query({ ...opts, staleTime: "static" })`; `infiniteQuery` for infinite options | FD05 |
 | `useMutation({ mutationFn })` with inferred generics | Silently widens when the service changes | `useMutation<ResponseDTO, ApiClientError, RequestDTO>` | FT09 |
 | Mutation inside a hook named `use<X>` | Mixes read and write concerns | `useForm<X>` / `useAction<X>` | FD10 |
 | `import ... from "@/features/<other>/<other>.service"` | Couples features through internals | Import the other feature's queries or hook | FA03 |
-| `inventory.fg.schema.ts` inside `features/inventory/fg/` | Repeats the ancestor folder | `fg.schema.ts` | FA09 |
+| `rbac.division.schema.ts` inside `features/rbac/division/` | Repeats the ancestor folder | `division.schema.ts` | FA09 |
 | `useEffect(() => setB(a * 2), [a])` | Extra render, stale state | `const b = a * 2` during render | FT05 |
 | `useEffect` + `fetch` + `useState` for data | Waterfalls, no cache, race conditions | Feature hook on the query factory | FT05, FA06 |
 | Redux, Zustand, MobX, Valtio, or a new jotai atom for server data | Second source of truth | URL search params, TanStack Query; atoms only for app-wide state | FT07 |

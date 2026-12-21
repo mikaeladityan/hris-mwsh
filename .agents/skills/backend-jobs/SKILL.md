@@ -1,6 +1,6 @@
 ---
 name: backend-jobs
-description: Background jobs in the backend with Redis (ioredis) + BullMQ — the worker process (src/worker.ts), queue names in src/config/queue.ts, queue and worker files inside a feature, deterministic job ids, retries with attempts and backoff, Redis locks (SET NX), progress and status endpoints, repeatable (cron) jobs, long-running runs such as forecasts, and the missing outbox. Use whenever work must happen outside the request — "export besar", "jalankan tiap malam", "queue", "BullMQ", "worker", "cron", "retry job", "job stuck", "progress import" — or when you touch src/worker.ts, src/config/queue.ts, a *.queue.ts, *.worker.ts, or *.processor.ts file.
+description: 'Background jobs with Redis and BullMQ: the worker process, queue names, job ids, retries, SET NX locks, progress endpoints, and repeatable jobs. Use when work runs outside the request, or for "queue", "worker", "cron", "job macet", or a change to src/worker.ts or a queue file.'
 ---
 
 # Background Jobs (Redis + BullMQ)
@@ -13,9 +13,9 @@ progress, repeatable jobs, and graceful shutdown. Processors run only in the wor
 |---|---|
 | `references/setup.md` | Worker process, `QUEUES`, `bullConnection`, Redis, local run, registration |
 | `references/module-jobs.md` | Adding a queue and a worker to a feature (payload, processor, enqueue, tests) |
-| `../backend-dev-flow/references/rules/jobs.md` → J02 | A DB change must trigger a job: what ERP does today and the open decision |
+| `../backend-dev-flow/references/rules/jobs.md` → J02 | A DB change must trigger a job: what HRIS does today and the open decision |
 | `references/schedules.md` | Cron work as BullMQ repeatable jobs |
-| `references/long-running.md` | Forecast runs, large exports, anything with progress, locks, or chunks |
+| `references/long-running.md` | Runs (for example a payroll run), large exports, anything with progress, locks, or chunks |
 
 A file import or a Google Sheets mirror has its own cross-track skill: `import-pipeline` or
 `sheet-sync`. Load it with this skill; it names the queue steps it needs from here.
@@ -26,7 +26,7 @@ A file import or a Google Sheets mirror has its own cross-track skill: `import-p
 Must the work finish before the response, and is it small?   → do it in the request (service call)
 Large file, many rows, slow external API, or CPU-heavy?      → BullMQ job + status endpoint (202)
 Mirror of a DB change that may fail without harm?            → void enqueue after the write + recovery path
-Must never be lost and must match a DB change?               → open decision: ERP has no outbox (J02)
+Must never be lost and must match a DB change?               → open decision: HRIS has no outbox (J02)
 Runs on a timetable?                                         → repeatable job in the worker (J09)
 ```
 

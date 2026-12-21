@@ -1,7 +1,7 @@
 # External IO — the Only Place for Fakes
 
-S3 storage, Google Sheets, outbound HTTP (Bank Indonesia exchange rates), and BullMQ enqueues are
-not the code under test, so tests replace them. Postgres and Redis are part of the system and are
+S3 storage, Google Sheets, outbound HTTP, and BullMQ enqueues are not the code under test, so
+tests replace them. Postgres and Redis are part of the system and are
 never faked (T04, A07).
 
 ## Use `spyOn`, scoped to one file
@@ -15,7 +15,8 @@ afterEach(() => putSpy.mockClear());
 ```
 
 ```ts
-import { GoogleSheetsClient } from "../../lib/google-sheets.js";
+// GoogleSheetsClient does not exist yet; the first sheet mirror adds it to src/lib/ (`sheet-sync`).
+import { GoogleSheetsClient } from "../../lib/<sheet client>.js";
 
 const readSpy = spyOn(GoogleSheetsClient.prototype, "readRange").mockResolvedValue([["SLUG", "CODE", "NAME"]]);
 const writeSpy = spyOn(GoogleSheetsClient.prototype, "writeRange").mockResolvedValue(undefined);
@@ -23,9 +24,9 @@ const writeSpy = spyOn(GoogleSheetsClient.prototype, "writeRange").mockResolvedV
 ```
 
 ```ts
-import { supplierImportQueue } from "../../../modules/application/suppliers/import/queue/supplier-import.queue.js";
+import { employeeImportQueue } from "../../../modules/application/employee/import/queue/employee-import.queue.js";   // target module
 
-const addSpy = spyOn(supplierImportQueue, "add").mockResolvedValue({} as never);   // reason: Job type not needed here
+const addSpy = spyOn(employeeImportQueue, "add").mockResolvedValue({} as never);   // reason: Job type not needed here
 ```
 
 Why `spyOn` and not `mock.module`: `mock.module` replaces the module for the whole `bun test`
@@ -36,7 +37,7 @@ silently. `src/test/me/me.service.test.ts` documents this with `spyOn(s3Lib, "pu
 ## Keep external IO in a small `src/lib/` module
 
 - One module or one client class per external system: `src/lib/s3.ts` (functions on Bun's
-  `S3Client`), `src/lib/google-sheets.ts` (`GoogleSheetsClient`).
+  `S3Client`); a future `GoogleSheetsClient` class in `src/lib/`.
 - Services call these functions; tests spy on them. No interface plus fake class (A07).
 - A kill switch in `env.ts` turns a mirror off (`<X>_SHEET_SYNC_ENABLED=false` in `.env.test`).
 

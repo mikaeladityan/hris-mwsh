@@ -8,13 +8,13 @@ apps/api/src/modules/application/<feature>/
 ├─ <feature>.service.ts      # business rules + every Prisma call; functional exports
 ├─ <feature>.controller.ts   # thin handlers: getValidated → service → logActivity → sendSuccess
 ├─ <feature>.route.ts        # new Hono<{ Variables: { user: RequestUser } }>(); requirePerm → validate → handler; export default
-├─ <sub-feature>/            # same four files (suppliers/fragrance/, purchase/po/receipt/)
+├─ <sub-feature>/            # same four files (rbac/division/, me/signature/)
 ├─ import/                   # optional import pipeline (`import-pipeline` skill)
 │  ├─ import.{schema,service,controller,route}.ts
 │  ├─ queue/<feature>-import.{queue,worker}.ts
 │  └─ bulk/bulk.upsert.ts
 ├─ sheet/                    # optional Google Sheets mirror (`sheet-sync` skill)
-└─ internal/                 # existing folders only (the baseline); a new one is a design change (ADR 0030 E1–E5 cover the four that keep an edge)
+└─ internal/                 # existing folders only (the baseline, empty in HRIS); a new one is a design change (ADR 0030)
 ```
 
 No `shared/` folder exists under `src/modules`. Shared code goes to its owner as
@@ -26,7 +26,7 @@ doc. The gate also fails an entry without a folder. Review reads the recorded de
 entry.
 
 Tests live outside the module, in `apps/api/src/test/<feature>/` (`<feature>.service.test.ts`,
-`<feature>.routes.test.ts`).
+`<feature>.route.test.ts`).
 
 Rules the checkers enforce:
 - **N1** — every file in `src/modules/**` ends in an approved suffix:
@@ -36,7 +36,7 @@ Rules the checkers enforce:
 - **N2b** — no `*.repository.ts` file and no `repositories/` folder (A05).
 - **R006** — every `*.route.ts` has `export default`.
 
-A module may add files when one grows too large (`po.lines.service.ts` style splits with an
+A module may add files when one grows too large (`contract.lines.service.ts` style splits with an
 approved suffix). It must not add a new layer kind (`helpers.ts`, `common.ts`). Code shared by
 two or more features goes to `src/lib/` or `src/queues/` (lane L, A02, A08) or, for wire types,
 to `@hris/shared`. A declared provider edge of ADR 0030 (lane E) is the only other way.
@@ -55,20 +55,20 @@ Two lanes decide where shared domain code lives (ADR 0030):
   `reason`, and `doc`. A stale entry fails S1. A new edge needs a new entry and a recorded decision.
 
 ```ts
-// ❌ purchase service reaches into the inventory feature
-import { adjust } from "../../inventory/fg/stock/stock.service.js";
+// ❌ the user service reaches into the rbac feature
+import { assignRole } from "../rbac/account/account.service.js";
 
 // ✅ the shared primitive lives in lib and both features call it
-import { postStockEntries } from "../../../../lib/stock-ledger.js";
+import { assertRoleAssignable } from "../../../lib/rbac/role-assignment.js";
 ```
 
 `s1-baseline.ts` holds only the lane L imports that still exist; each lift deletes its rows,
-and the file ends empty.
+and the file ends empty. `s1-allowed-edges.ts` is empty in HRIS.
 
-Inside one top-level feature, sub-features may import each other (`purchase/po/receipt` uses
-`purchase/po`). Raw SQL or Prisma calls against another feature's tables are allowed by the
+Inside one top-level feature, sub-features may import each other (`rbac/role` may import
+`rbac/division`). Raw SQL or Prisma calls against another feature's tables are allowed by the
 tools but need a reason in review: prefer the shared `src/lib/` primitive that owns the
-invariant (`lib/stock-ledger.ts` owns stock posting and its lock order). Foreign keys to
+invariant (`src/lib/rbac/locks.ts` owns the RBAC lock order). Foreign keys to
 another feature's table are allowed.
 
 ## A03 — Acyclic imports (C1, C2)
@@ -96,20 +96,20 @@ Limit: archunit sees internal imports only. "Service imports `hono`" is a review
 
 ```ts
 // ❌ transport leaks into the domain
-export const getDetail = async (c: Context) => prisma.supplier.findUnique({ where: { slug: c.req.param("slug") } });
+export const getDetail = async (c: Context) => prisma.division.findUnique({ where: { id: c.req.param("id") } });
 
 // ✅
-export const detail = async (slug: string): Promise<ResponseSupplierDTO> => { ... };
+export const detail = async (id: string): Promise<ResponseDivisionDTO> => { ... };
 ```
 
 ## A05 — The service is the data-access layer
 
-ERP has no repository layer (N2b). A service:
+HRIS has no repository layer (N2b). A service:
 - exports functions, never a static class: `export const create = async (data, actorEmail) => {…}`;
 - keeps shared query pieces as module-private helpers: `const standardIncludes = {…} as const`,
   `buildReportWhere(query)`, `mapResponse(row)`;
 - takes `db: Prisma.TransactionClient = prisma` when a caller may pass its transaction
-  (`resolveSupplierExportRows(query, ids, db = prisma)`); inside a `$transaction` callback, R011
+  (`resolveEmployeeReportRows(query, ids, db = prisma)`, a pattern); inside a `$transaction` callback, R011
   rejects a call that omits `tx` or passes the global `prisma`;
 - maps rows to the `Response<F>DTO` before it returns (H04); converts `Decimal` deliberately.
 
@@ -124,7 +124,7 @@ ERP has no repository layer (N2b). A service:
 | `logger` | `src/lib/logger.ts` |
 
 Mount a new route in its parent: a sub-feature in the feature's `<feature>.route.ts`
-(`supplierRoute.route("/import", importRoute)`), a new top-level feature in
+(`rbacRoute.route("/divisions", divisionRoute)`), a new top-level feature in
 `src/modules/application/app.routes.ts`. `app.routes.ts` applies `authenticate` and
 `requireActive` to everything under `/api/app`. Never mount application routes in `src/app.ts`.
 
@@ -132,8 +132,8 @@ Mount a new route in its parent: a sub-feature in the feature's `<feature>.route
 
 An interface plus one class for every service adds indirection and buys nothing: there is one
 database and tests use the real one (T04). External IO lives in a small `src/lib/` module with
-plain functions or one client class (`src/lib/s3.ts`, `GoogleSheetsClient` in
-`src/lib/google-sheets.ts`). Tests replace it with `spyOn` (`backend-testing` →
+plain functions or one client class (`src/lib/s3.ts`; a future `GoogleSheetsClient` class in
+`src/lib/`). Tests replace it with `spyOn` (`backend-testing` →
 `references/external-io.md`).
 
 An interface is allowed when two or more implementations exist in production code. A test double
@@ -155,8 +155,8 @@ export const formatUserName = async (id: string) => `User: ${(await detail(id)).
 export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 ```
 
-Domain code that two or more top-level features need (stock ledger, RBAC locks, supplier code
-builder, lane L lifts of ADR 0030) is allowed in `src/lib/`, when the caller passes the
+Domain code that two or more top-level features need (RBAC locks, role assignment checks,
+lane L lifts of ADR 0030) is allowed in `src/lib/`, when the caller passes the
 database client. A lib file that needs a module import goes back to lane E.
 
 ## A09 — Pure calculation files have no I/O (P1)
@@ -166,9 +166,7 @@ golden tests stay stable. Pass dates and database values to it as arguments.
 
 The P1 test (`src/test/arch/calc-purity.arch.test.ts`) checks these files:
 - Every `src/**/*.calc.utils.ts`.
-- `src/lib/planning/forecast.formula.utils.ts`, `src/lib/planning/forecast.stock-allocation.utils.ts`,
-  `src/lib/planning/recipe-bom.utils.ts`, `src/lib/outlet-safety-stock.ts`.
-- `src/modules/application/purchase/internal/purchase.coverage.utils.ts`.
+- Each file in its `EXPLICIT_FILES` list (empty in HRIS today).
 
 Forbidden value imports: `config/{prisma,redis,queue,env}`, `hono`, `bullmq`, `ioredis`, `pg`,
 `@prisma/adapter-pg`, `googleapis`, `react`, `lib/s3`, `apps/web`, and relative `*.service`,
@@ -186,7 +184,7 @@ export const isLate = (due: Date, now: Date) => due < now;
 ```
 
 To add a pure file, name it `*.calc.utils.ts`, or add its path to the explicit list in the P1 test.
-`purchase/internal/purchase-order.shared.ts` is not in the set: it mixes calculation with clock defaults.
+A file that mixes calculation with clock defaults stays out of the set.
 
 ## E01 — `AppError` subclasses with a stable code
 
@@ -211,7 +209,7 @@ Pass a specific `code` for every business case the frontend must tell apart:
 message is Indonesian and safe to show. Keep repeated errors in a module-private factory
 (`const staleVersion = () => new ConflictError(…, "STALE_VERSION")`).
 Codes are `UPPER_SNAKE`, prefixed by the area when shared names would clash
-(`STOCK_DOCUMENT_NOT_FOUND`). Add a new subclass only for a new HTTP status that several modules
+(`LEAVE_REQUEST_NOT_FOUND`). Add a new subclass only for a new HTTP status that several modules
 need. A new business case is a new `code`, not a new class.
 
 ## E02 — Map only what you expect
@@ -222,8 +220,8 @@ catch (err) { throw new BadRequestError("Nama sudah digunakan"); }
 
 // ✅ map the known codes, rethrow the rest (becomes a logged 500)
 catch (err: unknown) {
-    if (isPrismaUniqueErrorOn(err, "code")) throw new BadRequestError("Code supplier sudah digunakan");
-    if (isPrismaNotFoundError(err)) throw new NotFoundError("Supplier tidak ditemukan");
+    if (isPrismaUniqueErrorOn(err, "code")) throw new BadRequestError("Kode karyawan sudah digunakan");
+    if (isPrismaNotFoundError(err)) throw new NotFoundError("Karyawan tidak ditemukan");
     throw err;
 }
 ```

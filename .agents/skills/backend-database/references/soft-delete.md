@@ -1,7 +1,7 @@
 # Soft Delete — Trash, Restore, Clean Trash, Suspend (D11)
 
 Soft delete is not the default. Use it only when users must restore data, or when history still
-references the row (suppliers, FG, RM, divisions). Posted records are never deleted; they change
+references the row (divisions, users; target: employees). Posted records are never deleted; they change
 status or get a reversal (S13). Everything else uses hard delete with the activity log as history.
 Accounts use status (suspend) instead of `deleted_at`.
 
@@ -27,8 +27,10 @@ Clean trash is a user action with the module's delete permission and an activity
 
 ## 1. Schema
 
+Pattern for the target `Employee` table (not existing code):
+
 ```prisma
-model Supplier {
+model Employee {
   // ...
   slug       String    @unique
   deleted_at DateTime?
@@ -37,8 +39,8 @@ model Supplier {
   @@index([deleted_at])
   @@index([deleted_at, updated_at])     // the default list order
   @@index([deleted_at, name])           // the name sort
-  @@index([source, name], where: raw("is_fragrance = false AND deleted_at IS NULL"), map: "suppliers_general_active_source_name_idx")
-  @@map("suppliers")
+  @@index([employment_type, name], where: raw("deleted_at IS NULL"), map: "employees_active_type_name_idx")
+  @@map("employees")
 }
 ```
 
@@ -113,15 +115,15 @@ This section shows the code.
 **Archive table.** Declare it in `schema.prisma`, so `migrate dev` does not propose a drop:
 
 ```prisma
-model SupplierArchive {
-  id          Int      @id                 // the live id; no autoincrement
+model EmployeeArchive {
+  id          String   @id                 // the live id; no default
   slug        String                       // no @unique: a new active row can reuse the slug
   // ... every other live column, same types ...
   deleted_at  DateTime
   archived_at DateTime @default(now())
 
   @@index([archived_at])
-  @@map("suppliers_archive")
+  @@map("employees_archive")
 }
 ```
 
@@ -131,44 +133,44 @@ audit only. No endpoint restores or lists it unless the module docs decide one.
 **Archive step.** One statement in one transaction, one bounded batch per call:
 
 ```ts
-// <feature>.service.ts — worked example on suppliers (suppliers itself is still backlog)
+// <feature>.service.ts — pattern for the target employees table (not existing code)
 const RETENTION_BATCH = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export async function archiveTrashedSuppliers(now: Date): Promise<number> {
+export async function archiveTrashedEmployees(now: Date): Promise<number> {
     const cutoff = new Date(now.getTime() - 90 * DAY_MS);
     return prisma.$transaction((tx) => tx.$executeRaw`
         WITH picked AS (
-            SELECT s.id FROM suppliers s
-            WHERE s.deleted_at < ${cutoff}
-              AND NOT EXISTS (SELECT 1 FROM purchase_orders po WHERE po.supplier_id = s.id)
-              AND NOT EXISTS (SELECT 1 FROM supplier_materials sm WHERE sm.supplier_id = s.id)
-            ORDER BY s.deleted_at, s.id
+            SELECT e.id FROM employees e
+            WHERE e.deleted_at < ${cutoff}
+              AND NOT EXISTS (SELECT 1 FROM employment_contracts c WHERE c.employee_id = e.id)
+              AND NOT EXISTS (SELECT 1 FROM leave_requests lr WHERE lr.employee_id = e.id)
+            ORDER BY e.deleted_at, e.id
             LIMIT ${RETENTION_BATCH}
             FOR UPDATE SKIP LOCKED
         ), moved AS (
-            DELETE FROM suppliers s USING picked
-            WHERE s.id = picked.id AND s.deleted_at < ${cutoff}
-            RETURNING s.*
+            DELETE FROM employees e USING picked
+            WHERE e.id = picked.id AND e.deleted_at < ${cutoff}
+            RETURNING e.*
         )
-        INSERT INTO suppliers_archive (id, slug, /* every column */ deleted_at, archived_at)
+        INSERT INTO employees_archive (id, slug, /* every column */ deleted_at, archived_at)
         SELECT id, slug, /* every column */ deleted_at, NOW() AT TIME ZONE 'UTC' FROM moved`,
         { maxWait: 10_000, timeout: 60_000 });
 }
 
-export async function purgeSupplierArchive(now: Date): Promise<number> {
+export async function purgeEmployeeArchive(now: Date): Promise<number> {
     const cutoff = new Date(now.getTime() - 365 * DAY_MS);
     return prisma.$executeRaw`
-        DELETE FROM suppliers_archive WHERE id IN (
-            SELECT id FROM suppliers_archive WHERE archived_at < ${cutoff}
+        DELETE FROM employees_archive WHERE id IN (
+            SELECT id FROM employees_archive WHERE archived_at < ${cutoff}
             ORDER BY archived_at LIMIT ${RETENTION_BATCH})`;
 }
 ```
 
 Rules:
-- Add one `NOT EXISTS` for **every** inbound FK, including `Cascade` and `SetNull` ones. The
-  inbound FKs to `suppliers` are `purchase_orders.supplier_id` and `supplier_materials.supplier_id`
-  (both `Restrict` in `schema.prisma`).
+- Add one `NOT EXISTS` for **every** inbound FK, including `Cascade` and `SetNull` ones. Read the
+  inbound FKs from `schema.prisma`. In the pattern, they are `employment_contracts.employee_id`
+  and `leave_requests.employee_id` (both `Restrict`).
 - A `Restrict` FK is the backstop: a race fails the batch, the transaction rolls back, and the
   next run retries. A `Cascade` FK has no backstop, so a reference to a soft-delete table uses
   `onDelete: Restrict` (§1).

@@ -1,26 +1,25 @@
 # Template 03 — Data-Access Helpers (inside the service)
 
-ERP has no repository layer: `check:arch` fails on a `*.repository.ts` file or a `repositories/`
+HRIS has no repository layer: `check:arch` fails on a `*.repository.ts` file or a `repositories/`
 folder (N2b). The service is the data-access layer (A05). Keep the reusable query pieces as
 **module-private** constants and functions at the top of `<feature>.service.ts`, under a
 `// ── Private helpers` banner. Export only the service functions.
 
 ```ts
 import prisma from "../../../config/prisma.js";
-import { Prisma, type Supplier } from "@prisma/client";
+import { Prisma, type Employee } from "@prisma/client";
 import { GetPagination } from "../../../lib/utils/pagination.js";
-import { SUPPLIER_SORT_KEYS, type QuerySupplierDTO, type ResponseSupplierDTO } from "./supplier.schema.js";
+import { EMPLOYEE_SORT_KEYS, type QueryEmployeeDTO, type ResponseEmployeeDTO } from "./employee.schema.js";
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
 /** Sort whitelist (D05): built from the shared contract keys, never a local list. */
-const SORT_KEYS = new Set<string>(SUPPLIER_SORT_KEYS);
+const SORT_KEYS = new Set<string>(EMPLOYEE_SORT_KEYS);
 
 /** One `where` builder for list, export, and report, so filters never drift between them. */
-const buildListWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput => ({
-    is_fragrance: false,
+const buildListWhere = (query: QueryEmployeeDTO): Prisma.EmployeeWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
-    ...(query.source === undefined ? {} : { source: query.source }),
+    ...(query.employment_type === undefined ? {} : { employment_type: query.employment_type }),
     ...(query.search && {
         OR: [
             { code: { contains: query.search, mode: "insensitive" } },
@@ -30,17 +29,17 @@ const buildListWhere = (query: QuerySupplierDTO): Prisma.SupplierWhereInput => (
 });
 
 /** Stable order: the chosen column, then the unique slug (D10). */
-const buildOrderBy = (query: QuerySupplierDTO): Prisma.SupplierOrderByWithRelationInput[] => {
+const buildOrderBy = (query: QueryEmployeeDTO): Prisma.EmployeeOrderByWithRelationInput[] => {
     const sortKey = SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
     const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
     return [{ [sortKey]: sortDir }, { slug: "asc" }];
 };
 
 /** Row → wire DTO (H04). Drops internal columns. */
-const mapResponse = (row: Supplier): ResponseSupplierDTO => ({ /* see template 02 */ });
+const mapResponse = (row: Employee): ResponseEmployeeDTO => ({ /* see template 02 */ });
 
 /** Shared include block for detail and list of a model with relations. */
-const standardIncludes = { purchase_orders: { select: { slug: true, status: true } } } satisfies Prisma.SupplierInclude;
+const standardIncludes = { contracts: { select: { slug: true, status: true } } } satisfies Prisma.EmployeeInclude;
 ```
 
 ## Functions that join a caller's transaction
@@ -49,15 +48,15 @@ A helper that may run inside the caller's transaction takes the client as a para
 global client as the default:
 
 ```ts
-const resolveSupplierExportRows = async (
-    query: QuerySupplierDTO,
+const resolveEmployeeExportRows = async (
+    query: QueryEmployeeDTO,
     selectedIds?: readonly string[],
     db: Prisma.TransactionClient = prisma,
-): Promise<{ rows: SupplierExportRow[] }> => {
+): Promise<{ rows: EmployeeExportRow[] }> => {
     const where = buildListWhere(query);
-    const total = await db.supplier.count({ where });
+    const total = await db.employee.count({ where });
     assertReportSize(total);                                  // cap before reading rows (S18)
-    const items = await db.supplier.findMany({ where, orderBy: buildOrderBy(query) });
+    const items = await db.employee.findMany({ where, orderBy: buildOrderBy(query) });
     return { rows: items.map(toExportRow) };
 };
 ```
@@ -67,13 +66,13 @@ const resolveSupplierExportRows = async (
 Raw fragments are built with `Prisma.sql`, never strings (D04):
 
 ```ts
-const reportOrderSql = (query: QuerySupplierDTO): Prisma.Sql => {
+const reportOrderSql = (query: QueryEmployeeDTO): Prisma.Sql => {
     const direction = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
     let column = Prisma.sql`"row"."updated_at"`;
     switch (query.sortBy) {
         case "created_at": column = Prisma.sql`"row"."created_at"`; break;
         case "name": column = Prisma.sql`"row"."name"`; break;
-        case "country": column = Prisma.sql`"row"."country"`; break;
+        case "nationality": column = Prisma.sql`"row"."nationality"`; break;
     }
     return Prisma.sql`${column} ${direction}, "row"."slug" ASC`;
 };

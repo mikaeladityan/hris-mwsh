@@ -121,8 +121,8 @@ export function requirePermission(store: Store, keys: PermissionKey | Permission
 Use it in each gated route, after the shell guard:
 
 ```tsx
-export const Route = createFileRoute("/(application)/master/charge-category/")({
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.chargeCategoryRead),
+export const Route = createFileRoute("/(application)/activity-log/")({
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.activityLog.read),
     // validateSearch, loaderDeps, loader, component — frontend-route
 });
 ```
@@ -136,10 +136,10 @@ a broken route.
 `{ perms, isSuperAdmin, has, hasAny, hasAll }`. A super-admin passes every check.
 
 ```tsx
-<Can perm={PERMISSIONS.master.chargeCategoryCreate}>
-    <Button size="sm" onClick={openCreate}>Tambah Jenis Biaya</Button>
+<Can perm={PERMISSIONS.user.create}>
+    <Button size="sm" onClick={openCreate}>Tambah User</Button>
 </Can>
-<Can anyOf={[PERMISSIONS.master.chargeCategoryCreate, PERMISSIONS.master.chargeCategoryUpdate]}>…</Can>
+<Can anyOf={[PERMISSIONS.user.create, PERMISSIONS.user.update]}>…</Can>
 ```
 
 `<Can>` props: `perm` (one key), `anyOf`, `allOf`, `fallback` (default nothing). All given
@@ -150,7 +150,7 @@ never use; do not render a disabled button for a missing permission.
 ## `src/components/layout/sidebar.config.ts` — navigation gating
 
 ```ts
-{ title: "Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read },
+{ title: "Log Aktivitas", url: "/activity-log", icon: History, perm: PERMISSIONS.activityLog.read },
 ```
 
 - `perm`: one key, or an array (any-of). `allOf`: every listed key, on top of `perm`.

@@ -1,6 +1,6 @@
 ---
 name: backend-verify
-description: Required quality gate before claiming any backend work is done. It runs the Bun pin check, Prisma validate/generate, and migrate status on the development and test databases. It runs check:conventions (R001–R013), check:arch (archunit), the API typecheck, and the @hris/shared gate. It runs the bun test suite in parallel workers against the test Postgres and Redis. It runs the BE↔FE parity check, the web typecheck against the new contract, and check:security. It reports results exactly as they came out. Use it EVERY time before saying "done", "selesai", or "sudah beres", and before a commit or PR. Also use it after a backend refactor. Use it when the user asks "will CI pass?" or "CI lolos?", even for a one-line change.
+description: 'Required gate before backend work is done: Bun pin, Prisma checks, conventions, arch, typecheck, the shared gate, the parallel test suite, parity, and check:security, reported exactly. Use before "selesai", a commit, or a PR, and for "CI lolos?".'
 ---
 
 # Backend Quality Gate
@@ -22,7 +22,7 @@ cover affected tests while working, the full gate once at the end, evidence reus
 ## Full gate (from the repo root; stop at the first failure and fix it)
 
 One script runs the steps in order and stops at the first failure. Exit codes: 1 = a step failed,
-2 = bad arguments or not the ERP repo. `--only` and `--skip` do not combine. `migration-test` is
+2 = bad arguments or not the HRIS repo. `--only` and `--skip` do not combine. `migration-test` is
 optional: it runs only when named in `--only`.
 
 ```bash
@@ -59,7 +59,7 @@ Also run when they apply:
 - `migration-test` when a migration or a data migration changed (CI job `backend-migration`).
 
 Race, idempotency, scope, and abuse-case tests (T07, T08, T10 → S05, T11) are normal `bun test`
-tests. Step 8 (`test`) runs them. A missing test for a changed stock, money, status, or
+tests. Step 8 (`test`) runs them. A missing test for a changed balance, money, status, or
 owner-scoped path is a gap; report it. T09 has no helper: report the manual N+1 review.
 
 Load tests are not part of this gate (T12). They run only after the user says yes.
@@ -74,7 +74,7 @@ Run the scan as one chain, so a failed fetch or merge base skips it (L147):
 | bun | Local Bun differs from the pin | Install the pinned version; never edit `packageManager` to match |
 | prisma | Schema error, or the workspace is not installed | Fix the schema; run `bun install` |
 | migrate | Pending migration, drift, or a missing `.env`/`.env.test` | Fix missing environment files first. Use `bunx prisma migrate dev` for development. For worktree tests, run `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Only the main checkout uses `bun run test:setup` for tests. Never edit an applied migration (D01, L091) |
-| migrate: a new `migration.sql` has `DROP INDEX "supplier_materials_one_preferred_per_rm"` or `"units_name_trgm_idx"` | Raw-SQL indexes that `schema.prisma` does not declare; `migrate dev` always proposes the drop | Delete the unintended `DROP` lines before you apply or commit. Read the whole file for other unintended drops (`backend-database` → Migration workflow) |
+| migrate: a new `migration.sql` has a `DROP INDEX` the change did not intend | A raw-SQL index that `schema.prisma` does not declare (HRIS has none today); `migrate dev` always proposes its drop | Delete the unintended `DROP` lines before you apply or commit. Read the whole file for other unintended drops (`backend-database` → Migration workflow) |
 | conventions R001 | `any`, `as any`, `Record<string, any>`, `Function` | Concrete types, `unknown` + narrowing (G01) |
 | conventions R002 | Mutating handler without `logActivity` | Add it after the service call (S02) |
 | conventions R003 | Two writes without `$transaction` | Wrap them (D03) |
@@ -87,7 +87,7 @@ Run the scan as one chain, so a failed fetch or merge base skips it (L147):
 | typecheck | Stale Prisma client, wrong DTO, unnarrowed `unknown` | `bunx prisma generate`; fix the types; never relax `tsconfig` (G05) |
 | test: `Destructive tests require …` | `.env.test` missing or not isolated | Create or fix `apps/api/.env.test` (`_test` database, own `REDIS_DB`) |
 | test: `ECONNREFUSED` | Postgres or Redis down, or a sandbox | Start the service; rerun outside the sandbox and record both runs; never mock |
-| test: `relation does not exist` | Test database not migrated | Confirm the target first (flow §6.4). Worktree: `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Main checkout: `bun run --cwd apps/api test:setup`, which hard-codes `flamboyan_test` (L091) |
+| test: `relation does not exist` | Test database not migrated | Confirm the target first (flow §6.4). Worktree: `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Main checkout: `bun run --cwd apps/api test:setup`, which hard-codes `hris_test` (L091) |
 | parity | Prisma enum ≠ shared array, or a FE feature without a BE module | Update `@hris/shared/enums` or the module path |
 | web | Breaking contract change | Fix `apps/web` or restore compatibility (H06) |
 | security BSEC00x | Missing `requirePerm`, `c.req.json()`, raw SQL, token field, unparsed job | Fix the code (S01, H02, D04, H04, J06) |
@@ -106,7 +106,7 @@ Backend verification:
 - web ✅  security ✅ PASS (merge-base origin/staging; evidence docs/reviews/<date>-<topic>-be-security.md)
 - migration-test ⏭️ not requested (no migration change)
 - bun audit ⏭️ no dependency change
-- T09: manual N+1 review of supplier.list — no query in a loop
+- T09: manual N+1 review of division.list — no query in a loop
 Lessons: none — no incident in this session (lessons.ts check ✅)
 ```
 

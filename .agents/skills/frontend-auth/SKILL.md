@@ -1,6 +1,6 @@
 ---
 name: frontend-auth
-description: 'Authentication and permission gating in apps/web (TanStack Start): PASETO access token in memory (jotai accessTokenAtom), httpOnly REFRESH-TOKEN cookie with silent bootstrap (resolveAuthToken), the auth bridge into apiFetch, the (application) shell guard (ssr false, /me bootstrap), requirePermission in route beforeLoad, <Can> and usePermissions for buttons, sidebar perm gating, the is_system / wildcard / super-admin bypass, safe login redirects, logout, and RBAC tests. Use when a route, button, or menu depends on a permission, a new permission key appears, or the user says "halaman ini hanya untuk admin", "sembunyikan tombol kalau tidak punya akses", "kenapa 403", "redirect ke login", "logout", "menu tidak muncul", "superadmin bisa tapi staff tidak".'
+description: 'Auth and permission gating in apps/web: in-memory access token, refresh cookie, shell guard, requirePermission in routes, the Can component, sidebar gating, safe redirects, logout, and RBAC tests. Use for "sembunyikan tombol", "kenapa 403", "redirect ke login".'
 ---
 
 # Frontend — Authentication and Authorization
@@ -11,8 +11,8 @@ registry in `packages/shared/src/rbac/permissions.ts` (FS01).
 
 Code for every file: `references/files.md`. Test patterns: `references/tests.md`.
 
-ERP has no BFF and no server session. The browser holds the access token in memory and calls
-the API with `Authorization: Bearer` (`frontend-api-client`). ERP has no tenant model; the
+HRIS has no BFF and no server session. The browser holds the access token in memory and calls
+the API with `Authorization: Bearer` (`frontend-api-client`). HRIS has no tenant model; the
 organization boundary is an open decision in `AGENTS.md`.
 
 ## Fixed design
@@ -97,9 +97,8 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
 4. Classify the key in `SCOPE_DEFINITIONS` of
    `src/features/rbac/permission/permission-scopes.ts` (the permission editor groups keys by
    these scopes). Add a scope entry with `prefixes` (or `exact`) when no existing prefix covers
-   the key. Some modules have a catch-all prefix (`supplier:`, `forecast:`, `outlet:`,
-   `warehouse:`, `user:`, `system:`); `master:` has none, so every new `master:<feature>:` key
-   needs its own entry. Without it the key falls to `unknown`.
+   the key. Some modules have a catch-all prefix (`user:`, `activity_log:`, `system:`);
+   `master:` has none, so every new `master:<feature>:` key needs its own entry (as `master:user:`). Without it the key falls to `unknown`.
    Then the test "covers the static registry without falling back to unknown" fails.
    It lives in `src/test/rbac/permission-scopes.test.ts` and runs in `bun run --cwd apps/web test:logic`. `permission-scopes.ts` belongs
    to the `fe` track (`feature-plan` → Ownership).
@@ -127,8 +126,8 @@ Backend: authenticate → requireActive → requirePerm("module:feature:action")
       from every real user.
 - [ ] Each new key has a scope in `src/features/rbac/permission/permission-scopes.ts`
       (Checklist A step 4); `src/test/rbac/permission-scopes.test.ts` passes.
-- [ ] Reference: `app/(application)/master/charge-category/index.tsx` (guard) and
-      `features/master/charge-category/components/index.tsx` + `table/columns.tsx` (`<Can>`).
+- [ ] Reference: `src/features/user/user-access.ts` (guard of `app/(application)/user/index.tsx`)
+      and `src/features/user/components/index.tsx` (`<Can>`).
 
 ## Checklist C — tests (FQ04)
 

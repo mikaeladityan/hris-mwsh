@@ -1,9 +1,8 @@
 # Template — `@hris/shared` import contract
 
 Path: `packages/shared/src/<module>/<scope>/import/import.schema.ts`. Test next to it:
-`import.schema.test.ts`. Replace `<X>`, `<x>`, and the columns. Source pattern:
-`packages/shared/src/forecast/recipe/import/import.schema.ts` and
-`packages/shared/src/suppliers/import/import.schema.ts`.
+`import.schema.test.ts`. Replace `<X>`, `<x>`, and the columns. No HRIS import exists yet;
+the first one becomes the source pattern (`references/reference-implementations.md`).
 
 ```ts
 import { z } from "zod";

@@ -1,6 +1,6 @@
 # Route Test Helpers — Tokens, `app.request`, Fixtures
 
-ERP has no shared HTTP test helper module. Each route test file builds its tokens and header
+HRIS has no shared HTTP test helper module. Each route test file builds its tokens and header
 helpers at the top, from the pieces below. Do not invent a `signTestToken` helper; use
 `encryptAccess`.
 
@@ -31,7 +31,7 @@ let readerToken: string;     // exact-key tests
 beforeAll(async () => {
     superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS, is_system: true, email: "superadmin@test.local" });
     noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local" });
-    readerToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["supplier:read"], is_system: false, email: "reader@test.local" });
+    readerToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["system:division:manage"], is_system: false, email: "reader@test.local" });
 });
 ```
 
@@ -49,16 +49,16 @@ beforeAll(async () => {
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
 
-const res = await app.request("/api/app/suppliers?search=Integration", { headers: auth(readerToken) });
-const created = await app.request("/api/app/suppliers", { method: "POST", headers: json(superToken), body: JSON.stringify(payload) });
+const res = await app.request("/api/app/rbac/divisions?search=Finance", { headers: auth(readerToken) });
+const created = await app.request("/api/app/rbac/divisions", { method: "POST", headers: json(superToken), body: JSON.stringify(payload) });
 ```
 
 Multipart upload:
 
 ```ts
 const form = new FormData();
-form.append("file", new File([csvText], "suppliers.csv", { type: "text/csv" }));
-const res = await app.request("/api/app/suppliers/import/preview", { method: "POST", headers: auth(superToken), body: form });
+form.append("file", new File([pngBytes], "signature.png", { type: "image/png" }));
+const res = await app.request("/api/app/me/signature", { method: "POST", headers: auth(noPermToken), body: form });   // self-service: no key needed
 ```
 
 ## Envelopes
@@ -67,7 +67,7 @@ const res = await app.request("/api/app/suppliers/import/preview", { method: "PO
 // success: { status: "success", data }
 const body = (await res.json()) as { data: { slug: string } };
 expect(res.status).toBe(201);
-expect(ResponseSupplierSchema.safeParse(body.data).success).toBe(true);
+expect(ResponseDivisionSchema.safeParse(body.data).success).toBe(true);
 
 // error: { success: false, error, message, code, details?, requestId }
 const err = (await res.json()) as { code: string; details?: unknown };
@@ -96,5 +96,5 @@ through the global limiter.
 ## Spying inside a route test
 
 A route test may `spyOn` a service function to force an error path the data cannot reach
-or to observe the call (`spyOn(supplierService, "exportCsv")` in `supplier.routes.test.ts`). Restore it in `afterEach` (`mockRestore()`). Never `mock.module` on a
+or to observe the call (`spyOn(divisionService, "<function>")`). Restore it in `afterEach` (`mockRestore()`). Never `mock.module` on a
 module that other test files import.

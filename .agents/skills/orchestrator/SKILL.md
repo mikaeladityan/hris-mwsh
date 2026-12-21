@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Runs a Standard or Full tier change end to end with several agents — detects Orca or plain CLI, asks the roster every run, drives discovery → design → plan → contract lock → parallel BE/FE worktrees → cross-agent review loops → integration → finish, and reports an evidence ledger. Use when the user says "jalankan pipeline", "orchestrator", "koordinator", "jalankan dari awal sampai PR", "pakai beberapa agent", "paralel BE FE", when .agents/prompt-pipeline.md is used, or when a plan's Execution Context names the transport `cli` or `orca`. Not for Fast tier work, chore or docs jobs, or a bugfix or hotfix that stays on the Bug tier.
+description: 'Run a Standard or Full change end to end with several agents on Orca or CLI: roster, contract lock, parallel BE and FE worktrees, cross-agent reviews, and an evidence ledger. Use for "jalankan pipeline", "paralel BE FE". Not for Fast, chore, docs, or Bug work.'
 ---
 
 # Orchestrator
@@ -144,7 +144,7 @@ A new frontend feature folder has no backend `*.route.ts` until the `be` track m
 `Next` to the track positions. Team mode: the rows are already
 `contract-locked`; only `ARC` edits them on `<branch>` (`docs/team.md` → Work queue).
 `<branch>` is the plan's branch, with its job-type prefix (for example
-`feature/stock-transfer` or `refactor/split-po-service`). Create one worktree per track from
+`feature/leave-request` or `refactor/split-division-service`). Create one worktree per track from
 the **fork SHA**: the contract SHA when O4 ran, otherwise the plan branch HEAD at fan-out. Record
 it in the plan as `Fork SHA`. Tracks: `<branch>-be`, `<branch>-fe` (and `<branch>-be-<module>`
 for a second backend module). Each worker gets its own test slot (`docs/ai-development-flow.md`
@@ -168,7 +168,7 @@ orchestrator ticks each task of the report (`issue tick`) when it writes the led
 workers never call GitHub.
 
 Check the content of the test files in each report, not only the pass count. A test that only
-checks `typeof` or that mocks the unit under test is a finding (ERP pipeline, 2026-10-19).
+checks `typeof` or that mocks the unit under test is a finding (pipeline run, 2026-10-19).
 Quote each new AC text verbatim in the worker spec. Before a review, match each AC label in a test to its Given and Then (L235).
 
 **O7 — integration.** Merge each settled track or fix branch into `<branch>` with
@@ -196,7 +196,7 @@ coordinates the CODE branch review; no builder session runs them (`docs/team.md`
    (`branch-finish` §2). A scope that no fix touched keeps its baseline evidence (testing policy).
 
 **O7b — QA final review.** After O7 is APPROVED, the `QA` holder's session (a new session,
-read-only on code) writes `docs/qa/<YYYY-MM-DD>-<topic>.md` from `docs/qa/template.md`: black box
+read-only on code) writes `docs/qa/<YYYY-MM-DD>-<topic>.md` in the format of `docs/qa/README.md`: black box
 cases per AC, white box rows per BR, the security evidence check, and the sign-off. It writes
 only `docs/qa/`, its review records in `docs/reviews/`, and the plan ledger. Then QA runs the QA
 final review round on the report commit (`.agents/prompt-review.md` → Team mode) with the agent

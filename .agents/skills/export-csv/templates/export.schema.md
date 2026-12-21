@@ -1,7 +1,7 @@
 # Template — `@hris/shared` table report contract
 
 Add to the module schema `packages/shared/src/<module>/<scope>/<scope>.schema.ts`. Test it in
-`<scope>.schema.test.ts`. Source pattern: `packages/shared/src/suppliers/supplier.schema.ts`.
+`<scope>.schema.test.ts`. Base contract: `packages/shared/src/report/report.schema.ts`.
 Replace `<X>`, the column keys, and the query fields.
 
 ```ts

@@ -1,6 +1,6 @@
 ---
 name: frontend-dev-flow
-description: 'Entry point and architecture rules for ALL frontend work in apps/web (TanStack Start + React 19, TanStack Router and Query, react-hook-form, shadcn/ui, TanStack Table, apiFetch to the Hono API). Use this skill whenever you touch apps/web, write or review React/TypeScript there, or add a page, route, list, form, table, dialog, service, query hook, permission gate, or frontend test, even if the user only says "bikin halaman X", "tambah menu", "add a CRUD screen", "fix the UI bug", "tambah filter di tabel", or "refactor komponen ini". It picks the Fast or Standard/Full path, runs the preflight, maps each layer to the right sub-skill, and holds the rule catalog the other skills cite.'
+description: 'Entry point for all frontend work in apps/web: the path choice, the preflight, the layer-to-skill map, the architecture, and the rule catalog that other skills cite. Use before any change to a page, route, form, table, or hook; "bikin halaman", "tambah menu".'
 ---
 
 # TanStack Start Frontend — Entry Point
@@ -45,8 +45,7 @@ with steps 2–4.
 
 1. Read `docs/product-context.md` for domain work and `docs/DESIGN.md` for UI work. Read the
    closest existing feature in `src/features/` and its routes. Copy its patterns. A recent,
-   clean reference: `features/master/charge-category/` and
-   `app/(application)/master/charge-category/index.tsx`.
+   clean reference: `src/features/user/` and `src/app/(application)/user/index.tsx`.
 2. Read the contract you consume in `packages/shared/src/<module>/` (request, response, query
    schemas, enums) and the backend route in `apps/api/src/modules/application/<module>/`
    (path, method, `requirePerm` key). Before the `be` track merges, the route may not exist yet:
@@ -55,13 +54,13 @@ with steps 2–4.
    frontend does not wait for the backend service, the routes, or a running API.
 3. Read `references/rules.md` once per session. Other skills cite its rule IDs.
 4. Run `feature-context-load`, or read `docs/modules/<module>/` and the plan in `docs/plans/`.
-   Legacy module docs in `docs/App/<module>/` are input only.
+   Legacy module docs in `apps/api/docs/application/<module>/` are input only.
 5. A new list screen needs a loading mode. If `docs/modules/<module>/ui.md` does not record it,
    ask the user exactly: "Mode daftar untuk <screen>? 1 = paginasi (default), 2 = infinite
    scroll, 3 = infinite scroll + virtualisasi". Never pick one silently. Record the answer in
    `ui.md`.
 6. State the plan in a few lines, each with a verify step:
-   `1. Add unit.service.ts → verify: bun run --cwd apps/web test:logic src/test/master-unit`.
+   `1. Add leave-type.service.ts → verify: bun run --cwd apps/web test:logic src/test/master/leave-type`.
 
 ## 3. Layer → skill map
 

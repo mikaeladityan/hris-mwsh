@@ -26,14 +26,9 @@ const EVIDENCE_ROOT = "docs/reviews/";
 // Self-service routes: handlers scope every query to the authenticated account, never to a caller-supplied id.
 const SELF_SERVICE_ROOT = "apps/api/src/modules/application/me/";
 // Global lookup read (S01 exception): only the `GET /` list of these route files has no permission.
-// The lists hold reference data (names, or the latest exchange rates) that many screens read. Add a file only with an owner decision in a plan.
-const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set([
-    "apps/api/src/modules/application/master/unit/unit.route.ts",
-    "apps/api/src/modules/application/master/unit-conversion/unit-conversion.route.ts",
-    "apps/api/src/modules/application/master/size/size.route.ts",
-    "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts",
-    "apps/api/src/modules/application/item/category/category.route.ts",
-]);
+// The lists hold reference data that many screens read. HRIS has no such route yet.
+// Add a file only with an owner decision in a plan.
+export const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set<string>();
 const LIST_ROUTE_REGISTRATION = /^\.get\s*\(\s*["'`]\/["'`]\s*,/;
 
 const isProductionSource = (file: string): boolean =>
@@ -65,7 +60,7 @@ export function classifyChangedFiles(files: readonly string[]): Set<SecurityScop
     return scopes;
 }
 
-function scanBackend(file: string, source: string): SecurityFinding[] {
+function scanBackend(file: string, source: string, lookupRoutes: ReadonlySet<string>): SecurityFinding[] {
     const findings: SecurityFinding[] = [];
     const add = (rule: string, pattern: RegExp, message: string): void => {
         const match = pattern.exec(source);
@@ -77,7 +72,7 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
         const routeCalls = /\.(?:get|post|put|patch|delete)\s*\(/g;
         let routeMatch: RegExpExecArray | null;
         let checkedRoutes = 0;
-        const isGlobalLookupRead = GLOBAL_LOOKUP_READ_ROUTES.has(file);
+        const isGlobalLookupRead = lookupRoutes.has(file);
         while ((routeMatch = routeCalls.exec(source)) !== null) {
             checkedRoutes += 1;
             const end = source.indexOf(");", routeMatch.index);
@@ -196,7 +191,12 @@ function scanFrontend(file: string, source: string): SecurityFinding[] {
     return findings;
 }
 
-export function scanChangedFiles(root: string, files: readonly string[]): SecurityFinding[] {
+/** `lookupRoutes` is a parameter so that tests can prove the exemption while the HRIS list is empty. */
+export function scanChangedFiles(
+    root: string,
+    files: readonly string[],
+    lookupRoutes: ReadonlySet<string> = GLOBAL_LOOKUP_READ_ROUTES,
+): SecurityFinding[] {
     const findings: SecurityFinding[] = [];
     for (const file of files) {
         if (!isProductionSource(file) || !isSafeRelativePath(file)) continue;
@@ -213,7 +213,7 @@ export function scanChangedFiles(root: string, files: readonly string[]): Securi
             });
             continue;
         }
-        findings.push(...(file.startsWith(BACKEND_ROOT) ? scanBackend(file, source) : scanFrontend(file, source)));
+        findings.push(...(file.startsWith(BACKEND_ROOT) ? scanBackend(file, source, lookupRoutes) : scanFrontend(file, source)));
     }
     return findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 }
