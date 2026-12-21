@@ -83,6 +83,9 @@ jobs:
       - name: Workflow and skill consistency
         run: bun run check:workflow
 
+      - name: Skill descriptions and cited paths
+        run: bun run check:skills
+
       - name: Root tooling and skill script tests
         run: bun run test:scripts
 

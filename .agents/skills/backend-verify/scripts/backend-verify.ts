@@ -283,7 +283,7 @@ const print = (results: string[]): void => {
 
 const main = (): void => {
     const { skip, only } = parse(process.argv.slice(2));
-    if (!existsSync(join(api, "package.json"))) fail("no apps/api/package.json; run from the ERP repo", 2);
+    if (!existsSync(join(api, "package.json"))) fail("no apps/api/package.json; run from the HRIS repo", 2);
 
     const results: string[] = [];
     for (const step of steps) {

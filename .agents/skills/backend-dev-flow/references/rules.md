@@ -28,13 +28,13 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | R007 single update/delete/upsert has try/catch (warn) | conv | E03 |
 | R008 exported function returns `unknown` (warn) | conv | G02 |
 | R009 no `z.coerce.*` (also in `packages/shared`) | conv | H02 |
-| R014 (`packages/shared` only) a paged list response is `zPaginated(...)` or a derivation; a hand-written `z.object` with `items` and `total`, or a local paging helper, fails. `r014-baseline.ts` holds only the integration page envelopes; a stale entry fails (ADR 0022, L348) | conv | H01 |
+| R014 (`packages/shared` only) a paged list response is `zPaginated(...)` or a derivation; a hand-written `z.object` with `items` and `total`, or a local paging helper, fails. `r014-baseline.ts` is empty; a stale entry fails (ADR 0022, L348) | conv | H01 |
 | R010 raw SQL writes `NOW() AT TIME ZONE 'UTC'`; no bare `now()`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP` (#147, `apps/api/docs/DATABASE.md` → Timestamps in raw SQL) | conv | D04 |
 | R011 inside a `$transaction` callback, every `TransactionClient` argument is the callback client, and no call uses the global `prisma` | conv | D03, A05 |
 | R012 a `void <call>` in production `src/**` ends in `.catch(h)` followed by zero or more `.finally(f)`, all callbacks safe, or its callee catches its own errors (`runBestEffort`) | conv | G06 |
 | R013 no global `Math.round`, `Math.floor`, `Math.ceil`, `Math.trunc`, or `Number#toFixed` in `src/modules/application/`; skips `R013_EXCLUDED_SCOPES` folders and `R013_EXEMPT` `{ file, member, reason }` entries (ADR 0017) | conv | D07, S12 |
 | L1, L2, L3 layer import direction | arch | A04 |
-| D1 controller, route, and schema files do not import `config/prisma.ts`; forecast `internal/` files do not import the Prisma singleton | arch | A04 |
+| D1 controller, route, and schema files do not import `config/prisma.ts`. `layers.arch.test.ts` also keeps a check on a `forecast/internal/` glob that matches no HRIS file | arch | A04 |
 | B1 `src/lib/**` does not import `src/modules/**` | arch | A08 |
 | C1, C2 no import cycles in modules / lib | arch | A03 |
 | N1 approved file suffix; N2, N2b canonical layer files only in modules, no repository layer | arch | A01, A05 |
@@ -43,7 +43,6 @@ catalog, so a checker message and a review finding name the same rule. In findin
 | `prisma-client.arch.test.ts` `new PrismaClient` only in `src/config/prisma.ts` | arch | A06 |
 | P1 pure calculation files import no DB, Redis, queue, HTTP, UI, service, or shared module, and read no clock | arch | A09 |
 | Q1–Q4 queue files use `bullConnection`; no ioredis in queue, worker, processor files | arch | J07 |
-| SEC-QC-03 legacy receipt writer only inside its service | arch | A02 |
 | BSEC001 explicit `requirePerm`/`requireAnyPerm` on every application route | sec | S01 |
 | BSEC002 controller reads `c.req.json()` | sec | H02 |
 | BSEC003 `$queryRawUnsafe`/`$executeRawUnsafe` or untagged raw SQL | sec | D04 |
@@ -66,7 +65,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | G07 | SHOULD NOT use the non-null assertion `!` to hide a missing value; narrow, or throw `NotFoundError` | review |
 | G08 | MUST import local files with the `.js` extension (`module: nodenext`) and type-only symbols with `import type` | tsc + review |
 | G09 | MUST NOT use boolean parameters for behavior switches; use a string-literal union or an options object | review |
-| G10 | MUST NOT add barrel files (`index.ts` re-export) inside a module; import from the defining file | arch (purchase contract boundary) + review |
+| G10 | MUST NOT add barrel files (`index.ts` re-export) inside a module; import from the defining file | review |
 | G11 | SHOULD keep functions at ≤ 50 lines and ≤ 4 positional parameters; split, or pass an object | review |
 | G12 | MUST make illegal states unrepresentable: Prisma `enum` + `@hris/shared/enums` array + `z.enum`, discriminated unions for variants; never free-text status | parity + review |
 | G13 | MUST pass `bun run typecheck` (`tsc --noEmit`, strict) with no new error | verify |
@@ -87,7 +86,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| A01 | MUST follow the module layout: `<feature>.{schema,service,controller,route}.ts`, approved suffixes only, route file `export default`. No `shared/` folder under `src/modules`: shared code goes to its owner as `<topic>.service.ts` or `<topic>.utils.ts`. Gate N1 fails a new `internal/` folder: one that is not in the `internal/` baseline of `module-folders.arch.test.ts`. The existing `internal/` folders stay in that baseline. A new baseline entry is a design change: it needs a recorded decision in the owner module docs, and the entry names that doc. The gate also fails an entry without a folder. The five lane E edges of ADR 0030 are the recorded decision for the `internal/` folders that keep an edge (`forecast/internal`, `forecast/rm/internal`, `purchase/internal`, `qc/incoming/internal`). The other existing folders stay in the baseline | arch (N1, N2, `module-folders.arch.test.ts` with baselines) + conv (R006) + review (the recorded decision of a new entry) |
+| A01 | MUST follow the module layout: `<feature>.{schema,service,controller,route}.ts`, approved suffixes only, route file `export default`. No `shared/` folder under `src/modules`: shared code goes to its owner as `<topic>.service.ts` or `<topic>.utils.ts`. Gate N1 fails a new `internal/` folder: one that is not in the `internal/` baseline of `module-folders.arch.test.ts`. The existing `internal/` folders stay in that baseline. A new baseline entry is a design change: it needs a recorded decision in the owner module docs, and the entry names that doc. The gate also fails an entry without a folder. The `internal/` baseline is empty in HRIS | arch (N1, N2, `module-folders.arch.test.ts` with baselines) + conv (R006) + review (the recorded decision of a new entry) |
 | A02 | MUST NOT import another top-level feature from a service unless the pair is a declared provider edge of ADR 0030 (`s1-allowed-edges.ts`, lane E). A shared helper goes to `src/lib/`, `src/queues/`, or `@hris/shared` (lane L) | arch (S1, `s1-allowed-edges.ts`) + review |
 | A03 | MUST keep imports acyclic in `src/modules/**` and `src/lib/**` | arch (C1, C2) |
 | A04 | MUST keep layers: route → controller → service → schema; in a feature module only the service imports `config/prisma` (`src/lib/` primitives, workers, and bulk upserts may); a service never imports `hono` | arch (L1–L3, D1) + review |
@@ -117,8 +116,8 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | D04 | MUST write raw SQL only as tagged templates (`$queryRaw\`…\``, `Prisma.sql`, `Prisma.join`); never `$queryRawUnsafe`/`$executeRawUnsafe`; `Prisma.raw` only for code constants | sec (BSEC003) + review |
 | D05 | MUST take dynamic sort columns from a `z.enum` whitelist in `@hris/shared` and map them in code, never from raw input | review |
 | D06 | MUST keep the Prisma schema valid and the client generated, and keep Prisma enums equal to `@hris/shared/enums` | verify (`prisma validate`, `parity`) |
-| D07 | MUST store money and rates as `Decimal` (`@db.Decimal(p,s)`), fractional quantities as `Decimal` (whole-unit FG stock is `Int`), calendar dates as `@db.Date`, and never do float arithmetic or float rounding on them: round with `Prisma.Decimal` (`round2`, `roundUnitPrice`). Exception: percentages, ratios, and whole-unit FG counts of approved planning formulas (forecast formulas, recipe BOM, outlet safety stock, `ss_ratio`, edar and acuan, sales analytics, prodev recommendation) may round in float (ADR 0016). Compare a `Decimal` with the safe-integer bound before you call `toNumber()` (L373) | machine (R013: `Math.*` rounding and `Number#toFixed` in `src/modules/application/` except `forecast/` and `prodev/`; ADR 0017) + review (the excluded folders, `src/lib/`, and float arithmetic without a rounding call such as `Number(decimal) * rate`) |
-| D08 | MUST update counters and stock atomically (`{ increment }`/`{ decrement }` with a `where` guard, or a single SQL statement), never read-modify-write | test + review |
+| D07 | MUST store money and rates as `Decimal` (`@db.Decimal(p,s)`), fractional quantities as `Decimal` (whole-unit counts are `Int`), calendar dates as `@db.Date`, and never do float arithmetic or float rounding on them: round with `Prisma.Decimal` (`toFixed(n)`, `ROUND_HALF_UP`). Exception: percentages, ratios, and whole-unit counts of an approved formula may round in float only when its folder is in `R013_EXCLUDED_SCOPES` (empty today; ADR 0016). Compare a `Decimal` with the safe-integer bound before you call `toNumber()` (L373) | machine (R013: `Math.*` rounding and `Number#toFixed` in `src/modules/application/` except the `R013_EXCLUDED_SCOPES` folders; ADR 0017) + review (the excluded folders, `src/lib/`, and float arithmetic without a rounding call such as `Number(decimal) * rate`) |
+| D08 | MUST update counters and balances atomically (`{ increment }`/`{ decrement }` with a `where` guard, or a single SQL statement), never read-modify-write | test + review |
 | D09 | MUST NOT run a query inside a loop over rows (N+1); batch with `include`, `in`, `Prisma.join`, or `unnest`. Never loop a per-row database helper in a bulk writer (L145). A loop over a bounded set (distinct sign-off units) still batches with `in` lists. A bounded probe for a free slug or code is not "a loop over rows"; P2002 handles the write race | review |
 | D10 | MUST paginate lists with `GetPagination(page, take)`, a hard `take` maximum in the Query schema, the list window `withListWindow` (`page × take` ≤ 10,000, ADR 0013), a stable tie-break order, and `PaginatedResponse<T, Q>` | review + test (`list-window.gate.test.ts`) |
 | D11 | MUST choose the delete strategy per table: never (posted records), hard, soft (`deleted_at` + trash, restore, clean trash), or status (suspend). A NEW soft-delete table MUST also have a partial index on active rows (`WHERE deleted_at IS NULL`) and a retention job: archive unreferenced rows to `<table>_archive` after 90 days, hard-delete archive rows after 365 days | review + test |
@@ -150,23 +149,23 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | S06 | MUST set `bodyLimit` on every route that accepts a large body, and check upload size before parsing | review |
 | S07 | MUST keep CORS on the `CORS_ORIGINS` list outside development; never reflect any origin in production | review |
 | S08 | MUST pass `bun install --frozen-lockfile` and `bun run check:audit` when dependencies change | verify + CI |
-| S09 | Tenant isolation: ERP has no tenant (`AGENTS.md` → Open decisions); MUST NOT claim isolation between organizations; scope rules use S05 | review |
+| S09 | Tenant isolation: HRIS has no tenant (`AGENTS.md` → Open decisions); MUST NOT claim isolation between organizations; scope rules use S05 | review |
 | S10 | MUST compute authority and money fields on the server: prices, totals, status, document numbers, actor (`created_by`, `updated_by`), and timestamps; request schemas carry ids, quantities, and user text | test + review |
-| S11 | MUST require an `idempotency_key` (UUID) on every request that posts stock, money, or a document; store scope + key + `request_hash` with a unique constraint in the same transaction as the effect; replay → first result; other payload → 409 `IDEMPOTENCY_CONFLICT` | test (T08) + review |
+| S11 | MUST require an `idempotency_key` (UUID) on every request that posts a balance, money, or a document; store scope + key + `request_hash` with a unique constraint in the same transaction as the effect; replay → first result; other payload → 409 `IDEMPOTENCY_CONFLICT` | test (T08) + review |
 | S12 | MUST enforce money and quantity invariants: positive amounts unless zero is valid, `CHECK` constraints, `Decimal` arithmetic, no float | test + review + machine (R013 for float rounding in application modules) |
-| S13 | MUST NOT update or delete a posted stock movement, condition document, or financial record; a correction is a reversal or correction row that references the original | test + review |
+| S13 | MUST NOT update or delete a posted balance change, approved document, or financial record; a correction is a reversal or correction row that references the original | test + review |
 | S14 | MUST guard sensitive actions with separation of duties: a dedicated permission key, a required reason, a before/after history row; an actor cannot decide their own document, manage their own account, or grant a permission they do not hold | test + review |
-| S15 | MUST rate limit abuse-prone endpoints (login, refresh, integration, export, message send) per account and per IP | test + review |
-| S16 | MUST verify every inbound external callback (signature, timestamp, unique event id, provider re-read); ERP has no inbound webhook today | review |
+| S15 | MUST rate limit abuse-prone endpoints (login, refresh, export, message send) per account and per IP | test + review |
+| S16 | MUST verify every inbound external callback (signature, timestamp, unique event id, provider re-read); HRIS has no inbound webhook today | review |
 | S17 | MUST NOT add an update or delete path to a domain history table (`*_changes`, `qc_audit_events`); the activity log is operational and can be cleaned, so it is not the legal audit | review |
 | S18 | MUST protect exports: read or `*:export` permission, `REPORT_MAX_ROWS` cap checked with `count()` before rendering, formula-injection escaping, and an activity log for report exports | test + review |
 | S19 | MUST validate uploads: size limit, type by magic bytes (`src/lib/document-file.ts`) or a MIME allowlist for CSV, random storage keys (`generateKey`), and presigned URLs for download | test + review |
-| S20 | MUST keep each identity on its own route group: `/api/app/*` accepts only a PASETO access token, `/api/integration/v1/*` only an integration API key, `/api/auth/refresh` only a refresh token. A credential of another kind → 401. Never read the identity or role from a path, header, or body field (OWASP API5) | test (cross-identity 401 per group) + review |
-| S21 | MUST NOT fetch a URL that a user, a setting, or a job payload supplies unless it passes a host and scheme allowlist, with private, loopback, link-local, and metadata addresses blocked on the resolved address (`checkDeliveryHost`), a connection to that checked address (`pinnedRequestOptions`), and no redirect (SSRF, OWASP API7). Example of a per-client URL: the OIDC back-channel logout URI (`checkDeliveryHost`). The S3 endpoint is deployment config | test + review |
+| S20 | MUST keep each identity on its own route group: `/api/app/*` accepts only a PASETO access token, `/api/auth/refresh` only a refresh token. A new group (for example a server-to-server API) gets its own credential. A credential of another kind → 401. Never read the identity or role from a path, header, or body field (OWASP API5) | test (cross-identity 401 per group) + review |
+| S21 | MUST NOT fetch a URL that a user, a setting, or a job payload supplies unless it passes a host and scheme allowlist, with private, loopback, link-local, and metadata addresses blocked on the resolved address, a connection to that checked address, and no redirect (SSRF, OWASP API7). HRIS has no such URL today; the S3 endpoint is deployment config | test + review |
 | S22 | MUST bound the cost of every request: a database `statement_timeout` and pool connection timeout (gap: none today), the 60 s Hono `timeout` in `src/app.ts`, a hard `take` maximum (D10), `bodyLimit` on large bodies (S06), `.max()` on every array and string in the shared request schema, and an index for every free-text search (OWASP API4) | review + test (limits) |
-| S23 | MUST treat third-party responses (BI exchange-rate, Google Sheets) as untrusted input: parse and validate the shape, set a timeout (C04) and a body size cap, and re-check any value that changes money or status before it is stored (OWASP API10) | review |
-| S24 | MUST keep the deployed surface known: no debug, test, or documentation route in production without `authenticate` and a permission; the public routes stay `/health`, `modules/auth/`, and the OIDC provider (`/api/oidc`); every integration route is in `docs/integration/openapi.v1.json` (OWASP API9) | review + test (`openapi.test.ts`) |
-| S25 | MUST store credentials safely: passwords with argon2id (`src/lib/password.ts`); integration keys as a SHA-256 hash of a 256-bit secret; refresh tokens rotate per use and stay revocable in `refresh_tokens`; a password reset, password change, or role change revokes the account's refresh tokens (OWASP API2) | test + review |
+| S23 | MUST treat third-party responses (for example a future Google Sheets client) as untrusted input: parse and validate the shape, set a timeout (C04) and a body size cap, and re-check any value that changes money or status before it is stored (OWASP API10) | review |
+| S24 | MUST keep the deployed surface known: no debug, test, or documentation route in production without `authenticate` and a permission; the public routes stay `/health` and `modules/auth/` (OWASP API9) | review + test (a new route without a token → 401) |
+| S25 | MUST store credentials safely: passwords with argon2id (`src/lib/password.ts`); a future API key as a SHA-256 hash of a 256-bit secret; refresh tokens rotate per use and stay revocable in `refresh_tokens`; a password reset, password change, or role change revokes the account's refresh tokens (OWASP API2) | test + review |
 | S26 | MUST NOT write user input into a log message string, a header, or a redirect target unescaped: user values go into winston metadata fields (production logs are JSON), header values carry no CR or LF, and redirects go only to a fixed or allowlisted target | review |
 
 OWASP Top 10:2025 and API Top 10:2023 map to these rules in `rules/owasp.md`; every security review reports each item.
@@ -176,7 +175,7 @@ OWASP Top 10:2025 and API Top 10:2023 map to these rules in `rules/owasp.md`; ev
 | ID | Rule | Enforced by |
 |---|---|---|
 | J01 | MUST run job processors in the worker process (`src/worker.ts`), never in the API process; the API only enqueues | review |
-| J02 | MUST enqueue a job that follows a DB change only after the commit; ERP has no transactional outbox, so a job that must never be lost is an open decision | review |
+| J02 | MUST enqueue a job that follows a DB change only after the commit; HRIS has no transactional outbox, so a job that must never be lost is an open decision | review |
 | J03 | MUST make every processor idempotent and give every job a deterministic `jobId` (import id, `${action}-${slug}`, fixed id for a singleton job) | test + review |
 | J04 | MUST put only ids, mode, and the actor email in a payload; bulk data stays in the Redis import cache or Postgres; no secrets | review |
 | J05 | MUST let BullMQ own the retry (`attempts` + exponential `backoff`); record a final failure where users need it | review |
@@ -196,9 +195,9 @@ OWASP Top 10:2025 and API Top 10:2023 map to these rules in `rules/owasp.md`; ev
 | T04 | MUST use the real test Postgres and Redis (`src/test/preload.ts`); MUST NOT mock Prisma; `spyOn` only external IO | review |
 | T05 | MUST NOT use `.skip`, `.only`, `.todo`, delete assertions, or loosen a gate to make it pass | review |
 | T06 | MUST name tests as behavior sentences and keep them independent: unique fixture prefix, scoped cleanup | review |
-| T07 | MUST test concurrency for every function that moves stock or money or changes a status: N parallel calls with `Promise.all`, or a deterministic race that holds the row lock; assert the invariant | review |
+| T07 | MUST test concurrency for every function that moves a balance or money or changes a status: N parallel calls with `Promise.all`, or a deterministic race that holds the row lock; assert the invariant | review |
 | T08 | MUST test idempotency for every S11 endpoint: replay → one effect and `replayed: true`; other payload → 409; parallel identical calls → one effect; key scoped per actor | review |
-| T09 | SHOULD prove list and detail endpoints have no N+1; ERP has no statement-count helper yet, so review D09 by hand and record the gap | review |
+| T09 | SHOULD prove list and detail endpoints have no N+1; HRIS has no statement-count helper yet, so review D09 by hand and record the gap | review |
 | T10 | Tenant isolation tests: not applicable (S09); test scope rules (S05) instead | review |
 | T11 | MUST turn each row of the module's abuse-case table (`docs/modules/<module>/README.md`) into a test | review |
 | T12 | MUST NOT run k6 or other load tests without the user's explicit yes; the repo has no k6 runner | review |

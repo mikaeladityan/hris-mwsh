@@ -16,7 +16,7 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
    Clear each comment-only value, such as `S3_ENDPOINT=   # ...`: the parallel test runner reads
    the comment as the value (L531).
 3. In `.env`, set `DATABASE_URL` to a development database of this worktree:
-   `flamboyan_<short-name>`, or `flamboyan_<name>_<track>` for a pipeline track (`createdb` asks).
+   `hris_<short-name>`, or `hris_<name>_<track>` for a pipeline track (`createdb` asks).
    Skip this step when the transport row forbids `.env`. Then no `apps/api/.env` exists at the worker launch.
    - Never leave it on your own development database. The Prisma CLI reads only `.env`
      (`apps/api/prisma.config.ts` loads `dotenv/config`), so a Prisma command changes that database.
@@ -24,7 +24,7 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
      quoted values. Before you reuse a copied `DATABASE_URL`, read its host. Build the new URL
      from a local URL only (L218, L488).
 4. In `.env.test`, set `DATABASE_URL` to a test database of this worktree, for example
-   `flamboyan_<name>_<track>_test`. Set `REDIS_DB` to its own index (flow §6.4).
+   `hris_<name>_<track>_test`. Set `REDIS_DB` to its own index (flow §6.4).
    - The name ends with `_test` or contains `_test_`. `assertTestEnvironment`
      (`apps/api/src/test/test-environment.ts`) refuses other names.
      Put the database on localhost:5432; `test:migration` and the parallel runner refuse every
@@ -39,7 +39,7 @@ gitignored). An `fe` track that runs only Vitest needs no database and no Redis 
    - When the track runs the API, set `PORT` to the track API port.
 5. From `apps/api`, migrate the development database: `env DATABASE_URL=<dev url> bunx prisma migrate deploy`.
    Then run the same command with the test URL. Never use `bun run test:setup` here: it always targets
-   `flamboyan_test` of the main checkout (L091).
+   `hris_test` of the main checkout (L091).
 6. Run `bunx prisma generate` in `apps/api` before the first type check. It needs no `.env`.
    Without it, `tsc` reports `TS2305` on `@prisma/client`.
 7. Run `bun run --cwd apps/api build` before the first web type check of the worktree.

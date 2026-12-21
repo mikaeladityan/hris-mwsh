@@ -1,6 +1,6 @@
 ---
 name: backend-module
-description: Scaffold a new feature module in the backend (apps/api/src/modules/application/<module>/) with Prisma model and migration, the @hris/shared contract (Request/Response/Query/Param schemas + DTOs), the BE schema re-export, service, controller, route, permission keys, activity log, mount in app.routes.ts or the parent route, and service + route tests. Use whenever the user asks for a new feature, domain, or resource in the API — "create a warehouse module", "add a master data CRUD", "build supplier CRUD", "bikin modul promo", "kita butuh fitur gudang" — even without the word "module", as long as no module folder exists for that domain yet. If the module already exists, use backend-endpoint instead.
+description: 'Scaffold a new backend module: Prisma model and migration, @hris/shared contract, service, controller, route, permission keys, activity log, mount, and tests. Use for a new domain or resource in the API; "bikin modul", "CRUD master baru". For an existing module, use backend-endpoint.'
 ---
 
 # New Feature Module
@@ -11,10 +11,10 @@ inside an existing top-level feature). No, it is an attribute of another entity 
 existing module with `backend-endpoint`.
 
 Before you start, read `../backend-dev-flow/SKILL.md` (preflight + rule summary) and
-`../backend-dev-flow/references/rules.md`. The templates below follow the real `suppliers`
-module (`apps/api/src/modules/application/suppliers/`): slug identity, soft delete with trash,
-P2002 mapping, activity log, sheet mirror. Copy the pattern, rename, and cut what the feature
-does not need.
+`../backend-dev-flow/references/rules.md`. The templates below use an example `Employee` master:
+slug identity, soft delete with trash, P2002 mapping, activity log, best-effort side effect. The
+closest real neighbor is `rbac/division` (`apps/api/src/modules/application/rbac/division/`).
+Copy the pattern, rename, and cut what the feature does not need.
 
 `bun run --cwd apps/api gen:feature` is a stub today: it prints "not implemented yet". Scaffold
 by copying the closest module.
@@ -24,10 +24,10 @@ by copying the closest module.
 ### 1. Name and boundary
 
 - Folder: `src/modules/application/<module>/` for a new top-level feature, or
-  `<feature>/<sub-feature>/` inside an existing one (`master/unit/`, `suppliers/fragrance/`).
+  `<feature>/<sub-feature>/` inside an existing one (`rbac/division/`, `me/address/`).
 - Files: `<feature>.{schema,service,controller,route}.ts` (singular or the folder name, as the
-  neighbors do: `supplier.*.ts` in `suppliers/`).
-- Prisma model: PascalCase singular (`Supplier`), table `@@map("suppliers")`.
+  neighbors do: `division.*.ts` in `rbac/division/`).
+- Prisma model: PascalCase singular (`Division`), table `@@map("divisions")`.
 - URL: `/api/app/<module>` (kebab-case, mounted in `app.routes.ts`) or under the parent route.
 - Permission keys: `<module>:<action>` or `<module>:<feature>:<action>` in
   `packages/shared/src/rbac/permissions.ts` (`backend-auth`).
@@ -47,7 +47,7 @@ Each step type-checks against the previous one. Read only the template for the s
 | 4 | BE re-export `<feature>.schema.ts`, `<feature>.service.ts` | `templates/02-error-dto.md`, `templates/04-service.md` | |
 | 5 | Permission keys | — | `backend-auth` |
 | 6 | `<feature>.controller.ts`, `<feature>.route.ts`, mount | `templates/05-handlers-routes-mod.md` | |
-| 7 | `src/test/<feature>/<feature>.service.test.ts`, `<feature>.routes.test.ts` | `templates/06-tests.md` | `backend-testing` |
+| 7 | `src/test/<feature>/<feature>.service.test.ts`, `<feature>.route.test.ts` (most HRIS tests, for example `src/test/rbac/division.route.test.ts`) or `<feature>.routes.test.ts` (also valid, for example `src/test/me/notification/notification.routes.test.ts`) | `templates/06-tests.md` | `backend-testing` |
 
 Write the service tests (step 7, service part) together with step 4, not at the end
 (RED → GREEN, `docs/conventions/testing-policy.md`). The shared schema tests live in
@@ -63,11 +63,11 @@ real handler in step 6.
 
 ```ts
 // src/modules/application/app.routes.ts — a new top-level feature
-import warehouseRoute from "./warehouse/warehouse.route.js";
-appRoutes.route("/warehouse", warehouseRoute);
+import employeeRoute from "./employee/employee.route.js";
+appRoutes.route("/employee", employeeRoute);
 
 // or the parent route — a sub-feature, BEFORE the parent's dynamic /:slug routes
-supplierRoute.route("/fragrance", fragranceRoute);
+rbacRoute.route("/divisions", divisionRoute);
 ```
 
 And the permission keys in `packages/shared/src/rbac/permissions.ts` (`CATALOG`). A missing mount
@@ -93,5 +93,5 @@ is a 404; a missing key does not compile (`PermissionKey`).
 - [ ] New soft-delete table meets D11 rules 5–7.
 - [ ] Prisma enums equal `@hris/shared/enums` (D06, parity).
 - [ ] Tests: each service function success + each error; each route success, 401, 403 (non-system token; none for an authenticated-only route under `me/` or a global lookup read list, S01), 422 (T01, T02).
-- [ ] Stock, money, and status paths: server-computed fields (S10), `idempotency_key` (S11), race and idempotency tests (T07, T08).
+- [ ] Money, balance, and status paths: server-computed fields (S10), `idempotency_key` (S11), race and idempotency tests (T07, T08).
 - [ ] Module docs: `docs/modules/<module>/` lists the API, the permission keys, the delete strategy, and the abuse cases (T11).

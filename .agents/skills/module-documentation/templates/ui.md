@@ -86,7 +86,7 @@ Ask the user for every list screen: "Mode daftar untuk <screen>? 1 = paginasi (d
 
 | Form | Fields (from `@hris/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| create | names only, for example `supplier_id`, `items` | 409 → field, 422 → fields | planned |
+| create | names only, for example `employee_id`, `days` | 409 → field, 422 → fields | planned |
 
 ## States
 

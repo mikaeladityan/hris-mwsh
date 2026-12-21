@@ -87,7 +87,7 @@ Each position has one color (`assets/board.html`, `.pos-*`).
 ## Wireframes in `ui.md`
 
 A screen in `ui.md` may carry one `wireframe` fenced block. The board renders it as boxes with
-the fixed color tokens in `assets/board.html`. Those tokens do not follow the ERP palette in
+the fixed color tokens in `assets/board.html`. Those tokens do not follow the HRIS palette in
 `docs/DESIGN.md`; the board shows layout, not color. Syntax: `references/wireframe.md`. Keep wireframes to layout and
 labels: rows, boxes, which button is primary. No colors, no pixel sizes. The frontend skills
 build the real screen.

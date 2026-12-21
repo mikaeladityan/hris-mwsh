@@ -1,9 +1,8 @@
 # Table report tests (CSV and print)
 
-Test-first scope: `docs/conventions/testing-policy.md`. Existing evidence to copy:
-`apps/api/src/test/reports/master-reports.{service,routes}.test.ts`,
-`apps/web/src/test/reports/master-reports.service.test.ts`, `master-reports.test.tsx`,
-`issuance-csv-actions.test.tsx`.
+Test-first scope: `docs/conventions/testing-policy.md`. No HRIS module has report tests yet.
+Existing evidence to copy: `apps/api/src/test/lib/table-report.test.ts` and the web helper tests
+in `apps/web/src/test/lib/`.
 
 ## Shared contract (`packages/shared`)
 
@@ -12,13 +11,13 @@ Test-first scope: `docs/conventions/testing-policy.md`. Existing evidence to cop
   fields (`page`, `take`, `visibleColumns`).
 - `Response<X>ReportSchema`: rejects an unknown column key and `total !== rows.length`.
 
-## Backend (`apps/api/src/test/<module>/` or `apps/api/src/test/reports/`)
+## Backend (`apps/api/src/test/<module>/`)
 
 Service (real test database, T04):
 1. ALL returns every row of the filter in the requested order, not one page.
 2. SELECTED returns only the selected rows, in the requested sort, with the id tie-break.
-3. Over 50,000 output rows → 400 before any row is read. Use real rows in the test database, as
-   `master-reports.service.test.ts` does ("preflights final emitted rows"). Never spy on Prisma (T04).
+3. Over 50,000 output rows → 400 before any row is read. Use real rows in the test database
+   ("preflights final emitted rows"). Never spy on Prisma (T04).
 4. A selected id that is gone, or outside the filter → 409.
 5. Column projection: a mix of permitted and forbidden columns returns only the permitted ones; no
    permitted column → 400.
@@ -37,9 +36,9 @@ Routes (`app.request`, T02):
 
 `src/lib/table-report.ts` has its own test: `apps/api/src/test/lib/table-report.test.ts`.
 
-Run: `bun run --cwd apps/api test src/test/reports/` (or the module folder).
+Run: `bun run --cwd apps/api test src/test/<module>/`.
 
-## Frontend (`apps/web/src/test/<module>/` or `apps/web/src/test/reports/`)
+## Frontend (`apps/web/src/test/<module>/`)
 
 - Service (FQ07): `vi.mock("@/lib/api")`; `apiFetchBlob` called once with
   `("/<base>/report/csv", { method: "POST", json })`. The print call: exact

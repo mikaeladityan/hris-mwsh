@@ -12,14 +12,14 @@ to the controller and the response.
 
 ```ts
 // ❌
-const rows = await prisma.$queryRaw<any[]>`SELECT id, name FROM suppliers`;
+const rows = await prisma.$queryRaw<any[]>`SELECT id, name FROM divisions`;
 function apply(fn: Function) {}
 const meta: Record<string, any> = {};
 const tx: any = ...;
 
 // ✅
-const rows = await prisma.$queryRaw<Array<{ id: number; name: string }>>`SELECT id, name FROM suppliers`;
-function apply(fn: (row: SupplierRow) => string) {}
+const rows = await prisma.$queryRaw<Array<{ id: string; name: string }>>`SELECT id, name FROM divisions`;
+function apply(fn: (row: DivisionRow) => string) {}
 const meta: Record<string, unknown> = {};
 async function write(tx: Prisma.TransactionClient) {}
 ```
@@ -40,7 +40,7 @@ a declaration file in `src/types/`. `any` is never on the list.
 
 `unknown` is correct for values whose type nobody knows yet: `JSON.parse`, a `catch` variable,
 a raw row before a zod schema narrows it. It is wrong when the type is known and the author
-skipped writing it. An exported function returns its DTO: `Promise<ResponseSupplierDTO>`, never
+skipped writing it. An exported function returns its DTO: `Promise<ResponseDivisionDTO>`, never
 `Promise<unknown>` or `Record<string, unknown>`. R008 warns on `unknown` in an exported return type.
 
 ## G03 — Log with `logger`
@@ -49,7 +49,7 @@ skipped writing it. An exported function returns its DTO: `Promise<ResponseSuppl
 `console.*` gives none of them. Production source has zero `console.*` calls today; keep it so.
 
 ```ts
-logger.error("Supplier sheet: enqueue failed", { error: err instanceof Error ? err.message : String(err), payload });
+logger.error("Employee sheet: enqueue failed", { error: err instanceof Error ? err.message : String(err), payload });
 ```
 
 Never log the request body, a token, or a password (S03).
@@ -76,10 +76,10 @@ A promise without `await` runs detached. Its rejection is unhandled and its erro
 prisma.loggingActivity.create({ data });
 
 // ✅
-await logActivity(c, "CREATE", `Supplier: ${data.name} [${data.code}]`);
+await logActivity(c, "CREATE", `Employee: ${data.name} [${data.code}]`);
 
 // ✅ deliberate best effort: the callee catches and logs its own errors (C03)
-void enqueueSupplierSheetSync({ action: "upsert", supplierId: row.id, slug: row.slug });
+void enqueueEmployeeSheetSync({ action: "upsert", employeeId: row.id });
 ```
 
 ## G07 — Avoid `!`
@@ -95,7 +95,7 @@ Use `!` only right after a check the compiler cannot follow, and say so in a com
 
 ## G08 — ESM imports
 
-`module: nodenext` resolves `./supplier.service.js` to the `.ts` file. A local import without
+`module: nodenext` resolves `./division.service.js` to the `.ts` file. A local import without
 `.js` fails at run time. Use `import type` for types only, so the import disappears at run time
 and cannot create a cycle (A03).
 
@@ -111,8 +111,7 @@ await importService.execute(id, "update", actorEmail);   // ImportMode = "skip" 
 ## G10 — No barrels inside a module
 
 An `index.ts` that re-exports a module's files hides the real dependency and makes cycles easy.
-`src/test/arch/purchase-po-contract-boundary.test.ts` already rejects category barrels in
-purchase. Import from the file that defines the symbol. The one allowed `export *` is the BE
+No gate checks this; review does. Import from the file that defines the symbol. The one allowed `export *` is the BE
 schema file that re-exports `@hris/shared/<path>/<feature>.schema` (H01).
 
 ## G11 — Small functions
@@ -138,7 +137,7 @@ needs `bun run --cwd packages/shared typecheck` and the web typecheck (H06).
 
 - English. Explain **why** (constraint, business rule, trade-off, lock order). Do not narrate the code.
 - A JSDoc line on each exported service function that throws: what it does, which errors and when.
-- Name the contract section when code implements one (`// Lock order (lib/stock-ledger.ts): ...`).
+- Name the contract section when code implements one (`// Lock order: ... (lib/rbac/locks.ts)`, as in `src/lib/account-session-lock.ts`).
 
 ## G15 — Dependencies
 
@@ -178,11 +177,11 @@ that has a recovery path: sheet sync records final failures and has resync endpo
 
 Every `fetch` gets `signal: AbortSignal.timeout(ms)`. Every SDK client gets its timeout
 option. A hung dependency must not hold a request, a worker slot, or a transaction.
-Example: `exchange-rate.worker.ts` passes `AbortSignal.timeout` and caps the body (`BI_MAX_RESPONSE_BYTES`).
+Also cap the response body size. HRIS has no outbound `fetch` today.
 
 ## C05 — Bound parallel work
 
 `Promise.all(items.map(...))` on user-sized input opens one query per item at once and drains
-the pool (`pg` default 10 connections). Chunk the input (`chunkArray(rows, 500)`). Give each
-BullMQ `Worker` an explicit `concurrency`. A report read uses a fixed number of set-based
-statements instead (L392). The supplier report's chunks of 1,000 ids are an older pattern.
+the pool (`pg` default 10 connections). Chunk the input (`chunk(rows, 500)` from
+`src/lib/utils/chunk.ts`). Give each BullMQ `Worker` an explicit `concurrency`. A report read
+uses a fixed number of set-based statements instead (L392), not chunks of ids.

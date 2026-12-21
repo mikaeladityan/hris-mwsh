@@ -19,12 +19,12 @@ Ask these questions in order. Stop at the first "yes".
 An analytical list page (chart and table linked, drilldown, KPI impact) is out of scope for v1.
 Use a list report when drilldown is rare. Ask the user before you design one.
 
-Choose from the task at entry. A screen title such as “Persetujuan PO” can describe either a search page or a queue.
+Choose from the task at entry. A screen title such as “Persetujuan Cuti” can describe either a search page or a queue.
 The [SAP floorplan guide](https://learning.sap.com/courses/ui-development-with-sap-fiori/working-with-sap-fiori-design-guidelines_ab11c169-54de-4f51-87b9-f61c8a5198be) explains the underlying patterns.
 
 ## List report
 
-Use it to find and act on objects in a large set. Most ERP list screens are list reports.
+Use it to find and act on objects in a large set. Most HRIS list screens are list reports.
 
 Regions, top to bottom:
 
@@ -42,7 +42,7 @@ Table: column headings, rows, paging
   (`<Can>`). Place it beside the title, not in the filter row.
 - Apply a filter change at once. Keep search, filters, tab, and sort in the URL. The `paged`
   mode also keeps `page` and `take` there (FD04, FU06).
-- Choose filters from how users locate records. For purchase approvals, users can search by PO number or supplier and narrow by category.
+- Choose filters from how users locate records. For leave approvals, users can search by employee name or request number and narrow by leave type.
 - In a wireframe, show the identifier and the facts that distinguish similar results on a phone.
 - Use tabs for predefined views such as lifecycle status. Show a count per tab when the API gives it.
 - Remove a filter from the filter row when a tab already applies it.
@@ -50,12 +50,12 @@ Table: column headings, rows, paging
 - A row click or the row title opens the object page.
 - After an edit, remove a row that no longer matches the filter. Do not leave a stale row.
 - Create in a side panel when the object passes the side-panel test in `object-and-form.md`.
-- ERP pattern: `docs/DESIGN.md` → "List header with category and status tabs" and "Filter row".
+- HRIS pattern: `docs/DESIGN.md` → "List header with category and status tabs" and "Filter row".
 
 ## Worklist
 
-Use it when the user processes a predefined set of work items one by one. Examples: items to
-receive, documents to approve.
+Use it when the user processes a predefined set of work items one by one. Examples: leave
+requests to approve, contracts to renew.
 
 Regions, top to bottom:
 
@@ -75,8 +75,8 @@ Table: toolbar, header, rows
 
 ## Object page
 
-Use it to display, create, or edit one object with several sections. ERP example:
-`apps/web/src/app/(application)/purchase/po/$slug/`.
+Use it to display, create, or edit one object with several sections. No HRIS screen uses an
+object page yet. A target example is the employee detail page `/employee/$slug`.
 
 Regions, top to bottom:
 
@@ -92,10 +92,10 @@ Footer bar: finishing action + Batal (edit and create only)
 
 Header:
 
-- The title is the object name or code. Add the type when it is unclear: "PO: PO-0012".
+- The title is the object name or code. Add the type when it is unclear: "Kontrak: KTR-0012".
 - A new object shows "\<Objek\> Baru" until it has a name.
 - Show the status as a pill beside the title.
-- Lead with the fact that determines the next decision. For PO review, show the order total with its currency before supporting details.
+- Lead with the fact that determines the next decision. For leave review, show the requested days and the remaining balance before supporting details.
 - Keep key facts essential. Show at most 5 label and value pairs per group.
 - Use text buttons for business actions. Put the most important action first. One primary at most.
 - Show at most one page-level message strip, between the title and the key facts.
@@ -126,7 +126,7 @@ Footer:
 
 ## Wizard
 
-Use it for a long or unfamiliar create or edit task. ERP primitive: `Stepper`
+Use it for a long or unfamiliar create or edit task. HRIS primitive: `Stepper`
 (`apps/web/src/components/ui/stepper.tsx`). The import flow (`import-pipeline`) is a wizard.
 
 - Keep the flow between 3 and 8 steps. Use one form for 2 steps. Split a task above 8 steps.
@@ -146,7 +146,7 @@ Use it for a long or unfamiliar create or edit task. ERP primitive: `Stepper`
 ## Overview page
 
 Use it as a role-based entry that combines content from several modules. The dashboard is the
-ERP overview page.
+HRIS overview page.
 
 - Use it only with 3 or more cards from 2 or more modules. Otherwise use the module's list page.
 - For metric scope and navigation, use [Dashboard cards and KPI summaries](dashboard.md).

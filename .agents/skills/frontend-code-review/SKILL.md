@@ -1,6 +1,6 @@
 ---
 name: frontend-code-review
-description: 'Review React 19 and TanStack Start code in apps/web against the frontend rule catalog (FA/FT/FD/FF/FU/FS/FQ rule IDs, plus the machine IDs F001-F008, FS1, FL1-FL3, FN1, DS-xxx) and report findings by severity with file:line and concrete fixes. Covers the @hris/shared contract, services and apiFetch, query factories and the hook split, skipToken, invalidation and deprecated Query methods, Router search state, react-hook-form and handleApiFormError, permission gating, DataTable and list modes, hooks rules, useEffect misuse, keys, a11y, and tokens. Use when the user asks to review, audit, or improve frontend code in apps/web ("review kode frontend", "review TanStack", "cek PR frontend") — pending changes, a branch, a snippet, or .tsx/.ts files — and as the final review gate of a frontend feature. Not for backend code (use backend-code-review).'
+description: 'Review apps/web code against the frontend rule catalog (F rule IDs, machine IDs, DS rules). Report findings by severity with file:line and a fix. Use to review a diff, branch, or snippet, and as the frontend code review gate; "review kode frontend". Not for backend.'
 ---
 
 # Frontend Code Review (Gate)

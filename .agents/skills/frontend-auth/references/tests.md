@@ -1,7 +1,7 @@
 # Auth Tests — Patterns
 
 Real examples: `src/test/auth/*.test.ts`, `src/test/layout/sidebar.permissions.test.ts`,
-`src/test/master-unit/rbac.test.ts`. Tests live in `src/test/<area>/` and run in
+`src/test/user/user.route-guard.test.ts`. Tests live in `src/test/<area>/` and run in
 `bun run test:logic` (`*.test.ts`, `use.*.test.tsx`) or `bun run test:ui` (other `*.test.tsx`).
 
 ## Shared helpers (owned by `frontend-testing`)
@@ -31,22 +31,22 @@ function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
 ```ts
 // @vitest-environment jsdom
 it("does nothing when no user is loaded yet (bootstrap race)", () => {
-    expect(() => requirePermission(createStore(), PERMISSIONS.warehouse.read)).not.toThrow();
+    expect(() => requirePermission(createStore(), PERMISSIONS.user.read)).not.toThrow();
 });
 it("passes with at least one of an array of permissions", () => {
     const store = createStore();
-    store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.supplier.fragranceRead] }));
-    expect(() => requirePermission(store, [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead])).not.toThrow();
+    store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.system.roleManage] }));
+    expect(() => requirePermission(store, [PERMISSIONS.system.divisionManage, PERMISSIONS.system.roleManage])).not.toThrow();
 });
 it("redirects when the user lacks the required permission", () => {
     const store = createStore();
     store.set(currentUserAtom, makeUser({ permissions: [] }));
-    expect(() => requirePermission(store, PERMISSIONS.warehouse.read)).toThrow();
+    expect(() => requirePermission(store, PERMISSIONS.user.read)).toThrow();
 });
 it("bypasses the check for a wildcard-permission super-admin", () => {
     const store = createStore();
     store.set(currentUserAtom, makeUser({ permissions: ["*"] }));
-    expect(() => requirePermission(store, PERMISSIONS.warehouse.read)).not.toThrow();
+    expect(() => requirePermission(store, PERMISSIONS.user.read)).not.toThrow();
 });
 ```
 
@@ -54,26 +54,27 @@ Add the `role: "developer"` and `is_system: true` bypass cases when you change t
 
 ## Per-module RBAC test (one per gated screen)
 
-`src/test/<module>/rbac.test.ts` checks the sidebar and the route guard for the module key:
+A test in `src/test/<module>/` checks the sidebar and the route guard for the module key
+(HRIS: `src/test/user/user.route-guard.test.ts`):
 
 ```ts
 /** @vitest-environment jsdom */
-it("sidebar hides Unit without master.unitRead", () => {
+it("sidebar hides Manajemen User without user.read", () => {
     const can = (perm: PermissionKey | PermissionKey[]) => {
-        if (Array.isArray(perm)) return perm.some((p) => p !== PERMISSIONS.master.unitRead);
-        return perm !== PERMISSIONS.master.unitRead;
+        if (Array.isArray(perm)) return perm.some((p) => p !== PERMISSIONS.user.read);
+        return perm !== PERMISSIONS.user.read;
     };
     const filtered = filterSidebarGroups(SIDEBAR_GROUPS, can);
-    const hasUnit = filtered.some((g) =>
-        g.items.some((i) => i.url === "/master/unit" || (i.items && i.items.some((sub) => sub.url === "/master/unit"))),
+    const hasUser = filtered.some((g) =>
+        g.items.some((i) => i.url === "/user" || (i.items && i.items.some((sub) => sub.url === "/user"))),
     );
-    expect(hasUnit).toBe(false);
+    expect(hasUser).toBe(false);
 });
 
-it("route beforeLoad requires master.unitRead", () => {
+it("route beforeLoad requires user.read", () => {
     const store = createStore();
     store.set(currentUserAtom, { /* AuthUser with permissions: [] */ });
-    expect(() => requirePermission(store, PERMISSIONS.master.unitRead)).toThrow();
+    expect(() => requirePermission(store, PERMISSIONS.user.read)).toThrow();
 });
 ```
 
@@ -90,9 +91,9 @@ function canFrom(perms: string[], isSuperAdmin = false): PermPredicate {
         return keys.some((k) => set.has(k));
     };
 }
-const visible = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.outlet.salesRead])));
-expect(visible.has("Sales Outlet")).toBe(true);
-expect(visible.has("Upload Sales")).toBe(false);
+const visible = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.activityLog.read])));
+expect(visible.has("Log Aktivitas")).toBe(true);
+expect(visible.has("Manajemen User")).toBe(false);
 ```
 
 A new gated item adds its title to the gated list of that test, so an ungated regression fails.

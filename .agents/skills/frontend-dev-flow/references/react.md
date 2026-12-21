@@ -10,38 +10,39 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { ResponseChargeCategoryDTO } from "@hris/shared/master/charge-category/charge-category.schema";
-import { CHARGE_TREATMENT_LABELS } from "../charge-category.labels";
+// Example of the target module master/leave-type (not existing code).
+import type { ResponseLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
+import { LEAVE_PAY_LABELS } from "../leave-type.labels";
 
 interface Props {
-    category: ResponseChargeCategoryDTO;
+    leaveType: ResponseLeaveTypeDTO;
     onEdit: (id: number) => void;
 }
 
-export function ChargeCategoryCard({ category, onEdit }: Props) {
+export function LeaveTypeCard({ leaveType, onEdit }: Props) {
     const [expanded, setExpanded] = useState(false);
-    const treatment = CHARGE_TREATMENT_LABELS[category.treatment].label; // derived during render (FT05)
+    const pay = LEAVE_PAY_LABELS[leaveType.pay].label; // derived during render (FT05)
 
     return (
         <article className="rounded-md border border-border bg-card p-4">
-            <h2 className="text-sm font-bold text-foreground">{category.name}</h2>
-            <p className="text-sm text-muted-foreground">{treatment}</p>
+            <h2 className="text-sm font-bold text-foreground">{leaveType.name}</h2>
+            <p className="text-sm text-muted-foreground">{pay}</p>
             <Button type="button" variant="ghost" size="sm" onClick={() => setExpanded((v) => !v)}>
                 Detail
             </Button>
-            <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
-                <Button type="button" variant="outline" size="sm" onClick={() => onEdit(category.id)}>
+            <Can perm={PERMISSIONS.master.leaveTypeUpdate}>
+                <Button type="button" variant="outline" size="sm" onClick={() => onEdit(leaveType.id)}>
                     Ubah
                 </Button>
             </Can>
-            {expanded && <p className="text-[11px] text-muted-foreground">{category.slug}</p>}
+            {expanded && <p className="text-[11px] text-muted-foreground">{leaveType.slug}</p>}
         </article>
     );
 }
 ```
 
 - Named exports. One main component per file; the file name is kebab-case
-  (`charge-category-card.tsx`). A feature list component is `components/index.tsx`.
+  (`leave-type-card.tsx`). A feature list component is `components/index.tsx`.
 - A named `Props` type or interface. No `React.FC`, no `defaultProps` (FT06).
 - Callback props are `onX`. Render props or `children` replace slots.
 - `ref` is a normal prop in React 19. Do not add `forwardRef` to new components (existing
@@ -86,8 +87,8 @@ Accepted effects in this codebase:
 - The URL commit of a debounced search in a TableState hook. New code prefers
   `useDebouncedUrlInput(urlValue, onCommit)`, which also handles back/forward navigation.
 - `form.reset(...)` when a form dialog opens with loaded data
-  (`charge-category-form-dialog.tsx`).
-- A new idempotency key when a dialog opens (`useFormFGStockAdjust`, FS10), except while an outcome is uncertain
+  (`division-create-dialog.tsx`).
+- A new idempotency key when a dialog opens (FS10), except while an outcome is uncertain
   (FS12): the pending key and payload stay.
 - Window listeners with a cleanup (the `⌘B` sidebar toggle in `(application)/route.tsx`).
 

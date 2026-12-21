@@ -5,31 +5,30 @@ bootstrap function; BullMQ stores the repeat definition in Redis and creates one
 
 | Schedule | Queue | Cron (min hour day month weekday), `tz` | Work |
 |---|---|---|---|
-| `fx-rate-refresh-cron` | `QUEUES.FX_RATE` | `15 8 * * 1-5`, Asia/Jakarta | Refresh exchange rates from Bank Indonesia (`master/exchange-rate`); a one-off `refresh-bootstrap` job when the table is empty |
-| `activity-log-cleanup-cron` | `QUEUES.ACTIVITY_LOG` | `0 3 1 1,7 *`, Asia/Jakarta | Wipe the activity log on 1 January and 1 July (job name `wipe`) |
+| `activity-log-retention-cron` | `QUEUES.ACTIVITY_LOG` | `0 3 * * *`, Asia/Jakarta | Delete activity-log rows older than the retention days (job name `retention`) |
+| `refresh-token-cleanup-cron` | `QUEUES.REFRESH_TOKEN_CLEANUP` | `0 4 * * *`, Asia/Jakarta | Delete expired refresh tokens |
 
 ## Pattern
 
 ```ts
-// src/queues/exchange-rate.processor.ts
-export async function bootstrapExchangeRate(): Promise<void> {
-    const queue = new Queue(QUEUES.FX_RATE, { connection: bullConnection });
-    await queue.add("refresh", {}, {
-        repeat: { pattern: "15 8 * * 1-5", tz: "Asia/Jakarta" },
-        jobId: "fx-rate-refresh-cron",
+// src/modules/auth/cleanup/cleanup.queue.ts
+export async function bootstrapRefreshTokenCleanup(): Promise<void> {
+    await getRefreshTokenCleanupQueue().add("cleanup", {}, {
+        repeat: { pattern: "0 4 * * *", tz: "Asia/Jakarta" },   // 04:00 WIB every day
+        jobId: REFRESH_TOKEN_CLEANUP_JOB_ID,
     });
 }
 
 // src/worker.ts
-registerQueue(QUEUES.FX_RATE, exchangeRateProcessor);
-bootstrapExchangeRate().catch((error: unknown) => logger.error("Exchange rate bootstrap failed", { error: … }));
+attachWorkerLogging(QUEUES.REFRESH_TOKEN_CLEANUP, createRefreshTokenCleanupWorker());
+bootstrapRefreshTokenCleanup().catch((error: unknown) => logger.error("Refresh token cleanup bootstrap failed", { error: … }));
 ```
 
 Rules for scheduled work:
 - A fixed `jobId` and the same `repeat` options make the schedule exist once, even when several
   worker processes run the bootstrap. Changing the pattern creates a new repeat key: remove the old
-  one in the same change (`queue.removeRepeatable` or the job scheduler API of the BullMQ version
-  in `package.json`).
+  one in the same change (`queue.removeRepeatableByKey` as in `bootstrapActivityLogCleanup`, or the
+  job scheduler API of the BullMQ version in `package.json`).
 - Always set `tz`. Business times are `Asia/Jakarta`; write the local time in a comment.
 - Idempotent (J03): a restart near a tick can repeat it.
 - Batched: each run processes bounded batches, so one run never overlaps the next for long.
@@ -46,42 +45,43 @@ over batches and logs. A retention job belongs to one feature, so its queue and 
 in that feature folder (`queue/`), not in `src/queues/`, which holds shared processors only
 (`setup.md`). Register the worker in `src/worker.ts`.
 
+Pattern for the target `Employee` table (not existing code):
+
 ```ts
 // src/modules/application/<module>/queue/<table>-retention.worker.ts (processor function)
-export const supplierRetentionProcessor = async (job: Pick<Job, "name">): Promise<{ archived: number; purged: number }> => {
+export const employeeRetentionProcessor = async (job: Pick<Job, "name">): Promise<{ archived: number; purged: number }> => {
     if (job.name !== "retention") throw new Error(`Unknown retention job: ${job.name}`);
     const now = new Date();
     let archived = 0;
     let purged = 0;
     for (let i = 0; i < MAX_BATCHES_PER_RUN; i++) {      // bounded run; batches, not rows (D09)
-        const moved = await archiveTrashedSuppliers(now);
+        const moved = await archiveTrashedEmployees(now);
         archived += moved;
         if (moved < RETENTION_BATCH) break;
     }
     for (let i = 0; i < MAX_BATCHES_PER_RUN; i++) {
-        const deleted = await purgeSupplierArchive(now);
+        const deleted = await purgeEmployeeArchive(now);
         purged += deleted;
         if (deleted < RETENTION_BATCH) break;
     }
-    logger.info("Supplier retention run", { archived, purged });
+    logger.info("Employee retention run", { archived, purged });
     if (archived + purged > 0) {
-        await logActivityFor("system@system.local", "CLEAN", `Retensi supplier: ${archived} diarsipkan, ${purged} dihapus permanen`);
+        await logActivityFor("system@system.local", "CLEAN", `Retensi karyawan: ${archived} diarsipkan, ${purged} dihapus permanen`);
     }
     return { archived, purged };
 };
 
-export async function bootstrapSupplierRetention(): Promise<void> {
-    const queue = new Queue(QUEUES.SUPPLIER_RETENTION, { connection: bullConnection });
-    await queue.add("retention", {}, {
+export async function bootstrapEmployeeRetention(): Promise<void> {
+    await getEmployeeRetentionQueue().add("retention", {}, {     // lazy getter (J01)
         repeat: { pattern: "30 2 * * *", tz: "Asia/Jakarta" }, // 02:30 WIB every day
-        jobId: "supplier-retention-cron",
+        jobId: "employee-retention-cron",
     });
 }
 ```
 
 Rules:
-- One queue per module in `QUEUES` (`<module>-retention`, J07), registered with `registerQueue` and a
-  bootstrap call in `src/worker.ts`, as `QUEUES.FX_RATE` is (`registerQueue` and `bootstrapExchangeRate`).
+- One queue per module in `QUEUES` (`<module>-retention`, J07). Register its worker and call its
+  bootstrap in `src/worker.ts`, as `QUEUES.REFRESH_TOKEN_CLEANUP` does.
 - Run at night, outside working hours. Each batch is its own transaction, so a run never holds a
   long lock.
 - Idempotent: a repeated tick finds no old rows and moves nothing (J03).

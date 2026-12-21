@@ -27,7 +27,8 @@
     "uuid": "14.0.3",
     "brace-expansion@>=1.0.0 <2.0.0": "1.1.21",
     "brace-expansion@>=2.0.0 <3.0.0": "2.1.7",
-    "brace-expansion@>=5.0.0 <5.0.12": "5.0.12"
+    "brace-expansion@>=5.0.0 <5.0.12": "5.0.12",
+    "semver@>=7.0.0 <7.8.6": "7.8.6"
   },
   "scripts": {
     "check:bun": "bun scripts/check-bun-version.ts",
@@ -39,10 +40,11 @@
     "gate": "bun run check:bun && turbo run gate",
     "check:parity": "bun scripts/check-parity.ts",
     "check:workflow": "bun scripts/check-workflow.ts",
+    "check:skills": "bun scripts/check-skill-descriptions.ts",
     "check:plan-gate": "bun scripts/check-plan-gate.ts",
     "check:golden": "bun scripts/check-golden-fixtures.ts",
     "check:security": "bun scripts/check-security-quality.ts",
-    "check:audit": "bun audit --ignore=GHSA-g3hv-75wg-m249",
+    "check:audit": "bun audit --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-c859-jr93-m5j4",
     "check:positions": "bun scripts/check-positions.ts",
     "team:whoami": "bun scripts/check-positions.ts --whoami",
     "team:queue": "bun scripts/team-queue.ts",

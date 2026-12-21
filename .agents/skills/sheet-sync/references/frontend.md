@@ -1,23 +1,20 @@
 # Google Sheets Mirror — Frontend
 
-Canonical: the FG mirror.
-- `apps/web/src/features/inventory/fg/sheet/{sheet.service.ts,use.sheet.ts}`
-- `apps/web/src/features/inventory/fg/components/{fg-sheet-link-button.tsx,fg-sheet-sync-drawer.tsx,fg-toolbar.tsx}`
-- Tests: `apps/web/src/test/inventory/fg/sheet/` (service, hooks, link button, drawer).
-
-The FG files predate the current rule catalog. Copy the behavior, and apply the rules below
-where the FG code drifts (`implementations.md`).
+HRIS has no mirror yet. The first mirror becomes the canonical example (`implementations.md`).
+Files go in `apps/web/src/features/<module>/sheet/` and `<module>/components/`; tests go in
+`apps/web/src/test/<module>/sheet/` (service, hooks, link button, drawer). The examples use the
+target module `employee`.
 
 ## Service
 
 ```ts
-const BASE = "/inventory/fg/sheet";
+const BASE = "/employee/sheet";
 
-export const resyncOne = async (slug: string): Promise<ResponseResyncOneFGSheetDTO> =>
-    ResponseResyncOneFGSheetSchema.parse(await apiFetch<unknown>(`${BASE}/resync/${encodeURIComponent(slug)}`, { method: "POST" }));
-export const resyncFailed = async (): Promise<ResponseResyncFailedFGSheetDTO> => /* POST /resync-failed */;
-export const resyncAll = async (): Promise<ResponseResyncAllFGSheetDTO> => /* POST /resync-all */;
-export const getResyncAllStatus = async (): Promise<ResponseResyncAllStatusFGSheetDTO> => /* GET /resync-all/status */;
+export const resyncOne = async (slug: string): Promise<ResponseResyncOneEmployeeSheetDTO> =>
+    ResponseResyncOneEmployeeSheetSchema.parse(await apiFetch<unknown>(`${BASE}/resync/${encodeURIComponent(slug)}`, { method: "POST" }));
+export const resyncFailed = async (): Promise<ResponseResyncFailedEmployeeSheetDTO> => /* POST /resync-failed */;
+export const resyncAll = async (): Promise<ResponseResyncAllEmployeeSheetDTO> => /* POST /resync-all */;
+export const getResyncAllStatus = async (): Promise<ResponseResyncAllStatusEmployeeSheetDTO> => /* GET /resync-all/status */;
 ```
 
 - Import DTOs from `@hris/shared/<module>/sheet/sheet.schema`. No FE file that only re-exports
@@ -28,14 +25,14 @@ export const getResyncAllStatus = async (): Promise<ResponseResyncAllStatusFGShe
 
 ```ts
 // sheet.queries.ts
-export const FG_SHEET_KEY = "inventory.fg.sheet";
+export const EMPLOYEE_SHEET_KEY = "employee.sheet";
 const POLL_INTERVAL_MS = 2000;
-type FGSheetResyncState = (typeof FG_SHEET_RESYNC_STATES)[number];   // shared enum array
-const TERMINAL: ReadonlySet<FGSheetResyncState> = new Set(["completed", "failed"]);
+type EmployeeSheetResyncState = (typeof EMPLOYEE_SHEET_RESYNC_STATES)[number];   // shared enum array
+const TERMINAL: ReadonlySet<EmployeeSheetResyncState> = new Set(["completed", "failed"]);
 
-export const fgSheetQueries = {
+export const employeeSheetQueries = {
     resyncAllStatus: () => queryOptions({
-        queryKey: [FG_SHEET_KEY, "resyncAllStatus"],
+        queryKey: [EMPLOYEE_SHEET_KEY, "resyncAllStatus"],
         queryFn: sheetService.getResyncAllStatus,
         retry: false, staleTime: 0, gcTime: 0,
         refetchInterval: (query) =>
@@ -45,9 +42,9 @@ export const fgSheetQueries = {
 ```
 
 `use.sheet.ts`:
-- `useActionFGSheetSync()` → `resyncOne`, `resyncFailed` mutations with
+- `useActionEmployeeSheetSync()` → `resyncOne`, `resyncFailed` mutations with
   `useMutation<ResponseDTO, ApiClientError, Variables>` (FT09, FD10).
-- `useActionFGResyncAll(open)` → `start` mutation plus the status query. Gate the query with
+- `useActionEmployeeResyncAll(open)` → `start` mutation plus the status query. Gate the query with
   `skipToken` in `queryFn` when the drawer is closed and no start happened (FD10).
 - The polling loop is data-driven: it stops at `completed`, `failed`, or any query error. No
   `setInterval`.
@@ -79,7 +76,7 @@ FT07 allows it as import-sheet state. Use one atom per module.
   Button text by state: "Memulai..." → "Sinkronisasi berjalan..." → "Coba lagi" after failed.
 - Block 2: "Resync semua kegagalan" + the last result "`enqueued` dari `total` job dienqueue ulang".
 - Disabled → `Alert variant="destructive"`; both buttons disabled.
-- State labels: `Record<(typeof FG_SHEET_RESYNC_STATES)[number], string>` in a `.labels.ts`
+- State labels: `Record<(typeof EMPLOYEE_SHEET_RESYNC_STATES)[number], string>` in a `.labels.ts`
   file (FU07), not `Record<string, string>`.
 
 **Toolbar wiring:** `<Can perm={write key}>` around "Sync Sheet"; the link button sits beside it.

@@ -1,6 +1,6 @@
 ---
 name: github-tracking
-description: 'Mirrors a job onto GitHub through scripts/gh.ts, never the gh CLI. It creates one milestone, one issue per position phase with assignees, one issue per track with the task checklist, and labels. It ticks a task when its commit lands. At each hand-off it closes the phase issue and comments for the next holder. It closes the milestone at branch finish. It offers the branch cleanup choice: auto-delete on or off, or restore a deleted branch. Use it after a yes to the tracking question in start-feature step 4. Use it after a yes at a Fast or Bug Plan stop. Use it when a position hands off, when feature-execute commits a task, and when branch-finish opens or merges a PR. Use it when the user says "buat issue", "milestone", "update issue", "tutup issue", "hapus branch", or "pulihkan branch".'
+description: 'Mirror a job onto GitHub with the skill script, never the gh CLI: milestone, issues per phase and track, task ticks, hand-off comments, closing, and branch cleanup. Use after a yes to tracking, at a hand-off or task commit; "buat issue", "tutup issue".'
 ---
 
 # GitHub Tracking
@@ -25,7 +25,7 @@ bun .agents/skills/github-tracking/scripts/gh.ts <group> <action> [--option valu
 ```
 
 Token: `GH_TOKEN`, else the git credential helper. Repo: the `origin` remote. Run from the
-repo root (origin: `mandalikaitdeveloper/erp-mwsh`). `help` (or no arguments) prints the command list.
+repo root. `help` (or no arguments) prints the command list.
 Tests: `bun test ./.agents/skills/github-tracking/scripts/`. They need no `node_modules`.
 Root `bun run test:scripts` runs them too: it covers `scripts/__tests__` and `./.agents/skills`.
 `create` commands print one value (a

@@ -1,6 +1,6 @@
 ---
 name: start-feature
-description: Use when starting any job in this repo — new feature, bug fix, hotfix, refactor, chore, or docs — or any design session, brainstorming, or planning work, or when unsure of the end-to-end development workflow or the order of steps. Detects the job type, its branch prefix, and its entry skill, then asks the run shape and the roster. MUST be invoked before brainstorming or before module docs or a plan are written. Triggers on "mulai fitur", "rancang ulang", "brainstorm", "desain baru", "buat modul baru", "kita akan bangun", "workflow development", "alur development", "mulai dari mana".
+description: 'Use at the start of any job (feature, bug fix, hotfix, refactor, chore, docs) and before any design or plan. Detects the job type, branch prefix, entry skill, run shape, and roster. Use for "mulai fitur", "brainstorm", "buat modul baru", "mulai dari mana".'
 ---
 
 # Start Feature — Branch First
@@ -117,7 +117,7 @@ Do not create a new branch.
 
   ```bash
   git fetch origin <base>
-  git worktree add ../ERP-FLAMBOYAN-<short-name> -b <prefix>/<short-name> origin/<base>
+  git worktree add ../hris-<short-name> -b <prefix>/<short-name> origin/<base>
   ```
 
 - Otherwise, update `<base>` and branch from it:
@@ -130,7 +130,7 @@ Do not create a new branch.
 
 - If `git status` shows uncommitted changes that are not yours, stop and ask the user.
 
-Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with branches named
+Orca creates its own worktrees under `~/orca/workspaces/<repo>/` with branches named
 `<user>/<name>`. That name has no §2.0 prefix. For a job branch, create the worktree with
 `git worktree add` as above. Orca starts its branch from `main`, so move it to `<base>` before
 any other read (L454):

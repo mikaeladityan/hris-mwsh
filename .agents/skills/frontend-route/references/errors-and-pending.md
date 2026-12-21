@@ -27,21 +27,21 @@ const router = createTanStackRouter({
 
 ### No `notFound()` from the API layer
 
-`apiFetch` throws `ApiClientError` for every non-2xx, also 404 (FD03). No ERP code calls
+`apiFetch` throws `ApiClientError` for every non-2xx, also 404 (FD03). No HRIS code calls
 `notFound()` today. A detail route that needs a "not found" text overrides `errorComponent`
-and checks the status. Real example: `app/(application)/warehouse/$slug/index.tsx`.
+and checks the status. HRIS has no detail route yet; the example uses the target module `employee`.
 
 ```tsx
-function WarehouseDetailError({ error }: { error: unknown }) {
+function EmployeeDetailError({ error }: { error: unknown }) {
     const notFound = error instanceof ApiClientError && error.status === 404;
     return (
         <div className="flex flex-col items-center justify-center gap-3 py-24">
             <AlertTriangle className="h-8 w-8 text-muted-foreground" />
             <p className="text-sm font-bold text-foreground">
-                {notFound ? "Gudang tidak ditemukan" : "Gagal memuat data gudang"}
+                {notFound ? "Karyawan tidak ditemukan" : "Gagal memuat data karyawan"}
             </p>
             <Button asChild variant="outline" size="sm">
-                <Link to="/warehouse">Kembali ke Daftar</Link>
+                <Link to="/employee">Kembali ke Daftar</Link>
             </Button>
         </div>
     );
@@ -50,12 +50,12 @@ function WarehouseDetailError({ error }: { error: unknown }) {
 
 ### Retry from a feature error component
 
-A feature with many query keys resets its queries before it invalidates the router. Real
-example: `PurchaseOrderRouteError` in `features/purchase/po/components/po-route-boundary.tsx`.
+A feature with many query keys resets its queries before it invalidates the router (example of
+a target module):
 
 ```tsx
 const retry = async () => {
-    await queryClient.resetQueries({ queryKey: purchasePoKeys.all });
+    await queryClient.resetQueries({ queryKey: employeeKeys.all });
     await router.invalidate();
 };
 ```
@@ -79,7 +79,7 @@ const retry = async () => {
   `pendingComponent`. A route whose loader waits (a detail, or data that decides the key) sets
   `pendingComponent` to `TableSkeleton` (`@/components/ui/usage/table.skeleton`) or a feature skeleton.
 - A detail route builds a small skeleton from `Card` and `bg-muted ... animate-pulse` blocks
-  (`WarehouseDetailPending`), or `Skeleton` (`@/components/ui/skeleton`).
+  (`EmployeeDetailPending`), or `Skeleton` (`@/components/ui/skeleton`).
 - Inside the list component, `isLoading` (no cached result yet) shows `TableSkeleton` in the card body.
 - Inside the list component, `isError` shows `TableLoadError` (`@/components/table-load-error`) with the
   hook's `refetch` as the retry. The header, the search field, and the filters stay (DS-M04).

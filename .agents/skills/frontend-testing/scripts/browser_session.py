@@ -1,4 +1,4 @@
-"""Reusable Playwright login + navigation helper for ERP Flamboyan (apps/web).
+"""Reusable Playwright login + navigation helper for HRIS (apps/web).
 
 Not a test runner — a browser-evidence helper. Vitest remains the test suite;
 this exists so UI work can produce the browser and visual evidence that
@@ -29,9 +29,9 @@ this folder to sys.path itself before the import:
     sys.path.insert(0, "/abs/path/to/.agents/skills/frontend-testing/scripts")
     from browser_session import login, shot
     with login() as (browser, page):
-        page.goto("http://localhost:3001/purchase", wait_until="domcontentloaded")
+        page.goto("http://localhost:3001/user", wait_until="domcontentloaded")
         page.wait_for_selector("main")   # an element that the page shows when ready
-        shot(page, "purchase-list")
+        shot(page, "user-list")
 
 Do not wait for "networkidle". On the Vite dev server it did not settle (flow trial,
 2026-10-20). Wait for an element of the page instead.

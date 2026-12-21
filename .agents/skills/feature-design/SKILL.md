@@ -57,9 +57,8 @@ Read, in this order, and stop reading when the scope is clear:
    section, put it in the question batch.
 3. `docs/modules/README.md` and the docs of every module the change touches. When a module
    has no `docs/modules/<module>/` folder yet, read its legacy docs instead:
-   `apps/api/docs/application/<module>/` (scope `README.md` and `frontend-integration.md`),
-   `docs/App/<module>/`, and the latest matching spec in `docs/superpowers/specs/`. These are
-   history: read them, never edit them.
+   `apps/api/docs/application/<module>/` (scope `README.md` and `frontend-integration.md`).
+   These are history: read them, never edit them.
 4. The rules of each touched track, once per session: `backend-dev-flow/references/rules.md`
    and `frontend-dev-flow/references/rules.md`. `docs/DESIGN.md` for UI scope; for a new or
    changed screen, also `frontend-design` (floorplan, dialog or page, actions, messages). Before a design changes a write dialog, read its `docs/DESIGN.md` Known Deviations rows; adopt each touched rule or ask (L510).
@@ -84,7 +83,7 @@ Before a design loosens or moves a validation rule, grep the migrations for CHEC
 Do the same before a design adds a value to a text column. `schema.prisma` does not show CHECK constraints (L261, L546).
 Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table (L290).
 Before a design plans a hand-written FK, validate the relation in a scratch Prisma schema first (L394).
-Before a design adds a stock location, name what writes its balance row in each new month. Every stock read uses the rows of its exact month (L238).
+Before a design adds a balance kept per period (for example a leave balance per year), name what writes its balance row in each new period. Every balance read uses the rows of its exact period (L238).
 Before moving static registry keys to data, grep every helper import and key parser; name each in the design (L202).
 Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound (L380).
 
@@ -107,9 +106,9 @@ Ask only what changes the design. Pick from these topics, in order of impact:
 | Topic | Example |
 |---|---|
 | Screen flow (C7) | "Approve from the list row, or only from the detail? Default: detail, one confirm dialog." — one flowchart card per option |
-| Actors, permissions, scope (S05) | "Can a warehouse officer see other warehouses? Default: no." |
-| Data and delete strategy (D11) | "Restore deleted suppliers? Default: soft delete with `deleted_at`." |
-| States and transitions (D12) | "Can an approved PO go back to draft? Default: no." |
+| Actors, permissions, scope (S05) | "Can a division head see employees of other divisions? Default: no." |
+| Data and delete strategy (D11) | "Restore deleted employees? Default: soft delete with `deleted_at`." |
+| States and transitions (D12) | "Can an approved leave request go back to draft? Default: no." |
 | Background work (J01–J03) | "Import as a BullMQ job? Default: queue job with progress." |
 | List loading mode | "Mode daftar untuk <screen>? 1 = paginasi (default), 2 = infinite scroll, 3 = infinite + virtualisasi" — one line per list screen (`AGENTS.md` → Open decisions) |
 | Contract compatibility (H06) | "Can the list response change shape? Default: additive only." |
@@ -122,7 +121,7 @@ mode), load the `design-board` skill, write the option cards, and run its render
 `--board`. Send the output path with the batch. The chat message still holds every question;
 the board mirrors it.
 
-Before a rule sums two stock sources, ask where a received item is booked and how it moves (L026).
+Before a rule sums two balance sources, ask where each change is booked and how it moves (L026).
 
 ### 3. Find the elements (a change with screens)
 
@@ -245,5 +244,5 @@ row; add it now only if it is missing. Then continue with `feature-plan`.
 | Describe a state machine or layout choice in prose | One card per option on the `design-board` |
 | Write `data.md` or `api.md` before `ui.md` on a change with screens | Step 3: elements first, then the endpoints, then the tables |
 | One `GET /<screen>-page` per screen for writes too | Reads may be per screen; writes stay on the owning resource (D12–D14) |
-| Write a new spec in `docs/superpowers/specs/` | That folder is history; the module docs are the design |
+| Write a separate spec file | The module docs are the design |
 | Error tables, per-AC test lists, or lock steps in module docs | Put them in the plan; module docs name rules and contracts (L062) |

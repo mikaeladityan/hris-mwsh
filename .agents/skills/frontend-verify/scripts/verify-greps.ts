@@ -82,7 +82,7 @@ const CHECKS: Check[] = [
         id: "6b",
         rule: "FU02 / DS-C02 hex, rgb(), hsl(), oklch() literals in components",
         // 6- and 8-digit hex anywhere; 3- and 4-digit hex only in a Tailwind arbitrary value or a
-        // quoted string, so "PO #123" in text is not a hit.
+        // quoted string, so "Cuti #123" in text is not a hit.
         pattern:
             /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b|\[#[0-9a-fA-F]{3,4}\]|['"`]#[0-9a-fA-F]{3,4}['"`]|\b(rgba?|hsla?|oklch|oklab|lch|lab)\(/,
         roots: ["src/features/", "src/app/", "src/components/"],
