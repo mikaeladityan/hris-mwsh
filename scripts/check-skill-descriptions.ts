@@ -25,7 +25,7 @@ const REPO_ROOTS = new Set(["apps", "packages", "docs", "scripts", ".agents", ".
 /** First segments of a path from a skill folder: the citing skill first, then any other skill. */
 const SKILL_ROOTS = new Set(["references", "templates", "scripts", "assets"]);
 /** First segments of a path from a package folder. */
-const PACKAGE_ROOTS = new Set(["src", "prisma", "scripts"]);
+const PACKAGE_ROOTS = new Set(["src", "internal", "cmd", "migrations", "scripts"]);
 const PACKAGES = ["apps/api", "apps/web", "packages/shared"];
 /** Local or generated files that a fresh checkout does not have. */
 const LOCAL_ONLY = /(^|\/)(\.env[^/]*|dist|node_modules|\.codegraph|\.design-board|\.turbo)(\/|$)/;

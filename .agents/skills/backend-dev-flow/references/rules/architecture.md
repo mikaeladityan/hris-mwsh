@@ -27,7 +27,7 @@ apps/api/internal/modules/<module>/
 
 ## A02 — No module imports another module
 
-`arch:module-never-imports-module` fails an import from `internal/modules/a` to `internal/modules/b`.
+`arch:module-never-imports-module` fails an import from `internal/modules/<a>` to `internal/modules/<b>`.
 Shared domain code moves to `apps/api/internal/platform/<pkg>`. ADR 0030 and its allowed-edge list
 do not apply to Go: no module pair is allowed.
 
