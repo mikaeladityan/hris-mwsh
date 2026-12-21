@@ -70,6 +70,8 @@ the module root. Without the file it reads the process environment (`DATABASE_UR
 - `dbtest.Redis(t, slot)` returns a client on index `REDIS_DB + slot`, flushed at start and at the end of the test.
   Each package that needs Redis takes one slot. The list of slots is in the package comment of `dbtest.go`.
   `TestRedisSlotsAreNotShared` fails when two packages share a slot. `REDIS_DB` must be 1 or more.
+- Wrap the handler of every route test env with `dbtest.ValidateResponses(t, h)`. A response that `openapi.yaml`
+  does not define, or a status that its operation does not list, fails the test (AC13, ADR 0032 §2).
 - A singleton row outlives the reset. Set the row up in each test that writes it, or restore it in `t.Cleanup`.
   Say which one in a comment (L279, L361).
 - Run each refused statement of an SQL probe in a savepoint; fail the probe on SQLSTATE 25P02 (L480).
