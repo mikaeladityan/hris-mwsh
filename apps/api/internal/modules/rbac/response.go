@@ -2,6 +2,7 @@ package rbac
 
 import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 )
 
 // The wire shapes of the module. They match the schemas of packages/contract/openapi.bundled.yaml:
@@ -19,7 +20,7 @@ type divisionDTO struct {
 
 func toDivisionDTO(row store.Division) divisionDTO {
 	return divisionDTO{
-		ID: row.ID, Name: row.Name, Slug: row.Slug, ParentID: textPtr(row.ParentID),
+		ID: row.ID, Name: row.Name, Slug: row.Slug, ParentID: db.PtrFromText(row.ParentID),
 		CreatedAt: isoTime(row.CreatedAt), UpdatedAt: isoTime(row.UpdatedAt), DeletedAt: isoTimePtr(row.DeletedAt),
 	}
 }
@@ -107,7 +108,7 @@ type accountDTO struct {
 
 func toAccountDTO(row store.ListRbacAccountsRow) accountDTO {
 	return accountDTO{
-		ID: row.ID, Email: row.Email, FirstName: textOrEmpty(row.UserFirstName), LastName: textPtr(row.UserLastName),
+		ID: row.ID, Email: row.Email, FirstName: textOrEmpty(row.UserFirstName), LastName: db.PtrFromText(row.UserLastName),
 		Role: accountRoleDTO{
 			ID: row.RoleID, Slug: row.RoleSlug,
 			Name: roleDisplayName(row.DivisionName, row.PositionName), IsSystem: row.PositionIsSystem,

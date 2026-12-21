@@ -126,8 +126,6 @@ func (s *service) tokenIssuedAt(ctx context.Context, q *store.Queries, accountID
 
 func utcTimestamp(t time.Time) pgtype.Timestamp { return pgtype.Timestamp{Time: t.UTC(), Valid: true} }
 
-func nullableText(v string) pgtype.Text { return pgtype.Text{String: v, Valid: v != ""} }
-
 func (s *service) refreshExpiry() time.Time {
 	return s.now().Add(time.Duration(s.cfg.RefreshTokenTTLSec) * time.Second)
 }
@@ -136,7 +134,7 @@ func (s *service) insertRefreshToken(ctx context.Context, q *store.Queries, jti,
 	return q.InsertRefreshToken(ctx, store.InsertRefreshTokenParams{
 		Jti: jti, FamilyID: familyID, AccountID: accountID,
 		ExpiresAt: utcTimestamp(expiresAt),
-		UserAgent: nullableText(dev.UserAgent), Ip: nullableText(dev.IP),
+		UserAgent: db.TextOrNull(dev.UserAgent), Ip: db.TextOrNull(dev.IP),
 	})
 }
 
@@ -332,7 +330,7 @@ func (s *service) Refresh(ctx context.Context, raw string, dev Device) (RefreshR
 			return err
 		}
 		activeRow = haveRow && isActive(row.Status)
-		return q.SetRefreshTokenReplacedBy(ctx, store.SetRefreshTokenReplacedByParams{ID: rec.ID, ReplacedByID: nullableText(newID)})
+		return q.SetRefreshTokenReplacedBy(ctx, store.SetRefreshTokenReplacedByParams{ID: rec.ID, ReplacedByID: db.TextOrNull(newID)})
 	})
 	if err != nil {
 		return RefreshResult{}, err

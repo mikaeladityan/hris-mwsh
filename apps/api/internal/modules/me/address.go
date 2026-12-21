@@ -20,7 +20,7 @@ const addressNotFound = "Address not found"
 func toAddress(r store.ListAddressesRow) contract.ResponseAddress {
 	return contract.ResponseAddress{
 		Id: r.ID, Label: r.Label, Street: r.Street, City: r.City, Province: r.Province,
-		PostalCode: optString(r.PostalCode), IsDefault: r.IsDefault, CreatedAt: iso(r.CreatedAt), UpdatedAt: iso(r.UpdatedAt),
+		PostalCode: db.PtrFromText(r.PostalCode), IsDefault: r.IsDefault, CreatedAt: iso(r.CreatedAt), UpdatedAt: iso(r.UpdatedAt),
 	}
 }
 
@@ -41,7 +41,7 @@ func (s *service) listAddresses(ctx context.Context, userID string) ([]contract.
 func (s *service) createAddress(ctx context.Context, userID string, in contract.RequestAddress) (contract.ResponseAddress, error) {
 	params := store.CreateAddressParams{
 		UserID: userID, Label: in.Label, Street: in.Street, City: in.City, Province: in.Province,
-		PostalCode: pgText(in.PostalCode), IsDefault: in.IsDefault != nil && *in.IsDefault,
+		PostalCode: db.TextFromPtr(in.PostalCode), IsDefault: in.IsDefault != nil && *in.IsDefault,
 	}
 	if !params.IsDefault {
 		row, err := s.q().CreateAddress(ctx, params)

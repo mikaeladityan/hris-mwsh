@@ -3,13 +3,13 @@ package activitylog
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -32,13 +32,6 @@ func timestamp(t *time.Time) pgtype.Timestamp {
 	return pgtype.Timestamp{Time: t.UTC(), Valid: true}
 }
 
-func text(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
-
-// likeEscaper makes a search text literal inside ILIKE, as Prisma `contains` does.
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
-func contains(s string) pgtype.Text { return text(likeEscaper.Replace(s)) }
-
 // list returns one page, newest first. The order ends with the unique id, so a page boundary never
 // repeats or skips a row with an equal created_at (BR7). One extra row in the count tells a capped
 // total from an exact one (BR8, BR9). An unfiltered count reads at most 10,001 rows; a `search` or
@@ -49,8 +42,8 @@ func (s *service) list(ctx context.Context, q listQuery) (listResult, error) {
 	activity := store.NullLogActivities{LogActivities: store.LogActivities(q.Activity), Valid: q.Activity != ""}
 	rows, err := queries.ListActivityLogs(ctx, store.ListActivityLogsParams{
 		Activity: activity,
-		Email:    contains(q.Email),
-		Search:   contains(q.Search),
+		Email:    db.SubstringSearchText(q.Email),
+		Search:   db.SubstringSearchText(q.Search),
 		DateFrom: timestamp(q.DateFrom),
 		DateTo:   timestamp(q.DateTo),
 		Skip:     int32((q.Page - 1) * q.Take), //nolint:gosec // page × take is at most 10,000 (list window)
@@ -67,7 +60,7 @@ func (s *service) list(ctx context.Context, q listQuery) (listResult, error) {
 	var counted int64
 	if q.Search != "" || q.Email != "" {
 		counted, err = queries.CountActivityLogs(ctx, store.CountActivityLogsParams{
-			Activity: activity, Email: contains(q.Email), Search: contains(q.Search),
+			Activity: activity, Email: db.SubstringSearchText(q.Email), Search: db.SubstringSearchText(q.Search),
 			DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo),
 		})
 	} else {

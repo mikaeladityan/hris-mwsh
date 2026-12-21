@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -43,7 +44,7 @@ func (s *Service) ListRoles(ctx context.Context, query roleQuery) (page[roleDTO]
 
 // getRole reads one Role inside the transaction (or on the pool) of q.
 func getRole(ctx context.Context, q *store.Queries, id string) (roleDTO, error) {
-	rows, err := q.ListRoles(ctx, store.ListRolesParams{RoleID: narg(&id), RowLimit: 1})
+	rows, err := q.ListRoles(ctx, store.ListRolesParams{RoleID: db.TextFromPtr(&id), RowLimit: 1})
 	if err != nil {
 		return roleDTO{}, fmt.Errorf("get role: %w", err)
 	}
@@ -110,7 +111,7 @@ func (s *Service) CreateRole(ctx context.Context, divisionID, positionID string)
 		out, err = getRole(ctx, q, id)
 		return err
 	})
-	switch pgCode(err) {
+	switch db.ErrorCode(err) {
 	case pgUniqueViolation:
 		return roleDTO{}, conflict("Jabatan dengan divisi dan posisi ini sudah ada")
 	case pgForeignKeyViolation:

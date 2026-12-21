@@ -59,9 +59,9 @@ func (s *service) toProfile(ctx context.Context, row store.GetProfileRow) (contr
 	out.Account.Role.Division = contract.MasterRef{Name: row.DivisionName, Slug: row.DivisionSlug}
 	out.Account.Role.Position = contract.MasterRef{Name: row.PositionName, Slug: row.PositionSlug}
 	out.Profile.FirstName = row.FirstName
-	out.Profile.LastName = optString(row.LastName)
-	out.Profile.Phone = optString(row.Phone)
-	out.Profile.Whatsapp = optString(row.Whatsapp)
+	out.Profile.LastName = db.PtrFromText(row.LastName)
+	out.Profile.Phone = db.PtrFromText(row.Phone)
+	out.Profile.Whatsapp = db.PtrFromText(row.Whatsapp)
 	if row.Photo.Valid {
 		url, err := s.signedURL(ctx, row.Photo.String)
 		if err != nil {

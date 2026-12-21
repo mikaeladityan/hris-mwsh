@@ -69,13 +69,6 @@ func iso(t pgtype.Timestamp) string { return jsontime.Format(t.Time) }
 
 func utc(t pgtype.Timestamp) jsontime.Time { return jsontime.Time(t.Time.UTC()) }
 
-func optString(t pgtype.Text) *string {
-	if !t.Valid {
-		return nil
-	}
-	return &t.String
-}
-
 func textOf(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
 
 // alloc points *p at a new zero value. It fills the anonymous struct types of the generated contract.
@@ -101,13 +94,6 @@ func (f fields) text(name string) (set bool, value pgtype.Text) {
 func (f fields) str(name string) (set bool, value string) {
 	set, v := f.text(name)
 	return set, v.String
-}
-
-func pgText(s *string) pgtype.Text {
-	if s == nil {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: *s, Valid: true}
 }
 
 func (f fields) boolean(name string) (set, value bool) {

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -154,7 +155,7 @@ func assertParentVisible(ctx context.Context, q *store.Queries, parentID string)
 // case-insensitive. A hidden sibling counts.
 func assertSiblingNameFree(ctx context.Context, q *store.Queries, name string, parentID *string, excludeID *string) error {
 	taken, err := q.DivisionSiblingNameTaken(ctx, store.DivisionSiblingNameTakenParams{
-		ParentID: narg(parentID), Name: name, ExcludeID: narg(excludeID),
+		ParentID: db.TextFromPtr(parentID), Name: name, ExcludeID: db.TextFromPtr(excludeID),
 	})
 	if err != nil {
 		return fmt.Errorf("check division name: %w", err)
@@ -193,14 +194,14 @@ func (s *Service) CreateDivision(ctx context.Context, name string, parentID *str
 		if err != nil {
 			return err
 		}
-		row, err := q.InsertDivision(ctx, store.InsertDivisionParams{Name: name, Slug: slug, ParentID: narg(parentID)})
+		row, err := q.InsertDivision(ctx, store.InsertDivisionParams{Name: name, Slug: slug, ParentID: db.TextFromPtr(parentID)})
 		if err != nil {
 			return err
 		}
 		out = toDivisionDTO(row)
 		return nil
 	})
-	if pgCode(err) == pgUniqueViolation {
+	if db.ErrorCode(err) == pgUniqueViolation {
 		return divisionDTO{}, conflict("Slug divisi sudah digunakan")
 	}
 	if err != nil {
@@ -237,7 +238,7 @@ func (s *Service) UpdateDivision(ctx context.Context, id string, patch divisionP
 		if err != nil {
 			return err
 		}
-		currentParent := textPtr(current.ParentID)
+		currentParent := db.PtrFromText(current.ParentID)
 		parentID := currentParent
 		if patch.ParentSet {
 			parentID = patch.ParentID
@@ -274,7 +275,7 @@ func (s *Service) UpdateDivision(ctx context.Context, id string, patch divisionP
 				return err
 			}
 		}
-		row, err := q.UpdateDivision(ctx, store.UpdateDivisionParams{ID: id, Name: name, ParentID: narg(parentID)})
+		row, err := q.UpdateDivision(ctx, store.UpdateDivisionParams{ID: id, Name: name, ParentID: db.TextFromPtr(parentID)})
 		if isNoRows(err) {
 			return notFound("Divisi tidak ditemukan")
 		}
@@ -351,7 +352,7 @@ func (s *Service) assertHideable(ctx context.Context, q *store.Queries, id, slug
 	if hidden {
 		return conflict("Divisi sudah disembunyikan")
 	}
-	children, err := q.CountActiveChildDivisions(ctx, narg(&id))
+	children, err := q.CountActiveChildDivisions(ctx, db.TextFromPtr(&id))
 	if err != nil {
 		return err
 	}
@@ -385,7 +386,7 @@ func (s *Service) HardDeleteDivision(ctx context.Context, id string) (divisionDT
 		if row.Slug == systemDivisionSlug {
 			return conflict("Divisi System tidak dapat dihapus")
 		}
-		children, err := q.CountChildDivisions(ctx, narg(&id))
+		children, err := q.CountChildDivisions(ctx, db.TextFromPtr(&id))
 		if err != nil {
 			return err
 		}

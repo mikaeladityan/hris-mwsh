@@ -23,30 +23,6 @@ import (
 // roleDisplayName: a Role has no stored name. Its display name is "<Division name> · <Position name>" (spec §3 rule 3).
 func roleDisplayName(division, position string) string { return division + " · " + position }
 
-func textPtr(t pgtype.Text) *string {
-	if !t.Valid {
-		return nil
-	}
-	return &t.String
-}
-
-func textParam(s *string) pgtype.Text {
-	if s == nil {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: *s, Valid: true}
-}
-
-// likeEscaper makes a search text a plain substring in an ILIKE pattern: the backslash, % and _ lose their meaning.
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
-func searchParam(search string) pgtype.Text {
-	if search == "" {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: likeEscaper.Replace(search), Valid: true}
-}
-
 // accountRow is one account with its Role names and profile. ListUsers and GetUser return the same columns.
 type accountRow = store.GetUserRow
 
@@ -61,10 +37,10 @@ func toUserDTO(row accountRow) contract.ResponseUser {
 	out.Role.Name = roleDisplayName(row.DivisionName, row.PositionName)
 	out.Role.IsSystem = row.PositionIsSystem
 	out.Profile.FirstName = row.FirstName.String // "" when the account has no profile row
-	out.Profile.LastName = textPtr(row.LastName)
-	out.Profile.Photo = textPtr(row.Photo)
-	out.Profile.Phone = textPtr(row.Phone)
-	out.Profile.Whatsapp = textPtr(row.Whatsapp)
+	out.Profile.LastName = db.PtrFromText(row.LastName)
+	out.Profile.Photo = db.PtrFromText(row.Photo)
+	out.Profile.Phone = db.PtrFromText(row.Phone)
+	out.Profile.Whatsapp = db.PtrFromText(row.Whatsapp)
 	out.CreatedAt = jsontime.Time(row.CreatedAt.Time)
 	out.UpdatedAt = jsontime.Time(row.UpdatedAt.Time)
 	return out
@@ -90,7 +66,7 @@ func listUsers(ctx context.Context, pool *pgxpool.Pool, actorID string, q listQu
 	if q.roleID != "" {
 		roleID = pgtype.Text{String: q.roleID, Valid: true}
 	}
-	search := searchParam(q.search)
+	search := db.SubstringSearchText(q.search)
 	rows, err := queries.ListUsers(ctx, store.ListUsersParams{
 		ActorID: actorID, Status: status, RoleID: roleID, Search: search,
 		RowOffset: int32((q.page - 1) * q.take), RowLimit: int32(q.take), //nolint:gosec // the list window caps both at 10000
@@ -306,13 +282,13 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 			return err
 		}
 		id, err := queries.InsertAccount(ctx, store.InsertAccountParams{Email: in.email, Password: hash, RoleID: in.roleID})
-		if pgCode(err) == pgUniqueViolation {
+		if db.ErrorCode(err) == pgUniqueViolation {
 			return httpxConflict("Email sudah digunakan")
 		}
 		if err != nil {
 			return fmt.Errorf("user: insert account: %w", err)
 		}
-		if err := queries.InsertUserProfile(ctx, store.InsertUserProfileParams{AccountID: id, FirstName: in.firstName, LastName: textParam(in.lastName)}); err != nil {
+		if err := queries.InsertUserProfile(ctx, store.InsertUserProfileParams{AccountID: id, FirstName: in.firstName, LastName: db.TextFromPtr(in.lastName)}); err != nil {
 			return fmt.Errorf("user: insert profile: %w", err)
 		}
 		out, err = readUser(ctx, queries, id)
@@ -339,9 +315,9 @@ func updateProfile(ctx context.Context, pool *pgxpool.Pool, id string, in profil
 			return err
 		}
 		err := queries.UpsertUserProfile(ctx, store.UpsertUserProfileParams{
-			AccountID: id, FirstName: textParam(in.firstName), LastName: textParam(in.lastName), SetLastName: in.setLastName,
+			AccountID: id, FirstName: db.TextFromPtr(in.firstName), LastName: db.TextFromPtr(in.lastName), SetLastName: in.setLastName,
 		})
-		if pgCode(err) == pgForeignKeyViolation {
+		if db.ErrorCode(err) == pgForeignKeyViolation {
 			return httpxConflict("User tidak dapat diperbarui")
 		}
 		if err != nil {

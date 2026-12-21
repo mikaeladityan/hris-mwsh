@@ -6,7 +6,6 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
@@ -35,18 +34,10 @@ const (
 	pgRestrictViolation   = "23001"
 )
 
-func pgCode(err error) string {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		return pgErr.Code
-	}
-	return ""
-}
-
 // isReferencedViolation reports a delete that a child row blocks. A RESTRICT foreign key fails with
 // 23001, not 23503 (L395); map both codes.
 func isReferencedViolation(err error) bool {
-	code := pgCode(err)
+	code := db.ErrorCode(err)
 	return code == pgForeignKeyViolation || code == pgRestrictViolation
 }
 

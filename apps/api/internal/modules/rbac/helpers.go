@@ -166,13 +166,6 @@ func isoTimePtr(ts pgtype.Timestamp) *string {
 	return &s
 }
 
-func textPtr(t pgtype.Text) *string {
-	if !t.Valid {
-		return nil
-	}
-	return &t.String
-}
-
 func textOrEmpty(t pgtype.Text) string { return t.String }
 
 func intPtr(v pgtype.Int4) *int {
@@ -181,13 +174,6 @@ func intPtr(v pgtype.Int4) *int {
 	}
 	n := int(v.Int32)
 	return &n
-}
-
-func narg(s *string) pgtype.Text {
-	if s == nil {
-		return pgtype.Text{}
-	}
-	return pgtype.Text{String: *s, Valid: true}
 }
 
 // nargNonEmpty is a text filter: nil and "" mean no filter (a falsy value skips the filter in the TypeScript API).
