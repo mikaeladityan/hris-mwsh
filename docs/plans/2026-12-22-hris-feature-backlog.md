@@ -31,6 +31,8 @@ Modules: `-`
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| execute | T1 | claude:sonnet | 6f7998b → 085d6d7 | `rg -c -F "(closed draft)" docs/prd/README.md`; `bun run team:queue`; `git diff --check` | 0 | count 54 (control on plan: 2); queue lists the 54 rows under SA (SA 59 waiting); diff check clean |
+| execute | T2 | claude:sonnet | 085d6d7 → 085d6d7 | `gh issue list --state open`; `gh api .../milestones?state=all`; `gh label delete` | 0 | control before: 55 open; after: `[]`; milestones `[]`; 9 labels deleted; 55 issues closed as not planned, each with a comment; #55 close call hit a network reset but the issue is closed with 1 comment |
 | T1 | docs | SA | docs | `docs/prd/README.md` | `module-documentation` | `rg -c -F "(closed draft)" docs/prd/README.md` prints 54 (positive control: `rg -c -F "(closed draft)" docs/plans/2026-12-22-hris-feature-backlog.md` prints at least 1); `bun run team:queue` exit 0 lists the new rows under SA; `git diff --check` exit 0 | – |
 | T2 | docs | SA | records | – (GitHub: issues #9–#63, milestones #1–#9, off-flow labels) | `github-tracking` | `gh issue list -R mikaeladityan/hris-mwsh --state open --json number` prints `[]` (positive control: the same command before T2 prints 55 numbers); `gh api repos/mikaeladityan/hris-mwsh/milestones?state=all` prints `[]` | T1 |
 
@@ -61,8 +63,12 @@ its hand-off.
 
 ## Record
 
-Fast: the verify output goes here.
+Fast verify output:
+
+- T1: `rg -c -F "(closed draft)" docs/prd/README.md` prints 54. The positive control on this plan prints 2. `bun run team:queue` exits 0 and lists the 54 new rows under SA. `git diff --check` exits 0. Commit `085d6d7`.
+- T2: before, 55 open issues (#9–#63). After, open issues print `[]` and milestones print `[]`. 55 issues closed as not planned with a comment, 9 milestones deleted, 9 off-flow labels deleted. The default GitHub labels stay.
+- Note: the close call for #55 returned a network reset. The issue is closed as not planned and has 1 comment.
 
 QA report: n/a — docs-only change, no endpoint, screen, or form
 
-Lessons: <L0NN | none — reason>
+Lessons: none — routine docs change
