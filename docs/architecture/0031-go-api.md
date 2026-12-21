@@ -48,6 +48,17 @@ safety (plan → Discovery → Clarifications Q1). The user chose these limits:
    module never imports another module; shared code moves to `platform`. Inside a module:
    `routes` → `handler` → `service` → `store`. `golangci-lint` `depguard` rules and one Go arch test
    (`go list -deps`) enforce it. This keeps the rules of ADR 0005 in Go form.
+
+   ```mermaid
+   flowchart LR
+       cmd["cmd/api, cmd/worker, cmd/migrate"] --> modules
+       subgraph modules["internal/modules/&lt;module&gt;"]
+           routes --> handler --> service --> store["store (sqlc)"]
+       end
+       handler --> contract["internal/contract (oapi-codegen)"]
+       modules --> platform["internal/platform"]
+       platform -.->|never| modules
+   ```
 4. **No repository layer.** The service is the data-access layer, as in ADR 0005. A service function
    takes `store.DBTX` (a pool or a transaction). The caller opens the transaction with one
    `platform/db.InTx` helper and passes the transaction to every call. An interface exists only for

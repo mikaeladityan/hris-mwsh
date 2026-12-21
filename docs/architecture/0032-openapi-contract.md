@@ -35,7 +35,9 @@ language-neutral permission catalog (Q9), and a new package `packages/contract` 
    shape once in `components/` (today's `zPaginated`, ADR 0022), and every list path refers to it.
 7. **Drift gate.** One CI step runs the bundle, both generators, and the catalog generator, then
    `git diff --exit-code` (AC11, AC17). `openapi-typescript --check` runs in the web gate.
-8. **Ownership.** The contract lock commit holds the spec, the catalog, and the generated files. In
+8. **Ownership.** The contract lock commit holds the spec, the bundled spec, the catalog, and the
+   generated TypeScript files. The Go generated files come with the first Go commit, which creates
+   `go.mod`; the drift gate covers them from then on. In
    team mode `ARC` owns it (`docs/team.md` → Positions); `BE` and `FE` start from that commit.
 
 ## Consequences

@@ -1,6 +1,126 @@
 # Backend in Go and a BFF web app — plan
 
-Branch: `refactor/be-golang-bff` · Tier: Full · Job: refactor (platform change)
+Date: 2026-12-21 · Branch: `refactor/be-golang-bff` (flow §2.0) · Tier: Full · Job: refactor (platform change)
+Modules: platform (no module folder); design in ADR [0031](../architecture/0031-go-api.md),
+[0032](../architecture/0032-openapi-contract.md), [0033](../architecture/0033-bff-session.md),
+[0034](../architecture/0034-river-jobs.md)
+
+## Change brief
+
+- **What.** `apps/api` becomes a Go API on the `net/http` router with `pgx`, `sqlc`, `goose`, and River
+  (ADR 0031, ADR 0034). `apps/web` becomes a BFF: server functions call the API, and the browser holds
+  only a `__Host-` session cookie with a Redis session (ADR 0033). A new `packages/contract` holds the
+  spec-first `openapi.yaml` and the permission catalog (ADR 0032).
+- **Why.** The user wants Go (performance, one binary, team skill, type safety) and a BFF (Discovery →
+  Problem and impact). HRIS has no production data, so the cut-over is full on this branch (Q7).
+- **Requirements.** BR1–BR16, AC1–AC19, X1–X6 in `## Discovery` below.
+- **Schema.** No change in tables. The inspected models are the 12 models of
+  `apps/api/prisma/schema.prisma` and the migration `20261221000000_hris_init`; the Go initial
+  migration recreates them (ASSUMPTION A3, flow §6.2 step 1).
+- **Non-goals.** No new HRIS feature, no visible UI change, no benchmark gate, no organization boundary.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA (`docs/team.md` → Hand-offs). Solo mode: one
+holder, Mikael, holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Ready stop passed (2026-12-21); SA hand-off note in `## Discovery` → Ready | ARC (Mikael) |
+| ARC | Mikael | T4–T6, T24–T27 | Start bundle approved, `self-review ARC` row, contract SHA with `packages/contract` gate green. Records: skills, agent docs, ADR statuses, PRD row | BE, FE (Mikael); after T27: QA (Mikael) |
+| BE | Mikael | T7–T16, T32, T23 | `be` tasks in the ledger, Go tests and gates green, security self-review, track merged into the branch | ARC (Mikael) for records |
+| FE | Mikael | T17–T22 | `fe` tasks in the ledger, web tests and type check green, security self-review, track merged into the branch | ARC (Mikael) for records |
+| QA | Mikael | T28–T31 | CODE branch review `APPROVED`, QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/plans/2026-12-21-be-golang-bff.md` → `## Discovery` | `feature-discovery` | – | Ready stop recorded (`ffc6e17`) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`, copied from the SA hand-off note: every BR has an AC, every rejecting BR has a negative AC | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in `## Discovery` → Ready; next ARC (Mikael). SA stops | T2 |
+| T4 | contract | ARC | shared contract | `packages/contract/` (`package.json`, `openapi/openapi.yaml`, `openapi/paths/*.yaml`, `openapi/components/*.yaml`, `openapi.bundled.yaml`, `permissions.yaml`, `scripts/generate.ts`, `scripts/check-route-coverage.ts`, `src/api.gen.ts`, `src/permissions.gen.ts`, `src/*.test.ts`), root `package.json` workspaces, `bun.lock` | `backend-endpoint`, `backend-auth`, `frontend-api-client` | ADR 0032 §1–§7; H06; S01 | One contract-lock commit (see N2). `bun test packages/contract` (fails first); `bun run --cwd packages/contract gate` (redocly lint, bundle, generate, `git diff --exit-code`, typecheck); `bun packages/contract/scripts/check-route-coverage.ts` lists 44 of 44 operations; `bunx turbo run typecheck --filter=@hris/api --filter=@hris/web` | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist, every BR maps to a Verification, every endpoint has a consumer | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA recorded in `Execution Context`; next BE and FE (Mikael). ARC stops until T16 and T22 | T4, T5 |
+| T7 | be | BE | module scaffold | `apps/api/go.mod`, `apps/api/go.sum`, `apps/api/cmd/`, `apps/api/internal/platform/{config,db,httpx,logging,redis,jobs}/`, `apps/api/internal/contract/`, `apps/api/migrations/`, `apps/api/sqlc.yaml`, `apps/api/.golangci.yml`, `apps/api/internal/archtest/` | `backend-dev-flow`, `backend-database`, `backend-testing` | ADR 0031 §1–§6, §9–§10; ADR 0034 §1–§2 | `cd apps/api && go test -race ./internal/platform/... ./internal/archtest/...` (envelope, error body, DB clone per package, depguard fixture fail first); `go tool goose -dir migrations up` on the track test DB; `go tool sqlc diff`; `go tool golangci-lint run`; `go vet ./...`; `bun run --cwd packages/contract gate` covers `internal/contract/` | T6 |
+| T8 | be | BE | auth | `apps/api/internal/platform/{auth,rbac,httpx/middleware}/` and their `_test.go` | `backend-auth`, `backend-security-review`, `backend-testing` | ADR 0031 §7–§8; BR3, BR7, BR9; S01, S05 | `cd apps/api && go test -race ./internal/platform/auth/... ./internal/platform/rbac/... ./internal/platform/httpx/...` (fail first): v3.local token from the current API decrypts; `Bun.password` hash verifies, wrong password fails (AC10); missing BFF secret → 401 (AC4); spoofed `X-Forwarded-For` ignored (AC8); revoked family → 401 | T7 |
+| T9 | be | BE | endpoint | `apps/api/internal/modules/auth/` (routes, handler, service, `queries.sql`, `store/`, refresh-token cleanup periodic job, tests) | `backend-endpoint`, `backend-auth`, `backend-jobs`, `backend-testing` | BR1, BR8, BR14; ADR 0010; S01, S02 | `cd apps/api && go test -race ./internal/modules/auth/...` (ported from `apps/api/src/test/auth/`, fail first): login, refresh rotation, reuse detection, logout family revoke, act-as tokens, cleanup job keeps rows inside retention (AC16) | T8 |
+| T10 | be | BE | endpoint | `apps/api/internal/modules/me/` (profile, address, signature with object storage, notification, act-as; tests), `apps/api/internal/platform/storage/` | `backend-endpoint`, `file-upload`, `backend-testing` | BR1; ADR 0007; S01, S05 | `cd apps/api && go test -race ./internal/modules/me/... ./internal/platform/storage/...` (ported from `apps/api/src/test/me/`, fail first): own-row scope, upload size and type limits | T9 |
+| T11 | be | BE | endpoint | `apps/api/internal/modules/rbac/` (division, position, role, account assignment; tests) | `backend-endpoint`, `backend-auth`, `backend-testing` | BR1; S01, S02; D12–D14 | `cd apps/api && go test -race ./internal/modules/rbac/...` (ported from `apps/api/src/test/rbac/`, fail first): 401, 403 per route, role assignment rules, races under the advisory locks | T8 |
+| T12 | be | BE | endpoint | `apps/api/internal/modules/user/`, `apps/api/internal/modules/master/` (tests included) | `backend-endpoint`, `backend-testing` | BR1; S01, S02; ADR 0013 list window | `cd apps/api && go test -race ./internal/modules/user/... ./internal/modules/master/...` (ported from `apps/api/src/test/user/`, `apps/api/src/test/master/`, fail first): AC1 403 code, AC2 envelope shape | T8 |
+| T13 | be | BE | endpoint, jobs | `apps/api/internal/modules/activitylog/` (list, clean, 365-day periodic cleanup; tests) | `backend-endpoint`, `backend-jobs`, `backend-testing` | BR1, BR14; ADR 0012; S02 | `cd apps/api && go test -race ./internal/modules/activitylog/...` (ported from `apps/api/src/test/activity-log/`, fail first) | T8 |
+| T14 | be | BE | tests | `apps/api/internal/parity/` (route table test) | `backend-testing` | BR1, BR11 | `cd apps/api && go test ./internal/parity/...`: every operation of `openapi.bundled.yaml` is registered with its permission key and has a 401 test; `go list -m all` shows no HTTP framework (AC12) | T9, T10, T11, T12, T13 |
+| T15 | be | BE | module scaffold | delete `apps/api/src/`, `apps/api/prisma/`, `apps/api/scripts/`, `apps/api/tsconfig*.json`, Bun deps in `apps/api/package.json`; `apps/api/package.json` scripts call `go`; `.github/workflows/sop-gate.yml` backend jobs; `scripts/check-parity.ts`, `scripts/check-security-quality.ts`, `scripts/parity/`, `scripts/__tests__/` affected cases; `turbo.json` | `backend-dev-flow`, `backend-verify` | BR13; ADR 0031 §10, §11 | `bun run --cwd apps/api gate` (Go gates); `bun run --cwd apps/api test`; `bun test scripts/__tests__`; `bun scripts/check-parity.ts`; `rg -l -e "from 'hono'" -e "@prisma/client" apps/api` finds nothing, and the same command finds `packages/` hits for `zod` as a positive control (AC15) | T14 |
+| T16 | be | BE | self-review | – | `backend-security-review` | – | Affected Go tests and gates green; `docs/reviews/2026-12-21-be-golang-bff-be-security.md` with `Status: PASS`; ledger row `self-review BE` | T15 |
+| T32 | be | BE | hand-off | – | none (hand-off) | – | Track merged into the branch with `git merge --no-ff` by the orchestrator (O7); next ARC (Mikael). BE stops | T16 |
+| T17 | fe | FE | api-client | `apps/web/src/start.ts`, `apps/web/src/lib/api.server.ts`, `apps/web/src/lib/session.server.ts`, `apps/web/src/lib/csrf.ts`, `apps/web/src/lib/app-env.ts`, `apps/web/package.json` (`ioredis`, `@hris/contract`), `apps/web/src/test/lib/` | `frontend-api-client`, `frontend-auth`, `frontend-security-review`, `frontend-testing` | ADR 0033 §2–§8; BR4–BR7, BR12; FS rules | `bun run --cwd apps/web test:logic src/test/lib` (fail first): cross-site POST → 403 (AC6); no cookie → 401 without an API call (AC5); ID is 256-bit and rotates (AC14); one refresh for two parallel calls (A1); wrapper sends Bearer, secret, client IP; `bun run --cwd apps/web typecheck` | T6 |
+| T18 | fe | FE | auth, route | `apps/web/src/features/auth/`, `apps/web/src/app/(auth)/`, `apps/web/src/app/(application)/route.tsx`, `apps/web/src/lib/store.ts`, `apps/web/src/test/auth/` | `frontend-auth`, `frontend-route`, `frontend-testing` | ADR 0033 §7, §9, §11; BR2, BR8, BR16 | `bun run --cwd apps/web test:logic src/test/auth` (fail first): sign-in sets only the cookie, logout order of ADR 0033 §7 (AC9), SSR guard redirect (AC18), `Cache-Control` on user data (AC19), no token in jotai (AC3); `bun run --cwd apps/web typecheck` | T17 |
+| T19 | fe | FE | api-client | `apps/web/src/features/{rbac,user,master,dashboard}/` services, queries, hooks; `apps/web/src/test/{rbac,user,master,dashboard}/` | `frontend-api-client`, `frontend-testing` | FA rules; BR4 | `bun run --cwd apps/web test:logic src/test/rbac src/test/user src/test/master src/test/dashboard` (fail first: each service calls its server function with the exact arguments); `bun run --cwd apps/web test:ui`; `bun run --cwd apps/web typecheck` | T18 |
+| T20 | fe | FE | api-client, route | `apps/web/src/features/{me,activity-log}/`, `apps/web/src/app/api/files/` (server routes for avatar and signature), `apps/web/src/lib/api.ts` and `apps/web/src/lib/api-client.ts` removed, `apps/web/src/test/{me,activity-log}/` | `frontend-api-client`, `file-upload`, `frontend-testing` | ADR 0033 §10, §11; BR2, BR5 | `bun run --cwd apps/web test:logic src/test/me src/test/activity-log` (fail first: file route refuses no session, cross-site, and oversize); `rg -l -e apiFetch -e accessTokenAtom apps/web/src` finds nothing, and `rg -l -e createServerFn apps/web/src` finds files as a positive control; `bun run --cwd apps/web build` | T19 |
+| T21 | fe | FE | self-review | – | `frontend-security-review` | – | `bun run --cwd apps/web gate` and `test:ui` green; visual check of sign-in, dashboard, user list, profile against a running Go API; `docs/reviews/2026-12-21-be-golang-bff-fe-security.md` with `Status: PASS`; ledger row `self-review FE` | T20 |
+| T22 | fe | FE | hand-off | – | none (hand-off) | – | Track merged into the branch with `git merge --no-ff`; next ARC (Mikael). FE stops | T21 |
+| T23 | be | BE | shared contract | `packages/shared/src/` wire schemas removed, form schemas use `satisfies` with `@hris/contract` types (ADR 0032 §5); `packages/shared/scripts/` | `backend-dev-flow`, `frontend-forms` | ADR 0032 §5; L246 | `bun run --cwd packages/shared gate`; `bunx turbo run typecheck --filter=@hris/web`; `bun scripts/check-parity.ts --strict` | T32, T22 |
+| T24 | docs | ARC | docs | `.agents/skills/backend-*/`, `.agents/skills/backend-dev-flow/references/rules.md`, `.agents/skills/orchestrator/references/worktree-env.md`, `.agents/skills/import-pipeline/`, `.agents/skills/export-csv/`, `.agents/skills/file-upload/` backend parts | `lessons-learned` | ADR 0031–0034 | `bun scripts/check-workflow.ts`; `bun run check:skills` when Job 1 merged; `rg -l -e Prisma -e Hono -e BullMQ .agents/skills` lists only history notes, and the same command finds `docs/architecture/0001-stack.md` as a positive control | T23 |
+| T25 | docs | ARC | docs | `.agents/skills/frontend-{api-client,auth,security-review,testing,dev-flow}/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/ai-development-flow.md` §6.2, `docs/testing/`, `docs/conventions/discovery.md` §1 | `lessons-learned` | ADR 0032, ADR 0033 | `bun scripts/check-workflow.ts`; `bun test scripts/__tests__` | T24 |
+| T26 | docs | ARC | docs | `docs/architecture/README.md` and ADR 0001, 0003, 0005, 0011, 0022 status lines; ADR 0031–0034 `Accepted`; `docs/product-context.md` (BFF, server function, session cookie); `docs/prd/README.md` row `implemented`, `Next: -`; this plan's ledger | `module-documentation` | – | links resolve; statuses agree in the README table and each ADR; committed before the CODE branch review | T25 |
+| T27 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA (Mikael). ARC stops | T26 |
+| T28 | qa | QA | black box | `docs/qa/2026-12-21-be-golang-bff.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC1–AC19 against the running BFF and Go API, with negative and permission cases; every row PASS | T27 |
+| T29 | qa | QA | white box | `docs/qa/2026-12-21-be-golang-bff.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR1–BR16 with `path:line` and its test; X1–X6 checked; security evidence files PASS; CODE branch review `APPROVED` | T27 |
+| T30 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: every AC has a BB case, every BR a WB row, every finding a status | T28, T29 |
+| T31 | qa | QA | hand-off | `docs/qa/2026-12-21-be-golang-bff.md` → Sign-off | none (hand-off) | – | Solo: `PENDING (user black box sign-off)`, then `branch-finish` and the end stop to the user | T30 |
+
+T4 is the contract lock: one task and one commit. It has no Prisma change and no path under
+`apps/api/src/` (flow §6.2).
+
+Notes:
+- N1: The `backend-*` skills describe the TypeScript stack until T24. On the `be` track they still
+  decide the behavior rules (401 and 403 tests, one permission per route, activity log per mutation,
+  transactions, no N+1, no check-then-act). ADR 0031 decides the Go form. A conflict goes to the
+  orchestrator.
+- N2: The spec copies today's behavior, not new behavior. For each route in
+  `apps/api/src/modules/**/*.route.ts`, the operation takes the method, path, request schema, status
+  codes, and error codes of the route and its tests. `check-route-coverage.ts` compares the operations
+  with the Hono routes while the TypeScript API exists (T4 to T14).
+- N3: T9 to T13 port tests first. A TypeScript test that proves an internal detail of Prisma or Hono
+  (for example `apps/api/src/test/conventions/`, `apps/api/src/test/arch/`) has no Go port; its rule
+  moves to `golangci-lint`, the Go arch test, or T14. T15 lists each dropped test file with its new home.
+- N4: T11, T12, and T13 depend only on T8, so a second `be` executor can run one of them in its own
+  worktree when the start bundle names one. The default is one `be` executor in order.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Main executor | `refactor/be-golang-bff` | `packages/contract/`, root `package.json` workspaces, `bun.lock` | `apps/`, `packages/shared/` |
+| be | `be` executor | `refactor/be-golang-bff-be` | `apps/api/`, `scripts/check-parity.ts`, `scripts/check-security-quality.ts`, `scripts/parity/`, `scripts/__tests__/` (cases of those scripts), `.github/workflows/sop-gate.yml`, `turbo.json`, `docs/reviews/2026-12-21-be-golang-bff-be-security.md`; after T32 and T22: `packages/shared/` (T23) | `apps/web/`, `packages/contract/` (after the lock: a change goes through `be` and pauses `fe`) |
+| fe | `fe` executor | `refactor/be-golang-bff-fe` | `apps/web/` (`routeTree.gen.ts` included), `docs/reviews/2026-12-21-be-golang-bff-fe-security.md` | `apps/api/`, `packages/`, `scripts/` |
+| docs | orchestrator (ARC) | `refactor/be-golang-bff`, after T23 | `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/` except `docs/qa/`, this plan's ledger | `apps/`, `packages/` |
+| qa | QA (orchestrator session, read-only on code) | `refactor/be-golang-bff`, after T27 | `docs/qa/2026-12-21-be-golang-bff.md`, its review records, this plan's ledger | `apps/`, `packages/`, `.agents/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: this session (`claude:opus-5-5`)
+- Doc author: this session (`claude:opus-5-5`)
+- Doc reviewer: `codex:gpt-6-luna` effort medium (`cli` reviewer row)
+- Main executor (contract): `PENDING`
+- Parallel executors: `be = PENDING; fe = PENDING`
+- Code reviewer: `PENDING`
+- Review cap: `PENDING` (Full default 5)
+- Finish: push + draft PR + CI check
+- GitHub tracking: no
+- Team mode: solo
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
+- QA report: `docs/qa/2026-12-21-be-golang-bff.md` (AC1–AC19 from `## Discovery`; every endpoint is rebuilt)
+- Contract SHA: `PENDING`
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING` (O3: `be` needs a dev and a test database and a `REDIS_DB` index; `fe` needs a `REDIS_DB` index)
+- Toolchain: Go 1.27.x needed on the host before T7; the host has go1.26.0 (ASSUMPTION A4)
+
 
 ## Discovery
 
@@ -260,6 +380,10 @@ BFF session and CSRF design, and the track split of the build. Next: ARC.
 
 ## Ledger
 
-| Date | Phase | Agent | Result |
-|---|---|---|---|
-| 2026-12-21 | O3 smoke tests | Codex 0.179.0 cli reviewer; Claude 2.1.345 Orca worker | pass, pass (`docs/testing/agent-transport-probes.md`) |
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| O3 smoke | – | codex:gpt-6-luna medium (cli); claude:opus (orca) | ebbeb2d | reviewer and worker probes | 0, 0 | `docs/testing/agent-transport-probes.md` |
+| self-review SA | – | claude:opus-5-5 | ffc6e17 | coverage.md §2 and §4 | – | SA hand-off note in `## Discovery` → Ready |
+| DESIGN r1 | – | codex:gpt-6-luna medium | a9f7eec | `codex exec -s read-only` | 0 | REVISE, F1 high and F2 medium accepted and fixed in cd06a60 (`docs/reviews/2026-12-21-be-golang-bff-design-r1.md`) |
+| DESIGN r2 | – | codex:gpt-6-luna medium | cd06a60 | `codex exec -s read-only` | 0 | APPROVED (`docs/reviews/2026-12-21-be-golang-bff-design-r2.md`) |
+| self-review ARC | – | claude:opus-5-5 | – | feature-plan checklist, plan-checks.md | – | every BR1–BR16 maps to a Verification (T4, T8–T15, T17–T20, T28, T29); one owner per path; contract lock has no `apps/api/src/` path; `fe` tasks depend on T6 |

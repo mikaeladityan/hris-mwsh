@@ -12,6 +12,38 @@ BFF pattern; OWASP gives the cookie, session, and CSRF practice (plan → Discov
 
 ## Decision
 
+```mermaid
+flowchart LR
+    browser["Browser<br/>cookie __Host-hris_session (ID only)"] -->|"server function / server route<br/>CSRF + session check"| bff["TanStack Start BFF<br/>(Nitro on Bun)"]
+    bff -->|"session by ID hash"| redis[("Redis")]
+    bff -->|"Bearer + BFF secret + client IP<br/>127.0.0.1"| api["Go API"]
+    api --> pg[("PostgreSQL")]
+    api --> redis
+    worker["Go worker (River)"] --> pg
+```
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant F as BFF server function
+    participant R as Redis
+    participant A as Go API
+    B->>F: POST /_serverFn/<id> (cookie)
+    F->>F: CSRF check (Sec-Fetch-Site, Origin)
+    F->>R: GET session by sha256(ID)
+    alt no session
+        F-->>B: 401
+    else access token near expiry
+        F->>R: SET NX refresh lock
+        F->>A: POST /api/auth/refresh
+        A-->>F: new tokens
+        F->>R: store tokens, release lock
+    end
+    F->>A: call with Bearer, BFF secret, client IP
+    A-->>F: envelope
+    F-->>B: typed result
+```
+
 1. **Only the BFF calls the API.** Every `apps/web/src/features/<module>/*.service.ts` calls a
    `createServerFn` of its feature. The server function reads the session, calls the Go API through
    the typed wrapper `apps/web/src/lib/api.server.ts`, and returns the typed result. No generic
