@@ -309,7 +309,7 @@ Research (checked 2026-12-21):
 | AC5 | BR4 | Given no session cookie, when a client calls a server function directly by its URL, then it gets 401 and no API call happens |
 | AC6 | BR5 | Given a valid session cookie, when a cross-site page posts to a server function, then the BFF returns 403 |
 | AC7 | BR6 | Given a signed-in user, when it asks the BFF to forward a path outside the allowlist, then the BFF refuses it |
-| AC8 | BR7 | Given a browser request with `X-Forwarded-For: 1.2.3.4`, when the API writes the activity log, then the logged IP is the IP that the BFF saw |
+| AC8 | BR7 | Given a browser sign-in with `X-Forwarded-For: 1.2.3.4`, when the API stores the session (`refresh_tokens.ip`), then the stored IP is the IP that the BFF saw, and the browser header is ignored (reworded 2026-12-21, QA BB14) |
 | AC9 | BR8 | Given a cookie value copied before logout, when it is sent after logout, then the BFF returns 401 |
 | AC10 | BR9 | Given the seeded superadmin hash from the current API, when it signs in on the Go API, then the sign-in succeeds; with a wrong password it fails |
 | AC11 | BR10 | Given a field changed in `openapi.yaml` without regeneration, when CI runs, then the contract job fails |
@@ -319,7 +319,7 @@ Research (checked 2026-12-21):
 | AC17 | BR15 | Given a key added to the catalog without regeneration, when CI runs, then the permission drift check fails |
 | AC18 | BR16 | Given no session cookie, when the browser loads `/`, then the server answers with the redirect to the sign-in page before any HTML of the shell |
 | AC19 | BR16 | Given a signed-in user, when a page with user data renders, then its response has `Cache-Control: private` or `no-store` |
-| AC13 | BR10 | Given a handler whose response type does not match `openapi.yaml`, when the Go API builds, then the build fails |
+| AC13 | BR10 | Given a handler whose response does not match `openapi.yaml`, when its route test runs, then the response validator fails the test (reworded 2026-12-21, QA BB20) |
 | AC12 | BR11 | Given the Go module, when its dependencies are listed, then no HTTP framework appears |
 
 ### Abuse cases
@@ -399,6 +399,8 @@ Research (checked 2026-12-21):
 - ASSUMPTION A4: Go is pinned to the current release line (1.27.x); the design records the exact pin.
 - Q: Which architecture does the Go API use? → A: modules, as now (the user, 2026-12-21). The API
   stays a modular monolith organized by feature, like `apps/api/src/modules/` today.
+- QA-1 (2026-12-21, QA BB14): AC8 named the activity log, which has no IP column (as in the TypeScript API). → A: reword AC8 to the sign-in IP in `refresh_tokens.ip` (the user). No code change.
+- QA-2 (2026-12-21, QA BB20): the production handlers do not implement the generated strict server interface, so a wrong response type still builds. → A: validate every response against the spec in the route tests; AC13 and ADR 0032 §2 now say "the route test fails" (the user). Fix task QA-F2.
 
 ### Ready
 
@@ -519,3 +521,9 @@ BFF session and CSRF design, and the track split of the build. Next: ARC.
 | QA T29 white box | T29 | claude:sonnet (orca) `ctx_c7f309e32d47` | b253606 | 22 rows (BR1–BR16, X1–X6) all PASS; 3 low notes (WB3 bind default only, WB10 drift is a gate command, WB16 source-level SSR proof); security evidence both PASS; CODE reviews be r1, fe r3, branch r2 APPROVED | 0 | succeeded; orchestrator rechecked 7 test names with rg |
 | QA-F1 fix | T28/T29 | claude:sonnet (orca) `ctx_5cd80cf8bafd` | f361590 → 973c96e → merge 84da160 | found by the lessons worker (L395): a RESTRICT foreign key fails with SQLSTATE 23001 (proved on Postgres 18.4), rbac mapped only 23503, so a delete racing a new reference answered 500 (TS: 409 via P2003/P2039). `isReferencedViolation` maps both in DeleteRole, DeletePosition, HardDeleteDivision (division: 500 → 409 also differs from TS, a race path only); RED 4 subtests 500, GREEN 409; rbac and user tests pass; apps/api gate 0 | 1 | succeeded; orchestrator reran the test: ok |
 | round 2 reviews | T24–T26, QA-F1 | codex:gpt-6-luna medium (cli, read-only, review worktree at 84da160) | 84da160 | CODE on the QA-F1 diff (131 lines); DESIGN r2 on the docs delta (509 lines); DESIGN r2 on the 22 retired lesson entries (704 lines) | – | running |
+| round 2 result | T24–T26, QA-F1 | codex:gpt-6-luna medium | 84da160 | code APPROVED; docs-F1 rejected (report routes are POST with up to 50,000 ids, S06); docs-F2 accepted low, wording fixed in 4a0d618; lessons-F1 rejected (`dbtest.go:102-103` refuses only a template without `_test`) | 0 | APPROVED; record `docs/reviews/2026-12-21-be-golang-bff-design-docs-r2.md` |
+| QA T28 black box | T28 | claude:sonnet (orca) `ctx_926bff4b3afe` + orchestrator browser cases (AC3, AC18) | 983cafc | 26 rows: 24 PASS; BB14 (AC8) FAIL: the activity log has no IP column; BB20 (AC13) FAIL: a handler with a wrong response type builds (`httpx.WriteSuccess` takes `any`, production handlers do not implement the strict interface) | 2 | done; evidence `.design-board/qa/be-golang-bff/bb/` and `.../browser/` |
+| AC8, AC13 user decisions | T28 | user | – | AC8 reworded: the sign-in IP in `refresh_tokens.ip` is the IP the BFF saw, browser `X-Forwarded-For` ignored (no code change). AC13 reworded: a response validator in the route test env fails the test; ADR 0032 §2 amended. Clarifications QA-1, QA-2 | – | recorded |
+| QA-F2 launch | T28 (AC13) | claude:sonnet (orca) `ctx_ea6b89e7b26c`, worktree `gobff-fix-respval`, private Redis 6381 | 4a0d618 | kin-openapi response validator wired into every route test package | – | running |
+| incident: Redis flush | T28 | orchestrator | – | the black box worker ran the full `go test` with `.env.test` `REDIS_DB=1`; the suite flushed indexes 1–13, the dev API (8) and the BFF sessions (13) included. Fix: dev API index 14, BFF index 15 (gitignored env files). Rule exists: L555 | – | lesson guard pending |
+| incident: unquoted heredoc | T28 | orchestrator | – | an unquoted heredoc in a QA spec ran its backticked commands in `brill` (`git diff`, `git apply -R` on an empty patch, `go list`, `go test`); nothing changed. Specs rewritten with quoted heredocs. Rule exists: L119, L282 | – | lesson guard pending |

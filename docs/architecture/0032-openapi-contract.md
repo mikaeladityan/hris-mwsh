@@ -20,9 +20,13 @@ language-neutral permission catalog (Q9), and a new package `packages/contract` 
    - `permissions.yaml`, the permission catalog;
    - `src/api.gen.ts` (openapi-typescript output) and `src/permissions.gen.ts`, generated and committed.
 2. **Go side.** `oapi-codegen` reads the bundled spec and writes `apps/api/internal/contract/` with
-   the `std-http` strict server interface and the types. A handler that does not match the spec fails
-   to compile (BR10, AC13). A request validator middleware checks each request against the spec, so
-   lengths, enums, and required fields come from one place.
+   the `std-http` strict server interface and the types. A request validator middleware checks each
+   request against the spec, so lengths, enums, and required fields come from one place.
+   Amended 2026-12-21 (QA BB20, user decision): the production handlers use the generated types on a
+   plain `net/http` mux, not the strict interface, so a wrong response type still compiles. A response
+   validator in the route test environment checks every response against the spec; a handler that does
+   not match it fails its route test (BR10, AC13). The strict interface is checked only in
+   `apps/api/internal/contract/testdata/`.
 3. **Web side.** `openapi-typescript` writes `src/api.gen.ts`. The web keeps a small typed fetch
    wrapper of its own (server-only, ADR 0033) instead of `openapi-fetch`.
 4. **Permission catalog.** `permissions.yaml` lists each key with its group, label, level, and
