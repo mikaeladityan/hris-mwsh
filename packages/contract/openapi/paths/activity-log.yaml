@@ -90,6 +90,8 @@
                   properties:
                     data:
                       $ref: "../components/activity-log.yaml#/ResponseActivityLogCleanJob"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":

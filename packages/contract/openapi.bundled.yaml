@@ -61,6 +61,10 @@ paths:
                         $ref: '#/components/schemas/AuthSession'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -105,6 +109,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -147,8 +153,12 @@ paths:
                             type: boolean
                             enum:
                               - true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/auth/me:
@@ -175,6 +185,8 @@ paths:
                         $ref: '#/components/schemas/ResponseAuthMe'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/app/activity-logs:
     get:
       operationId: activityLogList
@@ -269,6 +281,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ResponseActivityLogCleanJob'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -383,6 +397,10 @@ paths:
                         $ref: '#/components/schemas/ResponseMeProfile'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '502':
+          $ref: '#/components/responses/BadGateway'
     patch:
       operationId: meUpdateProfile
       tags:
@@ -455,6 +473,10 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
     delete:
       operationId: meDeletePhoto
       tags:
@@ -1012,6 +1034,10 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
     delete:
       operationId: meDeleteSignature
       tags:
@@ -1088,6 +1114,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ResponseUserList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1570,6 +1598,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ResponseDivision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -3670,6 +3700,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorBody'
+    PayloadTooLarge:
+      description: The body or the uploaded file is over the limit (`PAYLOAD_TOO_LARGE`, `IMAGE_TOO_LARGE`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    UnsupportedMediaType:
+      description: A write request has a `Content-Type` that the API does not accept (`HTTP_EXCEPTION`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
     ValidationFailed:
       description: The query, the path, or the body failed validation (`VALIDATION_ERROR`, with `details`).
       content:
@@ -3688,6 +3730,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorBody'
+    BadRequest:
+      description: 'A guard refused the request before the handler ran: a malformed JSON body (`HTTP_EXCEPTION`) or a query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters).'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
     Conflict:
       description: The request conflicts with the stored state (`CONFLICT` and the module codes).
       content:
@@ -3700,8 +3748,14 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorBody'
-    PayloadTooLarge:
-      description: The body or the uploaded file is over the limit (`PAYLOAD_TOO_LARGE`, `IMAGE_TOO_LARGE`).
+    BadGateway:
+      description: The object storage failed (`STORAGE_ERROR`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    InternalError:
+      description: An unexpected failure that the handler does not map (`INTERNAL_SERVER_ERROR`).
       content:
         application/json:
           schema:

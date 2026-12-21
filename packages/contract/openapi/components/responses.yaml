@@ -45,3 +45,29 @@ TooManyRequests:
     application/json:
       schema:
         $ref: "./common.yaml#/ErrorBody"
+BadRequest:
+  description: >-
+    A guard refused the request before the handler ran: a malformed JSON body (`HTTP_EXCEPTION`) or a query
+    value that the sanitizer refuses (a NUL byte, or a value over 2000 characters).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+UnsupportedMediaType:
+  description: A write request has a `Content-Type` that the API does not accept (`HTTP_EXCEPTION`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+InternalError:
+  description: An unexpected failure that the handler does not map (`INTERNAL_SERVER_ERROR`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+BadGateway:
+  description: The object storage failed (`STORAGE_ERROR`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"

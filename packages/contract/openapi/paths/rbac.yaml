@@ -76,6 +76,8 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseDivision"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
