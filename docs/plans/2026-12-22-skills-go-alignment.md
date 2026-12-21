@@ -77,6 +77,8 @@ its hand-off.
 | fix runner | T2 | claude:sonnet (send, `ctx_a418e7976ba1`) | 26e76e9 → c2290bf | the same checks | 0 | the spec of 55c422e put the Go runner inside `testdata/golden/`, which Go ignores. The runner is now `<calculation>_golden_test.go` in the owning package, and `isGoldenPath` counts it, so a runner change still needs the label (ADR 0019 Decision 6). RED: 2 fail before the script change. No lesson: the ADR amendment and `rules/testing.md` now state where the runner lives |
 | verify (orchestrator) | – | claude:opus | c2290bf | `bun run test:scripts`; `check:golden`; `check:skills`; `check:workflow`; `lessons.ts check`; `check:plan-gate`; `check-commit-msg`; `git diff --check` | 0 | `Ran 350 tests across 21 files`; `skill-check: 39 skills, ... 0 error`; `workflow-check: 0 error` |
 | self-review ARC | – | claude:opus | c2290bf | plan checklist against the diff | 0 | F1–F6 done; ADR 0019 keeps its decision text and adds an amendment; the new lines keep their `(L0NN)` ids |
+| review DESIGN r1 | – | codex:gpt-6-luna high | 328f874 | `codex exec -s read-only` (`/tmp/hris-fold/goalign-r1.txt`) | 0 | REVISE: F1 low accepted; `docs/reviews/2026-12-22-skills-go-alignment-design-r1.md`. The golden checks of Decision 6 hold |
+| fix F1 | T2 | claude:sonnet (send, `ctx_3889e490ad18`) | 328f874 → f3dbdc2 | `git diff --check`; `bun run check:skills` | 0 | the sentence is two sentences; no lesson, a one-step slip |
 
 ## Record
 
