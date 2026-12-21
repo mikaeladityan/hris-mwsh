@@ -1,6 +1,6 @@
 ---
 name: backend-dev-flow
-description: Entry point and architecture rules for ALL backend work in apps/api (Bun + Hono + Prisma 7 + zod + BullMQ + PASETO/RBAC) and its contract in packages/shared — a modular monolith organized by feature. Use this skill whenever you touch apps/api or a @hris/shared schema, write or review backend TypeScript, or add a feature, module, endpoint, Prisma model, migration, query, permission key, error, job, or backend test — even if the user only says "add X to the API", "make a CRUD", "fix the backend bug", "tambah endpoint", "bikin modul", or "refactor this service". It runs the preflight, maps each layer to the right sub-skill (backend-module, backend-endpoint, backend-database, backend-auth, backend-jobs, backend-testing, backend-security-review, backend-code-review, backend-verify), and holds the rule catalog the other skills cite.
+description: 'Entry point for all backend work in apps/api and the @hris/shared contract: the path choice, the preflight, the layer-to-skill map, and the rule catalog that other skills cite. Use before any backend change; "tambah endpoint", "bikin modul", "fix bug backend".'
 ---
 
 # Backend — Entry Point

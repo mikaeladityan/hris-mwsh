@@ -1,6 +1,6 @@
 ---
 name: backend-database
-description: All database work in the backend — create or change Prisma models, relations, enums, indexes (composite, partial, GIN trigram), and constraints in apps/api/prisma/schema.prisma; write Prisma 7 migrations (migrate dev, --create-only for CHECK constraints and backfills, migrate deploy); choose a delete strategy (never, hard, soft delete with trash, suspend); write ORM and raw SQL queries ($queryRaw, Prisma.sql, Prisma.join, unnest, ON CONFLICT); transactions, row locks, and advisory locks; fix Prisma client, migration drift, and test-database errors; tune slow queries. Use whenever a task touches the schema, migrations, a service query, SQL, Postgres, or Prisma — "add a column", "bikin tabel", "tambah index", "query lambat", "soft delete", "migration error", "prisma generate", "P2002".
+description: 'Prisma 7 and PostgreSQL work in apps/api: models, enums, indexes, constraints, migrations, the delete strategy, ORM and raw SQL queries, transactions, locks, and slow queries. Use when a task touches the schema, a migration, or a query; "tambah kolom", "query lambat", "P2002".'
 ---
 
 # Database — Prisma Models, Migrations, Queries, Transactions

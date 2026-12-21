@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Runs a Standard or Full tier change end to end with several agents — detects Orca or plain CLI, asks the roster every run, drives discovery → design → plan → contract lock → parallel BE/FE worktrees → cross-agent review loops → integration → finish, and reports an evidence ledger. Use when the user says "jalankan pipeline", "orchestrator", "koordinator", "jalankan dari awal sampai PR", "pakai beberapa agent", "paralel BE FE", when .agents/prompt-pipeline.md is used, or when a plan's Execution Context names the transport `cli` or `orca`. Not for Fast tier work, chore or docs jobs, or a bugfix or hotfix that stays on the Bug tier.
+description: 'Run a Standard or Full change end to end with several agents on Orca or CLI: roster, contract lock, parallel BE and FE worktrees, cross-agent reviews, and an evidence ledger. Use for "jalankan pipeline", "paralel BE FE". Not for Fast, chore, docs, or Bug work.'
 ---
 
 # Orchestrator

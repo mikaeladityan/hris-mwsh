@@ -1,6 +1,6 @@
 ---
 name: frontend-api-client
-description: 'The typed contract and data layer of apps/web (TanStack Start): DTOs imported directly from @hris/shared (no local mirror), the feature .service.ts file with apiFetch / apiFetchBlob from @/lib/api, ApiClientError, the queryOptions factory in .queries.ts, and the use.<feature>.ts hooks split into READ / WRITE / ACTION / TableState / Query wrapper. Use whenever frontend code needs backend data, an endpoint or DTO changed, types are missing or stale ("property does not exist on type"), a mutation must refresh a list, or the user says "panggil endpoint X", "ambil data produk", "kontrak API berubah", "tipe dari backend", "hook query", "data tidak refresh".'
+description: 'The data layer of apps/web: DTOs from @hris/shared, apiFetch services, ApiClientError, query factories, and the READ, WRITE, and ACTION hooks. Use when frontend code calls an endpoint, a contract changed, or types are stale; "panggil endpoint", "data tidak refresh".'
 ---
 
 # Frontend — Contract, Services, Query Factory, and Hooks

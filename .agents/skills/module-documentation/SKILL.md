@@ -1,6 +1,6 @@
 ---
 name: module-documentation
-description: 'Templates and rules for docs/modules/<module>/ (README with BR/AC, data, flow, api, ui with screen flow and elements), the Postman collection, and the QA report. Use when a design or change alters a module, for "dokumentasi modul", "PRD", "ERD", "postman", "UIT", or when docs and code disagree.'
+description: 'Templates and rules for the module docs in docs/modules/ (README with BR/AC, data, flow, api, ui), the Postman collection, and the QA report. Use when a change alters a module, for "dokumentasi modul", "PRD", "ERD", "postman", or when docs and code disagree.'
 ---
 
 # Module Documentation

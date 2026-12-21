@@ -1,6 +1,6 @@
 ---
 name: frontend-dev-flow
-description: 'Entry point and architecture rules for ALL frontend work in apps/web (TanStack Start + React 19, TanStack Router and Query, react-hook-form, shadcn/ui, TanStack Table, apiFetch to the Hono API). Use this skill whenever you touch apps/web, write or review React/TypeScript there, or add a page, route, list, form, table, dialog, service, query hook, permission gate, or frontend test, even if the user only says "bikin halaman X", "tambah menu", "add a CRUD screen", "fix the UI bug", "tambah filter di tabel", or "refactor komponen ini". It picks the Fast or Standard/Full path, runs the preflight, maps each layer to the right sub-skill, and holds the rule catalog the other skills cite.'
+description: 'Entry point for all frontend work in apps/web: the path choice, the preflight, the layer-to-skill map, the architecture, and the rule catalog that other skills cite. Use before any change to a page, route, form, table, or hook; "bikin halaman", "tambah menu".'
 ---
 
 # TanStack Start Frontend — Entry Point

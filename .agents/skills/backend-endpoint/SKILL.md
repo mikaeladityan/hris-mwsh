@@ -1,6 +1,6 @@
 ---
 name: backend-endpoint
-description: Add or change an HTTP endpoint in an EXISTING backend module (apps/api/src/modules/application/) — new route, new query filter or sort, new request/response field in the @hris/shared schema, domain action such as POST /:slug/reverse or /:slug/approve, CSV export or report, status-code change, or any API contract change. Use whenever the user asks to "add an endpoint", "add a filter", "add a field to the response", "change API X", "endpoint untuk approve/cancel/export", "tambah kolom di response", or edits a shared schema, controller, or route, even without naming files. If the domain has no module yet, use backend-module.
+description: 'Add or change an endpoint in an existing backend module: route, filter, sort, request or response field in @hris/shared, domain action, export, or status code. Use for "tambah endpoint", "tambah field di response", "ubah API". For a new module, use backend-module.'
 ---
 
 # Add or Change an Endpoint

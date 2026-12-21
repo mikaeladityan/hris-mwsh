@@ -1,6 +1,6 @@
 ---
 name: frontend-forms
-description: 'Forms in apps/web (TanStack Start) with react-hook-form 7 + zodResolver + Zod 4: the shared @hris/shared request schema, or a FE .extend() of it with a typed converter to the request DTO; the <Form methods={form}> wrapper and the *Form field wrappers in src/components/ui/form/ (InputForm, SelectForm, DatePickerForm, CheckboxForm, TextareaForm, MultiSelectForm, SliderForm, EnhancedCreatableCombobox); submit through a useForm<X> mutation hook; 400/422 details mapped onto fields with handleApiFormError; toasts through notificationAtom and errorAtom; forms in dialogs; the idempotency_key per dialog open; destructive confirmations with ConfirmDialog. Use whenever a screen creates or edits data, "bikin form tambah/edit", "validasi form", "error dari backend tidak muncul di field", "submit dua kali", "form di dalam dialog", "angka di form jadi string".'
+description: 'Forms in apps/web with react-hook-form and Zod 4: the shared request schema, field wrappers, the useForm mutation hook, server errors on fields, dialogs, idempotency keys, and confirmations. Use when a screen creates or edits data; "bikin form", "validasi form", "submit dua kali".'
 ---
 
 # Frontend — Forms

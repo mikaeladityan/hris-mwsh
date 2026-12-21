@@ -10,59 +10,59 @@ import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
-import * as supplierService from "./supplier.service.js";
-import type { ParamSupplierDTO, QuerySupplierDTO, RequestSupplierDTO } from "./supplier.schema.js";
+import * as employeeService from "./employee.service.js";
+import type { ParamEmployeeDTO, QueryEmployeeDTO, RequestEmployeeDTO } from "./employee.schema.js";
 import type { RequestUser } from "../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
-    const query = getValidated<QuerySupplierDTO>(c, "query");
-    return sendSuccess(c, await supplierService.list(query), 200);
+    const query = getValidated<QueryEmployeeDTO>(c, "query");
+    return sendSuccess(c, await employeeService.list(query), 200);
 };
 
 export const detailHandler = async (c: Context) => {
-    const { slug } = getValidated<ParamSupplierDTO>(c, "param");
-    return sendSuccess(c, await supplierService.detail(slug), 200);
+    const { slug } = getValidated<ParamEmployeeDTO>(c, "param");
+    return sendSuccess(c, await employeeService.detail(slug), 200);
 };
 
 export const createHandler = async (c: Context) => {
-    const body = getValidated<RequestSupplierDTO>(c, "json");
+    const body = getValidated<RequestEmployeeDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await supplierService.create(body, actorEmail);
-    await logActivity(c, "CREATE", `Supplier: ${data.name} [${data.code}]`);
+    const data = await employeeService.create(body, actorEmail);
+    await logActivity(c, "CREATE", `Karyawan: ${data.name} [${data.code}]`);
     return sendSuccess(c, data, 201);
 };
 
 export const updateHandler = async (c: Context) => {
-    const { slug } = getValidated<ParamSupplierDTO>(c, "param");
-    const body = getValidated<Partial<RequestSupplierDTO>>(c, "json");
+    const { slug } = getValidated<ParamEmployeeDTO>(c, "param");
+    const body = getValidated<Partial<RequestEmployeeDTO>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await supplierService.update(slug, body, actorEmail);
-    await logActivity(c, "UPDATE", `Supplier: ${data.name} [${data.code}]`);
+    const data = await employeeService.update(slug, body, actorEmail);
+    await logActivity(c, "UPDATE", `Karyawan: ${data.name} [${data.code}]`);
     return sendSuccess(c, data, 200);
 };
 
 export const softDeleteHandler = async (c: Context) => {
-    const { slug } = getValidated<ParamSupplierDTO>(c, "param");
+    const { slug } = getValidated<ParamEmployeeDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await supplierService.softDelete(slug, actorEmail);
-    await logActivity(c, "DELETE", `Soft deleted supplier ${slug}`);
+    const data = await employeeService.softDelete(slug, actorEmail);
+    await logActivity(c, "DELETE", `Soft deleted employee ${slug}`);
     return sendSuccess(c, data, 200);
 };
 
 export const exportHandler = async (c: Context) => {
-    const query = getValidated<QuerySupplierDTO>(c, "query");
-    const buffer = await supplierService.exportCsv(query);
-    return csvResponse(buffer, `suppliers-export-${Date.now()}.csv`);
+    const query = getValidated<QueryEmployeeDTO>(c, "query");
+    const buffer = await employeeService.exportCsv(query);
+    return csvResponse(buffer, `employees-export-${Date.now()}.csv`);
 };
 ```
 
-- Import the service as a namespace: `import * as supplierService`.
+- Import the service as a namespace: `import * as employeeService`.
 - The actor comes from the token: `(c.get("user") as RequestUser).email` (and `.id` when the
   service needs the account id). Never from the body (S10).
 - `hasPerm(c, key)` (from `src/lib/validator.ts`) strips RBAC-gated response fields; it mirrors
   the `is_system` bypass of `requirePerm`.
 - A document action with a replay: `if (replayed) return sendSuccess(c, document, 200);` before
-  `logActivity`, so a retry writes no second log row (`reject.controller.ts`).
+  `logActivity`, so a retry writes no second log row.
 - PATCH of a subset uses `Pick<RequestFeatureDTO, "field">` inline.
 
 ## `<feature>.route.ts`
@@ -72,36 +72,36 @@ import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
 import { PERMISSIONS } from "../../../lib/permissions.js";
-import { ParamSupplierSchema, QuerySupplierSchema, RequestSupplierSchema } from "./supplier.schema.js";
-import { createHandler, detailHandler, exportHandler, listHandler, softDeleteHandler, updateHandler } from "./supplier.controller.js";
+import { ParamEmployeeSchema, QueryEmployeeSchema, RequestEmployeeSchema } from "./employee.schema.js";
+import { createHandler, detailHandler, exportHandler, listHandler, softDeleteHandler, updateHandler } from "./employee.controller.js";
 import importRoute from "./import/import.route.js";
 import type { RequestUser } from "../../../types/index.js";
 
-const supplierRoute = new Hono<{ Variables: { user: RequestUser } }>();
+const employeeRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Sub-routers and static paths BEFORE dynamic /:slug — Hono matches top-down.
-supplierRoute.route("/import", importRoute);
+employeeRoute.route("/import", importRoute);
 
-supplierRoute.get("/", requirePerm(PERMISSIONS.supplier.read), validate("query", QuerySupplierSchema), listHandler);
-supplierRoute.post("/", requirePerm(PERMISSIONS.supplier.create), validate("json", RequestSupplierSchema), createHandler);
-supplierRoute.get(
+employeeRoute.get("/", requirePerm(PERMISSIONS.employee.read), validate("query", QueryEmployeeSchema), listHandler);
+employeeRoute.post("/", requirePerm(PERMISSIONS.employee.create), validate("json", RequestEmployeeSchema), createHandler);
+employeeRoute.get(
     "/export",
-    requirePerm(PERMISSIONS.supplier.read),
-    validate("query", QuerySupplierSchema.omit({ page: true, take: true })),
+    requirePerm(PERMISSIONS.employee.read),
+    validate("query", QueryEmployeeSchema.omit({ page: true, take: true })),
     exportHandler,
 );
 
-supplierRoute.get("/:slug", requirePerm(PERMISSIONS.supplier.read), validate("param", ParamSupplierSchema), detailHandler);
-supplierRoute.put(
+employeeRoute.get("/:slug", requirePerm(PERMISSIONS.employee.read), validate("param", ParamEmployeeSchema), detailHandler);
+employeeRoute.put(
     "/:slug",
-    requirePerm(PERMISSIONS.supplier.update),
-    validate("param", ParamSupplierSchema),
-    validate("json", RequestSupplierSchema.partial()),   // derived inline, never exported (H01)
+    requirePerm(PERMISSIONS.employee.update),
+    validate("param", ParamEmployeeSchema),
+    validate("json", RequestEmployeeSchema.partial()),   // derived inline, never exported (H01)
     updateHandler,
 );
-supplierRoute.delete("/:slug", requirePerm(PERMISSIONS.supplier.delete), validate("param", ParamSupplierSchema), softDeleteHandler);
+employeeRoute.delete("/:slug", requirePerm(PERMISSIONS.employee.delete), validate("param", ParamEmployeeSchema), softDeleteHandler);
 
-export default supplierRoute;   // R006
+export default employeeRoute;   // R006
 ```
 
 - Order per registration: `requirePerm` → (`bodyLimit`) → `validate(...)` → handler (S01, S06, H02, H03).
@@ -116,11 +116,11 @@ export default supplierRoute;   // R006
 
 ```ts
 // a new top-level feature — src/modules/application/app.routes.ts
-import supplierRoute from "./suppliers/supplier.route.js";
-appRoutes.route("/suppliers", supplierRoute);
+import employeeRoute from "./employee/employee.route.js";
+appRoutes.route("/employee", employeeRoute);
 
-// a sub-feature — in the parent route, before the parent's /:slug routes
-supplierRoute.route("/fragrance", fragranceRoute);
+// a sub-feature — in the parent route, before the parent's dynamic routes
+rbacRoute.route("/divisions", divisionRoute);
 ```
 
 `app.routes.ts` already applies `authenticate` and `requireActive`. Never mount an application

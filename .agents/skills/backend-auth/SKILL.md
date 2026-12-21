@@ -1,6 +1,6 @@
 ---
 name: backend-auth
-description: Authentication and RBAC in the backend — PASETO access and refresh tokens, the authenticate and requireActive middleware, requirePerm / requireAnyPerm / requireSystem on routes, the shared permission registry (packages/shared/src/rbac/permissions.ts), is_system bypass, hasPerm for field gating, divisions/positions/roles and role assignment rules, ownership and scope checks (IDOR), integration API keys and scopes, and 401/403 tests. Use whenever you add a permission key, gate a new module or endpoint, pass the actor into a service, touch token or session handling, seed roles, write auth tests, or review access control — "tambah permission", "endpoint ini harus admin saja", "user hanya boleh lihat datanya sendiri", "kenapa 403", "add RBAC".
+description: 'Backend authentication and RBAC: PASETO tokens, authenticate and requirePerm on routes, the permission registry, divisions, positions, roles, scope and IDOR checks, and 401/403 tests. Use when you add a permission key, gate an endpoint, or touch tokens; "tambah permission", "kenapa 403".'
 ---
 
 # Authentication and Authorization

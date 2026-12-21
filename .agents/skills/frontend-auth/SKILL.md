@@ -1,6 +1,6 @@
 ---
 name: frontend-auth
-description: 'Authentication and permission gating in apps/web (TanStack Start): PASETO access token in memory (jotai accessTokenAtom), httpOnly REFRESH-TOKEN cookie with silent bootstrap (resolveAuthToken), the auth bridge into apiFetch, the (application) shell guard (ssr false, /me bootstrap), requirePermission in route beforeLoad, <Can> and usePermissions for buttons, sidebar perm gating, the is_system / wildcard / super-admin bypass, safe login redirects, logout, and RBAC tests. Use when a route, button, or menu depends on a permission, a new permission key appears, or the user says "halaman ini hanya untuk admin", "sembunyikan tombol kalau tidak punya akses", "kenapa 403", "redirect ke login", "logout", "menu tidak muncul", "superadmin bisa tapi staff tidak".'
+description: 'Auth and permission gating in apps/web: in-memory access token, refresh cookie, shell guard, requirePermission in routes, the Can component, sidebar gating, safe redirects, logout, and RBAC tests. Use for "sembunyikan tombol", "kenapa 403", "redirect ke login".'
 ---
 
 # Frontend — Authentication and Authorization

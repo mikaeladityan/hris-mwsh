@@ -1,6 +1,6 @@
 ---
 name: backend-security-review
-description: Security gate for backend changes (apps/api, packages/shared) after the tests exist and before the code review — checks requirePerm on every route, scope and IDOR checks, raw SQL and sort whitelists, N+1 as a DoS vector, zod input validation and body limits, fraud and integrity (server-computed fields, idempotency keys, races, posted records, separation of duties, exports, uploads), sensitive data in responses and logs, error leakage, CORS, secrets, job payloads, identity per route group, SSRF, resource limits, third-party responses, credential storage, log and header injection, the OWASP coverage report, and the BSEC checks of check:security. Use when a backend endpoint is implemented, when routes, SQL, stock, money, uploads, imports, jobs, or auth changed, or for "is this secure?", "security review", "cek keamanan", "audit endpoint", "fraud", "kecurangan", "double submit", "race condition", "idempotency".
+description: 'Backend security gate after the tests: requirePerm, scope and IDOR, raw SQL, input limits, integrity (idempotency, races), sensitive data, secrets, OWASP coverage, and the BSEC checks of check:security. Use when a backend change is built, or for "cek keamanan", "race condition".'
 ---
 
 # Backend Security Review (Gate)

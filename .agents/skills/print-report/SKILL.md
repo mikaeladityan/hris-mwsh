@@ -1,6 +1,6 @@
 ---
 name: print-report
-description: 'Print and PDF output across backend and frontend — the typed table report (POST /report/print and its ALL/SELECTED request from @hris/shared/report/report.schema), src/lib/table-report.ts (row cap, selection membership), the read-only report service, the document print-data endpoint, the print HTML builders (renderCanonicalPrintHtml, renderDocumentPrintHtml, *-print.ts such as po-print.ts), the popup flow (useActionTableReport, printTableReport, GenericReportActions, useTableReportSelection), and the grayscale print rule DS-P01. Use when you add or change a print button, a report endpoint, a print layout, a signature block, or a selected-rows report, or when the user says "cetak", "print PDF", "laporan cetak", "cetak terpilih", "tanda tangan di print", "print popup diblokir", "kolom cetak". For the CSV half of a report, also load export-csv.'
+description: 'Print output in the API and the web app: the table report for print (ALL or SELECTED), document print data, print HTML builders, the print popup flow, and the grayscale rule DS-P01. Use to add or change a print button or layout; "cetak", "print PDF", "cetak terpilih".'
 ---
 
 # Print and Report Output

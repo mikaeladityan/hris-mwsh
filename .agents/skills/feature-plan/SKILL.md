@@ -1,6 +1,6 @@
 ---
 name: feature-plan
-description: Plan phase. Fast and Bug get a plan mini (1-3 tasks, Plan stop). Standard and Full get one plan in docs/plans/ with the contract lock first, a task table (track, owner position, files, REQUIRED SKILL, rules, Verification), ownership per track, Execution Context with positions, and a ledger. Use after feature-design, or for "bikin plan", "pecah jadi task", "rencana implementasi".
+description: 'Plan phase. Fast and Bug get a plan mini and a Plan stop. Standard and Full get a plan in docs/plans/: contract lock, task table with owner and Verification, Execution Context, and ledger. Use after feature-design, or for "bikin plan", "pecah jadi task".'
 ---
 
 # Feature Plan

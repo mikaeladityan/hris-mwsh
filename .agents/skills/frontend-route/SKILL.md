@@ -1,6 +1,6 @@
 ---
 name: frontend-route
-description: 'TanStack Router file routes in apps/web (TanStack Start, routesDirectory "app"): createFileRoute under src/app/(application)/<module>/, the per-route beforeLoad permission guard (requirePermission), validateSearch with the shared @hris/shared query schema, loaderDeps, loaders that prefetch the feature query factory through context.queryClient, pendingComponent, errorComponent, and route params ($slug, $id, $code); URL search params as list state through the use<X>TableState hook; the three list modes (paged, infinite, infinite + virtual); invalidation after mutations. Use for any new page or screen, list/detail/create/edit route, "tambah filter", "pagination", "infinite scroll", "data tidak refresh setelah simpan", "halaman detail", "row action hapus", or when a route file grows business logic.'
+description: 'File routes in apps/web: permission guard in beforeLoad, validateSearch with the shared query schema, loaders, pending and error components, URL list state, list modes, and invalidation. Use for a new page or list; "tambah filter", "pagination", "halaman detail".'
 ---
 
 # Frontend — Routes, Loaders, and List State

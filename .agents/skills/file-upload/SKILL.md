@@ -1,6 +1,6 @@
 ---
 name: file-upload
-description: 'File and document upload across backend and frontend — multipart parsing with bodyLimit, size and MIME checks, magic-byte detection (src/lib/document-file.ts: assertDocumentFile, detectDocumentFile), S3 storage through src/lib/s3.ts (putObject, deleteObject, presignUrl, random keys), the S3-first-then-metadata order with cleanup, owner permission and scope checks, presigned download URLs, soft delete with reason, image conversion with sharp (src/lib/image.ts), the multipart CSV/JSON helpers in src/lib/get.file.ts, and the frontend dropzone, upload dialog, FormData service, idempotency key, 413 handling, and safe download popup. Use when you add an attachment, document, photo, or signature upload, a download link, or a delete of an uploaded file, or when the user says "upload dokumen", "lampiran", "unggah file", "bukti bayar", "attachment", "foto profil", "download dokumen", "file terlalu besar".'
+description: 'File upload in the API and the web app: multipart limits, MIME and magic-byte checks, S3 storage, presigned downloads, owner scope, soft delete, and the upload dialog. Use for an attachment, photo, or signature upload or download; "upload dokumen", "lampiran", "foto profil".'
 ---
 
 # File and Document Upload

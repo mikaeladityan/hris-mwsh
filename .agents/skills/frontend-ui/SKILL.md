@@ -1,6 +1,6 @@
 ---
 name: frontend-ui
-description: 'Visual UI in apps/web — React 19 components, shadcn/ui on Radix (per-primitive @radix-ui packages), Tailwind 4 semantic tokens from src/styles.css, Poppins, the app shell (sidebar, topbar, mobile Sheet), the DataTable on TanStack Table v8 with pagination, column settings, pinning, row selection, virtualization, and table reports (CSV / print), status pills, dialogs, ConfirmDialog, sonner toasts through jotai atoms, empty/loading/error states, responsive layout, a11y, print, and splitting large components. Use when building or restyling a page, table, form layout, dialog, card, KPI, or badge; when a native control (select, date input, confirm(), title tooltip) or a missing component comes up; when a component grows past 400 lines; or when the user says "rapikan tampilan", "bikin tabel", "tambah kolom", "infinite scroll", "dialog", "responsive", "warna", "komponen terlalu besar", "pecah komponen".'
+description: 'Visual UI in apps/web: shadcn/ui on Radix, Tailwind 4 tokens, the app shell, DataTable, dialogs, toasts, states, responsive layout, a11y, print, and component splits. Use to build or restyle a page, table, or dialog; "rapikan tampilan", "bikin tabel", "pecah komponen".'
 ---
 
 # Frontend — UI, Components, and Design System

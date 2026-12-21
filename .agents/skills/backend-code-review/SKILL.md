@@ -1,6 +1,6 @@
 ---
 name: backend-code-review
-description: Review backend TypeScript (apps/api, and the wire contract in packages/shared) against the project rule catalog (A/E/D/H/S/J/T/G/C rule IDs, with the R/L/D1/B1/C1/N/S1/Q/BSEC checker codes) and report findings by severity with file:line and concrete fixes. Use when the user asks to review, analyze, audit, or improve backend code — pending changes, a branch, a pasted snippet, or specific files — and as the final review gate of a backend feature. Do not use for frontend (apps/web) code.
+description: 'Review apps/api and packages/shared code against the backend rule catalog (rule IDs and checker codes). Report findings by severity with file:line and a fix. Use to review a diff, branch, or snippet, and as the backend code review gate. Not for apps/web.'
 ---
 
 # Backend Code Review (Gate)

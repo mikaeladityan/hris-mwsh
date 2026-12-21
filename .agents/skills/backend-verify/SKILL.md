@@ -1,6 +1,6 @@
 ---
 name: backend-verify
-description: Required quality gate before claiming any backend work is done. It runs the Bun pin check, Prisma validate/generate, and migrate status on the development and test databases. It runs check:conventions (R001–R013), check:arch (archunit), the API typecheck, and the @hris/shared gate. It runs the bun test suite in parallel workers against the test Postgres and Redis. It runs the BE↔FE parity check, the web typecheck against the new contract, and check:security. It reports results exactly as they came out. Use it EVERY time before saying "done", "selesai", or "sudah beres", and before a commit or PR. Also use it after a backend refactor. Use it when the user asks "will CI pass?" or "CI lolos?", even for a one-line change.
+description: 'Required gate before backend work is done: Bun pin, Prisma checks, conventions, arch, typecheck, the shared gate, the parallel test suite, parity, and check:security, reported exactly. Use before "selesai", a commit, or a PR, and for "CI lolos?".'
 ---
 
 # Backend Quality Gate

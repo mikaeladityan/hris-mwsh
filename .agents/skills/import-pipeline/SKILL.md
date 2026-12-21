@@ -1,6 +1,6 @@
 ---
 name: import-pipeline
-description: File import end to end, backend and frontend in one skill — upload a CSV, parse and validate it in the API, cache the preview in Redis per owner, execute it in a BullMQ worker behind a Redis lock, and poll status, progress, and result; plus the @hris/shared contract, the upload → preview → execute → result wizard, the polling query, permission keys, tests, and plan task rows. Use when you add or change any file import (preview/execute/status endpoints, *-import.queue.ts, *-import.worker.ts, bulk/bulk.upsert.ts, features/**/import/, an import wizard route), when a plan needs import task rows, or when the user says "import CSV", "import Excel", "upload file data", "bikin fitur import", "tambah import", "preview import", "progress import", "import macet", "import gagal".
+description: 'File import in the API and the web app: upload and validate a CSV, cache the preview in Redis, execute in a BullMQ worker behind a lock, poll the status, and the import wizard. Use to add or change an import; "import CSV", "preview import", "import macet".'
 ---
 
 # Import Pipeline (backend + frontend)

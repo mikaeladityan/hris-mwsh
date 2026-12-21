@@ -2,7 +2,7 @@
 
 `feature-discovery` step 2 and `docs/conventions/discovery.md` §2 use this order. A higher
 source wins over a lower one. A source never overrides `docs/product-context.md`, a canonical
-domain doc (for example `docs/App/purchase/PRD.md`), or a user decision: list the conflict as a
+domain doc (for example `docs/modules/<module>/README.md`), or a user decision: list the conflict as a
 question.
 
 ## Source order

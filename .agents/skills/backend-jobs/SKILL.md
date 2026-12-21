@@ -1,6 +1,6 @@
 ---
 name: backend-jobs
-description: Background jobs in the backend with Redis (ioredis) + BullMQ — the worker process (src/worker.ts), queue names in src/config/queue.ts, queue and worker files inside a feature, deterministic job ids, retries with attempts and backoff, Redis locks (SET NX), progress and status endpoints, repeatable (cron) jobs, long-running runs such as forecasts, and the missing outbox. Use whenever work must happen outside the request — "export besar", "jalankan tiap malam", "queue", "BullMQ", "worker", "cron", "retry job", "job stuck", "progress import" — or when you touch src/worker.ts, src/config/queue.ts, a *.queue.ts, *.worker.ts, or *.processor.ts file.
+description: 'Background jobs with Redis and BullMQ: the worker process, queue names, job ids, retries, SET NX locks, progress endpoints, and repeatable jobs. Use when work runs outside the request, or for "queue", "worker", "cron", "job macet", or a change to src/worker.ts or a queue file.'
 ---
 
 # Background Jobs (Redis + BullMQ)

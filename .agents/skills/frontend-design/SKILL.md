@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-description: 'UX design conventions for ERP screens in apps/web. They adapt the SAP Fiori design guidelines to the ERP stack (shadcn/ui, Tailwind 4, Poppins, the operational blue tokens). The skill chooses the floorplan of a screen (list report, worklist, object page, wizard, overview page, initial page). It decides side panel versus page for create and edit. It places actions and sets button emphasis. It picks the message channel (toast, field, Alert, dialog). It defines the empty, loading, and busy states, and sets the Indonesian UI wording. Use it before frontend-ui for new screens and layout or flow changes. Use it for edits to filters, table toolbars, row actions, wording, or UI states. Use it for ui.md and wireframes. Use it when the user asks for "desain halaman", "pola Fiori", "list report", or "object page". Use it for "dialog atau halaman", "panel samping atau halaman", "urutan toolbar", or "aksi per baris". Use it for "split button", "konfirmasi hapus", or "empty state". Frontend only; it never changes apps/api or packages/shared.'
+description: 'Screen design for apps/web: floorplan, panel or page for create and edit, action placement, message channel, UI states, and Indonesian wording. Use before frontend-ui for a new or changed screen, ui.md, or wireframes; "desain halaman", "dialog atau halaman".'
 ---
 
 # Frontend — Screen Design Conventions

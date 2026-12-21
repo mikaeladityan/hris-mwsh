@@ -1,6 +1,6 @@
 ---
 name: backend-testing
-description: 'Write, fix, and run tests for the backend (apps/api) and the shared contract (packages/shared) with bun test — service tests against the real test Postgres and Redis, route tests through app.request() with PASETO tokens from encryptAccess, worker and bulk-upsert tests, spyOn for external IO (S3, Google Sheets, queues), and integrity tests (parallel races, held-lock deterministic races, idempotency replay, scope checks, abuse cases). Covers the .env.test isolation, preload reset, serial runs, and sandbox connectivity. Use whenever you add or change backend behavior, fix a backend bug (failing test first), see red or flaky tests, or the user says "add tests", "coverage", "test gagal", "bun test error", "race condition", "double submit", "N+1" — even when the user did not ask for tests explicitly.'
+description: 'Write, fix, and run bun tests for apps/api and packages/shared: service and route tests on the real test Postgres and Redis, PASETO tokens, spies for external IO, and integrity tests. Use for any backend change or bug fix, and for "test gagal", "flaky", "race condition".'
 ---
 
 # Backend Testing

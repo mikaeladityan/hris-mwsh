@@ -1,6 +1,6 @@
 ---
 name: sheet-sync
-description: 'One-way Google Sheets mirror (DB → sheet) across backend and frontend — GoogleSheetsClient (src/lib/google-sheets.ts, googleapis), the <X>_SHEET_SYNC_ENABLED kill switch, the sheet BullMQ queue and worker (per-record upsert/delete, resync-all with chunked writes and progress), the header contract shared with the import headers, the <X>SheetSyncFailure table, the four /sheet endpoints (resync/:slug, resync-failed, resync-all, resync-all/status), and the frontend Sheet link button, sync drawer, polled progress bar, and 503/409/404 handling. Use when you add a sheet mirror to a module, change sheet columns, debug a stuck or failed resync, or when the user says "sync ke Google Sheet", "spreadsheet", "resync sheet", "sheet tidak update", "header sheet mismatch", "tombol Sheet", "Sync Sheet".'
+description: 'One-way Google Sheets mirror from the database: sheet client, kill switch, sheet queue and worker, resync endpoints, header contract, failure rows, and the Sheet button. Use to add a sheet mirror or debug a resync; "sync ke Google Sheet", "sheet tidak update".'
 ---
 
 # Google Sheets Mirror

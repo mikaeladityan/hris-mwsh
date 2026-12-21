@@ -1,6 +1,6 @@
 ---
 name: bug-fix
-description: 'Bug tier — finds the root cause before any fix, in apps/api (Bun, Hono, Prisma, BullMQ), packages/shared, or apps/web (TanStack Start): capture the symptom, reproduce it with a failing test at the lowest layer, trace the code path, test one hypothesis at a time, make the smallest fix at the cause, and verify. Escalates to Standard or Full when the fix needs a migration, a permission, a contract change, or crosses modules. Use for "bug", "tidak jalan", "kenapa 500", "test merah", "data salah", "regresi", a failing CI job, or when a Verification fails during feature-execute.'
+description: 'Bug tier: find the root cause before a fix. Reproduce with a failing test, test one hypothesis at a time, make the smallest fix, and escalate the tier when needed. Use for "bug", "kenapa 500", "test merah", "regresi", a failing CI job, or a failed Verification.'
 ---
 
 # Bug Fix

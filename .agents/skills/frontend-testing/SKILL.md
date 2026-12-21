@@ -1,6 +1,6 @@
 ---
 name: frontend-testing
-description: 'Write, fix, and run tests for apps/web (TanStack Start + React 19) with Vitest 4, React Testing Library, and jsdom — logic suite (test:logic): services with a mocked apiFetch and exact call lists, query factories, feature hooks through renderHook with a fresh QueryClient and jotai store, FE schemas and converters, permission guards, idempotency keys; UI suite (test:ui): risk-based component tests with a mocked feature hook module; arch and convention tests; browser verification with Playwright behind an ask-first gate. Use when adding or changing frontend logic (test-first), fixing a frontend bug (failing test first), when a frontend test fails or is flaky, for questions about .env.test or VITE_* in tests, or when the user says "tambah test", "test frontend", "coverage", "test halaman", "e2e", "playwright", "vitest error", "cek di browser".'
+description: 'Vitest tests for apps/web: logic tests for services, queries, hooks, and schemas; UI tests for components; arch tests; browser checks after a yes. Use for a frontend logic change or bug fix, a failing test, or "tambah test", "vitest error", "cek di browser".'
 ---
 
 # Frontend Testing

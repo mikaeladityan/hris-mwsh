@@ -1,6 +1,6 @@
 ---
 name: feature-execute
-description: 'Build phase — executes an approved plan from docs/plans/ task by task: checks the gate (start bundle or Plan stop approved, mode recorded, branch), runs a baseline, loads feature-context-load per track, then for each task loads its REQUIRED SKILL, writes the failing test where TDD applies, implements, runs the task''s Verification, commits, and adds a ledger row; runs the security and code review gates per track; supports inline execution or parallel subagents per track. Use when the user says "eksekusi plan", "jalankan plan", "mulai implementasi", "lanjut task berikutnya", after the start bundle, or when a pipeline worker runs its assigned tasks.'
+description: 'Build phase: run an approved plan task by task. Check the gate, run a baseline, load each REQUIRED SKILL, write the failing test, implement, verify, commit, add a ledger row, and run the review gates. Use for "eksekusi plan", "lanjut task berikutnya", or a pipeline worker.'
 ---
 
 # Feature Execute

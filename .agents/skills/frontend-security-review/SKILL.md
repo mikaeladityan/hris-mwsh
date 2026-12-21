@@ -1,6 +1,6 @@
 ---
 name: frontend-security-review
-description: 'Security gate for apps/web (TanStack Start + PASETO Bearer) after the track tasks pass their Verification; its evidence scan runs after commit. Checks the three permission layers against the backend requirePerm, token storage (in-memory access token, httpOnly refresh cookie, no Web Storage), the jotai store on the server, the refresh and 401/429 contract, redirect safety for next, XSS and print HTML escaping, VITE_ env exposure, error leakage, client-trust and integrity (no owner, status, or totals as authority, idempotency_key lifecycle, no personal data in URLs), uploads and downloads, and bun audit; then writes the evidence file that check:security reads. Use when a frontend feature is done, when auth, tokens, redirects, guards, or env vars changed, or for "aman tidak?" about apps/web, "security review frontend", "cek XSS", "audit halaman", "double submit".'
+description: 'Frontend security gate for apps/web: permission layers, token storage, refresh and 401, redirects, XSS, VITE_ env, client trust, uploads, and the evidence file for check:security. Use when a frontend track passes, or auth or env changed; "security review frontend", "cek XSS".'
 ---
 
 # Frontend Security Review (Gate)
