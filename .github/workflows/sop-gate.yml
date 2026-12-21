@@ -238,7 +238,7 @@ jobs:
     timeout-minutes: 45
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public
+      DATABASE_URL: postgresql://hris@localhost:5432/hris_test?schema=public
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
       # Destructive tests refuse to run without REDIS_DB (test-environment.ts). Index 0 is the sentinel index.
@@ -248,8 +248,8 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: Flamboyan
-          POSTGRES_DB: flamboyan_test
+          POSTGRES_USER: hris
+          POSTGRES_DB: hris_test
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432

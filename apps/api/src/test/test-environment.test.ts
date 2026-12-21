@@ -5,7 +5,7 @@ import {
 } from "./test-environment.js";
 
 const isolated = {
-    nodeEnv: "test", databaseUrl: "postgresql://local@localhost/flamboyan_test",
+    nodeEnv: "test", databaseUrl: "postgresql://local@localhost/hris_test",
     redisDb: "1", developmentDatabaseUrl: "postgresql://local@localhost/erp_v1", developmentRedisDb: "0",
 };
 
@@ -47,26 +47,26 @@ describe("destructive test environment guard", () => {
 describe("local migration test database", () => {
     const local = (name: string, extra = "") => new URL(`postgresql://local@localhost:5432/${name}${extra}`);
     test("accepts any local database whose name follows the _test rule", () => {
-        expect(isLocalTestDatabaseUrl(local("flamboyan_test"))).toBe(true);
-        expect(isLocalTestDatabaseUrl(local("flamboyan_rbac_test"))).toBe(true);
-        expect(isLocalTestDatabaseUrl(local("flamboyan_baseline_test", "?schema=public"))).toBe(true);
-        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@127.0.0.1/flamboyan_test_2"))).toBe(true);
+        expect(isLocalTestDatabaseUrl(local("hris_test"))).toBe(true);
+        expect(isLocalTestDatabaseUrl(local("hris_rbac_test"))).toBe(true);
+        expect(isLocalTestDatabaseUrl(local("hris_baseline_test", "?schema=public"))).toBe(true);
+        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@127.0.0.1/hris_test_2"))).toBe(true);
     });
     test("rejects a non-test name, a remote host, another port, extra options, or no user", () => {
-        expect(isLocalTestDatabaseUrl(local("flamboyan"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(local("hris"))).toBe(false);
         expect(isLocalTestDatabaseUrl(local("contest"))).toBe(false);
-        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@db.example.com/flamboyan_test"))).toBe(false);
-        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@localhost:6543/flamboyan_test"))).toBe(false);
-        expect(isLocalTestDatabaseUrl(local("flamboyan_test", "?sslmode=disable"))).toBe(false);
-        expect(isLocalTestDatabaseUrl(new URL("postgresql://localhost/flamboyan_test"))).toBe(false);
-        expect(isLocalTestDatabaseUrl(new URL("mysql://local@localhost/flamboyan_test"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@db.example.com/hris_test"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(new URL("postgresql://local@localhost:6543/hris_test"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(local("hris_test", "?sslmode=disable"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(new URL("postgresql://localhost/hris_test"))).toBe(false);
+        expect(isLocalTestDatabaseUrl(new URL("mysql://local@localhost/hris_test"))).toBe(false);
     });
 });
 
 describe("parallel worker guard", () => {
     const workerTarget = {
         nodeEnv: "test",
-        databaseUrl: "postgresql://local@localhost:5432/flamboyan_test_w2?schema=public",
+        databaseUrl: "postgresql://local@localhost:5432/hris_test_w2?schema=public",
         redisHost: "127.0.0.1", redisPort: String(TEST_REDIS_PORT), redisDb: "2", workerId: "2",
         developmentDatabaseUrl: "postgresql://local@localhost/erp_v1", developmentRedisDb: "1",
     };
@@ -75,8 +75,8 @@ describe("parallel worker guard", () => {
         expect(() => assertTestEnvironment(workerTarget)).not.toThrow();
     });
     test("rejects a database name without the worker suffix or with another worker's id", () => {
-        const noSuffix = { ...workerTarget, databaseUrl: "postgresql://local@localhost:5432/flamboyan_test?schema=public" };
-        const otherWorker = { ...workerTarget, databaseUrl: "postgresql://local@localhost:5432/flamboyan_test_w1?schema=public" };
+        const noSuffix = { ...workerTarget, databaseUrl: "postgresql://local@localhost:5432/hris_test?schema=public" };
+        const otherWorker = { ...workerTarget, databaseUrl: "postgresql://local@localhost:5432/hris_test_w1?schema=public" };
         expect(() => assertTestEnvironment(noSuffix)).toThrow("_w2");
         expect(() => assertTestEnvironment(otherWorker)).toThrow("_w2");
     });
@@ -85,14 +85,14 @@ describe("parallel worker guard", () => {
         expect(() => assertTestEnvironment({ ...workerTarget, redisDb: "3" })).toThrow("Redis index");
     });
     test("rejects a remote Postgres URL and a non-loopback Redis host", () => {
-        const remoteDatabase = { ...workerTarget, databaseUrl: "postgresql://local@db.example.com:5432/flamboyan_test_w2?schema=public" };
+        const remoteDatabase = { ...workerTarget, databaseUrl: "postgresql://local@db.example.com:5432/hris_test_w2?schema=public" };
         expect(() => assertTestEnvironment(remoteDatabase)).toThrow("local Postgres");
         expect(() => assertTestEnvironment({ ...workerTarget, redisHost: "redis.example.com" })).toThrow("loopback");
     });
     test("accepts the worker index even when the development .env uses the same index number", () => {
         const workerOne = {
             ...workerTarget, workerId: "1", redisDb: "1",
-            databaseUrl: "postgresql://local@localhost:5432/flamboyan_test_w1?schema=public",
+            databaseUrl: "postgresql://local@localhost:5432/hris_test_w1?schema=public",
             developmentRedisDb: "1",
         };
         expect(() => assertTestEnvironment(workerOne)).not.toThrow();
@@ -100,11 +100,11 @@ describe("parallel worker guard", () => {
     test("keeps the database rule without the Redis rules for a migration-only run", () => {
         expect(() => assertTestEnvironment({
             nodeEnv: "test", workerId: "2",
-            databaseUrl: "postgresql://local@localhost:5432/flamboyan_test_w2?schema=public",
+            databaseUrl: "postgresql://local@localhost:5432/hris_test_w2?schema=public",
         }, true)).not.toThrow();
         expect(() => assertTestEnvironment({
             nodeEnv: "test", workerId: "2",
-            databaseUrl: "postgresql://local@localhost:5432/flamboyan_test?schema=public",
+            databaseUrl: "postgresql://local@localhost:5432/hris_test?schema=public",
         }, true)).toThrow("_w2");
     });
     test("rejects a worker id without a Redis index", () => {
@@ -113,15 +113,15 @@ describe("parallel worker guard", () => {
 });
 
 describe("parallel worker database name", () => {
-    const base = "postgresql://local@localhost:5432/flamboyan_test?schema=public";
+    const base = "postgresql://local@localhost:5432/hris_test?schema=public";
     test("appends the worker suffix and keeps the rest of the URL", () => {
-        expect(workerDatabaseUrl(base, "3")).toBe("postgresql://local@localhost:5432/flamboyan_test_w3?schema=public");
-        expect(workerDatabaseName("flamboyan_test", "3")).toBe("flamboyan_test_w3");
+        expect(workerDatabaseUrl(base, "3")).toBe("postgresql://local@localhost:5432/hris_test_w3?schema=public");
+        expect(workerDatabaseName("hris_test", "3")).toBe("hris_test_w3");
     });
     test("is idempotent for a name that already carries a worker suffix", () => {
         const once = workerDatabaseUrl(base, "1") ?? "";
         expect(workerDatabaseUrl(once, "1")).toBe(once);
-        expect(workerDatabaseUrl(once, "2")).toBe("postgresql://local@localhost:5432/flamboyan_test_w2?schema=public");
+        expect(workerDatabaseUrl(once, "2")).toBe("postgresql://local@localhost:5432/hris_test_w2?schema=public");
     });
     test("returns no URL for input that is not a URL, so the guard reports it", () => {
         expect(workerDatabaseUrl("not-a-url", "1")).toBeUndefined();

@@ -23,7 +23,7 @@
         "build": "prisma generate && NODE_OPTIONS=--max-old-space-size=4096 tsc -p tsconfig.build.json",
         "test": "bun ../../scripts/check-bun-version.ts && bun scripts/test-parallel.ts",
         "test:serial": "bun ../../scripts/check-bun-version.ts && NODE_ENV=test bun test --serial --timeout 60000 --path-ignore-patterns '**/migration/**'",
-        "test:setup": "bunx prisma generate && if [ -f .env.test ]; then scripts/prisma-test-target.sh migrate deploy; else DATABASE_URL=\"postgresql://localhost:5432/hris_test?schema=public\" bunx prisma migrate deploy; fi",
+        "test:setup": "bunx prisma generate && if [ -f .env.test ]; then scripts/prisma-test-target.sh migrate deploy; else DATABASE_URL=\"${DATABASE_URL:-postgresql://hris@localhost:5432/hris_test?schema=public}\" bunx prisma migrate deploy; fi",
         "check:conventions": "bun scripts/check-conventions.ts",
         "check:arch": "NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/",
         "check": "bun run check:conventions && bun run check:arch",
