@@ -69,10 +69,10 @@ export const changeStatus = async (
     ResponseUserSchema.parse(unwrapBff(await userChangeStatusFn({ data: { params: { id }, body } })));
 
 export const resetPassword = async (id: string, password: string): Promise<{ success: true }> =>
-    unwrapBff(await userResetPasswordFn({ data: { params: { id }, body: { password } } })) as { success: true };
+    unwrapBff(await userResetPasswordFn({ data: { params: { id }, body: { password } } }));
 
 export const hardDelete = async (id: string): Promise<{ message: string }> =>
-    unwrapBff(await userHardDeleteFn({ data: { params: { id } } })) as { message: string };
+    unwrapBff(await userHardDeleteFn({ data: { params: { id } } }));
 
 /** Role choices for the user screens (`GET /users/role-options`). */
 export const listRoleOptions = async (): Promise<ResponseRoleOptionDTO[]> => {

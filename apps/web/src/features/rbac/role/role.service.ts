@@ -36,4 +36,4 @@ export const updatePermissions = async (id: string, body: RequestRolePermissionD
     parseRbacResponse(ResponseRoleSchema, unwrapBff(await roleUpdatePermissionsFn({ data: { params: { id }, body } })));
 
 export const remove = async (id: string): Promise<{ message: string }> =>
-    unwrapBff(await roleRemoveFn({ data: { params: { id } } })) as { message: string };
+    unwrapBff(await roleRemoveFn({ data: { params: { id } } }));

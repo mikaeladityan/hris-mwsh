@@ -41,7 +41,7 @@ export const update = async (id: string, body: Partial<RequestDivisionDTO>): Pro
 
 // hide = soft-delete, show = restore. BE 409s on a no-op or when the Division still has children or accounts.
 export const changeVisibility = async (id: string, action: "hide" | "show"): Promise<{ message: string }> =>
-    unwrapBff(await divisionChangeVisibilityFn({ data: { params: { id }, query: { action } } })) as { message: string };
+    unwrapBff(await divisionChangeVisibilityFn({ data: { params: { id }, query: { action } } }));
 
 export const hardDelete = async (id: string): Promise<{ message: string }> =>
-    unwrapBff(await divisionHardDeleteFn({ data: { params: { id } } })) as { message: string };
+    unwrapBff(await divisionHardDeleteFn({ data: { params: { id } } }));

@@ -36,4 +36,4 @@ export const saveOrder = async (body: RequestPositionOrderDTO): Promise<void> =>
 };
 
 export const remove = async (id: string): Promise<{ message: string }> =>
-    unwrapBff(await positionRemoveFn({ data: { params: { id } } })) as { message: string };
+    unwrapBff(await positionRemoveFn({ data: { params: { id } } }));
