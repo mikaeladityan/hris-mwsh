@@ -18,7 +18,7 @@ import { TableLoadError } from "@/components/table-load-error";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useRoleOptions, useUserQuery, useUserTableState } from "../use.user";
 import { STATUS_OPTIONS, USER_STATUS } from "../user.schema";
-import type { ResponseUserListItemDTO } from "@hris/shared/user/act-as-grant.schema";
+import type { ResponseUserListItemDTO } from "@/lib/contract-types";
 import { UserColumns, type UserRowAction } from "./table/columns";
 import { CreateUserDialog } from "./dialogs/create";
 import { EditProfileDialog } from "./dialogs/edit-profile";

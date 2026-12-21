@@ -39,9 +39,9 @@ describe("act-as grant service transport", () => {
         expect(vi.mocked(fns.actAsGrantRevokeFn).mock.calls).toEqual([[{ data: { params: { id: ACCOUNT_ID } } }]]);
     });
 
-    it("returns the grant date as a Date", async () => {
+    it("returns the grant as the API sent it, with the date as an ISO string", async () => {
         vi.mocked(fns.actAsGrantGetFn).mockResolvedValueOnce(ok(GRANT));
         const result = await grantService.get(ACCOUNT_ID);
-        expect(result.created_at).toEqual(new Date(GRANT.created_at));
+        expect(result.created_at).toBe(GRANT.created_at);
     });
 });

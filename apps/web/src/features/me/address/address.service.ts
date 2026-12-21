@@ -1,9 +1,6 @@
 import { unwrapBff } from "@/lib/bff-result";
-import type {
-    RequestAddressDTO,
-    ResponseAddressItemDTO,
-    ResponseAddressListDTO,
-} from "@hris/shared/me/address/address.schema";
+import type { RequestAddressFormValues as RequestAddressDTO } from "@hris/shared/me/address/address.schema";
+import type { ResponseAddressItemDTO, ResponseAddressListDTO } from "@/lib/contract-types";
 import {
     addressCreateFn,
     addressListFn,

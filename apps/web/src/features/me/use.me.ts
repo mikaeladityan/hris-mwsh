@@ -9,7 +9,7 @@ import type {
     RequestMeProfileDTO as RequestUpdateProfileDTO,
     ResponseMeProfileDTO,
     ResponsePhotoDTO,
-} from "@hris/shared/me/me.schema";
+} from "@/lib/contract-types";
 import { ME_KEY } from "./me.queries";
 
 export function useMe() {

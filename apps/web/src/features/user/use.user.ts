@@ -9,12 +9,15 @@ import { useDebouncedUrlInput } from "@/shared/hooks";
 import { roleOptionQueries, userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import { invalidateKeys, RBAC_KEYS } from "@/features/rbac/rbac-keys";
-import type { ResponseRoleOptionDTO } from "@hris/shared/rbac/role/role-options.schema";
 import type {
-    QueryUserDTO,
+    RequestUserCreateDTO,
+    RequestUserProfileDTO,
+    RequestUserRoleDTO,
+    RequestUserStatusDTO,
+    ResponseRoleOptionDTO,
     ResponseUserDTO,
-} from "./user.schema";
-import type { RequestUserDTO } from "./user.schema";
+} from "@/lib/contract-types";
+import type { QueryUserDTO } from "./user.schema";
 import { USER_LIST_KEY } from "@/features/rbac/rbac-keys";
 import { USER_DETAIL_KEY } from "./user.queries";
 
@@ -42,7 +45,7 @@ export function useFormUser(id?: string) {
     const qc = useQueryClient();
     const invalidate = () => qc.invalidateQueries({ queryKey: USER_LIST_KEY, type: "all" });
 
-    const create = useMutation<ResponseUserDTO, ApiClientError, Omit<RequestUserDTO, "status">>({
+    const create = useMutation<ResponseUserDTO, ApiClientError, RequestUserCreateDTO>({
         mutationFn: (body) => userService.create(body),
         onSuccess: () => {
             setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
@@ -52,11 +55,7 @@ export function useFormUser(id?: string) {
         onError: (err) => setErr({ message: err.message }),
     });
 
-    const updateProfile = useMutation<
-        ResponseUserDTO,
-        ApiClientError,
-        Partial<Pick<RequestUserDTO, "first_name" | "last_name">>
-    >({
+    const updateProfile = useMutation<ResponseUserDTO, ApiClientError, RequestUserProfileDTO>({
         mutationFn: (body) => {
             if (!id) throw new Error("id required");
             return userService.updateProfile(id, body);
@@ -82,11 +81,7 @@ export function useActionUser(id: string) {
         qc.invalidateQueries({ queryKey: [USER_DETAIL_KEY, id], type: "all" });
     };
 
-    const changeRole = useMutation<
-        ResponseUserDTO,
-        ApiClientError,
-        Pick<RequestUserDTO, "role_id">
-    >({
+    const changeRole = useMutation<ResponseUserDTO, ApiClientError, RequestUserRoleDTO>({
         mutationFn: (body) => userService.changeRole(id, body),
         onSuccess: () => {
             setNotif({ title: "Ganti Jabatan", message: "Jabatan berhasil diubah" });
@@ -96,11 +91,7 @@ export function useActionUser(id: string) {
         onError: (err) => setErr({ message: err.message }),
     });
 
-    const changeStatus = useMutation<
-        ResponseUserDTO,
-        ApiClientError,
-        Pick<RequestUserDTO, "status">
-    >({
+    const changeStatus = useMutation<ResponseUserDTO, ApiClientError, RequestUserStatusDTO>({
         mutationFn: (body) => userService.changeStatus(id, body),
         onSuccess: () => {
             setNotif({ title: "Ubah Status", message: "Status berhasil diubah" });

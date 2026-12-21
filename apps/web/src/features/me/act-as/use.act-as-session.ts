@@ -119,7 +119,7 @@ export function useActAsLifecycle(): void {
 
     useEffect(() => {
         if (!session) return;
-        const timer = setTimeout(() => void end(), Math.max(0, session.expires_at.getTime() - Date.now()));
+        const timer = setTimeout(() => void end(), Math.max(0, new Date(session.expires_at).getTime() - Date.now()));
         return () => clearTimeout(timer);
     }, [session]);
 

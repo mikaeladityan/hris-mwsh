@@ -23,11 +23,11 @@ const position = {
 };
 
 describe("positionService", () => {
-    it("list calls positionListFn with include_system and search, and parses dates", async () => {
+    it("list calls positionListFn with include_system and search, and returns the answer as sent", async () => {
         vi.mocked(fns.positionListFn).mockResolvedValueOnce(ok([position]));
         const items = await positionService.list({ include_system: true, search: "man" });
         expect(fns.positionListFn).toHaveBeenCalledWith({ data: { query: { include_system: true, search: "man" } } });
-        expect(items[0]?.created_at).toBeInstanceOf(Date);
+        expect(items[0]?.created_at).toBe(ISO);
         expect(items[0]?.role_count).toBe(2);
     });
 
@@ -62,10 +62,5 @@ describe("positionService", () => {
         await expect(positionService.saveOrder({ ids: [A] })).rejects.toMatchObject({
             status: 409, body: { code: "POSITION_ORDER_STALE" },
         });
-    });
-
-    it("rejects a list item without role_count with 502", async () => {
-        vi.mocked(fns.positionListFn).mockResolvedValueOnce(ok([{ ...position, role_count: undefined }]));
-        await expect(positionService.list()).rejects.toMatchObject({ status: 502 });
     });
 });

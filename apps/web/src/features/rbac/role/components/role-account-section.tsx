@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import type { ResponseRoleDTO } from "@/lib/contract-types";
 import { useRbacAccounts } from "@/features/rbac/account/use.account";
 import { AccountAssignPicker, accountName } from "./account-assign-picker";
 

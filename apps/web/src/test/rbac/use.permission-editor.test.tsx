@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import type { ResponseRoleDTO } from "@/lib/contract-types";
 
 const catalogMock = vi.fn();
 const detailMock = vi.fn();
@@ -16,7 +16,7 @@ vi.mock("@/features/rbac/role/use.role", () => ({
 
 import { usePermissionEditor } from "@/features/rbac/role/use.permission-editor";
 
-const NOW = new Date("2026-10-16T00:00:00.000Z");
+const NOW = "2026-10-16T00:00:00.000Z";
 const makeRole = (id: string, permissions: string[], isSystem = false): ResponseRoleDTO => ({
     id, slug: id, name: `Produksi · ${id}`,
     division: { id: "d1", name: "Produksi", slug: "produksi" },

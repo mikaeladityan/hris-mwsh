@@ -28,7 +28,7 @@ describe("divisionService", () => {
         expect(fns.divisionListFn).toHaveBeenCalledWith({
             data: { query: { page: 1, take: 20, search: "mix", parent_id: PARENT, visibility: undefined } },
         });
-        expect(result.items[0]?.created_at).toBeInstanceOf(Date);
+        expect(result.items[0]?.created_at).toBe(ISO);
     });
 
     it("list sends visibility for the hidden Divisions view (#114)", async () => {
@@ -39,10 +39,10 @@ describe("divisionService", () => {
         expect(vi.mocked(fns.divisionListFn).mock.calls).toEqual([[{
             data: { query: { page: undefined, take: 100, search: undefined, parent_id: undefined, visibility: "hidden" } },
         }]]);
-        expect(result.items[0]?.deleted_at).toBeInstanceOf(Date);
+        expect(result.items[0]?.deleted_at).toBe(ISO);
     });
 
-    it("tree calls divisionTreeFn and parses nested nodes", async () => {
+    it("tree calls divisionTreeFn and returns the nested nodes", async () => {
         vi.mocked(fns.divisionTreeFn).mockResolvedValueOnce(ok([
             {
                 id: PARENT, name: "Produksi", slug: "produksi", parent_id: null, roles: [],
@@ -76,10 +76,10 @@ describe("divisionService", () => {
         expect(fns.divisionHardDeleteFn).toHaveBeenCalledWith({ data: { params: { id: ID } } });
     });
 
-    it("rejects an invalid tree body with ApiClientError 502", async () => {
-        vi.mocked(fns.divisionTreeFn).mockResolvedValueOnce(ok([{ id: 1 }]));
+    it("throws ApiClientError with the status of a failed tree call", async () => {
+        vi.mocked(fns.divisionTreeFn).mockResolvedValueOnce({ ok: false, status: 403, message: "Permission required" } as never);
         const error = await divisionService.tree().catch((caught: unknown) => caught);
         expect(error).toBeInstanceOf(ApiClientError);
-        expect(error).toMatchObject({ status: 502 });
+        expect(error).toMatchObject({ status: 403 });
     });
 });

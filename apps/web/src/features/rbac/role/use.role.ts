@@ -7,7 +7,7 @@ import type {
     RequestRoleDTO,
     RequestRolePermissionDTO,
     ResponseRoleDTO,
-} from "@hris/shared/rbac/role/role.schema";
+} from "@/lib/contract-types";
 import { invalidateKeys, RBAC_KEYS, USER_ROLE_OPTIONS_KEY } from "../rbac-keys";
 import { roleQueries } from "./role.queries";
 import * as roleService from "./role.service";

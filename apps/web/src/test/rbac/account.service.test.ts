@@ -28,17 +28,6 @@ describe("accountService", () => {
         expect(result.items[0]?.email).toBe("budi@example.test");
     });
 
-    it("drops fields outside the contract", async () => {
-        vi.mocked(fns.accountListFn).mockResolvedValueOnce(ok({
-            items: [{ ...account, password: "secret", refresh_token: "token", status: "ACTIVE" }],
-            total: 1, page: 1, take: 20, query: {},
-        }));
-        const result = await accountService.list({ page: 1, take: 20 });
-        expect(result.items[0]).not.toHaveProperty("password");
-        expect(result.items[0]).not.toHaveProperty("refresh_token");
-        expect(result.items[0]).not.toHaveProperty("status");
-    });
-
     it("assignRole calls accountAssignRoleFn with the id and role_id", async () => {
         vi.mocked(fns.accountAssignRoleFn).mockResolvedValueOnce(ok(null));
         await accountService.assignRole(ACCOUNT, { role_id: ROLE });

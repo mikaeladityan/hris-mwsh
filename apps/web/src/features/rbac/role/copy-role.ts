@@ -1,5 +1,4 @@
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
-import type { ResponseDivisionTreeNodeDTO } from "@hris/shared/rbac/division/division.schema";
+import type { ResponseDivisionTreeNodeDTO, ResponseRoleDTO } from "@/lib/contract-types";
 
 /** Collect active division IDs recursively from the tree nodes. */
 export function collectActiveDivisionIds(nodes: readonly ResponseDivisionTreeNodeDTO[]): Set<string> {

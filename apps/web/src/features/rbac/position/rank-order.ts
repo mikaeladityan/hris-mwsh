@@ -1,5 +1,5 @@
 import { arrayMove } from "@dnd-kit/sortable";
-import type { RequestPositionOrderDTO } from "@hris/shared/rbac/position/position.schema";
+import type { RequestPositionOrderDTO } from "@/lib/contract-types";
 
 type Ranked = { id: string };
 

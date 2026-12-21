@@ -1,7 +1,7 @@
 import type {
     ResponseDivisionTreeNodeDTO,
     ResponseDivisionTreeRoleDTO,
-} from "@hris/shared/rbac/division/division.schema";
+} from "@/lib/contract-types";
 
 export type DivisionNode = ResponseDivisionTreeNodeDTO;
 export type DivisionRole = ResponseDivisionTreeRoleDTO;

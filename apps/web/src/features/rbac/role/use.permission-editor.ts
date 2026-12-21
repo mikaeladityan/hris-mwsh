@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import type { ResponseRoleDTO } from "@/lib/contract-types";
 import { permissionQueries } from "../permission/permission.queries";
 import { roleQueries } from "./role.queries";
 import { useFormRole } from "./use.role";

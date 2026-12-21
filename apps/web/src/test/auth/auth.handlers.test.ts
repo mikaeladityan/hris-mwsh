@@ -19,8 +19,8 @@ const USER: AuthUser = {
 };
 const SESSION = {
   target: { id: "t1", email: "t@example.test", name: "T" },
-  started_at: new Date("2026-12-21T09:00:00.000Z"),
-  expires_at: new Date("2026-12-21T10:00:00.000Z"),
+  started_at: "2026-12-21T09:00:00.000Z",
+  expires_at: "2026-12-21T10:00:00.000Z",
 };
 
 const fail = (status: number, message: string, body?: Json): BffResult<Json> => ({ ok: false, status, message, body });

@@ -14,7 +14,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useMeAddress, useFormMeAddress } from "../use.address";
 import { RequestAddressSchema as RequestCreateAddressSchema } from "@hris/shared/me/address/address.schema";
-import type { RequestAddressDTO as RequestCreateAddressDTO } from "@hris/shared/me/address/address.schema";
+import type { RequestAddressFormValues as RequestCreateAddressDTO } from "@hris/shared/me/address/address.schema";
 import type { AddressDTO } from "../address.schema";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiClientError } from "@/lib/api-error";

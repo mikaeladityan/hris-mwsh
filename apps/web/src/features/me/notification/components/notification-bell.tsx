@@ -7,7 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isActAsAtom } from "@/features/auth/auth.store";
 import { isInternalNavigationUrl } from "@/components/layout/navigation-target";
-import type { ResponseNotificationDTO } from "@hris/shared/me/notification/notification.schema";
+import type { ResponseNotificationDTO } from "@/lib/contract-types";
 import { useActionNotificationRead, useNotificationCount } from "../use.notification";
 import { NotificationList } from "./notification-list";
 

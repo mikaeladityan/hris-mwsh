@@ -4,7 +4,7 @@ import type {
     RequestMeProfileDTO as RequestUpdateProfileDTO,
     ResponseMeProfileDTO,
     ResponsePhotoDTO,
-} from "@hris/shared/me/me.schema";
+} from "@/lib/contract-types";
 import { postFile } from "./file-upload";
 import { meChangePasswordFn, mePhotoDeleteFn, meProfileFn, meUpdateProfileFn } from "./me.functions";
 

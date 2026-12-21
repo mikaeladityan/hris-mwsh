@@ -4,10 +4,8 @@ import * as meAddressService from "./address.service";
 import { meAddressQueries } from "./address.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api-error";
-import type {
-    RequestAddressDTO,
-    ResponseAddressItemDTO,
-} from "@hris/shared/me/address/address.schema";
+import type { RequestAddressFormValues as RequestAddressDTO } from "@hris/shared/me/address/address.schema";
+import type { ResponseAddressItemDTO } from "@/lib/contract-types";
 import { ME_ADDRESS_KEY } from "./address.queries";
 
 export function useMeAddress() {

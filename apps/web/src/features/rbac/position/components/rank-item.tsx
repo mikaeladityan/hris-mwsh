@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
-import type { ResponsePositionDTO } from "@hris/shared/rbac/position/position.schema";
+import type { ResponsePositionDTO } from "@/lib/contract-types";
 import { useActionPosition, useFormPosition } from "../use.position";
 import { PositionRenameDialog } from "./position-rename-dialog";
 

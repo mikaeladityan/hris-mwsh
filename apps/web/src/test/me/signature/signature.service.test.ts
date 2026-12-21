@@ -20,11 +20,11 @@ const wire = {
 afterEach(() => vi.clearAllMocks());
 
 describe("signatureService", () => {
-    it("getSignature calls signatureGetFn and parses dates", async () => {
+    it("getSignature calls signatureGetFn and returns the answer as the API sent it", async () => {
         vi.mocked(fns.signatureGetFn).mockResolvedValueOnce(ok(wire));
         const result = await signatureService.getSignature();
         expect(fns.signatureGetFn).toHaveBeenCalledWith({ data: {} });
-        expect(result?.created_at).toBeInstanceOf(Date);
+        expect(result?.created_at).toBe(wire.created_at);
         expect(result?.id).toBe(wire.id);
     });
 
@@ -33,17 +33,12 @@ describe("signatureService", () => {
         await expect(signatureService.getSignature()).resolves.toBeNull();
     });
 
-    it("getSignature rejects a malformed response", async () => {
-        vi.mocked(fns.signatureGetFn).mockResolvedValueOnce(ok({ ...wire, id: "abc" }));
-        await expect(signatureService.getSignature()).rejects.toThrow();
-    });
-
-    it("uploadSignature posts the file to the signature file route and parses the answer", async () => {
+    it("uploadSignature posts the file to the signature file route and returns the answer", async () => {
         vi.mocked(postFile).mockResolvedValueOnce(wire);
         const file = new File(["x"], "ttd.png", { type: "image/png" });
         const result = await signatureService.uploadSignature(file);
         expect(postFile).toHaveBeenCalledWith("/api/files/signature", file);
-        expect(result.created_at).toBeInstanceOf(Date);
+        expect(result.created_at).toBe(wire.created_at);
     });
 
     it("deleteSignature calls signatureDeleteFn", async () => {

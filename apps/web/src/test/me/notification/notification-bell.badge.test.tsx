@@ -25,14 +25,14 @@ const unreadRow = {
     title: MESSAGE,
     message: "Pengajuan cuti Anda sudah disetujui.",
     link: "/me",
-    created_at: new Date("2026-03-04T08:40:00.000Z"),
+    created_at: "2026-03-04T08:40:00.000Z",
     read_at: null,
 };
 
 const ACT_AS_SESSION = {
     target: { id: "t1", email: "t@example.test", name: "Target" },
-    started_at: new Date("2026-03-04T08:00:00.000Z"),
-    expires_at: new Date("2026-03-04T09:00:00.000Z"),
+    started_at: "2026-03-04T08:00:00.000Z",
+    expires_at: "2026-03-04T09:00:00.000Z",
 };
 
 function renderBell(actAs: boolean) {
@@ -68,7 +68,7 @@ describe("NotificationBell badge after a click (real hooks, mocked service)", ()
             .mockResolvedValueOnce({ unread_count: 1 })
             .mockResolvedValue({ unread_count: 0 });
         vi.mocked(notificationService.list).mockResolvedValue({ items: [unreadRow], total: 1, page: 1, take: 50 });
-        vi.mocked(notificationService.markRead).mockResolvedValue({ ...unreadRow, read_at: new Date() });
+        vi.mocked(notificationService.markRead).mockResolvedValue({ ...unreadRow, read_at: new Date().toISOString() });
 
         renderBell(false);
         await waitFor(() => expect(screen.getByTestId("notification-badge").textContent).toBe("1"));

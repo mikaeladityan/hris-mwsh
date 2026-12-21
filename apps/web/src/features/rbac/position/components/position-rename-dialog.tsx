@@ -9,7 +9,8 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
-import { RequestPositionSchema, type ResponsePositionDTO } from "@hris/shared/rbac/position/position.schema";
+import { RequestPositionSchema } from "@hris/shared/rbac/position/position.schema";
+import type { ResponsePositionDTO } from "@/lib/contract-types";
 import { useFormPosition } from "../use.position";
 
 // Same name rules as create (RbacEntityNameSchema via the shared request schema).

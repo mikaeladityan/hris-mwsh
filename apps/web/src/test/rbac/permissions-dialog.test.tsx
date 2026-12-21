@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import type { ResponseRoleDTO } from "@/lib/contract-types";
 import { PermissionsDialog } from "@/features/rbac/role/components/permissions-dialog";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissionEditor } from "@/features/rbac/role/use.permission-editor";
@@ -45,7 +45,7 @@ const MANAGE = "system:role:manage";
 const DIVISION_MANAGE = "system:division:manage";
 const USER_READ = "user:read";
 const USER_DELETE = "user:delete";
-const NOW = new Date("2026-01-01");
+const NOW = "2026-01-01T00:00:00.000Z";
 const role: ResponseRoleDTO = {
     id: ROLE_ID,
     slug: "operasional-staff",

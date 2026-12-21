@@ -1,12 +1,8 @@
-// Shared schemas & DTOs — single source of truth in @hris/shared (includes .transform on email)
-import type { ResponseAuthMeDTO } from "@hris/shared/auth/auth.schema";
+// The sign-in form schema stays in @hris/shared (forms only); the answer types come from the generated contract.
+import type { ResponseAuthMeDTO } from "@/lib/contract-types";
 
-export {
-  RequestLoginSchema,
-  ResponseAuthMeSchema,
-  type RequestLoginDTO,
-  type ResponseAuthMeDTO,
-} from "@hris/shared/auth/auth.schema";
+export { RequestLoginSchema, toRequestLogin } from "@hris/shared/auth/auth.schema";
+export type { RequestLoginDTO, ResponseAuthMeDTO } from "@/lib/contract-types";
 
 /** Feature flags of the `/api/auth/me` answer. */
 export type AuthFeatures = NonNullable<ResponseAuthMeDTO["account"]["features"]>;

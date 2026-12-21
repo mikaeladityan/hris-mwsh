@@ -20,10 +20,14 @@ describe("user list service (act-as flags)", () => {
         expect(result.items[0]?.has_act_as_grant).toBe(false);
     });
 
-    it("rejects a row without the act-as flags", async () => {
-        vi.mocked(fns.userListFn).mockResolvedValueOnce(ok({ items: [userRow({})], total: 1, page: 1, take: 20, query: {} }));
+    it("sends the filter state as the generated query", async () => {
+        vi.mocked(fns.userListFn).mockResolvedValueOnce(ok({ items: [], total: 0, page: 2, take: 20, query: {} }));
 
-        await expect(userService.list({ page: 1, take: 20 })).rejects.toThrow();
+        await userService.list({ search: "sari", status: "ACTIVE", page: 2, take: 20 });
+
+        expect(vi.mocked(fns.userListFn).mock.calls).toEqual([
+            [{ data: { query: { search: "sari", role_id: undefined, status: "ACTIVE", page: 2, take: 20 } } }],
+        ]);
     });
 });
 

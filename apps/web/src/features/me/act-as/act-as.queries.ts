@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryActAsTargetDTO } from "@hris/shared/me/act-as/act-as.schema";
+import type { QueryActAsTargetDTO } from "@/lib/contract-types";
 import * as actAsService from "./act-as.service";
 
 export const ACT_AS_KEY = "me.act-as";

@@ -41,8 +41,8 @@ import { notificationAtom } from "@/shared/store";
 const sampleFlagAtom = atom((get) => (get(currentUserAtom)?.features as Record<string, boolean> | undefined)?.sample_flag === true);
 
 const TARGET = { id: "7b0b8f0e-6f43-4a53-9d0a-1f2f4a1f0c11", email: "sari@example.test", name: "Sari" };
-const STARTED_AT = new Date("2026-11-17T09:00:00.000Z");
-const EXPIRES_AT = new Date("2026-11-17T10:00:00.000Z");
+const STARTED_AT = "2026-11-17T09:00:00.000Z";
+const EXPIRES_AT = "2026-11-17T10:00:00.000Z";
 const SESSION_RESPONSE = {
   started_at: STARTED_AT,
   expires_at: EXPIRES_AT,
@@ -306,7 +306,7 @@ describe("useActAsLifecycle", () => {
 
   it("ends the session at expires_at and calls the end once (AC20)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-    vi.setSystemTime(new Date(EXPIRES_AT.getTime() - 60_000));
+    vi.setSystemTime(new Date(new Date(EXPIRES_AT).getTime() - 60_000));
     const { store, wrapper } = makeWrapper();
     store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
 

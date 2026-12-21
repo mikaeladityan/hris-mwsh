@@ -1,5 +1,5 @@
-// FE-only shared types. Enums + HTTP envelope moved to @hris/shared (SP4a) —
-// import them from "@hris/shared" instead.
+// FE-only shared types. Wire types (enums, envelope, DTOs) are generated in @hris/contract —
+// import them through "@/lib/contract-types" instead.
 
 export type ImportPreviewResponseDTO = {
     total: number;

@@ -1,7 +1,6 @@
 import { ApiClientError } from "@/lib/api-error";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import { printTableReport, renderTableReport } from "@/lib/utils/table-report";
-import type { ResponseTableReportDTO } from "@hris/shared/report/report.schema";
+import { printTableReport, renderTableReport, type ResponseTableReportDTO } from "@/lib/utils/table-report";
 
 // The host page is apps/web/public/print-host.html; protocol in docs/plans/2026-10-28-print-popup-low-spec-render.md N2.
 const HOST_PATH = "/print-host.html";

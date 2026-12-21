@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider as JotaiProvider } from "jotai";
-import { ResponseActivityLogListSchema } from "@/features/activity-log/activity-log.schema";
+import type { ResponseActivityLogListDTO } from "@/lib/contract-types";
 import { ActivityLogPage } from "@/features/activity-log/components";
 
 const { useActivityLogsMock, setPageMock, setPageSizeMock } = vi.hoisted(() => ({
@@ -39,16 +39,16 @@ function Wrapper({ children }: { children: ReactNode }) {
     return createElement(QueryClientProvider, { client: qc }, createElement(JotaiProvider, { store }, children));
 }
 
-/** Parse the fake with the shared schema, so it has the shape the server sends. */
-function listResponse(input: { total: number; total_capped?: boolean; take: number }) {
-    return ResponseActivityLogListSchema.parse({
+/** The fake has the generated list type, so a contract change breaks it at type check. */
+function listResponse(input: { total: number; total_capped?: boolean; take: number }): ResponseActivityLogListDTO {
+    return {
         items: [],
         total: input.total,
         ...(input.total_capped === undefined ? {} : { total_capped: input.total_capped }),
         page: 1,
         take: input.take,
         query: { page: 1, take: input.take },
-    });
+    };
 }
 
 function renderPage(response: ReturnType<typeof listResponse>, take: number) {

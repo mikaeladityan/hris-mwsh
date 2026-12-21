@@ -33,8 +33,8 @@ function makeWrapper() {
 
 const TARGET = { id: "7b0b8f0e-6f43-4a53-9d0a-1f2f4a1f0c11", email: "sari@example.test", name: "Sari" };
 const SESSION = {
-    started_at: new Date("2026-11-17T09:00:00.000Z"),
-    expires_at: new Date("2026-11-17T10:00:00.000Z"),
+    started_at: "2026-11-17T09:00:00.000Z",
+    expires_at: "2026-11-17T10:00:00.000Z",
     target: TARGET,
 };
 
@@ -86,8 +86,8 @@ describe("act-as READ hooks", () => {
 
 const SESSION_STATE = {
     target: TARGET,
-    started_at: new Date("2026-11-17T09:00:00.000Z"),
-    expires_at: new Date("2026-11-17T10:00:00.000Z"),
+    started_at: "2026-11-17T09:00:00.000Z",
+    expires_at: "2026-11-17T10:00:00.000Z",
 };
 const ACT_USER = {
     id: TARGET.id, email: TARGET.email, status: "ACTIVE" as const, role: "staff", permissions: [],

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import type { ResponsePermissionItemDTO } from "@hris/shared/rbac/permission/permission.schema";
-import { getAllPermissions } from "@hris/shared/rbac/permissions";
+import type { ResponsePermissionItemDTO } from "@/lib/contract-types";
+import { getAllPermissions } from "@/shared/permissions";
 import { classifyPermission, getPermissionScopes, searchPermissionScopes } from "@/features/rbac/permission/permission-scopes";
 
 const permission = (key: string): ResponsePermissionItemDTO => ({ key, description: key, module: key.split(":")[0] ?? "unknown" });

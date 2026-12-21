@@ -6,7 +6,7 @@ import type {
     RequestDivisionDTO,
     ResponseDivisionDTO,
     ResponseDivisionTreeNodeDTO,
-} from "@hris/shared/rbac/division/division.schema";
+} from "@/lib/contract-types";
 import { invalidateKeys, RBAC_KEYS, USER_ROLE_OPTIONS_KEY } from "../rbac-keys";
 import { divisionQueries } from "./division.queries";
 import * as divisionService from "./division.service";

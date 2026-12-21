@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
     QueryActivityLogSchema,
     RequestActivityLogSchema,
-    ResponseActivityLogSchema,
-    ResponseActivityLogListSchema,
     LOG_ACTIVITIES,
 } from "@/features/activity-log/activity-log.schema";
 
@@ -31,44 +29,6 @@ describe("QueryActivityLogSchema", () => {
         for (const a of LOG_ACTIVITIES) {
             expect(QueryActivityLogSchema.safeParse({ activity: a }).success).toBe(true);
         }
-    });
-});
-
-describe("ResponseActivityLogSchema", () => {
-    it("converts created_at from an ISO string", () => {
-        const parsed = ResponseActivityLogSchema.parse({
-            id: 1,
-            email: "a@b.com",
-            activity: "LOGIN",
-            description: "Login berhasil",
-            created_at: "2026-06-20T03:00:00.000Z",
-        });
-        expect(parsed.created_at).toBeInstanceOf(Date);
-    });
-
-    it("rejects a non-integer id", () => {
-        expect(
-            ResponseActivityLogSchema.safeParse({
-                id: 1.5,
-                email: "a@b.com",
-                activity: "LOGIN",
-                description: "x",
-                created_at: new Date(),
-            }).success,
-        ).toBe(false);
-    });
-});
-
-describe("ResponseActivityLogListSchema", () => {
-    it("keeps the canonical pagination query in the response", () => {
-        const parsed = ResponseActivityLogListSchema.parse({
-            items: [],
-            total: 0,
-            page: 1,
-            take: 20,
-            query: { page: 1, take: 20 },
-        });
-        expect(parsed.query.page).toBe(1);
     });
 });
 

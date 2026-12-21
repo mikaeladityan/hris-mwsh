@@ -25,15 +25,10 @@ const option = { id: ROLE_ID, slug: "produksi-staff", name: "Produksi · Staff",
 const systemOption = { id: SYSTEM_ROLE_ID, slug: "developer", name: "Developer", is_system: true };
 
 describe("user Role options", () => {
-    it("calls userRoleOptionsFn and parses the options", async () => {
+    it("calls userRoleOptionsFn and returns the options as the API sent them", async () => {
         reply([option]);
         await expect(listRoleOptions()).resolves.toEqual([option]);
         expect(roleOptionsMock.mock.calls).toEqual([[{ data: {} }]]);
-    });
-
-    it("rejects a response in the old Position shape", async () => {
-        reply([{ id: ROLE_ID, name: "Staff", slug: "staff" }]);
-        await expect(listRoleOptions()).rejects.toThrow();
     });
 
     it("labels each option with the Role display name", () => {

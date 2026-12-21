@@ -4,9 +4,7 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
-import type { ResponseDivisionDTO } from "@hris/shared/rbac/division/division.schema";
-import type { ResponsePositionDTO } from "@hris/shared/rbac/position/position.schema";
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import type { ResponseDivisionDTO, ResponsePositionDTO, ResponseRoleDTO } from "@/lib/contract-types";
 
 vi.mock("@/features/rbac/division/division.service", () => ({
     list: vi.fn(), tree: vi.fn(), create: vi.fn(), update: vi.fn(), changeVisibility: vi.fn(), hardDelete: vi.fn(),
@@ -38,7 +36,7 @@ import { useActionRbacAccount, useRbacAccounts } from "@/features/rbac/account/u
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const C = "33333333-3333-4333-8333-333333333333";
-const NOW = new Date("2026-10-16T00:00:00.000Z");
+const NOW = "2026-10-16T00:00:00.000Z";
 const division: ResponseDivisionDTO = { id: A, name: "Produksi", slug: "produksi", parent_id: null, created_at: NOW, updated_at: NOW, deleted_at: null };
 const position: ResponsePositionDTO = { id: B, name: "Staff", slug: "staff", rank: 4, is_cross_division: false, is_system: false, role_count: 0, created_at: NOW, updated_at: NOW };
 const role: ResponseRoleDTO = {
@@ -102,7 +100,7 @@ describe("Hidden Divisions (#114)", () => {
     });
 
     it("useHiddenDivisions lists hidden Divisions only when enabled", async () => {
-        vi.mocked(divisionService.list).mockResolvedValue({ items: [{ ...division, deleted_at: new Date() }], total: 1, page: 1, take: 100, query: {} });
+        vi.mocked(divisionService.list).mockResolvedValue({ items: [{ ...division, deleted_at: NOW }], total: 1, page: 1, take: 100, query: {} });
         const { wrapper } = setup();
         const off = renderHook(() => useHiddenDivisions(false), { wrapper });
         expect(off.result.current.items).toEqual([]);

@@ -25,13 +25,13 @@ import { NotificationBell } from "@/features/me/notification/components/notifica
 
 const TITLE = "Pengajuan cuti disetujui";
 const MESSAGE = "Pengajuan cuti Anda sudah disetujui.";
-const row = (slug: string, read_at: Date | null, link: string | null = `/me?n=${slug}`) => ({
+const row = (slug: string, read_at: string | null, link: string | null = `/me?n=${slug}`) => ({
     slug,
     type: "GENERAL" as const,
     title: TITLE,
     message: MESSAGE,
     link,
-    created_at: new Date("2026-03-04T08:40:00.000Z"),
+    created_at: "2026-03-04T08:40:00.000Z",
     read_at,
 });
 const listOf = (items: ReturnType<typeof row>[], extra: Record<string, unknown> = {}) => ({
@@ -50,8 +50,8 @@ function renderBell(actAs = false) {
     if (actAs) {
         store.set(actAsSessionAtom, {
             target: { id: "t1", email: "t@example.test", name: "Target" },
-            started_at: new Date("2026-03-04T08:00:00.000Z"),
-            expires_at: new Date("2026-03-04T09:00:00.000Z"),
+            started_at: "2026-03-04T08:00:00.000Z",
+            expires_at: "2026-03-04T09:00:00.000Z",
         });
     }
     return render(
@@ -116,7 +116,7 @@ describe("NotificationBell popover", () => {
     });
 
     it("marks unread rows and shows the title and the message", () => {
-        state.list = listOf([row("a", null), row("b", new Date("2026-03-05T00:00:00.000Z"))]);
+        state.list = listOf([row("a", null), row("b", "2026-03-05T00:00:00.000Z")]);
         renderBell();
         fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
         expect(screen.getAllByText(TITLE)).toHaveLength(2);
@@ -150,7 +150,7 @@ describe("NotificationBell popover", () => {
     });
 
     it("a click on a read row navigates without a mark read call", () => {
-        state.list = listOf([row("b", new Date("2026-03-05T00:00:00.000Z"))]);
+        state.list = listOf([row("b", "2026-03-05T00:00:00.000Z")]);
         renderBell();
         fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
         fireEvent.click(screen.getByText(TITLE));

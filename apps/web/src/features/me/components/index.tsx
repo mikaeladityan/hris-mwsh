@@ -20,8 +20,8 @@ import {
     RequestMePasswordSchema as RequestChangePasswordSchema,
 } from "@hris/shared/me/me.schema";
 import type {
-    RequestMeProfileDTO as RequestUpdateProfileDTO,
-    RequestMePasswordDTO as RequestChangePasswordDTO,
+    RequestMeProfileFormValues as RequestUpdateProfileDTO,
+    RequestMePasswordFormValues as RequestChangePasswordDTO,
 } from "@hris/shared/me/me.schema";
 
 export function MeProfilePage() {

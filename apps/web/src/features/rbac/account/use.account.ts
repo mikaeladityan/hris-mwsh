@@ -5,7 +5,7 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import type { QueryRbacAccountDTO, RequestRbacAccountRoleDTO } from "@hris/shared/rbac/account/account.schema";
+import type { QueryRbacAccountDTO, RequestRbacAccountRoleDTO } from "@/lib/contract-types";
 import { invalidateKeys, RBAC_KEYS, USER_LIST_KEY } from "../rbac-keys";
 import { rbacAccountQueries } from "./account.queries";
 import * as accountService from "./account.service";

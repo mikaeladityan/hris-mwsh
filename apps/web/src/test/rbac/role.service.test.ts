@@ -35,11 +35,11 @@ describe("roleService", () => {
         expect(result.items[0]?.permissions).toEqual(["item:fg:read"]);
     });
 
-    it("detail calls roleDetailFn with the id and parses dates", async () => {
+    it("detail calls roleDetailFn with the id and returns the answer as the API sent it", async () => {
         vi.mocked(fns.roleDetailFn).mockResolvedValueOnce(ok(role));
         const detail = await roleService.detail(ROLE);
         expect(fns.roleDetailFn).toHaveBeenCalledWith({ data: { params: { id: ROLE } } });
-        expect(detail.created_at).toBeInstanceOf(Date);
+        expect(detail.created_at).toBe(ISO);
     });
 
     it("create calls roleCreateFn with division_id and position_id", async () => {
@@ -60,11 +60,6 @@ describe("roleService", () => {
         vi.mocked(fns.roleRemoveFn).mockResolvedValueOnce(ok({ message: "ok" }));
         await roleService.remove(ROLE);
         expect(fns.roleRemoveFn).toHaveBeenCalledWith({ data: { params: { id: ROLE } } });
-    });
-
-    it("rejects an invalid detail body with 502", async () => {
-        vi.mocked(fns.roleDetailFn).mockResolvedValueOnce(ok({ id: ROLE }));
-        await expect(roleService.detail(ROLE)).rejects.toMatchObject({ status: 502 });
     });
 
     it("throws ApiClientError with the status and body of a failed call", async () => {

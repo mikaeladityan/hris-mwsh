@@ -6,7 +6,7 @@ import type {
     QueryActAsTargetDTO,
     RequestActAsSessionStartDTO,
     ResponseActAsSessionEndDTO,
-} from "@hris/shared/me/act-as/act-as.schema";
+} from "@/lib/contract-types";
 import type { ResponseActAsOpenDTO } from "./act-as.schema";
 import { ACT_AS_KEY, actAsQueries } from "./act-as.queries";
 import * as actAsService from "./act-as.service";

@@ -40,24 +40,18 @@ describe("act-as service transport", () => {
         expect(vi.mocked(fns.actAsEndFn).mock.calls).toEqual([[]]);
     });
 
-    it("returns the session dates as Date objects", async () => {
+    // The session dates stay ISO strings, as the contract types them. AC3 (no token in the browser) is checked where the
+    // answer is built: `openActAs` in `src/test/lib/session-call.server.test.ts`.
+    it("returns the status and the opened session as the server function sent them", async () => {
         vi.mocked(fns.actAsStatusFn).mockResolvedValueOnce(
             ok({ can_start: true, session: { target: TARGET, started_at: STARTED_AT, expires_at: EXPIRES_AT } }),
         );
-        const result = await actAsService.status();
-        expect(result.session?.expires_at).toEqual(new Date(EXPIRES_AT));
-    });
+        vi.mocked(fns.actAsStartFn).mockResolvedValueOnce(ok(OPENED));
 
-    it("returns the opened session without any token field (AC3)", async () => {
-        vi.mocked(fns.actAsStartFn).mockResolvedValueOnce(ok({ ...OPENED, tokens: { accessToken: "leaked" } }));
-        const result = await actAsService.startSession({ target_account_id: TARGET.id });
-        expect(result.expires_at).toEqual(new Date(EXPIRES_AT));
-        expect(JSON.stringify(result)).not.toContain("leaked");
-        expect(result).not.toHaveProperty("tokens");
-    });
+        const status = await actAsService.status();
+        const opened = await actAsService.startSession({ target_account_id: TARGET.id });
 
-    it("rejects an opened session without a target", async () => {
-        vi.mocked(fns.actAsStartFn).mockResolvedValueOnce(ok({ started_at: STARTED_AT, expires_at: EXPIRES_AT }));
-        await expect(actAsService.startSession({ target_account_id: TARGET.id })).rejects.toThrow();
+        expect(status.session?.expires_at).toBe(EXPIRES_AT);
+        expect(opened).toEqual(OPENED);
     });
 });

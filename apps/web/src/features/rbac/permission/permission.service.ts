@@ -1,5 +1,5 @@
 import { unwrapBff } from "@/lib/bff-result";
-import type { ResponsePermissionItemDTO } from "@hris/shared/rbac/permission/permission.schema";
+import type { ResponsePermissionItemDTO } from "@/lib/contract-types";
 import { permissionListFn } from "./permission.functions";
 
 // Read-only catalog. Gate READ_ANY (division, position, role manage or account assign).

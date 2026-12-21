@@ -1,7 +1,7 @@
 // app/src/features/auth/auth.store.ts
 import { atom, type Getter } from "jotai";
 import { SUPER_ADMIN_ROLES, WILDCARD_PERMISSION } from "@/shared/permissions";
-import type { ResponseActAsStatusDTO } from "@hris/shared/me/act-as/act-as.schema";
+import type { ResponseActAsStatusDTO } from "@/lib/contract-types";
 import type { AuthUser } from "./auth.schema";
 
 export const currentUserAtom = atom<AuthUser | null>(null);

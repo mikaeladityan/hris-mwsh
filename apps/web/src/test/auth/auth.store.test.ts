@@ -25,8 +25,8 @@ const user: AuthUser = {
 const target: AuthUser = { ...user, id: "t1", email: "t@b.com" };
 const actAsSession = {
   target: { id: "t1", email: "t@b.com", name: "Target" },
-  started_at: new Date("2026-12-21T09:00:00.000Z"),
-  expires_at: new Date("2026-12-21T10:00:00.000Z"),
+  started_at: "2026-12-21T09:00:00.000Z",
+  expires_at: "2026-12-21T10:00:00.000Z",
 };
 
 // Fresh isolated store per test — atoms are module-defined but state lives in the store.

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ResponseTableReportDTO } from "@hris/shared/report/report.schema";
+import type { ResponseTableReportDTO } from "@/lib/utils/table-report";
 import { FakeBroadcastChannel } from "./broadcast-channel.fixtures";
 
 const mocks = vi.hoisted(() => ({ printTableReport: vi.fn() }));

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
-import { getAllPermissions } from "@hris/shared/rbac/permissions";
+import { getAllPermissions } from "@/shared/permissions";
 import { getPermissionScopes } from "@/features/rbac/permission/permission-scopes";
 import { PermissionScopePanel } from "@/features/rbac/role/components/permission-scope-panel";
 import { buildPermissionMeta } from "@/features/rbac/role/permission-selection";
