@@ -32,7 +32,7 @@ func toNotification(r store.ListNotificationsRow) contract.ResponseNotification 
 
 // listNotifications reads only the rows of the token account (BR32).
 func (s *service) listNotifications(ctx context.Context, accountID string, page, take int) (contract.ResponseNotificationList, error) {
-	rows, err := s.q().ListNotifications(ctx, store.ListNotificationsParams{AccountID: accountID, Skip: int32((page - 1) * take), Take: int32(take)}) //nolint:gosec // page and take are capped by the request validator
+	rows, err := s.q().ListNotifications(ctx, store.ListNotificationsParams{AccountID: accountID, Skip: int32((page - 1) * take), Take: int32(take)}) //nolint:gosec // the handler calls httpx.CheckListWindow: page × take is at most 10 000
 	if err != nil {
 		return contract.ResponseNotificationList{}, fmt.Errorf("me: list notifications: %w", err)
 	}
@@ -107,7 +107,11 @@ func (h *handler) listNotifications(w http.ResponseWriter, r *http.Request) erro
 	if err := strictQuery(r, "page", "take"); err != nil {
 		return err
 	}
-	out, err := h.svc.listNotifications(r.Context(), user.ID, pagingValue(r, "page", 1), pagingValue(r, "take", defaultNotificationTake))
+	page, take := pagingValue(r, "page", 1), pagingValue(r, "take", defaultNotificationTake)
+	if err := httpx.CheckListWindow(page, take); err != nil {
+		return err
+	}
+	out, err := h.svc.listNotifications(r.Context(), user.ID, page, take)
 	if err != nil {
 		return err
 	}

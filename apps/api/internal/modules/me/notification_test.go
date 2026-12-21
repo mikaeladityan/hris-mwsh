@@ -231,3 +231,14 @@ func TestMarkReadOfAnUnknownSlugIs404(t *testing.T) {
 
 	wantError(t, e.as(e.token("reader"), http.MethodPost, notificationsPath+"/missing/read", nil), 404, "NotFoundError", "")
 }
+
+// S2-F4: page × take past the list window is a 422, not an int32 wrap and a deep OFFSET.
+func TestListNotificationsRefusesAPageBeyondTheListWindow(t *testing.T) {
+	e := newEnv(t)
+	notificationFixture(e)
+	tok := e.token("reader")
+
+	wantError(t, e.as(tok, http.MethodGet, notificationsPath+"?page=2147483647&take=500", nil), 422, "ValidationError", "VALIDATION_ERROR")
+	wantError(t, e.as(tok, http.MethodGet, notificationsPath+"?page=21&take=500", nil), 422, "ValidationError", "VALIDATION_ERROR")
+	wantStatus(t, e.as(tok, http.MethodGet, notificationsPath+"?page=20&take=500", nil), 200)
+}

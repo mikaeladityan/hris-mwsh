@@ -823,3 +823,13 @@ func TestTargetListStatementCountDoesNotGrowWithThePageSize(t *testing.T) {
 		t.Fatalf("statements: take=1 sent %d, take=50 sent %d", one, many)
 	}
 }
+
+// S2-F4: page × take past the list window is a 422 on the act-as target list too.
+func TestActAsTargetsRefusesAPageBeyondTheListWindow(t *testing.T) {
+	e := newEnv(t)
+	actAsFixture(e)
+
+	wantError(t, e.callAs("budi", http.MethodGet, "/targets?page=2147483647&take=500", nil), 422, "ValidationError", "VALIDATION_ERROR")
+	wantError(t, e.callAs("budi", http.MethodGet, "/targets?page=21&take=500", nil), 422, "ValidationError", "VALIDATION_ERROR")
+	wantStatus(t, e.callAs("budi", http.MethodGet, "/targets?page=20&take=500", nil), 200)
+}

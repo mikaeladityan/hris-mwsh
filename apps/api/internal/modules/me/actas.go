@@ -183,7 +183,7 @@ func (s *service) actAsTargets(ctx context.Context, actorID, search string, page
 	}
 	rows, err := s.q().ListActAsTargets(ctx, store.ListActAsTargetsParams{
 		ActorID: actorID, ActorIsSystem: actor.IsSystem, DivisionIds: divisions, ActorRank: rank, Search: like,
-		Skip: int32((page - 1) * take), Take: int32(take), //nolint:gosec // page and take are capped by the request validator
+		Skip: int32((page - 1) * take), Take: int32(take), //nolint:gosec // the handler calls httpx.CheckListWindow: page × take is at most 10 000
 	})
 	if err != nil {
 		return out, fmt.Errorf("me: list act-as targets: %w", err)
@@ -353,8 +353,11 @@ func (h *handler) actAsTargets(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	out, err := h.svc.actAsTargets(r.Context(), user.ID, strings.TrimSpace(r.URL.Query().Get("search")),
-		pagingValue(r, "page", 1), pagingValue(r, "take", defaultActAsTake))
+	page, take := pagingValue(r, "page", 1), pagingValue(r, "take", defaultActAsTake)
+	if err := httpx.CheckListWindow(page, take); err != nil {
+		return err
+	}
+	out, err := h.svc.actAsTargets(r.Context(), user.ID, strings.TrimSpace(r.URL.Query().Get("search")), page, take)
 	if err != nil {
 		return err
 	}
