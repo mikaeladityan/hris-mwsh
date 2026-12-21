@@ -9,18 +9,24 @@ description: 'Entry point for all frontend work in apps/web: the path choice, th
 `FE` as the first `fe` task, not as an `ARC` edit (`feature-plan` → L115). Run `bun run team:whoami` first. Another position's work gets
 the refusal of `docs/team.md` → Position guard, even when the user insists.
 
-`apps/web` is a TanStack Start app (React 19) on Vite 8. The browser calls the Hono API
-directly through `apiFetch` (`@/lib/api`) with a PASETO Bearer token. In dev, the Vite proxy
-forwards `/api` to `:3000`, so the refresh cookie stays same-origin. Feature code lives in
-`src/features/<module>/`, with the same path as the backend module in
-`apps/api/src/modules/application/<module>/`. Route files in `src/app/` stay thin.
+`apps/web` is a TanStack Start app (React 19) on Vite 8, and it is a BFF
+(`docs/architecture/0033-bff-session.md`). The browser never calls the Go API. It calls server
+functions of this app. A server function reads the session from Redis (cookie `__Host-hris_session`)
+and calls the API through `apps/web/src/lib/api.server.ts`. The browser holds no token. Feature code lives in
+`src/features/<module>/`, named like the module in `apps/api/internal/modules/<module>/`.
+Route files in `src/app/` stay thin.
 
 ```
 Browser (React, TanStack Router + Query)
-  route beforeLoad → requirePermission (UX)      @hris/shared schemas + DTOs (the contract)
-  loader → context.queryClient → <feature>.queries.ts → <feature>.service.ts
-                                                     → apiFetch ──(Bearer, /api/app/...)──► Hono API
+  route beforeLoad → requirePermission (UX)      @hris/contract types (the contract) · @hris/shared form schemas
+  loader → context.queryClient → <feature>.queries.ts → <feature>.service.ts → <feature>.functions.ts
   component → use.<feature>.ts hooks (useQuery / useMutation) → same query factory and service
+        │  POST /_serverFn/<id> (cookie, CSRF check)
+        ▼
+BFF server function → requireSessionMiddleware → bffCall → api.server.ts
+        │  Bearer + BFF secret + client IP
+        ▼
+Go API (apps/api, 127.0.0.1) → PostgreSQL
 ```
 
 Read `references/architecture.md` once per session for the reasons behind each decision.
@@ -28,7 +34,7 @@ Read `references/architecture.md` once per session for the reasons behind each d
 ## 1. Choose the path
 
 **Fast path** — a small, reversible change inside one feature (label, column, style, an
-optional field already in `@hris/shared`) with none of these triggers: contract change, new
+optional field already in the contract) with none of these triggers: contract change, new
 route, new service or mutation, new form or action, new permission or auth change,
 cross-feature behavior, destructive action, unclear business rule, or a bug with an unknown
 root cause.
@@ -46,15 +52,15 @@ with steps 2–4.
 1. Read `docs/product-context.md` for domain work and `docs/DESIGN.md` for UI work. Read the
    closest existing feature in `src/features/` and its routes. Copy its patterns. A recent,
    clean reference: `src/features/user/` and `src/app/(application)/user/index.tsx`.
-2. Read the contract you consume in `packages/shared/src/<module>/` (request, response, query
-   schemas, enums) and the backend route in `apps/api/src/modules/application/<module>/`
-   (path, method, `requirePerm` key). Before the `be` track merges, the route may not exist yet:
-   take path, method, and key from `docs/modules/<module>/api.md` or the plan. If the shared
-   schema is missing, stop: the contract comes first (flow §6.2, `backend-dev-flow`). The
-   frontend does not wait for the backend service, the routes, or a running API.
+2. Read the contract you consume in `packages/contract/openapi/` (operations, request and response
+   schemas, enums) and the Go route in `apps/api/internal/modules/<module>/routes.go`
+   (path, method, `RequirePerm` key). Before the `be` track merges, the route may not exist yet:
+   take path, method, and key from the contract, `docs/modules/<module>/api.md`, or the plan. If the
+   operation is missing, stop: the contract comes first (flow §6.2, `backend-dev-flow`). The
+   frontend does not wait for the Go service, the routes, or a running API.
 3. Read `references/rules.md` once per session. Other skills cite its rule IDs.
 4. Run `feature-context-load`, or read `docs/modules/<module>/` and the plan in `docs/plans/`.
-   Legacy module docs in `apps/api/docs/application/<module>/` are input only.
+   Legacy module docs in `docs/App/<module>/` are input only.
 5. A new list screen needs a loading mode. If `docs/modules/<module>/ui.md` does not record it,
    ask the user exactly: "Mode daftar untuk <screen>? 1 = paginasi (default), 2 = infinite
    scroll, 3 = infinite scroll + virtualisasi". Never pick one silently. Record the answer in
@@ -69,11 +75,11 @@ Work in this order. Each layer type-checks against the one before it.
 | Step | Layer | Skill |
 |---|---|---|
 | 0 | Screen design for a new or changed screen: floorplan, dialog or page, action placement, message channel, states, Indonesian wording | `frontend-design` |
-| A | Contract use (`@hris/shared` DTOs), `<feature>.service.ts` (`apiFetch`), `<feature>.queries.ts`, `use.<feature>.ts` hooks, `ApiClientError` handling | `frontend-api-client` |
+| A | Contract use (`@/lib/contract-types`), `<feature>.functions.ts` and `<feature>.service.ts` (server functions, `unwrapBff`), `<feature>.queries.ts`, `use.<feature>.ts` hooks, `ApiClientError` handling | `frontend-api-client` |
 | B | Route file: `beforeLoad` guard, `validateSearch`, `loaderDeps`, loader prefetch, TableState hook, invalidation | `frontend-route` |
-| C | Form schema (`.extend()` + converter), react-hook-form, `handleApiFormError`, form dialogs, destructive confirms | `frontend-forms` |
+| C | Form schema (`satisfies` the contract type, `.extend()` + converter), react-hook-form, `handleApiFormError`, form dialogs, destructive confirms | `frontend-forms` |
 | D | Components, `DataTable` columns, dialogs, layout, design tokens, component splitting | `frontend-ui` |
-| E | `requirePermission` guard, `<Can>`, sidebar `perm:`, session and refresh plumbing | `frontend-auth` |
+| E | `requirePermission` guard, `<Can>`, sidebar `perm:`, session cookie and BFF session plumbing | `frontend-auth` |
 | F | Tests (written with or before each logic layer) | `frontend-testing` |
 | gate | Security review — stop and report findings before you continue | `frontend-security-review` |
 | gate | Code review against `references/rules.md` | `frontend-code-review` |
