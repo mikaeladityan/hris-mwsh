@@ -1,0 +1,111 @@
+# Plan: division name unique
+
+Date: 2026-12-21 · Branch: `bugfix/division-name-unique` (flow §2.0; escalated from Bug: a goose migration) · Tier: Standard
+Modules: [rbac](../modules/rbac/README.md)
+
+## Change brief
+
+The 2026-12-21 backend audit found that BR8 (a Division name is unique among its siblings, case-insensitive,
+hidden Divisions count) has only a service check. Rule D13 requires a database constraint as well. This change
+adds goose migration `00002` with the unique expression index `divisions_sibling_name_key` on
+`(COALESCE(parent_id, ''), lower(name))`. The migration first refuses a database that already holds duplicates
+and names them (Q1). Create and update then map a unique violation by constraint name: the new index gives the
+BR8 409, the slug index keeps the slug 409. Today update answers 500 for any unique violation.
+
+Module docs delta: `docs/modules/rbac/README.md` → Problem and impact, Codebase findings (2026-12-21 rows), BR8,
+AC8–AC11, AB2, SOP decisions D11, D13, D14, Coverage, Clarifications, Ready. Codebase findings: the README rows
+dated 2026-12-21. Non-goals: no change to the rule, the slug rule, the OpenAPI spec (`POST /divisions` and
+`PATCH /divisions/{id}` already list 409), or the screens.
+
+## Per position
+
+Hand-off order: SA → ARC → BE → ARC (records) → QA (`docs/team.md` → Hand-offs). FE is `n/a`.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael Aditya N | T1–T3 | Ready stop passed (2026-12-21); SA self-review copied as `self-review SA` | ARC (Mikael Aditya N) |
+| ARC | Mikael Aditya N | T4–T6, T10–T11 | Start bundle approved, `self-review ARC` row, migration commit; records: README `implemented`, PRD row | BE (Mikael Aditya N); after T10: QA (Mikael Aditya N) |
+| BE | Mikael Aditya N | T7–T9 | `be` tasks in the ledger, affected tests and API type check green, security evidence file | ARC (Mikael Aditya N) for records |
+| QA | Mikael Aditya N | T12–T13 | CODE branch review `APPROVED`; `QA report: n/a` reason checked | User (end stop) |
+
+The full gate (`backend-verify`) runs once on the final commit in `branch-finish` §2. It is not a task.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/rbac/README.md` (BR8, AC8–AC11, AB2, Coverage, Clarifications, Ready) | `feature-discovery`, `module-documentation` | – | Ready stop recorded (commit 172877d) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: BR8 has AC8–AC11; AC8 and AC9 are negative cases; AC11 is the boundary case | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off: commit 172877d, next ARC (Mikael Aditya N) | T2 |
+| T4 | contract | ARC | migration | `apps/api/migrations/00002_divisions_sibling_name_unique.sql` | `backend-database` | D01, D11, D13 | See N1. Two phases (`orchestrator` O4): the worker writes the goose file by hand (Up: duplicate check that raises an error naming the duplicates, then the index; Down: drop the index) and stops; the orchestrator reviews the SQL and runs probes P1–P3 of N1; then the worker runs `env DATABASE_URL=<hris_divname url> bun run --cwd apps/api migrate`, the same with `migrate status`, `bun run --cwd apps/api test:setup`, `bun run --cwd apps/api typecheck`, and commits | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: plan checklist; every AC maps to a test in N2 | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Hand-off: migration commit SHA, next BE (Mikael Aditya N) | T4, T5 |
+| T7 | be | BE | service | `apps/api/internal/modules/rbac/service_division.go`, `apps/api/internal/modules/rbac/service.go`, `apps/api/internal/modules/rbac/division_name_test.go` | `backend-endpoint`, `backend-database`, `backend-testing` | D03, D13, D14, T07 | The new tests of N2 fail first, then pass: `go test -race -count=1 -run 'SiblingName' ./internal/modules/rbac/` from `apps/api`; then `go test -race -count=1 ./internal/modules/rbac/...` and `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-12-21-division-name-unique-security.md`; ledger row `self-review BE` | T7 |
+| T9 | be | BE | hand-off | – | none (hand-off) | – | Commits on `bugfix/division-name-unique` (one track, no track PR); next ARC (Mikael Aditya N) for records | T8 |
+| T10 | docs | ARC | docs | `docs/modules/rbac/README.md`, `docs/prd/README.md` | `module-documentation` | – | BR8, AB2, and the D11, D13, D14 rows say `implemented`; PRD row `implemented`, `Next: -`; committed before the CODE branch review | T9 |
+| T11 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off: records commit, next QA (Mikael Aditya N) | T10 |
+| T12 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: the `QA report: n/a` reason holds (no new endpoint, screen, or form; AC8–AC11 are automated tests) | T11 |
+| T13 | qa | QA | hand-off | – | none (hand-off) | – | CODE branch review `APPROVED`; `branch-finish`; end stop to the user, no QA sign-off | T12 |
+
+Notes:
+- N1 — migration probes, run by the orchestrator after phase A (`psql` is not on the worker allow list):
+  - P1: `createdb hris_divname_dup`; `migrate` it with only `00001` applied (goose `up-to 1` through a copy of the file set, or
+    apply `00001` first); insert two root Divisions "Keuangan" and "keuangan"; run `migrate` with `00002`: it exits non-zero,
+    the error names both rows, and `divisions_sibling_name_key` does not exist afterwards. Then `dropdb hris_divname_dup`.
+  - P2: on `hris_divname`: `migrate`, `migrate down` (index gone), `migrate` (index back); `migrate status` shows `00002` applied.
+  - P3: `psql -d hris_divname -c '\d divisions'` shows the index with `COALESCE(parent_id, ''::text)` and `lower(name)`.
+- N2 — tests of T7 in `division_name_test.go`, on the `dbtest` clone (the index comes from the template after `test:setup`):
+  - AC9: a raw `INSERT` of a second root Division with the name in other letter case fails with SQLSTATE 23505 and
+    constraint `divisions_sibling_name_key`; a hidden sibling (`deleted_at` set) also blocks.
+  - AC10 (create): a test transaction inserts sibling "X" without the advisory lock and holds it; `POST /divisions` with
+    "x" under the same parent waits on the index (wait on `pg_stat_activity` `wait_event_type = 'Lock'`); the test
+    commits; the API answers 409 "Nama divisi sudah digunakan di induk yang sama".
+  - AC10 (update): the same with `PATCH /divisions/{id}` renaming a sibling to "x": 409 with the BR8 message, not 500.
+  - Slug kept: a create whose slug collides keeps "Slug divisi sudah digunakan" (existing tests stay green).
+  - AC8 and AC11 stay covered by `TestDivisionCreateHiddenParentAndSiblingClash`, `TestDivisionUpdateSiblingNameClash`,
+    and `TestDivisionSameNameUnderAnotherParentGetsSuffix` (`apps/api/internal/modules/rbac/division_test.go:100`, `:294`, `:114`).
+- N3 — the constraint names come from `*pgconn.PgError.ConstraintName`. Current code: `service_division.go:203` maps every
+  23505 to the slug message; `:286-288` wraps a 23505 as 500. T7 changes both.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet (Orca worker) | `fix-divname` / `bugfix/division-name-unique` | `apps/api/migrations/00002_divisions_sibling_name_unique.sql` | `apps/web/`, `apps/api/internal/`, `packages/` |
+| be | claude:sonnet (Orca worker) | `fix-divname` / `bugfix/division-name-unique` | `apps/api/internal/modules/rbac/` (no `store/`, no `queries.sql`), `docs/reviews/2026-12-21-division-name-unique-security.md` | `apps/web/`, `packages/`, `apps/api/migrations/` after T4 |
+| docs | orchestrator (this session) | `bugfix/division-name-unique`, after T9 | `docs/modules/rbac/`, `docs/prd/README.md`, the plan's ledger | `apps/`, `packages/` |
+| qa | orchestrator (this session) | `bugfix/division-name-unique`, after T10 | the plan's ledger, its review records in `docs/reviews/` | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: orca
+- Orchestrator: claude:opus (this session)
+- Doc author: claude:opus (this session)
+- Doc reviewer: codex:gpt-6-luna medium
+- Main executor (contract, or the only track; solo: may also run `be`): claude:sonnet (Orca worker), chosen by the user 2026-12-21
+- Parallel executors (one per other track; team mode: `be` apart from the `ARC` contract executor): `be = main executor; fe = none`
+- Per-position fields (team mode only): n/a (solo)
+- Code reviewer: codex:gpt-6-luna medium
+- Review cap: 2 (user, 2026-12-21)
+- Finish: push + draft PR + CI check (user, 2026-12-21)
+- GitHub tracking: no (user, 2026-12-21)
+- Team mode: solo
+- Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
+- QA report: n/a — no new endpoint, screen, or form; the change adds a constraint and maps its 409; AC8–AC11 are automated tests
+- Contract SHA: n/a (no OpenAPI change; the migration commit is the T4 hand-off SHA)
+- Fork SHA (track worktrees start here): `PENDING`
+- Base commit: `PENDING`
+- Environment per track: development database `hris_divname`; test template `hris_divname_test`; Redis port 6382 with base `REDIS_DB` 1 (test), development `REDIS_DB` 14 on port 6379; no BFF session index; no API or Vite port
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:opus | 172877d | BR/AC check of T2 | 0 | BR8 → AC8–AC11; AC8 and AC9 negative; AC11 boundary; AB2 → AC9, AC10 |
+| probe | – | claude:opus | 6845a55 | unique index on `hris_divname_test` by hand, `bun run --cwd apps/api test`, index dropped after | 0 | 27 packages ok; no fixture holds duplicate sibling names (`/tmp/hris-audit/divname-probe.out`) |
+| data | – | claude:opus | 6845a55 | duplicate sibling query on `hris_dev`, `hris_divname` | 0 | 0 duplicate groups each |
+| self-review ARC | – | claude:opus | 172877d | plan checklist and `references/plan-checks.md` greps | 0 | every task has Owner, REQUIRED SKILL, Rules, Verification; AC8–AC11 map to N2 tests; no constraint-name list assertion (`rg divisions_slug_key` in apps/api tests, scripts, packages: no hit, L148); one track, no shared file; QA n/a reason recorded |

@@ -117,6 +117,9 @@ Out of scope:
 | H01 | Level map and dependency map in `packages/shared/src/rbac/` as explicit data per key, tested against the registry | One source; deterministic for all 148 keys; a new key fails the test until it gets a level |
 | H06 | No wire contract change | The save stays `PUT /roles/:id/permissions` with the full list |
 | S14 | Delegation stays the backend authority | Auto-add is UX only |
+| D13 | BR8 has a database constraint: the unique expression index `divisions_sibling_name_key` on `(COALESCE(parent_id, ''), lower(name))`, in goose migration `00002` (planned, docs/plans/2026-12-21-division-name-unique.md). No `deleted_at` filter: a hidden Division counts | `NULLS NOT DISTINCT` needs PostgreSQL 15; the repo supports 14 or later |
+| D14 | The service check stays under `lockDivisionTree`; create and update map a unique violation of `divisions_sibling_name_key` to the BR8 409 and of `divisions_slug_key` to the slug 409, by constraint name | A writer that skips the lock still gets 409, never 500 |
+| D11 | The migration refuses a database that holds duplicate sibling names: it raises an error that names them and changes nothing (Q1) | No silent rename of data |
 
 ## Coverage
 
