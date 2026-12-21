@@ -317,6 +317,10 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
 - Q27: Replaced key → A: a Jabatan with `system:settings:manage` gets `settings:read` and `settings:manage` (user).
 - Q28: Workflow and template changes → A: always a pending change with maker–checker and a password entry (user; CWE-841; NIST SP 800-53 CM-5(4)).
 - Q29: Lookups → A: companies and locations are filtered by the company access list; employee types are not (user).
+- D1: All-companies key name → A: `company:access:all` (user).
+- D2: Where the company access list is set → A: the account assignment dialog of Struktur Organisasi, with the Jabatan; key `system:account:assign` (user).
+- D3: Screens → A: one sidebar entry "Pengaturan" with tabs Parameter, Persetujuan, Workflow, Template, Data Master; each tab shows by permission. It replaces "Pengaturan System" (user).
+- D4: Structured JSON values → A: a form built from the JSON Schema of the catalog entry; no raw JSON editor; the server still validates (user).
 - ASSUMPTION: With no active location, BR9 uses the time zone that the process environment names → design names the variable; the start bundle shows it.
 - ASSUMPTION: A pending change expires when its start date begins before approval (BR18) → the maker submits it again.
 - ASSUMPTION: This job seeds no business parameter; tests use fixture catalog entries (`test.*`) → the first business parameters come with their modules.
