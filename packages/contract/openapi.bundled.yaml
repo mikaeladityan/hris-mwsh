@@ -326,6 +326,7 @@ paths:
           description: The API trims it.
           schema:
             type: string
+            maxLength: 100
         - name: page
           in: query
           schema:
@@ -1051,6 +1052,7 @@ paths:
           in: query
           schema:
             type: string
+            maxLength: 100
         - name: role_id
           in: query
           schema:
@@ -3458,6 +3460,7 @@ components:
         ids:
           type: array
           minItems: 1
+          maxItems: 500
           uniqueItems: true
           items:
             $ref: '#/components/schemas/Guid'
@@ -3569,6 +3572,7 @@ components:
       properties:
         permissions:
           type: array
+          maxItems: 12
           items:
             type: string
             maxLength: 255

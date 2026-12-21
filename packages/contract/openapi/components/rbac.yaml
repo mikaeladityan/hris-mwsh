@@ -153,6 +153,7 @@ RequestPositionOrder:
     ids:
       type: array
       minItems: 1
+      maxItems: 500
       uniqueItems: true
       items:
         $ref: "./common.yaml#/Guid"
@@ -199,6 +200,8 @@ RequestRolePermission:
   properties:
     permissions:
       type: array
+      # 12 = the number of keys in packages/contract/permissions.yaml. Raise it when the catalog grows.
+      maxItems: 12
       items:
         type: string
         maxLength: 255

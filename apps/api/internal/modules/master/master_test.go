@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -290,4 +291,22 @@ func TestMasterUserListValidation(t *testing.T) {
 	status(t, e.get(path+"?page=500&take=20", token), 200)
 	// The window check runs after the permission check.
 	status(t, e.get(path+"?page=501&take=20", e.token(accStaff, false)), 403)
+}
+
+// S2-F5 (T23): the contract bounds the search at 100 characters; a longer one answers 422.
+func TestMasterUserListRefusesSearchOver100Characters(t *testing.T) {
+	e := newEnv(t)
+	token := e.token(accSuper, true)
+
+	status(t, e.get(path+"?search="+strings.Repeat("a", 100), token), 200)
+	rec := e.get(path+"?search="+strings.Repeat("a", 101), token)
+	status(t, rec, 422)
+	body := decode(t, rec)
+	if body["error"] != "ValidationError" || body["code"] != "VALIDATION_ERROR" {
+		t.Fatalf("error body = %v", body)
+	}
+	details, _ := body["details"].([]any)
+	if len(details) != 1 || details[0].(map[string]any)["code"] != "too_big" {
+		t.Fatalf("details = %v", body["details"])
+	}
 }

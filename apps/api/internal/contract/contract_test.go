@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 )
 
 func build(t *testing.T, pkg string) (string, error) {
@@ -33,5 +35,31 @@ func TestMismatchedHandlerDoesNotBuild(t *testing.T) {
 func TestMatchingHandlerBuilds(t *testing.T) {
 	if out, err := build(t, "./internal/contract/testdata/match"); err != nil {
 		t.Fatalf("matching handler failed to build:\n%s", out)
+	}
+}
+
+// S2-F5 (T23): the request lists carry a maxItems bound in the contract. The validator refuses a longer
+// list with 422 before any handler runs; the handler guards of T16 stay as defense in depth.
+func TestRequestListsCarryMaxItems(t *testing.T) {
+	doc, err := contract.GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 12 = the keys of packages/contract/permissions.yaml.
+	for name, want := range map[string]struct {
+		schema, field string
+		max           uint64
+	}{
+		"RequestRolePermission": {"RequestRolePermission", "permissions", 12},
+		"RequestPositionOrder":  {"RequestPositionOrder", "ids", 500},
+	} {
+		ref := doc.Components.Schemas[want.schema]
+		if ref == nil {
+			t.Fatalf("%s is missing", name)
+		}
+		field := ref.Value.Properties[want.field]
+		if field == nil || field.Value.MaxItems == nil || *field.Value.MaxItems != want.max {
+			t.Errorf("%s.%s has no maxItems %d", name, want.field, want.max)
+		}
 	}
 }

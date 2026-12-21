@@ -11,6 +11,7 @@
         description: The API trims it.
         schema:
           type: string
+          maxLength: 100
       - name: page
         in: query
         schema:

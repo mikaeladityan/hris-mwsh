@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -377,4 +378,18 @@ func countingPool(t *testing.T, counter *statementCounter) *pgxpool.Pool {
 	}
 	t.Cleanup(pool.Close)
 	return pool
+}
+
+// S2-F5 (T23): the contract bounds the search at 100 characters; a longer one answers 422.
+func TestUserListRefusesSearchOver100Characters(t *testing.T) {
+	e := newEnv(t)
+	e.seedWorld()
+
+	data(t, e.do(http.MethodGet, base+"?search="+strings.Repeat("a", 100), e.superToken(), nil), 200)
+	rec := e.do(http.MethodGet, base+"?search="+strings.Repeat("a", 101), e.superToken(), nil)
+	wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR", "")
+	details, _ := decodeMap(t, rec)["details"].([]any)
+	if len(details) != 1 || details[0].(map[string]any)["code"] != "too_big" {
+		t.Fatalf("details = %v", details)
+	}
 }

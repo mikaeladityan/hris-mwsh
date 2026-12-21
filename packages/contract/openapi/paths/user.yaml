@@ -11,6 +11,7 @@
         in: query
         schema:
           type: string
+          maxLength: 100
       - name: role_id
         in: query
         schema:
