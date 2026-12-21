@@ -17,6 +17,7 @@ import (
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -336,7 +337,7 @@ func (s *service) endActAs(ctx context.Context, actorID, sid string) (actAsEnd, 
 }
 
 func (h *handler) actAsStatus(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -349,7 +350,7 @@ func (h *handler) actAsStatus(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) actAsTargets(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -366,7 +367,7 @@ func (h *handler) actAsTargets(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) actAsStart(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -388,7 +389,7 @@ func (h *handler) actAsStart(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) actAsResume(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -404,7 +405,7 @@ func (h *handler) actAsResume(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) actAsEnd(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -75,7 +76,7 @@ func (s *Service) AssignRole(ctx context.Context, accountID, roleID, actorID str
 		if stamped == 0 {
 			return notFound("Account not found")
 		}
-		rows, err := q.ListRbacAccounts(ctx, store.ListRbacAccountsParams{AccountID: narg(&accountID), RowLimit: 1})
+		rows, err := q.ListRbacAccounts(ctx, store.ListRbacAccountsParams{AccountID: db.TextFromPtr(&accountID), RowLimit: 1})
 		if err != nil {
 			return err
 		}

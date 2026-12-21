@@ -1,10 +1,6 @@
 package user
 
 import (
-	"errors"
-
-	"github.com/jackc/pgx/v5/pgconn"
-
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -35,15 +31,6 @@ func errValidation(code, message string, path ...any) *httpx.AppError {
 		path = []any{}
 	}
 	return httpx.Validation("Validasi gagal", []issue{{Code: code, Path: path, Message: message}})
-}
-
-// pgCode returns the SQLSTATE of a Postgres error, or "".
-func pgCode(err error) string {
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		return pgErr.Code
-	}
-	return ""
 }
 
 const (

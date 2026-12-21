@@ -5,6 +5,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -19,8 +20,14 @@ func (h handler) listDivisions(w http.ResponseWriter, r *http.Request) error {
 		visibility = v
 	}
 	// Any RBAC read key lists active Divisions; hidden ones are a manage-only view (#114, S05).
-	if visibility != visibilityActive && !rbac.HasPerm(requestUser(r), rbac.SystemDivisionManage) {
-		return httpx.Forbidden("Hanya pengelola Divisi yang dapat melihat Divisi tersembunyi", "DIVISION_HIDDEN_FORBIDDEN")
+	if visibility != visibilityActive {
+		user, err := middleware.UserFromRequest(r)
+		if err != nil {
+			return err
+		}
+		if !rbac.HasPerm(user, rbac.SystemDivisionManage) {
+			return httpx.Forbidden("Hanya pengelola Divisi yang dapat melihat Divisi tersembunyi", "DIVISION_HIDDEN_FORBIDDEN")
+		}
 	}
 	query := echo(values, pageNo, take, "search", "parent_id")
 	query["visibility"] = visibility

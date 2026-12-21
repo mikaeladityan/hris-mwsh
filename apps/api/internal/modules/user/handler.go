@@ -12,6 +12,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 const (
@@ -64,14 +65,6 @@ func (q listQuery) echo() contract.QueryEcho {
 		}
 	}
 	return echo
-}
-
-func requestUser(r *http.Request) (auth.User, error) {
-	user, ok := auth.UserFrom(r.Context())
-	if !ok {
-		return user, httpx.Unauthorized("", "")
-	}
-	return user, nil
 }
 
 // refuseRealActor is the "not your own account" rule for an act-as session (S2-F1). The user of the
@@ -129,7 +122,7 @@ func trimmedLastName(raw *string) *string {
 // ── list and read ─────────────────────────────────────────────────────────────
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -166,7 +159,7 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) error {
 // ── writes: each one writes its activity log entry after the change ───────────
 
 func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
-	actor, err := requestUser(r)
+	actor, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -200,7 +193,7 @@ type profileBody struct {
 }
 
 func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
-	actor, err := requestUser(r)
+	actor, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -240,7 +233,7 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) changeRole(w http.ResponseWriter, r *http.Request) error {
-	actor, err := requestUser(r)
+	actor, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -262,7 +255,7 @@ func (h *handler) changeRole(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
-	actor, err := requestUser(r)
+	actor, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -284,7 +277,7 @@ func (h *handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) error {
-	actor, err := requestUser(r)
+	actor, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -309,7 +302,7 @@ func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) hardDelete(w http.ResponseWriter, r *http.Request) error {
-	actor, err := requestUser(r)
+	actor, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -330,7 +323,7 @@ func (h *handler) hardDelete(w http.ResponseWriter, r *http.Request) error {
 func grantActorOf(user auth.User) grantActor { return grantActor{id: user.ID, email: user.Email} }
 
 func (h *handler) getGrant(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -343,7 +336,7 @@ func (h *handler) getGrant(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) setGrant(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -369,7 +362,7 @@ func (h *handler) setGrant(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) revokeGrant(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
