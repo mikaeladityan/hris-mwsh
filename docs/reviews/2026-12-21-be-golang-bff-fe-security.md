@@ -41,6 +41,8 @@ Web Storage, `document.cookie`, `dangerouslySetInnerHTML`, `eval`, `window.locat
 
 ## Findings
 
+Findings: 11 (1-9 fixed, 10 accepted risk, 11 deferred to O7)
+
 Order: most severe first. Rule IDs: FS = frontend-dev-flow security rules; BR and X from the plan.
 
 1. **Medium (availability, BR4): a wrong current password ends the session.** `apps/web/src/lib/session-call.server.ts:53-59`
@@ -133,6 +135,8 @@ Order: most severe first. Rule IDs: FS = frontend-dev-flow security rules; BR an
 
 ## Remediation
 
+Remediation: fix commits per finding in Dispositions
+
 Proposed fixes of the checkpoint launch (Outcome: checkpoint, nothing fixed then). The fix launch applied them; see Dispositions.
 
 1. Add a per-call option, for example `keepSessionOn401: true`, to `callAsSession`. `meChangePasswordFn` sets it. For that call
@@ -207,6 +211,7 @@ Re-review: fix commits `f01530e`, `317abea`, `d0345cd`, `a05d295`, `f9fb1fc`, `a
 `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` (exit 0), `bun run --cwd apps/web test:ui` (exit 0),
 `bun run --cwd apps/web build` (exit 0), and a production and a dev smoke with `curl` (headers listed above). Findings 1 to 9 are fixed. Finding 10 is an accepted risk.
 Finding 11 is deferred to O7. Open items outside the findings: `bun run check:audit` exits 1 because of advisories that exist at the fork SHA and do not involve `ioredis`
-(audit note above), and `bun run check:security` is for the orchestrator to run.
+(audit note above), and the orchestrator confirmed that the same advisories exist on the staging base.
+`bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` exit 0 (`security-quality: PASS (211 changed files, 1 security scope(s))`).
 
 Status: PASS
