@@ -1,0 +1,58 @@
+# 0033 Web app as a BFF with a Redis session
+
+Status: Proposed (2026-12-21). On acceptance it changes the frontend part of ADR 0001.
+Plan: `docs/plans/2026-12-21-be-golang-bff.md`.
+
+## Context
+
+Today browser code calls the API, keeps the access token in memory, and keeps the refresh token in an
+httpOnly cookie (ADR 0001 → Consequences). The user chose a BFF (request), a Redis session (Q4),
+server functions per feature (design Q3), and SSR for the shell (Q11). RFC 10017 §6.1 describes the
+BFF pattern; OWASP gives the cookie, session, and CSRF practice (plan → Discovery → Research).
+
+## Decision
+
+1. **Only the BFF calls the API.** Every `apps/web/src/features/<module>/*.service.ts` calls a
+   `createServerFn` of its feature. The server function reads the session, calls the Go API through
+   the typed wrapper `apps/web/src/lib/api.server.ts`, and returns the typed result. No generic
+   `/api/*` proxy exists, so the BFF cannot forward an unlisted path (BR6).
+2. **Session.** The cookie `__Host-hris_session` holds only a random ID of 256 bits from a CSPRNG
+   (BR12). Attributes: `Secure`, `HttpOnly`, `Path=/`, no `Domain`, `SameSite=Lax`. Lax keeps a signed-in
+   user signed in when a link from mail or chat opens HRIS; the CSRF check of item 4 covers the gap that
+   RFC 10017 §6.1.3.2 closes with `Strict`.
+3. **Store.** Redis key `hris:bff:session:<sha256 of ID>` holds the access token, the refresh token,
+   their expiry, and the act-as state. The key TTL equals the refresh token expiry. Only the hash of the
+   ID is a key, so a Redis dump does not give a usable cookie.
+4. **CSRF.** `createCsrfMiddleware()` runs on every server function and server route: `Sec-Fetch-Site`
+   first, then an exact `Origin` match (BR5). The web app has no `src/start.ts` today; when one is added,
+   the middleware moves into its `requestMiddleware`.
+5. **Session check per call.** Each server function runs one `requireSession` middleware; a route
+   guard is UX only (BR4).
+6. **Refresh.** When the access token is near expiry, the server function refreshes it under a Redis
+   lock per session (`SET NX`, short TTL). A second call waits and reads the new tokens (ASSUMPTION A1).
+7. **Rotation and logout.** Sign-in, act-as start, and act-as end create a new ID and delete the old
+   key. Logout calls the API logout, deletes the key, and clears the cookie; a copied cookie then gets
+   401 (BR8).
+8. **Calls to the API.** The wrapper adds `Authorization: Bearer`, the shared secret header, and the
+   client IP header (ASSUMPTION A2). The client IP is the socket address of the request, or the last
+   address that a configured trusted proxy added (MDN `X-Forwarded-For`).
+9. **SSR.** The `(application)` shell and the sign-in route render on the server; the guard reads the
+   session there (BR16). A response with user data sends `Cache-Control: private, no-store`.
+10. **Files.** One server route per file action (avatar, signature) checks the session and CSRF, applies
+    today's size and type limits, and streams the body to the API.
+11. **Browser state.** No token reaches browser code: the jotai `accessTokenAtom`, the refresh bootstrap,
+    and the refresh-on-401 logic of `apiFetch` leave (BR2).
+
+## Consequences
+
+- `apps/web` gets a Redis client (`ioredis`, the version `apps/api` pins today) and the BFF secret in its
+  server env.
+- Every `*.service.ts` changes from `apiFetch` to a server function; hooks and components keep their
+  query keys and shapes.
+- XSS can still act through the BFF in the user's name (RFC 10017 §5.1.4). CSP and output escaping stay
+  required.
+
+## Revisit when
+
+- A second web app (for example an admin app) needs its own origin and cookie.
+- The API moves to another host; then the shared secret becomes mTLS or a signed token.

@@ -228,6 +228,16 @@ Research (checked 2026-12-21):
   copied from the TypeScript test. Applied to BR1 and C13.
 - Q11: Does the app shell stay `ssr: false`? → A: no; enable SSR. The BFF reads the session cookie on the
   server; responses with user data send `Cache-Control: private` or `no-store`. Applied to BR16.
+- Design Q1: Which Go module layout? → A: "the better, production-standard modules". Applied as
+  `cmd/` + `internal/platform/` + `internal/modules/<module>/` (routes, handler, service, sqlc store), per
+  the Go module layout guide, without a repository layer (ADR 0031).
+- Design Q2: Where do the spec, the catalog, and the generated web types live? → A: a new
+  `packages/contract`; the contract lock is `ARC` work and `ARC` stops there (ADR 0032;
+  `docs/team.md:88`).
+- Design Q3: How does the web call the Go API? → A: one server function per feature with the typed
+  client; one server route per file action (ADR 0033).
+- Design Q4: In which order? → A: contract lock first, then the Go and BFF tracks in parallel worktrees,
+  then integration on this branch (flow §6.2).
 - ASSUMPTION A1: two parallel refreshes of one session take a Redis lock per session; one refresh runs,
   the other reads its result (RFC 10017 §6.1: refresh happens in the BFF).
 - ASSUMPTION A2: the Go API binds to `127.0.0.1` on the BFF host; the BFF sends a shared secret header
