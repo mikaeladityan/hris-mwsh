@@ -26,6 +26,7 @@ packages/contract/
 - Run `bun run --cwd packages/contract generate` after a spec or catalog change. Commit the generated files.
 - `bun run --cwd packages/contract gate` runs lint, bundle, generate, a `git diff --exit-code` drift check on the generated Go files, typecheck, and tests.
 - A handler that does not match the generated types fails to compile (BR10).
+- After a symbol moves to another package, plant one violation and prove that each gate that checked it still fails (L348).
 - Define the envelope, the error body, and the paged list once in `components/` and refer to them (ADR 0032 item 6).
 - Mark a request schema `additionalProperties: false` when the client must get a 422 for an extra field.
 - Name request schemas by operation. Use a separate request schema for a shape difference only: a create-only field,

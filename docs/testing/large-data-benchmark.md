@@ -20,6 +20,7 @@ removed before the Go API (ADR 0014, ADR 0020). Do not look for its commands.
   integrity checks in the report.
 - On macOS, put the data directory in a folder whose name ends in `.noindex`, so Spotlight does
   not index it during a run (L299).
+- Write a trial report to `/tmp/<topic>/`, or overwrite the generated report. Never delete its folder under `docs/` to clear a run (L300).
 - Stop other heavy work on the machine before a run.
 
 Candidate flows for HRIS: the activity log list (page 1, a deep page, `description` and `email`

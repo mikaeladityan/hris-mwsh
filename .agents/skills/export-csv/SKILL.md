@@ -91,6 +91,7 @@ Copy and adapt: `references/plan-rows.md`.
 - [ ] A read-only `RepeatableRead` transaction; ids bound in one set-based statement per step, no goroutine fan-out (C05, D09, L392).
 - [ ] The sort column comes from an enum whitelist in the spec; a stable tie-break on the id.
 - [ ] Cells escaped: formula prefix, quotes, CR/LF; UTF-8 BOM; CRLF line ends (S18).
+- [ ] Write the CSV BOM as the `﻿` escape; agent edit tools normalize a raw U+FEFF and cannot fix it (L187).
 - [ ] Export headers equal the import headers for every importable column.
 - [ ] The activity log on both report handlers (S02, S18).
 - [ ] `BodyLimit` (16 MiB) before the validator (S06).

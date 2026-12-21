@@ -32,6 +32,7 @@ Structural rules for `apps/api`, checked automatically. Run: `bun run --cwd apps
 - `depguard_test.go` runs `golangci-lint` on fixtures and proves that `depguard` rejects a
   platform package that imports a module and a package that imports the standard `log` package.
 - The check lists test imports too. A test file in `platform/` cannot import a module either.
+- A new import or call ban reads the `go list` graph or the Go AST, not a regex text scan. A regex misses comment and string syntax (L296).
 
 ## Adding an exception
 

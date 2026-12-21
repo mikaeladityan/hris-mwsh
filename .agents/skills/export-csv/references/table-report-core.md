@@ -22,7 +22,7 @@ OpenAPI spec (`packages/contract/openapi/`, ADR 0032).
 | Request | One schema per dataset: `scope` = `ALL` or `SELECTED`, `query`, `selected_ids` (1–50,000, unique), optional unique `columns` | `additionalProperties: false`. `selected_ids` only with `SELECTED` (`oneOf`) |
 | Scope enum | `ReportScope`: `ALL`, `SELECTED` | One schema in `components/`, shared by all datasets |
 | Limits | 50,000 rows, 16 MiB body | `maxItems: 50000` in the spec. A Go constant holds the same numbers |
-| Response (print) | `ResponseTableReport`: `title`, `columns[{key,label}]`, `rows`, `total` | Cells: string, finite number, boolean, null. `total` equals the row count. Row keys equal column keys |
+| Response (print) | `ResponseTableReport`: `title`, `columns[{key,label}]`, `rows`, `total` | Cells: string, finite number, boolean, null. `total` equals the row count. Row keys equal column keys: give each projection value its own column (L440). The schema is strict and caps rows at 50,000: return a total row in its own field (L189) |
 | Column keys | An enum per dataset, in the default display order | Same keys as the export columns |
 | Report query | Filter and sort fields only | No `page`, `take`, or `visibleColumns`. JSON numbers and booleans |
 | Permission keys | `packages/contract/permissions.yaml` | Report: the dataset read key, or a dedicated `*:export` key. Document print: `print-report` §2 |

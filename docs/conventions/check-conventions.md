@@ -35,6 +35,12 @@ rule rows in `rules.md` say which.
 | R015 | error | `packages/shared`: a `*.schema.ts` file exports no `Response*Schema` or `Param*Schema`; a file with a `z.object(…)` has a `satisfies ContractSchema<…>` or `satisfies ContractQuery<…>` expression (ADR 0032 §5) |
 
 Both live in `packages/shared/scripts/conventions/` and run in `bun run --cwd packages/shared gate`.
+
+A `ts-morph` rule in `packages/shared` or `apps/web` follows these rules:
+
+- Resolve types and symbols through the type checker, never by source text (L075).
+- Resolve relative imports through the type checker. Report a shape the rule cannot resolve (L520).
+- A rule that bans a member also tests element access, parentheses, non-null, `globalThis`, and prototype forms (L312).
 The generated contract (`packages/contract`) has its own gate: lint, bundle, generate, and a
 diff check (`bun run --cwd packages/contract gate`).
 

@@ -110,6 +110,7 @@ Self-review, hand-off, and `qa` rows: `../import-pipeline/references/cross-track
 
 - [ ] `BodyLimit` is on the upload route, and the path is in `uploadPaths` of `apps/api/internal/app/app.go` (S06).
 - [ ] The BFF route refuses a request with no `Content-Length` and a length over its body limit before it reads the body.
+- [ ] For a multi-file endpoint, write the file count, per-file limit, total limit, and `BodyLimit` in `api.md` (S06, S22, L225).
 - [ ] The Go handler checks the declared type, the size, and the magic bytes before storage (S19).
 - [ ] The storage key is random (`storage.GenerateKey`); never the original file name (S19).
 - [ ] Order: checks → put the object → write the row → on error delete the object. No row without an object.

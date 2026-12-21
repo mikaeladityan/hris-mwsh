@@ -78,6 +78,14 @@ SELECT * FROM roles WHERE id = ANY(@ids::text[]);
 A loop over a bounded set (distinct sign-off units) still batches with one `ANY` query. A bounded probe for a free
 slug or code is not "a loop over rows"; the unique violation handles the write race.
 
+- Pass a report-sized id list as one array parameter: `id = ANY(@ids::text[])` (L132).
+- Lowercase a UUID before you compare or sort it against a value that PostgreSQL returned (L040).
+
+## Query shape
+
+- Add `OFFSET 0` to a `LATERAL` subquery that must probe an index. Otherwise the planner makes it a join (L199).
+- Do not add an `EXISTS` on a table that the same query already joins for the same key (L365).
+
 ## Bulk write
 
 Use `INSERT ... SELECT unnest(@a::text[], @b::text[]) ... ON CONFLICT ... DO UPDATE` in one statement per chunk of 500 rows,
@@ -104,6 +112,7 @@ if errors.Is(err, pgx.ErrNoRows) { return notFound(...) }                      /
 ```
 
 - `23505` is a unique violation. `23503` is a foreign key violation (map it to 409 on delete).
+- A `RESTRICT` foreign key fails with `23001`, not `23503`. Map both codes (L395).
 - Map only the codes you expect. Return every other error wrapped with `fmt.Errorf("...: %w", err)`.
 - Do not pre-check with a read, then insert (TOCTOU). Insert and map the violation, or use an atomic conditional update (E03).
 - After `UPDATE ... WHERE <guard>` with `:execrows`, a row count of 0 is the not-found or wrong-state case.
@@ -120,6 +129,10 @@ SELECT id, role_id FROM accounts WHERE id = @id FOR UPDATE;
 - Take locks in one fixed order for a module. Write the order in the module docs (D14).
 - Use `FOR UPDATE SKIP LOCKED` for a job that picks a batch. Use `NOWAIT` when a wait is wrong (L460).
 - Read the row after the lock, not before (D14).
+- After you lock ids from an unlocked read, check that each id came back; else answer 404 (L045).
+- Use `FOR UPDATE` for a row you change. Use `FOR SHARE` for a row whose state you rely on.
+- A check on a non-key column (`deleted_at`, a status) needs `FOR SHARE` and a re-read in the locked statement. `FOR KEY SHARE` does not wait for a soft delete `UPDATE` (L354).
+- Read a mode flag `FOR SHARE` inside the write transaction. Run every chunk of the job in that transaction (L356).
 
 ## Advisory locks
 
