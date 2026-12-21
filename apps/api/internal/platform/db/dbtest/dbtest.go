@@ -10,8 +10,18 @@
 // Redis slots in use (keep this list current, one slot per package, 0 to 6):
 //
 //	0, 1, 2  platform/redis
+//	3        platform/rbac
+//	4        platform/httpx/middleware
 //
 // Module packages: pick the next free slot and add it here.
+//
+// A parallel sub-track worktree (plan N5: rbac, user, activitylog) uses Redis slot 0 only. Each
+// worktree has its own Redis index base, so slot 0 never meets a slot of another worktree, and a
+// sub-track needs no edit of this list. Its packages run one at a time against that slot, or use
+// disjoint key prefixes.
+//
+// Seed helpers (seed.go) insert the rows that most tests need: ResetAccessData first, then
+// SeedDivision, SeedPosition, SeedRole, SeedAccount, SeedActAsGrant, SeedRefreshToken.
 package dbtest
 
 import (

@@ -31,12 +31,18 @@ type Config struct {
 	RedisPassword string `env:"REDIS_PASSWORD"`
 	RedisDB       int    `env:"REDIS_DB" envDefault:"0"`
 
+	// BFFSecret is the shared secret the BFF sends in the X-BFF-Secret header (BR3, ADR 0031 §8).
+	// Only cmd/api needs it: LoadAPI requires it, Load does not.
+	BFFSecret string `env:"BFF_SECRET"`
+
 	PasetoLocalKey            string `env:"PASETO_LOCAL_KEY,notEmpty"`
 	AccessTokenTTLSec         int    `env:"ACCESS_TOKEN_TTL_SEC" envDefault:"900"`
 	RefreshTokenTTLSec        int    `env:"REFRESH_TOKEN_TTL_SEC" envDefault:"2592000"`
 	RefreshCookieName         string `env:"REFRESH_COOKIE_NAME" envDefault:"REFRESH-TOKEN"`
 	RefreshTokenRetentionDays int    `env:"REFRESH_TOKEN_RETENTION_DAYS" envDefault:"30"`
 }
+
+const minBFFSecretLen = 32
 
 var pasetoKeyPattern = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
@@ -52,6 +58,19 @@ func Load() (Config, error) {
 	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	return cfg, nil
+}
+
+// LoadAPI is Load for cmd/api. It also requires BFF_SECRET with at least 32 characters (BR3): the
+// API refuses to start without the credential it demands of every caller.
+func LoadAPI() (Config, error) {
+	cfg, err := Load()
+	if err != nil {
+		return Config{}, err
+	}
+	if len(cfg.BFFSecret) < minBFFSecretLen {
+		return Config{}, fmt.Errorf("config: BFF_SECRET must be at least %d characters", minBFFSecretLen)
 	}
 	return cfg, nil
 }

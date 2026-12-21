@@ -9,10 +9,40 @@ import (
 
 const goodKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
+const goodBFFSecret = "bff-secret-of-at-least-32-characters!"
+
 func setRequired(t *testing.T) {
 	t.Helper()
 	t.Setenv("DATABASE_URL", "postgresql://u@localhost:5432/db")
 	t.Setenv("PASETO_LOCAL_KEY", goodKey)
+	t.Setenv("BFF_SECRET", goodBFFSecret)
+}
+
+// BR3: the API refuses to start without the BFF secret, and a short secret is refused.
+func TestLoadAPIRequiresALongBFFSecret(t *testing.T) {
+	setRequired(t)
+	t.Setenv("BFF_SECRET", "")
+	if _, err := config.LoadAPI(); err == nil || !strings.Contains(err.Error(), "BFF_SECRET") {
+		t.Fatalf("missing secret: err = %v", err)
+	}
+	t.Setenv("BFF_SECRET", strings.Repeat("x", 31))
+	if _, err := config.LoadAPI(); err == nil || !strings.Contains(err.Error(), "BFF_SECRET") {
+		t.Fatalf("31 characters: err = %v", err)
+	}
+	t.Setenv("BFF_SECRET", strings.Repeat("x", 32))
+	cfg, err := config.LoadAPI()
+	if err != nil || cfg.BFFSecret != strings.Repeat("x", 32) {
+		t.Fatalf("32 characters: cfg=%v err=%v", cfg.BFFSecret, err)
+	}
+}
+
+// The worker and the migrator do not take calls, so they start without the secret.
+func TestLoadDoesNotNeedTheBFFSecret(t *testing.T) {
+	setRequired(t)
+	t.Setenv("BFF_SECRET", "")
+	if _, err := config.Load(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestLoadAppliesDefaults(t *testing.T) {
@@ -76,7 +106,7 @@ func TestStringDoesNotLeakSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, out := range []string{cfg.String(), cfg.LogValue().String()} {
-		if strings.Contains(out, goodKey) || strings.Contains(out, "redis-secret") || strings.Contains(out, "u@localhost") {
+		if strings.Contains(out, goodKey) || strings.Contains(out, goodBFFSecret) || strings.Contains(out, "redis-secret") || strings.Contains(out, "u@localhost") {
 			t.Fatalf("secret leaked: %s", out)
 		}
 	}

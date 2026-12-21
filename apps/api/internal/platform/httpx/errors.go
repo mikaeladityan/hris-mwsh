@@ -80,6 +80,11 @@ func ServiceUnavailable(message, code string, retryAfterSec int) *AppError {
 	return &AppError{503, "ServiceUnavailableError", or(code, "SERVICE_UNAVAILABLE"), or(message, "Service temporarily unavailable"), nil, retryAfterSec}
 }
 
+// HTTPException is the body of Hono's `HTTPException` (for example a malformed JSON body, status 400).
+func HTTPException(status int, message string) *AppError {
+	return &AppError{status, "HttpException", "HTTP_EXCEPTION", message, nil, 0}
+}
+
 type errorBody struct {
 	Success   bool   `json:"success"`
 	Error     string `json:"error"`

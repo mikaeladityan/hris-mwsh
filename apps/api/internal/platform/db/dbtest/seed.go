@@ -1,0 +1,89 @@
+package dbtest
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// The Seed helpers insert one row with the columns a test needs. They are for _test.go files.
+// Each takes a plain id and uses it for the unique name, slug, and email columns too.
+
+func exec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := pool.Exec(ctx, sql, args...); err != nil {
+		t.Fatalf("dbtest seed: %v", err)
+	}
+}
+
+// ResetAccessData empties the RBAC, account, and refresh token tables. Call it at the start of a test
+// that seeds them: the tests of one package share one database clone.
+func ResetAccessData(t testing.TB, pool *pgxpool.Pool) {
+	t.Helper()
+	exec(t, pool, `TRUNCATE act_as_grant_divisions, refresh_tokens, accounts, roles, positions, divisions CASCADE`)
+}
+
+// SeedDivision inserts a Division. parentID "" means a root.
+func SeedDivision(t testing.TB, pool *pgxpool.Pool, id, parentID string) {
+	t.Helper()
+	var parent *string
+	if parentID != "" {
+		parent = &parentID
+	}
+	exec(t, pool, `INSERT INTO divisions (id, name, slug, parent_id, updated_at) VALUES ($1::text, $1::text, $1::text, $2::text, now())`, id, parent)
+}
+
+// SeedPosition inserts a Position. rank nil means no rank.
+func SeedPosition(t testing.TB, pool *pgxpool.Pool, id string, rank *int, isSystem bool) {
+	t.Helper()
+	exec(t, pool, `INSERT INTO positions (id, name, slug, rank, is_system, updated_at) VALUES ($1::text, $1::text, $1::text, $2::int, $3::boolean, now())`, id, rank, isSystem)
+}
+
+// SeedRole inserts a Role. Its slug is the id.
+func SeedRole(t testing.TB, pool *pgxpool.Pool, id, divisionID, positionID string, perms []string) {
+	t.Helper()
+	if perms == nil {
+		perms = []string{}
+	}
+	exec(t, pool, `INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1::text, $1::text, $2::text, $3::text, $4::text[], now())`, id, divisionID, positionID, perms)
+}
+
+// SeedAccount inserts an Account. status is PENDING, ACTIVE, or SUSPENDED. The email is "<id>@example.test".
+func SeedAccount(t testing.TB, pool *pgxpool.Pool, id, status, roleID string) {
+	t.Helper()
+	exec(t, pool, `INSERT INTO accounts (id, email, password, status, role_id, updated_at) VALUES ($1::text, $1::text || '@example.test', 'x', $2::"STATUS", $3::text, now())`, id, status, roleID)
+}
+
+// SeedActAsGrant lets the account act as accounts of the Division and its sub-Divisions.
+func SeedActAsGrant(t testing.TB, pool *pgxpool.Pool, accountID, divisionID string) {
+	t.Helper()
+	exec(t, pool, `INSERT INTO act_as_grant_divisions (account_id, division_id, granted_by) VALUES ($1, $2, 'test')`, accountID, divisionID)
+}
+
+// SeedRefreshToken inserts a refresh token row. expiresIn is relative to now (UTC); revoked marks it revoked.
+func SeedRefreshToken(t testing.TB, pool *pgxpool.Pool, id, accountID, familyID string, expiresIn time.Duration, revoked bool) {
+	t.Helper()
+	exec(t, pool, `INSERT INTO refresh_tokens (id, jti, family_id, account_id, expires_at, revoked_at)
+		VALUES ($1::text, $1::text, $2::text, $3::text, (now() AT TIME ZONE 'UTC') + $4::interval, CASE WHEN $5::boolean THEN (now() AT TIME ZONE 'UTC') END)`,
+		id, familyID, accountID, expiresIn.String(), revoked)
+}
+
+// SetSessionsRevokedAt sets the account revocation time (ADR 0010).
+func SetSessionsRevokedAt(t testing.TB, pool *pgxpool.Pool, accountID string, at time.Time) {
+	t.Helper()
+	exec(t, pool, `UPDATE accounts SET sessions_revoked_at = $2 WHERE id = $1`, accountID, at)
+}
+
+// SeedBase inserts one Division "div", one Position "pos" (rank 10), one Role "role" with perms, and one ACTIVE account "acc".
+func SeedBase(t testing.TB, pool *pgxpool.Pool, perms []string) {
+	t.Helper()
+	rank := 10
+	SeedDivision(t, pool, "div", "")
+	SeedPosition(t, pool, "pos", &rank, false)
+	SeedRole(t, pool, "role", "div", "pos", perms)
+	SeedAccount(t, pool, "acc", "ACTIVE", "role")
+}

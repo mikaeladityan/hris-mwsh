@@ -6,3 +6,5 @@ generate:
   std-http-server: true
   strict-server: true
   models: true
+  # The request validator middleware reads the spec through GetSwagger (ADR 0032 §2, T8).
+  embedded-spec: true
