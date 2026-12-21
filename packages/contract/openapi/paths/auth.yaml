@@ -1,0 +1,146 @@
+# Module `auth`: /api/auth/* (apps/api/src/modules/auth/auth.route.ts). The credential routes are public.
+/api/auth/login:
+  post:
+    operationId: authLogin
+    tags: [auth]
+    summary: Log in with email and password
+    description: >-
+      Public. Sets the refresh token in the refresh cookie and returns the tokens.
+      A login limiter refuses repeated attempts with 429.
+    security: []
+    x-permission: "-"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/auth.yaml#/RequestLogin"
+    responses:
+      "200":
+        description: The session.
+        headers:
+          Set-Cookie:
+            description: The refresh cookie. It carries the refresh token.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/auth.yaml#/AuthSession"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+
+/api/auth/refresh:
+  post:
+    operationId: authRefresh
+    tags: [auth]
+    summary: Rotate the refresh token and issue a new access token
+    description: >-
+      Public. Needs an allowed `Origin` header (403 otherwise). Reads the refresh token from the body or the
+      refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
+    security: []
+    x-permission: "-"
+    x-guards: [origin]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/auth.yaml#/RequestRefresh"
+    responses:
+      "200":
+        description: The rotated session.
+        headers:
+          Set-Cookie:
+            description: The refresh cookie. It carries the new refresh token.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/auth.yaml#/AuthSession"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+
+/api/auth/logout:
+  post:
+    operationId: authLogout
+    tags: [auth]
+    summary: Revoke the refresh token and clear the refresh cookie
+    description: Public. Needs an allowed `Origin` header (403 otherwise).
+    security: []
+    x-permission: "-"
+    x-guards: [origin]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/auth.yaml#/RequestRefresh"
+    responses:
+      "200":
+        description: The session ended.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      type: object
+                      required: [ok]
+                      properties:
+                        ok:
+                          type: boolean
+                          enum: [true]
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+
+/api/auth/me:
+  get:
+    operationId: authMe
+    tags: [auth]
+    summary: Bootstrap the session of the token account
+    description: Authenticated only. It does not run the active-account check of `/api/app`.
+    x-permission: "-"
+    responses:
+      "200":
+        description: The account, its permissions, and its profile.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/auth.yaml#/ResponseAuthMe"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"

@@ -1,0 +1,3712 @@
+openapi: 3.1.0
+info:
+  title: HRIS API
+  version: 0.1.0
+  description: |-
+    The one contract source of the HRIS API (BR10, ADR 0032). It copies the behavior of the TypeScript API that it replaces: method, path, status codes, envelope, error codes, and permission check (BR1, H06).
+    Every success body is `{ "status": "success", "data": ... }`. Every error body is `ErrorBody`.
+    Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin`, `forbid-act-as`, `act-as-capability`, `system-only`.
+servers:
+  - url: /
+    description: The API origin. Every path in this file starts with `/api`.
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+    description: Login, refresh, logout, and the session bootstrap.
+  - name: activity-log
+    description: The activity log and its cleanup job.
+  - name: master
+    description: Master data selectors.
+  - name: me
+    description: Self-service of the token account.
+  - name: rbac
+    description: Divisions, Positions, Roles, permission keys, and Role assignment.
+  - name: user
+    description: User management and act-as grants.
+paths:
+  /api/auth/login:
+    post:
+      operationId: authLogin
+      tags:
+        - auth
+      summary: Log in with email and password
+      description: Public. Sets the refresh token in the refresh cookie and returns the tokens. A login limiter refuses repeated attempts with 429.
+      security: []
+      x-permission: '-'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLogin'
+      responses:
+        '200':
+          description: The session.
+          headers:
+            Set-Cookie:
+              description: The refresh cookie. It carries the refresh token.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/auth/refresh:
+    post:
+      operationId: authRefresh
+      tags:
+        - auth
+      summary: Rotate the refresh token and issue a new access token
+      description: Public. Needs an allowed `Origin` header (403 otherwise). Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
+      security: []
+      x-permission: '-'
+      x-guards:
+        - origin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestRefresh'
+      responses:
+        '200':
+          description: The rotated session.
+          headers:
+            Set-Cookie:
+              description: The refresh cookie. It carries the new refresh token.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/auth/logout:
+    post:
+      operationId: authLogout
+      tags:
+        - auth
+      summary: Revoke the refresh token and clear the refresh cookie
+      description: Public. Needs an allowed `Origin` header (403 otherwise).
+      security: []
+      x-permission: '-'
+      x-guards:
+        - origin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestRefresh'
+      responses:
+        '200':
+          description: The session ended.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: object
+                        required:
+                          - ok
+                        properties:
+                          ok:
+                            type: boolean
+                            enum:
+                              - true
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/auth/me:
+    get:
+      operationId: authMe
+      tags:
+        - auth
+      summary: Bootstrap the session of the token account
+      description: Authenticated only. It does not run the active-account check of `/api/app`.
+      x-permission: '-'
+      responses:
+        '200':
+          description: The account, its permissions, and its profile.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAuthMe'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/app/activity-logs:
+    get:
+      operationId: activityLogList
+      tags:
+        - activity-log
+      summary: List activity logs
+      x-permission: activity_log:read
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: email
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: activity
+          in: query
+          schema:
+            $ref: '#/components/schemas/LogActivity'
+        - name: date_from
+          in: query
+          description: A date (`YYYY-MM-DD`) or an ISO timestamp.
+          schema:
+            type: string
+        - name: date_to
+          in: query
+          description: A date (`YYYY-MM-DD`) or an ISO timestamp.
+          schema:
+            type: string
+        - name: page
+          in: query
+          description: Default 1. `page` times `take` is at most 10000 (list window).
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 20
+      responses:
+        '200':
+          description: A page of logs.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActivityLogList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/activity-logs/clean:
+    post:
+      operationId: activityLogClean
+      tags:
+        - activity-log
+      summary: Start the cleanup job of old logs
+      description: Enqueues a BullMQ job. Only one cleanup runs at a time (409 otherwise).
+      x-permission: activity_log:clean
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestActivityLogClean'
+      responses:
+        '202':
+          description: The job is queued.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActivityLogCleanJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/activity-logs/clean/{jobId}:
+    get:
+      operationId: activityLogCleanStatus
+      tags:
+        - activity-log
+      summary: Read the state of a cleanup job
+      x-permission: activity_log:clean
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        '200':
+          description: The job state.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActivityLogCleanStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/master/users:
+    get:
+      operationId: masterUserList
+      tags:
+        - master
+      summary: List users for a form selector
+      x-permission: master:user:read
+      parameters:
+        - name: search
+          in: query
+          description: The API trims it.
+          schema:
+            type: string
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 20
+      responses:
+        '200':
+          description: A page of users.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseMasterUserList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me:
+    get:
+      operationId: meGetProfile
+      tags:
+        - me
+      summary: Read the profile of the token account
+      x-permission: '-'
+      responses:
+        '200':
+          description: The account and the profile.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseMeProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      operationId: meUpdateProfile
+      tags:
+        - me
+      summary: Update the profile of the token account
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestMeProfile'
+      responses:
+        '200':
+          description: The updated account and profile.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseMeProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me/photo:
+    post:
+      operationId: meUploadPhoto
+      tags:
+        - me
+      summary: Upload the profile photo
+      description: 'Multipart body with the field `file`. The body limit is 6 MiB (413 `PAYLOAD_TOO_LARGE`). The image limit is 5 MiB (413 `IMAGE_TOO_LARGE`). Types: JPEG, PNG, WebP (422 otherwise).'
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestFileUpload'
+      responses:
+        '200':
+          description: The photo URL.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePhoto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: meDeletePhoto
+      tags:
+        - me
+      summary: Delete the profile photo
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      responses:
+        '200':
+          description: The photo is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OkResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/app/me/password:
+    patch:
+      operationId: meChangePassword
+      tags:
+        - me
+      summary: Change the password of the token account
+      description: A wrong current password answers 401 (`Current password is incorrect`).
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestMePassword'
+      responses:
+        '200':
+          description: The password changed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OkResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me/act-as:
+    get:
+      operationId: meActAsStatus
+      tags:
+        - me
+      summary: Read the act-as status of the caller
+      description: It reads only the session of the caller; it needs no capability guard.
+      x-permission: '-'
+      responses:
+        '200':
+          description: Whether the caller may start act-as, and the active session or null.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActAsStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/app/me/act-as/targets:
+    get:
+      operationId: meActAsListTargets
+      tags:
+        - me
+      summary: List the accounts the caller may act as
+      description: Needs the act-as capability (403 `ACT_AS_NOT_ELIGIBLE`); an act-as token gets 403 `ACT_AS_BLOCKED`.
+      x-permission: '-'
+      x-guards:
+        - act-as-capability
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 25
+      responses:
+        '200':
+          description: A page of targets.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActAsTargetList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me/act-as/session:
+    post:
+      operationId: meActAsStartSession
+      tags:
+        - me
+      summary: Start an act-as session
+      description: Needs the act-as capability. An unknown target answers 404.
+      x-permission: '-'
+      x-guards:
+        - act-as-capability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestActAsSessionStart'
+      responses:
+        '201':
+          description: The session and its act-as access token.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActAsSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: meActAsEndSession
+      tags:
+        - me
+      summary: End the act-as session
+      description: It ends only the session of the caller. `ended` is false when no session is active.
+      x-permission: '-'
+      responses:
+        '200':
+          description: Whether a session ended.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActAsSessionEnd'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/app/me/act-as/session/resume:
+    post:
+      operationId: meActAsResumeSession
+      tags:
+        - me
+      summary: Resume the act-as session
+      description: 'Own token only (an act-as token gets 403 `ACT_AS_BLOCKED`). No capability guard: an actor whose grant is gone still reaches the check that ends its session.'
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      responses:
+        '200':
+          description: The session and a new act-as access token.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActAsSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/app/me/addresses:
+    get:
+      operationId: meListAddresses
+      tags:
+        - me
+      summary: List the addresses of the token account
+      x-permission: '-'
+      responses:
+        '200':
+          description: The addresses (no paging).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ResponseAddress'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: meCreateAddress
+      tags:
+        - me
+      summary: Create an address
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAddress'
+      responses:
+        '201':
+          description: The new address.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAddress'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me/addresses/{id}:
+    patch:
+      operationId: meUpdateAddress
+      tags:
+        - me
+      summary: Update an address
+      description: An address of another account answers 404.
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAddressUpdate'
+      responses:
+        '200':
+          description: The updated address.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAddress'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: meDeleteAddress
+      tags:
+        - me
+      summary: Delete an address
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The address is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OkResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me/addresses/{id}/default:
+    patch:
+      operationId: meSetDefaultAddress
+      tags:
+        - me
+      summary: Make an address the default
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The default address.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAddress'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me/notifications:
+    get:
+      operationId: meListNotifications
+      tags:
+        - me
+      summary: List the notifications of the token account
+      description: The query is strict, so an unknown field answers 422. The response has no `query` echo.
+      x-permission: '-'
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 50
+      responses:
+        '200':
+          description: A page of notifications.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseNotificationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me/notifications/unread-count:
+    get:
+      operationId: meCountUnreadNotifications
+      tags:
+        - me
+      summary: Count the unread notifications
+      x-permission: '-'
+      responses:
+        '200':
+          description: The count.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseNotificationUnreadCount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/app/me/notifications/{slug}/read:
+    post:
+      operationId: meMarkNotificationRead
+      tags:
+        - me
+      summary: Mark a notification as read
+      description: A repeat on a read notification changes nothing and answers 200.
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        '200':
+          description: The notification.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseNotification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/me/signature:
+    get:
+      operationId: meGetSignature
+      tags:
+        - me
+      summary: Read the signature of the token account
+      x-permission: '-'
+      responses:
+        '200':
+          description: The signature, or null when none exists.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        oneOf:
+                          - $ref: '#/components/schemas/ResponseSignature'
+                          - type: 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: meUploadSignature
+      tags:
+        - me
+      summary: Upload the signature
+      description: Multipart body with the field `file`. The body limit is 3 MiB (413 `PAYLOAD_TOO_LARGE`). The image limit is 2 MiB (413 `IMAGE_TOO_LARGE`). A parallel upload answers 409 `SIGNATURE_UPLOAD_CONFLICT`.
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestFileUpload'
+      responses:
+        '201':
+          description: The new signature.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSignature'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: meDeleteSignature
+      tags:
+        - me
+      summary: Delete the signature
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      responses:
+        '200':
+          description: The signature is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OkResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/app/users:
+    get:
+      operationId: userList
+      tags:
+        - user
+      summary: List users
+      x-permission: user:read
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: role_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/Status'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 25
+      responses:
+        '200':
+          description: A page of users.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseUserList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: userCreate
+      tags:
+        - user
+      summary: Create a user
+      description: The new account is ACTIVE. A duplicate email answers 409.
+      x-permission: user:create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestUserCreate'
+      responses:
+        '201':
+          description: The new user.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/users/role-options:
+    get:
+      operationId: userListRoleOptions
+      tags:
+        - user
+      summary: List the Roles a user can take
+      x-permission: user:read
+      responses:
+        '200':
+          description: The Roles (no paging).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ResponseRoleOption'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/app/users/{id}:
+    get:
+      operationId: userGet
+      tags:
+        - user
+      summary: Read a user
+      x-permission: user:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/users/{id}/profile:
+    patch:
+      operationId: userUpdateProfile
+      tags:
+        - user
+      summary: Update the name of a user
+      x-permission: user:update
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestUserProfile'
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/users/{id}/role:
+    patch:
+      operationId: userChangeRole
+      tags:
+        - user
+      summary: Change the Role of a user
+      description: It revokes the refresh tokens of the user.
+      x-permission: user:update
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestUserRole'
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/users/{id}/status:
+    patch:
+      operationId: userChangeStatus
+      tags:
+        - user
+      summary: Change the status of a user
+      description: A suspend revokes the refresh tokens of the user.
+      x-permission: user:update
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestUserStatus'
+      responses:
+        '200':
+          description: The updated user.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/users/{id}/reset-password:
+    post:
+      operationId: userResetPassword
+      tags:
+        - user
+      summary: Reset the password of a user
+      description: The API never logs the body of this route. It revokes the refresh tokens of the user.
+      x-permission: user:update
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestUserPassword'
+      responses:
+        '200':
+          description: The password changed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSuccessFlag'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/users/{id}/hard:
+    delete:
+      operationId: userHardDelete
+      tags:
+        - user
+      summary: Delete a suspended user for good
+      description: The user must be SUSPENDED first (409 otherwise).
+      x-permission: user:delete
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The user is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MessageResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/users/{id}/act-as-grant:
+    get:
+      operationId: userGetActAsGrant
+      tags:
+        - user
+      summary: Read the act-as grant of a user
+      description: A system account only (403 otherwise), on top of the permission key.
+      x-permission: user:read
+      x-guards:
+        - system-only
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The grant.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActAsGrant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    put:
+      operationId: userSetActAsGrant
+      tags:
+        - user
+      summary: Replace the act-as grant of a user
+      description: A system account only. The Division set replaces the old one. A system grantee answers 409 `ACT_AS_GRANTEE_SYSTEM`. A hidden Division answers 409 `DIVISION_HIDDEN`. An unknown Division answers 422.
+      x-permission: user:update
+      x-guards:
+        - system-only
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestActAsGrant'
+      responses:
+        '200':
+          description: The grant.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseActAsGrant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: userRevokeActAsGrant
+      tags:
+        - user
+      summary: Revoke the act-as grant of a user
+      description: A system account only.
+      x-permission: user:update
+      x-guards:
+        - system-only
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The grant is revoked.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MessageResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/divisions:
+    get:
+      operationId: rbacListDivisions
+      tags:
+        - rbac
+      summary: List Divisions
+      x-permission:
+        - system:division:manage
+        - system:position:manage
+        - system:role:manage
+        - system:account:assign
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 20
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: parent_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: visibility
+          in: query
+          schema:
+            $ref: '#/components/schemas/DivisionVisibility'
+      responses:
+        '200':
+          description: A page of Divisions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseDivisionList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: rbacCreateDivision
+      tags:
+        - rbac
+      summary: Create a Division
+      x-permission: system:division:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestDivision'
+      responses:
+        '201':
+          description: The new Division.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseDivision'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/divisions/tree:
+    get:
+      operationId: rbacGetDivisionTree
+      tags:
+        - rbac
+      summary: Read the Division tree with its Roles
+      x-permission:
+        - system:division:manage
+        - system:position:manage
+        - system:role:manage
+        - system:account:assign
+      responses:
+        '200':
+          description: The root Divisions, each with its children and Roles.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ResponseDivisionTreeNode'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/app/rbac/divisions/{id}:
+    get:
+      operationId: rbacGetDivision
+      tags:
+        - rbac
+      summary: Read a Division
+      x-permission:
+        - system:division:manage
+        - system:position:manage
+        - system:role:manage
+        - system:account:assign
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The Division.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseDivision'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    patch:
+      operationId: rbacUpdateDivision
+      tags:
+        - rbac
+      summary: Update a Division
+      x-permission: system:division:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestDivisionUpdate'
+      responses:
+        '200':
+          description: The updated Division.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseDivision'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/divisions/{id}/visibility:
+    patch:
+      operationId: rbacChangeDivisionVisibility
+      tags:
+        - rbac
+      summary: Hide or show a Division
+      description: The action is in the query, not in the body.
+      x-permission: system:division:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: action
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/DivisionVisibilityAction'
+      responses:
+        '200':
+          description: The change is done.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MessageResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/divisions/{id}/hard:
+    delete:
+      operationId: rbacHardDeleteDivision
+      tags:
+        - rbac
+      summary: Delete a Division for good
+      description: A Division with sub-divisions or Roles answers 409. The System Division answers 409.
+      x-permission: system:division:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The Division is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MessageResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/positions:
+    get:
+      operationId: rbacListPositions
+      tags:
+        - rbac
+      summary: List Positions
+      x-permission:
+        - system:division:manage
+        - system:position:manage
+        - system:role:manage
+        - system:account:assign
+      parameters:
+        - name: include_system
+          in: query
+          schema:
+            type: boolean
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: The Positions (no paging).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ResponsePosition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: rbacCreatePosition
+      tags:
+        - rbac
+      summary: Create a Position
+      description: The Role form creates a Position inline, so `system:role:manage` may create too.
+      x-permission:
+        - system:position:manage
+        - system:role:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPosition'
+      responses:
+        '201':
+          description: The new Position.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePosition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/positions/order:
+    put:
+      operationId: rbacReorderPositions
+      tags:
+        - rbac
+      summary: Set the rank order of the Positions
+      description: The body limit is 64 KiB (413). A stale list answers 409 `POSITION_ORDER_STALE`.
+      x-permission: system:position:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPositionOrder'
+      responses:
+        '200':
+          description: The ordered Positions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ResponsePosition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/positions/{id}:
+    patch:
+      operationId: rbacUpdatePosition
+      tags:
+        - rbac
+      summary: Update a Position
+      description: A system Position answers 403.
+      x-permission: system:position:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPositionUpdate'
+      responses:
+        '200':
+          description: The updated Position.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePosition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: rbacDeletePosition
+      tags:
+        - rbac
+      summary: Delete a Position
+      description: A system Position answers 403. A Position used by a Role answers 409.
+      x-permission: system:position:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The Position is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MessageResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/roles:
+    get:
+      operationId: rbacListRoles
+      tags:
+        - rbac
+      summary: List Roles
+      x-permission:
+        - system:division:manage
+        - system:position:manage
+        - system:role:manage
+        - system:account:assign
+      parameters:
+        - name: division_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: position_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 20
+      responses:
+        '200':
+          description: A page of Roles.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRoleList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: rbacCreateRole
+      tags:
+        - rbac
+      summary: Create a Role
+      description: A system Position answers 403. A duplicate Division and Position pair answers 409.
+      x-permission: system:role:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestRole'
+      responses:
+        '201':
+          description: The new Role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRole'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/roles/{id}:
+    get:
+      operationId: rbacGetRole
+      tags:
+        - rbac
+      summary: Read a Role
+      x-permission:
+        - system:division:manage
+        - system:position:manage
+        - system:role:manage
+        - system:account:assign
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The Role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRole'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: rbacDeleteRole
+      tags:
+        - rbac
+      summary: Delete a Role
+      description: A system Role answers 403. A Role with accounts answers 409.
+      x-permission: system:role:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The Role is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MessageResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/roles/{id}/permissions:
+    put:
+      operationId: rbacUpdateRolePermissions
+      tags:
+        - rbac
+      summary: Replace the permission keys of a Role
+      description: The body limit is 64 KiB (413). An unknown key answers 422. A system Role answers 422 (it has full access without keys).
+      x-permission: system:role:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestRolePermission'
+      responses:
+        '200':
+          description: The updated Role.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRole'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/permissions:
+    get:
+      operationId: rbacListPermissions
+      tags:
+        - rbac
+      summary: List the permission keys the editor can offer
+      x-permission:
+        - system:division:manage
+        - system:position:manage
+        - system:role:manage
+        - system:account:assign
+      responses:
+        '200':
+          description: Every key with its level and prerequisites (no paging).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ResponsePermissionItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/app/rbac/accounts:
+    get:
+      operationId: rbacListAccounts
+      tags:
+        - rbac
+      summary: List accounts for Role assignment
+      description: It needs `system:account:assign`; the other RBAC keys do not open it.
+      x-permission: system:account:assign
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: role_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of accounts.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRbacAccountList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/app/rbac/accounts/{id}/role:
+    patch:
+      operationId: rbacAssignAccountRole
+      tags:
+        - rbac
+      summary: Assign a Role to an account
+      description: It revokes the refresh tokens of the account. Assigning the own Role, a protected Role, or keys the caller does not hold answers 403. A hidden Division answers 409 `ROLE_DIVISION_HIDDEN`.
+      x-permission: system:account:assign
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestRbacAccountRole'
+      responses:
+        '200':
+          description: The updated account.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRbacAccount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: PASETO v3.local access token.
+  schemas:
+    RequestLogin:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 100
+          description: The API lower-cases it.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+    SuccessEnvelope:
+      type: object
+      description: Envelope of every success body. Each operation narrows `data` with `allOf`. A paged list puts the page fields inside `data`.
+      required:
+        - status
+        - data
+      properties:
+        status:
+          type: string
+          enum:
+            - success
+        data: {}
+    Status:
+      type: string
+      enum:
+        - PENDING
+        - ACTIVE
+        - SUSPENDED
+    MasterRef:
+      type: object
+      required:
+        - name
+        - slug
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+    AuthProfile:
+      type: object
+      required:
+        - first_name
+        - last_name
+        - photo
+      properties:
+        first_name:
+          type: string
+        last_name:
+          type:
+            - string
+            - 'null'
+        photo:
+          type:
+            - string
+            - 'null'
+    AuthSessionUser:
+      type: object
+      required:
+        - id
+        - email
+        - status
+        - role
+        - position
+        - division
+        - permissions
+        - is_system
+        - profile
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        status:
+          $ref: '#/components/schemas/Status'
+        role:
+          type: string
+          description: Slug of the account Role. Same value as the token claim `role`.
+        position:
+          $ref: '#/components/schemas/MasterRef'
+        division:
+          $ref: '#/components/schemas/MasterRef'
+        permissions:
+          type: array
+          items:
+            type: string
+        is_system:
+          type: boolean
+        profile:
+          $ref: '#/components/schemas/AuthProfile'
+    AuthSession:
+      type: object
+      description: Data of a login or a refresh. The refresh token is also set in the refresh cookie.
+      required:
+        - user
+        - accessToken
+        - refreshToken
+        - accessTokenExpiresIn
+        - refreshTokenExpiresIn
+      properties:
+        user:
+          $ref: '#/components/schemas/AuthSessionUser'
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        accessTokenExpiresIn:
+          type: integer
+          description: Seconds.
+        refreshTokenExpiresIn:
+          type: integer
+          description: Seconds.
+    ErrorBody:
+      type: object
+      description: Body of every error response (`errorHandler`). `error` is the error class name, `code` is the stable machine code. `details` is present for a validation error (an array of `{ code, path, message }` issues) and for some conflicts.
+      required:
+        - success
+        - error
+        - message
+        - code
+      properties:
+        success:
+          type: boolean
+          enum:
+            - false
+        error:
+          type: string
+          examples:
+            - NotFoundError
+        message:
+          type: string
+        code:
+          type: string
+          examples:
+            - NOT_FOUND
+        details: {}
+        requestId:
+          type: string
+    RequestRefresh:
+      type: object
+      description: The refresh token comes from the body or from the refresh cookie.
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+    ResponseAuthMe:
+      type: object
+      required:
+        - account
+      properties:
+        account:
+          type: object
+          required:
+            - id
+            - email
+            - status
+            - role
+            - permissions
+            - profile
+            - created_at
+          properties:
+            id:
+              type: string
+            email:
+              type: string
+            status:
+              $ref: '#/components/schemas/Status'
+            role:
+              type: string
+              description: Slug of the account Role. Same value as the token claim `role`.
+            position:
+              $ref: '#/components/schemas/MasterRef'
+            division:
+              $ref: '#/components/schemas/MasterRef'
+            permissions:
+              type: array
+              items:
+                type: string
+            is_system:
+              type: boolean
+            profile:
+              $ref: '#/components/schemas/AuthProfile'
+            created_at:
+              type: string
+            features:
+              type: object
+              description: Feature flags by name. HRIS has no flag yet; the API omits the field.
+              additionalProperties:
+                type: boolean
+    LogActivity:
+      type: string
+      enum:
+        - CREATE
+        - UPDATE
+        - DELETE
+        - CLEAN
+        - LOGIN
+        - LOGOUT
+    PagedMeta:
+      type: object
+      description: Page fields of a paged list. The items and the query echo come with each list schema.
+      required:
+        - total
+        - page
+        - take
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        take:
+          type: integer
+          minimum: 1
+    ResponseActivityLog:
+      type: object
+      required:
+        - id
+        - email
+        - activity
+        - description
+        - created_at
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+        activity:
+          $ref: '#/components/schemas/LogActivity'
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    QueryEcho:
+      type: object
+      description: The validated query of the request, echoed back so the web restores filter state.
+      additionalProperties: true
+    ResponseActivityLogList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseActivityLog'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+            total_capped:
+              type: boolean
+              description: True when more than 10000 rows match; `total` stops at 10000.
+    RequestActivityLogClean:
+      type: object
+      required:
+        - mode
+        - days
+      properties:
+        mode:
+          type: string
+          enum:
+            - olderThan
+        days:
+          type: integer
+          minimum: 365
+          maximum: 36500
+    ResponseActivityLogCleanJob:
+      type: object
+      required:
+        - jobId
+      properties:
+        jobId:
+          type: string
+    ResponseActivityLogCleanStatus:
+      type: object
+      required:
+        - jobId
+        - status
+      properties:
+        jobId:
+          type: string
+        status:
+          type: string
+          description: BullMQ job state, for example `waiting`, `active`, `completed`, `failed`.
+        deleted:
+          type: integer
+          description: Rows deleted. Present when the job completed.
+    Guid:
+      type: string
+      description: A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+      pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
+    ResponseMasterUser:
+      type: object
+      required:
+        - id
+        - email
+        - first_name
+        - last_name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        email:
+          type: string
+        first_name:
+          type: string
+        last_name:
+          type:
+            - string
+            - 'null'
+    ResponseMasterUserList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseMasterUser'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    ResponseMeProfile:
+      type: object
+      required:
+        - account
+        - profile
+      properties:
+        account:
+          type: object
+          required:
+            - id
+            - email
+            - status
+            - role
+            - created_at
+          properties:
+            id:
+              type: string
+            email:
+              type: string
+              format: email
+            status:
+              $ref: '#/components/schemas/Status'
+            role:
+              type: object
+              required:
+                - slug
+                - name
+                - division
+                - position
+              properties:
+                slug:
+                  type: string
+                name:
+                  type: string
+                division:
+                  $ref: '#/components/schemas/MasterRef'
+                position:
+                  $ref: '#/components/schemas/MasterRef'
+            created_at:
+              type: string
+        profile:
+          type: object
+          required:
+            - first_name
+            - last_name
+            - photo
+            - phone
+            - whatsapp
+          properties:
+            first_name:
+              type: string
+            last_name:
+              type:
+                - string
+                - 'null'
+            photo:
+              type:
+                - string
+                - 'null'
+            phone:
+              type:
+                - string
+                - 'null'
+            whatsapp:
+              type:
+                - string
+                - 'null'
+    RequestMeProfile:
+      type: object
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 100
+        phone:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 20
+        whatsapp:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 20
+    RequestFileUpload:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+    ResponsePhoto:
+      type: object
+      required:
+        - photo
+      properties:
+        photo:
+          type: string
+    OkResult:
+      type: object
+      required:
+        - ok
+      properties:
+        ok:
+          type: boolean
+          enum:
+            - true
+    RequestMePassword:
+      type: object
+      required:
+        - current_password
+        - new_password
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 128
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+    ActAsTargetIdentity:
+      type: object
+      required:
+        - id
+        - email
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        email:
+          type: string
+        name:
+          type: string
+    ResponseActAsStatus:
+      type: object
+      required:
+        - can_start
+        - session
+      properties:
+        can_start:
+          type: boolean
+        session:
+          type:
+            - object
+            - 'null'
+          required:
+            - target
+            - started_at
+            - expires_at
+          properties:
+            target:
+              $ref: '#/components/schemas/ActAsTargetIdentity'
+            started_at:
+              type: string
+              format: date-time
+            expires_at:
+              type: string
+              format: date-time
+    ResponseActAsTarget:
+      allOf:
+        - $ref: '#/components/schemas/ActAsTargetIdentity'
+        - type: object
+          required:
+            - role_name
+            - division_name
+          properties:
+            role_name:
+              type: string
+            division_name:
+              type: string
+    ResponseActAsTargetList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseActAsTarget'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestActAsSessionStart:
+      type: object
+      additionalProperties: false
+      required:
+        - target_account_id
+      properties:
+        target_account_id:
+          $ref: '#/components/schemas/Guid'
+    ResponseActAsSession:
+      type: object
+      description: Start and resume return it. `tokens` holds the act-as access token, issued the way login issues one.
+      required:
+        - tokens
+        - started_at
+        - expires_at
+        - target
+      properties:
+        tokens:
+          type: object
+          required:
+            - accessToken
+            - accessTokenExpiresIn
+          properties:
+            accessToken:
+              type: string
+            accessTokenExpiresIn:
+              type: integer
+        started_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        target:
+          $ref: '#/components/schemas/ActAsTargetIdentity'
+    ResponseActAsSessionEnd:
+      type: object
+      required:
+        - ended
+      properties:
+        ended:
+          type: boolean
+    ResponseAddress:
+      type: object
+      required:
+        - id
+        - label
+        - street
+        - city
+        - province
+        - postal_code
+        - is_default
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        street:
+          type: string
+        city:
+          type: string
+        province:
+          type: string
+        postal_code:
+          type:
+            - string
+            - 'null'
+        is_default:
+          type: boolean
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    RequestAddress:
+      type: object
+      required:
+        - label
+        - street
+        - city
+        - province
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        street:
+          type: string
+          minLength: 1
+          maxLength: 255
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        province:
+          type: string
+          minLength: 1
+          maxLength: 100
+        postal_code:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 10
+        is_default:
+          type: boolean
+          default: false
+    RequestAddressUpdate:
+      type: object
+      description: Every field of `RequestAddress` is optional.
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        street:
+          type: string
+          minLength: 1
+          maxLength: 255
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        province:
+          type: string
+          minLength: 1
+          maxLength: 100
+        postal_code:
+          type:
+            - string
+            - 'null'
+          minLength: 1
+          maxLength: 10
+        is_default:
+          type: boolean
+    ResponseNotification:
+      type: object
+      required:
+        - slug
+        - type
+        - title
+        - message
+        - link
+        - created_at
+        - read_at
+      properties:
+        slug:
+          type: string
+        type:
+          type: string
+          enum:
+            - GENERAL
+        title:
+          type: string
+        message:
+          type: string
+        link:
+          type:
+            - string
+            - 'null'
+          description: In-app path to open, or null when the notification has no target.
+        created_at:
+          type: string
+          format: date-time
+        read_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    ResponseNotificationList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseNotification'
+    ResponseNotificationUnreadCount:
+      type: object
+      required:
+        - unread_count
+      properties:
+        unread_count:
+          type: integer
+          minimum: 0
+    ResponseSignature:
+      type: object
+      required:
+        - id
+        - url
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        url:
+          type: string
+          minLength: 1
+        created_at:
+          type: string
+          format: date-time
+    ResponseUser:
+      type: object
+      required:
+        - id
+        - email
+        - status
+        - is_restricted
+        - role
+        - profile
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        email:
+          type: string
+        status:
+          $ref: '#/components/schemas/Status'
+        is_restricted:
+          type: boolean
+        role:
+          type: object
+          required:
+            - id
+            - slug
+            - name
+            - is_system
+          properties:
+            id:
+              $ref: '#/components/schemas/Guid'
+            slug:
+              type: string
+            name:
+              type: string
+            is_system:
+              type: boolean
+        profile:
+          type: object
+          required:
+            - first_name
+            - last_name
+            - photo
+            - phone
+            - whatsapp
+          properties:
+            first_name:
+              type: string
+            last_name:
+              type:
+                - string
+                - 'null'
+            photo:
+              type:
+                - string
+                - 'null'
+            phone:
+              type:
+                - string
+                - 'null'
+            whatsapp:
+              type:
+                - string
+                - 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ResponseUserListItem:
+      allOf:
+        - $ref: '#/components/schemas/ResponseUser'
+        - type: object
+          required:
+            - can_act_as
+            - has_act_as_grant
+          properties:
+            can_act_as:
+              type: boolean
+            has_act_as_grant:
+              type:
+                - boolean
+                - 'null'
+              description: Null unless the caller is a system account.
+    ResponseUserList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseUserListItem'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    Password:
+      type: string
+      minLength: 8
+      maxLength: 128
+      description: Needs an upper-case letter, a lower-case letter, a digit, and a special character. The Zod schema checks these with four regular expressions.
+    RequestUserCreate:
+      type: object
+      required:
+        - email
+        - password
+        - role_id
+        - first_name
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 100
+          description: The API lower-cases it.
+        password:
+          $ref: '#/components/schemas/Password'
+        role_id:
+          $ref: '#/components/schemas/Guid'
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The API trims it.
+        last_name:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+          description: The API trims it and stores an empty string as null.
+    ResponseRoleOption:
+      type: object
+      required:
+        - id
+        - slug
+        - name
+        - is_system
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        slug:
+          type: string
+        name:
+          type: string
+        is_system:
+          type: boolean
+    RequestUserProfile:
+      type: object
+      description: At least one field is required (422 `Minimal satu field harus diisi`).
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+    RequestUserRole:
+      type: object
+      required:
+        - role_id
+      properties:
+        role_id:
+          $ref: '#/components/schemas/Guid'
+    RequestUserStatus:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: '#/components/schemas/Status'
+    RequestUserPassword:
+      type: object
+      required:
+        - password
+      properties:
+        password:
+          $ref: '#/components/schemas/Password'
+    ResponseSuccessFlag:
+      type: object
+      required:
+        - success
+      properties:
+        success:
+          type: boolean
+          enum:
+            - true
+    MessageResult:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+    ResponseActAsGrant:
+      type: object
+      required:
+        - account_id
+        - division_ids
+        - divisions
+        - granted_by
+        - created_at
+      properties:
+        account_id:
+          $ref: '#/components/schemas/Guid'
+        division_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Guid'
+        divisions:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - name
+            properties:
+              id:
+                $ref: '#/components/schemas/Guid'
+              name:
+                type: string
+        granted_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    RequestActAsGrant:
+      type: object
+      additionalProperties: false
+      required:
+        - division_ids
+      properties:
+        division_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Guid'
+    DivisionVisibility:
+      type: string
+      description: '`active` lists visible Divisions (default). `hidden` and `all` need `system:division:manage` (403 `DIVISION_HIDDEN_FORBIDDEN`).'
+      enum:
+        - active
+        - hidden
+        - all
+    ResponseDivision:
+      type: object
+      required:
+        - id
+        - name
+        - slug
+        - parent_id
+        - created_at
+        - updated_at
+        - deleted_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+        slug:
+          type: string
+        parent_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    ResponseDivisionList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseDivision'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    EntityName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: The API trims it. It needs at least one letter or digit.
+    RequestDivision:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          $ref: '#/components/schemas/EntityName'
+        parent_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+    ResponseDivisionTreeRole:
+      type: object
+      required:
+        - id
+        - slug
+        - name
+        - position
+        - account_count
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        name:
+          type: string
+        position:
+          type: object
+          required:
+            - id
+            - name
+            - slug
+            - rank
+            - is_system
+            - is_cross_division
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            slug:
+              type: string
+            rank:
+              type:
+                - integer
+                - 'null'
+            is_system:
+              type: boolean
+            is_cross_division:
+              type: boolean
+        account_count:
+          type: integer
+          minimum: 0
+    ResponseDivisionTreeNode:
+      type: object
+      required:
+        - id
+        - name
+        - slug
+        - parent_id
+        - roles
+        - children
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        parent_id:
+          type:
+            - string
+            - 'null'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseDivisionTreeRole'
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseDivisionTreeNode'
+    RequestDivisionUpdate:
+      type: object
+      description: Every field of `RequestDivision` is optional.
+      properties:
+        name:
+          $ref: '#/components/schemas/EntityName'
+        parent_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+    DivisionVisibilityAction:
+      type: string
+      enum:
+        - hide
+        - show
+    ResponsePosition:
+      type: object
+      required:
+        - id
+        - name
+        - slug
+        - rank
+        - is_cross_division
+        - is_system
+        - role_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+        slug:
+          type: string
+        rank:
+          type:
+            - integer
+            - 'null'
+        is_cross_division:
+          type: boolean
+        is_system:
+          type: boolean
+        role_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    RequestPosition:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          $ref: '#/components/schemas/EntityName'
+        is_cross_division:
+          type: boolean
+    RequestPositionOrder:
+      type: object
+      required:
+        - ids
+      properties:
+        ids:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Guid'
+    RequestPositionUpdate:
+      type: object
+      description: Every field of `RequestPosition` is optional.
+      properties:
+        name:
+          $ref: '#/components/schemas/EntityName'
+        is_cross_division:
+          type: boolean
+    ResponseRole:
+      type: object
+      required:
+        - id
+        - slug
+        - name
+        - division
+        - position
+        - permissions
+        - account_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        slug:
+          type: string
+        name:
+          type: string
+        division:
+          type: object
+          required:
+            - id
+            - name
+            - slug
+          properties:
+            id:
+              $ref: '#/components/schemas/Guid'
+            name:
+              type: string
+            slug:
+              type: string
+        position:
+          type: object
+          required:
+            - id
+            - name
+            - slug
+            - rank
+            - is_system
+            - is_cross_division
+          properties:
+            id:
+              $ref: '#/components/schemas/Guid'
+            name:
+              type: string
+            slug:
+              type: string
+            rank:
+              type:
+                - integer
+                - 'null'
+            is_system:
+              type: boolean
+            is_cross_division:
+              type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+        account_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ResponseRoleList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseRole'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestRole:
+      type: object
+      required:
+        - division_id
+        - position_id
+      properties:
+        division_id:
+          $ref: '#/components/schemas/Guid'
+        position_id:
+          $ref: '#/components/schemas/Guid'
+    RequestRolePermission:
+      type: object
+      required:
+        - permissions
+      properties:
+        permissions:
+          type: array
+          items:
+            type: string
+            maxLength: 255
+    ResponsePermissionItem:
+      type: object
+      required:
+        - key
+        - description
+        - module
+      properties:
+        key:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          maxLength: 255
+        module:
+          type: string
+          maxLength: 100
+        group:
+          type: string
+          maxLength: 100
+        level:
+          type: string
+          enum:
+            - view
+            - manage
+            - full
+        depends_on:
+          type: array
+          items:
+            type: string
+            maxLength: 100
+        retired:
+          type: boolean
+    ResponseRbacAccount:
+      type: object
+      required:
+        - id
+        - email
+        - first_name
+        - last_name
+        - role
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        email:
+          type: string
+        first_name:
+          type: string
+        last_name:
+          type:
+            - string
+            - 'null'
+        role:
+          type: object
+          required:
+            - id
+            - slug
+            - name
+            - is_system
+          properties:
+            id:
+              $ref: '#/components/schemas/Guid'
+            slug:
+              type: string
+            name:
+              type: string
+            is_system:
+              type: boolean
+    ResponseRbacAccountList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseRbacAccount'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestRbacAccountRole:
+      type: object
+      required:
+        - role_id
+      properties:
+        role_id:
+          $ref: '#/components/schemas/Guid'
+  responses:
+    Unauthorized:
+      description: No bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it for bad credentials and refresh failures.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    ValidationFailed:
+      description: The query, the path, or the body failed validation (`VALIDATION_ERROR`, with `details`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    TooManyRequests:
+      description: A rate limit refused the request (`TOO_MANY_REQUESTS`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Forbidden:
+      description: The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    Conflict:
+      description: The request conflicts with the stored state (`CONFLICT` and the module codes).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    NotFound:
+      description: The row does not exist or is out of scope (`NOT_FOUND`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+    PayloadTooLarge:
+      description: The body or the uploaded file is over the limit (`PAYLOAD_TOO_LARGE`, `IMAGE_TOO_LARGE`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Guid'

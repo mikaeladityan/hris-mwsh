@@ -1,0 +1,114 @@
+# Schemas of /api/auth (packages/shared/src/auth/auth.schema.ts, apps/api/src/modules/auth/auth.service.ts).
+RequestLogin:
+  type: object
+  required: [email, password]
+  properties:
+    email:
+      type: string
+      format: email
+      maxLength: 100
+      description: The API lower-cases it.
+    password:
+      type: string
+      minLength: 1
+      maxLength: 128
+
+RequestRefresh:
+  type: object
+  description: The refresh token comes from the body or from the refresh cookie.
+  properties:
+    refreshToken:
+      type: string
+      minLength: 1
+
+AuthProfile:
+  type: object
+  required: [first_name, last_name, photo]
+  properties:
+    first_name:
+      type: string
+    last_name:
+      type: [string, "null"]
+    photo:
+      type: [string, "null"]
+
+AuthSessionUser:
+  type: object
+  required: [id, email, status, role, position, division, permissions, is_system, profile]
+  properties:
+    id:
+      type: string
+    email:
+      type: string
+    status:
+      $ref: "./common.yaml#/Status"
+    role:
+      type: string
+      description: Slug of the account Role. Same value as the token claim `role`.
+    position:
+      $ref: "./common.yaml#/MasterRef"
+    division:
+      $ref: "./common.yaml#/MasterRef"
+    permissions:
+      type: array
+      items:
+        type: string
+    is_system:
+      type: boolean
+    profile:
+      $ref: "#/AuthProfile"
+
+AuthSession:
+  type: object
+  description: Data of a login or a refresh. The refresh token is also set in the refresh cookie.
+  required: [user, accessToken, refreshToken, accessTokenExpiresIn, refreshTokenExpiresIn]
+  properties:
+    user:
+      $ref: "#/AuthSessionUser"
+    accessToken:
+      type: string
+    refreshToken:
+      type: string
+    accessTokenExpiresIn:
+      type: integer
+      description: Seconds.
+    refreshTokenExpiresIn:
+      type: integer
+      description: Seconds.
+
+ResponseAuthMe:
+  type: object
+  required: [account]
+  properties:
+    account:
+      type: object
+      required: [id, email, status, role, permissions, profile, created_at]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        status:
+          $ref: "./common.yaml#/Status"
+        role:
+          type: string
+          description: Slug of the account Role. Same value as the token claim `role`.
+        position:
+          $ref: "./common.yaml#/MasterRef"
+        division:
+          $ref: "./common.yaml#/MasterRef"
+        permissions:
+          type: array
+          items:
+            type: string
+        is_system:
+          type: boolean
+        profile:
+          $ref: "#/AuthProfile"
+        created_at:
+          type: string
+        features:
+          type: object
+          description: Feature flags by name. HRIS has no flag yet; the API omits the field.
+          additionalProperties:
+            type: boolean

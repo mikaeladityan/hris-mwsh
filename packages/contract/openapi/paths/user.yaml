@@ -1,0 +1,430 @@
+# Module `user`: /api/app/users/* (apps/api/src/modules/application/user/**).
+# A user with the Developer or System Role is protected: managing it answers 403. Managing the own account answers 403.
+/api/app/users:
+  get:
+    operationId: userList
+    tags: [user]
+    summary: List users
+    x-permission: "user:read"
+    parameters:
+      - name: search
+        in: query
+        schema:
+          type: string
+      - name: role_id
+        in: query
+        schema:
+          $ref: "../components/common.yaml#/Guid"
+      - name: status
+        in: query
+        schema:
+          $ref: "../components/common.yaml#/Status"
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: take
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 25
+    responses:
+      "200":
+        description: A page of users.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseUserList"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+  post:
+    operationId: userCreate
+    tags: [user]
+    summary: Create a user
+    description: The new account is ACTIVE. A duplicate email answers 409.
+    x-permission: "user:create"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/user.yaml#/RequestUserCreate"
+    responses:
+      "201":
+        description: The new user.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseUser"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+
+/api/app/users/role-options:
+  get:
+    operationId: userListRoleOptions
+    tags: [user]
+    summary: List the Roles a user can take
+    x-permission: "user:read"
+    responses:
+      "200":
+        description: The Roles (no paging).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      type: array
+                      items:
+                        $ref: "../components/user.yaml#/ResponseRoleOption"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+
+/api/app/users/{id}:
+  get:
+    operationId: userGet
+    tags: [user]
+    summary: Read a user
+    x-permission: "user:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The user.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseUser"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+
+/api/app/users/{id}/profile:
+  patch:
+    operationId: userUpdateProfile
+    tags: [user]
+    summary: Update the name of a user
+    x-permission: "user:update"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/user.yaml#/RequestUserProfile"
+    responses:
+      "200":
+        description: The updated user.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseUser"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+
+/api/app/users/{id}/role:
+  patch:
+    operationId: userChangeRole
+    tags: [user]
+    summary: Change the Role of a user
+    description: It revokes the refresh tokens of the user.
+    x-permission: "user:update"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/user.yaml#/RequestUserRole"
+    responses:
+      "200":
+        description: The updated user.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseUser"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+
+/api/app/users/{id}/status:
+  patch:
+    operationId: userChangeStatus
+    tags: [user]
+    summary: Change the status of a user
+    description: A suspend revokes the refresh tokens of the user.
+    x-permission: "user:update"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/user.yaml#/RequestUserStatus"
+    responses:
+      "200":
+        description: The updated user.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseUser"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+
+/api/app/users/{id}/reset-password:
+  post:
+    operationId: userResetPassword
+    tags: [user]
+    summary: Reset the password of a user
+    description: The API never logs the body of this route. It revokes the refresh tokens of the user.
+    x-permission: "user:update"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/user.yaml#/RequestUserPassword"
+    responses:
+      "200":
+        description: The password changed.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseSuccessFlag"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+
+/api/app/users/{id}/hard:
+  delete:
+    operationId: userHardDelete
+    tags: [user]
+    summary: Delete a suspended user for good
+    description: The user must be SUSPENDED first (409 otherwise).
+    x-permission: "user:delete"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The user is gone.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/common.yaml#/MessageResult"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+
+/api/app/users/{id}/act-as-grant:
+  get:
+    operationId: userGetActAsGrant
+    tags: [user]
+    summary: Read the act-as grant of a user
+    description: A system account only (403 otherwise), on top of the permission key.
+    x-permission: "user:read"
+    x-guards: [system-only]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The grant.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseActAsGrant"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+  put:
+    operationId: userSetActAsGrant
+    tags: [user]
+    summary: Replace the act-as grant of a user
+    description: >-
+      A system account only. The Division set replaces the old one. A system grantee answers 409
+      `ACT_AS_GRANTEE_SYSTEM`. A hidden Division answers 409 `DIVISION_HIDDEN`. An unknown Division answers 422.
+    x-permission: "user:update"
+    x-guards: [system-only]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/user.yaml#/RequestActAsGrant"
+    responses:
+      "200":
+        description: The grant.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseActAsGrant"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+  delete:
+    operationId: userRevokeActAsGrant
+    tags: [user]
+    summary: Revoke the act-as grant of a user
+    description: A system account only.
+    x-permission: "user:update"
+    x-guards: [system-only]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The grant is revoked.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/common.yaml#/MessageResult"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"

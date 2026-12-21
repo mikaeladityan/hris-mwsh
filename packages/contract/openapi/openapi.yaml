@@ -1,0 +1,129 @@
+openapi: 3.1.0
+info:
+  title: HRIS API
+  version: 0.1.0
+  description: >-
+    The one contract source of the HRIS API (BR10, ADR 0032). It copies the behavior of the TypeScript API
+    that it replaces: method, path, status codes, envelope, error codes, and permission check (BR1, H06).
+
+    Every success body is `{ "status": "success", "data": ... }`. Every error body is `ErrorBody`.
+
+    Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public
+    route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys
+    opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin`,
+    `forbid-act-as`, `act-as-capability`, `system-only`.
+servers:
+  - url: /
+    description: The API origin. Every path in this file starts with `/api`.
+tags:
+  - name: auth
+    description: Login, refresh, logout, and the session bootstrap.
+  - name: activity-log
+    description: The activity log and its cleanup job.
+  - name: master
+    description: Master data selectors.
+  - name: me
+    description: Self-service of the token account.
+  - name: rbac
+    description: Divisions, Positions, Roles, permission keys, and Role assignment.
+  - name: user
+    description: User management and act-as grants.
+security:
+  - bearerAuth: []
+paths:
+  "/api/auth/login":
+    $ref: "./paths/auth.yaml#/~1api~1auth~1login"
+  "/api/auth/refresh":
+    $ref: "./paths/auth.yaml#/~1api~1auth~1refresh"
+  "/api/auth/logout":
+    $ref: "./paths/auth.yaml#/~1api~1auth~1logout"
+  "/api/auth/me":
+    $ref: "./paths/auth.yaml#/~1api~1auth~1me"
+  "/api/app/activity-logs":
+    $ref: "./paths/activity-log.yaml#/~1api~1app~1activity-logs"
+  "/api/app/activity-logs/clean":
+    $ref: "./paths/activity-log.yaml#/~1api~1app~1activity-logs~1clean"
+  "/api/app/activity-logs/clean/{jobId}":
+    $ref: "./paths/activity-log.yaml#/~1api~1app~1activity-logs~1clean~1{jobId}"
+  "/api/app/master/users":
+    $ref: "./paths/master.yaml#/~1api~1app~1master~1users"
+  "/api/app/me":
+    $ref: "./paths/me.yaml#/~1api~1app~1me"
+  "/api/app/me/photo":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1photo"
+  "/api/app/me/password":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1password"
+  "/api/app/me/act-as":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1act-as"
+  "/api/app/me/act-as/targets":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1act-as~1targets"
+  "/api/app/me/act-as/session":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1act-as~1session"
+  "/api/app/me/act-as/session/resume":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1act-as~1session~1resume"
+  "/api/app/me/addresses":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1addresses"
+  "/api/app/me/addresses/{id}":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1addresses~1{id}"
+  "/api/app/me/addresses/{id}/default":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1addresses~1{id}~1default"
+  "/api/app/me/notifications":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1notifications"
+  "/api/app/me/notifications/unread-count":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1notifications~1unread-count"
+  "/api/app/me/notifications/{slug}/read":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1notifications~1{slug}~1read"
+  "/api/app/me/signature":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1signature"
+  "/api/app/users":
+    $ref: "./paths/user.yaml#/~1api~1app~1users"
+  "/api/app/users/role-options":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1role-options"
+  "/api/app/users/{id}":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}"
+  "/api/app/users/{id}/profile":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1profile"
+  "/api/app/users/{id}/role":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1role"
+  "/api/app/users/{id}/status":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1status"
+  "/api/app/users/{id}/reset-password":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1reset-password"
+  "/api/app/users/{id}/hard":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1hard"
+  "/api/app/users/{id}/act-as-grant":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1act-as-grant"
+  "/api/app/rbac/divisions":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions"
+  "/api/app/rbac/divisions/tree":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1tree"
+  "/api/app/rbac/divisions/{id}":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1{id}"
+  "/api/app/rbac/divisions/{id}/visibility":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1{id}~1visibility"
+  "/api/app/rbac/divisions/{id}/hard":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1divisions~1{id}~1hard"
+  "/api/app/rbac/positions":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions"
+  "/api/app/rbac/positions/order":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1order"
+  "/api/app/rbac/positions/{id}":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1positions~1{id}"
+  "/api/app/rbac/roles":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1roles"
+  "/api/app/rbac/roles/{id}":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1roles~1{id}"
+  "/api/app/rbac/roles/{id}/permissions":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1roles~1{id}~1permissions"
+  "/api/app/rbac/permissions":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1permissions"
+  "/api/app/rbac/accounts":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1accounts"
+  "/api/app/rbac/accounts/{id}/role":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1accounts~1{id}~1role"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: PASETO v3.local access token.

@@ -1,0 +1,47 @@
+# Shared error responses. Every body is `ErrorBody` (`errorHandler`).
+Unauthorized:
+  description: >-
+    No bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it
+    for bad credentials and refresh failures.
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+Forbidden:
+  description: >-
+    The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the
+    request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+NotFound:
+  description: The row does not exist or is out of scope (`NOT_FOUND`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+Conflict:
+  description: The request conflicts with the stored state (`CONFLICT` and the module codes).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+ValidationFailed:
+  description: The query, the path, or the body failed validation (`VALIDATION_ERROR`, with `details`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+PayloadTooLarge:
+  description: The body or the uploaded file is over the limit (`PAYLOAD_TOO_LARGE`, `IMAGE_TOO_LARGE`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+TooManyRequests:
+  description: A rate limit refused the request (`TOO_MANY_REQUESTS`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"

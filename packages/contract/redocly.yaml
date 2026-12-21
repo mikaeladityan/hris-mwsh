@@ -1,0 +1,12 @@
+# Lint config of the contract package. The spec is internal, so some public-API rules are off.
+extends:
+  - recommended
+rules:
+  info-license: off
+  no-server-example.com: off
+  operation-4xx-response: error
+  operation-operationId: error
+  operation-summary: error
+  operation-operationId-unique: error
+  tag-description: error
+  no-unused-components: warn
