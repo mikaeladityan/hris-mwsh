@@ -11,16 +11,16 @@ name: SOP Gate
 #                         hotfix/* into main) from the BASE checkout (docs/team.md, flow §2.0.1).
 #   sop-gate:            `turbo run gate`, parity, and the canonical greps (code changes only).
 #                         turbo fans `gate` out per package:
-#                           BE (apps/api):    conventions + arch + typecheck
+#                           BE (apps/api, Go): go vet + gofmt + golangci-lint + sqlc diff + Go arch test
 #                           FE (apps/web):    conventions + arch + typecheck + logic tests
 #                           shared (packages/shared): typecheck + test
-#                         Then BE-FE parity and the frontend canonical greps on added lines.
+#                         Then govulncheck, spec-Go-web parity, and the frontend canonical greps on added lines.
 #   security-quality:     check:security on the changed files, plus the evidence file check.
-#   backend-integration:  apps/api's real test suite against a live Postgres + Redis,
+#   backend-integration:  apps/api's Go test suite (go test -race) against a live Postgres + Redis,
 #                         since `gate` above does not run it and no local machine is
 #                         assumed to always have both services up for every push.
 #   frontend-ui:          existing component integration tests, separate from logic.
-#   backend-migration:    migration contracts and query plans on a disposable DB.
+#   backend-migration:    the goose migrations (and River's tables) applied to a disposable DB.
 
 on:
   push:
@@ -164,12 +164,10 @@ jobs:
   sop-gate:
     needs: changes
     if: needs.changes.outputs.gate == 'true'
-    # The API typecheck needs more memory than the self-hosted runner can give (T6): this job stays on a
+    # The web typecheck needs more memory than the self-hosted runner can give (T6): this job stays on a
     # GitHub-hosted runner unless the repository variable CI_RUNS_ON_SOP_GATE names another one.
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON_SOP_GATE || '"ubuntu-24.04"') }}
     timeout-minutes: 45
-    env:
-      DATABASE_URL: postgresql://user:pass@localhost:5432/db
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -178,6 +176,13 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: "package.json"
+
+      # The Go version comes from the `go` line of apps/api/go.mod (ADR 0031 §1). The tools (golangci-lint,
+      # sqlc, goose, govulncheck, oapi-codegen) run through `go tool`, so no other install is needed.
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
 
       - name: Cache bun install
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -190,18 +195,17 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Generate Prisma client
-        run: bunx prisma generate
-        working-directory: apps/api
-
-      - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
-        # The API typecheck alone uses about 5.6 GB of heap (1.9 M types); a 7 GB runner fits it only when the
-        # packages run one at a time with a 6 GB heap (T7).
+      - name: Monorepo SOP gate (Go gates, web conventions, architecture, types, logic and shared tests)
+        # The packages run one at a time: the web typecheck still needs a large heap on a 7 GB runner (T7).
         run: bunx turbo run gate --concurrency=1
         env:
           NODE_OPTIONS: --max-old-space-size=6144
 
-      - name: BE-FE parity gate
+      - name: Go vulnerability scan
+        run: bun run vulncheck
+        working-directory: apps/api
+
+      - name: Spec, Go, and web parity gate
         run: bun scripts/check-parity.ts --strict
 
       # Legacy deviations stay (docs/DESIGN.md -> Known Deviations); added lines must be clean.
@@ -238,10 +242,11 @@ jobs:
     timeout-minutes: 45
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://hris@localhost:5432/hris_test?schema=public
+      # The template database. dbtest clones it per test package (`hris_test_<pkg>`) and drops each clone at exit.
+      DATABASE_URL: postgresql://hris@localhost:5432/hris_test
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
-      # Destructive tests refuse to run without REDIS_DB (test-environment.ts). Index 0 is the sentinel index.
+      # Base Redis index; a test package takes REDIS_DB + its slot (dbtest.go, slots 0 to 12), so the base stays below 3.
       REDIS_DB: "1"
       PASETO_LOCAL_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     services:
@@ -270,27 +275,17 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6
         with:
-          bun-version-file: "package.json"
-
-      - name: Cache bun install
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
-        with:
-          path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
 
       - name: Apply test migrations
-        run: bun run test:setup
+        run: go run ./cmd/migrate
         working-directory: apps/api
 
       - name: Backend integration tests
-        run: bun run test:serial
+        run: go test -race -count=1 ./...
         working-directory: apps/api
 
   frontend-ui:
@@ -338,19 +333,18 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/setup-go@44694675825211faa026b3c33043df3e48a5fa00 # v6
         with:
-          bun-version-file: "package.json"
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Generate Prisma client
-        run: bunx prisma generate
+      # cmd/migrate runs the embedded goose files, then River's own tables (ADR 0031 §2, ADR 0034 §2).
+      - name: Apply migrations to disposable database
+        run: go run ./cmd/migrate up
         working-directory: apps/api
 
-      - name: Apply migrations to disposable database
-        run: bunx prisma migrate deploy
+      - name: Migration status
+        run: go run ./cmd/migrate status
         working-directory: apps/api
 
   # The one check to read before a merge. Each job passed, or was skipped only because the
