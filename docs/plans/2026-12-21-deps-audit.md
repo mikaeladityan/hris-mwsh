@@ -6,7 +6,7 @@ Modules: -
 ## Brief
 
 - Goal: `bun run check:audit` fails on `staging` with 11 advisories (2 critical, 4 high, 4 moderate, 1 low).
-- Expected result: `bun run check:audit` exits 0 with no new ignore row; every gate stays green.
+- Expected result: `bun run check:audit` exits 0; every gate stays green. The plan first said "no new ignore row"; Clarification C1 below replaces that.
 - Non-goals: major upgrades that the advisories do not need; the Go migration (`refactor/be-golang-bff`).
 - Coverage: C1–C13 `N/A` except C8 (security) `Clear` from `bun audit` and `bun pm why` on `ebbeb2d`.
 
@@ -16,9 +16,14 @@ Trace (`bun pm why`, `ebbeb2d`), as `backend-dev-flow/references/dependencies.md
 - `vite` 8.3.5 (critical, dev server RCE): direct in `apps/web/package.json:91` (`^8.3.5`). Fix: `^8.3.7` or later.
 - `ws` 8.21.3, `cross-spawn` 7.0.6, `semver` 6.3.1, `minimatch` 11.0.9: their parent ranges accept a fixed version. Fix: `bun audit fix` (inside the ranges).
 - `semver` 7.8.5: `bullmq` pins `7.8.5` exactly. Fix: a root `overrides` entry `7.8.6` or later.
-- `unzipper` 0.10.14 (high, Zip Slip) and `glob` 7.2.3 (moderate): only through `exceljs` (`archiver`, `unzipper`). No fixed version fits the `exceljs` 4.4.0 ranges, and `exceljs` is a production dependency, so an ignore row is not allowed (dependencies.md → Audit ignores, condition 2).
-  The only `exceljs` use is `workbookToCsvBuffer` in `apps/api/src/lib/csv.ts:129`. No file under `apps/api/src` or `apps/api/scripts` imports `lib/csv` except `src/test/lib/csv.test.ts`. Fix: remove that function, its test cases, and the `exceljs` dependency.
+- `unzipper` 0.10.14 (high, Zip Slip) and `glob` 7.2.3 (moderate): only through `exceljs` (`archiver`, `unzipper`). No fixed version fits the `exceljs` 4.4.0 ranges, and before T2 `exceljs` was a production dependency, so an ignore row was not allowed (dependencies.md → Audit ignores, condition 2).
+  Before T2, the only `exceljs` use was `workbookToCsvBuffer` in `apps/api/src/lib/csv.ts:129`. No file under `apps/api/src` or `apps/api/scripts` imported `lib/csv` except `src/test/lib/csv.test.ts`, and that test did not call the function. Fix: remove that function and the `exceljs` dependency.
 - The existing ignore row (GHSA-g3hv-75wg-m249, `archunit`) stays.
+- `minimatch` 10.2.6 (moderate, GHSA-c859-jr93-m5j4): this plan first missed it. Only `archunit` 2.5.5 (dev) brings it; the fix needs `minimatch` 11.0.8 or later, which removes `makeRe`, the same limit as GHSA-g3hv. `bun audit --production` passes. See C1.
+
+## Clarifications
+
+- C1 (user, 2026-12-21, during T2): Q: GHSA-c859-jr93-m5j4 stays after T2; ignore it like GHSA-g3hv, or find another way? A: accept it; add an ignore row next to the archunit row and an `--ignore` in `check:audit`. The three conditions of dependencies.md → Audit ignores hold: no fixed version for that path, dev only, the user accepts the risk.
 
 ## Tasks
 
