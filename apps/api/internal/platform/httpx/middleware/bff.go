@@ -57,7 +57,7 @@ func ClientIP() httpx.Middleware {
 			ip := socketIP(r)
 			if trusted, _ := r.Context().Value(trustedBFFKey{}).(bool); trusted {
 				if addr, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get(HeaderClientIP))); err == nil {
-					ip = addr.Unmap().String()
+					ip = addr.WithZone("").Unmap().String()
 				}
 			}
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), clientIPKey{}, ip)))

@@ -73,6 +73,8 @@ func TestClientIPComesFromTheBFFHeaderOnly(t *testing.T) {
 	}{
 		{"BFF header", []string{middleware.HeaderClientIP, "203.0.113.9"}, "203.0.113.9"},
 		{"BFF header ipv6", []string{middleware.HeaderClientIP, "2001:db8::1"}, "2001:db8::1"},
+		// S1-F8: a zone would pass the 45-character column of refresh_tokens.ip and split the rate buckets.
+		{"BFF header ipv6 with a zone", []string{middleware.HeaderClientIP, "fe80::1%eth0"}, "fe80::1"},
 		{"spoofed X-Forwarded-For alone", []string{"X-Forwarded-For", "1.2.3.4"}, "192.0.2.1"},
 		{"spoofed X-Forwarded-For beside the BFF header", []string{"X-Forwarded-For", "1.2.3.4", middleware.HeaderClientIP, "203.0.113.9"}, "203.0.113.9"},
 		{"other forwarding headers", []string{"X-Real-IP", "5.6.7.8", "Forwarded", "for=9.9.9.9"}, "192.0.2.1"},

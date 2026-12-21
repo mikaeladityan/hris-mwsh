@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -192,6 +193,36 @@ func (b *limitedBody) Read(p []byte) (int, error) {
 }
 
 func (b *limitedBody) Close() error { return b.rc.Close() }
+
+// DefaultBodyLimit is the cap for every route that sets no limit of its own (S1-F3). An outer cap cannot be
+// raised by an inner BodyLimit, so a route with a larger own limit (the two uploads) is named in exemptPaths
+// and skipped. A route with a smaller own limit needs no entry: the smaller cap answers first.
+func DefaultBodyLimit(maxBytes int64, message string, exemptPaths ...string) httpx.Middleware {
+	limit := BodyLimit(maxBytes, message)
+	return func(next http.Handler) http.Handler {
+		capped := limit(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if slices.Contains(exemptPaths, r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			capped.ServeHTTP(w, r)
+		})
+	}
+}
+
+// Timeout gives each request a deadline (S1-F11). The context ends at d, so a query or a Redis call that
+// takes the request context stops. It does not write a response itself: the handler that sees the context
+// error returns it to the error handler.
+func Timeout(d time.Duration) httpx.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), d)
+			defer cancel()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
 
 // BodyLimit caps the request body at maxBytes. A declared length over the cap is refused before any
 // read. A body that grows past the cap while it streams fails the read with the same 413, whatever
