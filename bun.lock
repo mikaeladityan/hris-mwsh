@@ -22,7 +22,6 @@
         "@dnd-kit/sortable": "^10.0.0",
         "@fontsource/poppins": "^5.2.7",
         "@hookform/resolvers": "^5.4.0",
-        "@hris/api": "workspace:*",
         "@hris/contract": "workspace:*",
         "@hris/shared": "workspace:*",
         "@radix-ui/react-avatar": "^1.1.11",
