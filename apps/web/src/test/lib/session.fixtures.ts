@@ -1,6 +1,6 @@
 import type { RedisLike } from "@/lib/session.server";
 
-/** In-memory stand-in for the ioredis calls of `session.server.ts` (GET, SET EX, SET PX NX, DEL). */
+/** In-memory stand-in for the ioredis calls of `session.server.ts` (GET, SET EX, SET PX NX, EXPIRE, DEL). */
 export function createFakeRedis(now: () => number = Date.now): RedisLike & {
   data: Map<string, string>;
   ttlMs: Map<string, number>;
@@ -29,6 +29,12 @@ export function createFakeRedis(now: () => number = Date.now): RedisLike & {
       expiry.set(key, now() + ms);
       ttlMs.set(key, ms);
       return "OK";
+    },
+    async expire(key: string, seconds: number) {
+      if (!alive(key)) return 0;
+      expiry.set(key, now() + seconds * 1000);
+      ttlMs.set(key, seconds * 1000);
+      return 1;
     },
     async del(key) {
       const had = alive(key);

@@ -70,13 +70,26 @@ describe("session ID (BR12, AC14)", () => {
     expect(redis.ttlMs.get(sessionKey(id))).toBe(7 * 24 * 3_600_000);
   });
 
-  it("rotate gives a new ID, moves the data, and deletes the old key (sign-in, act-as start and end)", async () => {
-    const { redis, store } = newStore();
+  it("rotate gives a new ID and keeps the OLD key with its OLD data for 15 s (T21 finding 7, A1, BR12)", async () => {
+    let now = NOW;
+    const { redis, store } = newStore(() => now);
     const first = await store.create(sessionData());
     const second = await store.rotate(first, sessionData({ actAs: { accessToken: "act", accessExpiresAt: NOW + 60_000, targetAccountId: "t-1" } }));
     expect(second).not.toBe(first);
-    expect(await store.read(first)).toBeNull();
+    // A request that the browser sent before the new cookie arrived still finds the old session.
+    const old = await store.read(first);
+    expect(old).not.toBeNull();
+    expect(old?.actAs).toBeUndefined();
+    expect(redis.ttlMs.get(sessionKey(first))).toBe(15_000);
     expect((await store.read(second))?.actAs?.targetAccountId).toBe("t-1");
+    expect(redis.data.size).toBe(2);
+    now += 15_001;
+    expect(await store.read(first)).toBeNull();
+  });
+
+  it("rotate of an ID with no key writes only the new session", async () => {
+    const { redis, store } = newStore();
+    await store.rotate(newSessionId(), sessionData());
     expect(redis.data.size).toBe(1);
   });
 
@@ -172,6 +185,21 @@ describe("refresh under a Redis lock (ADR 0033 §6, ASSUMPTION A1)", () => {
     });
     await expect(requireSession(store, id, refresh)).rejects.toMatchObject({ status: 401 });
     expect(await store.read(id)).toBeNull();
+  });
+
+  it("throws a 503 SessionError and keeps the session when the lock stays busy past the wait limit (T21 finding 8)", async () => {
+    let clock = NOW;
+    const now = () => (clock += 6_000);
+    const redis = createFakeRedis(() => NOW);
+    const store = createSessionStore(redis, { now, lockWaitMs: 1 });
+    const id = await store.create(sessionData({ accessExpiresAt: NOW + 1_000, refreshExpiresAt: NOW + 7 * 24 * 3_600_000 }));
+    await redis.set(`hris:bff:session-lock:${hashSessionId(id)}`, "1", "PX", 100_000, "NX");
+    const refresh = vi.fn();
+    const error = await requireSession(store, id, refresh).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SessionError);
+    expect(error).toMatchObject({ status: 503 });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(await store.read(id)).not.toBeNull();
   });
 
   it("keeps the session and rethrows when the refresh fails for another reason, and releases the lock", async () => {

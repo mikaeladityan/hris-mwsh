@@ -50,7 +50,7 @@ export async function handleFileUpload(deps: FileRouteDeps, request: Request, ki
   try {
     context = await deps.resolveContext();
   } catch (error) {
-    if (error instanceof SessionError) return refuse(401, error.message);
+    if (error instanceof SessionError) return refuse(error.status, error.message);
     throw error;
   }
 

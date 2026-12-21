@@ -65,6 +65,16 @@ describe("handleFileUpload: what it refuses (ADR 0033 §10, BR4, BR5)", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
+  it("answers 503 and calls no API when the refresh lock stayed busy (T21 finding 8)", async () => {
+    const { deps, call } = setup();
+    deps.resolveContext = vi.fn(async () => {
+      throw new SessionError(503, "Sesi sedang disegarkan, coba lagi");
+    });
+    const response = await handleFileUpload(deps, await uploadRequest(), "avatar");
+    expect(response.status).toBe(503);
+    expect(call).not.toHaveBeenCalled();
+  });
+
   it("answers 403 for a cross-site request and checks neither the session nor the API", async () => {
     const { deps, call, resolveContext } = setup();
     const response = await handleFileUpload(deps, await uploadRequest({ headers: { "sec-fetch-site": "cross-site" } }), "avatar");

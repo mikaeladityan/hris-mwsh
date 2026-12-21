@@ -110,7 +110,7 @@ describe("callAsSession: a failed call is a value", () => {
     const result = await callAsSession(deps, ctx, "/api/app/users", "get", {});
     expect(result).toMatchObject({ ok: false, status: 401, body: { code: ACT_AS_ENDED_CODE } });
     expect(cookies.clear).not.toHaveBeenCalled();
-    expect(redis.data.has(sessionKey(ctx.sessionId))).toBe(false);
+    expect(redis.ttlMs.get(sessionKey(ctx.sessionId))).toBe(15_000); // grace key, not DEL (finding 7)
     const newId = cookies.write.mock.calls[0]?.[0] as string;
     expect(newId).not.toBe(ctx.sessionId);
     const kept = await store.read(newId);
@@ -145,7 +145,7 @@ describe("openActAs (ADR 0033 §3, §7, AC3, AC14)", () => {
     });
     const newId = cookies.write.mock.calls[0]?.[0] as string;
     expect(newId).not.toBe(ctx.sessionId);
-    expect(redis.data.has(sessionKey(ctx.sessionId))).toBe(false);
+    expect(redis.ttlMs.get(sessionKey(ctx.sessionId))).toBe(15_000);
     const stored = await store.read(newId);
     expect(stored?.actAs).toEqual({ accessToken: ACT_AS, accessExpiresAt: NOW + 300_000, targetAccountId: TARGET.id });
     expect(stored?.accessToken).toBe(OWN);
@@ -183,7 +183,7 @@ describe("closeActAs (ADR 0033 §7, AC14)", () => {
 
     expect(call).toHaveBeenCalledWith("/api/app/me/act-as/session", "delete", { clientIp: "203.0.113.7", accessToken: ACT_AS });
     expect(result).toEqual({ ok: true, data: { ended: true } });
-    expect(redis.data.has(sessionKey(ctx.sessionId))).toBe(false);
+    expect(redis.ttlMs.get(sessionKey(ctx.sessionId))).toBe(15_000);
     const newId = cookies.write.mock.calls[0]?.[0] as string;
     expect(newId).not.toBe(ctx.sessionId);
     const kept = await store.read(newId);

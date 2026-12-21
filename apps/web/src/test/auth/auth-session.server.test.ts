@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import type { ApiClient } from "@/lib/api.server";
-import { createSessionStore, requireSession, type SessionData } from "@/lib/session.server";
+import { createSessionStore, requireSession, SessionError, type SessionData } from "@/lib/session.server";
 import { loadShellSession, signIn, signOut, type AuthSessionDeps } from "@/features/auth/auth-session.server";
 import { createFakeRedis } from "../lib/session.fixtures";
 
@@ -234,6 +234,18 @@ describe("signOut (ADR 0033 §7, BR8, AC9)", () => {
 });
 
 describe("loadShellSession (BR4, BR16, AC5, AC18)", () => {
+  it("rethrows a busy refresh lock (503) and keeps the cookie (T21 finding 8)", async () => {
+    const { deps, cookies, setCookie } = setup();
+    setCookie("a".repeat(64));
+    deps.store = {
+      withFreshTokens: async () => {
+        throw new SessionError(503, "Sesi sedang disegarkan, coba lagi");
+      },
+    } as never;
+    await expect(loadShellSession(deps)).rejects.toMatchObject({ status: 503 });
+    expect(cookies.clear).not.toHaveBeenCalled();
+  });
+
   it("is anonymous with no cookie and makes no API call", async () => {
     const { deps, calls } = setup();
     expect(await loadShellSession(deps)).toEqual({ status: "anonymous" });

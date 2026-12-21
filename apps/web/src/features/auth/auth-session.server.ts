@@ -46,6 +46,8 @@ export async function signIn(deps: AuthSessionDeps, input: RequestLoginDTO): Pro
   const data = { accountId: session.user.id, ...tokens };
   const previous = deps.cookies.read();
   const id = previous ? await deps.store.rotate(previous, data) : await deps.store.create(data);
+  // A sign-in is a change of identity: the former session gets no grace time.
+  if (previous) await deps.store.destroy(previous);
   deps.cookies.write(id, session.refreshTokenExpiresIn);
   return { ok: true, user: session.user };
 }
@@ -98,7 +100,8 @@ export async function loadShellSession(deps: AuthSessionDeps): Promise<ShellSess
   try {
     session = await requireSession(deps.store, id, refresh);
   } catch (error) {
-    if (error instanceof SessionError) {
+    // 503: the refresh lock stayed busy and the session may be alive. Keep the cookie and let the caller retry.
+    if (error instanceof SessionError && error.status === 401) {
       deps.cookies.clear();
       return { status: "anonymous" };
     }

@@ -19,6 +19,16 @@ describe("start.ts (ADR 0033 §4, BR5, AC6)", () => {
   });
 });
 
+describe("data server functions (ADR 0033 §9, BR16, AC19; T21 finding 5)", () => {
+  it("send Cache-Control private, no-store through requireSessionMiddleware, also on success", () => {
+    const middleware = source("lib/session.middleware.ts");
+    expect(middleware).toContain("guardSession(");
+    expect(middleware).toContain("setResponseHeader(\"Cache-Control\", USER_DATA_CACHE_CONTROL)");
+    // meProfileFn answers user data: it must run behind that middleware.
+    expect(source("features/me/me.functions.ts")).toMatch(/meProfileFn = createServerFn[^;]*\.middleware\(\[requireSessionMiddleware\]\)/s);
+  });
+});
+
 describe("auth server functions (ADR 0033 §9, BR16, AC19)", () => {
   const functions = source("features/auth/auth.functions.ts");
 

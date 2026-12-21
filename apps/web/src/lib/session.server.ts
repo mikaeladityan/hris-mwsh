@@ -38,12 +38,20 @@ export interface RedisLike {
   get(key: string): Promise<string | null>;
   set(key: string, value: string, mode: "EX", seconds: number): Promise<unknown>;
   set(key: string, value: string, mode: "PX", milliseconds: number, nx: "NX"): Promise<unknown>;
+  expire(key: string, seconds: number): Promise<number>;
   del(key: string): Promise<number>;
 }
 
+/** The old key of a rotation lives this long, so a request sent before the new cookie arrived still finds a session. */
+const ROTATE_GRACE_SECONDS = 15;
+
+/**
+ * 401: no session or a rejected refresh; the cookie is cleared. 503: the session may be alive (the refresh lock stayed
+ * busy); the cookie stays and the browser may retry.
+ */
 export class SessionError extends Error {
   constructor(
-    public readonly status: 401,
+    public readonly status: 401 | 503,
     message = "Sesi tidak valid",
   ) {
     super(message);
@@ -112,11 +120,14 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
       return id;
     },
 
-    /** New ID, the same or new data, the old key deleted (sign-in, act-as start, act-as end). */
+    /**
+     * New ID, the same or new data (sign-in, act-as start, act-as end). The old key keeps its old data for 15 s
+     * (EXPIRE), not DEL: a request in flight with the old cookie must not get a 401 (A1). `destroy` deletes at once.
+     */
     async rotate(oldId: string, data: SessionData): Promise<string> {
       const id = newSessionId();
       await write(id, data);
-      await destroy(oldId);
+      if (ID_FORMAT.test(oldId)) await redis.expire(sessionKey(oldId), ROTATE_GRACE_SECONDS);
       return id;
     },
 
@@ -133,7 +144,7 @@ export function createSessionStore(redis: RedisLike, options: SessionStoreOption
 
         const locked = await redis.set(lockKey(id), "1", "PX", LOCK_TTL_MS, "NX");
         if (locked !== "OK") {
-          if (now() >= deadline) throw new SessionError(401, "Sesi tidak dapat disegarkan");
+          if (now() >= deadline) throw new SessionError(503, "Sesi sedang disegarkan, coba lagi");
           await sleep(lockWaitMs);
           continue;
         }
