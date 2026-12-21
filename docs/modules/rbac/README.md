@@ -128,7 +128,7 @@ Division name uniqueness (2026-12-21):
 | C2 | Actors, permissions, scope | Clear | `system:division:manage`, existing route guards (`apps/api/internal/modules/rbac/routes.go`) |
 | C3 | Scope and non-goals | Clear | `Problem and impact` |
 | C4 | Rules and examples | Clear | BR8, AC8–AC11 |
-| C5 | Data, lifecycle, delete strategy | Partial | Hidden Divisions count (BR8). Existing duplicates on the staging server: Q1 |
+| C5 | Data, lifecycle, delete strategy | Clear | Hidden Divisions count (BR8). Existing duplicates stop the migration (Q1) |
 | C6 | States and transitions | N/A | No state change; hide and show stay as they are |
 | C7 | UX flow and list mode | N/A | No screen change; the 409 message exists |
 | C8 | Edge, failure, and abuse cases | Clear | AC10, AB2 |
@@ -142,11 +142,11 @@ Division name uniqueness (2026-12-21):
 
 ### Session 2026-12-21
 
-- Q1 (C5): What does the migration do when a database already holds two sibling Divisions with one name? → PENDING
+- Q1 (C5): What does the migration do when a database already holds two sibling Divisions with one name? → It fails with a clear message that names the duplicates. An admin renames them, then runs the migration again. No data changes silently (user, 2026-12-21).
 
 ## Ready
 
-PENDING (Ready stop, 2026-12-21)
+Ready: 2026-12-21, user (division name uniqueness)
 
 ## Open questions
 
