@@ -50,18 +50,24 @@ The full gate (`backend-verify`) runs once on the final commit in `branch-finish
 
 Notes:
 - N1 — migration probes, run by the orchestrator after phase A (`psql` is not on the worker allow list):
-  - P1: `createdb hris_divname_dup`; `migrate` it with only `00001` applied (goose `up-to 1` through a copy of the file set, or
-    apply `00001` first); insert two root Divisions "Keuangan" and "keuangan"; run `migrate` with `00002`: it exits non-zero,
-    the error names both rows, and `divisions_sibling_name_key` does not exist afterwards. Then `dropdb hris_divname_dup`.
+  - P1: `createdb hris_divname_dup`; from `apps/api`, run `go tool goose -dir migrations postgres "<hris_divname_dup url>" up-to 1`
+    (the goose CLI is a module tool, `apps/api/go.mod:8`; `cmd/migrate` has no `up-to`). Insert two root Divisions
+    "Keuangan" and "keuangan". Run `env DATABASE_URL=<hris_divname_dup url> go run ./cmd/migrate`: it exits non-zero and the
+    error names both rows. Then check that `divisions_sibling_name_key` does not exist and that `goose_db_version` has no
+    version 2 (goose runs each file in one transaction). Then `dropdb hris_divname_dup`.
   - P2: on `hris_divname`: `migrate`, `migrate down` (index gone), `migrate` (index back); `migrate status` shows `00002` applied.
   - P3: `psql -d hris_divname -c '\d divisions'` shows the index with `COALESCE(parent_id, ''::text)` and `lower(name)`.
 - N2 — tests of T7 in `division_name_test.go`, on the `dbtest` clone (the index comes from the template after `test:setup`):
   - AC9: a raw `INSERT` of a second root Division with the name in other letter case fails with SQLSTATE 23505 and
     constraint `divisions_sibling_name_key`; a hidden sibling (`deleted_at` set) also blocks.
-  - AC10 (create): a test transaction inserts sibling "X" without the advisory lock and holds it; `POST /divisions` with
-    "x" under the same parent waits on the index (wait on `pg_stat_activity` `wait_event_type = 'Lock'`); the test
-    commits; the API answers 409 "Nama divisi sudah digunakan di induk yang sama".
-  - AC10 (update): the same with `PATCH /divisions/{id}` renaming a sibling to "x": 409 with the BR8 message, not 500.
+  - AC10 (create): a test transaction inserts sibling "X" without the advisory lock and does not commit. Under READ
+    COMMITTED the uncommitted row is invisible to `DivisionSiblingNameTaken`, so the service check passes and the
+    API `INSERT` waits on the unique index for the test transaction. The test waits until `pg_stat_activity` shows a
+    backend with `wait_event_type = 'Lock'` whose query starts `INSERT INTO divisions`, then commits. The API answers
+    409 "Nama divisi sudah digunakan di induk yang sama". The same mechanism reproduced `bugfix/address-default-race`
+    deterministically (`apps/api/internal/modules/me/address_race_test.go` on that branch).
+  - AC10 (update): the same with `PATCH /divisions/{id}` renaming a sibling to "x"; the test waits on a query that starts
+    `UPDATE divisions`: 409 with the BR8 message, not 500.
   - Slug kept: a create whose slug collides keeps "Slug divisi sudah digunakan" (existing tests stay green).
   - AC8 and AC11 stay covered by `TestDivisionCreateHiddenParentAndSiblingClash`, `TestDivisionUpdateSiblingNameClash`,
     and `TestDivisionSameNameUnderAnotherParentGetsSuffix` (`apps/api/internal/modules/rbac/division_test.go:100`, `:294`, `:114`).
