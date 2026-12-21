@@ -34,14 +34,12 @@ cannot block every bypass. The repo uses no Git hooks or agent hooks
 (`docs/ai-development-flow.md` §8.2). The branch-name, commit-message, and Bun-version checks
 are explicit `branch-finish` steps.
 
-Server-side branch protection and rulesets are not available: the repository
-(`mikaeladityan/hris-mwsh`) is private on the GitHub Free plan. The protection API
-answers 404 for `main` and the rulesets API answers 403 (checked 2026-10-19). GitHub does not
-block a red merge, a direct push to `main` or `staging`, a PR into the wrong base, or a force push.
-The GitHub default branch is `staging`, so a new PR targets `staging` by default. Until the plan changes, the manual
-merge rule below is the binding control. GitHub does not delete the head branch after a merge
-(`delete_branch_on_merge` is off). The user decides whether to delete it after the merge; when
-GitHub tracking is on, `github-tracking` → Branch cleanup applies.
+Server-side branch protection and rulesets are not checked for this repository
+(`mikaeladityan/hris-mwsh`) yet. Until they are, assume GitHub does not block a red merge, a direct
+push to `main` or `staging`, a PR into the wrong base, or a force push. The GitHub default branch
+is `main`, so a new PR targets `main` by default: set the base to `staging` by hand for a feature
+PR. The manual merge rule below is the binding control. The user decides whether to delete the
+head branch after a merge; when GitHub tracking is on, `github-tracking` → Branch cleanup applies.
 
 ## Manual merge rule (GitHub Free)
 

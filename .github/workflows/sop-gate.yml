@@ -40,10 +40,10 @@ permissions:
   contents: read
 
 jobs:
-  # The jobs run on the self-hosted runner erp-ci-1; set the repository variable CI_RUNS_ON to "ubuntu-24.04" (a JSON string) to move them back to GitHub-hosted runners.
+  # The jobs run on GitHub-hosted ubuntu-latest; set the repository variable CI_RUNS_ON (a JSON string or array) to use another runner.
   changes:
     if: github.event_name == 'push' || github.event.pull_request.draft == false
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     outputs:
       gate: ${{ steps.filter.outputs.gate }}
@@ -68,7 +68,7 @@ jobs:
 
   workflow:
     needs: changes
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -96,7 +96,7 @@ jobs:
   positions:
     needs: changes
     if: github.event_name == 'pull_request'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -211,7 +211,7 @@ jobs:
   security-quality:
     name: SECURITY QUALITY
     needs: changes
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -234,7 +234,7 @@ jobs:
   backend-integration:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 45
     env:
       NODE_ENV: test
@@ -296,7 +296,7 @@ jobs:
   frontend-ui:
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -315,7 +315,7 @@ jobs:
   backend-migration:
     needs: changes
     if: needs.changes.outputs.migration == 'true'
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 45
     env:
       NODE_ENV: test
@@ -358,7 +358,7 @@ jobs:
   ci-ok:
     needs: [changes, workflow, positions, sop-gate, security-quality, backend-integration, frontend-ui, backend-migration]
     if: always() && (github.event_name == 'push' || github.event.pull_request.draft == false)
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 5
     steps:
       - name: Every needed job passed
