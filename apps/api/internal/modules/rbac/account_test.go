@@ -1,11 +1,13 @@
 package rbac_test
 
 import (
+	"context"
 	"sort"
 	"testing"
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -311,3 +313,42 @@ func TestAccountOldPositionPathIsGone(t *testing.T) {
 	rec := s.e.do("PATCH", accountBase+"/"+id+"/position", s.assign, map[string]any{"position_id": s.plain.RoleID})
 	wantError(t, rec, 404, "Not Found", "NOT_FOUND")
 }
+
+// S2-F1: in an act-as session the token subject is the target. The real actor must not change its own
+// Role through the keys of the target. accReal (rank 1, with a grant) acts as the assigner `actorID`.
+func TestAssignRoleRefusesTheRealActorOfAnActAsSession(t *testing.T) {
+	s := newAccountSetup(t)
+	top := s.e.position("Top", "top", ptr(1), false)
+	realRole := s.e.role(s.start.DivisionID, top, "real-top", nil)
+	realID := s.e.account("real@test.local", "ACTIVE", realRole, "Real")
+	dbtest.SeedActAsGrant(t, s.e.pool, realID, s.actorRoleDivision())
+	session, _, err := rbac.NewActAsStore(dbtest.Redis(t, redisSlot)).Start(context.Background(), realID, s.actorID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := s.e.tokens.EncryptAccess(auth.AccessClaims{
+		Sub: s.actorID, Role: "r", Email: "actor@test.local",
+		Act: &auth.ActClaim{Sub: realID, Email: "real@test.local", SID: session.SID},
+	}, auth.IssueOptions{ExpiresAt: time.Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rec := s.e.do("PATCH", accountBase+"/"+realID+"/role", tok, map[string]any{"role_id": s.plain.RoleID})
+
+	wantMessageContains(t, wantError(t, rec, 403, "ForbiddenError", "FORBIDDEN"), "Tidak dapat mengubah jabatan akun sendiri")
+	if got := s.roleOf(realID); got != realRole {
+		t.Fatalf("the real actor Role = %q, nothing may change", got)
+	}
+	// The same token still assigns another account.
+	other := s.target(s.start.RoleID)
+	if code := s.patch(tok, other, map[string]any{"role_id": s.plain.RoleID}); code != 200 {
+		t.Fatalf("another account = %d", code)
+	}
+}
+
+func (s *accountSetup) actorRoleDivision() string {
+	return queryString(s.e.t, s.e.pool, `SELECT division_id FROM roles WHERE id = $1`, s.actorRoleID)
+}
+
+func ptr[T any](v T) *T { return &v }

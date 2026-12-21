@@ -32,6 +32,10 @@ func (h handler) assignAccountRole(w http.ResponseWriter, r *http.Request) error
 		return err
 	}
 	user := requestUser(r)
+	// In an act-as session the user is the target. The real actor must not change its own Role either (S2-F1).
+	if user.Act != nil && user.Act.ID == r.PathValue("id") {
+		return forbidden("Tidak dapat mengubah jabatan akun sendiri")
+	}
 	account, err := h.svc.AssignRole(r.Context(), r.PathValue("id"), body.RoleID, user.ID)
 	if err != nil {
 		return err
