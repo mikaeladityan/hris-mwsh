@@ -31,7 +31,6 @@ const (
 	roleSlugMax        = 200
 	// slugSuffixRoom is the room that a slug lookup keeps for a "-N" suffix.
 	slugSuffixRoom = 8
-	roleSeparator  = " · "
 )
 
 var (
@@ -82,11 +81,6 @@ func slugLookupPrefix(base string, maxLength int) string {
 		return clean[:keep]
 	}
 	return clean
-}
-
-// roleDisplayName: a Role has no stored name. Its name is "<Division name> · <Position name>" (spec §3 rule 3).
-func roleDisplayName(divisionName, positionName string) string {
-	return divisionName + roleSeparator + positionName
 }
 
 // parentRow is one Division with its parent. ParentID "" is a root.

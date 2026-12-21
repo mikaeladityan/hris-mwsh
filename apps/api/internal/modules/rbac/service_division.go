@@ -10,6 +10,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // Visibility filters of the Division list (#114).
@@ -96,7 +97,7 @@ func (s *Service) DivisionTree(ctx context.Context) ([]treeNodeDTO, error) {
 	rolesByDivision := map[string][]treeRoleDTO{}
 	for _, role := range roles {
 		rolesByDivision[role.DivisionID] = append(rolesByDivision[role.DivisionID], treeRoleDTO{
-			ID: role.ID, Slug: role.Slug, Name: roleDisplayName(role.DivisionName, role.PositionName),
+			ID: role.ID, Slug: role.Slug, Name: rbac.RoleDisplayName(role.DivisionName, role.PositionName),
 			Position: rolePositionDTO{
 				ID: role.PositionID, Name: role.PositionName, Slug: role.PositionSlug, Rank: intPtr(role.PositionRank),
 				IsSystem: role.PositionIsSystem, IsCrossDivision: role.PositionIsCrossDivision,

@@ -5,6 +5,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 func (h handler) listAccounts(w http.ResponseWriter, r *http.Request) error {
@@ -31,7 +32,10 @@ func (h handler) assignAccountRole(w http.ResponseWriter, r *http.Request) error
 	if err := decodeBody(r, &body); err != nil {
 		return err
 	}
-	user := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
 	// In an act-as session the user is the target. The real actor must not change its own Role either (S2-F1).
 	if user.Act != nil && user.Act.ID == r.PathValue("id") {
 		return forbidden("Tidak dapat mengubah jabatan akun sendiri")

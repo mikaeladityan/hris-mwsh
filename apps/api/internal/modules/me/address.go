@@ -13,6 +13,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 const addressNotFound = "Address not found"
@@ -163,7 +164,7 @@ func passOrWrap(err error, context string) error {
 }
 
 func (h *handler) accountUserID(r *http.Request) (string, error) {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return "", err
 	}

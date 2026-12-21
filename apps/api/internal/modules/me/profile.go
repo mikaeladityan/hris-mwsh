@@ -15,6 +15,7 @@ import (
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 // roleNameSeparator joins the Division and the Position into the display name of a Role (a Role has no stored name).
@@ -177,7 +178,7 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 }
 
 func (h *handler) getProfile(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -190,7 +191,7 @@ func (h *handler) getProfile(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -208,7 +209,7 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) uploadPhoto(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -226,7 +227,7 @@ func (h *handler) uploadPhoto(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) deletePhoto(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -239,7 +240,7 @@ func (h *handler) deletePhoto(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) changePassword(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}

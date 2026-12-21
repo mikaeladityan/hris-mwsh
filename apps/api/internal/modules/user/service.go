@@ -20,9 +20,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-// roleDisplayName: a Role has no stored name. Its display name is "<Division name> · <Position name>" (spec §3 rule 3).
-func roleDisplayName(division, position string) string { return division + " · " + position }
-
 // accountRow is one account with its Role names and profile. ListUsers and GetUser return the same columns.
 type accountRow = store.GetUserRow
 
@@ -34,7 +31,7 @@ func toUserDTO(row accountRow) contract.ResponseUser {
 	out.IsRestricted = rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem)
 	out.Role.Id = row.RoleID
 	out.Role.Slug = row.RoleSlug
-	out.Role.Name = roleDisplayName(row.DivisionName, row.PositionName)
+	out.Role.Name = rbac.RoleDisplayName(row.DivisionName, row.PositionName)
 	out.Role.IsSystem = row.PositionIsSystem
 	out.Profile.FirstName = row.FirstName.String // "" when the account has no profile row
 	out.Profile.LastName = db.PtrFromText(row.LastName)
@@ -150,7 +147,7 @@ func listRoleOptions(ctx context.Context, db store.DBTX) ([]contract.ResponseRol
 	out := make([]contract.ResponseRoleOption, len(rows))
 	for i, row := range rows {
 		out[i] = contract.ResponseRoleOption{
-			Id: row.ID, Slug: row.Slug, Name: roleDisplayName(row.DivisionName, row.PositionName), IsSystem: row.PositionIsSystem,
+			Id: row.ID, Slug: row.Slug, Name: rbac.RoleDisplayName(row.DivisionName, row.PositionName), IsSystem: row.PositionIsSystem,
 		}
 	}
 	return out, nil

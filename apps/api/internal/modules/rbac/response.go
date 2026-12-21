@@ -3,6 +3,7 @@ package rbac
 import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // The wire shapes of the module. They match the schemas of packages/contract/openapi.bundled.yaml:
@@ -79,7 +80,7 @@ func toRoleDTO(row store.ListRolesRow) roleDTO {
 		perms = []string{}
 	}
 	return roleDTO{
-		ID: row.ID, Slug: row.Slug, Name: roleDisplayName(row.DivisionName, row.PositionName),
+		ID: row.ID, Slug: row.Slug, Name: rbac.RoleDisplayName(row.DivisionName, row.PositionName),
 		Division: refDTO{ID: row.DivisionID, Name: row.DivisionName, Slug: row.DivisionSlug},
 		Position: rolePositionDTO{
 			ID: row.PositionID, Name: row.PositionName, Slug: row.PositionSlug, Rank: intPtr(row.PositionRank),
@@ -111,7 +112,7 @@ func toAccountDTO(row store.ListRbacAccountsRow) accountDTO {
 		ID: row.ID, Email: row.Email, FirstName: textOrEmpty(row.UserFirstName), LastName: db.PtrFromText(row.UserLastName),
 		Role: accountRoleDTO{
 			ID: row.RoleID, Slug: row.RoleSlug,
-			Name: roleDisplayName(row.DivisionName, row.PositionName), IsSystem: row.PositionIsSystem,
+			Name: rbac.RoleDisplayName(row.DivisionName, row.PositionName), IsSystem: row.PositionIsSystem,
 		},
 	}
 }

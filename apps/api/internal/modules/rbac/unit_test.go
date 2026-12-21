@@ -52,12 +52,6 @@ func TestNextAvailableSlug(t *testing.T) {
 	}
 }
 
-func TestRoleDisplayName(t *testing.T) {
-	if got := roleDisplayName("Gudang", "Kepala"); got != "Gudang · Kepala" {
-		t.Errorf("roleDisplayName = %q", got)
-	}
-}
-
 func TestWouldCreateCycle(t *testing.T) {
 	rows := []parentRow{{"a", ""}, {"b", "a"}, {"c", "b"}, {"d", ""}}
 	cases := []struct {

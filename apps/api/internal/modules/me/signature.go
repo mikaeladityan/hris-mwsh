@@ -14,6 +14,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 // Limits of the signature upload (BR1: the limits of the TypeScript API).
@@ -117,7 +118,7 @@ func (h *handler) getSignature(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h *handler) uploadSignature(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}

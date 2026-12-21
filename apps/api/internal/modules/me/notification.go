@@ -15,6 +15,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 const defaultNotificationTake = 50
@@ -101,7 +102,7 @@ func strictQuery(r *http.Request, allowed ...string) error {
 }
 
 func (h *handler) listNotifications(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -121,7 +122,7 @@ func (h *handler) listNotifications(w http.ResponseWriter, r *http.Request) erro
 }
 
 func (h *handler) countUnreadNotifications(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
@@ -134,7 +135,7 @@ func (h *handler) countUnreadNotifications(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *handler) markNotificationRead(w http.ResponseWriter, r *http.Request) error {
-	user, err := requestUser(r)
+	user, err := middleware.UserFromRequest(r)
 	if err != nil {
 		return err
 	}
