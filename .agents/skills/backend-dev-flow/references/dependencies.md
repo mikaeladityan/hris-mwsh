@@ -19,6 +19,7 @@ Before you deny a dependency bump as out of scope, trace each advisory with `bun
 | Advisory | Package | Path | Reason | Exit condition | Accepted |
 |---|---|---|---|---|---|
 | GHSA-g3hv-75wg-m249 (moderate, DoS) | `minimatch` 10.2.x | `archunit` 2.5.5 (dev) | The fix is `minimatch` 11.0.1 or later, and 11.x removes `makeRe`; `archunit` calls it, so an override breaks the arch tests. Only static repo glob patterns reach it | `archunit` supports `minimatch` 11 ([ArchUnitTS #122](https://github.com/LukasNiessen/ArchUnitTS/issues/122)) | user, 2026-11-24 (plan `2026-11-24-data-retention` T25) |
+| GHSA-c859-jr93-m5j4 (moderate, `escape()` output) | `minimatch` 10.2.x | `archunit` 2.5.5 (dev) | The fix is `minimatch` 11.0.8 or later; the same `makeRe` limit as the row above applies. Only static repo glob patterns reach it | `archunit` supports `minimatch` 11 ([ArchUnitTS #122](https://github.com/LukasNiessen/ArchUnitTS/issues/122)) | user, 2026-12-21 (plan `2026-12-21-deps-audit` T2) |
 
 The root `overrides` pin `brace-expansion` per major line (1.1.21, 2.1.7, 5.0.12) to the fixed
 versions. Remove an override when every dependent range already resolves to a fixed version.
@@ -46,7 +47,7 @@ When you override a package that has a companion package, pin the companion to t
 | `paseto` | PASETO v3.local tokens (`src/lib/paseto.ts`) |
 | `envalid` | `src/config/env.ts` |
 | `winston` | `src/lib/logger.ts` |
-| `exceljs`, `csv-parse` | CSV/XLSX export and import parsing |
+| `csv-parse` | CSV import parsing (`src/lib/csv.ts`) |
 | `sharp` | Image processing (`src/lib/image.ts`) |
 
 Not installed: `googleapis`. The first Google Sheets mirror adds it with its client class in
