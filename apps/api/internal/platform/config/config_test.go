@@ -98,15 +98,49 @@ func TestLoadRejectsUnknownEnv(t *testing.T) {
 	}
 }
 
+// The S3 names and defaults match the TypeScript API (src/config/env.ts).
+func TestLoadReadsTheS3SettingsWithTheTypeScriptDefaults(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3Bucket != "hris" || cfg.S3Region != "auto" || cfg.S3Endpoint != "" || cfg.S3PresignedTTLSec != 3600 {
+		t.Fatalf("S3 defaults wrong: bucket=%q region=%q endpoint=%q ttl=%d", cfg.S3Bucket, cfg.S3Region, cfg.S3Endpoint, cfg.S3PresignedTTLSec)
+	}
+
+	t.Setenv("S3_BUCKET", "files")
+	t.Setenv("S3_ENDPOINT", "http://127.0.0.1:9000")
+	t.Setenv("S3_ACCESS_KEY_ID", "key-id")
+	t.Setenv("S3_SECRET_ACCESS_KEY", "key-secret")
+	t.Setenv("S3_PRESIGNED_TTL_SEC", "120")
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3Bucket != "files" || cfg.S3Endpoint != "http://127.0.0.1:9000" || cfg.S3AccessKeyID != "key-id" || cfg.S3SecretAccessKey != "key-secret" || cfg.S3PresignedTTLSec != 120 {
+		t.Fatalf("S3 settings not read: %+v", cfg)
+	}
+}
+
+func TestLoadRefusesANonPositiveS3PresignedTTL(t *testing.T) {
+	setRequired(t)
+	t.Setenv("S3_PRESIGNED_TTL_SEC", "0")
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "S3_PRESIGNED_TTL_SEC") {
+		t.Fatalf("err = %v, want a refusal that names S3_PRESIGNED_TTL_SEC", err)
+	}
+}
+
 func TestStringDoesNotLeakSecrets(t *testing.T) {
 	setRequired(t)
 	t.Setenv("REDIS_PASSWORD", "redis-secret")
+	t.Setenv("S3_SECRET_ACCESS_KEY", "s3-secret-value")
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, out := range []string{cfg.String(), cfg.LogValue().String()} {
-		if strings.Contains(out, goodKey) || strings.Contains(out, goodBFFSecret) || strings.Contains(out, "redis-secret") || strings.Contains(out, "u@localhost") {
+		if strings.Contains(out, goodKey) || strings.Contains(out, goodBFFSecret) || strings.Contains(out, "redis-secret") || strings.Contains(out, "s3-secret-value") || strings.Contains(out, "u@localhost") {
 			t.Fatalf("secret leaked: %s", out)
 		}
 	}

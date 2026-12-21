@@ -40,6 +40,15 @@ type Config struct {
 	RefreshTokenTTLSec        int    `env:"REFRESH_TOKEN_TTL_SEC" envDefault:"2592000"`
 	RefreshCookieName         string `env:"REFRESH_COOKIE_NAME" envDefault:"REFRESH-TOKEN"`
 	RefreshTokenRetentionDays int    `env:"REFRESH_TOKEN_RETENTION_DAYS" envDefault:"30"`
+
+	// Object storage (internal/platform/storage). S3_ENDPOINT empty means AWS S3; a URL means R2, MinIO, or Spaces.
+	S3Bucket          string `env:"S3_BUCKET" envDefault:"hris"`
+	S3Region          string `env:"S3_REGION" envDefault:"auto"`
+	S3AccessKeyID     string `env:"S3_ACCESS_KEY_ID"`
+	S3SecretAccessKey string `env:"S3_SECRET_ACCESS_KEY"`
+	S3Endpoint        string `env:"S3_ENDPOINT"`
+	// S3PresignedTTLSec is the life of a signed download URL.
+	S3PresignedTTLSec int `env:"S3_PRESIGNED_TTL_SEC" envDefault:"3600"`
 }
 
 const minBFFSecretLen = 32
@@ -97,6 +106,9 @@ func (c Config) validate() error {
 	// A retention below one day would purge fresh data (#341).
 	if c.RefreshTokenRetentionDays < 1 {
 		return fmt.Errorf("REFRESH_TOKEN_RETENTION_DAYS must be a whole number of at least 1")
+	}
+	if c.S3PresignedTTLSec <= 0 {
+		return fmt.Errorf("S3_PRESIGNED_TTL_SEC must be positive")
 	}
 	return nil
 }
