@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 func build(t *testing.T, pkg string) (string, error) {
@@ -45,12 +46,12 @@ func TestRequestListsCarryMaxItems(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 12 = the keys of packages/contract/permissions.yaml.
+	// The role permission cap equals the number of catalog keys (permissions.yaml, as generated).
 	for name, want := range map[string]struct {
 		schema, field string
 		max           uint64
 	}{
-		"RequestRolePermission": {"RequestRolePermission", "permissions", 12},
+		"RequestRolePermission": {"RequestRolePermission", "permissions", uint64(len(rbac.Keys))},
 		"RequestPositionOrder":  {"RequestPositionOrder", "ids", 500},
 	} {
 		ref := doc.Components.Schemas[want.schema]
