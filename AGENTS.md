@@ -392,10 +392,16 @@ bun run dev                                     # turbo: API + worker (apps/api)
 `.agents/skills/`. Skills are written in English. Keep each `SKILL.md` short and move details
 to `references/` or `templates/` so agents load only what the task needs.
 
+Authoring rules; `bun run check:skills` checks the first two:
+- A `SKILL.md` description has at most 1,024 characters and no XML tag. All descriptions total at most 11,000.
+- Every repo path that a skill cites exists. Write a future path as a placeholder.
+- Examples use HRIS terms (`docs/product-context.md`): real HRIS code, or a target domain marked as a pattern.
+- Never cite another repository.
+
 After an edit to `.agents/skills/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, or
 `docs/ai-development-flow.md`, start a new agent session before you use the changed text. A
-running session keeps the text it loaded first (the 2026-10-20 flow trial ran a stale
-`feature-design`). This applies to workers and reviewers too: launch them after the commit (L013).
+running session keeps the text it loaded first. This applies to workers and reviewers too:
+launch them after the commit (L013).
 
 | Skill | Use for |
 | --- | --- |
@@ -403,13 +409,13 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | `feature-discovery` | Standard/Full discovery: sourced research, BR/AC rows, question rounds, Ready stop |
 | `feature-design` | Standard/Full design after Ready: `ui.md` first, module docs (delta on Standard), doc review |
 | `module-documentation` | Templates and rules for `docs/modules/<module>/` (README, data, flow, api, ui) |
-| `design-board` | Local HTML viewer: option cards with diagrams or wireframes, rendered module docs, plan task graph |
-| `github-tracking` | Optional: milestone per plan, issue per track, ticks per task, close at finish, branch cleanup choice |
-| `feature-plan` | Plan mini (Fast, Bug); full plan (Standard, Full): task table, owner position, Execution Context |
+| `design-board` | Local HTML viewer: option cards, wireframes, module docs, plan task graph |
+| `github-tracking` | Optional: milestone per plan, issue per track, task ticks, close, branch cleanup |
+| `feature-plan` | Plan mini (Fast, Bug) or full plan: task table, owner position, Execution Context |
 | `feature-execute` | Run an approved plan task by task: skill, RED, GREEN, Verification, commit, ledger, gates |
-| `bug-fix` | Root cause first: failing test, one hypothesis at a time, smallest fix, escalate tier when needed |
+| `bug-fix` | Root cause first: failing test, one hypothesis at a time, smallest fix, tier escalation |
 | `branch-finish` | Fresh verify, docs current, readiness level, push and PR only on go-ahead |
-| `lessons-learned` | Record a mistake or incident as one rule in `docs/lessons/`, and read the lessons before work starts (`find`, `new`, `check`) |
+| `lessons-learned` | Record a mistake as one rule in `docs/lessons/`; read the lessons before work (`find`, `new`, `check`) |
 | `orchestrator` | Multi-agent run: roster, Orca or CLI transport, worktree per track, review loops, report |
 | `feature-context-load` | Context primer per track: module docs, plan tasks, contract, neighbor module, anti-patterns |
 | `backend-dev-flow` | Entry point for all backend work: fast/full path, preflight, layer → skill map, rule catalog |
@@ -419,21 +425,21 @@ running session keeps the text it loaded first (the 2026-10-20 flow trial ran a 
 | `backend-auth` | Permission keys, `requirePerm`, PASETO, RBAC, scope checks, 401/403 tests |
 | `backend-jobs` | Redis + BullMQ queues, worker, locks, retries, repeatable jobs, long-running runs |
 | `backend-testing` | `bun test` service and route tests, real Postgres and Redis, fakes for external IO |
-| `backend-security-review` | Security gate (fixes and loops; stops only for a flow §5 blocker) |
-| `backend-code-review` | Review against rule IDs (fixes and loops; stops only for a flow §5 blocker) |
+| `backend-security-review` | Backend security gate |
+| `backend-code-review` | Review against the backend rule IDs |
 | `backend-verify` | Quality gate before "done" |
 | `frontend-dev-flow` | Entry point for all frontend work: path choice, layer → skill map, architecture, rule catalog |
 | `frontend-api-client` | `@hris/shared` DTOs, `apiFetch` services, `ApiClientError`, query options and hooks |
 | `frontend-route` | File routes under `src/app/`, search params, loaders, invalidation |
 | `frontend-forms` | react-hook-form + Zod 4, mutations, server validation, error mapping, dialogs |
-| `frontend-design` | Screen design before `frontend-ui`: floorplan, dialog or page, action placement, messages, Indonesian UI wording |
-| `frontend-ui` | shadcn/ui on Radix, design tokens, layout, TanStack Table/Virtual, a11y, component splitting |
+| `frontend-design` | Screen design before `frontend-ui`: floorplan, dialog or page, actions, messages, UI wording |
+| `frontend-ui` | shadcn/ui on Radix, design tokens, layout, TanStack Table/Virtual, a11y, splitting |
 | `frontend-auth` | Session, refresh, `<Can>`, permission gating, navigation gating, 401/403 tests |
 | `frontend-testing` | Vitest logic and UI projects, fakes, browser checks |
-| `frontend-security-review` | Frontend security gate (fixes and loops; stops only for a flow §5 blocker) |
-| `frontend-code-review` | Review against `F*` rule IDs (fixes and loops; stops only for a flow §5 blocker) |
+| `frontend-security-review` | Frontend security gate |
+| `frontend-code-review` | Review against `F*` rule IDs |
 | `frontend-verify` | Frontend quality gate before "done" |
-| `import-pipeline` | Cross-track: file import (upload, preview, worker execute, status) in the API and the web app |
+| `import-pipeline` | Cross-track: file import (upload, preview, worker execute, status) |
 | `export-csv` | Cross-track: CSV export of lists and report datasets |
 | `print-report` | Cross-track: table report and document print output |
 | `sheet-sync` | Cross-track: Google Sheets link and mirror sync |
