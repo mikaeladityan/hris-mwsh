@@ -39,7 +39,7 @@ timeout, read `$OUT` before you decide anything.
 
 **Heartbeat (every launch).** Watch each worker with one bounded loop (Claude Code: `Monitor`)
 that prints a line on a new commit, on a worktree change, on new output in the worker's live
-stream (Claude and AGY: `$OUT`; Codex: `$OUT.log`, because `-o $OUT` holds only the final reply), or
+stream (Claude: the session `.jsonl` of the live view, because `claude -p` writes `$OUT` only at the end; AGY: `$OUT`; Codex: `$OUT.log`, because `-o $OUT` holds only the final reply), or
 on the process exit, and a `no-progress` line after 15 minutes without any of these. On `no-progress`:
 1. List the worker's child processes (`pgrep -P <pid>`, then their children) and their CPU use.
 2. **Busy:** a live test, `tsc`, or build child that uses CPU. Leave it; check again in 15 minutes.
