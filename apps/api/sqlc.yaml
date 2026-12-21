@@ -84,3 +84,14 @@ sql:
         emit_interface: false
         emit_empty_slices: true
         emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/seed/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/seed/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
