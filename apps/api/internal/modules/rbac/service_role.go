@@ -220,7 +220,7 @@ func (s *Service) DeleteRole(ctx context.Context, id string) (roleDTO, error) {
 		out = row
 		return nil
 	})
-	if pgCode(err) == pgForeignKeyViolation {
+	if isReferencedViolation(err) {
 		return roleDTO{}, conflict("Jabatan masih dipakai oleh akun")
 	}
 	if err != nil {

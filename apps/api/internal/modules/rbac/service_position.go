@@ -212,7 +212,7 @@ func (s *Service) DeletePosition(ctx context.Context, id string) (positionDTO, e
 		out = row
 		return nil
 	})
-	if pgCode(err) == pgForeignKeyViolation {
+	if isReferencedViolation(err) {
 		return positionDTO{}, conflict("Posisi dipakai oleh jabatan")
 	}
 	if err != nil {
