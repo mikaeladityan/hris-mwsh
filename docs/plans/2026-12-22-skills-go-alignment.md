@@ -80,6 +80,7 @@ its hand-off.
 | review DESIGN r1 | – | codex:gpt-6-luna high | 328f874 | `codex exec -s read-only` (`/tmp/hris-fold/goalign-r1.txt`) | 0 | REVISE: F1 low accepted; `docs/reviews/2026-12-22-skills-go-alignment-design-r1.md`. The golden checks of Decision 6 hold |
 | fix F1 | T2 | claude:sonnet (send, `ctx_3889e490ad18`) | 328f874 → f3dbdc2 | `git diff --check`; `bun run check:skills` | 0 | the sentence is two sentences; no lesson, a one-step slip |
 | review DESIGN r2 | – | codex:gpt-6-luna high | 99b9cf5 | delta review (`/tmp/hris-fold/goalign-r2.txt`) | 0 | APPROVED, no finding; `docs/reviews/2026-12-22-skills-go-alignment-design-r2.md` |
+| verify (orchestrator) | – | claude:opus | 9251096 → final | `check-protected-branch`, `check-commit-msg`, `check:plan-gate`, `check:golden`, `check:positions`, `check:bun`, `check:workflow`, `check:skills`, `test:scripts`, `check-parity --strict`, `lessons.ts check`, `git diff --check` | 2 → 0 | `git diff --check` found trailing spaces copied from the reviewer reply into the r2 record; removed, reply text unchanged. No lesson: a one-step slip |
 
 ## Record
 

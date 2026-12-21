@@ -5,13 +5,13 @@ Stage: DESIGN (Workflow docs, delta) · Reviewer: codex:gpt-6-luna high, read-on
 ## Reviewer reply
 
 ```text
-Verdict: APPROVED  
+Verdict: APPROVED
 Summary: [Certain] F1 is fixed. The split preserves both points: the runner reads the fixture set, and Go ignores `testdata` folders.
 
 Findings:
 - None.
 
-Coverage: `/tmp/hris-fold/goalign-r2.diff`; `docs/reviews/2026-12-22-skills-go-alignment-design-r1.md`; `docs/architecture/0019-golden-fixtures.md` from line 130 to the end.  
+Coverage: `/tmp/hris-fold/goalign-r2.diff`; `docs/reviews/2026-12-22-skills-go-alignment-design-r1.md`; `docs/architecture/0019-golden-fixtures.md` from line 130 to the end.
 Limitations: I checked only the requested delta and sections. No Git commands or tests were run.```
 
 ## Dispositions
