@@ -47,7 +47,7 @@ Each step type-checks against the previous one. Read only the template for the s
 | 4 | BE re-export `<feature>.schema.ts`, `<feature>.service.ts` | `templates/02-error-dto.md`, `templates/04-service.md` | |
 | 5 | Permission keys | — | `backend-auth` |
 | 6 | `<feature>.controller.ts`, `<feature>.route.ts`, mount | `templates/05-handlers-routes-mod.md` | |
-| 7 | `src/test/<feature>/<feature>.service.test.ts`, `<feature>.route.test.ts` | `templates/06-tests.md` | `backend-testing` |
+| 7 | `src/test/<feature>/<feature>.service.test.ts`, `<feature>.route.test.ts` (most HRIS tests, for example `src/test/rbac/division.route.test.ts`) or `<feature>.routes.test.ts` (also valid, for example `src/test/me/notification/notification.routes.test.ts`) | `templates/06-tests.md` | `backend-testing` |
 
 Write the service tests (step 7, service part) together with step 4, not at the end
 (RED → GREEN, `docs/conventions/testing-policy.md`). The shared schema tests live in

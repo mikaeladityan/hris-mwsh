@@ -1,8 +1,8 @@
 # Data Layer — Source
 
-Code shapes for the shared transport and one example feature. The example is the target module
-`master/leave-type` (Jenis Cuti); it is not existing code. The real HRIS feature with the same
-shape is `src/features/user/`. Read it before you copy a pattern.
+Code shapes for the shared transport and the real HRIS feature `rbac/division`
+(`src/features/rbac/division/`), with `src/features/user/` for list URL state. A pattern that no
+HRIS feature has yet uses the placeholders `X`, `x`, and `<feature>`; replace every one before use.
 
 | File | Owns |
 |---|---|
@@ -12,7 +12,9 @@ shape is `src/features/user/`. Read it before you copy a pattern.
 | `src/lib/api-client.ts` | `api = hc<AppType>("/")` typed Hono client (available; no feature uses it yet) |
 | `src/lib/utils/error.ts` | `handleApiFormError`, legacy `FetchError` / `ResponseError` |
 | `src/shared/store.ts` | `errorAtom`, `notificationAtom`, `authErrorAtom` |
-| `src/features/user/` | Real service, queries, hooks, and table state of a list feature |
+| `src/features/rbac/division/` | Real service, query factory, WRITE and ACTION hooks |
+| `src/features/rbac/rbac-keys.ts` | Real query roots and `invalidateKeys` across features |
+| `src/features/user/` | Real list hooks, table state, and an option list |
 
 Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders and URL state
 (`frontend-route`), form schemas and converters (`frontend-forms`).
@@ -21,9 +23,9 @@ Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders an
 
 - [Contract imports (`@hris/shared`)](#contract-imports-hrisshared)
 - [`src/lib/api.ts`](#srclibapits)
-- [Service — `leave-type.service.ts`](#service--leave-typeservicets)
-- [Query factory — `leave-type.queries.ts`](#query-factory--leave-typequeriests)
-- [Feature hooks — `use.leave-type.ts`](#feature-hooks--useleave-typets)
+- [Service — `division.service.ts`](#service--divisionservicets)
+- [Query factory — `division.queries.ts`](#query-factory--divisionqueriests)
+- [Feature hooks — `use.division.ts`](#feature-hooks--usedivisionts)
 - [Option lists and pickers](#option-lists-and-pickers)
 - [Infinite query](#infinite-query)
 - [Idempotency key (FS10)](#idempotency-key-fs10)
@@ -36,13 +38,14 @@ Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders an
 
 ```ts
 import type { PaginatedResponse } from "@hris/shared";
-import type { LeavePayDTO } from "@hris/shared";
 import {
-    QueryLeaveTypeSchema,
-    type QueryLeaveTypeDTO,
-    type RequestLeaveTypeDTO,
-    type ResponseLeaveTypeDTO,
-} from "@hris/shared/master/leave-type/leave-type.schema";
+    ResponseDivisionListSchema,
+    ResponseDivisionSchema,
+    type QueryDivisionDTO,
+    type RequestDivisionDTO,
+    type ResponseDivisionDTO,
+    type ResponseDivisionListDTO,
+} from "@hris/shared/rbac/division/division.schema";
 ```
 
 - `@hris/shared` exports `.` (`src/index.ts`) and `./*` (`src/*.ts`). The path mirrors the
@@ -112,23 +115,35 @@ Behavior (`requestWithAuth`):
 The backend error body is `{ message, details?: [{ path, message }] }`. Check `res.ok`, never a
 discriminator field.
 
-## Service — `leave-type.service.ts`
+## Service — `division.service.ts`
+
+Shortened from `src/features/rbac/division/division.service.ts`:
 
 ```ts
 import { apiFetch } from "@/lib/api";
-import type { PaginatedResponse } from "@hris/shared";
-import type { QueryLeaveTypeDTO, RequestLeaveTypeDTO, ResponseLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
+import {
+    ResponseDivisionListSchema, ResponseDivisionSchema,
+    type QueryDivisionDTO, type RequestDivisionDTO, type ResponseDivisionDTO, type ResponseDivisionListDTO,
+} from "@hris/shared/rbac/division/division.schema";
+import { parseRbacResponse } from "../rbac-response";
 
-const BASE = "/master/leave-type";
+const BASE = "/rbac/divisions";
 
-export const list = (params: QueryLeaveTypeDTO = {}): Promise<PaginatedResponse<ResponseLeaveTypeDTO, QueryLeaveTypeDTO>> =>
-    apiFetch<PaginatedResponse<ResponseLeaveTypeDTO, QueryLeaveTypeDTO>>(BASE, { searchParams: params });
-export const detail = (id: number): Promise<ResponseLeaveTypeDTO> => apiFetch<ResponseLeaveTypeDTO>(`${BASE}/${id}`);
-export const create = (body: RequestLeaveTypeDTO): Promise<ResponseLeaveTypeDTO> => apiFetch<ResponseLeaveTypeDTO>(BASE, { method: "POST", json: body });
-export const update = (id: number, body: Partial<RequestLeaveTypeDTO>): Promise<ResponseLeaveTypeDTO> => apiFetch<ResponseLeaveTypeDTO>(`${BASE}/${id}`, { method: "PUT", json: body });
-export const remove = (id: number): Promise<{ deleted: number }> => apiFetch<{ deleted: number }>(`${BASE}/${id}`, { method: "DELETE" });
+export const list = async (params: QueryDivisionDTO = {}): Promise<ResponseDivisionListDTO> =>
+    parseRbacResponse(ResponseDivisionListSchema, await apiFetch<unknown>(BASE, {
+        searchParams: { page: params.page, take: params.take, search: params.search, parent_id: params.parent_id, visibility: params.visibility },
+    }));
+export const create = async (body: RequestDivisionDTO): Promise<ResponseDivisionDTO> =>
+    parseRbacResponse(ResponseDivisionSchema, await apiFetch<unknown>(BASE, { method: "POST", json: body }));
+export const update = async (id: string, body: Partial<RequestDivisionDTO>): Promise<ResponseDivisionDTO> =>
+    parseRbacResponse(ResponseDivisionSchema, await apiFetch<unknown>(`${BASE}/${id}`, { method: "PATCH", json: body }));
+// hide = soft-delete, show = restore.
+export const changeVisibility = (id: string, action: "hide" | "show"): Promise<{ message: string }> =>
+    apiFetch(`${BASE}/${id}/visibility`, { method: "PATCH", searchParams: { action } });
 ```
 
+- Parse each response with its shared schema (FD02). `parseRbacResponse` turns a parse failure
+  into `ApiClientError(502)`.
 - Use the method the backend route declares (`PUT` or `PATCH`). Read the route file, or
   `docs/modules/<module>/api.md` and the plan before the `be` track merges.
 - An action without data returns `Promise<void>`. An export returns `Promise<Blob>` through
@@ -136,45 +151,67 @@ export const remove = (id: number): Promise<{ deleted: number }> => apiFetch<{ d
 - Always go through a service, never `apiFetch` in a component (FA02). The service is also the
   mock point for hook tests (FQ03).
 
-## Query factory — `leave-type.queries.ts`
+## Query factory — `division.queries.ts`
+
+From `src/features/rbac/division/division.queries.ts`; the roots live in `src/features/rbac/rbac-keys.ts`
+(`RBAC_KEYS.division = ["rbac.division"]`):
 
 ```ts
 import { queryOptions } from "@tanstack/react-query";
-import * as service from "./leave-type.service";
-import type { QueryLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
+import { RBAC_KEYS } from "../rbac-keys";
+import * as divisionService from "./division.service";
 
-export const LEAVE_TYPE_KEY = "master.leave-type";
-export const leaveTypeQueries = {
-    list: (params: QueryLeaveTypeDTO) => queryOptions({ queryKey: [LEAVE_TYPE_KEY, params], queryFn: () => service.list(params) }),
-    detail: (id: number) => queryOptions({ queryKey: [LEAVE_TYPE_KEY, id], queryFn: () => service.detail(id) }),
+export const divisionQueries = {
+    tree: () => queryOptions({ queryKey: [...RBAC_KEYS.division, "tree"] as const, queryFn: () => divisionService.tree(), staleTime: 30_000 }),
+    hidden: () => queryOptions({
+        queryKey: [...RBAC_KEYS.division, "hidden"] as const,
+        queryFn: () => divisionService.list({ visibility: "hidden", take: 100 }),
+        staleTime: 30_000,
+    }),
 };
 ```
+
+Every key of the feature starts with its root, so one `invalidateQueries({ queryKey: root })`
+reaches all of them (FD05). A list with params puts them in the key:
+`[...USER_LIST_KEY, params]` in `src/features/user/user.queries.ts`.
 
 The loader and the hook call the same factory with the same input, so the hook hits the cache
 that the loader filled. `setupRouterSsrQueryIntegration` handles hydration. A conditional
 single query spreads the factory: `useQuery({ ...xQueries.detail(id), enabled: !!id })` is
 fine only when nothing calls `.refetch()` on it (next section).
 
-## Feature hooks — `use.leave-type.ts`
+## Feature hooks — `use.division.ts`
 
-READ — list and detail in one hook, gated with `skipToken`. `refetch` calls only the active
-query:
+READ — one hook per query is the simplest shape (`useUserList`, `useUserDetail` in
+`src/features/user/use.user.ts`). Gate a query that may not run with `skipToken`
+(`useHiddenDivisions` in `src/features/rbac/division/use.division.ts`):
 
 ```ts
-export function useLeaveType(params?: QueryLeaveTypeDTO, id?: number) {
-    const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
+export function useHiddenDivisions(canManage: boolean) {
+    const options = divisionQueries.hidden();
+    const q = useQuery({ ...options, queryFn: canManage ? options.queryFn : skipToken });
+    return { items: q.data?.items ?? NO_DIVISIONS, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
+}
+```
+
+A combined list and detail hook gates both queries with `skipToken`, and `refetch` calls only
+the active query. No HRIS hook combines them; `X`, `x`, and `xQueries` are placeholders:
+
+```ts
+export function useX(params?: QueryXDTO, id?: string) {
+    const validId = typeof id === "string" && id.length > 0;
     const listActive = params !== undefined && !validId;
     const detailActive = validId && params === undefined;
     const list = useQuery({
-        queryKey: leaveTypeQueries.list(params ?? {}).queryKey,
-        queryFn: listActive ? leaveTypeQueries.list(params).queryFn : skipToken,
+        queryKey: xQueries.list(params ?? {}).queryKey,
+        queryFn: listActive ? xQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        queryKey: leaveTypeQueries.detail(validId ? id : 0).queryKey,
-        queryFn: detailActive ? leaveTypeQueries.detail(id).queryFn : skipToken,
+        queryKey: xQueries.detail(validId ? id : "").queryKey,
+        queryFn: detailActive ? xQueries.detail(id).queryFn : skipToken,
     });
     return {
-        leaveTypes: list.data, leaveType: detail.data,
+        items: list.data, item: detail.data,
         isLoading: list.isLoading || detail.isLoading, isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
@@ -201,72 +238,76 @@ refetch of that query still sets its `error` state (bug above). So gate the quer
 earlier list modules. Copy the gating of `queryFn` and the `refetch` from the example above.
 HRIS code that gates with `skipToken`: `src/features/rbac/account/use.account.ts`.
 
-WRITE — create and update. The toast text follows DS-W03:
+WRITE — create and update, from `useFormDivision`. The toast text follows DS-W03:
 
 ```ts
-export function useFormLeaveType() {
+export function useFormDivision() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: [LEAVE_TYPE_KEY], type: "all" });
 
-    const create = useMutation<ResponseLeaveTypeDTO, ApiClientError, RequestLeaveTypeDTO>({
-        mutationKey: [LEAVE_TYPE_KEY, "create"],
-        mutationFn: (body) => leaveTypeService.create(body),
+    // Create errors are mapped by the form (field errors) and the dialog (toast).
+    const create = useMutation<ResponseDivisionDTO, ApiClientError, RequestDivisionDTO>({
+        mutationFn: (body) => divisionService.create(body),
         onSuccess: () => {
-            setNotif({ title: "Jenis Cuti", message: "Jenis cuti ditambahkan" });
-            void invalidate();
+            setNotif({ title: "Tambah Divisi", message: "Divisi berhasil ditambahkan" });
+            invalidateKeys(qc, DIVISION_DEPENDENTS);
         },
     });
-    const update = useMutation<ResponseLeaveTypeDTO, ApiClientError, { id: number; body: Partial<RequestLeaveTypeDTO> }>({
-        mutationKey: [LEAVE_TYPE_KEY, "update"],
-        mutationFn: ({ id, body }) => leaveTypeService.update(id, body),
-        onSuccess: () => { setNotif({ title: "Jenis Cuti", message: "Jenis cuti diperbarui" }); void invalidate(); },
+    const update = useMutation<ResponseDivisionDTO, ApiClientError, { id: string; body: Partial<RequestDivisionDTO> }>({
+        mutationFn: ({ id, body }) => divisionService.update(id, body),
+        onSuccess: () => {
+            setNotif({ title: "Ubah Divisi", message: "Divisi berhasil diperbarui" });
+            invalidateKeys(qc, DIVISION_DEPENDENTS);
+        },
+        onError: (err) => setError({ message: err.message || "Gagal memperbarui divisi" }),
     });
     return { create, update };
 }
 ```
 
-ACTION — non-CRUD verbs (delete, status, bulk, restore). An action hook may set `errorAtom` in
-`onError` when no form shows the error:
+ACTION — non-CRUD verbs (delete, status, bulk, restore), from `useActionDivision`. An action
+hook may set `errorAtom` in `onError` when no form shows the error:
 
 ```ts
-const remove = useMutation<{ deleted: number }, ApiClientError, number>({
-    mutationFn: (id) => leaveTypeService.remove(id),
+const hide = useMutation<{ message: string }, ApiClientError, string>({
+    mutationFn: (id) => divisionService.changeVisibility(id, "hide"),
     onSuccess: () => {
-        setNotif({ title: "Jenis Cuti", message: "Jenis cuti dihapus" });
-        void qc.invalidateQueries({ queryKey: [LEAVE_TYPE_KEY], type: "all" });
+        setNotif({ title: "Sembunyikan Divisi", message: "Divisi disembunyikan" });
+        invalidateKeys(qc, DIVISION_DEPENDENTS);
     },
-    onError: (err) => setError({ message: err.message || "Gagal menghapus jenis cuti" }),
+    onError: (err) => setError({ message: err.message || "Gagal menyembunyikan divisi" }),
 });
 ```
 
-TABLE STATE and QUERY wrapper (full URL-state rules: `frontend-route`
-`references/search-state.md`; HRIS code: `useUserTableState`, `useUserQuery` in
-`src/features/user/use.user.ts`):
+TABLE STATE and QUERY wrapper, shortened from `useUserTableState` and `useUserQuery` in
+`src/features/user/use.user.ts` (full URL-state rules: `frontend-route`
+`references/search-state.md`):
 
 ```ts
-const ROUTE_ID = "/(application)/master/leave-type/";
-const ROUTE_PATH = "/master/leave-type/";
+// `useSearch` resolves `from` against the route ID (group included);
+// `useNavigate` resolves `from` against the fullPath (group stripped).
+const ROUTE_ID = "/(application)/user/";
+const ROUTE_PATH = "/user/";
 
-export function useLeaveTypeTableState() {
+export function useUserTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = QueryLeaveTypeSchema.parse(useSearch({ from: ROUTE_ID }));
+    const search = useSearch({ from: ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryLeaveTypeDTO>) =>
-            navigate({ from: ROUTE_PATH, search: (prev: QueryLeaveTypeDTO) => ({ ...prev, ...next }) }),
+        (next: Partial<QueryUserDTO>) => navigate({ from: ROUTE_PATH, search: (prev: QueryUserDTO) => ({ ...prev, ...next }) }),
         [navigate],
     );
     const commitSearch = useCallback((value: string) => {
-        void patch({ search: value.trim() || undefined, page: 1 });
+        void patch({ search: value || undefined, page: 1 });
     }, [patch]);
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
-    // sortBy / sortOrder; filters; queryParams via useMemo; setPage, setPageSize (resets page: 1)
+    // queryParams via useMemo; setPage, setPageSize (resets page: 1), filter setters
     // Never `useState(search.search)` + `useDebounce` + effect: see frontend-route search-state.md
 }
 
-export function useLeaveTypeQuery(params: QueryLeaveTypeDTO) {
-    const q = useLeaveType(params);
-    return { data: q.leaveTypes?.items ?? [], meta: q.leaveTypes, ...q };
+export function useUserQuery(params: QueryUserDTO) {
+    const q = useUserList(params);
+    return { items: q.data?.items ?? [], total: q.data?.total ?? 0, isLoading: q.isLoading, isFetching: q.isFetching, isError: q.isError, refetch: q.refetch };
 }
 ```
 
@@ -278,14 +319,23 @@ export function useLeaveTypeQuery(params: QueryLeaveTypeDTO) {
 
 ## Option lists and pickers
 
-A picker hook in its own file (`use.<feature>-picker.ts`, kebab-case leaf) loads one page of
-options with a longer `staleTime`, then maps to `{ value, label, description }`:
+A picker hook loads its options with a longer `staleTime`, then maps them to
+`{ value, label, description }`. HRIS example: `useRoleOptions` in `src/features/user/use.user.ts`
+with `roleOptionQueries` in `user.queries.ts`:
 
 ```ts
-const query = useQuery({ ...leaveTypeQueries.list({ is_active: true, sortBy: "name", sortOrder: "asc", take: 500 }), staleTime: 5 * 60_000 });
+export const roleOptionQueries = {
+    options: () => queryOptions({ queryKey: USER_ROLE_OPTIONS_KEY, queryFn: userService.listRoleOptions, staleTime: 5 * 60 * 1000 }),
+};
+export function useRoleOptions(options?: UseRoleOptionsOptions) {
+    const { data, isLoading } = useQuery(roleOptionQueries.options());
+    return { options: toRoleSelectOptions(data ?? [], options), isLoading };
+}
 ```
 
-- Explain in a comment why one page is complete (here: the server caps active leave types at 200).
+- A new picker hook goes in its own file (`use.<feature>-picker.ts`, kebab-case leaf).
+- When a picker loads one page of a paged list, explain in a comment why one page is complete
+  (for example a server cap on the number of active rows).
 - Merge the options the record already carries, so a retired option never blocks an edit.
 - A small catalog may load all pages through an infinite query (§ Infinite query). `nextListPage`
   still bounds its pages. A screen may use it for a filter.
@@ -311,15 +361,15 @@ list: () =>
     }),
 ```
 
-A list screen `feed` takes the query without `page` and `take`, and sets `take` itself
-(example of a target module):
+A list screen `feed` takes the query without `page` and `take`, and sets `take` itself. No HRIS
+list screen has one yet; `X` and `x` are placeholders:
 
 ```ts
-feed: (query: Omit<QueryLeaveRequestDTO, "page" | "take"> = {}) =>
+feed: (query: Omit<QueryXDTO, "page" | "take"> = {}) =>
     infiniteQueryOptions({
-        queryKey: leaveRequestKeys.feed(query),   // nests under the feature root key (FD05)
+        queryKey: xKeys.feed(query),   // nests under the feature root key (FD05)
         initialPageParam: 1,
-        queryFn: ({ pageParam }) => leaveRequestService.list({ ...query, page: pageParam as number, take: 25 }),
+        queryFn: ({ pageParam }) => xService.list({ ...query, page: pageParam as number, take: 25 }),
         getNextPageParam: (lastPage) => nextListPage(lastPage),
     }),
 ```
@@ -396,25 +446,28 @@ Use this pattern when a loaded list must show a confirmed change immediately.
 
 ## Cross-feature invalidation
 
-A mutation that changes data of other features invalidates their roots. Put a shared helper in
-`src/lib/` when two features need the same set. No HRIS helper exists yet; an example for the
-target leave domain:
+A mutation that changes data of other features invalidates their roots. HRIS example:
+`src/features/rbac/rbac-keys.ts` and `use.division.ts`. A Division name shows in the tree, in
+Role names, in account rows, and in the user Role dropdown:
 
 ```ts
-export const invalidateLeaveBalance = async (client: QueryClient): Promise<void> => {
-    await Promise.all([
-        client.invalidateQueries({ queryKey: ["leave.request"], type: "all" }),
-        client.invalidateQueries({ queryKey: ["leave.balance"], type: "all" }),
-    ]);
-};
+// rbac-keys.ts
+export function invalidateKeys(qc: QueryClient, keys: readonly (readonly string[])[]): void {
+    for (const queryKey of keys) void qc.invalidateQueries({ queryKey, type: "all" });
+}
+// use.division.ts
+const DIVISION_DEPENDENTS = [RBAC_KEYS.division, RBAC_KEYS.role, RBAC_KEYS.account, USER_ROLE_OPTIONS_KEY] as const;
 ```
+
+Put a shared helper in `src/lib/` when features outside one module need the same set.
 
 ## Tests outline
 
 Recipes: `frontend-testing` `references/patterns.md`. Per feature, in `src/test/<module>/`:
 
 - `<feature>.service.test.ts` — `vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }))`. Assert the
-  exact calls: `expect(apiFetchMock.mock.calls).toEqual([["/master/leave-type", { searchParams: {...} }], ...])` (FQ07).
+  exact calls, for example `expect(apiFetchMock).toHaveBeenCalledWith("/rbac/divisions", { searchParams: {...} })`
+  in `src/test/rbac/division.service.test.ts` (FQ07).
 - `use.<feature>.test.tsx` — `/** @vitest-environment jsdom */`, `vi.mock` the service module,
   `renderHook` with a fresh `QueryClient` (`retry: false`) and a `JotaiProvider` around it.
   Assert the service call and `invalidateQueries` with `{ queryKey: [ROOT], type: "all" }`.

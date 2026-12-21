@@ -4,7 +4,8 @@ import { dirname, posix, relative, resolve, sep } from "node:path";
 
 // Skill hygiene checks (AGENTS.md → Skills). The agent skill listing shows the description of
 // each skill; a long description is cut, and a long total hides descriptions. A dead path in a
-// skill sends the next agent to a file that does not exist. Files are read only.
+// skill sends the next agent to a file that does not exist. The path check reads paths in inline
+// code and Markdown links only; a path in plain text is not checked. Files are read only.
 
 /** The maximum length of one `description` (Agent Skills frontmatter limit). */
 export const DESCRIPTION_LIMIT = 1024;
@@ -122,7 +123,7 @@ function candidates(root: string, skillDirs: string[], fileDir: string, citation
 /**
  * Checks every skill in `.agents/skills/`: one description each, at most DESCRIPTION_LIMIT
  * characters and without an XML tag, all descriptions at most TOTAL_LIMIT characters, and every
- * repo path that a skill file cites in inline code or a link exists.
+ * repo path that a skill file cites in inline code or a Markdown link exists. Plain text is not read.
  */
 export async function checkSkills(root: string): Promise<SkillCheck> {
     const errors: string[] = [];

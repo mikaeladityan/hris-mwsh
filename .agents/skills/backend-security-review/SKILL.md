@@ -45,8 +45,9 @@ the merge base when the PR base may have advanced. On uncommitted work, read the
 
 - [ ] Every route registration has `requirePerm(key)` or `requireAnyPerm(...)` as its first
       middleware (BSEC001). Public routes are listed in S24.
-      The S01 exceptions are `me/` self-service routes and `GLOBAL_LOOKUP_READ_ROUTES` lists
-      (`../backend-dev-flow/references/rules/security.md` → S01). For a global lookup list, check
+      The S01 exceptions are `me/` self-service routes and the lists in
+      `scripts/check-security-quality.ts` → `GLOBAL_LOOKUP_READ_ROUTES` (empty in HRIS today;
+      `../backend-dev-flow/references/rules/security.md` → S01). For a global lookup list, check
       that it returns only the reference data S01 allows. Check that `GET /:id` and the writes keep their key.
 - [ ] The key matches the action: read / create or write / update / delete / restore; sensitive
       actions use their own key. Sub-routes (`/import/*`, `/export`, `/report/*`, `/sheet/*`,
@@ -148,8 +149,11 @@ Balances, money, and document status are fraud targets. Apply every check that f
 
 ### 9. Identity, outbound calls, cost, surface (S20–S26)
 
-- [ ] `/api/app/*` accepts only a PASETO access token, `/api/auth/refresh` only a refresh token.
-      A new route group has its own credential. Another credential kind is 401, with a test per group (S20).
+- [ ] `/api/app/*` accepts only a PASETO access token as Bearer. `/api/auth/refresh` accepts only a
+      refresh token, read from the body or the refresh cookie (`getRefreshToken` in
+      `apps/api/src/modules/auth/auth.controller.ts`). A new route group has its own credential.
+      Each group has a wrong-credential test: a refresh token as Bearer on one `/api/app/*` route → 401;
+      an access token in the refresh body → 401 (S20).
       No identity or role is read from a path, header, or body field.
 - [ ] No request goes to a URL from a user, a setting, or a job payload without the host and
       scheme allowlist and the private-address block after DNS resolution (S21).

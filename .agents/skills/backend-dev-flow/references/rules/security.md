@@ -37,8 +37,9 @@ This section owns the two S01 exceptions. Their tests: T02 (`testing.md`).
   writes only rows of that account (S05). Use it for "my profile", "change my password", "my
   address". Do not use it when a permission key fits, or when the handler reaches another account's row.
 - **Global lookup read.** The `GET /` list route of a master lookup that holds only reference data
-  (names, codes) has no `requirePerm`. The list is global data that many screens read. The routes
-  are in `GLOBAL_LOOKUP_READ_ROUTES` of `scripts/check-security-quality.ts`. `authenticate` and
+  (names, codes) has no `requirePerm`. The list is global data that many screens read. The source
+  of truth is `scripts/check-security-quality.ts` → `GLOBAL_LOOKUP_READ_ROUTES`. HRIS has no global
+  lookup route yet, so the set is empty and every list route needs `requirePerm`. `authenticate` and
   `requireActive` still apply. In a listed file, only the `.get("/", ...)` registration is exempt;
   `GET /:id` and every write keep their `requirePerm`. Add a route to the list only with an owner
   decision recorded in a plan.
@@ -302,14 +303,21 @@ Each group has one credential and one middleware:
 - `/api/app/*`: `authenticate` (`src/middleware/auth.ts`) accepts only a PASETO access token.
   `decryptAccess` rejects any token whose `type` is not `"access"` (`src/lib/paseto.ts`), so a
   refresh token is 401.
-- `/api/auth/refresh`: only a refresh token (`decryptRefresh`, `type: "refresh"`).
+- `/api/auth/refresh`: only a refresh token. The handler reads it from the body (`refreshToken`)
+  or from the refresh cookie (`getRefreshToken` in `src/modules/auth/auth.controller.ts`), never
+  from the `Authorization` header. `decryptRefresh` rejects any `type` other than `"refresh"`, so an
+  access token there is 401 ("Invalid refresh token").
 - A new route group (for example a server-to-server API) gets its own credential and middleware,
   and a user token on it is 401. Design it with the user first.
 - The actor, role, permissions, and `is_system` come from the verified credential. Never from a
   path, a header, or a body field (S10).
 
-**Test.** A refresh token as the Bearer token on one `/api/app/*` route → 401 (gap: § Gaps). A
-new route group tests a user token on it → 401.
+**Test.** Write one wrong-credential test per existing route group:
+1. Log in, then send the refresh token as `Authorization: Bearer <refresh token>` to one
+   `/api/app/*` route (for example `GET /api/app/rbac/divisions`). Expect 401 (gap: § Gaps).
+2. Send the access token as `refreshToken` in the body of `POST /api/auth/refresh`, with no
+   refresh cookie. Expect 401.
+A new route group adds the same test: a user token on it → 401.
 
 ## S21 — No server-side request to a user-supplied URL (SSRF)
 

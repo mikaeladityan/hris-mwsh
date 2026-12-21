@@ -106,6 +106,12 @@ test("resolves a package script and a reference of another skill", async () => {
     expect((await checkSkills(root)).errors).toEqual([]);
 });
 
+test("checks only inline code and links, not a path in plain text", async () => {
+    const root = await fixture();
+    await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, "Read docs/missing.md before editing.\n"));
+    expect((await checkSkills(root)).errors).toEqual([]);
+});
+
 test("reads no link inside inline code", async () => {
     const root = await fixture();
     await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, "Call `OWNER_KEYS[type](slug)` here.\n"));

@@ -394,7 +394,7 @@ to `references/` or `templates/` so agents load only what the task needs.
 
 Authoring rules; `bun run check:skills` checks the first two:
 - A `SKILL.md` description has at most 1,024 characters and no XML tag. All descriptions total at most 11,000.
-- Every repo path that a skill cites exists. Write a future path as a placeholder.
+- Every repo path in inline code or a link exists. Write a future path as a placeholder.
 - Examples use HRIS terms (`docs/product-context.md`): real HRIS code, or a target domain marked as a pattern.
 - Never cite another repository.
 
