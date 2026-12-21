@@ -128,3 +128,7 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | hand-off BE | T9 | claude:sonnet | 3f0b664 | – | 0 | next ARC (Mikael Aditya N) for records |
 | T10 records | T10 | claude:opus | da86b41 | edit `docs/modules/rbac/README.md`, `docs/prd/README.md` | 0 | BR8, AB2, D13 say `implemented` (D11 and D14 have no status cell); PRD row `rbac` `implemented`, `Next: -` |
 | hand-off ARC | T11 | claude:opus | records commit | – | 0 | next QA (Mikael Aditya N) |
+| security scan | – | claude:opus | e782812 | `bun run check:security -- --base 6845a55 --head HEAD` | 0 | `security-quality: PASS (12 changed files, 1 security scope(s))`; the evidence file `Re-review:` line (0 findings) still holds |
+| review CODE r1 | – | codex:gpt-6-luna medium | e782812 | `codex exec -s read-only` (`/tmp/hris-audit/divname-code-r1.txt`) | 0 | APPROVED, no finding; `docs/reviews/2026-12-22-division-name-unique-code-branch-r1.md` |
+| self-review QA | T12 | claude:opus | e782812 | `docs/qa/README.md` checklist | 0 | `QA report: n/a` holds: no endpoint, screen, or form change; AC8–AC11 are automated tests (`division_name_test.go`, `division_test.go`) |
+| close-out | T13 | claude:opus | e782812 | `lessons.ts check` | 0 | Lessons: L580. Fold due: 19 active lessons |
