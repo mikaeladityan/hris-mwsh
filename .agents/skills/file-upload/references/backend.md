@@ -1,133 +1,127 @@
-# File and Document Upload — Backend
+# File and Document Upload — Backend (Go)
 
-No HRIS module stores business documents yet. The first one becomes the canonical example
-(`implementations.md`). It has the full set: owner permission per owner type,
-`assertDocumentFile`, an active limit, `expected_version`, an idempotency key with a request
-hash, S3 cleanup, a tombstone delete, and audit events. Files:
-`<module>/<scope>/attachment.{route,controller,service}.ts`.
-HRIS upload today: `apps/api/src/modules/application/me/signature/` (image, S3 first, then the DB).
+Implemented today: the photo and the signature in `apps/api/internal/modules/me/`. A document
+upload is `Pattern (no HRIS implementation yet)`. The first one becomes the canonical example
+(`implementations.md`). The document pattern adds an owner permission, an idempotency key, and a
+tombstone delete on top of the image flow.
 
-Library helpers (business-agnostic, A08):
+## Parts
 
-| File | Exports | Use |
-|---|---|---|
-| `src/lib/document-file.ts` | `DOCUMENT_FILE_MAX_BYTES`, `detectDocumentFile(buf, mime)`, `assertDocumentFile(buf, mime, size)` | PDF/PNG/JPEG/WebP by magic bytes; the declared MIME must match |
-| `src/lib/s3.ts` | `putObject`, `deleteObject`, `presignUrl`, `presignPutUrl`, `generateKey`, `keyFromUrl` | `Bun.S3Client`; errors become `StorageError` (`S3_UPLOAD_ERROR`, `S3_DELETE_ERROR`) |
-| `src/lib/image.ts` | `toWebp(buf, { maxSize, quality })` | sharp: rotate, fit inside, WebP; errors become `ImageProcessError` |
-| `src/lib/get.file.ts` | `GetUploadedFile` (CSV), `GetUploadedJsonFile` (JSON), `MAX_FILE_BYTES` 10 MiB | Import uploads: content-length check, MIME allowlist, size check |
+| File | Holds |
+|---|---|
+| `apps/api/internal/platform/storage/storage.go` | `S3` client (`Put`, `Delete`, `PresignGet`), `GenerateKey(module, entityID, ext)` |
+| `apps/api/internal/platform/deps/deps.go` | `deps.Storage`: the interface a module takes. A test passes a fake |
+| `apps/api/internal/modules/me/upload.go` | `imageRules`, `readImage`: multipart read, type, size, content |
+| `apps/api/internal/modules/me/image.go` | `imageExt` allowlist, `checkImage` (declared type vs `http.DetectContentType`, header decode) |
+| `apps/api/internal/modules/me/reencode.go` | `reencode`: decode, EXIF orientation, fit, encode; the decode budget and slots |
+| `apps/api/internal/modules/me/profile.go`, `signature.go` | Limits, `photoRules`, `signatureRules`, the service and handler functions |
+| `apps/api/internal/modules/me/routes.go` | The route chain and the `BodyLimit` guards |
+| `apps/api/internal/app/app.go` | `defaultBodyLimit` (1 MiB) and `uploadPaths` |
 
-## Route
+## Route and body limit
 
-```ts
-// 50 MiB file + multipart overhead; the service re-checks the exact file size.
-const MAX_MULTIPART_BYTES = DOCUMENT_FILE_MAX_BYTES + 1024 * 1024;
-
-route.post("/:owner_type/:owner_slug",
-    requireAnyPerm(...WRITE_KEYS),            // coarse gate before the body is read
-    validate("param", ParamOwnerSchema),
-    requireOwnerPerm("write"),                // exact key of the owner type
-    bodyLimit({ maxSize: MAX_MULTIPART_BYTES, onError: () => { throw new PayloadTooLargeError("Ukuran file maksimal 50 MB", "DOCUMENT_FILE_TOO_LARGE"); } }),
-    uploadHandler,
-);
-route.get("/:owner_type/:owner_slug/:attachment_slug/download", requireAnyPerm(...READ_KEYS), validate("param", …), requireOwnerPerm("read"), downloadHandler);
-route.delete("/:owner_type/:owner_slug/:attachment_slug", requireAnyPerm(...WRITE_KEYS), validate("param", …), requireOwnerPerm("write"), validate("json", RemoveSchema), removeHandler);
+```go
+photoBody := middleware.BodyLimit(maxPhotoBody, "Ukuran multipart foto melebihi batas")
+route("POST /api/app/me/photo", h.uploadPhoto, forbid, photoBody)
 ```
 
-- A single-owner feature uses one `requirePerm(key)`. A feature with several categories may use
-  `requireAnyPerm` over the category keys; the service then checks the exact category.
-- `bodyLimit` runs before any body parse (S06). The service checks the exact `file.size` again.
+- `route` builds the chain: `Authenticate`, `RequireActive`, the guards, `Validate`, the handler.
+  The 401 and the 403 come before the body is read.
+- `BodyLimit` refuses a declared length over the cap. It also fails a body that grows past the cap
+  while it streams (S06).
+- `app.go` wraps the whole router in `DefaultBodyLimit(1 MiB, ..., uploadPaths...)`. An outer cap
+  cannot be raised by an inner one. Add the path of a new upload route to `uploadPaths`, or the
+  1 MiB default refuses the file.
+- A route with a document owner adds `RequirePerm` (`apps/api/internal/platform/httpx/middleware/perm.go`)
+  before the body guard. A `me/` route has no key: it touches only the token account (S01 exception, S05).
 
-## Controller
+## Handler: read and check the file
 
-```ts
-// validate() supports json/query/param only; multipart text fields are parsed here with the shared schema.
-export const uploadHandler = async (c: Ctx) => {
-    const { owner_type, owner_slug } = getValidated<ParamDTO>(c, "param");
-    const body = await c.req.parseBody({ all: true });
-    const file = body["file"];
-    if (Array.isArray(file)) throw new ValidationError("Kirim satu file per unggahan", [{ path: ["file"], message: "Kirim satu file per unggahan" }]);
-    if (!(file instanceof File)) throw new ValidationError("File lampiran wajib diisi", [{ path: ["file"], message: "File lampiran wajib diisi" }]);
-    const fields = Object.fromEntries(Object.entries(body).filter(([key]) => key !== "file"));
-    const parsed = UploadFieldsSchema.safeParse(fields);          // strict: extra fields fail
-    if (!parsed.success) throw new ValidationError("Data lampiran tidak valid", parsed.error.issues.map((i) => ({ path: i.path, message: i.message })));
-    const { attachment, replayed } = await service.upload(owner_type, owner_slug, parsed.data, file, c.get("user"));
-    if (replayed) return sendSuccess(c, attachment, 200);
-    await logActivity(c, "UPDATE", `Attachment ${attachment.slug} "${attachment.title}" uploaded to ${owner_type} ${owner_slug}`);
-    return sendSuccess(c, attachment, 201);
-};
+`readImage(r, rules)` runs in this order:
+
+1. `ParseMultipartForm`. A failure returns the `AppError` of the body limit, or a 422 with `rules.missing`.
+2. Take the first header of the field `file`. None → 422.
+3. Declared type not in `imageExt` → 422 `rules.badType`.
+4. `fh.Size > rules.maxFile` → 413 `IMAGE_TOO_LARGE`.
+5. Read at most `maxFile + 1` bytes.
+6. `checkImage`: the declared type must equal `http.DetectContentType(data)`. Then read the header
+   (`png.DecodeConfig`, `jpeg.DecodeConfig`). A client controls the declared type, never the bytes.
+7. `reencode`: stored bytes are a new encoding of the pixels (below).
+
+`defer r.MultipartForm.RemoveAll()` removes temporary files. A new image feature builds an
+`imageRules` value with its own limits and messages. A document feature writes a sibling
+function that detects PDF, PNG, JPEG, and WebP by magic bytes.
+
+## Re-encode and memory
+
+`reencode` refuses a decompression bomb before it decodes pixels:
+
+- `maxPixels` is 40,000,000.
+- `maxDecodedBytes` is 160 MiB: width × height × bytes per pixel of the color model.
+- `decodeSlots` allows two decodes at once in the process. A request waits for a slot or ends with its context.
+
+Output: a photo is JPEG at quality 80 on a white background. A signature is PNG with transparency.
+The stored object never holds the metadata of the source, such as the GPS location of a phone photo.
+Heavy work for a large file belongs in a River job (C01, `backend-jobs`).
+
+## Service: store, then write the row
+
+Order for a new object (`uploadPhoto`, `uploadSignature`):
+
+1. Read the current row (and its key).
+2. `key := newKey("<module>", ownerID, img.ext)`. `newKey` is `storage.GenerateKey`: random UUID, never the file name.
+3. `s.putObject(ctx, key, img)`. A storage failure answers 502 and keeps the old row.
+4. Write the row. The signature case runs `DeactivateSignatures` and `InsertSignature` in `db.InTx`.
+   A unique violation maps to 409 `SIGNATURE_UPLOAD_CONFLICT`.
+5. On a row error: `s.deleteObject(ctx, key)`, then return the error. A row never names a missing object.
+   Clean up only after a failed transaction. After the commit the row references the object.
+6. After success, the photo flow deletes the old object. A failure here logs a warning
+   (`could not delete an object`) and still answers 200. The signature flow keeps the old object,
+   because the old row stays as history. Delete uses `context.WithoutCancel`, so a closed request does not skip it.
+7. Build the presigned URL after the commit. A presign failure never deletes a committed object.
+
+Rules:
+- A check-then-act on the owner row uses one transaction and a locked row, or an atomic update with a guard (D12, D14).
+- Two or more writes use `db.InTx` (D03). A single write maps its error through the module `errors.go`.
+- Each POST, PUT, PATCH, and DELETE handler writes the activity log through `activity.Writer` (S02).
+  The `me` module calls `h.svc.logActivity(ctx, activity.Update, "Uploaded signature")`.
+
+## Download
+
+The image routes return a presigned URL inside the profile or signature response:
+
+```go
+url, err := s.storage.PresignGet(ctx, key, s.presign)   // s.presign = S3_PRESIGNED_TTL_SEC
 ```
 
-- H02 names `validate("json")`. Multipart has no `validate` target; parsing the fields with the
-  shared schema in the controller is the accepted pattern (review only).
-- A replay returns 200 and writes no second activity line.
+- A storage error maps to `S3_PRESIGN_ERROR`.
+- A document download checks the owner and the scope before the row lookup, so a caller cannot probe ids (S05).
+  A foreign owner gets 404.
+- A document response returns `{ url, expires_at }`. A download changes no data: no activity log, no transaction.
+- Set a content disposition with RFC 5987 encoding (`filename*=UTF-8''<percent-encoded name>`) when the
+  presign call supports it. Keep control characters of the original name out of the header.
 
-## Service — upload
+## Document pattern (no HRIS implementation yet)
 
-Order:
+Add these to the image flow:
 
-1. `authorizeOwner(type, slug, actor, "write")`: the owner exists, the actor holds the owner key
-   and the category read key, the owner state allows attachments (S05). Out of scope → 404.
-2. Read the buffer. Compute `request_hash` over owner, title, version, name, MIME, size, and the
-   SHA-256 of the content.
-3. Replay lookup by `idempotency_key`: same hash → return the first row (`replayed: true`);
-   other hash → 409 `IDEMPOTENCY_CONFLICT` (S11).
-4. `assertDocumentFile(buffer, file.type, file.size)` → 413 or 400 before any S3 call (S19).
-5. Active limit outside the lock (cheap rejection).
-6. `key = <prefix>/<owner id>/<randomUUID()>.<detected extension>`; `putObject(key, buffer, detected.mime)`.
-7. `prisma.$transaction`: lock the owner (`SELECT … FOR UPDATE` or version row, D14) → replay
-   lookup again → `expected_version` check (409 `STALE_VERSION`, D12) → active limit again →
-   insert metadata → bump the owner version → audit or history row (D03).
-8. On any error after step 6: `deleteObject(key).catch(() => logger.warn("orphan …", { key }))`,
-   then rethrow. A Prisma unique error on the idempotency key → look up the concurrent replay.
-9. A replay found inside the transaction → delete this request's object; return the first row.
-
-Use the detected MIME and extension, never the declared ones. Cut `original_name` to 255 chars.
-
-## Service — download
-
-```ts
-const owner = await authorizeOwner(type, ownerSlug, actor, "read");     // before the lookup: no slug probing
-const row = await prisma.x.findFirst({ where: { slug, owner, deleted_at: null }, select: { file_key: true, original_name: true } });
-if (!row) throw new NotFoundError("Lampiran tidak ditemukan");
-const ttl = env.S3_PRESIGNED_TTL_SEC;
-// RFC 5987 encoding keeps quotes, CR/LF and other control characters in original_name out of the header.
-const contentDisposition = `inline; filename*=UTF-8''${encodeURIComponent(row.original_name || "lampiran")}`;
-return { url: presignUrl(row.file_key, ttl, { contentDisposition }), expires_at: new Date(Date.now() + ttl * 1000) };
-```
-
-A download changes no data: no activity log, no transaction.
-
-## Service — delete
-
-- One transaction: lock the owner → find the row → delete replay check
-  (`delete_idempotency_key`, `delete_request_hash`) → version check → `deleted_at` already set →
-  404 → tombstone update with `deleted_by`, `delete_reason` → version bump → audit or history row.
-- Keep the S3 object. The metadata stays for audit; the object follows the retention policy. No bucket retention policy file exists in the repo; it is not verified.
-
-## Images (photo, signature)
-
-`me/me.service.ts` (`uploadPhoto`) and `me/signature/signature.service.ts`:
-- MIME allowlist + size check, then `toWebp(buf, { maxSize: 512, quality: 80 })`. sharp rejects
-  non-images (`ImageProcessError`).
-- Key: `generateKey("accounts", accountId, "webp")`.
-- The response holds a presigned URL, not the key.
-- See `implementations.md` for the order and C01 drift. A new image feature follows the
-  document order (S3 first, then the DB).
+1. Owner permission per owner type. The service checks the key and the owner scope (S05).
+2. An `idempotency_key` (UUID) on the request. Store scope + key + a request hash with a unique index.
+   A replay returns the first row. A different payload returns 409 `IDEMPOTENCY_CONFLICT` (S11, T08).
+3. Detect the file type by magic bytes. Compare it with the declared type. Use the detected MIME and extension.
+4. An active-file limit per owner, checked again inside the transaction.
+5. A soft delete with `deleted_at`, `deleted_by`, and a reason. Keep the object for history (D11).
+6. A stale `expected_version` returns 409 `STALE_VERSION` (D12).
 
 ## Tests
 
-```ts
-const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
-const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
-const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
-```
-
 | File | Covers |
 |---|---|
-| `apps/api/src/test/<module>/<scope>/attachment.service.test.ts` | Upload, replay, conflict, stale version, limit, invalid bytes, cleanup on failure, download scope, tombstone delete |
-| `apps/api/src/test/<module>/<scope>/attachment.route.test.ts` | 201/200 replay, 400 two files, 413 body limit, 401, 403 per owner type |
-| `apps/api/src/test/me/signature/` | HRIS image upload: magic bytes, S3 first, cleanup on failure |
-| `apps/api/src/test/lib/document-file.test.ts` | Magic bytes per type; MIME mismatch; empty file |
-| `apps/api/src/test/lib/s3.test.ts` | Key shape and error mapping |
+| `apps/api/internal/modules/me/photo_test.go` | Store and sign, JPEG and WebP, replace deletes the old object, old-object delete failure still 200, storage failure 502 keeps the old photo, bad file 422 stores nothing, 413 over 5 MiB, body over 6 MiB refused before parsing, 401 |
+| `apps/api/internal/modules/me/signature_test.go` | The same for the signature (2 MiB file, 3 MiB body) |
+| `apps/api/internal/modules/me/image_test.go` | `checkImage`: type mismatch, corrupt header |
+| `apps/api/internal/modules/me/reencode_test.go` | Orientation, fit, metadata dropped, decode budget, concurrency slots |
+| `apps/api/internal/app/chain_test.go` | The 1 MiB default and the upload exemption |
 
-Build test files from bytes (`%PDF-`, PNG signature), not from real documents.
+A test passes a fake `deps.Storage` and a fixed `newKey`. It builds file bytes from signatures
+(PNG header, JPEG header), not from real documents. Run: `bun run --cwd apps/api test`.
