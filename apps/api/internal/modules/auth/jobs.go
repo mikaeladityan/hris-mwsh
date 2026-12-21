@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 	"github.com/robfig/cron/v3"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
@@ -35,10 +36,18 @@ type CleanupArgs struct{}
 // Kind is the job kind name (platform/jobs).
 func (CleanupArgs) Kind() string { return jobs.KindRefreshTokenCleanup }
 
-// InsertOpts makes the job unique while one is waiting, running, or scheduled: River unique jobs replace the
-// Redis SET NX lock of the BullMQ worker (ADR 0034 §5), so two runs never overlap.
+// InsertOpts makes the job unique while one is waiting, running, retrying, or scheduled: River unique jobs
+// replace the Redis SET NX lock of the BullMQ worker (ADR 0034 §5), so two runs never overlap. The state list
+// leaves out `completed`: River keeps a finished job for a day, and the default list would skip the next
+// daily insert as a duplicate (S1-F2).
 func (CleanupArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{MaxAttempts: cleanupMaxAttempts, UniqueOpts: river.UniqueOpts{ByArgs: true}}
+	return river.InsertOpts{
+		MaxAttempts: cleanupMaxAttempts,
+		UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
+			rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+		}},
+	}
 }
 
 // CleanupSchedule is the schedule of the job: every day at 04:00 in Asia/Jakarta.

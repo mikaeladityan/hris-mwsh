@@ -161,3 +161,33 @@ func TestTheCleanupJobIsUnique(t *testing.T) {
 		t.Fatalf("max attempts = %d", first.Job.MaxAttempts)
 	}
 }
+
+// S1-F2, AC16, BR14: a finished job stays in river_job for a day. It must not block the next daily
+// insert, or the cleanup would run every second day.
+func TestAFinishedCleanupJobDoesNotBlockTheNextInsert(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if err := jobs.Migrate(ctx, e.pool); err != nil {
+		t.Fatal(err)
+	}
+	client, err := jobs.NewInsertOnlyClient(e.pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := client.Insert(ctx, auth.CleanupArgs{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE river_job SET state = 'completed', finalized_at = now() WHERE id = $1`, first.Job.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := client.Insert(ctx, auth.CleanupArgs{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if second.UniqueSkippedAsDuplicate || second.Job.ID == first.Job.ID {
+		t.Fatalf("the insert after a completed job was skipped as a duplicate (ids %d / %d)", first.Job.ID, second.Job.ID)
+	}
+}
