@@ -3,9 +3,9 @@
 - Branch: `refactor/be-golang-bff`
 - Plan: `docs/plans/2026-12-21-be-golang-bff.md`
 - Module docs: none (platform change). Requirements: the plan `## Discovery` (BR1–BR16, AC1–AC19, X1–X6); ADR 0031–0034.
-- Tested code commit: `a234519` — the last commit that changes code. The report commit is always later (L384).
+- Tested code commit: `d5182c9` — the last commit that changes code. The report commit is always later (L384).
 - QA holder: Mikael Aditya N (solo mode; QA cases run by `claude:sonnet` workers and the orchestrator `claude:opus`) · Mode: solo
-- Result: PENDING (user black box sign-off)
+- Result: PASS
 
 Evidence folder: `.design-board/qa/be-golang-bff/` (local, gitignored). A file name without a folder is in `bb/`.
 No evidence file holds a password, a token, a cookie value, or a session ID.
@@ -47,7 +47,7 @@ AC1 note: a server function returns a refusal as a value (HTTP 200 with `ok:fals
 | BB26 | AC19 (added) | Signed in: GET `/me`, `/settings`, `/`, `/user?page=1&take=25`, `/activity-log?page=1&take=20` (HTML). No cookie: `/login`, `/`, `/user`. Check `Cache-Control`. | `private` or `no-store` on a page with user data; `/login` the same | Signed in: all five pages 200 with `cache-control: private, no-store`. `/me` body holds the account email (it carries user data). `/login` with no cookie: `private, no-store`. Server functions `userListFn` and `shellSessionFn`: `private, no-store`. The `307` that adds default search params (`/user`, `/activity-log`) carries no `Cache-Control` and no user data | PASS | `ac19-cache-control.txt` |
 | BB27 | AC3 | Orchestrator, Orca browser: sign in as superadmin on `localhost:3001`. Read `document.cookie`, `localStorage`, and `sessionStorage` with `orca eval`. Search each value for a token shape (`v3.local.`, a JWT, a long base64url string) | No token in browser storage or in a readable cookie | `document.cookie` names: `XSRF-TOKEN`, `local-session`, `__next_hmr_refresh_hash__`; none is from HRIS (`rg` finds none of them in `apps/web`; other local projects share the `localhost:3001` origin). `__Host-hris_session` is HttpOnly and not readable. Token-like values: 0. `sessionStorage` keys: none | PASS | `browser/ac3-storage.txt`, `browser/ac3-after-signin.txt` |
 | BB28 | AC18 | Orchestrator: `GET /` on the BFF with no cookie; save the headers and the body | A redirect to the sign-in page before any HTML of the shell | `307`, `location: /login?next=%2F`, body 0 bytes | PASS | `browser/ac18-headers.txt` |
-| BB30 | AC13 (reworded) | Re-run of BB20 after QA-F2, at `679e873`: change the reset-password response to `contract.MessageResult{Message: "wrong-type"}`. Run `go build ./...`, then `go test -run TestResetPassword ./internal/modules/user/` (private Redis on port 6381). Revert | The route test fails because the response does not match `openapi.yaml` | `go build` EXIT=0 (expected under the reworded AC). The test fails with the validator report `respcheck.go:54: response of POST /api/app/users/<id>/reset-password (200) does not match the spec: ... missing property 'success'`, separate from the old field assertion at `mutations_test.go:329`. Revert: `git status --short` empty | PASS | `ac13-recheck.txt` |
+| BB30 | AC13 (reworded) | Re-run of BB20 after QA-F2, at `679e873`: change the reset-password response to `contract.MessageResult{Message: "wrong-type"}`. Run `go build ./...`, then `go test -run TestResetPassword ./internal/modules/user/` (private Redis on port 6381). Revert | The route test fails because the response does not match `openapi.yaml` | `go build` EXIT=0 (expected under the reworded AC). The test fails with the validator report `respcheck.go:54: response of POST /api/app/users/<id>/reset-password (200) does not match the spec: ... missing property 'success'`, separate from the old field assertion at `mutations_test.go:329`. Revert: `git status --short` empty. Re-run at `d5182c9` (global statuses listed): the same validator failure | PASS | `ac13-recheck.txt` |
 
 ## White box
 
@@ -97,24 +97,26 @@ Reviewer for every record: `codex:gpt-6-luna`, effort medium, read-only (another
 | `docs/reviews/2026-12-21-be-golang-bff-design-docs-r1.md` | skills and agent docs (33 slices) | REVISE; 6 findings accepted and fixed (merge `411ec00`) | Closed in r2 |
 | `docs/reviews/2026-12-21-be-golang-bff-design-docs-r2.md` | QA-F1 code, docs delta, retired lessons at `84da160` | APPROVED | none |
 | `docs/reviews/2026-12-21-be-golang-bff-code-qaf2-r1.md` | QA-F2 delta `4a0d618..a234519` (response validator and contract) | REVISE in r1 (1 accepted, 1 rejected), APPROVED in r2 | none |
+| `docs/reviews/2026-12-21-be-golang-bff-qa-final-r1.md` | QA report at `92e5356`; skill and lesson delta | APPROVED (2 medium rejected, 1 low noted) | none |
+| `docs/reviews/2026-12-21-be-golang-bff-code-specstatus-r1.md` | global error statuses, delta `a23baae..d5182c9` | APPROVED | none |
 
 ## Findings
 
 | ID | Severity | Finding | Status |
 |---|---|---|---|
 | Q1 | medium | QA-F1: a delete that races a new reference answered 500. A RESTRICT foreign key fails with SQLSTATE 23001, and rbac mapped only 23503 (L395). The TypeScript API answered 409 | fixed in `973c96e` (merge `84da160`); test `TestDeleteMapsTheRestrictForeignKeyErrorTo409` |
-| Q2 | medium | QA-F2 (BB20): a handler that writes a response type the spec does not define still builds and passes the gates, because `httpx.WriteSuccess` takes `any` and production handlers do not implement the strict interface | AC13 and ADR 0032 §2 reworded by the user (`3edf802`); fixed in `679e873` and `a234519` with a response validator in the route test environment |
+| Q2 | medium | QA-F2 (BB20): a handler that writes a response type the spec does not define still builds and passes the gates, because `httpx.WriteSuccess` takes `any` and production handlers do not implement the strict interface | AC13 and ADR 0032 §2 reworded by the user (`3edf802`); fixed in `679e873` and `a234519` with a response validator in the route test environment; the global error statuses are listed on every operation in `d5182c9` (user decision: explicit statuses, no `default`), with the guard test `every operation lists the global error statuses of the middleware` |
 | Q3 | medium | AC8 named the activity log, which has no IP column; the AC could not be tested as written (BB14 first run) | AC8 reworded by the user (`3edf802`); re-run PASS on the production build |
-| Q4 | low | Under `vite dev`, `getRequestIP()` of TanStack Start returns `undefined`, so the BFF sends no `X-Client-IP`; the API stores its own socket address (`127.0.0.1`) and the rate limit shares one bucket. The production build forwards the IP (`ac8-recheck.txt`) | open: dev only; decision for the user |
+| Q4 | low | Under `vite dev` the BFF sends `127.0.0.1` as the client IP; the API stores it and the rate limit shares one bucket. The production build forwards the client IP (`ac8-recheck.txt`) | accepted by the user (2026-12-21). Proven cause: the Nitro vite plugin reaches the server entry through an internal hop on `127.0.0.1` with no forwarding header (`ac8-recheck.txt`); an earlier [Likely] cause (`getRequestIP()` undefined) was wrong. A socket fallback was tried and dropped: it changed nothing. ADR 0033 §8 records the limit |
 | Q5 | low | The full `go test` run with `.env.test` `REDIS_DB=1` flushed indexes 1 to 13, which held the dev API index (8) and the BFF sessions (13) | fixed in the local env (dev 14, BFF 15); rule sharpened (L555, `af48ae7`) |
-| Q6 | low | N1: a server function answers an API refusal with HTTP 200 and `ok:false`; a client that reads only the HTTP status sees 200 | accepted by design: `apps/web/src/lib/bff-result.ts:1-3` (a thrown error loses its status on the way to the browser, so a failed call travels as a value); ADR 0033 does not state it — confirm in the sign-off |
+| Q6 | low | N1: a server function answers an API refusal with HTTP 200 and `ok:false`; a client that reads only the HTTP status sees 200 | no change: by design, `apps/web/src/lib/bff-result.ts:1-3` (a thrown error loses its status on the way to the browser, so a failed call travels as a value); ADR 0033 does not state it |
 | Q7 | low | N5: a server function URL with an unknown id answers 500 (no data leak); 404 would be cleaner | open: decision for the user |
 | Q8 | low | N6: `platform/config TestLoadAppliesDefaults` fails when `PORT` is in the environment; CI does not set it | open: test hygiene |
-| Q9 | low | N7: QA test data stays in the dev database `hris_gobff_be` (division `QA Division`, role `QA Division · Manager`, account `qa.noperm@hris.local`) | open: delete or keep, decision for the user |
+| Q9 | low | N7: QA test data stays in the dev database `hris_gobff_be` (division `QA Division`, role `QA Division · Manager`, account `qa.noperm@hris.local`) | fixed: deleted through the API on 2026-12-21 (suspend, hard delete of the account, role delete, division hard delete; each 200; the activity log keeps the entries) |
 
 Observations without a defect: N2 (with `Sec-Fetch-Site: same-origin` the CSRF check skips `Origin`; a browser page cannot forge that header), N4 (the old session ID answers during the rotation grace of ADR 0033), WB3 (bind address proved only by its default), WB16 (server render proved at source level).
 
 ## Sign-off
 
 - QA: Mikael Aditya N (solo; prepared by the orchestrator), 2026-12-21
-- Black box (solo mode: the user): PENDING
+- Black box (solo mode: the user): Mikael Aditya N, 2026-12-21 (signed in the end stop; the later contract change `d5182c9` touches no runtime behavior, and BB30 was re-run on it)

@@ -77,6 +77,9 @@ sequenceDiagram
 8. **Calls to the API.** The wrapper adds `Authorization: Bearer`, the shared secret header, and the
    client IP header (ASSUMPTION A2). The client IP is the socket address of the request, or the last
    address that a configured trusted proxy added (MDN `X-Forwarded-For`).
+   Known limit (2026-12-21, QA Q4, accepted by the user): under `vite dev` the Nitro plugin reaches the
+   server entry through an internal hop on `127.0.0.1` with no forwarding header. The BFF then sends `127.0.0.1`.
+   The production build sends the client address.
 9. **SSR.** The `(application)` shell and the sign-in route render on the server; the guard reads the
    session there (BR16). A response with user data sends `Cache-Control: private, no-store`.
 10. **Files.** One server route per file action (avatar, signature) checks the session and CSRF, applies
