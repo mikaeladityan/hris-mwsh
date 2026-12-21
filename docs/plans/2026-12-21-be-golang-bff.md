@@ -119,7 +119,14 @@ Notes:
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `PENDING`
-- Environment per track: `PENDING` (O3: `be` needs a dev and a test database and a `REDIS_DB` index; `fe` needs a `REDIS_DB` index)
+- Environment per track (O3, 2026-12-21; Redis 6379 has no free index, so every slot uses the test Redis on 6380):
+
+  | Owner | Development database | Test database | Redis | Command scope |
+  |---|---|---|---|---|
+  | contract | – | – | – | `packages/contract` gate, turbo typecheck |
+  | be | `hris_gobff_be` | `hris_gobff_be_test` (template; per-package clones `hris_gobff_be_test_<pkg>`) | 6380, index 8 (dev), 1–7 (Go test packages) | `go test`, `goose`, `sqlc`, `golangci-lint` in `apps/api` |
+  | fe | – | – | 6380, index 10 (BFF dev session) | `apps/web` Vitest, build, visual check against the `be` API on port 3100 |
+  | orchestrator (O7) | reuses the `be` slot after the `be` track settles | | | baseline verify |
 - Toolchain: Go 1.27.x needed on the host before T7; the host has go1.26.0 (ASSUMPTION A4)
 
 
@@ -390,3 +397,4 @@ BFF session and CSRF design, and the track split of the build. Next: ARC.
 | self-review ARC | – | claude:opus-5-5 | – | feature-plan checklist, plan-checks.md | – | every BR1–BR16 maps to a Verification (T4, T8–T15, T17–T20, T28, T29); one owner per path; contract lock has no `apps/api/src/` path; `fe` tasks depend on T6 |
 | PLAN r1 | – | codex:gpt-6-luna medium | 7f04d1e | `codex exec -s read-only` | 0 | REVISE, F1 high and F2 medium accepted and fixed in 7cc35db (`docs/reviews/2026-12-21-be-golang-bff-plan-r1.md`) |
 | PLAN r2 | – | codex:gpt-6-luna medium | 7cc35db | `codex exec -s read-only` | 0 | APPROVED (`docs/reviews/2026-12-21-be-golang-bff-plan-r2.md`) |
+| O3 smoke | – | claude:sonnet (orca) | 978c419 | worker probe in throwaway worktree `probe-sonnet` | 0 | pass: 02f1ecb, 5ad37e3, bun 1.4.5, pg_isready, redis PONG, worker_done, clean tree; runtime effort medium |

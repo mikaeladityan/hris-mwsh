@@ -65,6 +65,7 @@ Add each new run here first. Then update the skill row. The active model recomme
 | 2026-12-16 | Claude 2.1.332 (Orca 1.4.311) | orca | worker | sonnet | this repo (throwaway worktree S9-probe) | pass: probe file, bun 1.4.5, git status, pg_isready, redis 6382 PONG, two commits (df64d5671, 8dbc84ca6), worker_done, no file left; runtime effort medium |
 | 2026-12-21 | Codex 0.179.0 | cli | reviewer | gpt-6-luna (effort medium) | this repo, HRIS (throwaway worktree `probe-pipeline`) | **pass** with `-s read-only`: write (`EPERM`) and `git log --output` refused (`Operation not permitted`), no file left, exit 0. macOS has no `timeout`: run without it |
 | 2026-12-21 | Claude 2.1.345 (Orca 1.4.314) | orca | worker | opus (runtime effort high) | this repo, HRIS (throwaway worktree `probe-pipeline`, branch `chore/probe-pipeline`) | **pass**: probe file, bun 1.4.5, git status, pg_isready, redis PONG, two commits (cde5646, 3ed8790), worker_done, no file left |
+| 2026-12-21 | Claude 2.1.345 (Orca 1.4.314) | orca | worker | sonnet (runtime effort medium) | this repo, HRIS (throwaway worktree `probe-sonnet`, branch `chore/probe-sonnet`) | **pass**: probe file, bun 1.4.5, git status, pg_isready, redis PONG, two commits (02f1ecb, 5ad37e3), worker_done, no file left. A new worktree gave `selector_not_found` at once and worked after 8 s |
 
 Known machine facts (2026-11-20): Claude 2.1.311, Codex 0.169.0, AGY 1.5.12, OpenCode 2.0.27,
 Orca 1.4.265, bun 1.3.14. Postgres and Redis run on the host; Docker is not used. The workflow
