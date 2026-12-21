@@ -1,0 +1,64 @@
+package respcheck_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/respcheck"
+)
+
+const resetPath = "/api/app/users/u1/reset-password"
+
+// serve runs one POST on the reset-password operation through Wrap and returns what the validator reported.
+func serve(t *testing.T, handler http.HandlerFunc) (*httptest.ResponseRecorder, []error) {
+	t.Helper()
+	doc, err := contract.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reported []error
+	h, err := respcheck.Wrap(doc, handler, func(err error) { reported = append(reported, err) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, resetPath, strings.NewReader(`{"password":"x"}`)))
+	return rec, reported
+}
+
+// AC13, BR10: the QA mutation of the reset-password handler. The handler answers 200 with a body
+// type that the spec does not define for this operation; no compiler sees it, so the validator must.
+func TestWrapFailsAResponseTypeThatTheSpecDoesNotDefine(t *testing.T) {
+	rec, reported := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteSuccess(w, http.StatusOK, contract.MessageResult{Message: "wrong-type"})
+	})
+
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "wrong-type") {
+		t.Fatalf("the response must reach the client unchanged, got %d %s", rec.Code, rec.Body.String())
+	}
+	if len(reported) != 1 {
+		t.Fatalf("reported %d errors, want 1: %v", len(reported), reported)
+	}
+}
+
+func TestWrapFailsAStatusThatTheSpecDoesNotList(t *testing.T) {
+	_, reported := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteSuccess(w, http.StatusTeapot, contract.ResponseSuccessFlag{Success: true})
+	})
+	if len(reported) != 1 {
+		t.Fatalf("reported %d errors, want 1: %v", len(reported), reported)
+	}
+}
+
+func TestWrapAcceptsTheResponseThatTheSpecDefines(t *testing.T) {
+	_, reported := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteSuccess(w, http.StatusOK, contract.ResponseSuccessFlag{Success: true})
+	})
+	if len(reported) != 0 {
+		t.Fatalf("a response that matches the spec was reported: %v", reported)
+	}
+}
