@@ -1,0 +1,60 @@
+# Plan: skills Go alignment
+
+Date: 2026-12-22 · Branch: `docs/skills-go-alignment` (flow §2.0) · Tier: Fast · Job: docs
+Modules: `-`
+
+## Brief
+
+- Goal: every skill and workflow doc describes the Go API (ADR 0031), with no TypeScript-era backend instruction left.
+- Expected result: the lines below name the Go code; the golden fixture text states the real gate state.
+- Non-goals: no product code; no new golden fixture folder unless the user picks option B at the Plan stop; no wording change in correct history notes.
+
+## Design
+
+Audit at `fec10c2` (origin/staging), read from disk:
+- `.agents/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `POLICY.md`, `docs/ai-development-flow.md`, `docs/conventions/`, `docs/testing/`, and `scripts/` were searched for Prisma, Hono, BullMQ, `apps/api/src`, `bun test` on the API, and TypeScript middleware names.
+- Every `bun run --cwd apps/api <script>` in those files names a script of `apps/api/package.json` (0 unknown).
+- `bun run check:skills` already proves every inline repo path exists.
+- The remaining hits are correct: history notes, `ioredis` of the web BFF, `NODE_ENV` read by `apps/api/internal/platform/config/config.go:17`, and the contract's generated TypeScript types.
+
+Findings to fix:
+- F1 `.agents/skills/feature-discovery/SKILL.md:88` (L190) names `rateLimiter`. The Go code is `middleware.RateLimit`, which is off when `NODE_ENV=test` (`apps/api/internal/platform/httpx/middleware/limits.go:74`). The rule still holds; only the name changes.
+- F2 `.agents/skills/feature-discovery/SKILL.md:89` (L292) says "read the route `validate(...)` status". A Go route chains `d.Validate` (`apps/api/internal/modules/rbac/routes.go:40`), the OpenAPI request validator in `apps/api/internal/platform/httpx/middleware/validator.go`.
+- F3 `docs/conventions/testing-policy.md:83` names the gate `golden-fixtures.arch.test.ts in gate`. That test does not exist.
+- F4 `scripts/check-golden-fixtures.ts:10` reads `GOLDEN_DIR = "apps/api/src/test/golden"`, a folder of the deleted TypeScript API. `bun run check:golden` and the CI step pass without checking anything. `.agents/skills/backend-dev-flow/references/rules/testing.md:156` already records this as an open item.
+- F5 `scripts/check-skill-descriptions.ts:28` keeps `"prisma"` in `PACKAGE_ROOTS`. It has no effect.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `.agents/skills/feature-discovery/SKILL.md`, `docs/conventions/testing-policy.md` (F1–F3) | `lessons-learned` | `bun run check:skills` exits 0; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` exits 0; `git diff --check` prints nothing | – |
+| T2 | docs | ARC | scripts | F4 and F5 as the Plan stop decides: `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, `scripts/check-skill-descriptions.ts`, `.agents/skills/backend-dev-flow/references/rules/testing.md` | `lessons-learned` | `bun test scripts/__tests__/check-golden-fixtures.test.ts scripts/__tests__/check-skill-descriptions.test.ts` exits 0; `bun run check:golden` exits 0; `bun run check:skills` exits 0 | T1 |
+| T3 | docs | ARC | hand-off | – | none (hand-off) | DESIGN review by another model family on the final commit (`.agents/prompt-review.md`); end stop to the user | T2 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline
+- Main executor: PENDING
+- Code reviewer: PENDING (another model family; DESIGN stage, flow §2.0)
+- Review cap: 2
+- Finish: PENDING
+- Team mode: solo
+- Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=n/a
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| audit | – | claude:opus | fec10c2 | grep of TS-era backend terms; `apps/api` script names checked against `apps/api/package.json` | 0 | 5 findings (F1–F5); the other hits are correct history or web BFF text |
+
+## Record
+
+QA report: n/a — a docs and script-check change with no endpoint, screen, or form
+
+Lessons: PENDING
