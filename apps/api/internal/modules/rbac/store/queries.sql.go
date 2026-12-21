@@ -373,7 +373,7 @@ func (q *Queries) GetRoleForPermissionChange(ctx context.Context, id string) (Ge
 }
 
 const getTargetAccountRole = `-- name: GetTargetAccountRole :one
-SELECT r.slug AS role_slug, p.is_system AS position_is_system
+SELECT r.slug AS role_slug, r.permissions, p.is_system AS position_is_system
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
@@ -382,13 +382,14 @@ WHERE a.id = $1
 
 type GetTargetAccountRoleRow struct {
 	RoleSlug         string
+	Permissions      []string
 	PositionIsSystem bool
 }
 
 func (q *Queries) GetTargetAccountRole(ctx context.Context, id string) (GetTargetAccountRoleRow, error) {
 	row := q.db.QueryRow(ctx, getTargetAccountRole, id)
 	var i GetTargetAccountRoleRow
-	err := row.Scan(&i.RoleSlug, &i.PositionIsSystem)
+	err := row.Scan(&i.RoleSlug, &i.Permissions, &i.PositionIsSystem)
 	return i, err
 }
 

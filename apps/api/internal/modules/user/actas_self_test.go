@@ -33,7 +33,7 @@ func (e *env) actAsWorld() string {
 	dbtest.SeedActAsGrant(e.t, e.pool, accReal, divActor)
 	// accActor holds every key the five routes need.
 	e.exec(`UPDATE roles SET permissions = $2::text[] WHERE id = $1`, roleActor,
-		[]string{rbac.UserRead, rbac.UserCreate, rbac.UserUpdate, rbac.UserDelete})
+		[]string{rbac.UserRead, rbac.UserCreate, rbac.UserUpdate, rbac.UserDelete, rbac.ActivityLogRead})
 
 	session, _, err := rbac.NewActAsStore(dbtest.Redis(e.t, redisSlot)).Start(context.Background(), accReal, accActor, time.Now())
 	if err != nil {

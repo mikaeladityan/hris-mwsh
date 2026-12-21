@@ -151,6 +151,10 @@ func assertRoleAssignable(ctx context.Context, q *store.Queries, actorID, target
 	if actor.isSystem {
 		return nil
 	}
+	// A non-system actor changes only an account whose current keys it holds (S2-F2, user decision 2026-12-21).
+	if missing := rbac.MissingPermissions(actor.permissions, target.Permissions); len(missing) > 0 {
+		return forbidden("Akun target memiliki hak akses di luar akses Anda: " + strings.Join(missing, ", "))
+	}
 	// Rule 2 runs before delegation: a system Role has no keys and would pass the subset check.
 	if rbac.IsProtectedRole(role.Slug, role.PositionIsSystem) {
 		return forbidden("Jabatan Developer atau System hanya dapat ditetapkan oleh akun System")

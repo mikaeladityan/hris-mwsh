@@ -15,6 +15,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	platformstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -196,7 +197,8 @@ func getByID(ctx context.Context, db store.DBTX, id string) (contract.ResponseUs
 
 // ── manageable target rules ───────────────────────────────────────────────────
 
-// fetchManageable refuses the own account, an unknown account, and a protected account (developer or system Role).
+// fetchManageable refuses the own account, an unknown account, a protected account (developer or system Role),
+// and, for a non-system actor, an account whose Role holds a key the actor lacks (S2-F2).
 func fetchManageable(ctx context.Context, queries *store.Queries, id, actorID string) error {
 	if actorID != "" && id == actorID {
 		return errSelfManage()
@@ -211,13 +213,14 @@ func fetchManageable(ctx context.Context, queries *store.Queries, id, actorID st
 	if rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem) {
 		return errProtectedTarget()
 	}
-	return nil
+	return assertTargetKeysHeld(ctx, queries, actorID, row.Permissions)
 }
 
 // recheckManageableLocked: the fetchManageable check runs before the transaction. A Role change that commits in
 // between could make the target protected (#133). Take RBAC_GRANT, the lock every Role writer takes, then read the
-// Role again inside the transaction before the write.
-func recheckManageableLocked(ctx context.Context, queries *store.Queries, id string) error {
+// Role again inside the transaction before the write. The key rule of fetchManageable runs again here, with the
+// actor keys and the target keys read under the lock. An empty actorID skips that rule (hard delete).
+func recheckManageableLocked(ctx context.Context, queries *store.Queries, id, actorID string) error {
 	if err := queries.LockRbacGrant(ctx); err != nil {
 		return fmt.Errorf("user: lock rbac grant: %w", err)
 	}
@@ -230,6 +233,29 @@ func recheckManageableLocked(ctx context.Context, queries *store.Queries, id str
 	}
 	if rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem) {
 		return errProtectedTarget()
+	}
+	return assertTargetKeysHeld(ctx, queries, actorID, row.Permissions)
+}
+
+// assertTargetKeysHeld is the delegation rule for a write to another account (S2-F2, user decision 2026-12-21):
+// a non-system actor manages only an account whose Role keys the actor holds too. The actor keys come from the
+// database, never from the token (spec §8). A system actor and an empty actorID pass.
+func assertTargetKeysHeld(ctx context.Context, queries *store.Queries, actorID string, targetKeys []string) error {
+	if actorID == "" {
+		return nil
+	}
+	actor, err := queries.ReadActorAccess(ctx, actorID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && actor.Status != store.STATUSACTIVE) {
+		return httpx.Forbidden("Akun Anda tidak aktif", "")
+	}
+	if err != nil {
+		return fmt.Errorf("user: read actor: %w", err)
+	}
+	if actor.PositionIsSystem {
+		return nil
+	}
+	if missing := rbac.MissingPermissions(actor.Permissions, targetKeys); len(missing) > 0 {
+		return httpx.Forbidden("Akun target memiliki hak akses di luar akses Anda: "+strings.Join(missing, ", "), "")
 	}
 	return nil
 }
@@ -309,6 +335,9 @@ func updateProfile(ctx context.Context, pool *pgxpool.Pool, id string, in profil
 	var out contract.ResponseUser
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
+		if err := recheckManageableLocked(ctx, queries, id, actorID); err != nil {
+			return err
+		}
 		err := queries.UpsertUserProfile(ctx, store.UpsertUserProfileParams{
 			AccountID: id, FirstName: textParam(in.firstName), LastName: textParam(in.lastName), SetLastName: in.setLastName,
 		})
@@ -375,7 +404,7 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, id string, status con
 		if err := lockSessions(ctx, queries, id); err != nil {
 			return err
 		}
-		if err := recheckManageableLocked(ctx, queries, id); err != nil {
+		if err := recheckManageableLocked(ctx, queries, id, actorID); err != nil {
 			return err
 		}
 		n, err := queries.UpdateAccountStatus(ctx, store.UpdateAccountStatusParams{Status: store.STATUS(status), ID: id})
@@ -410,7 +439,7 @@ func resetPassword(ctx context.Context, pool *pgxpool.Pool, id, newPassword, act
 		if err := lockSessions(ctx, queries, id); err != nil {
 			return err
 		}
-		if err := recheckManageableLocked(ctx, queries, id); err != nil {
+		if err := recheckManageableLocked(ctx, queries, id, actorID); err != nil {
 			return err
 		}
 		n, err := queries.UpdateAccountPassword(ctx, store.UpdateAccountPasswordParams{Password: hash, ID: id})
@@ -445,7 +474,7 @@ func hardDelete(ctx context.Context, pool *pgxpool.Pool, id, actorID string) err
 	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
-		if err := recheckManageableLocked(ctx, queries, id); err != nil {
+		if err := recheckManageableLocked(ctx, queries, id, ""); err != nil {
 			return err
 		}
 		// The status is checked again in the statement: a parallel unsuspend between the guard above and

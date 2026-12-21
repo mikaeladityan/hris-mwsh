@@ -235,7 +235,9 @@ func TestChangeRole(t *testing.T) {
 		}
 	})
 	t.Run("a non-system actor changes a Role inside its access", func(t *testing.T) {
-		acc := e.account(2, "ACTIVE", roleRich, "B")
+		// The target Role holds only keys of the actor. The TypeScript test used a richer target (roleRich);
+		// S2-F2 refuses that on purpose (delegation_test.go).
+		acc := e.account(2, "ACTIVE", roleOther, "B")
 		d := data(t, e.do(http.MethodPatch, path(acc), e.actorToken(), body(roleRegular)), 200)
 		if d["role"].(map[string]any)["id"] != roleRegular {
 			t.Fatalf("role = %v", d["role"])

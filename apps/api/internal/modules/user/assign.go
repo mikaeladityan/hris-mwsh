@@ -35,6 +35,7 @@ func assertRoleAssignable(ctx context.Context, q *store.Queries, actorID, target
 
 	// Rule 4: lock the target row; read its current Role under the lock.
 	targetProtected := false
+	var targetKeys []string
 	if targetID != "" {
 		if _, err := q.LockAccountRow(ctx, targetID); errors.Is(err, pgx.ErrNoRows) {
 			return httpx.NotFound("Account tidak ditemukan", "")
@@ -49,6 +50,7 @@ func assertRoleAssignable(ctx context.Context, q *store.Queries, actorID, target
 			return fmt.Errorf("user: read target: %w", err)
 		}
 		targetProtected = rbac.IsProtectedRole(target.RoleSlug, target.PositionIsSystem)
+		targetKeys = target.Permissions
 	}
 
 	actor, err := q.ReadActorAccess(ctx, actorID)
@@ -68,8 +70,12 @@ func assertRoleAssignable(ctx context.Context, q *store.Queries, actorID, target
 	if targetProtected {
 		return httpx.Forbidden("Akun dengan jabatan Developer atau System hanya dapat dikelola oleh akun System", "")
 	}
-	// Delegation: a non-system actor may give only the keys it holds now.
+	// Delegation: a non-system actor may give only the keys it holds now, and may change only an
+	// account whose current keys it holds (S2-F2).
 	if !actor.PositionIsSystem {
+		if missing := rbac.MissingPermissions(actor.Permissions, targetKeys); len(missing) > 0 {
+			return httpx.Forbidden("Akun target memiliki hak akses di luar akses Anda: "+strings.Join(missing, ", "), "")
+		}
 		if missing := rbac.MissingPermissions(actor.Permissions, role.Permissions); len(missing) > 0 {
 			return httpx.Forbidden("Jabatan tujuan memuat hak akses di luar akses Anda: "+strings.Join(missing, ", "), "")
 		}

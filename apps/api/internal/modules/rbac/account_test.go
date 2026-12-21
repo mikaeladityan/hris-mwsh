@@ -352,3 +352,24 @@ func (s *accountSetup) actorRoleDivision() string {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// S2-F2 (user decision 2026-12-21): a non-system actor changes the Role of an account only when the
+// actor holds every key of the current Role of that account. This differs from the TypeScript API on purpose.
+func TestAssignRoleRefusesATargetWhoseCurrentKeysTheActorLacks(t *testing.T) {
+	s := newAccountSetup(t)
+	richTarget := s.target(s.rich.RoleID) // activity_log:read + master:user:read; the actor lacks the second
+
+	rec := s.e.do("PATCH", accountBase+"/"+richTarget+"/role", s.assign, map[string]any{"role_id": s.plain.RoleID})
+
+	wantMessageContains(t, wantError(t, rec, 403, "ForbiddenError", "FORBIDDEN"), rbac.MasterUserRead)
+	if got := s.roleOf(richTarget); got != s.rich.RoleID {
+		t.Fatalf("target Role = %q, nothing may change", got)
+	}
+	// A system actor is free, and a target inside the actor keys stays assignable.
+	if code := s.patch(s.superToken, richTarget, map[string]any{"role_id": s.plain.RoleID}); code != 200 {
+		t.Fatalf("system actor = %d", code)
+	}
+	if code := s.patch(s.assign, richTarget, map[string]any{"role_id": s.plain.RoleID}); code != 200 {
+		t.Fatalf("target inside the actor keys = %d", code)
+	}
+}

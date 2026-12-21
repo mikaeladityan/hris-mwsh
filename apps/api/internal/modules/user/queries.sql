@@ -103,8 +103,9 @@ SELECT id FROM accounts WHERE id = sqlc.arg(id)::text FOR UPDATE;
 -- ── account reads for the rules ───────────────────────────────────────────────
 
 -- name: GetAccountAccess :one
--- The status and the protection facts of an account: its Role slug and whether its Position is a system one.
-SELECT a.id, a.status, r.slug AS role_slug, p.is_system AS position_is_system
+-- The status and the protection facts of an account: its Role slug, whether its Position is a system one,
+-- and the permission keys of its Role (the delegation rule of fetchManageable, S2-F2).
+SELECT a.id, a.status, r.slug AS role_slug, r.permissions, p.is_system AS position_is_system
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id

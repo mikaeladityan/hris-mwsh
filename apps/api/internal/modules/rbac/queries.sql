@@ -289,7 +289,7 @@ WHERE r.id = $1;
 SELECT id FROM accounts WHERE id = $1 FOR UPDATE;
 
 -- name: GetTargetAccountRole :one
-SELECT r.slug AS role_slug, p.is_system AS position_is_system
+SELECT r.slug AS role_slug, r.permissions, p.is_system AS position_is_system
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id

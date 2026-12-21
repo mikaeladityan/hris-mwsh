@@ -71,7 +71,7 @@ func (q *Queries) DeleteSuspendedAccount(ctx context.Context, id string) (int64,
 
 const getAccountAccess = `-- name: GetAccountAccess :one
 
-SELECT a.id, a.status, r.slug AS role_slug, p.is_system AS position_is_system
+SELECT a.id, a.status, r.slug AS role_slug, r.permissions, p.is_system AS position_is_system
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
@@ -82,11 +82,13 @@ type GetAccountAccessRow struct {
 	ID               string
 	Status           STATUS
 	RoleSlug         string
+	Permissions      []string
 	PositionIsSystem bool
 }
 
 // ── account reads for the rules ───────────────────────────────────────────────
-// The status and the protection facts of an account: its Role slug and whether its Position is a system one.
+// The status and the protection facts of an account: its Role slug, whether its Position is a system one,
+// and the permission keys of its Role (the delegation rule of fetchManageable, S2-F2).
 func (q *Queries) GetAccountAccess(ctx context.Context, id string) (GetAccountAccessRow, error) {
 	row := q.db.QueryRow(ctx, getAccountAccess, id)
 	var i GetAccountAccessRow
@@ -94,6 +96,7 @@ func (q *Queries) GetAccountAccess(ctx context.Context, id string) (GetAccountAc
 		&i.ID,
 		&i.Status,
 		&i.RoleSlug,
+		&i.Permissions,
 		&i.PositionIsSystem,
 	)
 	return i, err
