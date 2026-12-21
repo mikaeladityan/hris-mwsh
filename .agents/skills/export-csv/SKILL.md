@@ -1,6 +1,6 @@
 ---
 name: export-csv
-description: 'CSV export in the Go API and the web BFF: table report endpoints (ALL or SELECTED), the row cap, BOM, CRLF, formula escaping, permission keys, the activity log, and export buttons. Use to add or change an export; "export CSV", "unduh data", "export terpilih".'
+description: 'CSV export in the Go API and the BFF: table report endpoints (ALL or SELECTED), the row cap, BOM, CRLF, formula escaping, permission keys, the activity log, and export buttons. Use to add or change an export; "export CSV", "unduh data", "export terpilih".'
 ---
 
 # Export CSV (backend + frontend)

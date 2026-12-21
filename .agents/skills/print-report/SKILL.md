@@ -1,6 +1,6 @@
 ---
 name: print-report
-description: 'Print output in the Go API and the web BFF: the table report for print (ALL or SELECTED), document print data, print HTML builders, the print host flow, and the grayscale rule DS-P01. Use to add or change a print button or layout; "cetak", "print PDF", "cetak terpilih".'
+description: 'Print output in the Go API and the BFF: the table report for print (ALL or SELECTED), document print data, print HTML builders, the print host flow, and the grayscale rule DS-P01. Use to add or change a print button or layout; "cetak", "print PDF", "cetak terpilih".'
 ---
 
 # Print and Report Output

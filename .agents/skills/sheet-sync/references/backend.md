@@ -3,7 +3,7 @@
 **Pattern (no HRIS implementation yet).** HRIS has no mirror and no Google client. The first mirror
 becomes the canonical example (`implementations.md`). Files go in
 `apps/api/internal/modules/<module>/` (service, jobs, row mapping, handler, routes, `queries.sql`).
-The Google client goes in a new `apps/api/internal/platform/sheets/` package, because a module never
+The Google client goes in a new `apps/api/internal/platform/<sheets>/` package, because a module never
 imports another module and a second mirror will reuse it.
 
 Client: a small interface with `ReadRange`, `WriteRange`, `AppendRange`, `ClearRange`, and
@@ -116,8 +116,8 @@ Read the resync-all job with `JobGet`. Map River states to the contract enum:
 | `completed` | `completed` |
 | `cancelled`, `discarded` | `failed` |
 
-The old API used BullMQ words (`delayed`, `waiting-children`, `prioritized`, `unknown`). They have
-no River meaning. Do not carry them into the contract. The shape of the status route follows
+History: the old API used BullMQ words (`delayed`, `waiting-children`, `prioritized`, `unknown`) in this
+state. They have no River meaning. Do not carry them into the contract. The shape of the status route follows
 `cleanStatus` in `apps/api/internal/modules/activitylog/controller.go`.
 
 ## Endpoints

@@ -28,7 +28,7 @@ web folder, its queue, and its kill switch to this file.
 | Status GET permission | The read key. The three POST routes use the write key |
 | Contract schemas | A state enum with four values in the spec. No free string state |
 | Failure `action` column | A database enum or a `CHECK`, not free text |
-| Sheet client | An interface in `apps/api/internal/platform/sheets/` with a context timeout on every call (C04). Tests pass a fake |
+| Sheet client | An interface in `apps/api/internal/platform/<sheets>/` with a context timeout on every call (C04). Tests pass a fake |
 | FE hooks | Query factory in `sheet.queries.ts` (FA06), `skipToken` (FD10), `useAction*` names (FD10). No `queryKey` in the hook, no `enabled` flag, no `useEffect` to reset polling |
 | FE services | Return the generated type; a server function result goes through `unwrapBff` |
 | FE drawer labels | Type the labels with the generated enum (FU07), not `Record<string, string>` |

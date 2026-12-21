@@ -69,7 +69,7 @@ imports another module; a shared Google client lives in `apps/api/internal/platf
 
 | Layer | File | Skill | Rules |
 |---|---|---|---|
-| Client | `apps/api/internal/platform/sheets/` (new): a client with an interface, so tests use a fake | `backend-jobs` | C04, S18 |
+| Client | `apps/api/internal/platform/<sheets>/` (new): a client with an interface, so tests use a fake | `backend-jobs` | C04, S18 |
 | Row mapping | `sheet_row.go`: `toDataRow(record) []string`, pure, one comment per column | `backend-jobs` | S18 |
 | Jobs | `sheet_job.go`: `SheetSyncArgs`, `ResyncAllArgs`, `InsertOpts`, workers, `RegisterJobs` | `backend-jobs` | J01, J03, J05, J06 |
 | Service | `sheet_service.go`: `handle`, `processResyncAll`, `resyncOne`, `resyncFailed`, `resyncAll`, `resyncAllStatus` | `backend-jobs`, `backend-database` | J10, D09, C05 |
@@ -121,7 +121,7 @@ Common rules: `../import-pipeline/references/cross-track-common.md` → Tests an
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
 |---|---|---|---|---|---|---|---|---|
 | T1 | contract | ARC | migration, contract | `apps/api/migrations/<ts>_<x>_sheet_sync_failures.sql`, `packages/contract/openapi/` (sheet paths and schemas) | `sheet-sync`, `backend-database`, `backend-module` | D01, D02, H01 | One contract-lock commit (L111). For the migration, follow `import-pipeline/references/cross-track-common.md` → Contract lock. `bun run --cwd packages/contract gate`; `bun run --cwd apps/api migrate`; `bun run --cwd apps/api sqlc:diff` | – |
-| T2 | be | BE | jobs | `apps/api/internal/platform/sheets/`, `apps/api/internal/modules/<module>/sheet_{row,job,service}.go`, `queries.sql`, `apps/api/internal/platform/jobs/jobs.go`, `apps/api/internal/platform/config/config.go`, `apps/api/cmd/worker/jobs.go`, tests | `sheet-sync`, `backend-jobs`, `backend-testing` | J01–J06, J10, C04, S18 | `bun run --cwd apps/api test` (fails first); `bun run --cwd apps/api gate` | T1 |
+| T2 | be | BE | jobs | `apps/api/internal/platform/<sheets>/`, `apps/api/internal/modules/<module>/sheet_{row,job,service}.go`, `queries.sql`, `apps/api/internal/platform/jobs/jobs.go`, `apps/api/internal/platform/config/config.go`, `apps/api/cmd/worker/jobs.go`, tests | `sheet-sync`, `backend-jobs`, `backend-testing` | J01–J06, J10, C04, S18 | `bun run --cwd apps/api test` (fails first); `bun run --cwd apps/api gate` | T1 |
 | T3 | be | BE | endpoint | `sheet_handler.go`, `routes.go`, the CRUD service files (job insert hooks), route tests | `sheet-sync`, `backend-endpoint`, `backend-auth` | S01, S02, H05 | route test 202/404/409/503/401/403 (fails first) | T2 |
 | T4 | fe | FE | BFF, api-client | `apps/web/src/features/<module>/sheet/{sheet.functions,sheet.service,sheet.queries,use.sheet}.ts`, `apps/web/src/lib/api-paths.ts`, `apps/web/src/test/<module>/sheet/` | `sheet-sync`, `frontend-api-client`, `frontend-testing` | FA02, FA06, FD10, FQ07 | `bun run --cwd apps/web test:logic src/test/<module>/sheet` (fails first) | T1 |
 | T5 | fe | FE | ui | `apps/web/src/features/<module>/components/<x>-sheet-{link-button,sync-drawer}.tsx`, toolbar, `apps/web/.env.example` (`VITE_GOOGLE_<X>_SHEET_URL`) | `sheet-sync`, `frontend-ui`, `frontend-auth` | FU01, FU04, FU07, FS01, FS05 | `visual: drawer idle/running/failed/disabled` | T4 |
