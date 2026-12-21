@@ -22,7 +22,7 @@ RETURNING *;
 - Run `go tool sqlc generate` in `apps/api` after each edit. `bun run --cwd apps/api sqlc:diff` must print no diff.
 - A shared query (liveness, authenticate, act-as) lives in `apps/api/internal/platform/db/queries.sql`.
   A module never imports the store of another module (A02).
-- Time: write `now() AT TIME ZONE 'UTC'` in SQL, not bare `now()` (D04).
+- Time: write `now() AT TIME ZONE 'UTC'` in SQL, not bare `now()` (D07).
 
 ## Enums
 

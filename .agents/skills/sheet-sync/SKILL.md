@@ -69,7 +69,7 @@ imports another module; a shared Google client lives in `apps/api/internal/platf
 
 | Layer | File | Skill | Rules |
 |---|---|---|---|
-| Client | `apps/api/internal/platform/<sheets>/` (new): a client with an interface, so tests use a fake | `backend-jobs` | C04, S18 |
+| Client | `apps/api/internal/platform/<sheets>/` (new): a client with an interface, so tests use a fake | `backend-jobs` | C04, A07, S18 |
 | Row mapping | `sheet_row.go`: `toDataRow(record) []string`, pure, one comment per column | `backend-jobs` | S18 |
 | Jobs | `sheet_job.go`: `SheetSyncArgs`, `ResyncAllArgs`, `InsertOpts`, workers, `RegisterJobs` | `backend-jobs` | J01, J03, J05, J06 |
 | Service | `sheet_service.go`: `handle`, `processResyncAll`, `resyncOne`, `resyncFailed`, `resyncAll`, `resyncAllStatus` | `backend-jobs`, `backend-database` | J10, D09, C05 |
@@ -136,7 +136,7 @@ Self-review, hand-off, and `qa` rows: `../import-pipeline/references/cross-track
 - [ ] `handle` checks the header row before every write and every delete (fail fast, 503).
 - [ ] Resync-all is one job with chunks of 5,000 rows; never a per-record loop.
 - [ ] A per-record job is unique by action and record id; resync-all is a singleton unique job.
-- [ ] The insert functions return early when the kill switch is off (G06).
+- [ ] The insert functions return early when the kill switch is off (C03).
 - [ ] CRUD inserts the job in the same transaction as the write (J02, D03), so no job is lost.
 - [ ] Every write goes through the sheet client, which escapes formula-like cells (S18).
 - [ ] Every Google call has a context timeout (C04).
