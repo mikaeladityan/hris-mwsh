@@ -45,8 +45,18 @@ func TestLoadDoesNotNeedTheBFFSecret(t *testing.T) {
 	}
 }
 
+// The default of each setting this test checks. An empty value makes caarlos0/env use the
+// default (env.go getOr), so t.Setenv("", ...) hides the process environment and restores it.
 func TestLoadAppliesDefaults(t *testing.T) {
 	setRequired(t)
+	for _, name := range []string{
+		"NODE_ENV", "APP_NAME", "LISTEN_HOST", "PORT", "DATABASE_MAX_CONNS", "LOG_LEVEL",
+		"REDIS_HOST", "REDIS_PORT", "REDIS_DB",
+		"ACCESS_TOKEN_TTL_SEC", "REFRESH_TOKEN_TTL_SEC", "REFRESH_COOKIE_NAME", "REFRESH_TOKEN_RETENTION_DAYS",
+		"S3_BUCKET", "S3_REGION", "S3_PRESIGNED_TTL_SEC",
+	} {
+		t.Setenv(name, "")
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +69,9 @@ func TestLoadAppliesDefaults(t *testing.T) {
 	}
 	if cfg.RefreshCookieName != "REFRESH-TOKEN" || cfg.Env != "development" {
 		t.Fatalf("defaults wrong: %+v", cfg)
+	}
+	if cfg.RedisHost != "127.0.0.1" || cfg.RedisPort != 6379 || cfg.RedisDB != 0 {
+		t.Fatalf("redis defaults wrong: %s:%d/%d", cfg.RedisHost, cfg.RedisPort, cfg.RedisDB)
 	}
 }
 
