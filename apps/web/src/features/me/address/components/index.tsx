@@ -17,7 +17,7 @@ import { RequestAddressSchema as RequestCreateAddressSchema } from "@hris/shared
 import type { RequestAddressDTO as RequestCreateAddressDTO } from "@hris/shared/me/address/address.schema";
 import type { AddressDTO } from "../address.schema";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import type { FieldValues, UseFormSetError } from "react-hook-form";

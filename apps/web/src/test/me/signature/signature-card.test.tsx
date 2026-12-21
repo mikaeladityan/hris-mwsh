@@ -15,7 +15,7 @@ vi.mock("@/features/me/signature/signature.service", () => ({
 }));
 
 import { SignatureCard } from "@/features/me/signature/components/signature-card";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { errorAtom } from "@/shared/store";
 
 const SIG = { id: "sig-1", url: "https://cdn.example.com/a.webp", created_at: new Date() };

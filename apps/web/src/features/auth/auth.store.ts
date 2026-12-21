@@ -2,22 +2,19 @@
 import { atom } from "jotai";
 import { SUPER_ADMIN_ROLES, WILDCARD_PERMISSION } from "@/shared/permissions";
 import type { ResponseActAsStatusDTO } from "@hris/shared/me/act-as/act-as.schema";
-import type { AuthTokens, AuthUser } from "./auth.schema";
+import type { AuthUser } from "./auth.schema";
 
-export const accessTokenAtom = atom<string | null>(null);
-export const accessTokenExpiresAtAtom = atom<number | null>(null); // epoch ms
 export const currentUserAtom = atom<AuthUser | null>(null);
 
-// The browser holds no token after T18 (ADR 0033 §11, BR2): a signed-in tab is a tab with a user. The token atoms
-// below stay only for the legacy `apiFetch` path until T20 removes it; nothing in the auth feature writes them.
+// The browser holds no token (ADR 0033 §11, BR2, AC3): a signed-in tab is a tab with a user. The access token, the
+// refresh token, and the act-as token stay in the Redis session of the BFF.
 export const isAuthenticatedAtom = atom((get) => !!get(currentUserAtom));
 
-// Act-as (ADR 0007). The act-as token lives in memory only, beside the own token (FS02).
-// While it is set, `currentUserAtom` holds the target, so <Can>, the sidebar, and route guards
+// Act-as (ADR 0007, ADR 0033 §3). The server holds the act-as token; the tab holds only the session facts (the target and
+// the dates). While the session is set, `currentUserAtom` holds the target, so <Can>, the sidebar, and route guards
 // use the target's permissions (BR6). The own user waits in `actAsOwnUserAtom`.
 export type ActAsSessionState = NonNullable<ResponseActAsStatusDTO["session"]>;
 
-export const actAsTokenAtom = atom<string | null>(null);
 export const actAsSessionAtom = atom<ActAsSessionState | null>(null);
 export const actAsOwnUserAtom = atom<AuthUser | null>(null);
 /** Set when an act-as session ends in the web app; the shell reads it to clear the cache and notify. */
@@ -36,13 +33,10 @@ export const actAsGenerationAtom = atom(0);
 
 /** Id of the account this tab is signed in as: the own user during act-as, else the current user. Null before sign-in. */
 export const ownAccountIdAtom = atom((get) =>
-  get(actAsTokenAtom) ? (get(actAsOwnUserAtom)?.id ?? null) : (get(currentUserAtom)?.id ?? null),
+  get(actAsSessionAtom) ? (get(actAsOwnUserAtom)?.id ?? null) : (get(currentUserAtom)?.id ?? null),
 );
 
-export const isActAsAtom = atom((get) => !!get(actAsTokenAtom));
-
-/** The token that `apiFetch` sends: the act-as token while a session is active, else the own token. */
-export const effectiveTokenAtom = atom((get) => get(actAsTokenAtom) ?? get(accessTokenAtom));
+export const isActAsAtom = atom((get) => !!get(actAsSessionAtom));
 
 /** Permission keys held by the current user (empty when unauthenticated). */
 export const permissionsAtom = atom((get) => get(currentUserAtom)?.permissions ?? []);
@@ -101,54 +95,41 @@ export const applyMeAnswerAtom = atom(
   },
 );
 
-/** Set full session after /api/auth/login. */
+/** Set the session after sign-in. The answer holds the user and no token (BR2). */
 export const setSessionAtom = atom(
   null,
-  (get, set, payload: { user: AuthUser; tokens?: AuthTokens }) => {
-    // A new login starts a new session: the generation moves, so a request or refresh of the previous session is stale.
+  (get, set, payload: { user: AuthUser }) => {
+    // A new login starts a new session: the generation moves, so a request of the previous session is stale.
     set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
-    // The act-as state of the previous session ends with it, in the same update that installs the new session: otherwise
-    // the effective token (`actAsToken ?? accessToken`) would stay the act-as token of the old session after the login.
-    set(actAsTokenAtom, null);
+    // The act-as state of the previous session ends with it, in the same update that installs the new session.
     set(actAsSessionAtom, null);
     set(actAsOwnUserAtom, null);
     set(actAsResumeDoneAtom, false);
     set(actAsCanStartAtom, null);
     // The login payload carries no feature flags: the flag stays false until /me answers.
     set(currentUserAtom, withoutFeatures(payload.user));
-    // Sign-in through the BFF passes no tokens. `tokens` stays optional for the legacy transport tests until T20.
-    set(accessTokenAtom, payload.tokens?.accessToken ?? null);
-    set(accessTokenExpiresAtAtom, payload.tokens ? Date.now() + payload.tokens.accessTokenExpiresIn * 1000 : null);
   },
 );
-
-/** Rotate access token after /api/auth/refresh — user unchanged. */
-export const setTokensAtom = atom(null, (_get, set, tokens: AuthTokens) => {
-  set(accessTokenAtom, tokens.accessToken);
-  set(accessTokenExpiresAtAtom, Date.now() + tokens.accessTokenExpiresIn * 1000);
-});
 
 /** Start (or resume) act-as: show the target's user and keep the own user for the restore. */
 export const beginActAsAtom = atom(
   null,
-  (get, set, payload: { user: AuthUser; token: string; session: ActAsSessionState }) => {
+  (get, set, payload: { user: AuthUser; session: ActAsSessionState }) => {
     // Starting an act-as session is a change of session identity (login, logout and act-as end move it too): the generation
-    // moves, so a request, a refresh or a decision of the previous session is stale.
+    // moves, so a request or a decision of the previous session is stale.
     set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
     set(actAsOwnUserAtom, get(actAsOwnUserAtom) ?? get(currentUserAtom));
-    set(actAsTokenAtom, payload.token);
     set(actAsSessionAtom, payload.session);
     set(currentUserAtom, payload.user);
   },
 );
 
-/** End act-as in the web app: drop the act-as token and restore the own user. Does nothing without a session. */
+/** End act-as in the web app: drop the session facts and restore the own user. Does nothing without a session. */
 export const endActAsAtom = atom(null, (get, set) => {
-  if (!get(actAsTokenAtom)) return;
+  if (!get(actAsSessionAtom)) return;
   set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
-  // The own flag may be older than the mode now: it is false until the shell reads /me with the own token again.
+  // The own flag may be older than the mode now: it is false until the shell reads /me for the own account again.
   set(currentUserAtom, withoutFeatures(get(actAsOwnUserAtom)));
-  set(actAsTokenAtom, null);
   set(actAsSessionAtom, null);
   set(actAsOwnUserAtom, null);
   set(actAsEndedAtom, { at: Date.now() });
@@ -158,9 +139,6 @@ export const endActAsAtom = atom(null, (get, set) => {
 export const clearSessionAtom = atom(null, (get, set) => {
   set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
   set(currentUserAtom, null);
-  set(accessTokenAtom, null);
-  set(accessTokenExpiresAtAtom, null);
-  set(actAsTokenAtom, null);
   set(actAsSessionAtom, null);
   set(actAsOwnUserAtom, null);
   set(actAsResumeDoneAtom, false);

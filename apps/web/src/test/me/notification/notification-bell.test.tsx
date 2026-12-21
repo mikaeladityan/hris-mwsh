@@ -20,7 +20,7 @@ vi.mock("@/features/me/notification/use.notification", () => ({
     useActionNotificationRead: () => ({ mutate: state.markRead }),
 }));
 
-import { actAsTokenAtom } from "@/features/auth/auth.store";
+import { actAsSessionAtom } from "@/features/auth/auth.store";
 import { NotificationBell } from "@/features/me/notification/components/notification-bell";
 
 const TITLE = "Pengajuan cuti disetujui";
@@ -47,7 +47,13 @@ const listOf = (items: ReturnType<typeof row>[], extra: Record<string, unknown> 
 
 function renderBell(actAs = false) {
     const store = createStore();
-    if (actAs) store.set(actAsTokenAtom, "act-token");
+    if (actAs) {
+        store.set(actAsSessionAtom, {
+            target: { id: "t1", email: "t@example.test", name: "Target" },
+            started_at: new Date("2026-03-04T08:00:00.000Z"),
+            expires_at: new Date("2026-03-04T09:00:00.000Z"),
+        });
+    }
     return render(
         <JotaiProvider store={store}>
             <NotificationBell />

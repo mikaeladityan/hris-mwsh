@@ -1,5 +1,5 @@
 // app/src/features/auth/auth.cross-tab.ts
-// Cross-tab signal (FS02, FS04, #387). The refresh cookie is shared by all tabs, so a logout or a login in one tab
+// Cross-tab signal (FS02, FS04, #387). The session cookie is shared by all tabs, so a logout or a login in one tab
 // changes the account of every tab. The tab that did it posts a small message; the other tabs end their session.
 // A message holds a type and, for a login, the opaque account id. Never a token, an email, or other personal data.
 import type { QueryClient } from "@tanstack/react-query";
@@ -8,7 +8,7 @@ import { NOTIFICATION_KEY } from "@/features/me/notification/notification.querie
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
 import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
-import { endSessionForAccountChange } from "./auth.refresh-lock";
+import { endSessionForAccountChange } from "./auth.account-changed";
 import { clearSessionAtom, isAuthenticatedAtom, ownAccountIdAtom } from "./auth.store";
 import { AUTH_ME_KEY } from "./auth.queries";
 import { ME_KEY } from "@/features/me/me.queries";

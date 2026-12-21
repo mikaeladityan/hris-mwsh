@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { useDebounce } from "@/shared/hooks";
 import { masterUserQueries } from "./user.queries";
 import type { QueryMasterUserDTO, ResponseMasterUserDTO } from "./user.schema";

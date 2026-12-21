@@ -23,7 +23,7 @@ import {
 } from "@/features/me/signature/use.signature";
 import { signatureQueries, SIGNATURE_STALE_TIME_MS } from "@/features/me/signature/signature.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 
 const SIG = { id: "sig-1", url: "https://cdn.example.com/a.webp", created_at: new Date() };
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from '@/lib/api'
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from '@/lib/api-error'
 import { classifyMutationOutcome } from '@/lib/mutation-outcome'
 import { refetchQueryTargetsFresh } from '@/lib/query-refresh'
 import { useCommandKey } from '@/hooks/use-command-key'

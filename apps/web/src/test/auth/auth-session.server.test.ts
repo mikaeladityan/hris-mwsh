@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import type { ApiClient } from "@/lib/api.server";
 import { createSessionStore, requireSession, type SessionData } from "@/lib/session.server";
 import { loadShellSession, signIn, signOut, type AuthSessionDeps } from "@/features/auth/auth-session.server";
@@ -151,6 +151,44 @@ describe("signOut (ADR 0033 §7, BR8, AC9)", () => {
     expect(calls[0].body).toEqual({ refreshToken: "REFRESH-TOKEN-SECRET" });
   });
 
+  it("ends the act-as session with the act-as token first, then runs the logout steps", async () => {
+    const { deps, ops, calls, store, setCookie } = setup(() => ({ ok: true }));
+    const actAs = { accessToken: "ACT-AS-SECRET", accessExpiresAt: NOW + 300_000, targetAccountId: "acc-2" };
+    const id = await store.create(sessionOf({ actAs }));
+    setCookie(id);
+    ops.length = 0;
+
+    await signOut(deps);
+
+    expect(ops).toEqual([
+      "api:delete /api/app/me/act-as/session",
+      "api:post /api/auth/logout",
+      "redis.del:session",
+      "cookie.clear",
+    ]);
+    expect(calls[0]).toMatchObject({ accessToken: "ACT-AS-SECRET" });
+  });
+
+  it("still logs out when the act-as end call fails", async () => {
+    const { deps, ops, store, setCookie } = setup((call) => {
+      if (call.method === "delete") throw new ApiClientError(401, "expired", null);
+      return { ok: true };
+    });
+    const actAs = { accessToken: "ACT-AS-SECRET", accessExpiresAt: NOW - 1, targetAccountId: "acc-2" };
+    const id = await store.create(sessionOf({ actAs }));
+    setCookie(id);
+    ops.length = 0;
+
+    await expect(signOut(deps)).resolves.toBeUndefined();
+
+    expect(ops).toEqual([
+      "api:delete /api/app/me/act-as/session",
+      "api:post /api/auth/logout",
+      "redis.del:session",
+      "cookie.clear",
+    ]);
+  });
+
   it("a cookie value copied before logout gets 401 after logout (AC9)", async () => {
     const { deps, store, setCookie } = setup(() => ({ ok: true }));
     const id = await store.create(sessionOf());
@@ -208,6 +246,14 @@ describe("loadShellSession (BR4, BR16, AC5, AC18)", () => {
     const result = await loadShellSession(deps);
     expect(result).toEqual({ status: "user", me: { account: { id: "acc-1", email: "mika@example.com" } } });
     expect(calls).toEqual([{ path: "/api/auth/me", method: "get", accessToken: "ACCESS-TOKEN-SECRET", body: undefined }]);
+  });
+
+  it("answers for the own account with the own token also while an act-as session is open", async () => {
+    const { deps, calls, store, setCookie } = setup(() => ({ account: { id: "acc-1", email: "mika@example.com" } }));
+    const actAs = { accessToken: "ACT-AS-SECRET", accessExpiresAt: NOW + 300_000, targetAccountId: "acc-2" };
+    setCookie(await store.create(sessionOf({ actAs })));
+    await loadShellSession(deps);
+    expect(calls[0]).toMatchObject({ path: "/api/auth/me", accessToken: "ACCESS-TOKEN-SECRET" });
   });
 
   it("ends the session and reports inactive when the account is no longer active", async () => {

@@ -1,7 +1,8 @@
 // Server function of the master user list (ADR 0033 §1, §5).
 import { createServerFn } from "@tanstack/react-start";
 import { apiInput } from "@/lib/bff-input";
-import { bffCall, requireSessionMiddleware } from "@/lib/session-context.server";
+import { bffCall } from "@/lib/session-context.server";
+import { requireSessionMiddleware } from "@/lib/session.middleware";
 
 export const masterUserListFn = createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])

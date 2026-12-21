@@ -2,7 +2,8 @@
 // operation of the locked contract. A write uses POST so the CSRF middleware of `start.ts` checks it (§4).
 import { createServerFn } from "@tanstack/react-start";
 import { apiInput } from "@/lib/bff-input";
-import { bffCall, requireSessionMiddleware } from "@/lib/session-context.server";
+import { bffCall } from "@/lib/session-context.server";
+import { requireSessionMiddleware } from "@/lib/session.middleware";
 
 export const roleListFn = createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])

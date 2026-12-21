@@ -8,7 +8,6 @@ import { refreshMeFeatures } from "@/features/auth/auth.shell";
 import {
     actAsCanStartAtom,
     actAsGenerationAtom,
-    actAsTokenAtom,
     actAsEndedAtom,
     actAsResumeDoneAtom,
     actAsSessionAtom,
@@ -18,13 +17,13 @@ import {
     isActAsAtom,
 } from "@/features/auth/auth.store";
 import { notificationAtom } from "@/shared/store";
-import type { ResponseActAsSessionDTO } from "@hris/shared/me/act-as/act-as.schema";
+import type { ResponseActAsOpenDTO } from "./act-as.schema";
 import * as actAsService from "./act-as.service";
 import { useActAsStatus, useActionActAs } from "./use.act-as";
 
 /**
- * Session actions for the components (confirm dialog, banner). The act-as token lives in the auth
- * store (memory only, ADR 0007); these actions move it in and out (ui.md → Session behavior).
+ * Session actions for the components (confirm dialog, banner). The act-as token lives on the BFF, in the Redis
+ * session (ADR 0033 §3); the tab keeps only the session facts. These actions move them in and out (ui.md → Session behavior).
  */
 export function useActAsSession() {
     const store = useStore();
@@ -34,25 +33,23 @@ export function useActAsSession() {
     const session = useAtomValue(actAsSessionAtom);
     const isActAs = useAtomValue(isActAsAtom);
 
-    // Read the target's user with the act-as token (BR6), then switch the web app to it.
+    // Read the target's user (the BFF sends the act-as token it holds, BR6), then switch the web app to it.
     // `generation` is read before the request. A logout or an end since then makes the response stale.
-    const begin = async (response: ResponseActAsSessionDTO, generation: number): Promise<boolean> => {
-        const token = response.tokens.accessToken;
-        if (store.get(actAsGenerationAtom) !== generation) return discardStale(token);
+    const begin = async (response: ResponseActAsOpenDTO, generation: number): Promise<boolean> => {
+        if (store.get(actAsGenerationAtom) !== generation) return discardStale();
         try {
-            const me = await qc.query(authQueries.me(token));
-            if (store.get(actAsGenerationAtom) !== generation) return discardStale(token);
-            // The target list answers 403 with an act-as token (own token only). Drop it BEFORE the token switch:
-            // a mounted observer would refetch with the queryFn of its last render, and apiFetch reads the token at send time.
+            // Every act-as session reads its target again: a cached answer of an earlier session may be old.
+            const me = await qc.query({ ...authQueries.me(response.target.id), staleTime: 0 });
+            if (store.get(actAsGenerationAtom) !== generation) return discardStale();
+            // The target list answers 403 ACT_AS_BLOCKED during act-as (own token only). Drop it before the switch.
             qc.removeQueries({ queryKey: [ACT_AS_KEY, "targets"] });
             store.set(beginActAsAtom, {
                 user: me.account,
-                token,
                 session: { target: response.target, started_at: response.started_at, expires_at: response.expires_at },
             });
         } catch (error) {
             // The server session is open but the web app cannot use it: close it, then show the original error.
-            await actAsService.endSession(token).catch(() => undefined);
+            await actAsService.endSession().catch(() => undefined);
             throw error;
         }
         // Cached data belongs to the other identity.
@@ -60,9 +57,9 @@ export function useActAsSession() {
         return true;
     };
 
-    // The new server session is not wanted: close it with its own token (best effort) and install nothing.
-    const discardStale = async (token: string): Promise<false> => {
-        await actAsService.endSession(token).catch(() => undefined);
+    // The new server session is not wanted: close it (best effort) and install nothing.
+    const discardStale = async (): Promise<false> => {
+        await actAsService.endSession().catch(() => undefined);
         return false;
     };
 
@@ -77,14 +74,13 @@ export function useActAsSession() {
         await begin(await resumeMutation.mutateAsync(), generation);
     };
 
-    // The DELETE carries the act-as token of the session it ends, captured before the token is dropped
-    // (BR11 end entry; the server ends only that `sid`).
+    // The tab drops the session facts at once. The BFF ends the API session with the token it holds and rotates the
+    // session ID (BR11 end entry, AC14).
     const end = async (): Promise<void> => {
-        const token = store.get(actAsTokenAtom);
-        if (!token) return;
+        if (!store.get(isActAsAtom)) return;
         store.set(endActAsAtom);
         try {
-            await endMutation.mutateAsync(token);
+            await endMutation.mutateAsync();
         } catch {
             // The session key expires by itself (ADR 0007); the web app is already back on the own session.
         }

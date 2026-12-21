@@ -17,6 +17,8 @@ import { Route as applicationActivityLogIndexRouteImport } from './app/(applicat
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
+import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
+import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
@@ -61,6 +63,16 @@ const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
   path: '/user/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
+  id: '/api/files/avatar',
+  path: '/api/files/avatar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesSignatureRoute = ApiFilesSignatureRouteImport.update({
+  id: '/api/files/signature',
+  path: '/api/files/signature',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const applicationMeAddressIndexRoute =
   applicationMeAddressIndexRouteImport.update({
     id: '/me/address/',
@@ -72,6 +84,8 @@ export interface FileRoutesByFullPath {
   '/system-settings': typeof applicationSystemSettingsRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/me/': typeof applicationMeIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
@@ -82,6 +96,8 @@ export interface FileRoutesByTo {
   '/system-settings': typeof applicationSystemSettingsRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/me': typeof applicationMeIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
@@ -94,6 +110,8 @@ export interface FileRoutesById {
   '/(application)/system-settings': typeof applicationSystemSettingsRoute
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
+  '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/me/': typeof applicationMeIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
@@ -106,6 +124,8 @@ export interface FileRouteTypes {
     | '/system-settings'
     | '/login'
     | '/'
+    | '/api/files/avatar'
+    | '/api/files/signature'
     | '/activity-log/'
     | '/me/'
     | '/settings/'
@@ -116,6 +136,8 @@ export interface FileRouteTypes {
     | '/system-settings'
     | '/login'
     | '/'
+    | '/api/files/avatar'
+    | '/api/files/signature'
     | '/activity-log'
     | '/me'
     | '/settings'
@@ -127,6 +149,8 @@ export interface FileRouteTypes {
     | '/(application)/system-settings'
     | '/(auth)/login'
     | '/(application)/'
+    | '/api/files/avatar'
+    | '/api/files/signature'
     | '/(application)/activity-log/'
     | '/(application)/me/'
     | '/(application)/settings/'
@@ -137,6 +161,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
+  ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
+  ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -197,6 +223,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationUserIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/api/files/avatar': {
+      id: '/api/files/avatar'
+      path: '/api/files/avatar'
+      fullPath: '/api/files/avatar'
+      preLoaderRoute: typeof ApiFilesAvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/signature': {
+      id: '/api/files/signature'
+      path: '/api/files/signature'
+      fullPath: '/api/files/signature'
+      preLoaderRoute: typeof ApiFilesSignatureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/(application)/me/address/': {
       id: '/(application)/me/address/'
       path: '/me/address'
@@ -233,6 +273,8 @@ const applicationRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
+  ApiFilesAvatarRoute: ApiFilesAvatarRoute,
+  ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

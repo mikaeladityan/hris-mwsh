@@ -4,26 +4,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
-import { ApiClientError } from "@/lib/api";
+import type { ApiClientError } from "@/lib/api-error";
 import * as authService from "./auth.service";
 import { authQueries, AUTH_ME_KEY } from "./auth.queries";
 import { postAuthSignal, removePersonalCaches } from "./auth.cross-tab";
-import { useActionActAs } from "@/features/me/act-as/use.act-as";
 import {
-  actAsTokenAtom,
+  actAsSessionAtom,
   clearSessionAtom,
   currentUserAtom,
-  endActAsAtom,
-  isActAsAtom,
   isAuthenticatedAtom,
   setSessionAtom,
 } from "./auth.store";
 import type { ResponseLoginDTO, RequestLoginDTO, ResponseLogoutDTO } from "./auth.schema";
 
-/** READ — current user (/me) from the session cookie. During act-as (legacy until T20) it reads the target. */
+/** READ — current user (/me) from the session cookie. During act-as it reads the target. */
 export const useAuth = () => {
-  const actAsToken = useAtomValue(actAsTokenAtom);
-  return useQuery(authQueries.me(actAsToken));
+  const actAsTargetId = useAtomValue(actAsSessionAtom)?.target.id ?? null;
+  return useQuery(authQueries.me(actAsTargetId));
 };
 
 /** WRITE — login. The server sets the session cookie; the answer holds the user and no token (BR2). */
@@ -56,7 +53,6 @@ export const useActionAuth = () => {
   const clearSession = useSetAtom(clearSessionAtom);
   const navigate = useNavigate();
   const store = useStore();
-  const { end: endActAs } = useActionActAs();
 
   const logout = useMutation<ResponseLogoutDTO, ApiClientError, void>({
     mutationKey: ["auth.logout"],
@@ -64,14 +60,7 @@ export const useActionAuth = () => {
     // its own state in every case: a copied cookie has no session left after the server step (BR8).
     mutationFn: async () => {
       try {
-        // Logout during act-as ends the act-as session first (best effort; legacy until T20 moves act-as to the BFF).
-        // The act-as token is captured before it is released and sent as the explicit Authorization of the DELETE:
-        // it needs no own token and no refresh.
-        if (store.get(isActAsAtom)) {
-          const actAsToken = store.get(actAsTokenAtom) ?? undefined;
-          store.set(endActAsAtom);
-          await endActAs.mutateAsync(actAsToken).catch(() => undefined);
-        }
+        // A logout during act-as also ends the act-as session: the BFF holds its token and ends it before the logout.
         return await authService.logout();
       } finally {
         clearSession();

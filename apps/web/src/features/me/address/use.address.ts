@@ -3,7 +3,7 @@ import { useSetAtom } from "jotai";
 import * as meAddressService from "./address.service";
 import { meAddressQueries } from "./address.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import type {
     RequestAddressDTO,
     ResponseAddressItemDTO,

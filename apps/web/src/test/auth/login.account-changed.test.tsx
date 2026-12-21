@@ -18,7 +18,7 @@ vi.mock("@/features/auth/components/login-form", () => ({ LoginForm: () => <form
 
 import { Route as LoginRoute } from "@/app/(auth)/login";
 import { LoginPage } from "@/features/auth/components/login-page";
-import { endSessionForAccountChange } from "@/features/auth/auth.refresh-lock";
+import { endSessionForAccountChange } from "@/features/auth/auth.account-changed";
 import * as authService from "@/features/auth/auth.service";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";

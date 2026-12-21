@@ -1,8 +1,8 @@
 // app/src/app/(auth)/login.tsx
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
-import { ApiClientError } from "@/lib/api";
-import { hasAccountChanged } from "@/features/auth/auth.refresh-lock";
+import { ApiClientError } from "@/lib/api-error";
+import { hasAccountChanged } from "@/features/auth/auth.account-changed";
 import { resolveShell, userDataHeaders } from "@/features/auth/auth.shell";
 import { LoginPage } from "@/features/auth/components";
 

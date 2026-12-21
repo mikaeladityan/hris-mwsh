@@ -1,4 +1,4 @@
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { printTableReport, renderTableReport } from "@/lib/utils/table-report";
 import type { ResponseTableReportDTO } from "@hris/shared/report/report.schema";

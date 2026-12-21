@@ -1,7 +1,8 @@
 // Server functions of the Position feature (ADR 0033 §1, §5).
 import { createServerFn } from "@tanstack/react-start";
 import { apiInput } from "@/lib/bff-input";
-import { bffCall, requireSessionMiddleware } from "@/lib/session-context.server";
+import { bffCall } from "@/lib/session-context.server";
+import { requireSessionMiddleware } from "@/lib/session.middleware";
 
 export const positionListFn = createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])

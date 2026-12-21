@@ -1,4 +1,4 @@
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 
 const POLL_INTERVAL_MS = 1000;
 

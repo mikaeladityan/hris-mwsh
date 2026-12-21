@@ -19,7 +19,7 @@ vi.mock("@/features/rbac/role/role.service", () => ({
 }));
 vi.mock("@/features/rbac/account/account.service", () => ({ list: vi.fn(), assignRole: vi.fn() }));
 
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { errorAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";

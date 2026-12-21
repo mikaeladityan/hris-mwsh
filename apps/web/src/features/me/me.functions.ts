@@ -1,0 +1,26 @@
+// Server functions of the profile of the signed-in user (ADR 0033 §1, §5). The photo upload is a server route
+// (`app/api/files/avatar.ts`); the delete is a server function.
+import { createServerFn } from "@tanstack/react-start";
+import { apiInput } from "@/lib/bff-input";
+import { bffCall } from "@/lib/session-context.server";
+import { requireSessionMiddleware } from "@/lib/session.middleware";
+
+export const meProfileFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/me", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/me", "get", data));
+
+export const meUpdateProfileFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/me", "patch">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/me", "patch", data));
+
+export const meChangePasswordFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/me/password", "patch">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/me/password", "patch", data));
+
+export const mePhotoDeleteFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/me/photo", "delete">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/me/photo", "delete", data));

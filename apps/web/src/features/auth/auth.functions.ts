@@ -4,12 +4,14 @@ import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
 import {
   apiClient,
+  bffCall,
   clearSessionCookie,
   currentClientIp,
   readSessionCookie,
   sessionStore,
   writeSessionCookie,
 } from "@/lib/session-context.server";
+import { requireSessionMiddleware } from "@/lib/session.middleware";
 import { USER_DATA_CACHE_CONTROL } from "./auth.cache";
 import { loadShellSession, signIn, signOut, type AuthSessionDeps } from "./auth-session.server";
 import { RequestLoginSchema } from "./auth.schema";
@@ -44,3 +46,11 @@ export const logoutFn = createServerFn({ method: "POST" })
 export const shellSessionFn = createServerFn({ method: "GET" })
   .middleware([noStore])
   .handler(() => loadShellSession(authSessionDeps()));
+
+/**
+ * `/api/auth/me` of the act-as target: the call carries the act-as token of the session (ADR 0033 §3). The shell
+ * function above always answers for the own account.
+ */
+export const actAsMeFn = createServerFn({ method: "GET" })
+  .middleware([noStore, requireSessionMiddleware])
+  .handler(({ context }) => bffCall(context, "/api/auth/me", "get"));

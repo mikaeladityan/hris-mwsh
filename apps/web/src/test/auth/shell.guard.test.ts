@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import type { ResponseAuthMeDTO } from "@/features/auth/auth.schema";
 import * as authService from "@/features/auth/auth.service";
 import {

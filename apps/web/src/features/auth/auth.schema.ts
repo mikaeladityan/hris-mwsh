@@ -3,10 +3,8 @@ import type { ResponseAuthMeDTO } from "@hris/shared/auth/auth.schema";
 
 export {
   RequestLoginSchema,
-  RequestRefreshSchema,
   ResponseAuthMeSchema,
   type RequestLoginDTO,
-  type RequestRefreshDTO,
   type ResponseAuthMeDTO,
 } from "@hris/shared/auth/auth.schema";
 
@@ -38,15 +36,6 @@ export interface AuthUser {
   features?: AuthFeatures;
 }
 
-export interface AuthTokens {
-  accessToken: string;
-  refreshToken: string;
-  accessTokenExpiresIn: number;
-  refreshTokenExpiresIn: number;
-}
-
 /** The sign-in answer for the browser: the user only. The tokens stay on the BFF (ADR 0033 §2, BR2). */
 export type ResponseLoginDTO = { user: AuthUser };
-/** The refresh answer names the account of the refresh cookie. The cookie is shared by all tabs (s04-F1). */
-export type ResponseRefreshDTO = AuthTokens & { accountId: string };
 export type ResponseLogoutDTO = { ok: true };

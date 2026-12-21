@@ -1,26 +1,32 @@
-import { apiFetch } from "@/lib/api";
+import { unwrapBff } from "@/lib/bff-result";
 import type {
     RequestAddressDTO,
     ResponseAddressItemDTO,
     ResponseAddressListDTO,
 } from "@hris/shared/me/address/address.schema";
-
-const BASE_PATH = "/me/addresses";
+import {
+    addressCreateFn,
+    addressListFn,
+    addressRemoveFn,
+    addressSetDefaultFn,
+    addressUpdateFn,
+} from "./address.functions";
 
 export const list = async (): Promise<ResponseAddressListDTO> =>
-    apiFetch<ResponseAddressListDTO>(BASE_PATH);
+    unwrapBff(await addressListFn({ data: {} })) as unknown as ResponseAddressListDTO;
 
 export const create = async (body: RequestAddressDTO): Promise<ResponseAddressItemDTO> =>
-    apiFetch<ResponseAddressItemDTO>(BASE_PATH, { method: "POST", json: body });
+    unwrapBff(await addressCreateFn({ data: { body: body as never } })) as unknown as ResponseAddressItemDTO;
 
 export const update = async (
     id: string,
     body: Partial<RequestAddressDTO>,
 ): Promise<ResponseAddressItemDTO> =>
-    apiFetch<ResponseAddressItemDTO>(`${BASE_PATH}/${id}`, { method: "PATCH", json: body });
+    unwrapBff(await addressUpdateFn({ data: { params: { id }, body: body as never } })) as unknown as ResponseAddressItemDTO;
 
-export const remove = async (id: string): Promise<void> =>
-    apiFetch<void>(`${BASE_PATH}/${id}`, { method: "DELETE" });
+export const remove = async (id: string): Promise<void> => {
+    unwrapBff(await addressRemoveFn({ data: { params: { id } } }));
+};
 
 export const setDefault = async (id: string): Promise<ResponseAddressItemDTO> =>
-    apiFetch<ResponseAddressItemDTO>(`${BASE_PATH}/${id}/default`, { method: "PATCH" });
+    unwrapBff(await addressSetDefaultFn({ data: { params: { id } } })) as unknown as ResponseAddressItemDTO;

@@ -46,8 +46,7 @@ describe("no token in the browser (BR2, AC3)", () => {
     });
 
     expect(store.get(authStore.currentUserAtom)).toEqual(USER);
-    expect(store.get(authStore.accessTokenAtom)).toBeNull();
-    expect(store.get(authStore.effectiveTokenAtom)).toBeNull();
+    expect(Object.keys(authStore).filter((name) => /token/i.test(name))).toEqual([]);
     expect(store.get(authStore.isAuthenticatedAtom)).toBe(true);
   });
 
@@ -74,8 +73,7 @@ describe("no token in the browser (BR2, AC3)", () => {
 
   it("setSessionAtom takes a user and no tokens", () => {
     store.set(authStore.setSessionAtom, { user: USER });
-    expect(store.get(authStore.accessTokenAtom)).toBeNull();
-    expect(store.get(authStore.accessTokenExpiresAtAtom)).toBeNull();
+    expect(JSON.stringify(store.get(authStore.currentUserAtom))).not.toMatch(/token/i);
     expect(store.get(authStore.currentUserAtom)).toEqual(USER);
   });
 });

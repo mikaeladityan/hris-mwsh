@@ -1,6 +1,5 @@
-// Framework wiring of the BFF session: Redis client, cookie I/O, client IP, and the `requireSession` function
-// middleware (ADR 0033 §5). The decisions live in `session.server.ts`, `api.server.ts`, and `csrf.ts`; they have tests.
-import { createMiddleware } from "@tanstack/react-start";
+// Framework wiring of the BFF session: Redis client, cookie I/O, client IP, and the `resolveSessionContext`
+// that the `requireSessionMiddleware` of `session.middleware.ts` calls (ADR 0033 §5). The decisions live in `session.server.ts`, `api.server.ts`, and `csrf.ts`; they have tests.
 import { deleteCookie, getCookie, getRequestHeader, getRequestIP, setCookie } from "@tanstack/react-start/server";
 import { Redis } from "ioredis";
 import { readServerEnv, type ServerEnv } from "@/lib/app-env";
@@ -13,7 +12,6 @@ import {
   requireSession,
   SESSION_COOKIE,
   SESSION_COOKIE_OPTIONS,
-  SessionError,
   tokensFromAuthSession,
   type SessionData,
   type SessionStore,
@@ -77,32 +75,16 @@ export const bffCall = <P extends ApiPath, M extends MethodsOf<P>>(
 ): Promise<BffResult<Json>> =>
   callAsSession(sessionCallDeps(), context, path, method, options) as Promise<BffResult<Json>>;
 
-const unauthorized = (message: string): Response =>
-  new Response(JSON.stringify({ success: false, error: "UnauthorizedError", code: "UNAUTHORIZED", message }), {
-    status: 401,
-    headers: { "Content-Type": "application/json", "Cache-Control": "private, no-store" },
-  });
-
 /**
- * Runs first in every server function that needs a user (BR4, AC5). No cookie, a malformed cookie, or an unknown ID
- * answers 401 before any API call. It refreshes the access token under a lock when it is near expiry (A1).
- * The context holds the session and the client IP; the handler picks the API path from the contract.
+ * The session of the current request, for a server function and for a server route (BR4). It throws `SessionError`
+ * when the cookie is missing or malformed or no session has this ID, before any API call.
  */
-export const requireSessionMiddleware = createMiddleware({ type: "function" }).server(async ({ next }) => {
+export async function resolveSessionContext(): Promise<SessionCallContext> {
   const sessionId = readSessionCookie();
   const clientIp = currentClientIp();
-  let session: SessionData;
-  try {
-    session = await requireSession(sessionStore(), sessionId, async (refreshToken) => {
-      const fresh = await apiClient().call("/api/auth/refresh", "post", { clientIp, body: { refreshToken } });
-      return tokensFromAuthSession(fresh);
-    });
-  } catch (error) {
-    if (error instanceof SessionError) {
-      clearSessionCookie();
-      throw unauthorized(error.message);
-    }
-    throw error;
-  }
-  return next({ context: { sessionId: sessionId as string, session, clientIp } });
-});
+  const session: SessionData = await requireSession(sessionStore(), sessionId, async (refreshToken) => {
+    const fresh = await apiClient().call("/api/auth/refresh", "post", { clientIp, body: { refreshToken } });
+    return tokensFromAuthSession(fresh);
+  });
+  return { sessionId: sessionId as string, session, clientIp };
+}

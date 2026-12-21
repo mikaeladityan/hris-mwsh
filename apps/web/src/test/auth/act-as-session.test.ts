@@ -23,15 +23,12 @@ import * as actAsService from "@/features/me/act-as/act-as.service";
 import * as authService from "@/features/auth/auth.service";
 import { resolveShell } from "@/features/auth/auth.shell";
 import {
-  accessTokenAtom,
   actAsCanStartAtom,
   actAsEndedAtom,
   actAsSessionAtom,
-  actAsTokenAtom,
   beginActAsAtom,
   clearSessionAtom,
   currentUserAtom,
-  effectiveTokenAtom,
   endActAsAtom,
   isActAsAtom,
   permissionsAtom,
@@ -47,7 +44,6 @@ const TARGET = { id: "7b0b8f0e-6f43-4a53-9d0a-1f2f4a1f0c11", email: "sari@exampl
 const STARTED_AT = new Date("2026-11-17T09:00:00.000Z");
 const EXPIRES_AT = new Date("2026-11-17T10:00:00.000Z");
 const SESSION_RESPONSE = {
-  tokens: { accessToken: "ACT-TOKEN", accessTokenExpiresIn: 3600 },
   started_at: STARTED_AT,
   expires_at: EXPIRES_AT,
   target: TARGET,
@@ -70,7 +66,6 @@ const TARGET_USER = makeUser({ id: TARGET.id, email: TARGET.email, role: "staff"
 
 function ownSessionStore() {
   const store = createStore();
-  store.set(accessTokenAtom, "OWN-TOKEN");
   store.set(currentUserAtom, OWN_USER);
   return store;
 }
@@ -100,32 +95,29 @@ describe("act-as store", () => {
   it("begin keeps the own user and shows the target's permissions", () => {
     const store = ownSessionStore();
 
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
 
     expect(store.get(isActAsAtom)).toBe(true);
-    expect(store.get(effectiveTokenAtom)).toBe("ACT-TOKEN");
-    expect(store.get(accessTokenAtom)).toBe("OWN-TOKEN");
     expect(store.get(currentUserAtom)).toEqual(TARGET_USER);
     expect(store.get(permissionsAtom)).toEqual(["po:read"]);
   });
 
-  it("end restores the own user and the own token, and records the end", () => {
+  it("end restores the own user and records the end", () => {
     const store = ownSessionStore();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
 
     store.set(endActAsAtom);
 
     expect(store.get(isActAsAtom)).toBe(false);
     expect(store.get(actAsSessionAtom)).toBeNull();
-    expect(store.get(effectiveTokenAtom)).toBe("OWN-TOKEN");
     expect(store.get(currentUserAtom)).toEqual(OWN_USER);
     expect(store.get(actAsEndedAtom)).not.toBeNull();
   });
 
   it("a second begin does not replace the saved own user with the target", () => {
     const store = ownSessionStore();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN-2", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
 
     store.set(endActAsAtom);
 
@@ -143,34 +135,32 @@ describe("act-as store", () => {
 
   it("clearSession drops the act-as state with the own session", () => {
     const store = ownSessionStore();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
 
     store.set(clearSessionAtom);
 
-    expect(store.get(actAsTokenAtom)).toBeNull();
     expect(store.get(actAsSessionAtom)).toBeNull();
-    expect(store.get(accessTokenAtom)).toBeNull();
     expect(store.get(currentUserAtom)).toBeNull();
   });
 });
 
 describe("resolveShell during act-as", () => {
-  it("reads /me of the target with the act-as token, never the own session", async () => {
+  it("reads /me of the target through the act-as read, never the own read", async () => {
     const store = ownSessionStore();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
     const own = vi.spyOn(authService, "me");
-    const target = vi.spyOn(authService, "meWithActAsToken").mockResolvedValue({ account: { ...TARGET_USER, created_at: "x" } });
+    const target = vi.spyOn(authService, "meOfActAs").mockResolvedValue({ account: { ...TARGET_USER, created_at: "x" } });
 
     await expect(resolveShell(store, new QueryClient())).resolves.toBe("ready");
-    expect(target).toHaveBeenCalledWith("ACT-TOKEN");
+    expect(target).toHaveBeenCalledTimes(1);
     expect(own).not.toHaveBeenCalled();
   });
 });
 
 describe("useActAsSession", () => {
-  it("start reads the target with the act-as token, stores the session, clears the cache, and goes to /", async () => {
+  it("start reads the target through the act-as read, stores the session, clears the cache, and goes to /", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    const me = vi.spyOn(authService, "meWithActAsToken").mockResolvedValueOnce({ account: { ...TARGET_USER, created_at: "x" } });
+    const me = vi.spyOn(authService, "meOfActAs").mockResolvedValueOnce({ account: { ...TARGET_USER, created_at: "x" } });
     const { store, qc, wrapper } = makeWrapper();
     qc.setQueryData(["po.list"], { items: ["own data"] });
 
@@ -178,8 +168,7 @@ describe("useActAsSession", () => {
     await act(() => result.current.start(TARGET.id));
 
     expect(actAsService.startSession).toHaveBeenCalledWith({ target_account_id: TARGET.id });
-    expect(me).toHaveBeenCalledWith("ACT-TOKEN");
-    expect(store.get(actAsTokenAtom)).toBe("ACT-TOKEN");
+    expect(me).toHaveBeenCalledTimes(1);
     expect(store.get(actAsSessionAtom)).toEqual(STATE);
     expect(store.get(currentUserAtom)).toMatchObject({ id: TARGET.id, permissions: ["po:read"] });
     expect(qc.getQueryData(["po.list"])).toBeUndefined();
@@ -188,20 +177,20 @@ describe("useActAsSession", () => {
 
   it("start ends the new session on the server when the target user cannot be read", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "meWithActAsToken").mockRejectedValueOnce(new Error("boom"));
+    vi.spyOn(authService, "meOfActAs").mockRejectedValueOnce(new Error("boom"));
     const { store, wrapper } = makeWrapper();
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
     await expect(act(() => result.current.start(TARGET.id))).rejects.toThrow("boom");
 
-    expect(store.get(actAsTokenAtom)).toBeNull();
+    expect(store.get(actAsSessionAtom)).toBeNull();
     expect(actAsService.endSession).toHaveBeenCalledTimes(1);
   });
 
   it("a start response that arrives after logout installs nothing and ends the new server session", async () => {
     let resolveStart: (value: typeof SESSION_RESPONSE) => void = () => {};
     vi.mocked(actAsService.startSession).mockImplementationOnce(() => new Promise((resolve) => { resolveStart = resolve; }));
-    const me = vi.spyOn(authService, "meWithActAsToken");
+    const me = vi.spyOn(authService, "meOfActAs");
     const { store, wrapper } = makeWrapper();
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
@@ -214,7 +203,7 @@ describe("useActAsSession", () => {
       await pending;
     });
 
-    expect(store.get(actAsTokenAtom)).toBeNull();
+    expect(store.get(actAsSessionAtom)).toBeNull();
     expect(me).not.toHaveBeenCalled();
     expect(actAsService.endSession).toHaveBeenCalledTimes(1);
     expect(navigateMock).not.toHaveBeenCalled();
@@ -224,7 +213,7 @@ describe("useActAsSession", () => {
     let resolveStart: (value: typeof SESSION_RESPONSE) => void = () => {};
     vi.mocked(actAsService.startSession).mockImplementationOnce(() => new Promise((resolve) => { resolveStart = resolve; }));
     const { store, wrapper } = makeWrapper();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "OLD-ACT", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
     let pending: Promise<void> = Promise.resolve();
@@ -236,24 +225,24 @@ describe("useActAsSession", () => {
       await pending;
     });
 
-    expect(store.get(actAsTokenAtom)).toBeNull();
+    expect(store.get(actAsSessionAtom)).toBeNull();
   });
 
-  it("Kembali ke akun saya restores the own session, then calls DELETE with the act-as token of that session", async () => {
+  it("Kembali ke akun saya restores the own session, then calls the end with no argument (the BFF holds the token)", async () => {
     const { store, wrapper } = makeWrapper();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
     await act(() => result.current.end());
 
-    expect(actAsService.endSession).toHaveBeenCalledWith("ACT-TOKEN");
+    expect(actAsService.endSession).toHaveBeenCalledWith();
     expect(store.get(currentUserAtom)).toEqual(OWN_USER);
     expect(actAsService.endSession).toHaveBeenCalledTimes(1);
   });
 
   it("end stays a local end when the DELETE fails", async () => {
     const { store, wrapper } = makeWrapper();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
     vi.mocked(actAsService.endSession).mockRejectedValueOnce(new Error("offline"));
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
@@ -270,13 +259,13 @@ describe("useActAsLifecycle", () => {
       session: { target: TARGET, started_at: STARTED_AT, expires_at: EXPIRES_AT },
     });
     vi.mocked(actAsService.resumeSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    const me = vi.spyOn(authService, "meWithActAsToken").mockResolvedValue({ account: { ...TARGET_USER, created_at: "x" } });
+    const me = vi.spyOn(authService, "meOfActAs").mockResolvedValue({ account: { ...TARGET_USER, created_at: "x" } });
     const { store, wrapper } = makeWrapper();
 
     renderHook(() => useActAsLifecycle(), { wrapper });
 
-    await waitFor(() => expect(store.get(actAsTokenAtom)).toBe("ACT-TOKEN"));
-    expect(me).toHaveBeenCalledWith("ACT-TOKEN");
+    await waitFor(() => expect(store.get(actAsSessionAtom)).toEqual(STATE));
+    expect(me).toHaveBeenCalledTimes(1);
     expect(store.get(currentUserAtom)).toMatchObject({ id: TARGET.id });
 
     act(() => store.set(endActAsAtom));
@@ -302,7 +291,7 @@ describe("useActAsLifecycle", () => {
     renderHook(() => useActAsLifecycle(), { wrapper });
 
     await waitFor(() => expect(store.get(actAsCanStartAtom)).toBe(true));
-    act(() => store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE }));
+    act(() => store.set(beginActAsAtom, { user: TARGET_USER, session: STATE }));
     await waitFor(() => expect(store.get(actAsCanStartAtom)).toBe(false));
   });
 
@@ -315,11 +304,11 @@ describe("useActAsLifecycle", () => {
     expect(actAsService.status).not.toHaveBeenCalled();
   });
 
-  it("ends the session at expires_at and calls DELETE with the act-as token of that session (AC20)", async () => {
+  it("ends the session at expires_at and calls the end once (AC20)", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     vi.setSystemTime(new Date(EXPIRES_AT.getTime() - 60_000));
     const { store, wrapper } = makeWrapper();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
 
     renderHook(() => useActAsLifecycle(), { wrapper });
     expect(store.get(isActAsAtom)).toBe(true);
@@ -329,13 +318,12 @@ describe("useActAsLifecycle", () => {
 
     expect(store.get(isActAsAtom)).toBe(false);
     expect(store.get(currentUserAtom)).toEqual(OWN_USER);
-    expect(actAsService.endSession).toHaveBeenCalledWith("ACT-TOKEN");
     expect(actAsService.endSession).toHaveBeenCalledTimes(1);
   });
 
   it("on any end: clears the cache, toasts, and goes to /user", async () => {
     const { store, qc, wrapper } = makeWrapper();
-    store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: TARGET_USER, session: STATE });
     qc.setQueryData(["po.list"], { items: ["target data"] });
     renderHook(() => useActAsLifecycle(), { wrapper });
 
@@ -357,7 +345,7 @@ describe("a feature flag during act-as", () => {
 
   it("start shows the flag of the target, not the flag of the own user", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "meWithActAsToken").mockResolvedValueOnce(targetAnswer(false));
+    vi.spyOn(authService, "meOfActAs").mockResolvedValueOnce(targetAnswer(false));
     const store = ownSessionStore();
     store.set(currentUserAtom, withFlag(OWN_USER, true));
     const { wrapper } = makeWrapper(store);
@@ -370,7 +358,7 @@ describe("a feature flag during act-as", () => {
 
   it("start reads a missing flag of the target as false", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "meWithActAsToken").mockResolvedValueOnce(targetAnswer());
+    vi.spyOn(authService, "meOfActAs").mockResolvedValueOnce(targetAnswer());
     const store = ownSessionStore();
     store.set(currentUserAtom, withFlag(OWN_USER, true));
     const { wrapper } = makeWrapper(store);
@@ -383,7 +371,7 @@ describe("a feature flag during act-as", () => {
 
   it("start shows a true flag of the target", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "meWithActAsToken").mockResolvedValueOnce(targetAnswer(true));
+    vi.spyOn(authService, "meOfActAs").mockResolvedValueOnce(targetAnswer(true));
     const { store, wrapper } = makeWrapper();
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
@@ -398,7 +386,7 @@ describe("a feature flag during act-as", () => {
       session: { target: TARGET, started_at: STARTED_AT, expires_at: EXPIRES_AT },
     });
     vi.mocked(actAsService.resumeSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "meWithActAsToken").mockResolvedValue(targetAnswer(true));
+    vi.spyOn(authService, "meOfActAs").mockResolvedValue(targetAnswer(true));
     const { store, wrapper } = makeWrapper();
 
     renderHook(() => useActAsLifecycle(), { wrapper });
@@ -409,7 +397,7 @@ describe("a feature flag during act-as", () => {
   it("end restores the own user with a false flag until /me answers again", () => {
     const store = ownSessionStore();
     store.set(currentUserAtom, withFlag(OWN_USER, true));
-    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, true), token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, true), session: STATE });
     expect(store.get(sampleFlagAtom)).toBe(true);
 
     store.set(endActAsAtom);
@@ -421,7 +409,7 @@ describe("a feature flag during act-as", () => {
   it("an end reads /me of the own session cookie and shows the own flag", async () => {
     const me = vi.spyOn(authService, "me").mockResolvedValue({ account: { ...withFlag(OWN_USER, true), created_at: "x" } });
     const { store, wrapper } = makeWrapper();
-    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, false), token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, false), session: STATE });
     renderHook(() => useActAsLifecycle(), { wrapper });
 
     act(() => store.set(endActAsAtom));
@@ -433,7 +421,7 @@ describe("a feature flag during act-as", () => {
   it("an end whose /me read fails keeps the flag false and does not break the end", async () => {
     vi.spyOn(authService, "me").mockRejectedValue(new Error("boom"));
     const { store, wrapper } = makeWrapper();
-    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, true), token: "ACT-TOKEN", session: STATE });
+    store.set(beginActAsAtom, { user: withFlag(TARGET_USER, true), session: STATE });
     renderHook(() => useActAsLifecycle(), { wrapper });
 
     act(() => store.set(endActAsAtom));

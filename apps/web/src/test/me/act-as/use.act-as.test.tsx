@@ -33,7 +33,6 @@ function makeWrapper() {
 
 const TARGET = { id: "7b0b8f0e-6f43-4a53-9d0a-1f2f4a1f0c11", email: "sari@example.test", name: "Sari" };
 const SESSION = {
-    tokens: { accessToken: "act-token", accessTokenExpiresIn: 3600 },
     started_at: new Date("2026-11-17T09:00:00.000Z"),
     expires_at: new Date("2026-11-17T10:00:00.000Z"),
     target: TARGET,
@@ -99,7 +98,7 @@ describe("useActAsTargets during act-as (QA Q2)", () => {
     it("sends no request while an act-as session is active (the targets call is own token only)", () => {
         const { wrapper, store } = makeWrapper();
         store.set(currentUserAtom, ACT_USER);
-        store.set(beginActAsAtom, { user: ACT_USER, token: "ACT-TOKEN", session: SESSION_STATE });
+        store.set(beginActAsAtom, { user: ACT_USER, session: SESSION_STATE });
 
         renderHook(() => useActAsTargets({ page: 1, take: 20 }), { wrapper });
 
@@ -121,7 +120,7 @@ describe("useActAsTargets during act-as (QA Q2)", () => {
         const { result } = renderHook(() => useActAsTargets({ page: 1, take: 20 }), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-        act(() => store.set(beginActAsAtom, { user: ACT_USER, token: "ACT-TOKEN", session: SESSION_STATE }));
+        act(() => store.set(beginActAsAtom, { user: ACT_USER, session: SESSION_STATE }));
         await act(async () => { await qc.resetQueries(); });
 
         expect(actAsService.listTargets).toHaveBeenCalledTimes(1);
@@ -141,14 +140,15 @@ describe("useActionActAs", () => {
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [ACT_AS_KEY], type: "all" });
     });
 
-    it("resume returns the new token", async () => {
+    it("resume returns the session facts and no token (AC3)", async () => {
         const { wrapper } = makeWrapper();
         vi.mocked(actAsService.resumeSession).mockResolvedValueOnce(SESSION);
 
         const { result } = renderHook(() => useActionActAs(), { wrapper });
         result.current.resume.mutate();
 
-        await waitFor(() => expect(result.current.resume.data?.tokens.accessToken).toBe("act-token"));
+        await waitFor(() => expect(result.current.resume.data?.target.id).toBe(TARGET.id));
+        expect(JSON.stringify(result.current.resume.data)).not.toMatch(/token/i);
     });
 
     it("end invalidates the feature root", async () => {

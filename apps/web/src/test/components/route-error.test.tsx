@@ -9,7 +9,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { DefaultRouteError, RouteError } from "@/components/route-error";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 
 afterEach(() => {
     cleanup();

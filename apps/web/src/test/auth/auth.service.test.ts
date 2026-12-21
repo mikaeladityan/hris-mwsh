@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 
 // The service calls server functions (ADR 0033 §1). The browser never calls the API itself, so the fake is the
 // server function and no `fetch` happens here.

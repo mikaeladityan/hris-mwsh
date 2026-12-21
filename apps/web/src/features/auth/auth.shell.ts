@@ -1,9 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import type { jotaiStore } from "@/lib/store";
 import { authQueries } from "./auth.queries";
 import * as authService from "./auth.service";
-import { actAsTokenAtom, applyMeAnswerAtom, clearSessionAtom, startMeRequestAtom } from "./auth.store";
+import { actAsSessionAtom, applyMeAnswerAtom, clearSessionAtom, startMeRequestAtom } from "./auth.store";
 
 export { USER_DATA_CACHE_CONTROL, userDataHeaders } from "./auth.cache";
 
@@ -36,10 +36,10 @@ export function isInactiveSessionError(err: unknown): boolean {
 export async function resolveShell(store: Store, queryClient: QueryClient): Promise<ShellOutcome> {
   // The request gets its number when it starts (N6), so a later refetch can order the answers.
   const ticket = store.set(startMeRequestAtom);
-  // During an act-as session (browser only, legacy until T20) the shell reads the target's `/me`, as before.
-  const actAsToken = store.get(actAsTokenAtom);
+  // During an act-as session the shell reads the target's `/me` (the BFF sends the act-as token it holds).
+  const actAsTargetId = store.get(actAsSessionAtom)?.target.id ?? null;
   try {
-    const me = await queryClient.query({ ...authQueries.me(actAsToken), staleTime: "static" });
+    const me = await queryClient.query({ ...authQueries.me(actAsTargetId), staleTime: "static" });
     // Hydrate the store: `currentUserAtom` is otherwise set only at sign-in, so on a reload it stays null and every
     // permission-gated surface would be hidden from authorized users. The store of a server request is per request.
     store.set(applyMeAnswerAtom, { ticket, account: me.account, replaceUser: true });
@@ -66,10 +66,10 @@ export function shellRedirect(outcome: Exclude<ShellOutcome, "ready">, href: str
  * request rejects, so the caller can offer "Muat Ulang"; the flag stays as it was.
  */
 export async function refreshMeFeatures(store: Store, queryClient: QueryClient): Promise<void> {
-  const actAsToken = store.get(actAsTokenAtom);
+  const actAsTargetId = store.get(actAsSessionAtom)?.target.id ?? null;
   const ticket = store.set(startMeRequestAtom);
-  const me = actAsToken ? await authService.meWithActAsToken(actAsToken) : await authService.me();
+  const me = actAsTargetId ? await authService.meOfActAs() : await authService.me();
   if (!store.set(applyMeAnswerAtom, { ticket, account: me.account, replaceUser: false })) return;
   // The bootstrap of the next navigation reads this cache entry (staleTime static): it must hold the answer just applied.
-  queryClient.setQueryData(authQueries.me(actAsToken).queryKey, me);
+  queryClient.setQueryData(authQueries.me(actAsTargetId).queryKey, me);
 }

@@ -59,6 +59,13 @@ export async function signOut(deps: AuthSessionDeps): Promise<void> {
   const session = id ? await deps.store.read(id) : null;
   try {
     if (session) {
+      // A logout during act-as ends the act-as session first (best effort). The BFF holds its token, so the end call
+      // needs no help from the browser. A failure changes nothing: the API session key expires by itself (ADR 0007).
+      if (session.actAs) {
+        await deps.api
+          .call("/api/app/me/act-as/session", "delete", { clientIp: deps.clientIp, accessToken: session.actAs.accessToken })
+          .catch(() => undefined);
+      }
       try {
         await deps.api.call("/api/auth/logout", "post", { clientIp: deps.clientIp, body: { refreshToken: session.refreshToken } });
       } catch {
@@ -99,6 +106,7 @@ export async function loadShellSession(deps: AuthSessionDeps): Promise<ShellSess
   }
 
   try {
+    // The shell guard always answers for the own account; the act-as target is read by `actAsMeFn` (ADR 0033 §3).
     const me = await deps.api.call("/api/auth/me", "get", { clientIp: deps.clientIp, accessToken: session.accessToken });
     return { status: "user", me: me as ResponseAuthMeDTO };
   } catch (error) {

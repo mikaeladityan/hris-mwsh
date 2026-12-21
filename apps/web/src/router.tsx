@@ -3,7 +3,7 @@ import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query
 import { MakeQueryClient } from './lib/query'
 import { routeTree } from './routeTree.gen'
 import { jotaiStore } from './lib/store'
-import { registerAuthBridge } from './features/auth/auth.bridge'
+import { registerAuthHandlers } from './features/auth/auth.handlers'
 import { registerAuthCrossTab } from './features/auth/auth.cross-tab'
 import { DefaultRouteError } from './components/route-error'
 import { RoutePending } from './components/route-pending'
@@ -28,7 +28,7 @@ function NotFound() {
 
 export function getRouter() {
   const queryClient = MakeQueryClient()
-  registerAuthBridge()
+  registerAuthHandlers()
 
   const router = createTanStackRouter({
     routeTree,

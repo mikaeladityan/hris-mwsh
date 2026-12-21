@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import { ApiClientError, apiErrorCode } from '@/lib/api'
+import { ApiClientError, apiErrorCode } from '@/lib/api-error'
 
 const DEFAULT_RELEASE_CODES = ['IDEMPOTENCY_CONFLICT'] as const
 

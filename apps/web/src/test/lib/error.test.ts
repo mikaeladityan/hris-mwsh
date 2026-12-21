@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FieldValues, UseFormSetError } from "react-hook-form";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 
 /** Form shape mirroring the PO editor: top-level fields + nested item rows. */

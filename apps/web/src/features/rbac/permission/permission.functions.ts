@@ -1,7 +1,8 @@
 // Server function of the permission catalog (ADR 0033 §1, §5). Read-only.
 import { createServerFn } from "@tanstack/react-start";
 import { apiInput } from "@/lib/bff-input";
-import { bffCall, requireSessionMiddleware } from "@/lib/session-context.server";
+import { bffCall } from "@/lib/session-context.server";
+import { requireSessionMiddleware } from "@/lib/session.middleware";
 
 export const permissionListFn = createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])
