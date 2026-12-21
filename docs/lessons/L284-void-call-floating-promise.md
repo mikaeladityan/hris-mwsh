@@ -15,7 +15,7 @@ The callee did not catch its own errors.
 
 ## Rule
 
-Send a void call only to a callee that catches its own errors; R012 checks it.
+Send a `void` call only to a callee that catches its own errors; R012 checks it.
 
 ## Guard
 
