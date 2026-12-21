@@ -58,8 +58,8 @@ and pages (FU06).
 
 | Mode | URL state | Query | Table |
 |---|---|---|---|
-| 1 `paged` (default; the purchase PO lists use mode 3) | `page`, `take`, filters, sort | `queryOptions` list → `PaginatedResponse` | `DataTable` with paging props |
-| 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => nextListPage(last)` from `@hris/shared/lib/boundary` (stops at the end of the data and at the list window, ADR 0013; `channel.queries.ts`) | `DataTable virtualize={false}` + the `loadMore` prop |
+| 1 `paged` (default; every HRIS list uses it today) | `page`, `take`, filters, sort | `queryOptions` list → `PaginatedResponse` | `DataTable` with paging props |
+| 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => nextListPage(last)` from `@hris/shared/lib/boundary` (stops at the end of the data and at the list window, ADR 0013; `notification.queries.ts`) | `DataTable virtualize={false}` + the `loadMore` prop |
 | 3 `infinite-virtual` | filters, sort | same as mode 2 | `DataTable` (virtualize on) + the `loadMore` prop |
 
 Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these parts:
@@ -75,10 +75,10 @@ Modes 2 and 3 use the `loadMore` prop of `DataTable`. Build them from these part
   `LoadMoreStatus` and the same hook with the viewport as root.
 - `maxPages` is optional. A cap drops the first pages from the list.
 - With cached pages, a refetch reloads at most those pages. With an empty cache, it starts at the first page.
-- Set `maxPages` only for a list that keeps many pages in memory. Stock opname items set 10; the PO lists set none.
+- Set `maxPages` only for a list that keeps many pages in memory (for example 10 for a long item list).
 - Record the `maxPages` choice in `ui.md`.
-- Never auto-fetch every page in an effect for a list screen. `useAllChannels` in
-  `features/inventory/issuance/*` does that only to load the small channel catalog for the rekap pivot columns.
+- Never auto-fetch every page in an effect for a list screen. Only a small catalog (for example
+  the columns of a pivot) may load all its pages.
 - Record the mode, page size, and the reason in `docs/modules/<module>/ui.md`.
 
 ## Table toolbar
@@ -87,7 +87,7 @@ Follow DS-B02 and DS-B04. Use `renderToolbar(columnSettings)` to compose a toolb
 Put bulk actions beside the selected count, in one selection menu "Aksi". With selected rows the
 "CSV" and "Print PDF" buttons read "CSV (<n>)" and "Print PDF (<n>)" and report those rows (DS-B02). Place the supplied settings control before the "CSV" and "Print PDF"
 buttons in the table tools group. Keep the result count and the selected count separate. Build the
-report columns from `DataTable` `onVisibleColumnIdsChange`, as `features/forecast/components/index.tsx`.
+report columns from `DataTable` `onVisibleColumnIdsChange` (no HRIS list has a report yet).
 Omit `renderToolbar` when the default settings row meets the screen's needs.
 
 ## Trash views
@@ -106,15 +106,17 @@ Follow DS-B06 and the [Trash view design](../../frontend-design/references/list-
 ## Feature columns — `components/table/columns.tsx`
 
 A function that takes sort state and callbacks, and returns `ColumnDef<ResponseXDTO>[]`
-(real example: `features/master/charge-category/components/table/columns.tsx`).
+(HRIS code: `src/features/user/components/table/columns.tsx`,
+`src/features/activity-log/components/table/columns.tsx`). The example below uses the target
+module `master/leave-type`.
 
 ```tsx
 import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { ResponseChargeCategoryDTO } from "@hris/shared/master/charge-category/charge-category.schema";
-import { CHARGE_TREATMENT_LABELS } from "../../charge-category.labels";
+import type { ResponseLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
+import { LEAVE_PAY_LABELS } from "../../leave-type.labels";
 
 interface Props {
     sortBy?: string;
@@ -124,7 +126,7 @@ interface Props {
     onDelete: (id: number) => void;
 }
 
-export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDelete }: Props): ColumnDef<ResponseChargeCategoryDTO>[] => [
+export const LeaveTypeColumns = ({ sortBy, sortOrder, onSort, onEdit, onDelete }: Props): ColumnDef<ResponseLeaveTypeDTO>[] => [
     {
         id: "name",
         meta: { label: "Nama" },
@@ -132,18 +134,18 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
         cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.name}</span>,
     },
     {
-        id: "treatment",
-        meta: { label: "Perlakuan" },
-        header: () => <span className="text-[9px] uppercase">Perlakuan</span>,
-        cell: ({ row }) => <span className="text-sm text-foreground">{CHARGE_TREATMENT_LABELS[row.original.treatment].label}</span>,
+        id: "pay",
+        meta: { label: "Status Bayar" },
+        header: () => <span className="text-[9px] uppercase">Status Bayar</span>,
+        cell: ({ row }) => <span className="text-sm text-foreground">{LEAVE_PAY_LABELS[row.original.pay].label}</span>,
     },
     {
         id: "actions",
         meta: { label: "Aksi" },
         header: () => <span className="text-[9px] font-black uppercase">Aksi</span>,
         cell: ({ row }) => (
-            <Can perm={PERMISSIONS.master.chargeCategoryUpdate}>
-                <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Ubah</Button>  {/* adapted: the source still says "Edit" (DS-W01) */}
+            <Can perm={PERMISSIONS.master.leaveTypeUpdate}>
+                <Button variant="outline" size="sm" onClick={() => onEdit(row.original.id)}>Ubah</Button>  {/* DS-W01 */}
             </Can>
         ),
     },
@@ -157,7 +159,7 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
   `{ ...column, meta: { ...column.meta, label }, header: () => ... }`.
   Use the first line of the header text the table shows, with its dynamic parts (`(3 bln)`).
   Never use a tooltip title or the id:
-  `{ id: "net_stock", meta: { label: "Net Stock" }, header: () => <FormulaHeader title="Net Stock" ... /> }`.
+  `{ id: "remaining_days", meta: { label: "Sisa Cuti" }, header: () => <FormulaHeader title="Sisa Cuti" ... /> }`.
   A string `header` needs no label, except an empty one: `{ id: "actions", meta: { label: "Aksi" }, header: "" }`. A dynamic header uses the same expression: `meta: { label: name }`.
   A leaf text that repeats under several group headers uses `"<group> · <leaf>"`. Build the group
   part from the text the group header shows, never from a nullable field.
@@ -172,13 +174,11 @@ export const ChargeCategoryColumns = ({ sortBy, sortOrder, onSort, onEdit, onDel
 ## Labels — `<feature>.labels.ts`
 
 ```ts
-import type { PurchaseChargeTreatmentDTO } from "@hris/shared";
+import type { LeavePayDTO } from "@hris/shared";
 
-export const CHARGE_TREATMENT_LABELS: Record<PurchaseChargeTreatmentDTO, { label: string; description: string }> = {
-    LANDED_COST: { label: "Landed cost", description: "Masuk harga pokok barang" },
-    INPUT_VAT: { label: "PPN masukan", description: "Pajak yang bisa dikreditkan" },
-    PREPAID_TAX: { label: "Pajak dibayar di muka", description: "Aset pajak" },
-    PERIOD_EXPENSE: { label: "Beban periode", description: "Dibebankan langsung" },
+export const LEAVE_PAY_LABELS: Record<LeavePayDTO, { label: string; description: string }> = {
+    PAID: { label: "Dibayar", description: "Gaji tetap dibayar selama cuti" },
+    UNPAID: { label: "Tidak dibayar", description: "Gaji dipotong sesuai hari cuti" },
 };
 ```
 
@@ -196,7 +196,7 @@ Selection for reports is bound to the current filter set, so ids from an old fil
 leak into a report:
 
 ```tsx
-const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: "forecast.others", query: table.queryParams });
+const reportSelection = useTableReportSelection({ actor: user?.id ?? null, dataset: "employee", query: table.queryParams });
 
 <GenericReportActions
     scope="SELECTED"
@@ -217,8 +217,8 @@ const reportSelection = useTableReportSelection({ actor: user?.id ?? null, datas
   through `@/lib/utils/table-report` → `print-report`.
 - Prefer the backend report endpoints: they apply the export permission and the full filter
   set. `exportToCSV` in `export.ts` exports only loaded rows.
-- Example screens: `features/forecast/others/components/index.tsx`,
-  `features/forecast/recipe/components/recipe-table.tsx`.
+- No HRIS screen uses table reports yet. Hook tests: `src/test/hooks/use.table-report-selection.test.tsx`,
+  `src/test/hooks/use-table-report-actions.test.tsx`.
 
 ## Long comboboxes
 

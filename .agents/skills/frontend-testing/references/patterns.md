@@ -44,42 +44,38 @@ function makeWrapper() {
 }
 ```
 
-Mock data uses the shared DTO types (`ResponseUnitDTO`). Use `Partial<T>` plus a factory with a
+Mock data uses the shared DTO types (`ResponseDivisionDTO`). Use `Partial<T>` plus a factory with a
 return type when you need only some fields.
 
 - Write Vitest hook bodies in braces; a function that beforeEach returns runs as its teardown (L160).
 
 ## Service (logic suite, FQ07)
 
-Source: `src/test/master-unit/unit.service.test.ts`.
+Source: `src/test/rbac/division.service.test.ts`.
 
 ```ts
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/api")>();
+    return { ...actual, apiFetch: vi.fn() };
+});
 
 import { apiFetch } from "@/lib/api";
-import * as unitService from "@/features/master/unit/unit.service";
+import * as divisionService from "@/features/rbac/division/division.service";
 
 const apiFetchMock = vi.mocked(apiFetch);
-afterEach(() => vi.clearAllMocks());
+afterEach(() => apiFetchMock.mockReset());
 
-describe("master unit service transport", () => {
-    it("uses the expected paths and payloads for CRUD", async () => {
-        apiFetchMock
-            .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 20, query: {} })
-            .mockResolvedValueOnce({ id: 7, name: "Gram", slug: "gram" })
-            .mockResolvedValueOnce({ deleted: 1 });
+describe("divisionService", () => {
+    it("list GETs /rbac/divisions with the visibility filter", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 100, query: {} } as never);
 
-        await unitService.list({ page: 1, take: 20 });
-        await unitService.create({ name: "Gram" });
-        await unitService.deleteUnit(7);
+        await divisionService.list({ visibility: "hidden", take: 100 });
 
-        expect(apiFetchMock.mock.calls).toEqual([
-            ["/master/unit", { searchParams: { page: 1, take: 20 } }],
-            ["/master/unit", { method: "POST", json: { name: "Gram" } }],
-            ["/master/unit/7", { method: "DELETE" }],
-        ]);
+        expect(apiFetchMock.mock.calls).toEqual([["/rbac/divisions", {
+            searchParams: { page: undefined, take: 100, search: undefined, parent_id: undefined, visibility: "hidden" },
+        }]]);
     });
 });
 ```
@@ -91,49 +87,52 @@ describe("master unit service transport", () => {
 
 ## Query factory (logic suite)
 
+The examples below that name `leave-type` use the target module `master/leave-type`; they are
+not existing code.
+
 ```ts
-import { chargeCategoryQueries, CHARGE_CATEGORY_KEY } from "@/features/master/charge-category/charge-category.queries";
+import { leaveTypeQueries, LEAVE_TYPE_KEY } from "@/features/master/leave-type/leave-type.queries";
 
 it("nests every key under the feature root and splits by params", () => {
-    expect(chargeCategoryQueries.list({ page: 1 }).queryKey).toEqual([CHARGE_CATEGORY_KEY, { page: 1 }]);
-    expect(chargeCategoryQueries.list({ page: 2 }).queryKey).not.toEqual(chargeCategoryQueries.list({ page: 1 }).queryKey);
-    expect(chargeCategoryQueries.detail(3).queryKey[0]).toBe(CHARGE_CATEGORY_KEY);
+    expect(leaveTypeQueries.list({ page: 1 }).queryKey).toEqual([LEAVE_TYPE_KEY, { page: 1 }]);
+    expect(leaveTypeQueries.list({ page: 2 }).queryKey).not.toEqual(leaveTypeQueries.list({ page: 1 }).queryKey);
+    expect(leaveTypeQueries.detail(3).queryKey[0]).toBe(LEAVE_TYPE_KEY);
 });
 ```
 
 Infinite options: call `getNextPageParam` with `{ page: 1, take: 100, total: 150 }` → `2`, and
-with `{ page: 2, take: 100, total: 150 }` → `undefined`. No infinite-query test exists yet;
+with `{ page: 2, take: 100, total: 150 }` → `undefined`. No infinite-query factory test exists yet;
 `src/test/rbac/rbac.queries.test.ts` shows the plain query factory style.
 
 ## Feature hook (logic suite)
 
-Source: `src/test/master-unit/use.unit.test.tsx`. The file name starts with `use.` so it runs in
-the logic suite.
+HRIS sources: `src/test/user/use.user.test.tsx`, `src/test/rbac/use.rbac.test.tsx`. A hook test
+file name starts with `use.` so it runs in the logic suite.
 
 ```tsx
-vi.mock("@/features/master/unit/unit.service", () => ({
-    list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), deleteUnit: vi.fn(), bulkDelete: vi.fn(),
+vi.mock("@/features/master/leave-type/leave-type.service", () => ({
+    list: vi.fn(), detail: vi.fn(), create: vi.fn(), update: vi.fn(), remove: vi.fn(),
 }));
 
-import * as unitService from "@/features/master/unit/unit.service";
-import { useInventoryUnit, useFormInventoryUnit } from "@/features/master/unit/use.unit";
+import * as leaveTypeService from "@/features/master/leave-type/leave-type.service";
+import { useLeaveType, useFormLeaveType } from "@/features/master/leave-type/use.leave-type";
 
 it("fetches list when params provided", async () => {
     const { wrapper } = makeWrapper();
-    vi.mocked(unitService.list).mockResolvedValueOnce({ items: [{ id: 1, name: "Kilogram", slug: "kilogram" }], total: 1, page: 1, take: 25, query: { take: 25 } });
-    const { result } = renderHook(() => useInventoryUnit({ take: 25 }), { wrapper });
-    await waitFor(() => expect(result.current.units?.items).toHaveLength(1));
-    expect(unitService.list).toHaveBeenCalledWith({ take: 25 });
-    expect(unitService.detail).not.toHaveBeenCalled(); // skipToken blocks the detail query (FD10)
+    vi.mocked(leaveTypeService.list).mockResolvedValueOnce({ items: [{ id: 1, name: "Cuti Tahunan", slug: "cuti-tahunan" }], total: 1, page: 1, take: 25, query: { take: 25 } });
+    const { result } = renderHook(() => useLeaveType({ take: 25 }), { wrapper });
+    await waitFor(() => expect(result.current.leaveTypes?.items).toHaveLength(1));
+    expect(leaveTypeService.list).toHaveBeenCalledWith({ take: 25 });
+    expect(leaveTypeService.detail).not.toHaveBeenCalled(); // skipToken blocks the detail query (FD10)
 });
 
 it("create invalidates query with type all", async () => {
     const { wrapper, qc } = makeWrapper();
-    vi.mocked(unitService.create).mockResolvedValueOnce({ id: 1, name: "Kilogram", slug: "kilogram" });
-    const { result } = renderHook(() => useFormInventoryUnit(), { wrapper });
-    result.current.create.mutate({ name: "Kilogram" });
+    vi.mocked(leaveTypeService.create).mockResolvedValueOnce({ id: 1, name: "Cuti Tahunan", slug: "cuti-tahunan" });
+    const { result } = renderHook(() => useFormLeaveType(), { wrapper });
+    result.current.create.mutate({ name: "Cuti Tahunan" });
     await waitFor(() => expect(result.current.create.isSuccess).toBe(true));
-    expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["inventory.unit"], type: "all" });
+    expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: ["master.leave-type"], type: "all" });
 });
 ```
 
@@ -145,15 +144,15 @@ it("create invalidates query with type all", async () => {
 
 ## Idempotency key (logic suite, FS10)
 
-Source: `src/test/inventory/stock-condition/use.stock-adjust.test.tsx`; also
-`purchase/po/receipt/use.receipt.test.tsx` and `qc/*/use.*.test.tsx`.
+No HRIS write hook holds a key yet. The key layer has its own tests:
+`src/test/hooks/use.command-key.test.tsx`. Example of a target hook:
 
 ```tsx
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 it("generates a new key each time open transitions to true", () => {
     let open = false;
-    const { result, rerender } = renderHook(() => useFormRMStockAdjust(open), { wrapper: Wrapper });
+    const { result, rerender } = renderHook(() => useFormLeaveRequest(open), { wrapper: Wrapper });
     open = true; rerender();
     const keyOnOpen = result.current.idempotencyKey;
     open = false; rerender();
@@ -169,8 +168,8 @@ Service tests assert that `idempotency_key` is in the JSON body sent to `apiFetc
 
 ## Mutation outcome (logic and UI suites, FQ08)
 
-Reference: the tests of `@/hooks/use-command-outcome` (`src/test/hooks/use.command-outcome.test.tsx`) and of the
-tracking shipment sheet (`src/test/purchase/tracking/`). Simulate the transport with the shapes `apiFetch` really
+Reference: the tests of `@/hooks/use-command-outcome` (`src/test/hooks/use.command-outcome.test.tsx`). No HRIS
+screen uses the layer yet. Simulate the transport with the shapes `apiFetch` really
 throws: `new ApiOutcomeUnknownError(...)` for a lost answer with the opt-in flag, `new ApiClientError(500, msg, null)`
 for a proxy or crash 5xx. Never `new ApiClientError(0, ...)`: `apiFetch` never produces it.
 
@@ -191,25 +190,27 @@ pending attempt after a terminal read.
 ## FE schema and converter (logic suite)
 
 ```ts
-import { ChargeCategoryFormSchema, toChargeCategoryRequest } from "@/features/master/charge-category/charge-category-form.schema";
+import { LeaveTypeFormSchema, toLeaveTypeRequest } from "@/features/master/leave-type/leave-type-form.schema";
 
-it("rejects a percent outside 0.01–100 with an Indonesian message", () => {
-    const result = ChargeCategoryFormSchema.safeParse({ ...valid, default_charge_type: "PERCENT", default_percent_value: "120" });
+it("rejects a day count outside 1–365 with an Indonesian message", () => {
+    const result = LeaveTypeFormSchema.safeParse({ ...valid, pay: "PAID", default_days: "400" });
     expect(result.success).toBe(false);
-    expect(result.error?.issues[0]?.message).toBe("Persentase 0,01–100");
+    expect(result.error?.issues[0]?.message).toBe("Jatah hari 1–365");
 });
 
-it("converts the percent string to a number for the wire body", () => {
-    expect(toChargeCategoryRequest({ ...valid, default_charge_type: "PERCENT", default_percent_value: "12,5" }).default_percent_value).toBe(12.5);
+it("converts the day string to a number for the wire body", () => {
+    expect(toLeaveTypeRequest({ ...valid, pay: "PAID", default_days: "12" }).default_days).toBe(12);
 });
 ```
+
+HRIS source: `src/test/user/user.schema.test.ts`.
 
 Shared schemas (`@hris/shared`) have their own `bun test` suite in `packages/shared`
 (`backend-testing`). Test only the FE extension and the converter here.
 
 ## Permission guard and sidebar (logic suite, FQ04)
 
-Sources: `src/test/auth/require-permission.test.ts`, `src/test/master-unit/rbac.test.ts`.
+Sources: `src/test/auth/require-permission.test.ts`, `src/test/layout/sidebar.permissions.test.ts`.
 
 ```ts
 // @vitest-environment jsdom
@@ -220,20 +221,20 @@ import { filterSidebarGroups, SIDEBAR_GROUPS } from "@/components/layout/sidebar
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 
 it("does nothing before the user loads (bootstrap race)", () => {
-    expect(() => requirePermission(createStore(), PERMISSIONS.master.unitRead)).not.toThrow();
+    expect(() => requirePermission(createStore(), PERMISSIONS.user.read)).not.toThrow();
 });
 
 it("redirects a user without the key", () => {
     const store = createStore();
     store.set(currentUserAtom, makeUser({ permissions: [] }));
-    expect(() => requirePermission(store, PERMISSIONS.master.unitRead)).toThrow();
+    expect(() => requirePermission(store, PERMISSIONS.user.read)).toThrow();
 });
 
 it("hides the sidebar entry without the key", () => {
     const can = (perm: PermissionKey | PermissionKey[]) =>
-        (Array.isArray(perm) ? perm : [perm]).some((p) => p !== PERMISSIONS.master.unitRead);
+        (Array.isArray(perm) ? perm : [perm]).some((p) => p !== PERMISSIONS.user.read);
     const urls = filterSidebarGroups(SIDEBAR_GROUPS, can).flatMap((g) => g.items.flatMap((i) => [i.url, ...(i.items ?? []).map((s) => s.url)]));
-    expect(urls).not.toContain("/master/unit");
+    expect(urls).not.toContain("/user");
 });
 ```
 
@@ -245,16 +246,17 @@ A user fixture for a denial has `is_system` unset or `false` and a role outside
 
 With a long option list, wait on the option count before a role query by name (L027).
 
-Source: `src/test/master-unit/components/unit-form-dialog.test.tsx`. Mock the feature hook
-module, render the real dialog and shadcn parts.
+HRIS source: `src/test/user/act-as-grant-dialog.test.tsx` ("maps a 422 detail to the Divisi
+field"). Mock the feature hook module, render the real dialog and shadcn parts. Example of a
+target module:
 
 ```tsx
 /** @vitest-environment jsdom */
 const { createMock } = vi.hoisted(() => ({ createMock: vi.fn() }));
 
-vi.mock("@/features/master/unit/use.unit", () => ({
-    useInventoryUnit: () => ({ unit: null }),
-    useFormInventoryUnit: () => ({
+vi.mock("@/features/master/leave-type/use.leave-type", () => ({
+    useLeaveType: () => ({ leaveType: null }),
+    useFormLeaveType: () => ({
         create: { mutateAsync: createMock, isPending: false },
         update: { mutateAsync: vi.fn(), isPending: false },
     }),
@@ -264,8 +266,8 @@ it("shows the API field error on the field", async () => {
     createMock.mockRejectedValueOnce(
         new ApiClientError(400, "Bad Request", { details: [{ path: "name", message: "Nama sudah digunakan" }] }),
     );
-    render(<UnitFormDialog id={null} open onOpenChange={() => {}} />, { wrapper: Wrapper });
-    fireEvent.change(screen.getByPlaceholderText("Kilogram"), { target: { value: "Gram" } });
+    render(<LeaveTypeFormDialog id={null} open onOpenChange={() => {}} />, { wrapper: Wrapper });
+    fireEvent.change(screen.getByPlaceholderText("Cuti Tahunan"), { target: { value: "Cuti Besar" } });
     fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
     await waitFor(() => expect(screen.getByText("Nama sudah digunakan")).toBeDefined());
 });
@@ -293,7 +295,7 @@ Mock only the hooks that the component calls:
 const navigate = vi.fn();
 vi.mock("@tanstack/react-router", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@tanstack/react-router")>();
-    return { ...actual, useNavigate: () => navigate, useSearch: () => ({ page: 1, take: 25 }), useParams: () => ({ slug: "fg-a" }) };
+    return { ...actual, useNavigate: () => navigate, useSearch: () => ({ page: 1, take: 25 }), useParams: () => ({ slug: "budi-santoso" }) };
 });
 ```
 
@@ -321,21 +323,21 @@ its screenshots under `.design-board/qa/<topic>/`, never `/tmp` (L208). Put the 
 on `PYTHONPATH`:
 
 ```bash
-mkdir -p .design-board/qa/charge-category
-E2E_SHOT_DIR=.design-board/qa/charge-category PYTHONPATH=.agents/skills/frontend-testing/scripts \
-  python3 .design-board/qa/charge-category/check_charge_category.py
+mkdir -p .design-board/qa/user-list
+E2E_SHOT_DIR=.design-board/qa/user-list PYTHONPATH=.agents/skills/frontend-testing/scripts \
+  python3 .design-board/qa/user-list/check_user_list.py
 ```
 
 ```python
 from browser_session import login, shot
 
 with login() as (browser, page):
-    page.goto("http://localhost:3001/master/charge-category", wait_until="domcontentloaded")
+    page.goto("http://localhost:3001/user", wait_until="domcontentloaded")
     page.wait_for_selector("table")       # an element the page shows when it is ready
     print(page.url)                       # "/" means the account lacks the permission
-    shot(page, "charge-category-list")    # $E2E_SHOT_DIR/charge-category-list.png (L208)
+    shot(page, "user-list")               # $E2E_SHOT_DIR/user-list.png (L208)
     page.set_viewport_size({"width": 390, "height": 844})
-    shot(page, "charge-category-mobile")
+    shot(page, "user-list-mobile")
 ```
 
 - Set `E2E_SHOT_DIR` to the evidence folder. Its default is `.design-board/qa/browser-evidence/`.

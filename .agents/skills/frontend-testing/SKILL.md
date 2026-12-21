@@ -1,6 +1,6 @@
 ---
 name: frontend-testing
-description: 'Write, fix, and run tests for apps/web (TanStack Start + React 19) with Vitest 4, React Testing Library, and jsdom — logic suite (test:logic): services with a mocked apiFetch and exact call lists, query factories, feature hooks through renderHook with a fresh QueryClient and jotai store, FE schemas and converters, permission guards, idempotency keys; UI suite (test:ui): risk-based component tests with a mocked feature hook module; arch and convention tests; browser verification with Playwright behind an ask-first gate. Use when adding or changing frontend logic (test-first), fixing a frontend bug (failing test first), when a frontend test fails or is flaky, for questions about .env.test or VITE_* in tests, or when the user says "tambah test", "test frontend", "coverage", "test halaman", "e2e", "playwright", "vitest error", "cek di browser".'
+description: 'Vitest tests for apps/web: logic tests for services, queries, hooks, and schemas; UI tests for components; arch tests; browser checks after a yes. Use for a frontend logic change or bug fix, a failing test, or "tambah test", "vitest error", "cek di browser".'
 ---
 
 # Frontend Testing
@@ -44,10 +44,9 @@ The base config sets `globals: true`, `setupFiles: ./src/test/setup.ts` (in-memo
 `scripts/__tests__/frontend-test-partition.test.ts` (`bun run test:scripts`) checks it.
 
 - Tests live in `src/test/<module>/...`; the path mirrors `src/features/`
-  (`features/master/unit/unit.service.ts` → `src/test/master-unit/unit.service.test.ts` or
-  `src/test/master/unit/...`; follow the folder that already exists for the module).
-- Exception: the inventory stock components keep colocated tests in `__tests__/` folders under
-  `features/inventory/{fg,rm}/stock/`. Do not add new colocated folders.
+  (`features/master/user/user.service.ts` → `src/test/master/user/user.service.test.ts`;
+  follow the folder that already exists for the module).
+- Do not add colocated `__tests__/` folders under `src/features/`.
 - Never put a test file in `src/app/`. The router plugin reads that folder as routes.
 - A `.tsx` test and a hook test start with `/** @vitest-environment jsdom */`.
 - `@testing-library/user-event` is not installed. Use `fireEvent` and `waitFor`.
@@ -113,8 +112,8 @@ secret in any `VITE_*` value.
 bun run --cwd apps/web test:logic                           # logic suite (also in gate)
 bun run --cwd apps/web test:ui                              # component suite
 bun run --cwd apps/web check:arch                           # architecture and palette tests
-bun run --cwd apps/web test src/test/master-unit            # one folder, all suites
-bun run --cwd apps/web test src/test/master-unit/unit.service.test.ts
+bun run --cwd apps/web test src/test/rbac                   # one folder, all suites
+bun run --cwd apps/web test src/test/rbac/division.service.test.ts
 bun run --cwd apps/web gate                                 # conventions + arch + typecheck + test:logic
 ```
 
@@ -147,8 +146,7 @@ After a yes:
    start the API with dummy S3 values; `/me` presigns avatars (L058).
    Before a live QA with uploads, probe the S3 keys; on a refusal, run a local MinIO through `S3_*`
    overrides (L562).
-   In a QA dev env, generate a throwaway `OIDC_SIGNING_KEYS` set (`{"keys":[<ES256 JWK with kid>]}`).
-   Wrap its JSON in single quotes; never copy a real key (L376).
+   A QA dev env that needs a signing key gets a throwaway key; never copy a real key (L376).
    Without Python Playwright, load a Node Playwright matched to the cached Chromium build from a folder outside the repo (L377).
 4. Give this worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another worktree (L205).
    Start the web with `bunx vite dev --port <port> --strictPort` in this worktree.

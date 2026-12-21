@@ -40,6 +40,7 @@
     "gate": "bun run check:bun && turbo run gate",
     "check:parity": "bun scripts/check-parity.ts",
     "check:workflow": "bun scripts/check-workflow.ts",
+    "check:skills": "bun scripts/check-skill-descriptions.ts",
     "check:plan-gate": "bun scripts/check-plan-gate.ts",
     "check:golden": "bun scripts/check-golden-fixtures.ts",
     "check:security": "bun scripts/check-security-quality.ts",

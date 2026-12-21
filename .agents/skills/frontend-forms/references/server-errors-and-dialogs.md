@@ -46,7 +46,7 @@ The FF06 fallback:
 ```ts
 } catch (err) {                                    // setErrorToast = useSetAtom(errorAtom)
     // Collect every form-level message (FF06).
-    const hidden = hiddenFieldMessages(err, ["supplier_id"]);  // details for fields the form does not show
+    const hidden = hiddenFieldMessages(err, ["employee_id"]);  // details for fields the form does not show
     const formMessages: string[] = [...hidden];
     const handled = handleApiFormError(err, form.setError, {
         onUnmappedIssue: (message) => formMessages.push(message),
@@ -117,8 +117,7 @@ form message above shows every such message.
 
 ## 7. Unsaved changes
 
-The PO form has the first page guard (`features/purchase/po/use.po-unsaved-guard.ts`).
-For a long page form with changed data (DS-O05), use `useBlocker` from `@tanstack/react-router`.
+No HRIS page form has a page guard yet. For a long page form with changed data (DS-O05), use `useBlocker` from `@tanstack/react-router`.
 Show its question in a shadcn `Dialog`. Never use `window.confirm`. The recipe below is the page
 recipe; a side panel uses the panel guard at the end of this section.
 

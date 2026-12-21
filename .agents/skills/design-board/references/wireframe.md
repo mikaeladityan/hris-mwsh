@@ -15,21 +15,21 @@ renders it as boxes. Other Markdown viewers show the text, which still reads as 
 ## Example
 
 ````markdown
-### List `/stock-transfers`
+### List `/leave-requests`
 
 ```wireframe
-Sidebar @sidebar | Stock transfers @primary
-Search | Status | Outlet | + New @primary
+Sidebar @sidebar | Leave requests @primary
+Search | Status | Division | + New @primary
 Table @table
 < 1 2 3 > @muted
 ```
 
-### Receive dialog
+### Approve dialog
 
 ```wireframe
-Receive transfer #123
-Line | Sent | Received
-Cancel @muted | Confirm receive @primary
+Approve leave request #123
+Date | Type | Days
+Cancel @muted | Confirm approve @primary
 ```
 ````
 

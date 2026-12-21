@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+    GLOBAL_LOOKUP_READ_ROUTES,
     classifyChangedFiles,
     runSecurityQuality,
     scanChangedFiles,
@@ -123,68 +124,49 @@ test("does not extend the /me exemption to modules sharing the prefix", async ()
     ]);
 });
 
+// HRIS has no global lookup route yet; these tests pass a list to prove the exemption mechanism.
+const LOOKUP_FILE = "apps/api/src/modules/application/master/lookup/lookup.route.ts";
+const LOOKUP_ROUTES: ReadonlySet<string> = new Set([LOOKUP_FILE]);
+
+test("holds no global lookup read route in HRIS", async () => {
+    expect([...GLOBAL_LOOKUP_READ_ROUTES]).toEqual([]);
+    const root = await fixture({
+        [LOOKUP_FILE]: 'lookupRoute.get("/", validate("query", Query), listHandler);\n',
+    });
+    expect(scanChangedFiles(root, [LOOKUP_FILE])).toEqual([expect.objectContaining({ rule: "BSEC001" })]);
+});
+
 test("allows the list route of a global lookup read without a permission middleware", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/master/unit/unit.route.ts":
-            'unitRoute.get(\n    "/",\n    validate("query", QueryUnitSchema),\n    listUnitsHandler,\n);\n' +
-            'unitRoute.get("/:id", requirePerm(P.master.unitRead), validate("param", Param), detailHandler);\n' +
-            'unitRoute.post("/", requirePerm(P.master.unitCreate), validate("json", Body), createHandler);\n',
-        "apps/api/src/modules/application/master/size/size.route.ts":
-            'sizeRoute.get("/", validate("query", QuerySizeSchema), listSizesHandler);\n',
+        [LOOKUP_FILE]:
+            'lookupRoute.get(\n    "/",\n    validate("query", QueryLookupSchema),\n    listHandler,\n);\n' +
+            'lookupRoute.get("/:id", requirePerm(P.lookupRead), validate("param", Param), detailHandler);\n' +
+            'lookupRoute.post("/", requirePerm(P.lookupCreate), validate("json", Body), createHandler);\n',
     });
-    expect(scanChangedFiles(root, [
-        "apps/api/src/modules/application/master/unit/unit.route.ts",
-        "apps/api/src/modules/application/master/size/size.route.ts",
-    ])).toEqual([]);
+    expect(scanChangedFiles(root, [LOOKUP_FILE], LOOKUP_ROUTES)).toEqual([]);
 });
 
 test("keeps BSEC001 on every other route of a global lookup read file", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/master/unit/unit.route.ts":
-            'unitRoute.get("/", validate("query", QueryUnitSchema), listUnitsHandler);\n' +
-            'unitRoute.get("/:id", validate("param", Param), detailHandler);\n' +
-            'unitRoute.post("/", validate("json", Body), createHandler);\n',
+        [LOOKUP_FILE]:
+            'lookupRoute.get("/", validate("query", QueryLookupSchema), listHandler);\n' +
+            'lookupRoute.get("/:id", validate("param", Param), detailHandler);\n' +
+            'lookupRoute.get("/:id/convert", validate("param", Param), convertHandler);\n' +
+            'lookupRoute.post("/", validate("json", Body), createHandler);\n',
     });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/master/unit/unit.route.ts"])).toEqual([
+    expect(scanChangedFiles(root, [LOOKUP_FILE], LOOKUP_ROUTES)).toEqual([
         expect.objectContaining({ rule: "BSEC001", line: 2 }),
         expect.objectContaining({ rule: "BSEC001", line: 3 }),
+        expect.objectContaining({ rule: "BSEC001", line: 4 }),
     ]);
-});
-
-test("allows the unit conversion list but keeps BSEC001 on its detail, convert, and write routes", async () => {
-    const file = "apps/api/src/modules/application/master/unit-conversion/unit-conversion.route.ts";
-    const root = await fixture({
-        [file]:
-            'unitConversionRoute.get(\n    "/",\n    validate("query", QueryUnitConversionSchema),\n    listHandler,\n);\n' +
-            'unitConversionRoute.get("/:id", requireAnyPerm(P.master.unitRead, P.item.rmWrite), validate("param", Param), detailHandler);\n' +
-            'unitConversionRoute.get("/:id/convert", validate("param", Param), convertHandler);\n' +
-            'unitConversionRoute.post("/", validate("json", Body), createHandler);\n',
-    });
-    expect(scanChangedFiles(root, [file])).toEqual([
-        expect.objectContaining({ rule: "BSEC001", line: 7 }),
-        expect.objectContaining({ rule: "BSEC001", line: 8 }),
-    ]);
-});
-
-test("allows the exchange rate list but keeps BSEC001 on its refresh route", async () => {
-    const root = await fixture({
-        "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts":
-            'exchangeRateRoute.get("/", getLatestHandler);\n' +
-            'exchangeRateRoute.post("/refresh", refreshHandler);\n',
-    });
-    expect(scanChangedFiles(root, [
-        "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts",
-    ])).toEqual([expect.objectContaining({ rule: "BSEC001", line: 2 })]);
 });
 
 test("does not extend the global lookup read exemption to a route file off the list", async () => {
+    const file = "apps/api/src/modules/application/rbac/division/division.route.ts";
     const root = await fixture({
-        "apps/api/src/modules/application/master/charge-category/charge-category.route.ts":
-            'chargeCategoryRoute.get("/", validate("query", Query), listHandler);\n',
+        [file]: 'divisionRoute.get("/", validate("query", Query), listHandler);\n',
     });
-    expect(scanChangedFiles(root, [
-        "apps/api/src/modules/application/master/charge-category/charge-category.route.ts",
-    ])).toEqual([expect.objectContaining({ rule: "BSEC001" })]);
+    expect(scanChangedFiles(root, [file], LOOKUP_ROUTES)).toEqual([expect.objectContaining({ rule: "BSEC001" })]);
 });
 
 test("keeps other backend rules active for /me controllers", async () => {

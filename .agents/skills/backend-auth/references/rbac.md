@@ -16,20 +16,20 @@ packages/shared/src/rbac/permissions.ts      ← single source of truth (CATALOG
 
 ```ts
 const CATALOG = {
-  supplier: {
-    read:    { key: "supplier:read",    description: "Lihat data supplier" },
-    create:  { key: "supplier:create",  description: "Tambah supplier baru" },
-    update:  { key: "supplier:update",  description: "Edit data supplier" },
-    delete:  { key: "supplier:delete",  description: "Hapus/soft-delete supplier" },
-    restore: { key: "supplier:restore", description: "Restore supplier dari trash" },
+  system: {
+    divisionManage: { key: "system:division:manage", description: "Kelola divisi" },
+    // ...
   },
-  qc: {
-    incomingDecide: { key: "qc:incoming:decide", description: "Tetapkan jumlah GOOD dan REJECT lot", group: "QC — Incoming" },
+  user: {
+    read:   { key: "user:read",   description: "Lihat daftar & detail user" },
+    create: { key: "user:create", description: "Tambah user baru" },
+    delete: { key: "user:delete", description: "Hapus permanen user" },
+    // ...
   },
-  // ...
+  // a leaf may add `group: "<UI group label>"` for the permission editor
 } as const;
 
-export const PERMISSIONS;                 // PERMISSIONS.supplier.read === "supplier:read"
+export const PERMISSIONS;                 // PERMISSIONS.user.read === "user:read"
 export type PermissionKey;                // union of every key
 export function getAllPermissions();      // [{ key, description, module, group? }]
 export function getAllPermissionKeys();

@@ -26,35 +26,38 @@ propose a change. Versions and config: `setup.md`.
 
 ## Request flow (mode 1, `paged`)
 
+The flow uses the target module `master/leave-type`; it is not existing code. HRIS code with the
+same flow: `src/app/(application)/user/index.tsx` and `src/features/user/`.
+
 ```
-GET /master/charge-category?search=bea&page=2
+GET /master/leave-type?search=tahun&page=2
   app/(application)/route.tsx  beforeLoad (ssr: false)                     (UX only)
     └─ resolveAuthToken(context.store) → in-memory token or one refresh from the cookie
        no token → redirect({ to: "/login", search: { next: location.href } })
        ensure /me → store.set(currentUserAtom, me.account)
-  app/(application)/master/charge-category/index.tsx
-    ├─ beforeLoad: requirePermission(context.store, PERMISSIONS.master.chargeCategoryRead)  (FS01, UX)
-    ├─ validateSearch: (search) => QueryChargeCategorySchema.parse(search)           (FD04)
+  app/(application)/master/leave-type/index.tsx
+    ├─ beforeLoad: requirePermission(context.store, PERMISSIONS.master.leaveTypeRead)  (FS01, UX)
+    ├─ validateSearch: (search) => QueryLeaveTypeSchema.parse(search)           (FD04)
     ├─ loaderDeps: ({ search }) => ({ search })
-    └─ loader: startQuery(context.queryClient, chargeCategoryQueries.list(deps.search))   (FD05, never awaited)
-         queryFn → service.list(params) → apiFetch("/master/charge-category", { searchParams })
+    └─ loader: startQuery(context.queryClient, leaveTypeQueries.list(deps.search))   (FD05, never awaited)
+         queryFn → service.list(params) → apiFetch("/master/leave-type", { searchParams })
            ├─ Authorization: Bearer <accessToken from authBridge>
            ├─ 401 → authBridge.refresh() once → retry; still 401 → onAuthFail (clear session)
            └─ non-2xx → throw ApiClientError(status, message, body)      (FD03)
-  component: useChargeCategoryTableState() → useChargeCategoryQuery(params) → <DataTable />
+  component: useLeaveTypeTableState() → useLeaveTypeQuery(params) → <DataTable />
 
 POST create (react-hook-form → useMutation)
-  form.handleSubmit(onSubmit) → toChargeCategoryRequest(values) → create.mutateAsync(body)
+  form.handleSubmit(onSubmit) → toLeaveTypeRequest(values) → create.mutateAsync(body)
     service.create(body) → apiFetch(BASE, { method: "POST", json: body }) → Hono validate + requirePerm
       400/422 → ApiClientError with body.details → handleApiFormError(error, form.setError)  (FF06)
-  onSuccess → notificationAtom toast + invalidateQueries({ queryKey: [CHARGE_CATEGORY_KEY], type: "all" })
+  onSuccess → notificationAtom toast + invalidateQueries({ queryKey: [LEAVE_TYPE_KEY], type: "all" })
 ```
 
 ## Infinite list (modes 2 and 3)
 
 Owners: query options in `frontend-api-client/references/client.md` → Infinite query; table side in
 `frontend-ui/references/data-table.md` → One core, three modes; route side in
-`frontend-route/references/list-modes.md`. The purchase PO lists use mode 3.
+`frontend-route/references/list-modes.md`. No HRIS list uses mode 2 or 3 yet.
 
 ## Contract chain
 
@@ -106,9 +109,9 @@ apps/web/
 ```
 
 Naming: folders and files are kebab-case. Feature files use the leaf folder name only
-(`features/inventory/fg/fg.service.ts`), never the parent prefix (FA09). Plural and singular
-follow the backend (`features/suppliers/supplier.schema.ts` is a documented exception).
-Auxiliary widget files may carry their own name (`features/prodev/option.queries.ts`).
+(`features/rbac/division/division.service.ts`), never the parent prefix (FA09). Plural and
+singular follow the backend. Auxiliary widget files may carry their own name
+(`features/rbac/division/division-tree.ts`).
 
 ## React and TanStack habits, mapped
 

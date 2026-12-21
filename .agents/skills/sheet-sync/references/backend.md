@@ -1,13 +1,14 @@
 # Google Sheets Mirror — Backend
 
-Details of the `sheet-sync` skill, checked against the code on 2026-10-19.
-Canonical: `apps/api/src/modules/application/inventory/fg/sheet/` (service, queue, worker,
-schema, utils, route) for the structure, and `suppliers/sheet/sheet.queue.ts` for enqueue error
-handling. The drift between them is in `implementations.md`.
+Details of the `sheet-sync` skill, checked against the code on 2026-12-21.
+HRIS has no mirror yet. The first mirror becomes the canonical example (`implementations.md`).
+Files go in `apps/api/src/modules/application/<module>/sheet/` (service, queue, worker, schema,
+utils, route).
 
-Client: `GoogleSheetsClient` (`src/lib/google-sheets.ts`, `googleapis` JWT service account):
-`readRange`, `writeRange`, `appendRange`, `clearRange`, `deleteRow`. Writes use
-`valueInputOption: "USER_ENTERED"`.
+Client: the first mirror adds `GoogleSheetsClient` to `src/lib/` (`googleapis` JWT service
+account) with `readRange`, `writeRange`, `appendRange`, `clearRange`, and `deleteRow`. Writes use
+`valueInputOption: "USER_ENTERED"`. Formula escape: `escapeSpreadsheetFormula`
+(`packages/shared/src/lib/spreadsheet-formula.ts`).
 
 ## Architecture
 
@@ -25,7 +26,7 @@ POST /sheet/resync/:slug   POST /sheet/resync-failed   POST /sheet/resync-all   
 1. **Column A = the business slug.** Write-once, set at create. Never the internal id, never an
    editable code. It matches the identity column of the CSV export and import.
 2. **Header contract, fail fast.** `EXPECTED_HEADERS` comes from the import header constants
-   (`FG_SHEET_HEADERS`, `SUPPLIER_IMPORT_HEADERS`). `handle()` reads the header range before
+   (`<X>_IMPORT_HEADERS`). `handle()` reads the header range before
    every action, also before a delete (a drifted sheet can delete the wrong row). A mismatch
    throws `ServiceUnavailableError` with expected versus actual. The job fails and the final
    attempt writes a failure row.
@@ -40,8 +41,7 @@ POST /sheet/resync/:slug   POST /sheet/resync-failed   POST /sheet/resync-all   
    formula. `writeRange` and `appendRange` of `GoogleSheetsClient` pass each value through
    `escapeSpreadsheetFormula` (S18). It prefixes `'` only to formula-like text; `-5` stays a number.
    Do not add your own `'` prefix in `<x>ToDataRow`. Write every cell through the client.
-7. **Timeouts:** `GoogleSheetsClient` sets no request timeout today (C04). Pass a `timeout`
-   option when you change the client.
+7. **Timeouts:** every `GoogleSheetsClient` request passes a `timeout` option (C04).
 
 ## Job payload (BE-internal schema)
 
@@ -55,7 +55,7 @@ export const XSheetSyncJobSchema = z.discriminatedUnion("action", [
 ]);
 ```
 
-Ids and the action only (J04). Suppliers also carry `slug` (their id is an `Int`).
+Ids and the action only (J04). Add `slug` only when the record id is an `Int`.
 
 ## Queue config
 
@@ -123,8 +123,7 @@ export async function enqueueXSheetSync(payload: XSheetRecordSyncJobDTO): Promis
 | `GET /sheet/resync-all/status` | read key | 200 / 404 | `{ jobId, state, synced, total, percent }`; `waiting` maps to `queued` |
 
 Mount `sheetRoute` at `/sheet` in the module route before `/:slug` routes. Every route has its own
-`requirePerm` (S01). Write key examples: `inventory:fg:write`, `inventory:rm:write`,
-`supplier:update`.
+`requirePerm` (S01). Write key example: `employee:update`.
 
 ## Tests
 
@@ -140,4 +139,4 @@ Never call the real API (T04).
 | `sheet.route.test.ts` | 202, 404, 409, 503, 401, 403 |
 | `<module>.service.sheet-hook.test.ts` | CRUD writes enqueue the right action |
 
-Reference folders: `apps/api/src/test/inventory/fg/sheet/`, `apps/api/src/test/suppliers/sheet/`.
+Test folder: `apps/api/src/test/<module>/sheet/`.

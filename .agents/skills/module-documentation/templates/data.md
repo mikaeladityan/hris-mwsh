@@ -8,8 +8,8 @@ type. Global ERD: `apps/api/docs/DATABASE.md`.
 
 ```mermaid
 erDiagram
-    PURCHASE_ORDER ||--o{ PURCHASE_ORDER_ITEM : contains
-    PURCHASE_ORDER {
+    LEAVE_REQUEST ||--o{ LEAVE_REQUEST_DAY : contains
+    LEAVE_REQUEST {
         int id PK
         string slug
         string status
@@ -38,7 +38,7 @@ stored derived value.
 
 | Model (table) | Determinants | Check | Form |
 |---|---|---|---|
-| `PurchaseOrder` (`purchase_orders`) | `id`, `slug` | <what each column depends on> | BCNF |
+| `LeaveRequest` (`leave_requests`) | `id`, `slug` | <what each column depends on> | BCNF |
 
 ## Reference check
 

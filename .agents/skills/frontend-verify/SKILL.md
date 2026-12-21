@@ -1,6 +1,6 @@
 ---
 name: frontend-verify
-description: 'Required quality gate before claiming any apps/web work is done (TanStack Start + React 19). Runs the contract checks when @hris/shared changed, the web gate (ts-morph conventions F001-F008/FS1, Vitest archunit tests FL/FN/palette, tsc), the logic and UI Vitest suites, the vite build with nitro, the route tree check, the canonical greps on added lines (tokens, native controls, deprecated TanStack Query methods, API calls outside services, browser-stored tokens, radius), check:security with its evidence file, and bun audit on dependency changes, and reports results exactly as they came out. Use EVERY time before saying "done", "selesai", "sudah beres", before a commit or PR, or when the user asks "CI lolos?", even for a one-line change.'
+description: 'Required gate before apps/web work is done: contract checks, web gate, logic and UI suites, build, route tree, canonical greps, check:security, and bun audit, reported exactly. Use before "selesai", a commit, or a PR, and for "CI lolos?".'
 ---
 
 # Frontend Quality Gate
@@ -165,7 +165,7 @@ Frontend verification:
 - build ✅
 - route tree ✅ tracked, regenerated, staged with the route change
 - greps 6a–6i ✅ no hit (37 added lines)
-- check:security ✅ PASS (evidence docs/reviews/2026-10-19-charge-category-fe-security.md)
+- check:security ✅ PASS (evidence docs/reviews/2026-12-21-leave-type-fe-security.md)
 - bun audit ⏭️ skipped — no dependency change
 - browser ⏭️ skipped — not requested
 Lessons: L033 written (lessons.ts check ✅)

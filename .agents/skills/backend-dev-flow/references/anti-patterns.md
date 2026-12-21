@@ -22,13 +22,13 @@ writing or reviewing code. The rule ID points to the full reason.
 | Business logic in the controller | Cannot test without HTTP; duplicated across endpoints | Controller: getValidated → service → logActivity → sendSuccess | A04 |
 | A service importing another top-level feature's service | Feature boundary disappears; `check:arch` fails (S1) | Shared primitive in `src/lib/`, or a job | A02 |
 | `findFirst` to check, then `create` | Race between the two statements (TOCTOU) | Create, catch P2002, map to a business error | E03 |
-| `read stock → compute → write stock` | Lost updates under concurrency | `{ decrement }` with a `where` guard, or `postStockEntries` | D08 |
+| `read balance → compute → write balance` | Lost updates under concurrency | `{ decrement }` with a `where` guard, or one guarded SQL statement | D08 |
 | `await` inside a `for` or `map` over rows | N+1 queries | `include`, `in`, `Prisma.join`, `unnest` | D09 |
 | Looping `prisma.x.upsert()` per CSV row | One round trip per row; transaction timeouts | `INSERT … VALUES ${Prisma.join(values)} ON CONFLICT … DO UPDATE` per chunk | D09 |
 | `$queryRawUnsafe` with a template string | SQL injection | Tagged `$queryRaw\`…\`` / `Prisma.sql` | D04 |
 | `orderBy: { [query.sortBy]: "asc" }` with `sortBy: z.string()` | Arbitrary columns; errors and data probing | `z.enum(SORT_KEYS)` + a code-side map | D05 |
 | `number` arithmetic on money or quantities | Rounding errors | `Prisma.Decimal` | D07 |
-| `Math.round(x * 100) / 100` or `x.toFixed(2)` on money, a rate, or a fractional quantity | `1.005` rounds to `1`; `check:conventions` fails in application modules (R013) | `round2` / `roundUnitPrice` on `Prisma.Decimal`, or `decimal.toFixed(n)` | D07 |
+| `Math.round(x * 100) / 100` or `x.toFixed(2)` on money, a rate, or a fractional quantity | `1.005` rounds to `1`; `check:conventions` fails in application modules (R013) | `decimal.toFixed(n)` on `Prisma.Decimal` (`ROUND_HALF_UP`) | D07 |
 | `status: string` | Typos compile | Prisma enum + `@hris/shared/enums` + `z.enum` | G12 |
 | `save(x)`, `save(x, prisma)`, or `prisma.x.create(…)` inside `prisma.$transaction(async (tx) => …)` | The write runs outside the transaction; a rollback leaves it behind; `check:conventions` fails (R011) | Pass `tx` to every helper; call `tx.x.create(…)` | D03, A05 |
 | External API call inside `prisma.$transaction` | Locks stay held while the network waits | IO before the transaction or after the commit | D03 |
@@ -36,7 +36,7 @@ writing or reviewing code. The rule ID points to the full reason.
 | Forgetting `logActivity` in a mutating handler | No trace of who changed what; `check:conventions` fails | `await logActivity(c, "UPDATE", …)` after the service call | S02 |
 | Storing `status`, `created_by`, or a price sent by the client | The client sets its own price or approves its own document | Leave the field out of the Request schema; the service sets it | S10 |
 | Idempotency only in the frontend (disabled button) | A retry or a second tab still posts twice | `idempotency_key` + `request_hash` + unique scope/key in the effect's transaction | S11 |
-| Updating or deleting a posted stock movement or document | History changes after the fact; stock gaps disappear | A reversal or correction row that references the original | S13 |
+| Updating or deleting a posted balance change or document | History changes after the fact; balance gaps disappear | A reversal or correction row that references the original | S13 |
 | Invariant checked only in the service ("number is free") | Parallel requests both pass | `@unique`, partial unique, or `CHECK`, mapped to an error | D13 |
 | Enqueueing a job inside the transaction | The job runs before the commit or for rolled-back data | Enqueue after the commit (J02) | J02 |
 | Looping `enqueueXSheetSync` per record for a bulk resync | Thousands of jobs; Google quota exhausted | One resync-all job with chunked `writeRange` | J03 |

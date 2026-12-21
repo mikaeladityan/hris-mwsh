@@ -1,6 +1,6 @@
 ---
 name: frontend-forms
-description: 'Forms in apps/web (TanStack Start) with react-hook-form 7 + zodResolver + Zod 4: the shared @hris/shared request schema, or a FE .extend() of it with a typed converter to the request DTO; the <Form methods={form}> wrapper and the *Form field wrappers in src/components/ui/form/ (InputForm, SelectForm, DatePickerForm, CheckboxForm, TextareaForm, MultiSelectForm, SliderForm, EnhancedCreatableCombobox); submit through a useForm<X> mutation hook; 400/422 details mapped onto fields with handleApiFormError; toasts through notificationAtom and errorAtom; forms in dialogs; the idempotency_key per dialog open; destructive confirmations with ConfirmDialog. Use whenever a screen creates or edits data, "bikin form tambah/edit", "validasi form", "error dari backend tidak muncul di field", "submit dua kali", "form di dalam dialog", "angka di form jadi string".'
+description: 'Forms in apps/web with react-hook-form and Zod 4: the shared request schema, field wrappers, the useForm mutation hook, server errors on fields, dialogs, idempotency keys, and confirmations. Use when a screen creates or edits data; "bikin form", "validasi form", "submit dua kali".'
 ---
 
 # Frontend — Forms
@@ -28,21 +28,20 @@ Mutation hooks (`useForm<X>`, `useAction<X>`): `frontend-api-client/references/c
 | Form needs text input for a number, a confirm field, or stricter rules | `Request<X>BaseSchema.extend({...})` + converter | `src/features/<module>/<leaf>-form.schema.ts` or `<leaf>.schema.ts` |
 
 ```ts
-// src/features/master/charge-category/charge-category-form.schema.ts (real code)
-export const ChargeCategoryFormSchema = RequestChargeCategoryBaseSchema.extend({
-    default_charge_type: z.enum(["", "PERCENT", "FIXED"]),
-    default_percent_value: z.string().trim(),          // text in the form, number on the wire
+// src/features/master/leave-type/leave-type-form.schema.ts (example of a target module)
+export const LeaveTypeFormSchema = RequestLeaveTypeBaseSchema.extend({
+    default_days: z.string().trim(),                   // text in the form, number on the wire
 }).superRefine((value, ctx) => {
-    if (value.default_charge_type === "PERCENT") {
-        const percent = Number(value.default_percent_value.replace(",", "."));
-        if (value.default_percent_value === "" || !Number.isFinite(percent) || percent < 0.01 || percent > 100) {
-            ctx.addIssue({ code: "custom", path: ["default_percent_value"], message: "Persentase 0,01–100" });
+    if (value.pay === "PAID") {
+        const days = Number(value.default_days);
+        if (value.default_days === "" || !Number.isInteger(days) || days < 1 || days > 365) {
+            ctx.addIssue({ code: "custom", path: ["default_days"], message: "Jatah hari 1–365" });
         }
     }
 });
-export type ChargeCategoryFormValues = z.input<typeof ChargeCategoryFormSchema>;
+export type LeaveTypeFormValues = z.input<typeof LeaveTypeFormSchema>;
 
-export function toChargeCategoryRequest(values: ChargeCategoryFormValues): RequestChargeCategoryDTO { ... }
+export function toLeaveTypeRequest(values: LeaveTypeFormValues): RequestLeaveTypeDTO { ... }
 ```
 
 - Extend only the request schema. Never `.extend()` a response or param schema; a missing
@@ -95,8 +94,8 @@ When a flag hides a form field, submit its loaded value, not the current form va
 - Dialog state, reset, and closing: `references/server-errors-and-dialogs.md` §6.
 - A form in a side panel (`Sheet`, DS-F04) follows §6 too. With changed data, it asks "Buang
   perubahan?" before it closes (DS-O05; §7).
-- Unsaved changes: the PO form has the first page guard; the item module adds the first
-  side-panel guard. Use the `useBlocker` pattern of §7 for a long page form.
+- Unsaved changes: the side-panel guard is `@/hooks/use-panel-guard`. No HRIS page form has a
+  page guard yet. Use the `useBlocker` pattern of §7 for a long page form.
 
 Bind a server-set field error to the rejected value; clear it on change and restore it on return (L196).
 
@@ -111,7 +110,7 @@ failure. Never `window.confirm`, a link, or a GET request. Template:
 
 Test-first in `bun run test:logic`: the form schema and the converter, and the mutation hook
 (invalidation, toast, idempotency key reuse). One component test per form shape that proves a
-400/422 detail reaches its field (`src/test/master-unit/components/unit-form-dialog.test.tsx`
+400/422 detail reaches its field (`src/test/user/act-as-grant-dialog.test.tsx`
 pattern, `bun run test:ui`). Recipes: `frontend-testing/references/patterns.md` (FQ01,
 FQ02, FQ07).
 

@@ -1,6 +1,6 @@
 ---
 name: backend-endpoint
-description: Add or change an HTTP endpoint in an EXISTING backend module (apps/api/src/modules/application/) — new route, new query filter or sort, new request/response field in the @hris/shared schema, domain action such as POST /:slug/reverse or /:slug/approve, CSV export or report, status-code change, or any API contract change. Use whenever the user asks to "add an endpoint", "add a filter", "add a field to the response", "change API X", "endpoint untuk approve/cancel/export", "tambah kolom di response", or edits a shared schema, controller, or route, even without naming files. If the domain has no module yet, use backend-module.
+description: 'Add or change an endpoint in an existing backend module: route, filter, sort, request or response field in @hris/shared, domain action, export, or status code. Use for "tambah endpoint", "tambah field di response", "ubah API". For a new module, use backend-module.'
 ---
 
 # Add or Change an Endpoint
@@ -67,7 +67,7 @@ The type checker then guides each next step.
 - A large body (report, import) without `bodyLimit` (S06).
 - A query field read in the service but missing from the Query schema: `validate` strips it, so the
   service never sees it.
-- Stock, money, or document POSTs need `idempotency_key: z.string().uuid()` in the body schema and
+- Balance, money, or document POSTs need `idempotency_key: z.string().uuid()` in the body schema and
   the replay flow in the service (S11). The frontend sends one key per form submission. Use one
   canonical key form, such as lower case, for the lock, the lookup, the stored row, and the hash (L469).
 - In an S11 endpoint, check the identical replay before each state guard, outside and inside the lock. A later state change must not hide the first result (L232).
@@ -95,6 +95,6 @@ Add the filter to the Query schema in `@hris/shared` (`z.enum(...)` for closed s
 - Standard/Full path → `backend-security-review`, then `backend-code-review` (gate rules in
   `backend-dev-flow` → Execution mode and gates). Fast path (`backend-dev-flow` §1): no code review gate; production source still runs
   the Fast security check (`docs/ai-development-flow.md` §2.1).
-- Run the integration-client web tests whenever docs/integration/openapi.v1.json changes (L193).
+- A change to a published API document (for example a future OpenAPI file) also runs the web tests of its clients (L193).
 - Always → `backend-verify`, including the shared gate and the web typecheck
   (`bunx turbo run typecheck --filter=@hris/web`) so frontend breakage shows up now.

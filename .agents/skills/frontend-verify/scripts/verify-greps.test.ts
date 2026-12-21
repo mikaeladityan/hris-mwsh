@@ -68,7 +68,7 @@ test("allowed shapes pass", () => {
     const { code } = run(
         feature(
             [
-                `const label = "PO #123";`,
+                `const label = "Cuti #123";`,
                 `onConfirm(() => remove());`,
                 `<div className="rounded-[calc(var(--radius)-5px)] rounded-[inherit] rounded-full bg-primary/10" />`,
                 `void q.refetch();`,

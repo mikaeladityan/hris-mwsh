@@ -1,6 +1,6 @@
 # Actions, messages, and states
 
-Where an action goes, how strong it looks, and how the app talks back. A row marked **ERP** is a
+Where an action goes, how strong it looks, and how the app talks back. A row marked **HRIS** is a
 project decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` →
 DS-B01–B05, DS-M01–M07.
 
@@ -32,7 +32,7 @@ Put each action next to the content it changes.
 
 | Role | `Button` variant |
 |---|---|
-| The primary action of the page or dialog (at most one) | `default`; **ERP:** `success` for the save action |
+| The primary action of the page or dialog (at most one) | `default`; **HRIS:** `success` for the save action |
 | Secondary action at page level | `outline` |
 | Secondary action in a table toolbar or a row | `ghost` or `outline` |
 | Negative path: "Batal", "Tutup" | `outline` or `ghost`, never primary |
@@ -72,7 +72,7 @@ Put each action next to the content it changes.
 
 First check whether a better design removes the need for the message.
 
-| Situation | Channel | ERP component |
+| Situation | Channel | HRIS component |
 |---|---|---|
 | An action finished and needs no reply | Toast | `notificationAtom` |
 | A field value is wrong | At the field | `*Form` wrapper error, `handleApiFormError` |
@@ -85,7 +85,7 @@ First check whether a better design removes the need for the message.
 | A save is confirmed, its refresh failed | Success toast, then a warning strip on the screen that stays | `notificationAtom` + `Alert` (warning), DS-M07 |
 
 - A toast is for short success feedback. Never use it for a warning or a decision.
-- **ERP:** an error that belongs to no field and needs no decision may use the `errorAtom` toast,
+- **HRIS:** an error that belongs to no field and needs no decision may use the `errorAtom` toast,
   the existing mechanism. An error the user must fix on the form goes to the field or the `Alert`.
 - Never use a dialog to confirm success. The one exception: a dialog that shows a value the
   user must copy once, such as a new API key (DS-M02).
@@ -129,7 +129,7 @@ First check whether a better design removes the need for the message.
 - Show one busy state per region. Several spinners in one region become one on their container.
 - While a mutation runs, disable its button and show the wait text: "Menyimpan..." (FU04).
 - An operation that can run longer than 10 seconds shows progress and a way to leave.
-  **ERP:** run it in a worker and poll its status (`import-pipeline`, `backend-jobs`).
+  **HRIS:** run it in a worker and poll its status (`import-pipeline`, `backend-jobs`).
 - Use `Progress` for a measured amount. Always give it a label.
 
 ## Interaction states
@@ -145,5 +145,5 @@ First check whether a better design removes the need for the message.
 - Never show a status by color alone. Add text; add an icon only when it is clear (DS-A05).
 - Prefer a text status. A neutral status has no icon.
 - Avoid `info` for a lifecycle status. It is the brand blue and reads as a link or an action.
-- A status the domain defines (for example a QC grade) keeps one color in every screen. Define it
+- A status the domain defines (for example a leave request status) keeps one color in every screen. Define it
   in the feature `labels.ts` (FU07).

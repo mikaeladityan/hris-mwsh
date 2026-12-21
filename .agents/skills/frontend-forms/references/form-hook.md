@@ -25,22 +25,22 @@ export const Form = ({ children, methods, className, onSubmit, ...rest }: FormPr
 ```
 
 ```tsx
-// Feature usage
-const form = useForm<ChargeCategoryFormValues>({
-    resolver: zodResolver(ChargeCategoryFormSchema),
+// Feature usage (example of the target module master/leave-type)
+const form = useForm<LeaveTypeFormValues>({
+    resolver: zodResolver(LeaveTypeFormSchema),
     defaultValues: EMPTY,
 });
 
 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
-    <InputForm name="name" control={form.control} label="Nama jenis biaya" placeholder="Bea Masuk"
+    <InputForm name="name" control={form.control} label="Nama jenis cuti" placeholder="Cuti Tahunan"
         error={form.formState.errors.name} />
-    <SelectForm name="treatment" control={form.control} label="Perlakuan" options={TREATMENT_OPTIONS}
-        error={form.formState.errors.treatment} />
-    <CheckboxForm name="is_active" control={form.control} label="Aktif (bisa dipilih di PO)" />
+    <SelectForm name="pay" control={form.control} label="Status bayar" options={LEAVE_PAY_OPTIONS}
+        error={form.formState.errors.pay} />
+    <CheckboxForm name="is_active" control={form.control} label="Aktif (bisa dipilih saat pengajuan)" />
 </Form>
 ```
 
-- Type the form with the form values type: `useForm<ChargeCategoryFormValues>`. A feature
+- Type the form with the form values type: `useForm<LeaveTypeFormValues>`. A feature
   component that owns its schema never uses `Control<any>` (FT01).
 - The `control?: any` prop of the wrappers (`input.tsx`, `select.tsx`, `text.area.tsx`,
   `multi.select.tsx`, `slider.tsx`) and `UseFormReturn<any>` in `main.tsx` are the one accepted
@@ -70,21 +70,19 @@ before the service call, never with `z.coerce.*` (F007 fails the gate).
 
 ```ts
 // Form (strings) → wire body (strict numbers / null). Called after the schema validated the input.
-export function toChargeCategoryRequest(values: ChargeCategoryFormValues): RequestChargeCategoryDTO {
+export function toLeaveTypeRequest(values: LeaveTypeFormValues): RequestLeaveTypeDTO {
     return {
-        name: values.name, treatment: values.treatment, billed_by: values.billed_by,
+        name: values.name, pay: values.pay,
+        requires_attachment: values.requires_attachment ?? false,
         is_active: values.is_active ?? true,
-        default_charge_type: values.default_charge_type === "" ? null : values.default_charge_type,
-        default_percent_value: values.default_charge_type === "PERCENT"
-            ? Number(values.default_percent_value.replace(",", "."))
-            : null,
+        default_days: values.pay === "PAID" ? Number(values.default_days) : null,
     };
 }
 ```
 
 - A select with "no value" uses `""` in the form and `null` on the wire.
 - A hidden field (shown only for one choice) is cleared when the choice changes:
-  `onValueChange={(type) => { if (type !== "PERCENT") form.setValue("default_percent_value", ""); }}`,
+  `onValueChange={(pay) => { if (pay !== "PAID") form.setValue("default_days", ""); }}`,
   and the converter ignores a stale value.
 - Read the current value of another field with `useWatch({ control: form.control, name })`.
 

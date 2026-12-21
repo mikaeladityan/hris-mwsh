@@ -1,36 +1,37 @@
 # Export CSV — Reference Implementations and Drift
 
-Checked 2026-10-19. Twelve datasets have the typed report endpoints
-(`docs/modules/table-reports.md` → "Retained endpoints and authorization").
+Checked 2026-12-21. No HRIS module has the typed report endpoints yet. The shared primitives
+exist; the first module that adds a report becomes the reference. Record it here.
 
-## Canonical
+## Canonical primitives
 
 | Part | Copy from | Why |
 |---|---|---|
-| Shared report contract | `packages/shared/src/report/report.schema.ts` + `packages/shared/src/suppliers/supplier.schema.ts` (`SUPPLIER_REPORT_COLUMN_KEYS`, `RequestSupplierReportSchema`, `ResponseSupplierReportSchema`) | Generic union + strict per-dataset query; no paging fields |
-| BE service, controller, route | `apps/api/src/modules/application/suppliers/` (`reportRows`, `reportCsv`, `reportCsvHandler`, `/report/csv`) | Smallest complete case: read-only `RepeatableRead`, cap, membership 409, escaping, BOM, CRLF, activity log, `bodyLimit`. Its `Promise.all` id chunks are an older pattern. A new report uses set-based statements (L392) |
-| BE with a dedicated export key | `apps/api/src/modules/application/inventory/issuance/fg/` | `inventory:fg-issuance:export` on CSV, read key on print |
-| BE with a reversible escape | `apps/api/src/modules/application/forecast/recipe/recipe-export.service.ts` | `encodeRecipeCsvText` keeps a formula-like cell importable |
-| FE service, builder, hook, buttons | `apps/web/src/features/suppliers/` (`supplier.service.ts`, `use.supplier.ts`, `components/index.tsx`) | `apiFetchBlob` + shared parse, `useActionTableReport`, `useTableReportSelection`, `GenericReportActions` |
-| FE separate CSV and print keys | `apps/web/src/features/inventory/issuance/fg/components/index.tsx` | Two `<Can>` blocks, one per key |
+| Shared report contract | `packages/shared/src/report/report.schema.ts` | Generic union + strict per-dataset query; no paging fields |
+| BE cap, membership, CSV writer | `apps/api/src/lib/table-report.ts` (`assertReportSize`, `assertSelectedMembership`, `escapeCell`, `serializeTableReportCsv`) | Cap before rows, membership 409, escaping, BOM, CRLF |
+| BE report rate limit | `apps/api/src/middleware/report-rate-limit.ts` | S15 for report endpoints |
+| FE hook and buttons | `apps/web/src/hooks/use-table-report-actions.ts` (`useActionTableReport`), `apps/web/src/hooks/use-table-report-selection.ts`, `apps/web/src/components/ui/table/report-actions.tsx` (`GenericReportActions`) | `apiFetchBlob` + shared parse, selection, one button block |
+| FE download | `apps/web/src/lib/utils/table-report.ts` (`downloadTableReportCsv`) | One anchor download path |
 
-## Drift that affects new work
+A new report service is read-only with `RepeatableRead`, checks the cap and the membership,
+escapes cells, writes BOM and CRLF, logs the activity, and sets a `bodyLimit`. It uses set-based
+statements for selected ids, not `Promise.all` over id chunks (L392). A dataset with a dedicated
+export key gates CSV with `*:export` and print with the read key, with one `<Can>` block per key.
 
-1. **Legacy paths.** Every report dataset still has a legacy `GET /export` (or `/export/csv`).
-   Those handlers write no activity log, and the ExcelJS writer (supplier, fragrance, FG, RM) does
-   not escape formula cells. New code uses `POST /report/csv` (`references/backend.md` → Legacy `GET /export` and `GET /export/print`).
-2. **Cap constants.** Module copies of 50,000 exist (`EXPORT_MAX_ROWS`, `SUPPLIER_EXPORT_MAX_ROWS`,
-   `RM_EXPORT_MAX_ROWS`). New code uses `REPORT_MAX_ROWS` through `assertReportSize`.
-3. **Escaping marker.** Report writers prefix `'`. Only the recipe marker `'ERP-TEXT:` round-trips
-   through the import.
-4. **CSV writer copies.** Each service has its own `escape` function; no shared `src/lib/` writer.
-5. **Permission style.** Report routes use string keys; new code uses `PERMISSIONS.*`.
-6. **Rate limit (S15).** Only `sales-analytics.route.ts` and
-   `forecast/discontinue/material/material.route.ts` have a report `rateLimiter`.
-7. **Filenames.** Report hooks mix English (`suppliers.csv`) and Indonesian names. New code uses
-   Indonesian kebab-case. Legacy FE mutations (`use.supplier.ts`, `use.fragrance.ts`, `use.fg.ts`,
-   `use.rm.ts`) build the anchor inline; new code uses `downloadTableReportCsv`.
-8. **Client helper.** `components/ui/table/export.ts` → `exportToCSV` has no caller, no formula
-   escaping, and LF line ends (`references/frontend.md`).
+## Rules for new work
+
+1. **No legacy paths.** New code uses `POST /report/csv`, never a `GET /export`
+   (`references/backend.md` → Legacy `GET /export` and `GET /export/print`). A legacy handler
+   writes no activity log, and an ExcelJS writer does not escape formula cells.
+2. **One cap constant.** New code uses `REPORT_MAX_ROWS` through `assertReportSize`, never a module copy.
+3. **Escaping marker.** Report writers prefix `'`. A dataset that the import reads back needs a
+   reversible marker; design it with the import.
+4. **One CSV writer.** Use `serializeTableReportCsv`; do not add a module `escape` function.
+5. **Permission style.** New routes use `PERMISSIONS.*`, not string keys.
+6. **Rate limit (S15).** A report route that reads a large dataset adds the report rate limiter.
+7. **Filenames.** New code uses Indonesian kebab-case file names and `downloadTableReportCsv`,
+   not an inline anchor.
+8. **Client helper.** `components/ui/table/export.ts` → `exportToCSV` has no formula escaping
+   and writes LF line ends. Do not use it for a dataset (`references/frontend.md`).
 
 No XLSX export exists. Common drift rule: `../../import-pipeline/references/cross-track-common.md` → Drift.

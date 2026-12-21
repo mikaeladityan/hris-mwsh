@@ -8,14 +8,16 @@ Owned elsewhere, used here:
 - `ConfirmDialog`, `DataTable` columns, page layout: `frontend-ui`.
 - `requirePermission`, `<Can>`: `frontend-auth`.
 
+The detail and edit examples use the target module `employee`; they are not existing code.
+
 ## Which shape
 
-| Screen | Shape | Real example |
+| Screen | Shape | Example |
 |---|---|---|
-| Master data create / edit (few fields) | Form dialog opened from the list | `features/master/charge-category/components/charge-category-form-dialog.tsx` |
-| Detail view | Page route `$slug/index.tsx` | `app/(application)/warehouse/$slug/index.tsx` |
-| Long document edit | Page route `$slug/edit.tsx` | `app/(application)/purchase/po/$slug/edit.tsx` |
-| Create that depends on the user's permissions | Wizard route with a permission guard | `app/(application)/purchase/po/new/index.tsx`: `beforeLoad` → `requireManualDraftCategory` (see its doc comment for the redirect and 403 cases) |
+| Master data create / edit (few fields) | Form dialog opened from the list | HRIS: `src/features/rbac/division/components/division-create-dialog.tsx` |
+| Detail view | Page route `$slug/index.tsx` | Target: `app/(application)/employee/$slug/index.tsx` |
+| Long document edit | Page route `$slug/edit.tsx` | Target: `app/(application)/employee/$slug/edit.tsx` |
+| Create that depends on the user's permissions | Wizard route with a permission guard | Target: `beforeLoad` redirects or throws 403 when the user holds no allowed create key |
 
 ## The form contract this template relies on
 
@@ -23,52 +25,51 @@ The form owns validation, field errors (`handleApiFormError`), and the pending s
 caller owns what happens after success: close the dialog, or navigate. Full form code:
 `frontend-forms` → `references/form-component.md`.
 
-## Detail page — `src/app/(application)/warehouse/$slug/index.tsx`
+## Detail page — `app/(application)/employee/$slug/index.tsx`
 
 ```tsx
-export const Route = createFileRoute("/(application)/warehouse/$slug/")({
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.warehouse.read),
+export const Route = createFileRoute("/(application)/employee/$slug/")({
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.employee.read),
     loader: ({ context, params }) =>
-        context.queryClient.query({ ...warehouseQueries.detail(params.slug), staleTime: "static" }),
-    pendingComponent: WarehouseDetailPending,
-    errorComponent: WarehouseDetailError,          // 404 → "Gudang tidak ditemukan"
-    component: WarehouseDetailPage,
+        context.queryClient.query({ ...employeeQueries.detail(params.slug), staleTime: "static" }),
+    pendingComponent: EmployeeDetailPending,
+    errorComponent: EmployeeDetailError,          // 404 → "Karyawan tidak ditemukan"
+    component: EmployeeDetailPage,
 });
 
-function WarehouseDetailPage() {
+function EmployeeDetailPage() {
     const { slug } = Route.useParams();
-    return <WarehouseDetail slug={slug} />;
+    return <EmployeeDetail slug={slug} />;
 }
 ```
 
 - The route passes the param to the feature component as a prop. A feature component deep in
-  the tree may call `useParams({ from: "/(application)/warehouse/$slug/" })` instead
-  (`po-detail-page.tsx`).
+  the tree may call `useParams({ from: "/(application)/employee/$slug/" })` instead.
 - A param with a shared param schema is parsed in the loader:
-  `ParamPurchaseOrderSchema.parse(params).slug`. Services still take a raw `string` / `number`
+  `ParamEmployeeSchema.parse(params).slug`. Services still take a raw `string` / `number`
   (FD01).
 - The detail query and the loader use the same `xQueries.detail(slug)` call.
 - 404 and 403 arrive as `ApiClientError`; the error component checks `error.status`
   (`references/errors-and-pending.md`).
 
-## Edit page — `src/app/(application)/purchase/po/$slug/edit.tsx` (excerpt)
+## Edit page — `app/(application)/employee/$slug/edit.tsx` (excerpt)
 
 ```tsx
-export const Route = createFileRoute("/(application)/purchase/po/$slug/edit")({
+export const Route = createFileRoute("/(application)/employee/$slug/edit")({
     validateSearch: (search) => search,
-    beforeLoad: ({ context }) => requireAnyPurchaseOrderCapability(context.store, "read"),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.employee.read),
     loader: async ({ context, params }) => {
         if (!context.store.get(currentUserAtom)) return undefined;      // user not loaded yet
         const detail = await context.queryClient.query({
-            ...poQueries.detail(ParamPurchaseOrderSchema.parse(params).slug), staleTime: "static",
+            ...employeeQueries.detail(ParamEmployeeSchema.parse(params).slug), staleTime: "static",
         });
-        // A permission that depends on the record (its category) is checked after the load.
-        const access = resolvePurchaseOrderCapability(detail.category, "draft", { ... });
+        // A permission that depends on the record (its state) is checked after the load.
+        const access = resolveEmployeeEditAccess(detail.status, context.store);
         if (access.status === "denied") throw new ApiClientError(403, `Permission required: ${access.missing.join(", ")}`);
         return detail;
     },
-    errorComponent: PurchaseOrderRouteError,
-    component: () => <PurchaseOrderAuthReadyGuard><PurchaseOrderEditPage /></PurchaseOrderAuthReadyGuard>,
+    errorComponent: EmployeeRouteError,
+    component: EmployeeEditPage,
 });
 ```
 
@@ -83,12 +84,12 @@ export const Route = createFileRoute("/(application)/purchase/po/$slug/edit")({
 const [formOpen, setFormOpen] = useState(false);
 const [editId, setEditId] = useState<number | null>(null);
 
-<Can perm={PERMISSIONS.master.chargeCategoryCreate}>
+<Can perm={PERMISSIONS.master.leaveTypeCreate}>
     <Button size="sm" onClick={() => { setEditId(null); setFormOpen(true); }}>
-        <Plus className="mr-2 size-4" /> Tambah Jenis Biaya
+        <Plus className="mr-2 size-4" /> Tambah Jenis Cuti
     </Button>
 </Can>
-<ChargeCategoryFormDialog id={editId} open={formOpen}
+<LeaveTypeFormDialog id={editId} open={formOpen}
     onOpenChange={(open) => { setFormOpen(open); if (!open) setEditId(null); }} />
 ```
 
@@ -99,12 +100,12 @@ const [editId, setEditId] = useState<number | null>(null);
 ## Destructive actions (FF08)
 
 ```tsx
-<Can perm={PERMISSIONS.master.chargeCategoryDelete}>
+<Can perm={PERMISSIONS.master.leaveTypeDelete}>
     <ConfirmDialog
         trigger={<Button variant="outline" size="sm" disabled={row.original.is_system}>
             <Trash2 className="mr-1 size-3.5" /> Hapus</Button>}
-        title="Hapus Jenis Biaya"
-        description={`Hapus jenis biaya "${row.original.name}"? Ditolak jika sudah dipakai PO.`}
+        title="Hapus Jenis Cuti"
+        description={`Hapus jenis cuti "${row.original.name}"? Ditolak jika sudah dipakai pengajuan cuti.`}
         confirmLabel="Hapus"
         variant="destructive"
         onConfirm={() => onDelete(row.original.id)}
@@ -116,8 +117,8 @@ const [editId, setEditId] = useState<number | null>(null);
   never a plain button (FU01).
 - `onConfirm` returns the `mutateAsync` promise. `ConfirmDialog` shows "Memproses..." and stays
   open until it settles; on a rejection it stays open for a retry. A `mutate(...)` call without
-  a promise closes the dialog at once (the real charge-category column does this; prefer
-  `mutateAsync`).
+  a promise closes the dialog at once; use `mutateAsync`. HRIS code:
+  `src/features/rbac/role/components/role-sheet.tsx`.
 - The `useAction<X>` hook shows the error toast through `errorAtom` in `onError` and the
   success toast through `notificationAtom` (`frontend-api-client`).
 - The action hook calls a DELETE (or POST verb) service. A link or a GET request never mutates.

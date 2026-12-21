@@ -1,13 +1,13 @@
 # Objects and forms
 
 Design rules to create, edit, display, and delete one business object. `frontend-forms` owns how
-the form is built (react-hook-form, Zod, `handleApiFormError`). A row marked **ERP** is a project
+the form is built (react-hook-form, Zod, `handleApiFormError`). A row marked **HRIS** is a project
 decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-F04,
 DS-O01–O06.
 
 ## Side panel or page
 
-**ERP** (user decision 2026-11-28, DS-F04): create and edit forms open in a side panel (`Sheet`, from the
+**HRIS** (user decision 2026-11-28, DS-F04): create and edit forms open in a side panel (`Sheet`, from the
 right), not in a `Dialog`. A `Dialog` stays for decisions and confirmations (`ConfirmDialog`).
 
 Check the wizard first (`floorplans.md`). For a form that is not a wizard, use a side panel only
@@ -22,7 +22,7 @@ when every line is true. Otherwise use an object page.
 | Guidance | No ordered steps (that is a wizard) |
 
 Exception to the line-items test (DS-F04, user decision 2026-11-30): a side panel may hold one fixed
-list of quantity fields with no add or remove. Example: one quantity per channel in item issuance "Catat".
+list of quantity fields with no add or remove. Example (target module, not existing code): one day count per leave type in a leave balance adjustment.
 
 - Never use a form panel for a plain message or a success confirmation.
 - A side panel saves only on its save action. Closing it changes nothing; with changed data it asks first (DS-O05).
@@ -47,7 +47,7 @@ Use this pattern when users repeatedly enter a quantity and save a draft.
 [SAP Fiori UI Element States](https://www.sap.com/design-system/fiori-design-web/v1-154/foundations/best-practices/ui-elements/ui-element-states) guides initial focus.
 [SAP Fiori Dialog](https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/dialog) guides the primary action.
 [Fiori Form Field Validation](https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/form-field-validation) describes Enter for validation in S/4HANA.
-Enter to save from this field is an ERP adaptation for fast draft entry.
+Enter to save from this field is an HRIS adaptation for fast draft entry.
 
 ## Form structure
 
@@ -110,7 +110,7 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 - When the reason is not obvious, keep the control enabled and explain on use.
 - Never show a validation state on a read-only field or in display mode.
 - Do not disable the save action because the form is invalid. Validate on submit.
-  **ERP:** disable it only while required data loads or the mutation is pending (FU04,
+  **HRIS:** disable it only while required data loads or the mutation is pending (FU04,
   `frontend-forms`).
 
 ## Validation
@@ -147,7 +147,7 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 - Use "Terapkan" for a line or sub-item when the parent form saves everything.
 - Confirm success with a toast, not with a dialog. The one exception is a value the user must
   copy once (DS-M02).
-- **ERP:** the save button uses the `success` variant (`docs/DESIGN.md` → Form). It counts as the
+- **HRIS:** the save button uses the `success` variant (`docs/DESIGN.md` → Form). It counts as the
   one primary action of its region.
 
 ## Unsaved changes
@@ -159,14 +159,14 @@ See `ux-writing.md` → Placeholders and helper text. A placeholder is never the
 - The page "Batal" action on a changed form asks "Buang perubahan?" with `[Batal] [Buang]`.
 - A side-panel form with changed data asks "Buang perubahan?" before it closes ("Batal", Esc, outside click, navigation). With no change it closes at once (DS-O05).
 - A dialog form has no unsaved-changes guard. While a save outcome is uncertain, its close follows DS-M07.
-- **ERP:** the PO form has the first page guard (`features/purchase/po/use.po-unsaved-guard.ts`); the item module adds
-  the first side-panel guard (user decision 2026-11-28). Build a guard with the `useBlocker` recipe in
-  `frontend-forms` → `references/server-errors-and-dialogs.md` §7.
+- **HRIS:** no HRIS form has a page guard or a side-panel guard yet. The shared side-panel hook is
+  `apps/web/src/hooks/use-panel-guard.ts` (user decision 2026-11-28). Build a page guard with the `useBlocker`
+  recipe in `frontend-forms` → `references/server-errors-and-dialogs.md` §7.
 
 ## Delete
 
 - Always confirm the delete of a saved object. Use `ConfirmDialog` (FF08).
-- Name the object type and its code: "Hapus PO PO-0012?". For several objects, give the count only.
+- Name the object type and its code: "Hapus Kontrak KTR-0012?". For several objects, give the count only.
 - Buttons are "Hapus" and "Batal". "Hapus" uses the `destructive` variant.
 - Skip the confirmation only for an unsaved line in edit mode that is easy to add again.
 - After the delete, show the updated list and a toast.

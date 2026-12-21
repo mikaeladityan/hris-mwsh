@@ -2,9 +2,10 @@
 
 Rules: FF01–FF08, FS10, FT05, FU04.
 
-## 4. The form component — `ChargeCategoryFormDialog`
+## 4. The form component — `LeaveTypeFormDialog`
 
-Real code: `src/features/master/charge-category/components/charge-category-form-dialog.tsx`.
+The example is the target module `master/leave-type`; it is not existing code. HRIS code with the
+same shape (create only): `src/features/rbac/division/components/division-create-dialog.tsx`.
 The dialog owns `open`. The form owns validation, field errors, and the pending state.
 
 ```tsx
@@ -14,25 +15,24 @@ interface Props {
     onOpenChange: (open: boolean) => void;
 }
 
-const EMPTY: ChargeCategoryFormValues = {
-    name: "", treatment: "LANDED_COST", billed_by: "THIRD_PARTY",
-    default_charge_type: "", default_percent_value: "", is_active: true,
+const EMPTY: LeaveTypeFormValues = {
+    name: "", pay: "PAID", default_days: "", requires_attachment: false, is_active: true,
 };
 
-export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
+export function LeaveTypeFormDialog({ id, open, onOpenChange }: Props) {
     const isEdit = id !== null;
-    const { chargeCategory } = useChargeCategory(undefined, id ?? undefined);   // detail via skipToken
-    const { create, update } = useFormChargeCategory();
-    const form = useForm<ChargeCategoryFormValues>({ resolver: zodResolver(ChargeCategoryFormSchema), defaultValues: EMPTY });
+    const { leaveType } = useLeaveType(undefined, id ?? undefined);   // detail via skipToken
+    const { create, update } = useFormLeaveType();
+    const form = useForm<LeaveTypeFormValues>({ resolver: zodResolver(LeaveTypeFormSchema), defaultValues: EMPTY });
 
     useEffect(() => {
         if (!open) return;
         // While the edited row loads, show an empty form, not the previous row (allowed effect, FT05).
-        form.reset(isEdit && chargeCategory ? toFormValues(chargeCategory) : EMPTY);
-    }, [open, isEdit, chargeCategory, form]);
+        form.reset(isEdit && leaveType ? toFormValues(leaveType) : EMPTY);
+    }, [open, isEdit, leaveType, form]);
 
-    const onSubmit = async (values: ChargeCategoryFormValues) => {
-        const body = toChargeCategoryRequest(values);
+    const onSubmit = async (values: LeaveTypeFormValues) => {
+        const body = toLeaveTypeRequest(values);
         try {
             if (isEdit && id !== null) await update.mutateAsync({ id, body });
             else await create.mutateAsync(body);
@@ -42,16 +42,16 @@ export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
         }
     };
     const pending = create.isPending || update.isPending;
-    const detailLoading = isEdit && chargeCategory === undefined;
+    const detailLoading = isEdit && leaveType === undefined;
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
                 <DialogHeader className="flex flex-row items-center gap-3">
-                    <div className="rounded-md bg-primary/10 p-2.5"><Receipt className="size-5 text-primary" /></div>
+                    <div className="rounded-md bg-primary/10 p-2.5"><CalendarDays className="size-5 text-primary" /></div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-foreground">{isEdit ? "Ubah Jenis Biaya" : "Tambah Jenis Biaya"}</DialogTitle>
-                        <DialogDescription className="text-[11px] text-muted-foreground">Perlakuan akuntansi menentukan scope total PO.</DialogDescription>
+                        <DialogTitle className="text-base font-bold text-foreground">{isEdit ? "Ubah Jenis Cuti" : "Tambah Jenis Cuti"}</DialogTitle>
+                        <DialogDescription className="text-[11px] text-muted-foreground">Status bayar menentukan potongan gaji.</DialogDescription>
                     </div>
                 </DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
@@ -77,15 +77,12 @@ export function ChargeCategoryFormDialog({ id, open, onOpenChange }: Props) {
 - `handleSubmit` runs the resolver first; an invalid form never calls `onSubmit`.
 - The disabled button is UX only. The backend is the guard against a replayed request (FS10).
 - `<Form>` does not set `noValidate` yet (known deviation in `docs/DESIGN.md`). Pass
-  `noValidate` when a wrapper forwards `required`, `min`, or `max` to the `<input>`; the
-  stock adjust dialog does this.
+  `noValidate` when a wrapper forwards `required`, `min`, or `max` to the `<input>`.
 
 ### Idempotency key (FS10)
 
-Some shared request schemas carry `idempotency_key` (FG and RM stock adjust, FG reject, QC
-incoming / issue, purchase receipt, document attachments). The backend replays the
-first result for a reused key. The real pattern is `useFormFGStockAdjust(open)` in
-`features/inventory/fg/stock/use.stock.ts` with `FGStockAdjustDialog`:
+A shared request schema can carry `idempotency_key` (for example a leave request or a balance
+adjustment). The backend replays the first result for a reused key. No HRIS form uses one yet.
 
 The key lifecycle (open, retry, changed payload, success) and the uncertain-outcome rules have one
 owner: `frontend-api-client/references/client.md` → Idempotency key (FS10) and Mutation outcome
@@ -96,15 +93,17 @@ states (FS12). The form side adds:
   by a terminal read keeps the pending attempt in the page that stays mounted.
 - A resend rejected with 401, 403, or 404 also removes "Kirim Ulang" (BR6).
 
-New write forms take the key from `@/hooks/use-command-key` and the states from `@/hooks/use-command-outcome`. The
-reference is the tracking shipment sheet (`features/purchase/tracking/components/tracking-shipment-sheet.tsx`):
-uncertain `Alert` at the top of the body with "Periksa Data", footer `[Batal] [Kirim Ulang]`
-(`frontend-api-client/references/client.md` → Mutation outcome states, `docs/DESIGN.md` DS-M07).
+New write forms take the key from `@/hooks/use-command-key` and the states from `@/hooks/use-command-outcome`.
+The uncertain state shows an `Alert` at the top of the body with "Periksa Data", and the footer
+`[Batal] [Kirim Ulang]` (`frontend-api-client/references/client.md` → Mutation outcome states, `docs/DESIGN.md` DS-M07).
+
+A hook that holds the key in its own state (example of a target module) shows the form side only.
+New code still adopts FS12:
 
 ```tsx
-const { mutateAsync, isPending, idempotencyKey } = useFormFGStockAdjust(open);
-const form = useForm<RequestAdjustFGStockDTO>({
-    resolver: zodResolver(RequestAdjustFGStockSchema),
+const { mutateAsync, isPending, idempotencyKey } = useFormLeaveRequest(open);
+const form = useForm<RequestLeaveRequestDTO>({
+    resolver: zodResolver(RequestLeaveRequestSchema),
     defaultValues: { /* ... */ idempotency_key: idempotencyKey },
 });
 
@@ -114,7 +113,6 @@ useEffect(() => {
 }, [open, idempotencyKey, form]);
 ```
 
-The hook-state pattern of `useFormFGStockAdjust` above is legacy: adopt FS12 when you touch that dialog.
 A key made per click or once per page is an anti-pattern. See `frontend-dev-flow/references/anti-patterns.md`:
 "Idempotency key created per click or per `mutate` call" and "Idempotency key made once per page".
 

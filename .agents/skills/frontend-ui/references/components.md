@@ -82,8 +82,8 @@ Toasts go through jotai atoms in `@/shared/store`, not direct `toast()` calls in
 ```ts
 const setNotif = useSetAtom(notificationAtom);
 const setError = useSetAtom(errorAtom);
-setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya ditambahkan" });
-setError({ message: err.message || "Gagal menghapus jenis biaya" });
+setNotif({ title: "Divisi", message: "Divisi ditambahkan" });
+setError({ message: err.message || "Gagal menghapus divisi" });
 ```
 
 `NotificationToastProvider` shows `toast.success`; `ErrorToastProvider` shows `toast.error` with

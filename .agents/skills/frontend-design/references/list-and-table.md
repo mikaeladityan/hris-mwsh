@@ -1,7 +1,7 @@
 # Lists, filters, and tables
 
 Design rules for a list report or a worklist (`floorplans.md`). `frontend-ui` →
-`references/data-table.md` owns how `DataTable` is built. A row marked **ERP** is a project
+`references/data-table.md` owns how `DataTable` is built. A row marked **HRIS** is a project
 decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-G01–G06.
 
 ## Filter row
@@ -11,23 +11,23 @@ decision where the Fiori rule does not transfer. Binding rules: `docs/DESIGN.md`
 - Preset a value that makes sense, most of all for a required filter and a date range.
 - Use the simplest control that fits. Use a date range picker for a time filter.
 - Apply a filter change at once. Do not add an "apply" button to a normal list.
-- **ERP:** a list with many filters may group them in a filter dialog behind one "Filter" button
+- **HRIS:** a list with many filters may group them in a filter dialog behind one "Filter" button
   with the active count. The dialog applies its draft on "Terapkan"; the search box stays live
-  in the row (DS-G01). Example: `features/forecast/components/forecast-filter-dialog.tsx`.
+  in the row (DS-G01). No HRIS list uses a filter dialog yet; `features/activity-log/components/filter-bar.tsx` is a filter row.
 - Clear the row selection when the search, a filter, or the sort changes.
 - Do not repeat a filter in the table toolbar when the filter row has it.
 - Remove a filter from the row when a tab or a view switch already applies it.
-- **ERP:** the reset action shows only while a filter is active (`docs/DESIGN.md` → Layout).
-- **ERP:** filter state lives in the URL and goes to the API (FD04, FU06). Only the `paged`
+- **HRIS:** the reset action shows only while a filter is active (`docs/DESIGN.md` → Layout).
+- **HRIS:** filter state lives in the URL and goes to the API (FD04, FU06). Only the `paged`
   mode keeps `page` and `take` there.
 
 ## Search
 
-- Search live with a debounce. **ERP:** use `useDebouncedUrlInput` (`@/shared/hooks`).
+- Search live with a debounce. **HRIS:** use `useDebouncedUrlInput` (`@/shared/hooks`).
 - Match "contains" and ignore case. The API owns the match (FU06).
 - Search across the columns the user sees as the identity of the row, not one column only.
 - Keep the current sort when results arrive.
-- Give the field a clear action. Use a placeholder in place of a label: "Cari PO atau supplier".
+- Give the field a clear action. Use a placeholder in place of a label: "Cari nama atau email".
 
 ## Views and tabs
 
@@ -43,7 +43,7 @@ Use one toolbar immediately above the column headings (DS-B02, DS-B04).
 Follow [Trash views](#trash-views) for deleted records (DS-B06).
 
 - Put the title and counts on the left. Omit a repeated title when the surrounding area names the table.
-- Put the result count in parentheses, such as "Produk (374)". Omit the count at zero.
+- Put the result count in parentheses, such as "User (374)". Omit the count at zero.
 - Count every row the user can reach across pages. Show the selected count separately, such as "12 terpilih".
 - Put the clear-selection control beside the selected count. Give an icon-only control a tooltip and an accessible name.
 - Put actions for selected rows next to the selected count.
@@ -53,15 +53,15 @@ Follow [Trash views](#trash-views) for deleted records (DS-B06).
 - Keep active-list column settings in the toolbar. Reuse the `DataTable` control.
 - When space runs out, move secondary actions from the right into a menu named "Lainnya".
 - Keep available main, create, add, and delete actions visible. Use a neutral variant if the page already has a primary action.
-- **ERP:** A selection-dependent action may appear when the user selects rows. Keep it in the same toolbar.
-- **ERP:** show "CSV" and "Print PDF" as direct buttons for all filtered rows (DS-B02).
-- **ERP:** with selected rows, the same buttons read "CSV (<n>)" and "Print PDF (<n>)" and report only the
+- **HRIS:** A selection-dependent action may appear when the user selects rows. Keep it in the same toolbar.
+- **HRIS:** show "CSV" and "Print PDF" as direct buttons for all filtered rows (DS-B02).
+- **HRIS:** with selected rows, the same buttons read "CSV (<n>)" and "Print PDF (<n>)" and report only the
   selected rows. Put the bulk actions in one selection menu "Aksi" beside the count. Put other data
   actions (import, sync) in "Lainnya".
 
 ## Trash views
 
-Follow `docs/DESIGN.md` → DS-B06; it lists every Trash rule. ERP details:
+Follow `docs/DESIGN.md` → DS-B06; it lists every Trash rule. HRIS details:
 - Its "view navigation" includes navigation back to the active list.
 - Use "Pilih aksi" when a row offers multiple actions.
 - Use a direct button when a row offers one action.
@@ -77,7 +77,7 @@ Follow `docs/DESIGN.md` → DS-B06; it lists every Trash rule. ERP details:
 - Keep the action column last. Give it an accessible name. Use `meta.label` for a renderer header (FU09).
 - Default to one `DropdownMenu` when a list report has multiple actions per row (DS-G04).
 - Use an ellipsis for the trigger. Use the tooltip "Pilih aksi" and include the row identifier in its accessible name.
-- Put the main action first. Daftar Produk uses "Edit Produk", "Ubah Status", and "Sinkronkan Sheet" in that order.
+- Put the main action first. Example (target module `master/leave-type`, not existing code): "Edit Jenis Cuti", then "Ubah Status".
 - Use a direct button when the view offers one row action or the task needs one-click access.
 - Show at most two action buttons per row. Put any remaining actions in the menu.
 - Keep the menu when permissions limit its items.
@@ -96,7 +96,7 @@ Follow `docs/DESIGN.md` → DS-B06; it lists every Trash rule. ERP details:
 - Put the checkbox column first, before the identifier. `DataTable` owns its position.
 - Never disable a row checkbox. Report unsuitable rows after the action starts.
 - Disable a bulk action when no selected row qualifies. Enable it when one row or more qualifies.
-- Before a partial run, warn with the numbers: "2 dari 5 PO tidak dapat diproses. Proses sisanya?".
+- Before a partial run, warn with the numbers: "2 dari 5 pengajuan cuti tidak dapat diproses. Proses sisanya?".
 - Full success shows a toast. A partial result shows the failed rows with their reason.
 - Keep the rows that still exist selected after the action.
 - Open a mass-edit side panel to change a shared attribute across selected rows (`object-and-form.md`).
@@ -116,7 +116,7 @@ Follow `docs/DESIGN.md` → DS-B06; it lists every Trash rule. ERP details:
 - Show one row state below the identifier at a time: for example "Draf" or "Terkunci".
 - Plan about 8 columns at full width, 3 to 5 in a narrow panel, and 1 or 2 on a phone.
 - On a small screen, keep the identifier and the key attribute. Drop low-priority columns first.
-- **ERP:** an empty cell shows "—" (`ux-writing.md`).
+- **HRIS:** an empty cell shows "—" (`ux-writing.md`).
 
 ## Sort and column settings
 
@@ -130,7 +130,7 @@ Follow `docs/DESIGN.md` → DS-B06; it lists every Trash rule. ERP details:
 
 ## Loading more data
 
-- **ERP:** the list loading mode (`paged`, `infinite`, `infinite-virtual`) is an open decision.
+- **HRIS:** the list loading mode (`paged`, `infinite`, `infinite-virtual`) is an open decision.
   Ask the user per screen and record it in `ui.md` (`AGENTS.md` → Open decisions).
 - With "Muat lagi", show the loaded and the total count near the button.
 - Keep virtualized rows on one line and truncate. Variable-height rows may wrap.
@@ -160,9 +160,9 @@ A table has four distinct empty cases. Each needs its own text (`ux-writing.md` 
 ## Export
 
 - Export the visible columns in the same order, with the same filter and sort (`export-csv`).
-  **ERP:** a CSV that must import again also keeps its required import columns. No column picker.
+  **HRIS:** a CSV that must import again also keeps its required import columns. No column picker.
 - Use `SplitMenuButton` when a report can run directly and also offers a column picker.
-- **ERP:** a CSV export keeps tokens and raw numbers, so the file can be imported again
+- **HRIS:** a CSV export keeps tokens and raw numbers, so the file can be imported again
   (`export-csv`). Display text belongs in a print report (`print-report`).
 - Place export last in its action group.
 - Run a large export in a worker and show progress (`export-csv`, `backend-jobs`).

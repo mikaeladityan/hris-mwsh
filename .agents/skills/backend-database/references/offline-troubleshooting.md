@@ -27,7 +27,7 @@ runs these and checks both the development and the test database.
 | `Destructive tests require a database named with _test` | `bun test` resolved a non-test `DATABASE_URL` | Create or fix `apps/api/.env.test`; never point tests at the development database |
 | `Destructive tests require an isolated Redis database` | `.env.test` has no `REDIS_DB`, or the same index as `.env` | Set another `REDIS_DB` in `.env.test` |
 | `ECONNREFUSED 127.0.0.1:5432` or `:6379` in a sandbox | The sandbox blocks localhost | Rerun the same command with network access; record both results (`backend-testing` → Sandbox) |
-| Migration tests fail on the shared test database | `src/test/migration/` needs a disposable database | Run `bun run test:migration` on a disposable `_test` database (CI job `backend-migration`) |
+| Migration tests fail on the shared test database | The `migration/` tests of `src/test/` need a disposable database | Run `bun run test:migration` on a disposable `_test` database (CI job `backend-migration`) |
 
 ## Reset the local development database
 
@@ -40,7 +40,7 @@ cd apps/api && bunx prisma migrate reset && SEED_TARGET_DB=<dev database name> b
 ## Reset the test database
 
 The test suite resets its data itself (`resetDatabase()` in `src/test/setup.ts`). To rebuild the
-schema of `flamboyan_test` from the migrations, after the user agrees:
+schema of `hris_test` from the migrations, after the user agrees:
 
 ```bash
 cd apps/api && DATABASE_URL="<the _test URL from .env.test>" bunx prisma migrate reset --force

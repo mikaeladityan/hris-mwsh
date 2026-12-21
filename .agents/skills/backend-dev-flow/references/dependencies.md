@@ -48,9 +48,10 @@ When you override a package that has a companion package, pin the companion to t
 | `envalid` | `src/config/env.ts` |
 | `winston` | `src/lib/logger.ts` |
 | `csv-parse` | CSV import parsing (`src/lib/csv.ts`) |
-| `googleapis` | Google Sheets mirror (`src/lib/google-sheets.ts`) |
 | `sharp` | Image processing (`src/lib/image.ts`) |
-| `slugify`, `uuid`, `fast-xml-parser` | Slugs, ids, XML parsing |
+
+Not installed: `googleapis`. The first Google Sheets mirror adds it with its client class in
+`src/lib/` (`sheet-sync`).
 | `archunit`, `ts-morph` (dev) | Architecture tests and the convention linter |
 
 S3 uses Bun's built-in `S3Client` (`src/lib/s3.ts`); do not add an AWS SDK.

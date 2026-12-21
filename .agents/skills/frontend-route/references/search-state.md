@@ -5,20 +5,20 @@ Rules: FD04, FU06, FT05.
 ### Table state hook
 
 `use<X>TableState` in `use.<feature>.ts` is the only place that reads and writes list search
-params. The list component calls it; the route file only declares `validateSearch`. Source:
-`features/master/charge-category/use.charge-category.ts`, with the search input of
-`features/integration-client/use.integration-client.ts` (both use `useDebouncedUrlInput`).
+params. The list component calls it; the route file only declares `validateSearch`. HRIS code:
+`useUserTableState` in `src/features/user/use.user.ts` and `src/features/activity-log/use.activity-log.ts`
+(both use `useDebouncedUrlInput`). The example below uses the target module `master/leave-type`.
 
 ```ts
-const ROUTE_ID = "/(application)/master/charge-category/";   // route id: keeps the group
-const ROUTE_PATH = "/master/charge-category/";               // URL path: no group
+const ROUTE_ID = "/(application)/master/leave-type/";   // route id: keeps the group
+const ROUTE_PATH = "/master/leave-type/";               // URL path: no group
 
-export function useChargeCategoryTableState() {
+export function useLeaveTypeTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = QueryChargeCategorySchema.parse(useSearch({ from: ROUTE_ID }));
+    const search = QueryLeaveTypeSchema.parse(useSearch({ from: ROUTE_ID }));
     const patch = useCallback(
-        (next: Partial<QueryChargeCategoryDTO>) =>
-            navigate({ from: ROUTE_PATH, search: (prev: QueryChargeCategoryDTO) => ({ ...prev, ...next }) }),
+        (next: Partial<QueryLeaveTypeDTO>) =>
+            navigate({ from: ROUTE_PATH, search: (prev: QueryLeaveTypeDTO) => ({ ...prev, ...next }) }),
         [navigate],
     );
 
@@ -35,7 +35,7 @@ export function useChargeCategoryTableState() {
         patch({ sortBy: key, sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc", page: 1 });
     }, [sortBy, sortOrder, patch]);
 
-    const queryParams = useMemo<QueryChargeCategoryDTO>(() => ({
+    const queryParams = useMemo<QueryLeaveTypeDTO>(() => ({
         take: search.take ?? 25, page: search.page ?? 1, search: search.search ?? undefined,
         is_active: search.is_active, sortBy, sortOrder,
     }), [search, sortBy, sortOrder]);
@@ -56,8 +56,7 @@ export function useChargeCategoryTableState() {
 - Each filter setter resets `page: 1`. `setPageSize` resets `page: 1` too.
 - A reset button clears the input text and patches every filter to `undefined`.
 - Trash mode is a filter like any other. Use the field that the shared query schema defines
-  (`trash: true` in `features/suppliers/fragrance/use.fragrance.ts`); `toggleTrashMode` patches
-  it and resets `page`.
+  (for example `trash: true`); `toggleTrashMode` patches it and resets `page`.
 
 ### Debounced search input
 
@@ -80,10 +79,10 @@ useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [
   changes, but the input keeps the old text.
 - The effect also runs on mount and patches `page: 1`, so a deep link to page 2 or later
   loses its page.
-- `forecast/recipe/use.recipe.ts` keeps a guarded manual debounce. It follows the URL and patches only
-  after user input. Move it to `useDebouncedUrlInput` when you touch it.
-- `purchase/po/components/po-deletion-audit-page.tsx` commits the search on a "Cari" button. Its input
-  reads the URL only on mount, so back or forward navigation can leave stale text in it.
+- A guarded manual debounce that follows the URL and patches only after user input still
+  duplicates the helper. Move it to `useDebouncedUrlInput` when you touch it.
+- A search that commits on a "Cari" button must still read the URL on every change. An input that
+  reads the URL only on mount keeps stale text after back or forward navigation.
 - `useQueryParams()` (`get`, `set`, `batchSet` with `replace: true`) is route-agnostic. Use it
   only in shared components that cannot name a route id; feature screens use the typed
   `useSearch({ from })`.
