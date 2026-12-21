@@ -20,7 +20,7 @@ export const changePassword = async (body: RequestChangePasswordDTO): Promise<vo
 
 // The file goes to the server route of this app, which checks the session, the CSRF rule, and the limits (ADR 0033 §10).
 export const uploadPhoto = async (file: File): Promise<ResponsePhotoDTO> =>
-    (await postFile("/api/files/avatar", file)) as ResponsePhotoDTO;
+    postFile("/api/files/avatar", file);
 
 export const deletePhoto = async (): Promise<void> => {
     unwrapBff(await mePhotoDeleteFn({ data: {} }));

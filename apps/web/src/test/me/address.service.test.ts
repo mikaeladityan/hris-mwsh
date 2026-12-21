@@ -27,7 +27,8 @@ describe("addressService", () => {
 
         await addressService.list();
         await addressService.create(body);
-        await addressService.update(ID, { label: "Kantor" } as never);
+        const patch: Parameters<typeof addressService.update>[1] = { label: "Kantor" };
+        await addressService.update(ID, patch);
         await addressService.remove(ID);
         await addressService.setDefault(ID);
 

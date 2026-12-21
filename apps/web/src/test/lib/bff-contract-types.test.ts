@@ -1,6 +1,7 @@
 import { describe, expectTypeOf, it } from "vitest";
 import type { addressCreateFn } from "@/features/me/address/address.functions";
 import type { meProfileFn } from "@/features/me/me.functions";
+import type { uploadPhoto } from "@/features/me/me.service";
 import type { SuccessData } from "@/lib/api.server";
 import type { BffResult, Wire } from "@/lib/bff-result";
 
@@ -12,6 +13,10 @@ describe("server function result types", () => {
     expectTypeOf<Awaited<ReturnType<typeof addressCreateFn>>>().toEqualTypeOf<
       BffResult<Wire<SuccessData<"/api/app/me/addresses", "post">>>
     >();
+  });
+
+  it("types the photo upload from the contract operation of its file route", () => {
+    expectTypeOf<ReturnType<typeof uploadPhoto>>().toEqualTypeOf<Promise<Wire<SuccessData<"/api/app/me/photo", "post">>>>();
   });
 
   it("keeps the contract fields of the data", () => {
