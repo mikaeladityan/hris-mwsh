@@ -196,3 +196,29 @@ func TestLogTxJoinsTheCallersTransaction(t *testing.T) {
 		t.Fatalf("entries = %+v", got)
 	}
 }
+
+// S2-F6: a user value such as a Division name may hold a line break. The entry must not carry control
+// characters, or a log screen or CSV export shows a forged line.
+func TestADescriptionLosesControlCharacters(t *testing.T) {
+	w, pool := newWriter(t)
+	ctx := userCtx(auth.User{ID: "u1", Email: "ana@example.test"})
+
+	w.Log(ctx, activity.Create, "Created division A\nB\r\x00C\t\u0085D")
+
+	got := entries(t, pool)
+	if len(got) != 1 || got[0].description != "Created division ABCD" {
+		t.Fatalf("entries = %+v", got)
+	}
+}
+
+func TestAnActAsTargetEmailLosesControlCharacters(t *testing.T) {
+	w, pool := newWriter(t)
+	ctx := userCtx(auth.User{ID: "t1", Email: "target@example.test\nforged", Act: &auth.Actor{ID: "a1", Email: "boss@example.test", SID: "sid"}})
+
+	w.Log(ctx, activity.Update, "Changed")
+
+	got := entries(t, pool)
+	if len(got) != 1 || got[0].description != "[act-as target@example.testforged] Changed" {
+		t.Fatalf("entries = %+v", got)
+	}
+}

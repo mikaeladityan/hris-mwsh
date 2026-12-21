@@ -13,6 +13,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
+	"unicode"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
@@ -76,6 +78,14 @@ func describe(target, description string) string {
 	if target != "" {
 		full = "[act-as " + target + "] " + description
 	}
+	// A user value (a Division name, an email) may hold a line break or a NUL byte (S2-F6, L139, S26).
+	// A control character would forge a line on a log screen or in a CSV export.
+	full = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, full)
 	runes := []rune(full)
 	if len(runes) <= maxDescription {
 		return full
