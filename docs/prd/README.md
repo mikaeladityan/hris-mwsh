@@ -50,7 +50,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Platform | Authentication and sessions (PASETO, refresh cookie) | `auth` | implemented | - | [`docs/modules/auth/`](../modules/auth/README.md) (legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`) |
 | Platform | Refresh token retention: daily cleanup of expired `refresh_tokens` rows | `auth` | implemented | - | [`2026-11-16-refresh-token-retention`](../plans/2026-11-16-refresh-token-retention.md) ([`docs/modules/auth/`](../modules/auth/README.md)) |
 | Platform | Data retention: rolling 365-day activity log, SSO session end on expiry, sheet sync failure cleanup | `activity-log`, `sso`, `inventory`, `suppliers` | implemented | - | [`2026-11-24-data-retention`](../plans/2026-11-24-data-retention.md) |
-| Platform | Backend in Go (`net/http`) and the web app as a BFF with a Redis session | all | ready | ARC | [`2026-12-21-be-golang-bff`](../plans/2026-12-21-be-golang-bff.md) |
+| Platform | Backend in Go (`net/http`) and the web app as a BFF with a Redis session | all | designed | ARC | [`2026-12-21-be-golang-bff`](../plans/2026-12-21-be-golang-bff.md) |
 | Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | - | [`docs/modules/rbac/`](../modules/rbac/README.md) (legacy: `apps/api/docs/application/rbac/`) |
 | Platform | User management | `user` | implemented | - | — (legacy: `apps/api/docs/application/user/`) |
 | Platform | Own profile, address, signature | `me` | implemented | - | — (legacy: `apps/api/docs/application/me/`) |
