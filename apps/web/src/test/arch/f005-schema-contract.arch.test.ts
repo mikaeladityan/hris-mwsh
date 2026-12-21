@@ -8,7 +8,46 @@ const check = (path: string, source: string) => {
     return f005.check(project);
 };
 
-describe("F005: shared contracts stay at @hris/shared", () => {
+describe("F005: no wire schema copy in the web; wire types come from @hris/contract", () => {
+    test("rejects an import of a Response or Param name from @hris/shared", () => {
+        const violations = check(
+            "/repo/src/features/rbac/role/role.service.ts",
+            `
+                import { ResponseRoleSchema } from "@hris/shared/rbac/role/role.schema";
+                import type { ParamRoleDTO } from "@hris/shared/rbac/role/role.schema";
+            `,
+        );
+
+        expect(violations.map((violation) => violation.message)).toEqual([
+            "'ResponseRoleSchema' is a wire shape: import the generated type from @hris/contract (src/lib/contract-types.ts)",
+            "'ParamRoleDTO' is a wire shape: import the generated type from @hris/contract (src/lib/contract-types.ts)",
+        ]);
+    });
+
+    test("accepts a form schema import from @hris/shared and a generated type import", () => {
+        const violations = check(
+            "/repo/src/features/rbac/division/components/division-create-dialog.tsx",
+            `
+                import { RequestDivisionSchema } from "@hris/shared/rbac/division/division.schema";
+                import type { ResponseDivisionDTO } from "@/lib/contract-types";
+            `,
+        );
+
+        expect(violations).toEqual([]);
+    });
+
+    test("rejects a local Response schema as an error", () => {
+        const violations = check(
+            "/repo/src/features/rbac/role/role.schema.ts",
+            `
+                import { z } from "zod";
+                export const ResponseRoleSchema = z.object({ id: z.string() });
+            `,
+        );
+
+        expect(violations).toMatchObject([{ rule: "F005", severity: "error" }]);
+    });
+
     test("rejects schema re-exports from a service consumer", () => {
         const violations = check(
             "/repo/src/features/forecast/forecast.service.ts",

@@ -22,11 +22,11 @@ const isZodBinding = (node: Node): boolean =>
             );
         }) ?? false;
 
-// F007 — `z.coerce.*` is FORBIDDEN in every FE production source file (shared contract
+// F007 — `z.coerce.*` is FORBIDDEN in every FE production source file (the form schemas
 // imported from `@hris/shared`, and any FE-only `.extend()` schema). Silent
-// coercion hides type bugs and breaks the strict BE↔FE contract. The shared
-// Response handles wire dates with an explicit transform, never `z.coerce.date()`;
-// FE forms convert strings→numbers/booleans before `apiFetch`.
+// coercion hides type bugs and breaks the strict contract. A form schema handles
+// dates with an explicit transform, never `z.coerce.date()`;
+// FE forms convert strings→numbers/booleans before the service call.
 export const f007: ConventionRule = {
     id: "F007",
     severity: "error",
