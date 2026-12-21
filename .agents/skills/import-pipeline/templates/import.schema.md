@@ -1,108 +1,100 @@
-# Template — `@hris/shared` import contract
+# Template — OpenAPI import contract
 
-Path: `packages/shared/src/<module>/<scope>/import/import.schema.ts`. Test next to it:
-`import.schema.test.ts`. Replace `<X>`, `<x>`, and the columns. No HRIS import exists yet;
-the first one becomes the source pattern (`references/reference-implementations.md`).
+**Pattern (no HRIS implementation yet).** Path: `packages/contract/openapi/paths/<module>.yaml`
+for the operations and `packages/contract/openapi/components/` for shared schemas. ADR 0032 owns
+the layout. Read the existing files first and match their style. Replace `<X>`, `<module>`, and the
+columns. Run `bun run --cwd packages/contract gate` after the edit. It writes the generated
+TypeScript and Go files. Commit them with the spec.
 
-```ts
-import { z } from "zod";
-
-// Header map: one source for import AND export headers (export-csv round trip).
-export const <X>_IMPORT_HEADERS = {
-  slug: "SLUG",
-  code: "CODE",
-  name: "NAME",
-} as const;
-
-export const <X>_IMPORT_REQUIRED_HEADERS = [<X>_IMPORT_HEADERS.name] as const;
-
-// Row schema: keys are the header strings. Cells arrive as strings. No z.coerce (H02).
-export const <X>ImportRowSchema = z.object({
-  [<X>_IMPORT_HEADERS.slug]: z.string().trim().max(255).optional(),
-  [<X>_IMPORT_HEADERS.code]: z.string().trim().max(15).regex(/^[A-Z0-9-]+$/, "Code hanya huruf, angka, tanda hubung").optional(),
-  [<X>_IMPORT_HEADERS.name]: z.string().trim().min(1, "Nama wajib diisi").max(100),
-});
-export type <X>ImportRowDTO = z.infer<typeof <X>ImportRowSchema>;
-
-export const <X>ImportModeSchema = z.enum(["skip", "update"]);
-export type <X>ImportModeDTO = z.infer<typeof <X>ImportModeSchema>;
-
-export const <X>ImportStateSchema = z.enum(["queued", "active", "completed", "failed"]);
-export type <X>ImportStateDTO = z.infer<typeof <X>ImportStateSchema>;
-
-export const <X>ImportIssueSchema = z.object({
-  row_number: z.number().int().min(2),          // row 1 is the header
-  message: z.string(),
-});
-
-export const <X>ImportPreviewRowSchema = z.object({
-  row_number: z.number().int().min(2),
-  slug: z.string().nullable(),
-  code: z.string().nullable(),
-  name: z.string(),
-  errors: z.array(z.string()),
-  warnings: z.array(z.string()),
-});
-export type <X>ImportPreviewRowDTO = z.infer<typeof <X>ImportPreviewRowSchema>;
-
-export const Response<X>ImportPreviewSchema = z.object({
-  import_id: z.uuid(),
-  total: z.number().int().nonnegative(),
-  valid: z.number().int().nonnegative(),
-  invalid: z.number().int().nonnegative(),
-  rows: z.array(<X>ImportPreviewRowSchema),
-});
-export type Response<X>ImportPreviewDTO = z.infer<typeof Response<X>ImportPreviewSchema>;
-
-export const Request<X>ImportSchema = z.object({
-  import_id: z.uuid(),
-  mode: <X>ImportModeSchema,
-});
-export type Request<X>ImportDTO = z.input<typeof Request<X>ImportSchema>;
-
-export const Param<X>ImportSchema = z.object({ import_id: z.uuid() });
-export type Param<X>ImportDTO = z.infer<typeof Param<X>ImportSchema>;
-
-export const ResponseEnqueue<X>ImportSchema = z.object({
-  import_id: z.uuid(),
-  state: <X>ImportStateSchema,
-});
-export type ResponseEnqueue<X>ImportDTO = z.infer<typeof ResponseEnqueue<X>ImportSchema>;
-
-export const Response<X>ImportResultSchema = z.object({
-  import_id: z.uuid(),
-  total: z.number().int().nonnegative(),
-  created: z.number().int().nonnegative(),
-  updated: z.number().int().nonnegative(),
-  skipped: z.number().int().nonnegative(),
-  issues: z.array(<X>ImportIssueSchema),
-});
-export type Response<X>ImportResultDTO = z.infer<typeof Response<X>ImportResultSchema>;
-
-export const Response<X>ImportStatusSchema = z.object({
-  import_id: z.uuid(),
-  state: <X>ImportStateSchema,
-  progress: z.number().min(0).max(100),
-  attempts_made: z.number().int().nonnegative(),
-  failed_reason: z.string().nullable(),
-  result: Response<X>ImportResultSchema.nullable(),     // null until the first chunk or completion
-});
-export type Response<X>ImportStatusDTO = z.infer<typeof Response<X>ImportStatusSchema>;
+```yaml
+# components: schemas of the import contract
+EmployeeImportMode:
+  type: string
+  enum: [skip, update]
+EmployeeImportState:
+  type: string
+  enum: [queued, active, completed, failed]
+EmployeeImportPreviewRow:
+  type: object
+  required: [row_number, slug, code, name, errors, warnings]
+  properties:
+    row_number: { type: integer, minimum: 2 }   # row 1 is the header
+    slug: { type: [string, "null"] }
+    code: { type: [string, "null"] }
+    name: { type: string }
+    errors: { type: array, items: { type: string } }
+    warnings: { type: array, items: { type: string } }
+ResponseEmployeeImportPreview:
+  type: object
+  required: [import_id, total, valid, invalid, rows]
+  properties:
+    import_id: { type: string, format: uuid }
+    total: { type: integer, minimum: 0 }
+    valid: { type: integer, minimum: 0 }
+    invalid: { type: integer, minimum: 0 }
+    rows: { type: array, items: { $ref: "#/components/schemas/EmployeeImportPreviewRow" } }
+RequestEmployeeImport:
+  type: object
+  required: [import_id, mode]
+  additionalProperties: false
+  properties:
+    import_id: { type: string, format: uuid }
+    mode: { $ref: "#/components/schemas/EmployeeImportMode" }
+ResponseEnqueueEmployeeImport:
+  type: object
+  required: [import_id, state]
+  properties:
+    import_id: { type: string, format: uuid }
+    state: { $ref: "#/components/schemas/EmployeeImportState" }
+ResponseEmployeeImportResult:
+  type: object
+  required: [import_id, total, created, updated, skipped, issues]
+  properties:
+    import_id: { type: string, format: uuid }
+    total: { type: integer, minimum: 0 }
+    created: { type: integer, minimum: 0 }
+    updated: { type: integer, minimum: 0 }
+    skipped: { type: integer, minimum: 0 }
+    issues:
+      type: array
+      items:
+        type: object
+        required: [row_number, message]
+        properties:
+          row_number: { type: integer, minimum: 2 }
+          message: { type: string }
+ResponseEmployeeImportStatus:
+  type: object
+  required: [import_id, state, progress, attempts_made, failed_reason, result]
+  properties:
+    import_id: { type: string, format: uuid }
+    state: { $ref: "#/components/schemas/EmployeeImportState" }
+    progress: { type: number, minimum: 0, maximum: 100 }
+    attempts_made: { type: integer, minimum: 0 }
+    failed_reason: { type: [string, "null"] }
+    result:   # null until the first chunk or completion
+      oneOf:
+        - { $ref: "#/components/schemas/ResponseEmployeeImportResult" }
+        - { type: "null" }
 ```
 
-Backend-only, in `apps/api/.../import/import.schema.ts` (not shared, J04):
+Paths (operation IDs follow the style of the existing spec):
 
-```ts
-export * from "@hris/shared/<module>/<scope>/import/import.schema";
+| Method and path | Request | Success |
+|---|---|---|
+| `POST /api/app/<module>/import/preview` | `multipart/form-data` with one `file` | 201 `ResponseEmployeeImportPreview` |
+| `GET /api/app/<module>/import/preview/{import_id}` | – | 200 `ResponseEmployeeImportPreview` |
+| `POST /api/app/<module>/import/execute` | `RequestEmployeeImport` | 202 `ResponseEnqueueEmployeeImport` |
+| `GET /api/app/<module>/import/status/{import_id}` | – | 200 `ResponseEmployeeImportStatus` |
 
-export const <X>ImportJobPayloadSchema = z.object({
-  import_id: z.uuid(),
-  actor_email: z.string().email(),
-  mode: <X>ImportModeSchema,
-  payload_hash: z.string().length(64),
-});
-export type <X>ImportJobPayloadDTO = z.infer<typeof <X>ImportJobPayloadSchema>;
-```
+Each success body uses the envelope that `components/` defines (ADR 0032 item 6). Each operation
+names its permission key and its 400, 401, 403, 404, 409, and 413 responses.
 
-The permission key goes in `packages/shared/src/rbac/permissions.ts`, for example
-`<scope>Import: { key: "<module>:<scope>:import", description: "Import CSV <scope>" }`.
+Header list: the column headers and the required subset are an open choice
+(`../references/reference-implementations.md` → Choices that ADR 0031–0034 do not make).
+
+Go side, not in the spec (J04): the River args struct, the job kind constant, and the cache key
+prefix. See `../references/backend.md` → Execute.
+
+The permission key goes in `packages/contract/permissions.yaml`, with its group, label, level, and
+prerequisites, for example `<module>:import`. The generator writes the TypeScript and Go copies.

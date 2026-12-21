@@ -1,77 +1,77 @@
 ---
 name: import-pipeline
-description: 'File import in the API and the web app: upload and validate a CSV, cache the preview in Redis, execute in a BullMQ worker behind a lock, poll the status, and the import wizard. Use to add or change an import; "import CSV", "preview import", "import macet".'
+description: 'File import in the Go API and the web BFF: upload and validate a CSV, cache the preview, execute in a River job behind a unique job, poll the status, and the import wizard. Use to add or change an import; "import CSV", "preview import", "import macet".'
 ---
 
 # Import Pipeline (backend + frontend)
 
+**Pattern (no HRIS implementation yet).** No HRIS module has an import. This skill describes the
+target design for the Go API and the BFF. The first import becomes the reference
+(`references/reference-implementations.md`). Do not invent a symbol: copy the real primitives
+that `references/reference-implementations.md` lists.
+
 Every row import into Postgres uses one pipeline: **preview → execute → status**. A synchronous
-`createMany` in a request is forbidden. Large files hit the HTTP timeout, a retry is not
+bulk insert in a request is forbidden. Large files hit the HTTP timeout, a retry is not
 idempotent, and the user sees no progress.
 
 ```
-FE upload (multipart "file") → POST /import/preview   → parse + zod + batched DB checks → Redis cache (owner, TTL) → 201
-FE preview table             → GET  /import/preview/:import_id → owner only, else 404
-FE execute (mode)            → POST /import/execute   → Redis lock → cache check → enqueue (jobId = import_id) → 202
-worker (src/worker.ts)       → parse payload → read cache → chunked bulk upsert → progress → result
-FE polling                   → GET  /import/status/:import_id → state + progress + result, owner only
+Browser upload (multipart "file") → BFF file route → POST /import/preview → parse + validate + batched DB checks → cache (owner, TTL) → 201
+Browser preview table            → BFF server function → GET /import/preview/{import_id} → owner only, else 404
+Browser execute (mode)           → BFF server function → POST /import/execute → River InsertTx (unique by import_id) → 202
+River worker (apps/api/cmd/worker) → read cache → chunked bulk upsert → progress → result
+Browser polling                  → BFF server function → GET /import/status/{import_id} → state + progress + result, owner only
 ```
 
-**File types.** The CSV pipeline accepts **CSV only** today (`GetUploadedFile` MIME allowlist in
-`apps/api/src/lib/get.file.ts`; tests assert that `.xlsx` gets 400). XLSX import is not
-built. If a user needs it, it is an open decision: parse in the worker, never in the API (C01).
+**File types.** The pipeline accepts **CSV only**. XLSX import is an open decision. If a user
+needs it, parse it in the worker, never in the API request (C01).
 
 ## 1. When to use
 
 Use it for:
 - A new import of rows into one module (master data, employees, attendance, balances).
-- A change to an import contract, header, row rule, mode, lock, worker, or wizard.
+- A change to an import contract, header, row rule, mode, worker, or wizard.
 - A plan that has an import feature.
 
 Do not use it for:
 - A single-file document upload (contract documents, attachments) → `file-upload`.
-  `file-upload` owns only the multipart helper it shares (`src/lib/get.file.ts`).
+  `file-upload` owns the multipart rules that this skill reuses.
 - A CSV or print download → `export-csv`.
-- A Google Sheets mirror after the import → `sheet-sync` (the worker only enqueues one resync-all).
+- A Google Sheets mirror after the import → `sheet-sync`.
 
 **Tier:** `references/cross-track-common.md` → Tier. An import with its wizard is **Full**.
 
 ## 2. Shared contract
 
-Both tracks import these from `packages/shared/src/<module>/<scope>/import/import.schema.ts`.
-Template: `templates/import.schema.md`.
+Both tracks read these from the OpenAPI spec in `packages/contract/openapi/` (ADR 0032).
+Template: `templates/import.schema.md`. The BFF and the wizard import generated types through
+`apps/web/src/lib/contract-types.ts`. No local copy of a wire type exists.
 
 | Item | Standard | Example (pattern) |
 |---|---|---|
-| Header map | `<X>_IMPORT_HEADERS` (UPPERCASE, space-exact); also the export headers. Before a design names a new column, read the existing header list of that import (L515) | `EMPLOYEE_IMPORT_HEADERS` |
-| Required headers | `<X>_IMPORT_REQUIRED_HEADERS` array, shown in the upload step | `EMPLOYEE_IMPORT_REQUIRED_HEADERS` |
-| Row schema | `<X>ImportRowSchema`, keys = header strings, no `z.coerce` (H02) | `EmployeeImportRowSchema` |
-| Preview response | `Response<X>ImportPreviewSchema`: `import_id` (uuid), counts, `rows[]` with `row_number` and `errors[]` | `ResponseEmployeeImportPreviewSchema` |
-| Execute body | `Request<X>ImportSchema`: `{ import_id: z.uuid(), mode }` | `RequestEmployeeImportSchema` |
-| Param | `Param<X>ImportSchema`: `{ import_id: z.uuid() }` | `ParamEmployeeImportSchema` |
-| Mode enum | `<X>ImportModeSchema` (`skip`/`update`, or `replace`/`append`) | `EmployeeImportModeSchema` |
-| State enum | `queued` \| `active` \| `completed` \| `failed` | `EmployeeImportStateSchema` |
-| Enqueue response | `{ import_id, state }`, status 202 | `ResponseEnqueueEmployeeImportSchema` |
-| Status response | `{ import_id, state, progress 0–100, attempts_made, failed_reason, result }` | `ResponseEmployeeImportStatusSchema` |
-| Result | counters + per-row or per-group reasons | `ResponseEmployeeImportResultSchema` |
-| Permission key | `<module>:<scope>:import`, or the module `write`/`create` key | `employee:import` |
+| Header list | One ordered list per import (UPPERCASE, space-exact). The export uses the same list. Read the existing list before you add a column (L515) | `EMPLOYEE_IMPORT_HEADERS` |
+| Required headers | A subset, shown in the upload step | `required_headers` |
+| Preview response | `import_id` (uuid), counts, `rows[]` with `row_number` and `errors[]` | `ResponseEmployeeImportPreview` |
+| Execute body | `{ import_id, mode }` | `RequestEmployeeImport` |
+| Mode enum | `skip`/`update`, or `replace`/`append` | `EmployeeImportMode` |
+| State enum | `queued` \| `active` \| `completed` \| `failed` | `EmployeeImportState` |
+| Enqueue response | `{ import_id, state }`, status 202 | `ResponseEnqueueEmployeeImport` |
+| Status response | `{ import_id, state, progress 0–100, attempts_made, failed_reason, result }` | `ResponseEmployeeImportStatus` |
+| Result | counters + per-row or per-group reasons | `ResponseEmployeeImportResult` |
+| Permission key | `<module>:<scope>:import` in `packages/contract/permissions.yaml`, or the module `write` key | `employee:import` |
 
-Backend-only (not in `@hris/shared`): the queue name in `QUEUES` (`apps/api/src/config/queue.ts`),
-the job payload schema (ids, mode, actor email, hash, counts; J04), the Redis key prefix, and
-`IMPORT_MAX_ROWS`.
+Go-only (not in the spec): the job kind constant in `apps/api/internal/platform/jobs/jobs.go`,
+the River args struct (ids, mode, actor email, hash; J04), the cache key prefix, and the row cap.
 
 Error codes the wizard handles: 400 bad file, header, or expired preview; 403; 404 foreign or
-expired `import_id`; 409 lock held or different request; 413 file or rows over the limit
-(when the route uses `GetUploadedFile(c, 413)`).
+expired `import_id`; 409 an import already runs or another mode; 413 file or rows over the limit.
 
 **Contract-lock order** (flow §6.2, `references/plan-rows.md` T1). The `contract` task commits,
 before any `fe` task starts:
-1. The migration, for any change that needs one: a Prisma schema change (table, column, index, constraint) or SQL only (`CHECK`, backfill; D01).
-   Add `schema.prisma` when it changes. Both go in the one contract-lock commit.
-2. `import.schema.ts` and `import.schema.test.ts` in `packages/shared`.
-3. The permission key in `packages/shared/src/rbac/permissions.ts` (and the RBAC seed).
+1. The goose migration in `apps/api/migrations/`, when the import needs a table (for example a result table; D01).
+2. The OpenAPI paths and schemas, and the permission key.
+3. `bun run --cwd packages/contract gate`. Commit the generated files with the spec.
 
-The `be` track mounts `import.route.ts` (plan-rows T4; `references/cross-track-common.md` → Contract lock).
+The `be` track mounts the routes (`references/cross-track-common.md` → Contract lock).
 
 ## 3. Backend
 
@@ -79,13 +79,13 @@ Details and code: `references/backend.md`. Order:
 
 | Layer | File | Skill |
 |---|---|---|
-| Schema re-export | `<scope>/import/import.schema.ts` (`export *` from shared + payload schema) | `backend-module` |
-| Parse + preview | `import.service.ts` → `preview`, `getPreview` | `backend-endpoint` |
-| Execute + status | `import.service.ts` → `execute` (lock, enqueue), `getStatus` | `backend-jobs` |
-| Controller + route | `import.controller.ts` (201/200/202/200), `import.route.ts` | `backend-endpoint`, `backend-auth` |
-| Queue + worker | `queue/<x>-import.queue.ts`, `queue/<x>-import.worker.ts`, `src/worker.ts` | `backend-jobs` |
-| Bulk write | `bulk/bulk.upsert.ts` (one SQL statement per chunk of 500) | `backend-database` |
-| Tests | `apps/api/src/test/<module>/<scope>/import/` | `backend-testing` |
+| Routes | `apps/api/internal/modules/<module>/routes.go` (four import routes) | `backend-endpoint`, `backend-auth` |
+| Parse + preview | `import_preview.go`: upload, parse, validate, cache | `backend-endpoint` |
+| Execute + status | `import_execute.go`: `InsertTx`, unique job, status from `JobGet` | `backend-jobs` |
+| Job | `import_job.go`: args, `InsertOpts`, worker, `RegisterJobs` | `backend-jobs` |
+| Bulk write | `queries.sql` (one `INSERT … ON CONFLICT` per chunk of 500), sqlc `store/` | `backend-database` |
+| Wiring | `apps/api/cmd/worker/jobs.go` (add the `RegisterJobs` call), `uploadPaths` in `apps/api/internal/app/app.go` | `backend-jobs` |
+| Tests | `apps/api/internal/modules/<module>/*_test.go` | `backend-testing` |
 
 ## 4. Frontend
 
@@ -93,13 +93,15 @@ Details and code: `references/frontend.md`.
 
 | Layer | File | Skill |
 |---|---|---|
-| Service | `features/<module>/<scope>/import/import.service.ts`: `preview(file)` (FormData), `getPreview`, `execute`, `getStatus`; parse each response with the shared schema | `frontend-api-client` |
+| BFF file route | `apps/web/src/app/api/files/<import>.ts`: CSRF, session, limits, forward the file (pattern of `file-upload`) | `frontend-api-client` |
+| Server functions | `features/<module>/import/import.functions.ts`: `getPreview`, `execute`, `getStatus` through `bffCall` | `frontend-api-client` |
+| Service | `import.service.ts`: `preview(file)` through the file route; the others call the server functions | `frontend-api-client` |
 | Queries | `import.queries.ts`: `preview(id)`, `status(id)` with `skipToken` and `refetchInterval` | `frontend-api-client` |
 | Hooks | `use.import.ts`: `useAction<X>Import`, `use<X>ImportStatus`, `use<X>ImportWizard` | `frontend-api-client` |
-| Route | `app/(application)/<module>/<scope>/import/index.tsx` with `requirePermission` | `frontend-route`, `frontend-auth` |
-| Components | `import/components/index.tsx` + `sections/{upload,preview,execute,result}-section.tsx` | `frontend-ui` |
+| Route | `apps/web/src/app/(application)/<module>/import/` with `requirePermission` | `frontend-route`, `frontend-auth` |
+| Components | `features/<module>/import/components/` with `apps/web/src/components/import/` parts | `frontend-ui` |
 | Entry button | `<Can perm={…import}>` + `Link` to the import route on the list page | `frontend-auth` |
-| Tests | `apps/web/src/test/<module>/<scope>/import/` | `frontend-testing` |
+| Tests | `apps/web/src/test/<module>/import/` | `frontend-testing` |
 
 Wizard states: `idle` (no file) → `uploading` (preview pending) → `previewing` (rows shown,
 mode chosen) → `executing` (polling) → `done` (completed or failed, result shown). `error` is
@@ -112,14 +114,12 @@ module root keys once per `import_id` (FD05).
 
 Common rules: `references/cross-track-common.md` → Tests and QA. List: `references/tests.md`.
 
-- BE: preview happy path, invalid rows, row cap, header missing, foreign owner 404, execute lock
-  409, execute without cache 400 or 404, two parallel executes → one job, status 404, worker
-  process function with a fake job, bulk upsert against the test database. Never mock Prisma (T04).
-- Shared: row schema parse and reject, boundary values, header constants.
-- FE logic: service request mapping (FQ07), `skipToken` gate, polling stops at terminal states
-  and on 401/403/429, wizard state transitions, invalidation after `completed`.
+- Go: preview happy path, invalid rows, row cap, header missing, foreign owner 404, execute with a
+  running import 409, execute without cache 400 or 404, two parallel executes → one job, status 404,
+  worker `Work` with a fake job, bulk upsert on the test database. Never mock the database (T04).
+- BFF: the file route refusals, the server function arguments (FQ07), the `skipToken` gate, polling
+  stops at terminal states and on 401/403/429, wizard transitions, invalidation after `completed`.
 - QA black box (`docs/qa/`, plan row T10): the cases of `references/tests.md` → QA black box cases.
-  No new UIT document (`feature-plan` rule 5).
 
 ## 6. Plan task rows
 
@@ -127,32 +127,33 @@ Copy and adapt: `references/plan-rows.md`.
 
 ## 7. Checklist
 
-- [ ] Contract in `@hris/shared` only; BE re-exports; FE has no local header or DTO mirror (H01, FD01, FT02).
-- [ ] Every route has its own `requirePerm`; the FE route guard uses the execute key (S01, FS01).
-- [ ] Upload passes `GetUploadedFile` (multipart, 10 MB, CSV MIME) before parse (S06, S19).
-- [ ] Row cap checked before row validation; DB checks batched with `in` (D09).
+- [ ] The contract lives in the OpenAPI spec only. The BFF has no local header list or DTO mirror (H01, FD01, FT02).
+- [ ] Every route has its own `RequirePerm`; the FE route guard uses the execute key (S01, FS01).
+- [ ] The upload route has a `BodyLimit` and a path in `uploadPaths` (S06, S19).
+- [ ] Row cap checked before row validation; DB checks batched with `= ANY($1)` (D09).
 - [ ] A row matches its record by a unique, non-null column; add the record id when the code can be null (L248).
 - [ ] Preview cache and job status are owner-scoped; foreign id → 404 (S05).
-- [ ] Execute: lock `SET … EX … NX`, released on every error; `jobId = import_id` (J03).
-- [ ] Payload holds ids, mode, actor email only; worker parses it first (J04, J06).
-- [ ] Bulk write uses `Prisma.sql` + `Prisma.join`, chunked, one transaction per chunk (D04, D03).
-- [ ] `executeHandler` calls `logActivity` (S02).
-- [ ] FE polling stops at `completed`/`failed` and on 401/403/429; uses `skipToken` (FD10, FS08).
-- [ ] FE shows loading, error, and empty states; submit disabled while pending (FU04).
+- [ ] Execute: `InsertTx` with a unique job by `import_id`; a duplicate gives 409 or the retained job (J03).
+- [ ] River args hold ids, mode, actor email only; the worker validates them first (J04, J06).
+- [ ] Bulk write uses one statement per chunk, one `db.InTx` per chunk (D03, D09).
+- [ ] The execute handler writes the activity log (S02).
+- [ ] The BFF polling stops at `completed`/`failed` and on 401/403/429; it uses `skipToken` (FD10, FS08).
+- [ ] The wizard shows loading, error, and empty states; submit is disabled while pending (FU04).
 
 ## 8. Anti-patterns
 
 | Do not | Do instead |
 |---|---|
-| `createMany` in the request | Enqueue a job; return 202 |
-| Rows or file content in the job payload | Rows stay in the Redis cache; payload holds the id (J04) |
-| `prisma.x.upsert()` in a loop | One `INSERT … ON CONFLICT` per chunk (D09) |
-| `Prisma.raw` with string concatenation | `Prisma.sql` + `Prisma.join` (D04) |
-| Read `job.returnvalue` without an owner check | Compare the payload actor email; else 404 (S05) |
-| Return `job.failedReason` raw | Return a fixed Indonesian message (E04) |
-| Local `ImportMode` type or header array in `apps/web` | Import from `@hris/shared` (FD01) |
+| Bulk insert in the request | Insert a River job; return 202 |
+| Rows or file content in the job args | Rows stay in the cache; args hold the id (J04) |
+| One upsert per row in a loop | One `INSERT … ON CONFLICT` per chunk (D09) |
+| A SQL string built from input | A `queries.sql` statement with parameters |
+| Read a job without an owner check | Compare the args actor email; else 404 (S05) |
+| Return the raw River error text | Return a fixed Indonesian message (E04) |
+| Browser code that calls the Go API | A BFF file route and server functions (ADR 0033) |
+| Local `ImportMode` type or header array in `apps/web` | Import the generated type (FD01) |
 | `enabled: !!id` in the query factory | `queryFn: id ? … : skipToken` (FD10) |
 | `useEffect` to copy status into a step state | Derive the step during render (FT05) |
-| Native `<progress>`; a visible native file input | `@/components/ui/progress`; a hidden `type="file"` input opened by a shadcn `Button` (`file-upload` frontend, FU01) |
+| Native `<progress>`; a visible native file input | `@/components/ui/progress`; a hidden `type="file"` input opened by a shadcn `Button` |
 
-Canonical implementations and the drift between the nine imports: `references/reference-implementations.md`.
+Primitives and the target list: `references/reference-implementations.md`.
