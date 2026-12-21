@@ -63,6 +63,8 @@ pinned to a full commit SHA, with its tag in a comment.
 Docs, skills, and agent config still get the `workflow` job: `check:workflow` and the skill
 script tests (`test:scripts` covers `.agents/skills`). `SECURITY QUALITY` runs for every PR.
 
+Pass the git author and committer env to every git call in a script test. Hosted runners have no `user.email` (L424).
+
 To add a job:
 
 1. Give the job `needs: changes` and an `if:` on a new output of `scripts/ci-changes.ts`.

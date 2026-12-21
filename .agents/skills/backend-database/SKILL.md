@@ -34,6 +34,8 @@ bun run --cwd apps/api test:setup           # migrate the test database from app
 `.env` files by itself. For the test database, `test:setup` sources `apps/api/.env.test`. Check that
 the database name contains `_test` before any write (`docs/conventions/testing-policy.md`).
 
+The goose CLI (`go tool goose`) passes the URL to pgx unchanged. Strip the query string from `DATABASE_URL` first (L580).
+
 ## Migration workflow (D01)
 
 1. Create `apps/api/migrations/<NNNNN>_<name>.sql`. Use the next number after the last file.

@@ -127,6 +127,7 @@ Two long-lived branches exist. They change only through a pull request.
    with a merge commit, never squash, so the history of `staging` stays an ancestor of `main`.
 3. Start a `hotfix/` branch from `main` and open its PR into `main`. After the merge, open a
    back-merge PR from `main` into `staging`. A `hotfix/` is a production bug or an urgent change (§2.0.2).
+   When the back-merge ports code, commit its plan mini before the first port commit. Run `check:plan-gate` before the push (L570).
 4. To remove work from `main` that `staging` still needs, revert it on `main`. Then absorb the
    revert into `staging`:
    1. On a `chore/` branch from `staging`, run `git merge -s ours <revert sha>`.
@@ -173,6 +174,7 @@ An urgent change is a feature, refactor, or bugfix that must reach production be
 7. After the merge, open the back-merge PR from `main` into `staging` on the same day.
 8. Avoid a migration on this path. If one is needed, the plan names it. Rehearse the next release
    on a database clone, because the older `staging` migrations then run after it.
+   On a production clone, start each API and worker with empty Google credentials, sheet sync off, and dummy S3 values (L575).
 
 ### Tier
 
