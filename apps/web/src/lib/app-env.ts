@@ -87,7 +87,12 @@ function requireOrigin(env: Record<string, string | undefined>, name: string): s
     if (url.protocol !== "http:" && url.protocol !== "https:") {
         throw new Error(`Invalid server env ${name}: it must be an absolute http(s) URL`);
     }
-    return value.replace(/\/+$/, "");
+    // A path, a query, or a fragment means a wrong setting: refuse it at start, never match a wrong origin later.
+    if (url.pathname !== "/" || url.search !== "" || url.hash !== "" || url.username !== "" || url.password !== "") {
+        throw new Error(`Invalid server env ${name}: use an origin only, without a path, a query, or credentials`);
+    }
+    // `URL.origin` lowercases the host and drops a default port, as the `Origin` header of a browser has it.
+    return url.origin;
 }
 
 /** Read and check the server env. A message names the variable and never prints a value. */

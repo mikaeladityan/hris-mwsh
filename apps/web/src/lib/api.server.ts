@@ -1,6 +1,7 @@
 // The only way the BFF calls the Go API (ADR 0033 §1, §8). Server-only: the filename `.server.ts` keeps it out of the
 // browser bundle. The caller names a key of `paths` in `@hris/contract`; a string built from user input never selects
 // the target (BR6, X3, AC7).
+import { isIP } from "node:net";
 import type { paths } from "@hris/contract/api.gen";
 import { ApiClientError } from "@/lib/api-error";
 import { apiPathAllows, isApiPath, type ApiPath, type HttpMethod } from "@/lib/api-paths";
@@ -106,8 +107,9 @@ export function createApiClient(deps: ApiClientDeps) {
       const headers = new Headers({
         Accept: "application/json",
         [BFF_SECRET_HEADER]: deps.bffSecret,
-        [BFF_CLIENT_IP_HEADER]: options.clientIp,
       });
+      // Only a valid IP goes to the API (BR7): the API then never reads a spoofed or broken value.
+      if (isIP(options.clientIp) !== 0) headers.set(BFF_CLIENT_IP_HEADER, options.clientIp);
       if (options.accessToken) headers.set("Authorization", `Bearer ${options.accessToken}`);
       if (hasBody) headers.set("Content-Type", "application/json");
 
@@ -136,7 +138,7 @@ export type ApiClient = ReturnType<typeof createApiClient>;
 export function resolveClientIp(input: { socketIp: string | null; forwardedFor: string | null; trustedProxy: boolean }): string {
   if (input.trustedProxy && input.forwardedFor) {
     const last = input.forwardedFor.split(",").at(-1)?.trim();
-    if (last) return last;
+    if (last && isIP(last) !== 0) return last;
   }
   return input.socketIp ?? "unknown";
 }

@@ -114,6 +114,28 @@ describe("API_PATHS", () => {
   });
 });
 
+describe("X-Client-IP syntax (T21 finding 9, BR7)", () => {
+  it("sends X-Client-IP only for a valid IPv4 or IPv6 address", async () => {
+    for (const ip of ["203.0.113.9", "2001:db8::1"]) {
+      const { client, fetchSpy } = setup();
+      await client.call("/api/app/me", "get", { accessToken: "t", clientIp: ip });
+      expect(headersOf(fetchSpy.mock.calls[0]?.[1]).get(BFF_CLIENT_IP_HEADER)).toBe(ip);
+    }
+  });
+
+  it("omits X-Client-IP for a value that is not an IP (a spoofed or broken header, the unknown placeholder)", async () => {
+    for (const ip of ["unknown", "6.6.6.6, evil", "1.1.1.1\r\nX-Evil: 1", "<script>", ""]) {
+      const { client, fetchSpy } = setup();
+      await client.call("/api/app/me", "get", { accessToken: "t", clientIp: ip });
+      expect(headersOf(fetchSpy.mock.calls[0]?.[1]).has(BFF_CLIENT_IP_HEADER)).toBe(false);
+    }
+  });
+
+  it("resolveClientIp ignores a trusted-proxy address that is not an IP and uses the socket address", () => {
+    expect(resolveClientIp({ socketIp: "10.0.0.2", forwardedFor: "6.6.6.6, not-an-ip", trustedProxy: true })).toBe("10.0.0.2");
+  });
+});
+
 describe("resolveClientIp (ADR 0033 §8)", () => {
   it("uses the socket address when no trusted proxy is configured and ignores a browser X-Forwarded-For", () => {
     expect(resolveClientIp({ socketIp: "203.0.113.7", forwardedFor: "10.9.9.9", trustedProxy: false })).toBe("203.0.113.7");

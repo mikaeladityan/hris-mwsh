@@ -26,6 +26,19 @@ describe("readServerEnv (server-only values, FS05)", () => {
     expect(env.apiUrl).toBe("http://127.0.0.1:8080");
   });
 
+  it("stores APP_ORIGIN and API_URL as URL.origin: lowercase host, no default port (T21 finding 9, BR3, BR5)", () => {
+    const env = readServerEnv({ ...base, APP_ORIGIN: "HTTPS://HRIS.Example.com:443", API_URL: "http://LocalHost:80" });
+    expect(env.appOrigin).toBe("https://hris.example.com");
+    expect(env.apiUrl).toBe("http://localhost");
+  });
+
+  it("refuses an origin with a path, a query, or a fragment, naming the variable", () => {
+    expect(() => readServerEnv({ ...base, APP_ORIGIN: "https://hris.example.com/app" })).toThrow("APP_ORIGIN");
+    expect(() => readServerEnv({ ...base, API_URL: "http://127.0.0.1:8080/api" })).toThrow("API_URL");
+    expect(() => readServerEnv({ ...base, APP_ORIGIN: "https://hris.example.com?x=1" })).toThrow("APP_ORIGIN");
+    expect(() => readServerEnv({ ...base, APP_ORIGIN: "https://hris.example.com#top" })).toThrow("APP_ORIGIN");
+  });
+
   it.each(["API_URL", "BFF_SECRET", "REDIS_URL", "APP_ORIGIN"])("throws when %s is missing, naming it but not any value", (name) => {
     const env: Record<string, string | undefined> = { ...base, [name]: undefined };
     expect(() => readServerEnv(env)).toThrow(name);
