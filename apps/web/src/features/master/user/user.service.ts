@@ -10,4 +10,4 @@ export interface MasterUserListResponse {
 }
 
 export const list = async (params?: QueryMasterUserDTO): Promise<MasterUserListResponse> =>
-    unwrapBff(await masterUserListFn({ data: { query: params as never } })) as unknown as MasterUserListResponse;
+    unwrapBff(await masterUserListFn({ data: { query: params } }));

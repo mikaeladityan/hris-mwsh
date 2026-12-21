@@ -5,6 +5,19 @@ import { ACCOUNT_INACTIVE_MESSAGE, ACT_AS_BLOCKED_MESSAGE, ApiClientError } from
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
+/**
+ * The contract data type as it travels from a server function to the browser. An `unknown` field of the contract (the
+ * query echo of a list) becomes `Json`, because TanStack Start accepts only serializable types. Every other field keeps
+ * its contract type. `Json` is assignable to `unknown`, so a service returns it as the shared DTO without a cast.
+ */
+export type Wire<T> = unknown extends T
+  ? Json
+  : T extends readonly (infer U)[]
+    ? Wire<U>[]
+    : T extends object
+      ? { [K in keyof T]: Wire<T[K]> }
+      : T;
+
 /** `sessionKept` marks a 401 that is a refused business action, not a dead session (wrong current password). */
 export type BffFailure = { ok: false; status: number; message: string; body?: Json; sessionKept?: true };
 export type BffResult<T> = { ok: true; data: T } | BffFailure;

@@ -48,13 +48,13 @@ export const detail = async (id: string): Promise<ResponseUserDTO> =>
     ResponseUserSchema.parse(unwrapBff(await userDetailFn({ data: { params: { id } } })));
 
 export const create = async (body: Omit<RequestUserDTO, "status">): Promise<ResponseUserDTO> =>
-    ResponseUserSchema.parse(unwrapBff(await userCreateFn({ data: { body: body as never } })));
+    ResponseUserSchema.parse(unwrapBff(await userCreateFn({ data: { body } })));
 
 export const updateProfile = async (
     id: string,
     body: Partial<Pick<RequestUserDTO, "first_name" | "last_name">>,
 ): Promise<ResponseUserDTO> =>
-    ResponseUserSchema.parse(unwrapBff(await userUpdateProfileFn({ data: { params: { id }, body: body as never } })));
+    ResponseUserSchema.parse(unwrapBff(await userUpdateProfileFn({ data: { params: { id }, body } })));
 
 export const changeRole = async (
     id: string,
@@ -66,7 +66,7 @@ export const changeStatus = async (
     id: string,
     body: Pick<RequestUserDTO, "status">,
 ): Promise<ResponseUserDTO> =>
-    ResponseUserSchema.parse(unwrapBff(await userChangeStatusFn({ data: { params: { id }, body: body as never } })));
+    ResponseUserSchema.parse(unwrapBff(await userChangeStatusFn({ data: { params: { id }, body } })));
 
 export const resetPassword = async (id: string, password: string): Promise<{ success: true }> =>
     unwrapBff(await userResetPasswordFn({ data: { params: { id }, body: { password } } })) as { success: true };

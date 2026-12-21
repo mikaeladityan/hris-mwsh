@@ -37,5 +37,5 @@ export async function me(): Promise<ResponseAuthMeDTO> {
 
 /** The account that the open act-as session acts as. The BFF sends the act-as token it holds (ADR 0033 §3). */
 export async function meOfActAs(): Promise<ResponseAuthMeDTO> {
-  return unwrapBff(await actAsMeFn()) as unknown as ResponseAuthMeDTO;
+  return unwrapBff(await actAsMeFn());
 }

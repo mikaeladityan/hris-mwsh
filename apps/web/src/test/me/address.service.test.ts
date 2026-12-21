@@ -23,7 +23,7 @@ describe("addressService", () => {
         vi.mocked(fns.addressUpdateFn).mockResolvedValueOnce(ok({ id: ID }));
         vi.mocked(fns.addressRemoveFn).mockResolvedValueOnce(ok(null));
         vi.mocked(fns.addressSetDefaultFn).mockResolvedValueOnce(ok({ id: ID }));
-        const body = { label: "Rumah", street: "Jl. A" } as never;
+        const body: Parameters<typeof addressService.create>[0] = { label: "Rumah", street: "Jl. A", city: "Bandung", province: "Jawa Barat" };
 
         await addressService.list();
         await addressService.create(body);
@@ -32,7 +32,8 @@ describe("addressService", () => {
         await addressService.setDefault(ID);
 
         expect(vi.mocked(fns.addressListFn).mock.calls).toEqual([[{ data: {} }]]);
-        expect(vi.mocked(fns.addressCreateFn).mock.calls).toEqual([[{ data: { body } }]]);
+        // The contract requires `is_default`; the service fills the schema default (false) when the form leaves it out.
+        expect(vi.mocked(fns.addressCreateFn).mock.calls).toEqual([[{ data: { body: { ...body, is_default: false } } }]]);
         expect(vi.mocked(fns.addressUpdateFn).mock.calls).toEqual([[{ data: { params: { id: ID }, body: { label: "Kantor" } } }]]);
         expect(vi.mocked(fns.addressRemoveFn).mock.calls).toEqual([[{ data: { params: { id: ID } } }]]);
         expect(vi.mocked(fns.addressSetDefaultFn).mock.calls).toEqual([[{ data: { params: { id: ID } } }]]);

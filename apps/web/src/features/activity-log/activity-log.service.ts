@@ -1,6 +1,5 @@
 import { unwrapBff } from "@/lib/bff-result";
 import type {
-    CleanJobState,
     QueryActivityLogDTO,
     RequestActivityLogDTO,
     ResponseActivityLogListDTO,
@@ -8,7 +7,8 @@ import type {
 import { activityLogCleanFn, activityLogCleanStatusFn, activityLogListFn } from "./activity-log.functions";
 
 export type CleanEnqueueResult = { jobId: string };
-export type CleanStatusResult = { jobId: string; status: CleanJobState; deleted?: number };
+// The contract types `status` as a string; the callers compare it with the job states of `CLEAN_JOB_STATES`.
+export type CleanStatusResult = { jobId: string; status: string; deleted?: number };
 
 // A server function carries JSON, so Date filters are serialised to ISO strings here.
 const toISO = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
@@ -23,15 +23,19 @@ const toQuery = (q: QueryActivityLogDTO) => ({
     ...(q.take !== undefined ? { take: q.take } : {}),
 });
 
+// The wire carries `created_at` as an ISO string; the shared DTO holds a `Date`. The response is not parsed (Zod stays
+// for forms), so this mapper makes the DTO type true.
 // GET /activity-logs — list + filter (perm activity_log:read)
-export const list = async (q: QueryActivityLogDTO = {}): Promise<ResponseActivityLogListDTO> =>
-    unwrapBff(await activityLogListFn({ data: { query: toQuery(q) as never } })) as unknown as ResponseActivityLogListDTO;
+export const list = async (q: QueryActivityLogDTO = {}): Promise<ResponseActivityLogListDTO> => {
+    const result = unwrapBff(await activityLogListFn({ data: { query: toQuery(q) } }));
+    return { ...result, items: result.items.map((item) => ({ ...item, created_at: new Date(item.created_at) })) };
+};
 
 // POST /activity-logs/clean — enqueue async cleanup (perm activity_log:clean).
 // 202 -> { jobId }; 409 if another clean is already running.
 export const clean = async (body: RequestActivityLogDTO): Promise<CleanEnqueueResult> =>
-    unwrapBff(await activityLogCleanFn({ data: { body: body as never } })) as unknown as CleanEnqueueResult;
+    unwrapBff(await activityLogCleanFn({ data: { body } }));
 
 // GET /activity-logs/clean/:jobId — poll job status (perm activity_log:clean).
 export const getCleanStatus = async (jobId: string): Promise<CleanStatusResult> =>
-    unwrapBff(await activityLogCleanStatusFn({ data: { params: { jobId } } })) as unknown as CleanStatusResult;
+    unwrapBff(await activityLogCleanStatusFn({ data: { params: { jobId } } }));

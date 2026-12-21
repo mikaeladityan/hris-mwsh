@@ -3,9 +3,9 @@
 import { deleteCookie, getCookie, getRequestHeader, getRequestIP, setCookie } from "@tanstack/react-start/server";
 import { Redis } from "ioredis";
 import { readServerEnv, type ServerEnv } from "@/lib/app-env";
-import { createApiClient, resolveClientIp, type ApiClient, type MethodsOf } from "@/lib/api.server";
+import { createApiClient, resolveClientIp, type ApiClient, type MethodsOf, type SuccessData } from "@/lib/api.server";
 import type { ApiPath } from "@/lib/api-paths";
-import type { BffResult, Json } from "@/lib/bff-result";
+import type { BffResult, Wire } from "@/lib/bff-result";
 import { callAsSession, type SessionCallContext, type SessionCallDeps, type SessionCallOptions } from "@/lib/session-call.server";
 import {
   createSessionStore,
@@ -64,16 +64,17 @@ export const sessionCallDeps = (): SessionCallDeps => ({
 
 /**
  * One API call in the name of the session of a server function (`context` comes from `requireSessionMiddleware`).
- * The data is typed as JSON on the wire: the service parses it with its shared schema, so the contract types stay
- * on the server side and the transport type stays serializable.
+ * The result is typed from the contract: the success data of the operation `paths[P][M]`. The response is not parsed
+ * at runtime (Zod stays for forms), so the type is the contract of the locked OpenAPI file.
  */
 export const bffCall = <P extends ApiPath, M extends MethodsOf<P>>(
   context: SessionCallContext,
   path: P,
   method: M,
   options?: SessionCallOptions<P, M> & { tokenKind?: "own" | "effective"; keepSessionOn401?: boolean },
-): Promise<BffResult<Json>> =>
-  callAsSession(sessionCallDeps(), context, path, method, options) as Promise<BffResult<Json>>;
+): Promise<BffResult<Wire<SuccessData<P, M>>>> =>
+  // reason: `Wire` only widens the contract `unknown` fields to `Json` for the serializable server-function type (FT01).
+  callAsSession(sessionCallDeps(), context, path, method, options) as unknown as Promise<BffResult<Wire<SuccessData<P, M>>>>;
 
 /**
  * The session of the current request, for a server function and for a server route (BR4). It throws `SessionError`
