@@ -34,13 +34,13 @@ Findings to fix:
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-22 (Plan stop, flow §5). Golden gate: option B — the script reads every `testdata/golden/` folder under `apps/api/internal/`
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING (another model family; DESIGN stage, flow §2.0)
+- Main executor: claude:sonnet (Orca worker), chosen by the user 2026-12-22
+- Code reviewer: codex:gpt-6-luna high, read-only, DESIGN stage (flow §2.0), chosen by the user 2026-12-22
 - Review cap: 2
-- Finish: PENDING
+- Finish: push + draft PR + CI check (user, 2026-12-22)
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael Aditya N; BE=n/a; FE=n/a; QA=n/a
 
