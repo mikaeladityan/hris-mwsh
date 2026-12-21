@@ -15,11 +15,10 @@ Branch: `refactor/be-golang-bff` · Tier: Full · Job: refactor (platform change
   log) runs on a Go API behind a TanStack Start BFF. The contract and the gates work for the new stack.
 - **Why Go (user, 2026-12-21).** Performance and resources, one binary for deploy, team skill and one
   standard, and type safety with its tooling.
-- **Success signal.** (1) A benchmark shows a lower p95 latency and a lower resident memory (RSS) than the
-  current Bun API on the same endpoints; the thresholds are open (round 2). (2) The API deploys as one
-  binary without the Bun runtime. (3) Every current endpoint keeps its behavior (BR1). (4) The Go gates
-  (lint, vet, `govulncheck`, tests) pass and the contract has no drift (BR10).
-- **Non-goals (proposed).** No new HRIS business feature. No change to the visible UI. No
+- **Success signal.** (1) The API deploys as one binary without the Bun runtime. (2) Every current
+  endpoint keeps its behavior (BR1). (3) The Go gates (lint, vet, `govulncheck`, tests) pass and the
+  contract has no drift (BR10). No benchmark gate: the user wants Go for its own sake (Q6).
+- **Non-goals (proposed).** No benchmark threshold (Q6). No new HRIS business feature. No change to the visible UI. No
   organization or tenant boundary (S09, `AGENTS.md` → Open decisions).
 - **Affected parts.** All of `apps/api`; `packages/shared` (wire contract and permission registry);
   `apps/web` auth, `apiFetch`, and every `*.service.ts`; the CI workflow; the backend skills, gates,
@@ -130,7 +129,7 @@ Research (checked 2026-12-21):
 
 | ID | Rule | Source |
 |---|---|---|
-| BR1 | Each current endpoint keeps its method, path, status codes, response envelope, error codes, and permission check on the Go API | Request (no behavior change); route tests in `apps/api/src/**/*.test.ts` |
+| BR1 | Each current endpoint keeps its method, path, status codes, response envelope, error codes, and permission check on the Go API; each TypeScript route test is ported to a Go test first | Request (no behavior change); user Q10; route tests in `apps/api/src/**/*.test.ts` |
 | BR2 | The browser holds no access or refresh token; it holds only an `HttpOnly`, `Secure`, `__Host-` session cookie | RFC 10017 §6.1.3.2 |
 | BR3 | The Go API serves only the BFF: it binds to a private address and refuses a call without the BFF credential | RFC 10017 §6.1; OWASP Microservices |
 | BR4 | Every server function and server route checks the session itself; route guards are UX only | TanStack Start docs, server functions |
@@ -141,6 +140,11 @@ Research (checked 2026-12-21):
 | BR9 | Existing argon2id password hashes verify on the Go API without a reset | Probe 2026-12-21 |
 | BR10 | `openapi.yaml` is the one contract source: `oapi-codegen` generates the Go server interfaces and `openapi-typescript` the web types; CI fails on drift | User Q3, 2026-12-21; `openapi-typescript --check` |
 | BR11 | The Go API uses the `net/http` router (no web framework) and stays a modular monolith by feature | User, 2026-12-21 |
+| BR12 | The session cookie holds only a random session ID (at least 64 bits from a CSPRNG); the tokens stay in Redis on the BFF side; the ID rotates at sign-in and at act-as start and end | User Q4; OWASP Session Management |
+| BR14 | Background jobs run on River in Postgres; the two cleanup jobs become River periodic jobs with the same schedule and retention | User Q8; `apps/api/src/config/queue.ts:13-16` |
+| BR15 | One language-neutral catalog file is the source of the permission keys; generated Go and TypeScript constants match it, and CI fails on drift | User Q9 |
+| BR16 | The app shell and the sign-in page render on the server; a page with user data is never stored by a shared cache | User Q11; TanStack Start docs, server functions |
+| BR13 | The Go API replaces the TypeScript API in `apps/api`; the TypeScript API is deleted only after every endpoint passes BR1 | User Q7 |
 
 ### Acceptance criteria
 
@@ -157,6 +161,12 @@ Research (checked 2026-12-21):
 | AC9 | BR8 | Given a cookie value copied before logout, when it is sent after logout, then the BFF returns 401 |
 | AC10 | BR9 | Given the seeded superadmin hash from the current API, when it signs in on the Go API, then the sign-in succeeds; with a wrong password it fails |
 | AC11 | BR10 | Given a field changed in `openapi.yaml` without regeneration, when CI runs, then the contract job fails |
+| AC14 | BR12 | Given a signed-in user, when the cookie is read, then it holds an opaque ID and no token; after act-as starts, the ID differs from the one before |
+| AC15 | BR13 | Given the branch head, when `apps/api` is listed, then no TypeScript API source remains and every BR1 test passes on Go |
+| AC16 | BR14 | Given a refresh token row expired longer than the retention, when the periodic cleanup job runs, then the row is deleted; a row inside the retention stays |
+| AC17 | BR15 | Given a key added to the catalog without regeneration, when CI runs, then the permission drift check fails |
+| AC18 | BR16 | Given no session cookie, when the browser loads `/`, then the server answers with the redirect to the sign-in page before any HTML of the shell |
+| AC19 | BR16 | Given a signed-in user, when a page with user data renders, then its response has `Cache-Control: private` or `no-store` |
 | AC13 | BR10 | Given a handler whose response type does not match `openapi.yaml`, when the Go API builds, then the build fails |
 | AC12 | BR11 | Given the Go module, when its dependencies are listed, then no HTTP framework appears |
 
@@ -175,19 +185,19 @@ Research (checked 2026-12-21):
 
 | # | Category | Status | Source or gap |
 |---|---|---|---|
-| C1 | Problem and outcome | Partial | User Q1; benchmark thresholds open (round 2) |
-| C2 | Actors, permissions, scope | Clear | No change: current RBAC keys (`packages/shared/src/rbac/permissions.ts`) |
-| C3 | Scope and non-goals | Partial | Non-goals proposed; cut-over shape open (round 2) |
-| C4 | Rules and examples | Partial | BR1–BR11; benchmark rule waits on round 2 |
-| C5 | Data, lifecycle, delete strategy | Partial | Schema unchanged; `goose` allowed (Q2); baseline of the Prisma schema open (round 2) |
+| C1 | Problem and outcome | Clear | User Q1, Q6 |
+| C2 | Actors, permissions, scope | Clear | No change: current RBAC keys; registry source user Q9 |
+| C3 | Scope and non-goals | Clear | User Q6, Q7 |
+| C4 | Rules and examples | Clear | BR1–BR16 with AC1–AC19 |
+| C5 | Data, lifecycle, delete strategy | Clear | Schema unchanged; `goose` (Q2); fresh start A3 |
 | C6 | States and transitions | Clear | No new state; current flows hold (BR1) |
-| C7 | UX flow and list mode | Partial | No visual change; `ssr: false` shell under a BFF open (round 2) |
-| C8 | Edge, failure, abuse | Partial | X1–X6; session store and refresh races open (round 2) |
-| C9 | Integrations and background work | Partial | Two cleanup jobs, S3; River or ticker open (round 2) |
-| C10 | Non-functional, privacy, compliance | Partial | Cookie and CSRF practice clear; Go version and deploy topology open (round 2) |
-| C11 | Impact on modules and contract | Clear | User Q3: `openapi.yaml` spec-first; `@hris/shared` keeps form schemas and the permission registry question goes to round 2 |
-| C12 | Terminology | Clear | BFF, server function, session cookie: add to `docs/product-context.md` in design |
-| C13 | Completion signal | Partial | AC1–AC12; parity test method open (round 2) |
+| C7 | UX flow and list mode | Clear | No visual change; SSR on (Q11) |
+| C8 | Edge, failure, abuse | Clear | X1–X6; session in Redis (Q4); refresh race A1 |
+| C9 | Integrations and background work | Clear | River (Q8); S3 unchanged in behavior |
+| C10 | Non-functional, privacy, compliance | Clear | RFC 10017 and OWASP cookie and CSRF practice; topology A2; Go pin A4 |
+| C11 | Impact on modules and contract | Clear | `openapi.yaml` (Q3); permission catalog (Q9) |
+| C12 | Terminology | Clear | BFF, server function, session cookie: `feature-design` adds them to `docs/product-context.md` |
+| C13 | Completion signal | Clear | AC1–AC19; Go tests per endpoint (Q10) |
 
 ### Clarifications
 
@@ -201,6 +211,30 @@ Research (checked 2026-12-21):
   `pgx` v5 + `sqlc`, `goose`, `go-paseto`, `argon2id`, and River or a ticker for jobs.
 - Q3: What is the one contract source? → A: spec-first `openapi.yaml` in the repo → `oapi-codegen`
   `std-http` for Go → `openapi-typescript` for the web. Zod stays only for forms. Applied to BR10.
+- Q4: Where does the BFF keep the session? → A: in Redis. The `__Host-` cookie holds only a random
+  session ID; the tokens stay in Redis. Applied to BR8 and BR12.
+- Q5: Which job runner does Go use? → A: the user asked which Go queue fits. The agent proposed River on
+  Postgres (Practice: River); round 3 confirmed it (Q8).
+- Q6: Which benchmark threshold proves success? → A: none; no benchmark is needed, because the user
+  wants to migrate to Go. Applied to `Success signal`.
+- Q7: Which cut-over? → A: full replacement on this branch. Go replaces `apps/api`; the TypeScript API is
+  deleted after every endpoint passes parity; one merge into `staging`. Applied to C3.
+- Q8: River as the Go job runner, replacing BullMQ? → A: yes. ADR 0003 gets a superseding ADR. Redis
+  stays for the rate limit and the BFF session. Applied to BR14.
+- Q9: Where is the permission key registry? → A: one language-neutral catalog file (JSON or YAML); a
+  script generates the Go and the TypeScript constants; CI checks drift. Applied to BR15.
+- Q10: How is endpoint parity proven? → A: port each TypeScript route test to a Go test (`httptest` and
+  the real test Postgres), test-first per endpoint, with the status, envelope, and error code assertions
+  copied from the TypeScript test. Applied to BR1 and C13.
+- Q11: Does the app shell stay `ssr: false`? → A: no; enable SSR. The BFF reads the session cookie on the
+  server; responses with user data send `Cache-Control: private` or `no-store`. Applied to BR16.
+- ASSUMPTION A1: two parallel refreshes of one session take a Redis lock per session; one refresh runs,
+  the other reads its result (RFC 10017 §6.1: refresh happens in the BFF).
+- ASSUMPTION A2: the Go API binds to `127.0.0.1` on the BFF host; the BFF sends a shared secret header
+  and the client IP (BR3, BR7). Another topology needs a new decision.
+- ASSUMPTION A3: no production database exists, so the Go migrations start from a fresh initial
+  migration of the current schema; development and test databases are recreated, not baselined.
+- ASSUMPTION A4: Go is pinned to the current release line (1.27.x); the design records the exact pin.
 - Q: Which architecture does the Go API use? → A: modules, as now (the user, 2026-12-21). The API
   stays a modular monolith organized by feature, like `apps/api/src/modules/` today.
 
