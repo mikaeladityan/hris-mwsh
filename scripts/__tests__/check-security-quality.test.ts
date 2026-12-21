@@ -80,6 +80,85 @@ test("flags a direct mux.Handle registration without a permission", async () => 
     ]);
 });
 
+// S1-F5: the registration scan sees a HandleFunc call and a receiver that is not named mux.
+test("flags a HandleFunc registration without a permission", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.HandleFunc("GET /api/app/users", h.list)\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.UserRead)\n\t_ = d.Validate\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("flags a registration on a receiver that is not named mux", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(router *http.ServeMux, d deps.Deps) {\n' +
+            '\trouter.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), d.Validate))\n' +
+            '\tr.HandleFunc("GET /api/app/users/x", h.x)\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.UserRead)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+        expect.objectContaining({ rule: "BSEC001", line: 3 }),
+    ]);
+});
+
+test("allows a registration on another receiver that names the permission", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(router *http.ServeMux, d deps.Deps) {\n' +
+            '\trouter.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), middleware.RequirePerm(rbac.UserRead), d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([]);
+});
+
+test("a comment that names RequirePerm does not protect a registration", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list),\n' +
+            '\t\t// middleware.RequirePerm(rbac.UserRead),\n' +
+            '\t\td.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.UserRead)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("a route file whose only RequirePerm is in a comment is flagged", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\t// every route needs middleware.RequirePerm(rbac.UserRead)\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 1 }),
+        expect.objectContaining({ rule: "BSEC001", line: 3 }),
+    ]);
+});
+
+test("a commented-out registration is not flagged", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\t// mux.Handle("GET /api/app/old", httpx.Chain(httpx.Handler(h.old), d.Validate))\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), middleware.RequirePerm(rbac.UserRead), d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([]);
+});
+
 test("allows a direct registration with RequirePerm or RequireAnyPerm, also on a second line", async () => {
     const root = await fixture({
         [USER_ROUTE]:

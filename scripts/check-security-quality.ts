@@ -92,12 +92,15 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
         // permission itself. A registration through a local helper (`route(…)`, `protected(…)`, or a helper
         // that calls `mux.Handle(pattern, …)`) is covered by the file check below: the helper is defined in
         // the same file and must call RequirePerm or RequireAnyPerm.
-        const registrations = /\bmux\.Handle\s*\(\s*"/g;
+        // The receiver may have any name and the method may be Handle or HandleFunc. A `//` comment line is
+        // blanked first (same length, so line numbers hold): a comment must not satisfy or trigger a check.
+        const code = source.replace(/^[ \t]*\/\/.*$/gm, (line) => " ".repeat(line.length));
+        const registrations = /\b\w+\.Handle(?:Func)?\s*\(\s*"/g;
         let match: RegExpExecArray | null;
-        while ((match = registrations.exec(source)) !== null) {
-            const rest = source.slice(match.index + 1);
-            const stop = rest.search(/\n\s*\n|\n\}|\bmux\.Handle\s*\(/);
-            const registration = source.slice(match.index, stop >= 0 ? match.index + 1 + stop : source.length);
+        while ((match = registrations.exec(code)) !== null) {
+            const bodyStart = match.index + match[0].length;
+            const stop = code.slice(bodyStart).search(/\n\s*\n|\n\}|\b\w+\.Handle(?:Func)?\s*\(/);
+            const registration = code.slice(match.index, stop >= 0 ? bodyStart + stop : code.length);
             if (!hasPermission.test(registration) && !/\b(?:protected|route)\s*\(/.test(registration)) {
                 findings.push(finding(
                     "BSEC001",
@@ -108,7 +111,7 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
                 ));
             }
         }
-        if (!hasPermission.test(source)) {
+        if (!hasPermission.test(code)) {
             findings.push(finding(
                 "BSEC001",
                 file,
