@@ -54,7 +54,7 @@ func toUserDTO(row accountRow) contract.ResponseUser {
 	out.Id = row.ID
 	out.Email = row.Email
 	out.Status = contract.Status(row.Status)
-	out.IsRestricted = isProtected(row.RoleSlug, row.PositionIsSystem)
+	out.IsRestricted = rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem)
 	out.Role.Id = row.RoleID
 	out.Role.Slug = row.RoleSlug
 	out.Role.Name = roleDisplayName(row.DivisionName, row.PositionName)
@@ -208,7 +208,7 @@ func fetchManageable(ctx context.Context, queries *store.Queries, id, actorID st
 	if err != nil {
 		return fmt.Errorf("user: read account: %w", err)
 	}
-	if isProtected(row.RoleSlug, row.PositionIsSystem) {
+	if rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem) {
 		return errProtectedTarget()
 	}
 	return nil
@@ -228,7 +228,7 @@ func recheckManageableLocked(ctx context.Context, queries *store.Queries, id str
 	if err != nil {
 		return fmt.Errorf("user: read account: %w", err)
 	}
-	if isProtected(row.RoleSlug, row.PositionIsSystem) {
+	if rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem) {
 		return errProtectedTarget()
 	}
 	return nil
@@ -440,7 +440,7 @@ func hardDelete(ctx context.Context, pool *pgxpool.Pool, id, actorID string) err
 	if row.Status != store.STATUSSUSPENDED {
 		return httpxConflict("User harus di-suspend terlebih dahulu")
 	}
-	if isProtected(row.RoleSlug, row.PositionIsSystem) {
+	if rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem) {
 		return errProtectedTarget()
 	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {

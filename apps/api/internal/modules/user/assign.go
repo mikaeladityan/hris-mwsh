@@ -4,31 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
-
-// isProtected is true for the developer Role and for every Role on a system Position (#108): such an
-// account stays under system-actor control.
-func isProtected(roleSlug string, positionIsSystem bool) bool {
-	return roleSlug == "developer" || positionIsSystem
-}
-
-// missingPermissions returns the keys in required that held does not contain, each once.
-func missingPermissions(held, required []string) []string {
-	var missing []string
-	for _, key := range required {
-		if !slices.Contains(held, key) && !slices.Contains(missing, key) {
-			missing = append(missing, key)
-		}
-	}
-	return missing
-}
 
 // assertRoleAssignable is the protection and delegation rules for every path of this module that sets a
 // Role on an account (spec §8): POST /users and PATCH /users/{id}/role. The caller runs it inside a
@@ -65,7 +48,7 @@ func assertRoleAssignable(ctx context.Context, q *store.Queries, actorID, target
 		if err != nil {
 			return fmt.Errorf("user: read target: %w", err)
 		}
-		targetProtected = isProtected(target.RoleSlug, target.PositionIsSystem)
+		targetProtected = rbac.IsProtectedRole(target.RoleSlug, target.PositionIsSystem)
 	}
 
 	actor, err := q.ReadActorAccess(ctx, actorID)
@@ -75,7 +58,7 @@ func assertRoleAssignable(ctx context.Context, q *store.Queries, actorID, target
 	if err != nil {
 		return fmt.Errorf("user: read actor: %w", err)
 	}
-	destinationProtected := isProtected(role.Slug, role.PositionIsSystem)
+	destinationProtected := rbac.IsProtectedRole(role.Slug, role.PositionIsSystem)
 
 	// Rule 5: the User module never sets or changes a system Role.
 	if destinationProtected {
@@ -87,7 +70,7 @@ func assertRoleAssignable(ctx context.Context, q *store.Queries, actorID, target
 	}
 	// Delegation: a non-system actor may give only the keys it holds now.
 	if !actor.PositionIsSystem {
-		if missing := missingPermissions(actor.Permissions, role.Permissions); len(missing) > 0 {
+		if missing := rbac.MissingPermissions(actor.Permissions, role.Permissions); len(missing) > 0 {
 			return httpx.Forbidden("Jabatan tujuan memuat hak akses di luar akses Anda: "+strings.Join(missing, ", "), "")
 		}
 	}

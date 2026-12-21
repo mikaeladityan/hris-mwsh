@@ -3,10 +3,10 @@ package rbac
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 type accountQuery struct {
@@ -91,17 +91,6 @@ func (s *Service) AssignRole(ctx context.Context, accountID, roleID, actorID str
 	return out, nil
 }
 
-// missingPermissions returns the keys of required that held does not contain, each once. Every key needs an exact match.
-func missingPermissions(held, required []string) []string {
-	var missing []string
-	for _, key := range required {
-		if !slices.Contains(held, key) && !slices.Contains(missing, key) {
-			missing = append(missing, key)
-		}
-	}
-	return missing
-}
-
 // actorAccess is the access of the actor as the database holds it. It never comes from the token (spec §8).
 type actorAccess struct {
 	permissions []string
@@ -156,17 +145,17 @@ func assertRoleAssignable(ctx context.Context, q *store.Queries, actorID, target
 	if err != nil {
 		return err
 	}
-	if isProtectedRole(target.RoleSlug, target.PositionIsSystem) && !actor.isSystem {
+	if rbac.IsProtectedRole(target.RoleSlug, target.PositionIsSystem) && !actor.isSystem {
 		return forbidden("Akun dengan jabatan Developer atau System hanya dapat dikelola oleh akun System")
 	}
 	if actor.isSystem {
 		return nil
 	}
 	// Rule 2 runs before delegation: a system Role has no keys and would pass the subset check.
-	if isProtectedRole(role.Slug, role.PositionIsSystem) {
+	if rbac.IsProtectedRole(role.Slug, role.PositionIsSystem) {
 		return forbidden("Jabatan Developer atau System hanya dapat ditetapkan oleh akun System")
 	}
-	if missing := missingPermissions(actor.permissions, role.Permissions); len(missing) > 0 {
+	if missing := rbac.MissingPermissions(actor.permissions, role.Permissions); len(missing) > 0 {
 		return forbidden("Jabatan tujuan memuat hak akses di luar akses Anda: " + strings.Join(missing, ", "))
 	}
 	return nil
@@ -186,7 +175,7 @@ func assertPermissionsDelegable(ctx context.Context, q *store.Queries, actorID s
 	if actor.isSystem {
 		return nil
 	}
-	if missing := missingPermissions(actor.permissions, added); len(missing) > 0 {
+	if missing := rbac.MissingPermissions(actor.permissions, added); len(missing) > 0 {
 		return forbidden("Tidak dapat menambahkan hak akses yang tidak Anda miliki: " + strings.Join(missing, ", "))
 	}
 	return nil

@@ -169,7 +169,7 @@ func (s *Service) UpdateRolePermissions(ctx context.Context, id string, permissi
 		if err != nil {
 			return err
 		}
-		if isProtectedRole(current.Slug, current.IsSystem) {
+		if rbac.IsProtectedRole(current.Slug, current.IsSystem) {
 			return httpx.Validation("Jabatan system memiliki akses penuh otomatis. Daftar hak akses tidak dipakai.", nil)
 		}
 		added := make([]string, 0, len(next))
@@ -204,7 +204,7 @@ func (s *Service) DeleteRole(ctx context.Context, id string) (roleDTO, error) {
 		if err != nil {
 			return err
 		}
-		if isProtectedRole(row.Slug, row.Position.IsSystem) {
+		if rbac.IsProtectedRole(row.Slug, row.Position.IsSystem) {
 			return forbidden("Jabatan system tidak dapat dihapus")
 		}
 		if row.AccountCount > 0 {

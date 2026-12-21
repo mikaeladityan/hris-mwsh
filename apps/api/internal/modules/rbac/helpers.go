@@ -26,7 +26,6 @@ const accountSessionLockNamespace int32 = 7_302_001
 
 const (
 	systemDivisionSlug = "system"
-	developerRoleSlug  = "developer"
 	divisionSlugMax    = 100
 	positionSlugMax    = 100
 	roleSlugMax        = 200
@@ -88,11 +87,6 @@ func slugLookupPrefix(base string, maxLength int) string {
 // roleDisplayName: a Role has no stored name. Its name is "<Division name> · <Position name>" (spec §3 rule 3).
 func roleDisplayName(divisionName, positionName string) string {
 	return divisionName + roleSeparator + positionName
-}
-
-// isProtectedRole: Developer and system Roles stay under system-account control (#108).
-func isProtectedRole(slug string, positionIsSystem bool) bool {
-	return slug == developerRoleSlug || positionIsSystem
 }
 
 // parentRow is one Division with its parent. ParentID "" is a root.
