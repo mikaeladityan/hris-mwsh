@@ -29,7 +29,7 @@ Findings to fix:
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | docs | ARC | docs | `.agents/skills/feature-discovery/SKILL.md`, `docs/conventions/testing-policy.md`, `.agents/skills/feature-plan/references/plan-checks.md` (F1–F3, F6; see N1) | `lessons-learned` | `bun run check:skills` exits 0; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` exits 0; `git diff --check` prints nothing | – |
-| T2 | docs | ARC | scripts | F4 (option B) and F5: `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, `scripts/check-skill-descriptions.ts`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `docs/architecture/0019-golden-fixtures.md` (amendment), `docs/architecture/README.md` (see N1) | `lessons-learned` | `bun test scripts/__tests__/check-golden-fixtures.test.ts scripts/__tests__/check-skill-descriptions.test.ts` exits 0; `bun run check:golden` exits 0; `bun run check:skills` exits 0 | T1 |
+| T2 | docs | ARC | scripts | F4 (option B) and F5: `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, `scripts/check-skill-descriptions.ts`, `scripts/__tests__/check-skill-descriptions.test.ts`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `.agents/skills/backend-dev-flow/references/rules/architecture.md`, `docs/architecture/0019-golden-fixtures.md` (amendment), `docs/architecture/README.md` (see N1, N2) | `lessons-learned` | `bun test scripts/__tests__/check-golden-fixtures.test.ts scripts/__tests__/check-skill-descriptions.test.ts` exits 0; `bun run check:golden` exits 0; `bun run check:skills` exits 0 | T1 |
 | T3 | docs | ARC | hand-off | – | none (hand-off) | DESIGN review by another model family on the final commit (`.agents/prompt-review.md`); end stop to the user | T2 |
 
 Notes:
@@ -45,6 +45,10 @@ Notes:
     `collectGoldenSets` list `GOLDEN_ROOT/` and keep only those paths. The label message names the folder pattern.
     New tests: two sets in two packages are both read; a JSON file outside `testdata/golden/` is ignored; a changed Go
     runner (`*_test.go`) in the folder needs the label. Example names use HRIS terms (for example `leave-balance`).
+- N2 — F5 in full: `PACKAGE_ROOTS` (`scripts/check-skill-descriptions.ts:28`) holds `src`, `prisma`, `scripts`. A skill path that starts
+  with `internal/`, `cmd/`, or `migrations/` (Go, relative to `apps/api`) is never checked. 23 such paths exist; 21 resolve.
+  T2 replaces `prisma` with `internal`, `cmd`, `migrations`, adds a test for a Go-relative path (found and dead), and writes the two
+  illustrative paths of `.agents/skills/backend-dev-flow/references/rules/architecture.md:30` as `internal/modules/<a>` and `internal/modules/<b>`.
 
 ## Execution Context
 
