@@ -62,5 +62,5 @@ with `Next(time)`. The test packages use `dbtest` (`../../backend-testing/SKILL.
 
 ## Production database (J08)
 
-J08 is Retired (ADR 0034): the queue lives in Postgres, so the database backup and the connection limit
+J08 says a job never goes to Redis (ADR 0034): the queue lives in Postgres, so the database backup and the connection limit
 cover it. Check that the worker pool and the API pool together stay below `max_connections`.

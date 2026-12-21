@@ -61,4 +61,4 @@ Runs on a timetable?                                         → periodic job in
 - [ ] `InsertTx` uses the transaction of the data change (J02, D03).
 - [ ] The worker is registered in `apps/api/cmd/worker/jobs.go`; `MaxWorkers` fits the DB pool and external quotas.
 - [ ] Periodic jobs have a fixed `ID` and a time zone in the schedule (J09).
-- [ ] J08 (queue Redis settings): Retired (ADR 0034): River uses Postgres. Redis keeps the rate limit, act-as keys, and the BFF session.
+- [ ] No job in Redis (J08): River uses Postgres. Redis keeps only the rate limit, act-as keys, and the BFF session.
