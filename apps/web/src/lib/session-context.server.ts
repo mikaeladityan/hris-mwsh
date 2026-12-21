@@ -71,7 +71,7 @@ export const bffCall = <P extends ApiPath, M extends MethodsOf<P>>(
   context: SessionCallContext,
   path: P,
   method: M,
-  options?: SessionCallOptions<P, M> & { tokenKind?: "own" | "effective" },
+  options?: SessionCallOptions<P, M> & { tokenKind?: "own" | "effective"; keepSessionOn401?: boolean },
 ): Promise<BffResult<Json>> =>
   callAsSession(sessionCallDeps(), context, path, method, options) as Promise<BffResult<Json>>;
 

@@ -47,6 +47,12 @@ describe("unwrapBff", () => {
     expect(handlers.onActAsEnded).not.toHaveBeenCalled();
   });
 
+  it("runs no session handler for a 401 that the BFF marks as sessionKept (wrong current password)", () => {
+    const error = thrownBy({ ok: false, status: 401, message: "Current password is incorrect", sessionKept: true });
+    expect(error).toMatchObject({ status: 401, message: "Current password is incorrect" });
+    for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
+  });
+
   it("tells the app that only the act-as state ended when the BFF says so", () => {
     expect(thrownBy(failure(401, "Sesi act-as berakhir", { code: ACT_AS_ENDED_CODE }))).toMatchObject({ status: 401 });
     expect(handlers.onActAsEnded).toHaveBeenCalledTimes(1);

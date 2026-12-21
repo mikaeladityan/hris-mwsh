@@ -18,7 +18,8 @@ export const meUpdateProfileFn = createServerFn({ method: "POST" })
 export const meChangePasswordFn = createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/me/password", "patch">())
-  .handler(({ data, context }) => bffCall(context, "/api/app/me/password", "patch", data));
+  // A 401 here means "current password is incorrect": the session stays (T21 finding 1).
+  .handler(({ data, context }) => bffCall(context, "/api/app/me/password", "patch", { ...data, keepSessionOn401: true }));
 
 export const mePhotoDeleteFn = createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])

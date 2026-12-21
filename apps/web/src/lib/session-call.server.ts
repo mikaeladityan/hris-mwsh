@@ -48,8 +48,17 @@ const withoutActAs = (session: SessionData): SessionData => {
 };
 
 /** Turns an API failure into a value, and ends the session state that the failure proves dead. Other errors rethrow. */
-async function settleFailure(deps: SessionCallDeps, ctx: SessionCallContext, error: unknown): Promise<BffFailure> {
+async function settleFailure(
+  deps: SessionCallDeps,
+  ctx: SessionCallContext,
+  error: unknown,
+  keepSessionOn401 = false,
+): Promise<BffFailure> {
   if (!(error instanceof ApiClientError)) throw error;
+  if (error.status === 401 && keepSessionOn401) {
+    // The API answers 401 for a refused business action (wrong current password). The session stays.
+    return { ...failure(error), sessionKept: true };
+  }
   if (error.status === 401) {
     if (ctx.session.actAs) {
       // Only the act-as token is dead: the own session stays, under a new ID (ADR 0033 §7).
@@ -66,15 +75,16 @@ async function settleFailure(deps: SessionCallDeps, ctx: SessionCallContext, err
 /**
  * One API call in the name of the session. A non-2xx answer is a value (`BffResult`), so the browser keeps the status
  * and the body. Pass `tokenKind: "own"` for a call that the API refuses with an act-as token (A1).
+ * Pass `keepSessionOn401: true` for a call whose 401 is a refused business action: the session and the cookie stay.
  */
 export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
   deps: SessionCallDeps,
   ctx: SessionCallContext,
   path: P,
   method: M,
-  options: SessionCallOptions<P, M> & { tokenKind?: "own" | "effective" } = {} as SessionCallOptions<P, M>,
+  options: SessionCallOptions<P, M> & { tokenKind?: "own" | "effective"; keepSessionOn401?: boolean } = {} as SessionCallOptions<P, M>,
 ): Promise<BffResult<SuccessData<P, M>>> {
-  const { tokenKind = "effective", ...callOptions } = options;
+  const { tokenKind = "effective", keepSessionOn401 = false, ...callOptions } = options;
   const accessToken = tokenKind === "own" ? ctx.session.accessToken : effectiveToken(ctx.session);
   try {
     const data = await deps.api.call(path, method, {
@@ -84,7 +94,7 @@ export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
     } as CallOptions<P, M>);
     return { ok: true, data };
   } catch (error) {
-    return settleFailure(deps, ctx, error);
+    return settleFailure(deps, ctx, error, keepSessionOn401);
   }
 }
 

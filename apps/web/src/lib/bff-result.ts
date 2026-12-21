@@ -5,7 +5,8 @@ import { ACCOUNT_INACTIVE_MESSAGE, ACT_AS_BLOCKED_MESSAGE, ApiClientError } from
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
-export type BffFailure = { ok: false; status: number; message: string; body?: Json };
+/** `sessionKept` marks a 401 that is a refused business action, not a dead session (wrong current password). */
+export type BffFailure = { ok: false; status: number; message: string; body?: Json; sessionKept?: true };
 export type BffResult<T> = { ok: true; data: T } | BffFailure;
 
 /** `body.code` that the BFF sets when the act-as token of the session got a 401 and the BFF ended the act-as state. */
@@ -45,7 +46,9 @@ export function unwrapBff<T>(result: BffResult<T>): T {
   const code = codeOf(result.body);
   let message = result.message;
   if (result.status === 401) {
-    if (code === ACT_AS_ENDED_CODE) handlers.onActAsEnded();
+    if (result.sessionKept) {
+      // A refused business action: the session is alive, so no handler runs.
+    } else if (code === ACT_AS_ENDED_CODE) handlers.onActAsEnded();
     else handlers.onSessionEnded();
   } else if (result.status === 403 && message === ACCOUNT_INACTIVE_MESSAGE) {
     handlers.onAccountInactive();

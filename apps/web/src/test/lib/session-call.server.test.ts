@@ -83,6 +83,19 @@ describe("callAsSession: a failed call is a value", () => {
     expect(cookies.clear).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the session and the cookie on a 401 of a call that sets keepSessionOn401 (wrong current password)", async () => {
+    const { deps, ctx, call, redis, cookies } = await setup();
+    call.mockRejectedValueOnce(new ApiClientError(401, "Current password is incorrect"));
+    const result = await callAsSession(deps, ctx, "/api/app/me/password", "patch", {
+      tokenKind: "own",
+      keepSessionOn401: true,
+    });
+    expect(result).toEqual({ ok: false, status: 401, message: "Current password is incorrect", sessionKept: true });
+    expect(redis.data.has(sessionKey(ctx.sessionId))).toBe(true);
+    expect(cookies.clear).not.toHaveBeenCalled();
+    expect(call.mock.calls[0]?.[2]).not.toHaveProperty("keepSessionOn401");
+  });
+
   it("deletes the session when the account is not active", async () => {
     const { deps, ctx, call, redis, cookies } = await setup();
     call.mockRejectedValueOnce(new ApiClientError(403, "Account is not active"));
