@@ -127,7 +127,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | D06 | MUST keep the committed `store/` code equal to the generated code, and keep SQL enums equal to the spec enums | `sqlc` + `parity` |
 | D07 | MUST store money and rates as `numeric(p,s)`, whole-unit counts as `integer`, calendar dates as `date`, and timestamps as `timestamp(3)` written with `now() AT TIME ZONE 'UTC'`. MUST NOT use float arithmetic or float rounding on money | review |
 | D08 | MUST update counters and balances atomically (`SET x = x - $n WHERE x >= $n`, check the affected rows), never read-modify-write | test + review |
-| D09 | MUST NOT run a query inside a loop over rows (N+1). Batch with `= ANY(@ids::type[])`, `unnest`, a join, or `pgx.Batch` | review |
+| D09 | MUST NOT run a query inside a loop over rows (N+1). Batch with `= ANY(@ids::type[])`, `unnest`, a join, or `pgx.Batch`. In a chunk or bulk writer, never loop a per-row shared helper; write one batched statement (L145) | review |
 | D10 | MUST paginate lists with a hard `maximum` for `take` in the spec, `httpx.CheckListWindow` (`page × take` ≤ 10,000, ADR 0013), a stable tie-break order, and the paged list shape of `components/` | test + review |
 | D11 | MUST choose the delete strategy per table: never (posted records), hard, soft (`deleted_at` + trash), or status. A NEW soft-delete table also has a partial index on active rows and a retention River job (archive after 90 days, delete the archive after 365 days) | review + test |
 | D12 | MUST write a state transition as one conditional `UPDATE … WHERE status = … AND version = …` and check the affected rows, or as a locked check-then-act (D14). Wrong state → 409; stale version → 409 `STALE_VERSION` | test (T07) + review |

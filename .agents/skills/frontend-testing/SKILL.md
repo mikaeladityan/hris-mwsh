@@ -157,7 +157,7 @@ After a yes:
    Without Python Playwright, load a Node Playwright matched to the cached Chromium build from a folder outside the repo (L377).
 4. Give this worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another worktree (L205).
    Start the web with `bunx vite dev --port <port> --strictPort` in this worktree.
-   Set `API_URL` of the web process to this worktree's API origin, and `APP_ORIGIN` to the exact origin
+   Set `API_URL` of the web process to this worktree's API origin in every QA spec (L453), and `APP_ORIGIN` to the exact origin
    that the browser opens (scheme, host, and port). The CSRF check refuses every write when they differ.
    The browser calls only the web app: the dev server forwards nothing to the API, so a browser
    call to the API port is a bug.

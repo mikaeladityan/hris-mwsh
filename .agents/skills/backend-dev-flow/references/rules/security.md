@@ -86,6 +86,7 @@ to a user, the service checks it and returns 404 for an id out of scope, so the 
 that carry their own larger limit (`uploadPaths`). A route with a large body uses `middleware.BodyLimit(max, message)`.
 A declared length over the cap is refused before any read; a streaming body that passes the cap fails with 413.
 Never derive a storage key from the user's file name (S19). Check upload size before parsing.
+Put `BodyLimit` on every route that reads a multipart body: the parser buffers the whole body before any file size check (L404).
 
 ## S07 — No CORS, no browser headers on the API
 
@@ -201,6 +202,7 @@ Pattern (HRIS has no export yet; `export-csv`):
 An HTML file named `scan.png` must not run as a page.
 
 - Size: `BodyLimit` on the route (S06) and a check of the file size before decoding.
+- Probe the runtime value of the multipart part type before an upload design trusts it: the client sets it (L402).
 - Type: magic bytes, with the declared MIME matching (`checkImage` in `apps/api/internal/modules/me/image.go`). The `me` module re-encodes images (`reencode.go`).
 - Storage key: `storage.GenerateKey(module, entityID, ext)` (`apps/api/internal/platform/storage/storage.go`) → a random key. Never the user's file name.
 - Download: `PresignGet(ctx, key, ttl)`; never serve user content inline from the API domain.

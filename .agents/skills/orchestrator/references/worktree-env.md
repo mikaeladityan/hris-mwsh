@@ -38,6 +38,7 @@ They load no `.env` file. A shell sources the file before the command. `test:set
      highest slot stays below 16. Redis has 16 indexes.
    - Before you assign a base index, run `redis-cli -n <n> dbsize` for each index of the range.
      Use the range only when every index is at 0 (L105). Tests flush their index.
+   - Give the development `REDIS_DB` of a worktree an index outside every test range. A test flushes its index (L555).
    - The API reads `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, and `REDIS_DB`. It has no `REDIS_URL`.
    - When the track runs the API, set `PORT` to the track API port.
 5. Migrate the template database: `bun run --cwd apps/api test:setup`. It sources `.env.test` and
