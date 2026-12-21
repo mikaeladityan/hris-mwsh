@@ -114,7 +114,7 @@ Use the question format in `references/coverage.md` §3. Per round:
    code path and cite its path:line (L170). Before a default on concurrency, locking, or deletion,
    check its `backend-dev-flow/references/rules.md` row (D11–D14). Before an option names a run or
    item type, cite its source and trace its planning path (L367). Before an option says a field or
-   step is removed, check `schema.prisma` and the precedent slice code (L564).
+   step is removed, check the goose files in `apps/api/migrations/` and the precedent slice code (L564).
 3. Record each answer in `Clarifications` as `Q → A` under `### Session YYYY-MM-DD`.
 4. Apply each answer to its section at once. Replace text that the answer makes wrong.
    After a rule change, grep the module README for its term and fix every AC with the old behavior (L178).
