@@ -1,0 +1,154 @@
+// Package config reads the process environment once at start (ADR 0031 §9).
+// A missing or invalid value stops the process: Load returns an error and main exits.
+package config
+
+import (
+	"fmt"
+	"log/slog"
+	"regexp"
+	"strings"
+
+	"github.com/caarlos0/env/v11"
+)
+
+// Config holds every setting the API and the worker read. The variable names match the
+// TypeScript API, so an existing .env keeps working.
+type Config struct {
+	Env     string `env:"NODE_ENV" envDefault:"development"`
+	AppName string `env:"APP_NAME" envDefault:"HRIS"`
+	// Host is the bind address. The API listens on loopback only: the BFF is its one client (ADR 0031 §8).
+	Host string `env:"LISTEN_HOST" envDefault:"127.0.0.1"`
+	Port int    `env:"PORT" envDefault:"3000"`
+
+	DatabaseURL string `env:"DATABASE_URL,notEmpty"`
+	// DatabaseMaxConns caps the pgx pool. Zero keeps the pgx default.
+	DatabaseMaxConns int32 `env:"DATABASE_MAX_CONNS" envDefault:"0"`
+
+	LogLevel string `env:"LOG_LEVEL" envDefault:"info"`
+
+	RedisHost     string `env:"REDIS_HOST" envDefault:"127.0.0.1"`
+	RedisPort     int    `env:"REDIS_PORT" envDefault:"6379"`
+	RedisPassword string `env:"REDIS_PASSWORD"`
+	RedisDB       int    `env:"REDIS_DB" envDefault:"0"`
+
+	// BFFSecret is the shared secret the BFF sends in the X-BFF-Secret header (BR3, ADR 0031 §8).
+	// Only cmd/api needs it: LoadAPI requires it, Load does not.
+	BFFSecret string `env:"BFF_SECRET"`
+
+	// CORSOrigins is the comma-separated list of origins that the origin guard of refresh and logout
+	// accepts (x-guards: origin). Read it through AllowedOrigins.
+	CORSOrigins string `env:"CORS_ORIGINS"`
+	// CookieDomain is the Domain of the refresh cookie. Empty means a host-only cookie.
+	CookieDomain string `env:"COOKIE_DOMAIN"`
+
+	PasetoLocalKey            string `env:"PASETO_LOCAL_KEY,notEmpty"`
+	AccessTokenTTLSec         int    `env:"ACCESS_TOKEN_TTL_SEC" envDefault:"900"`
+	RefreshTokenTTLSec        int    `env:"REFRESH_TOKEN_TTL_SEC" envDefault:"2592000"`
+	RefreshCookieName         string `env:"REFRESH_COOKIE_NAME" envDefault:"REFRESH-TOKEN"`
+	RefreshTokenRetentionDays int    `env:"REFRESH_TOKEN_RETENTION_DAYS" envDefault:"30"`
+
+	// Object storage (internal/platform/storage). S3_ENDPOINT empty means AWS S3; a URL means R2, MinIO, or Spaces.
+	S3Bucket          string `env:"S3_BUCKET" envDefault:"hris"`
+	S3Region          string `env:"S3_REGION" envDefault:"auto"`
+	S3AccessKeyID     string `env:"S3_ACCESS_KEY_ID"`
+	S3SecretAccessKey string `env:"S3_SECRET_ACCESS_KEY"`
+	S3Endpoint        string `env:"S3_ENDPOINT"`
+	// S3PresignedTTLSec is the life of a signed download URL.
+	S3PresignedTTLSec int `env:"S3_PRESIGNED_TTL_SEC" envDefault:"3600"`
+}
+
+const minBFFSecretLen = 32
+
+var pasetoKeyPattern = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+
+var allowedEnvs = map[string]bool{"development": true, "test": true, "production": true}
+
+var allowedLogLevels = map[string]bool{"debug": true, "info": true, "warn": true, "error": true}
+
+// Load parses the environment and checks it.
+func Load() (Config, error) {
+	var cfg Config
+	if err := env.Parse(&cfg); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("config: %w", err)
+	}
+	return cfg, nil
+}
+
+// LoadAPI is Load for cmd/api. It also requires BFF_SECRET with at least 32 characters (BR3): the
+// API refuses to start without the credential it demands of every caller.
+func LoadAPI() (Config, error) {
+	cfg, err := Load()
+	if err != nil {
+		return Config{}, err
+	}
+	if len(cfg.BFFSecret) < minBFFSecretLen {
+		return Config{}, fmt.Errorf("config: BFF_SECRET must be at least %d characters", minBFFSecretLen)
+	}
+	return cfg, nil
+}
+
+func (c Config) validate() error {
+	if !allowedEnvs[c.Env] {
+		return fmt.Errorf("NODE_ENV must be development, test, or production, got %q", c.Env)
+	}
+	if !allowedLogLevels[strings.ToLower(c.LogLevel)] {
+		return fmt.Errorf("LOG_LEVEL must be debug, info, warn, or error, got %q", c.LogLevel)
+	}
+	if c.Port < 1 || c.Port > 65535 {
+		return fmt.Errorf("PORT must be between 1 and 65535, got %d", c.Port)
+	}
+	if !pasetoKeyPattern.MatchString(c.PasetoLocalKey) {
+		return fmt.Errorf("PASETO_LOCAL_KEY must be exactly 32 bytes encoded as 64 hexadecimal characters")
+	}
+	if c.AccessTokenTTLSec <= 0 {
+		return fmt.Errorf("ACCESS_TOKEN_TTL_SEC must be positive")
+	}
+	if c.RefreshTokenTTLSec <= 0 {
+		return fmt.Errorf("REFRESH_TOKEN_TTL_SEC must be positive")
+	}
+	// A retention below one day would purge fresh data (#341).
+	if c.RefreshTokenRetentionDays < 1 {
+		return fmt.Errorf("REFRESH_TOKEN_RETENTION_DAYS must be a whole number of at least 1")
+	}
+	if c.S3PresignedTTLSec <= 0 {
+		return fmt.Errorf("S3_PRESIGNED_TTL_SEC must be positive")
+	}
+	return nil
+}
+
+// defaultCORSOrigins is the default of CORS_ORIGINS in the TypeScript API.
+const defaultCORSOrigins = "http://localhost:3001,http://localhost:3002"
+
+// AllowedOrigins returns the trimmed, non-empty entries of CORS_ORIGINS. An empty value gives the
+// default of the TypeScript API.
+func (c Config) AllowedOrigins() []string {
+	raw := c.CORSOrigins
+	if raw == "" {
+		raw = defaultCORSOrigins
+	}
+	var out []string
+	for _, o := range strings.Split(raw, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// IsProduction reports whether the process runs in production.
+func (c Config) IsProduction() bool { return c.Env == "production" }
+
+// Addr is the listen address of the HTTP server.
+func (c Config) Addr() string { return fmt.Sprintf("%s:%d", c.Host, c.Port) }
+
+// String hides every secret, so a log line or a %v never leaks one.
+func (c Config) String() string {
+	return fmt.Sprintf("Config{env=%s listen=%s redis=%s:%d/%d log=%s}",
+		c.Env, c.Addr(), c.RedisHost, c.RedisPort, c.RedisDB, c.LogLevel)
+}
+
+// LogValue makes slog print the same safe form.
+func (c Config) LogValue() slog.Value { return slog.StringValue(c.String()) }

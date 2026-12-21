@@ -25,17 +25,29 @@ async function fixture(files: Record<string, string>): Promise<string> {
     return root;
 }
 
-test("classifies BE and FE production changes independently", () => {
+const USER_ROUTE = "apps/api/internal/modules/user/routes.go";
+
+test("classifies Go BE and FE production changes independently", () => {
     expect(classifyChangedFiles([
-        "apps/api/src/modules/application/user/user.route.ts",
+        "apps/api/internal/modules/user/routes.go",
         "apps/web/src/features/user/user.service.ts",
         "docs/README.md",
     ])).toEqual(new Set(["backend", "frontend"]));
 });
 
-test("ignores tests, docs, and unrelated packages for security scope", () => {
+test("a migration or a queries.sql file is backend production scope", () => {
+    expect(classifyChangedFiles(["apps/api/migrations/00002_x.sql"])).toEqual(new Set(["backend"]));
+    expect(classifyChangedFiles(["apps/api/internal/modules/user/queries.sql"])).toEqual(new Set(["backend"]));
+});
+
+test("ignores Go tests, generated code, docs, and unrelated packages for security scope", () => {
     expect(classifyChangedFiles([
-        "apps/api/src/test/user.test.ts",
+        "apps/api/internal/modules/user/list_test.go",
+        "apps/api/internal/modules/user/store/queries.sql.go",
+        "apps/api/internal/contract/api.gen.go",
+        "apps/api/internal/archtest/testdata/bad/bad.go",
+        "apps/api/docs/AUTH.md",
+        "apps/api/package.json",
         "apps/web/src/test/user.test.tsx",
         "packages/shared/src/user/user.schema.ts",
         "docs/superpowers/specs/example.md",
@@ -55,208 +67,211 @@ test("returns a failing status when Git base/head cannot be resolved", async () 
     expect(await runSecurityQuality(root, ["--base", "missing-base", "--head", "missing-head"])).toBe(1);
 });
 
-test("requires explicit permission on a changed protected application route", async () => {
+test("flags a direct mux.Handle registration without a permission", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/user/user.route.ts":
-            'userRoute.get("/", validate("query", QuerySchema), listHandler);\n',
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), d.Guard.Authenticate, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.UserRead)\n' +
+            '}\n',
     });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/user/user.route.ts"])).toEqual([
-        expect.objectContaining({ rule: "BSEC001" }),
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
     ]);
 });
 
-test("allows an explicitly permitted application route", async () => {
+// S1-F5: the registration scan sees a HandleFunc call and a receiver that is not named mux.
+test("flags a HandleFunc registration without a permission", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/user/user.route.ts":
-            'userRoute.get("/", requirePerm(P.USER.VIEW.key), listHandler);\n',
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.HandleFunc("GET /api/app/users", h.list)\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.UserRead)\n\t_ = d.Validate\n' +
+            '}\n',
     });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/user/user.route.ts"])).toEqual([]);
-});
-
-test("reports a missing changed production source instead of throwing", async () => {
-    const root = await fixture({ "docs/README.md": "documentation only\n" });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/missing/missing.service.ts"])).toEqual([
-        expect.objectContaining({
-            rule: "SECURITY_SOURCE",
-            file: "apps/api/src/modules/application/missing/missing.service.ts",
-            line: 1,
-        }),
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
     ]);
 });
 
-test("allows an explicitly any-permitted application route", async () => {
+test("flags a registration on a receiver that is not named mux", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/purchase/po/po.route.ts":
-            'poRoute.post("/", requireAnyPerm(P.PURCHASE.FRAGRANCE_WRITE, P.PURCHASE.IMPORT_WRITE), createHandler);\n',
+        [USER_ROUTE]:
+            'func Register(router *http.ServeMux, d deps.Deps) {\n' +
+            '\trouter.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), d.Validate))\n' +
+            '\tr.HandleFunc("GET /api/app/users/x", h.x)\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.UserRead)\n' +
+            '}\n',
     });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/purchase/po/po.route.ts"])).toEqual([]);
-});
-
-test("allows an application router that only mounts explicitly protected child routes", async () => {
-    const root = await fixture({
-        "apps/api/src/modules/application/purchase/purchase.route.ts":
-            'purchaseRoute.route("/po", poRoute);\npurchaseRoute.route("/discrepancy", discrepancyRoute);\n',
-    });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/purchase/purchase.route.ts"])).toEqual([]);
-});
-
-test("allows self-service /me routes without a permission middleware", async () => {
-    const root = await fixture({
-        "apps/api/src/modules/application/me/me.route.ts":
-            'meRoute.get("/", getProfileHandler);\nmeRoute.route("/signature", signatureRoute);\n',
-        "apps/api/src/modules/application/me/signature/signature.route.ts":
-            'signatureRoute.post("/", bodyLimit({ maxSize: 1 }), uploadHandler);\n',
-    });
-    expect(scanChangedFiles(root, [
-        "apps/api/src/modules/application/me/me.route.ts",
-        "apps/api/src/modules/application/me/signature/signature.route.ts",
-    ])).toEqual([]);
-});
-
-test("does not extend the /me exemption to modules sharing the prefix", async () => {
-    const root = await fixture({
-        "apps/api/src/modules/application/member/member.route.ts":
-            'memberRoute.get("/", listHandler);\n',
-    });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/member/member.route.ts"])).toEqual([
-        expect.objectContaining({ rule: "BSEC001" }),
-    ]);
-});
-
-test("allows the list route of a global lookup read without a permission middleware", async () => {
-    const root = await fixture({
-        "apps/api/src/modules/application/master/unit/unit.route.ts":
-            'unitRoute.get(\n    "/",\n    validate("query", QueryUnitSchema),\n    listUnitsHandler,\n);\n' +
-            'unitRoute.get("/:id", requirePerm(P.master.unitRead), validate("param", Param), detailHandler);\n' +
-            'unitRoute.post("/", requirePerm(P.master.unitCreate), validate("json", Body), createHandler);\n',
-        "apps/api/src/modules/application/master/size/size.route.ts":
-            'sizeRoute.get("/", validate("query", QuerySizeSchema), listSizesHandler);\n',
-    });
-    expect(scanChangedFiles(root, [
-        "apps/api/src/modules/application/master/unit/unit.route.ts",
-        "apps/api/src/modules/application/master/size/size.route.ts",
-    ])).toEqual([]);
-});
-
-test("keeps BSEC001 on every other route of a global lookup read file", async () => {
-    const root = await fixture({
-        "apps/api/src/modules/application/master/unit/unit.route.ts":
-            'unitRoute.get("/", validate("query", QueryUnitSchema), listUnitsHandler);\n' +
-            'unitRoute.get("/:id", validate("param", Param), detailHandler);\n' +
-            'unitRoute.post("/", validate("json", Body), createHandler);\n',
-    });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/master/unit/unit.route.ts"])).toEqual([
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
         expect.objectContaining({ rule: "BSEC001", line: 2 }),
         expect.objectContaining({ rule: "BSEC001", line: 3 }),
     ]);
 });
 
-test("allows the unit conversion list but keeps BSEC001 on its detail, convert, and write routes", async () => {
-    const file = "apps/api/src/modules/application/master/unit-conversion/unit-conversion.route.ts";
+test("allows a registration on another receiver that names the permission", async () => {
     const root = await fixture({
-        [file]:
-            'unitConversionRoute.get(\n    "/",\n    validate("query", QueryUnitConversionSchema),\n    listHandler,\n);\n' +
-            'unitConversionRoute.get("/:id", requireAnyPerm(P.master.unitRead, P.item.rmWrite), validate("param", Param), detailHandler);\n' +
-            'unitConversionRoute.get("/:id/convert", validate("param", Param), convertHandler);\n' +
-            'unitConversionRoute.post("/", validate("json", Body), createHandler);\n',
+        [USER_ROUTE]:
+            'func Register(router *http.ServeMux, d deps.Deps) {\n' +
+            '\trouter.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), middleware.RequirePerm(rbac.UserRead), d.Validate))\n' +
+            '}\n',
     });
-    expect(scanChangedFiles(root, [file])).toEqual([
-        expect.objectContaining({ rule: "BSEC001", line: 7 }),
-        expect.objectContaining({ rule: "BSEC001", line: 8 }),
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([]);
+});
+
+test("a comment that names RequirePerm does not protect a registration", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list),\n' +
+            '\t\t// middleware.RequirePerm(rbac.UserRead),\n' +
+            '\t\td.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.UserRead)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
     ]);
 });
 
-test("allows the exchange rate list but keeps BSEC001 on its refresh route", async () => {
+test("a route file whose only RequirePerm is in a comment is flagged", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts":
-            'exchangeRateRoute.get("/", getLatestHandler);\n' +
-            'exchangeRateRoute.post("/refresh", refreshHandler);\n',
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\t// every route needs middleware.RequirePerm(rbac.UserRead)\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), d.Validate))\n' +
+            '}\n',
     });
-    expect(scanChangedFiles(root, [
-        "apps/api/src/modules/application/master/exchange-rate/exchange-rate.route.ts",
-    ])).toEqual([expect.objectContaining({ rule: "BSEC001", line: 2 })]);
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 1 }),
+        expect.objectContaining({ rule: "BSEC001", line: 3 }),
+    ]);
 });
 
-test("does not extend the global lookup read exemption to a route file off the list", async () => {
+test("a commented-out registration is not flagged", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/master/charge-category/charge-category.route.ts":
-            'chargeCategoryRoute.get("/", validate("query", Query), listHandler);\n',
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\t// mux.Handle("GET /api/app/old", httpx.Chain(httpx.Handler(h.old), d.Validate))\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), middleware.RequirePerm(rbac.UserRead), d.Validate))\n' +
+            '}\n',
     });
-    expect(scanChangedFiles(root, [
-        "apps/api/src/modules/application/master/charge-category/charge-category.route.ts",
-    ])).toEqual([expect.objectContaining({ rule: "BSEC001" })]);
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([]);
 });
 
-test("keeps other backend rules active for /me controllers", async () => {
+test("allows a direct registration with RequirePerm or RequireAnyPerm, also on a second line", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/me/me.controller.ts":
-            "export const handler = async (c) => c.json(await c.req.json());\n",
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list),\n' +
+            '\t\td.Guard.Authenticate, middleware.RequirePerm(rbac.UserRead), d.Validate))\n' +
+            '\tmux.Handle("GET /api/app/users/x", httpx.Chain(httpx.Handler(h.x), middleware.RequireAnyPerm(a, b), d.Validate))\n' +
+            '}\n',
     });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/me/me.controller.ts"])).toEqual([
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([]);
+});
+
+test("allows a helper that registers a pattern variable when the file calls RequirePerm", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\troute := func(pattern, perm string, fn handlerFunc) {\n' +
+            '\t\tchain := []httpx.Middleware{d.Guard.Authenticate, middleware.RequirePerm(perm), d.Validate}\n' +
+            '\t\tmux.Handle(pattern, httpx.Chain(httpx.Handler(fn), chain...))\n' +
+            '\t}\n' +
+            '\troute("GET /api/app/users", rbac.UserRead, h.list)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([]);
+});
+
+test("flags a route file that never calls RequirePerm", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\troute := func(pattern string, fn handlerFunc) { mux.Handle(pattern, httpx.Chain(httpx.Handler(fn), d.Validate)) }\n' +
+            '\troute("GET /api/app/users", h.list)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 1 }),
+    ]);
+});
+
+test("flags a route file that never runs the request validator", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/users", httpx.Chain(httpx.Handler(h.list), middleware.RequirePerm(rbac.UserRead)))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
         expect.objectContaining({ rule: "BSEC002" }),
     ]);
 });
 
-test("flags direct request parsing in a changed controller", async () => {
+test("allows the auth and me route files without a permission key", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/user/user.controller.ts":
-            "export async function createHandler(c: Context) { return c.req.json(); }\n",
+        "apps/api/internal/modules/auth/routes.go":
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("POST /api/auth/login", httpx.Chain(httpx.Handler(h.login), d.Validate))\n' +
+            '}\n',
+        "apps/api/internal/modules/me/routes.go":
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\troute("GET /api/app/me", h.getProfile)\n' + "\t_ = d.Validate\n" +
+            '}\n',
     });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/user/user.controller.ts"])).toEqual([
-        expect.objectContaining({ rule: "BSEC002", line: 1 }),
+    expect(scanChangedFiles(root, [
+        "apps/api/internal/modules/auth/routes.go",
+        "apps/api/internal/modules/me/routes.go",
+    ])).toEqual([]);
+});
+
+test("does not extend the no-permission exemption to a module that shares the me prefix", async () => {
+    const root = await fixture({
+        "apps/api/internal/modules/member/routes.go":
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/members", httpx.Chain(httpx.Handler(h.list), d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, ["apps/api/internal/modules/member/routes.go"])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 1 }),
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
     ]);
 });
 
-test("flags raw unsafe SQL and sensitive response fields", async () => {
-    const root = await fixture({
-        "apps/api/src/modules/application/user/user.service.ts":
-            'return prisma.$queryRawUnsafe(`SELECT * FROM users WHERE id = ${id}`);\n',
-        "apps/api/src/modules/application/user/user.schema.ts":
-            "export const ResponseUserSchema = z.object({ password_hash: z.string() });\n",
-    });
-    const findings = scanChangedFiles(root, [
-        "apps/api/src/modules/application/user/user.service.ts",
-        "apps/api/src/modules/application/user/user.schema.ts",
-    ]);
-    expect(findings.map((finding) => finding.rule).sort()).toEqual(["BSEC003", "BSEC004"]);
-});
-
-test("flags a worker that consumes job.data without schema validation", async () => {
-    const root = await fixture({
-        "apps/api/src/modules/application/inventory/import/queue/import.worker.ts":
-            "export async function process(job: Job) { return job.data.import_id; }\n",
-    });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/inventory/import/queue/import.worker.ts"])).toEqual([
-        expect.objectContaining({ rule: "BSEC005", line: 1 }),
+test("reports a missing changed production source instead of throwing", async () => {
+    const root = await fixture({ "docs/README.md": "documentation only\n" });
+    expect(scanChangedFiles(root, ["apps/api/internal/modules/missing/service.go"])).toEqual([
+        expect.objectContaining({
+            rule: "SECURITY_SOURCE",
+            file: "apps/api/internal/modules/missing/service.go",
+            line: 1,
+        }),
     ]);
 });
 
-test("flags a worker that ignores a safeParse result", async () => {
+test("flags SQL built with fmt.Sprintf and allows a constant query", async () => {
     const root = await fixture({
-        "apps/api/src/modules/application/inventory/import/queue/import.worker.ts":
-            "const parsed = ImportJobSchema.safeParse(job.data);\nexport async function process(job: Job) { return job.data.import_id; }\n",
+        "apps/api/internal/modules/user/service.go":
+            'func f() { q := fmt.Sprintf("SELECT * FROM users WHERE id = %s", id); _ = q }\n',
+        "apps/api/internal/modules/user/ok.go":
+            'func g() { msg := fmt.Sprintf("loaded %d users", n); _ = msg }\n',
     });
-    expect(scanChangedFiles(root, ["apps/api/src/modules/application/inventory/import/queue/import.worker.ts"])).toEqual([
-        expect.objectContaining({ rule: "BSEC005", line: 1 }),
-    ]);
+    expect(scanChangedFiles(root, [
+        "apps/api/internal/modules/user/service.go",
+        "apps/api/internal/modules/user/ok.go",
+    ])).toEqual([expect.objectContaining({ rule: "BSEC003", file: "apps/api/internal/modules/user/service.go", line: 1 })]);
 });
 
-test("flags a queue processor that reads job.data without a schema parse", async () => {
+test("flags a credential or token field in a module type", async () => {
     const root = await fixture({
-        "apps/api/src/queues/example.processor.ts":
-            "export const exampleProcessor = async (job: Job) => { logger.info(\"x\", { data: job.data }); };\n",
+        "apps/api/internal/modules/user/handler.go":
+            'type userResponse struct {\n\tPasswordHash string `json:"password_hash"`\n}\n',
     });
-    expect(scanChangedFiles(root, ["apps/api/src/queues/example.processor.ts"])).toEqual([
-        expect.objectContaining({ rule: "BSEC005", line: 1 }),
+    expect(scanChangedFiles(root, ["apps/api/internal/modules/user/handler.go"])).toEqual([
+        expect.objectContaining({ rule: "BSEC004", line: 2 }),
     ]);
-});
-
-test("passes a queue processor that parses job.data", async () => {
-    const root = await fixture({
-        "apps/api/src/queues/activity-log.processor.ts":
-            "export const p = async (job: Job) => { const data = CleanJobPayloadSchema.parse(job.data); return data.days; };\n",
-    });
-    expect(scanChangedFiles(root, ["apps/api/src/queues/activity-log.processor.ts"])).toEqual([]);
 });
 
 test("flags frontend token storage, raw HTML, and secret-like VITE variables", async () => {

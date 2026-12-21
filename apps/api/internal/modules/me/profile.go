@@ -1,0 +1,256 @@
+package me
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/jackc/pgx/v5"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+)
+
+// roleNameSeparator joins the Division and the Position into the display name of a Role (a Role has no stored name).
+const roleNameSeparator = " · "
+
+// Limits of the photo upload (BR1: the limits of the TypeScript API).
+const (
+	maxPhotoBody  = 6 * mib
+	maxPhotoImage = 5 * mib
+)
+
+var photoRules = imageRules{
+	maxBody:    maxPhotoBody,
+	maxFile:    maxPhotoImage,
+	missing:    "File required",
+	badType:    "Unsupported image type",
+	tooLarge:   "Image too large",
+	dimensions: "Image dimensions too large",
+	maxSide:    512,
+	output:     formatJPEG,
+}
+
+func (s *service) profile(ctx context.Context, accountID string) (contract.ResponseMeProfile, error) {
+	row, err := s.q().GetProfile(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return contract.ResponseMeProfile{}, accountNotFound()
+	}
+	if err != nil {
+		return contract.ResponseMeProfile{}, fmt.Errorf("me: read profile: %w", err)
+	}
+	return s.toProfile(ctx, row)
+}
+
+func (s *service) toProfile(ctx context.Context, row store.GetProfileRow) (contract.ResponseMeProfile, error) {
+	var out contract.ResponseMeProfile
+	out.Account.Id = row.AccountID
+	out.Account.Email = openapi_types.Email(row.Email)
+	out.Account.Status = contract.Status(row.Status)
+	out.Account.CreatedAt = iso(row.CreatedAt)
+	out.Account.Role.Slug = row.RoleSlug
+	out.Account.Role.Name = row.DivisionName + roleNameSeparator + row.PositionName
+	out.Account.Role.Division = contract.MasterRef{Name: row.DivisionName, Slug: row.DivisionSlug}
+	out.Account.Role.Position = contract.MasterRef{Name: row.PositionName, Slug: row.PositionSlug}
+	out.Profile.FirstName = row.FirstName
+	out.Profile.LastName = optString(row.LastName)
+	out.Profile.Phone = optString(row.Phone)
+	out.Profile.Whatsapp = optString(row.Whatsapp)
+	if row.Photo.Valid {
+		url, err := s.signedURL(ctx, row.Photo.String)
+		if err != nil {
+			return contract.ResponseMeProfile{}, err
+		}
+		out.Profile.Photo = &url
+	}
+	return out, nil
+}
+
+func (s *service) updateProfile(ctx context.Context, accountID string, patch fields) (contract.ResponseMeProfile, error) {
+	var p store.UpdateProfileParams
+	p.AccountID = accountID
+	p.SetFirstName, p.FirstName = patch.str("first_name")
+	p.SetLastName, p.LastName = patch.text("last_name")
+	p.SetPhone, p.Phone = patch.text("phone")
+	p.SetWhatsapp, p.Whatsapp = patch.text("whatsapp")
+	n, err := s.q().UpdateProfile(ctx, p)
+	if err != nil {
+		return contract.ResponseMeProfile{}, fmt.Errorf("me: update profile: %w", err)
+	}
+	if n == 0 {
+		return contract.ResponseMeProfile{}, accountNotFound()
+	}
+	return s.profile(ctx, accountID)
+}
+
+// uploadPhoto stores the image first and points the profile at it second: a profile never names a missing
+// object. When the profile write fails, the new object is removed. The old object goes last, best effort.
+func (s *service) uploadPhoto(ctx context.Context, accountID string, img imageFile) (contract.ResponsePhoto, error) {
+	current, err := s.q().GetUserPhoto(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return contract.ResponsePhoto{}, accountNotFound()
+	}
+	if err != nil {
+		return contract.ResponsePhoto{}, fmt.Errorf("me: read photo: %w", err)
+	}
+	key := newKey("accounts", accountID, img.ext)
+	if err := s.putObject(ctx, key, img); err != nil {
+		return contract.ResponsePhoto{}, err
+	}
+	n, err := s.q().SetUserPhoto(ctx, store.SetUserPhotoParams{ID: current.ID, Photo: textOf(key)})
+	if err != nil || n == 0 {
+		s.deleteObject(ctx, key)
+		if err != nil {
+			return contract.ResponsePhoto{}, fmt.Errorf("me: set photo: %w", err)
+		}
+		return contract.ResponsePhoto{}, accountNotFound()
+	}
+	if current.Photo.Valid {
+		s.deleteObject(ctx, current.Photo.String)
+	}
+	url, err := s.signedURL(ctx, key)
+	if err != nil {
+		return contract.ResponsePhoto{}, err
+	}
+	return contract.ResponsePhoto{Photo: url}, nil
+}
+
+func (s *service) deletePhoto(ctx context.Context, accountID string) error {
+	current, err := s.q().GetUserPhoto(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return accountNotFound()
+	}
+	if err != nil {
+		return fmt.Errorf("me: read photo: %w", err)
+	}
+	n, err := s.q().SetUserPhoto(ctx, store.SetUserPhotoParams{ID: current.ID})
+	if err != nil {
+		return fmt.Errorf("me: clear photo: %w", err)
+	}
+	if n == 0 {
+		return accountNotFound()
+	}
+	if current.Photo.Valid {
+		s.deleteObject(ctx, current.Photo.String)
+	}
+	return nil
+}
+
+// changePassword is the revocation site of the password: the new hash, the end of every refresh token, and the
+// account revocation time (BR3, ADR 0010) are one transaction under the account session lock (D14). The slow hash
+// runs before the lock.
+func (s *service) changePassword(ctx context.Context, accountID, current, next string) error {
+	newHash, err := platformauth.HashPassword(next)
+	if err != nil {
+		return err
+	}
+	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if err := q.LockAccountSessions(ctx, accountID); err != nil {
+			return err
+		}
+		stored, err := q.GetAccountPassword(ctx, accountID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return accountNotFound()
+		}
+		if err != nil {
+			return err
+		}
+		if valid, _ := platformauth.VerifyPassword(stored, current); !valid {
+			return httpx.Unauthorized("Current password is incorrect", "")
+		}
+		if err := q.SetAccountPassword(ctx, store.SetAccountPasswordParams{ID: accountID, Password: newHash}); err != nil {
+			return err
+		}
+		if err := q.RevokeAccountRefreshTokens(ctx, accountID); err != nil {
+			return err
+		}
+		_, err = q.StampAccountRevocation(ctx, accountID)
+		return err
+	})
+}
+
+func (h *handler) getProfile(w http.ResponseWriter, r *http.Request) error {
+	user, err := requestUser(r)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.profile(r.Context(), user.ID)
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
+func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
+	user, err := requestUser(r)
+	if err != nil {
+		return err
+	}
+	var patch fields
+	if err := decodeBody(r, &patch); err != nil {
+		return err
+	}
+	out, err := h.svc.updateProfile(r.Context(), user.ID, patch)
+	if err != nil {
+		return err
+	}
+	h.svc.logActivity(r.Context(), activity.Update, "Updated profile")
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
+func (h *handler) uploadPhoto(w http.ResponseWriter, r *http.Request) error {
+	user, err := requestUser(r)
+	if err != nil {
+		return err
+	}
+	img, err := readImage(r, photoRules)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.uploadPhoto(r.Context(), user.ID, img)
+	if err != nil {
+		return err
+	}
+	h.svc.logActivity(r.Context(), activity.Update, "Updated profile photo")
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
+func (h *handler) deletePhoto(w http.ResponseWriter, r *http.Request) error {
+	user, err := requestUser(r)
+	if err != nil {
+		return err
+	}
+	if err := h.svc.deletePhoto(r.Context(), user.ID); err != nil {
+		return err
+	}
+	h.svc.logActivity(r.Context(), activity.Delete, "Deleted profile photo")
+	httpx.WriteSuccess(w, http.StatusOK, contract.OkResult{Ok: true})
+	return nil
+}
+
+func (h *handler) changePassword(w http.ResponseWriter, r *http.Request) error {
+	user, err := requestUser(r)
+	if err != nil {
+		return err
+	}
+	var in contract.RequestMePassword
+	if err := decodeBody(r, &in); err != nil {
+		return err
+	}
+	if err := h.svc.changePassword(r.Context(), user.ID, in.CurrentPassword, in.NewPassword); err != nil {
+		return err
+	}
+	h.svc.logActivity(r.Context(), activity.Update, "Changed account password")
+	httpx.WriteSuccess(w, http.StatusOK, contract.OkResult{Ok: true})
+	return nil
+}

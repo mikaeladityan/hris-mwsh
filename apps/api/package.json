@@ -1,60 +1,23 @@
 {
     "name": "@hris/api",
-    "type": "module",
-    "exports": {
-        "./client": {
-            "types": "./dist/rpc.d.ts",
-            "default": "./src/rpc.ts"
-        }
-    },
-    "prisma": {
-        "seed": "bun prisma/seed.ts"
-    },
+    "private": true,
     "scripts": {
-        "dev": "bun --hot src/server.ts & bun --hot src/worker.ts & wait",
-        "start": "bun src/server.ts",
-        "seed": "bun prisma/seed.ts",
-        "db:seed": "bun prisma/seed.ts",
-        "db:seed:rbac": "bun prisma/seed-rbac.ts",
-        "worker": "bun src/worker.ts",
-        "worker:dev": "bun --hot src/worker.ts",
-        "typecheck": "tsc --noEmit",
-        "typecheck:heap": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
-        "build": "prisma generate && NODE_OPTIONS=--max-old-space-size=4096 tsc -p tsconfig.build.json",
-        "test": "bun ../../scripts/check-bun-version.ts && bun scripts/test-parallel.ts",
-        "test:serial": "bun ../../scripts/check-bun-version.ts && NODE_ENV=test bun test --serial --timeout 60000 --path-ignore-patterns '**/migration/**'",
-        "test:setup": "bunx prisma generate && if [ -f .env.test ]; then scripts/prisma-test-target.sh migrate deploy; else DATABASE_URL=\"${DATABASE_URL:-postgresql://hris@localhost:5432/hris_test?schema=public}\" bunx prisma migrate deploy; fi",
-        "check:conventions": "bun scripts/check-conventions.ts",
-        "check:arch": "NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/",
-        "check": "bun run check:conventions && bun run check:arch",
-        "gate": "bun run check:conventions && bun run check:arch && bun run typecheck",
-        "gen:feature": "bun scripts/gen-feature.ts"
-    },
-    "dependencies": {
-        "@hris/shared": "workspace:*",
-        "@prisma/adapter-pg": "7.9.1",
-        "@prisma/client": "7.9.1",
-        "bullmq": "^5.78.0",
-        "csv-parse": "^7.0.3",
-        "envalid": "^8.2.0",
-        "exceljs": "^4.4.0",
-        "hono": "^4.13.16",
-        "ioredis": "^5.11.1",
-        "paseto": "^3.1.4",
-        "pg": "^8.21.0",
-        "sharp": "^0.35.5",
-        "winston": "^3.19.0",
-        "zod": "^4.6.7"
-    },
-    "devDependencies": {
-        "@types/bun": "1.4.3",
-        "@types/node": "^25.9.3",
-        "@types/pg": "8.21.0",
-        "@types/uuid": "^11.0.0",
-        "archunit": "^2.5.5",
-        "dotenv": "^17.4.2",
-        "prisma": "7.9.1",
-        "ts-morph": "^28.0.0",
-        "typescript": "^6.0.3"
+        "dev": "go run ./cmd/api & go run ./cmd/worker & wait",
+        "start": "go run ./cmd/api",
+        "worker": "go run ./cmd/worker",
+        "migrate": "go run ./cmd/migrate",
+        "seed": "go run ./cmd/seed",
+        "seed:rbac": "go run ./cmd/seed --rbac-only",
+        "typecheck": "go build ./...",
+        "build": "go build -o dist/ ./cmd/...",
+        "fmt:check": "test -z \"$(gofmt -l .)\"",
+        "lint": "go tool golangci-lint run ./...",
+        "sqlc:diff": "go tool sqlc diff",
+        "check:arch": "go test -count=1 ./internal/archtest/...",
+        "vulncheck": "go tool govulncheck ./...",
+        "test": "go test -race -count=1 ./...",
+        "test:setup": "set -a && . ./.env.test && set +a && go run ./cmd/migrate",
+        "check": "bun run check:arch",
+        "gate": "go vet ./... && bun run fmt:check && bun run lint && bun run sqlc:diff && bun run check:arch"
     }
 }

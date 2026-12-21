@@ -1,0 +1,97 @@
+# sqlc config (ADR 0031 §5). The goose files in migrations/ are the schema.
+# `go tool sqlc generate` writes the store packages; `go tool sqlc diff` checks that the committed files match.
+#
+# One entry per package that owns queries. The platform entry holds the shared queries (liveness,
+# authenticate, act-as). Each module has its own entry below, with a placeholder `Ping` query so
+# `sqlc diff` passes before the module has a real one. A parallel sub-track edits only its own
+# queries.sql and never this file (plan N5).
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/db/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/db/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/auth/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/auth/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/me/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/me/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/rbac/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/rbac/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/user/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/user/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/master/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/master/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/activitylog/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/activitylog/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/seed/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/seed/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false

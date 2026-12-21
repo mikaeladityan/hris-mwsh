@@ -19,6 +19,6 @@
     "generate": "bun scripts/generate.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "gate": "bun run lint && bun run bundle && bun run generate && git diff --exit-code -- . && bun run typecheck && bun run test"
+    "gate": "bun run lint && bun run bundle && bun run generate && git diff --exit-code -- . ../../apps/api/internal/contract ../../apps/api/internal/platform/rbac/permissions_gen.go && bun run typecheck && bun run test"
   }
 }

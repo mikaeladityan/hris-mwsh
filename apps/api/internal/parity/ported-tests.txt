@@ -1,0 +1,107 @@
+apps/api/src/lib/paseto.test.ts | internal/platform/auth: TestAccessTokenFromCurrentAPIDecrypts, TestDecryptRefusesBadTokens, TestEncryptAccessRoundTripKeepsMilliseconds, TestEncryptRefreshRoundTrip, TestIdentifiers
+apps/api/src/lib/password.test.ts | internal/platform/auth: TestBunPasswordHashVerifies, TestHashPasswordUsesBunParameters, TestVerifyPasswordMalformedHash
+apps/api/src/test/activity-log/bootstrap.test.ts | internal/modules/activitylog: TestRegisterJobsAddsTheWorkerAndOnePeriodicJob, TestDailyScheduleFiresAt0300WIB
+apps/api/src/test/activity-log/cleanup-lock.test.ts | internal/modules/activitylog: TestCleanAnswers409WhileACleanIsPending, TestCleanAcceptsANewCleanAfterTheLastOneEnded
+apps/api/src/test/activity-log/permissions.test.ts | internal/platform/rbac: TestCatalogMatchesPermissionsYAML, TestEveryKeyHasAConstant
+apps/api/src/test/activity-log/processor.test.ts | internal/modules/activitylog: TestManualCleanDeletesOldRowsAndWritesOneCleanLog, TestManualCleanRefusesABadPayloadBeforeDeleting, TestRetentionWritesOneCleanLogBySystem, TestRetentionAlwaysUses365Days
+apps/api/src/test/activity-log/route.test.ts | internal/modules/activitylog: TestListRequiresAToken, TestListRequiresTheReadPermission, TestListAnswersThePaginatedShape, TestCleanEnqueuesAJobAndLogsTheStart, TestCleanStatusReportsAQueuedJob
+apps/api/src/test/activity-log/schema.test.ts | internal/modules/activitylog: TestListRefusesBadQueries, TestListParsesDatesAndTimestamps, TestCleanRefusesBadBodies, TestCleanAcceptsTheCeiling
+apps/api/src/test/activity-log/service.test.ts | internal/modules/activitylog: TestListFiltersByActivityNewestFirst, TestListPaginatesAndReportsTotal, TestListCapsTheTotalAtTheListWindow, TestPruneDeletesInBatches
+apps/api/src/test/arch/calc-purity.arch.test.ts | dropped: it guards the calc modules of the ERP snapshot; the kept modules have no calc code, and the Go layer rules hold in internal/archtest
+apps/api/src/test/arch/cross-feature-imports.test.ts | moved: internal/archtest - the rule module-never-imports-module is the Go form of the cross-feature import rule
+apps/api/src/test/arch/dependencies.arch.test.ts | moved: internal/archtest - the layer direction and the no-http-framework rule are checks of the Go import graph
+apps/api/src/test/arch/layers.arch.test.ts | moved: internal/archtest - the Go layer direction (platform never imports modules, store is the lowest layer) replaces the route, controller, service layers
+apps/api/src/test/arch/module-folders.arch.test.ts | moved: internal/archtest - one folder per module under internal/modules, checked through the import graph; the file suffix rule has no Go form
+apps/api/src/test/arch/naming.arch.test.ts | moved: .golangci.yml - Go naming and file rules come from golangci-lint; the TypeScript suffixes do not exist in Go
+apps/api/src/test/arch/prisma-client.arch.test.ts | moved: .golangci.yml - Prisma is gone; depguard bans database/sql drivers and ORMs, and sqlc owns the SQL
+apps/api/src/test/arch/queue.arch.test.ts | moved: cmd/worker - BullMQ is gone; TestWorkerRegistersEveryJobKind proves that each River job kind has a worker
+apps/api/src/test/arch/slices.arch.test.ts | moved: internal/archtest - the module-never-imports-module rule keeps each feature slice apart
+apps/api/src/test/auth/auth.access-revocation.test.ts | internal/modules/auth: TestAnAccessTokenIssuedBeforeTheRevocationEnds, TestAnActAsTokenEndsWhenTheActorIsRevoked; internal/platform/httpx/middleware: TestAuthenticateRefusesATokenIssuedBeforeTheAccountRevocation
+apps/api/src/test/auth/auth.family-claim.test.ts | internal/modules/auth: TestAccessTokenCarriesTheFamilyOfTheRefreshToken; internal/platform/httpx/middleware: TestAuthenticateRefusesADeadFamily
+apps/api/src/test/auth/auth.login-limiter.test.ts | internal/modules/auth: TestANewAttemptGivesBothCountersATTL, TestACounterOverTheLimitAnswers429AndNowExpires, TestTheIPCounterOverItsLimitRefusesEveryEmail, TestASuccessfulLoginResetsThePairCounter
+apps/api/src/test/auth/auth.login-lock.test.ts | internal/modules/auth: TestASuspendThatCommitsWhileLoginWaitsLeavesNoRefreshToken, TestLoginFirstThenASuspendLeavesNoLiveToken, TestASuspendFirstThenLoginIsRefusedAndCreatesNoToken
+apps/api/src/test/auth/auth.revocation-time.test.ts | internal/modules/auth: TestLoginIssuesALaterIatThanTheRevocationTime, TestRefreshIssuesALaterIatThanTheRevocationTime; internal/modules/me: TestChangePasswordStampsTheRevocationTime
+apps/api/src/test/auth/auth.route.test.ts | internal/modules/auth: TestLoginReturnsTokensAndRefreshCookie, TestRefreshRotatesTheTokenPair, TestLogoutRevokesTheFamilyAndClearsTheCookie, TestMeReturnsTheAccount, TestEveryRouteNeedsTheBFFCredential
+apps/api/src/test/auth/auth.schema.test.ts | internal/modules/auth: TestLoginValidatesTheBody, TestLoginRejectsAFormBody; internal/platform/httpx/middleware: TestValidatorChecksTheEmailFormat
+apps/api/src/test/auth/auth.service.test.ts | internal/modules/auth: TestLoginRefusesBadCredentialsWithOneMessage, TestRefreshReuseRevokesTheFamily, TestLoginLowerCasesTheEmail, TestIsSystemComesFromThePositionOfTheRole
+apps/api/src/test/auth/refresh-token-cleanup.queue.test.ts | internal/modules/auth: TestCleanupScheduleIsFourInTheMorningInJakarta, TestCleanupJobRetriesThreeTimesWithExponentialBackoff, TestTheCleanupJobIsUnique
+apps/api/src/test/auth/refresh-token-cleanup.route.test.ts | internal/modules/auth: TestATokenWhoseRowTheJobDeletedGets401AndNoNewToken, TestALiveTokenStillRotatesAfterCleanup, TestARevokedTokenInsideTheRetentionIsRefusedAsReuseNotAsUnknown
+apps/api/src/test/auth/refresh-token-cleanup.service.test.ts | internal/modules/auth: TestCleanupDeletesARevokedRowThatExpiredBeforeTheCutoff, TestCleanupKeepsRowsInsideTheRetention, TestCleanupDeletesInBatchesOfAThousand
+apps/api/src/test/auth/refresh-token-cleanup.worker.test.ts | internal/modules/auth: TestCleanupWorkerDeletesRowsPastRetentionAndWritesNoActivityEntry, TestCleanupWorkerLogsOneLineWithTheDeletedCount, TestCleanupWorkerReturnsTheDeleteError
+apps/api/src/test/auth/refresh-token-retention.env.test.ts | internal/platform/config: TestLoadAppliesDefaults, TestLoadRejectsNonPositiveTTLAndRetention
+apps/api/src/test/conventions/k6-fixture-safety.test.ts | dropped: it checks the k6 load-test fixtures of the TypeScript API, which T15 deletes with apps/api/scripts
+apps/api/src/test/conventions/r002.test.ts | moved: .golangci.yml - rule R002 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r003.test.ts | moved: .golangci.yml - rule R003 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r004.test.ts | moved: .golangci.yml - rule R004 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r005.test.ts | moved: .golangci.yml - rule R005 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r006.test.ts | moved: .golangci.yml - rule R006 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r007.test.ts | moved: .golangci.yml - rule R007 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r009.test.ts | moved: .golangci.yml - rule R009 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r010.test.ts | moved: .golangci.yml - rule R010 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r011.test.ts | moved: .golangci.yml - rule R011 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r012.test.ts | moved: .golangci.yml - rule R012 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/conventions/r013.test.ts | moved: .golangci.yml - rule R013 checks a TypeScript construct; golangci-lint and internal/archtest hold the Go rules
+apps/api/src/test/isolation/parallel-database-isolation.test.ts | internal/platform/db/dbtest: TestDatabaseCloneNamesAreNotShared; internal/platform/db: TestPackageGetsItsOwnClone
+apps/api/src/test/isolation/parallel-redis-isolation.test.ts | internal/platform/db/dbtest: TestRedisSlotsAreNotShared; internal/platform/redis: TestSlotFlushedAtStart
+apps/api/src/test/lib/activity-logger.act-as.test.ts | internal/platform/activity: TestLogInAnActAsSessionNamesTheRealActorAndPrefixesTheTarget, TestLogAsNamesTheActorAndThePrefixOfTheTarget
+apps/api/src/test/lib/activity-logger.batch.test.ts | internal/platform/activity: TestLogForNamesTheActorItIsGiven, TestLogAsTxJoinsTheCallersTransaction, TestLogNeverFailsTheRequest
+apps/api/src/test/lib/best-effort.test.ts | dropped: the helper has no caller in the kept modules; Go code handles a best-effort failure where it happens (TestUploadPhotoStillAnswers200WhenTheOldObjectCannotBeDeleted)
+apps/api/src/test/lib/business-day.test.ts | dropped: the helper has no caller in the kept modules and the Go API does not carry it
+apps/api/src/test/lib/chunk.test.ts | dropped: the helper has no caller in the kept modules and the Go API does not carry it
+apps/api/src/test/lib/csv.test.ts | dropped: the CSV import code has no caller in the kept modules and the Go API does not carry it
+apps/api/src/test/lib/document-file.test.ts | dropped: the document file check has no caller in the kept modules and the Go API does not carry it
+apps/api/src/test/lib/get.file.test.ts | dropped: the upload reader has no caller in the kept modules; the Go modules read multipart with their own body limits (TestUploadPhotoRefusesABadFileWith422AndStoresNothing)
+apps/api/src/test/lib/idempotency.test.ts | dropped: the helper has no caller in the kept modules and the Go API does not carry it
+apps/api/src/test/lib/image.test.ts | internal/modules/me: TestCheckImageAcceptsRealJPEGPNGAndWebP, TestUploadPhotoFitsInside512WithoutChangingTheRatio, TestUploadPhotoDoesNotEnlargeASmallImage, TestUploadPhotoStoresAJPEGForEverySourceFormat
+apps/api/src/test/lib/import.cache.test.ts | dropped: the import cache has no caller in the kept modules and the Go API does not carry it
+apps/api/src/test/lib/log-text.test.ts | internal/modules/user: TestGrantLogLines
+apps/api/src/test/lib/logger.test.ts | internal/platform/logging: TestNewWritesJSONAtTheConfiguredLevel, TestUnknownLevelMeansInfo
+apps/api/src/test/lib/prisma-errors.test.ts | dropped: it proves the shape of Prisma error codes; the Go modules read pgx errors, which their module tests cover
+apps/api/src/test/lib/rate-counter.test.ts | internal/modules/auth: TestANewAttemptGivesBothCountersATTL, TestACounterWithoutATTLGetsOneOnTheNextAttempt
+apps/api/src/test/lib/rbac-helpers.test.ts | internal/modules/rbac: TestNormalizeSlug, TestWouldCreateCycle, TestBuildTreeKeepsOrderAndTurnsOrphansIntoRoots; internal/platform/rbac: TestDescendantIDs
+apps/api/src/test/lib/role-assignment.test.ts | internal/platform/rbac: TestIsProtectedRole, TestMissingPermissions; internal/modules/rbac: TestAccountAssignProtection, TestAccountAssignDelegation, TestRolePermissionsDelegation; internal/modules/user: TestChangeRole
+apps/api/src/test/lib/s3.presign-limit.test.ts | internal/platform/storage: TestPresignGetSignsTheKeyForTheTTLWithoutANetworkCall, TestPresignGetOnAWSUsesTheBucketHost
+apps/api/src/test/lib/s3.test.ts | internal/platform/storage: TestGenerateKeyHasModuleEntityAndRandomName, TestPutSendsTheBytesWithTheContentType, TestDeleteSendsADeleteForTheKey, TestPutAndDeleteReturnTheErrorOfTheServer
+apps/api/src/test/lib/seed-guard.test.ts | internal/seed: TestAssertTargetReturnsTheDatabaseWhenTheConfirmationMatches, TestAssertTargetRefusesWithoutConfirmationAndNamesTheTarget, TestAssertTargetRefusesAnotherDatabase, TestAssertTargetRefusesAMissingDatabaseURL
+apps/api/src/test/lib/sql-like.test.ts | internal/modules/activitylog: TestListSearchTreatsWildcardsAsText; internal/modules/me: TestTargetSearchOutsideTheScopeFindsNothingAndWildcardsAreLiteral; internal/modules/rbac: TestDivisionListSearchIsLiteral
+apps/api/src/test/lib/table-report.test.ts | dropped: the table report builder has no route in the kept modules and the Go API does not carry it
+apps/api/src/test/lists/list-tie-break.test.ts | internal/modules/activitylog: TestListEqualCreatedAtOrdersByIDDescending; internal/modules/me: TestListNotificationsNewestFirstThenByIDAndTakeDefaultsTo50
+apps/api/src/test/master/user/route.test.ts | internal/modules/master: TestMasterUserListRequiresAuthAndPermission, TestMasterUserListThinShapeAndSearch, TestMasterUserListValidation
+apps/api/src/test/master/user/service.test.ts | internal/modules/master: TestMasterUserListOnlyActiveNonSystemNonDeveloperWithAProfile, TestMasterUserListOrderAndPaging
+apps/api/src/test/me/act-as/act-as.route.test.ts | internal/modules/me: TestActAsRoutesNeedAToken, TestAccountWithoutCapabilityGets403NotEligible, TestResumeHasNoCapabilityGuardSoWithoutASessionItAnswers404
+apps/api/src/test/me/act-as/act-as.service.test.ts | internal/modules/me: TestStatusStaysOpenForAnAccountThatCannotStart, TestStatusCanStartForAGranteeAndASystemAccountAndShowsTheSession, TestStatusThroughAnActAsTokenShowsTheSessionOfTheActor
+apps/api/src/test/me/address/address.route.test.ts | internal/modules/me: TestCreateAddressAnswers201WithTheRowAndLogsIt, TestCreateAddressRefusesABadBodyWith422
+apps/api/src/test/me/address/address.service.test.ts | internal/modules/me: TestListAddressesReturnsOnlyTheAddressesOfTheTokenAccountOldestFirst, TestCreateWithIsDefaultUnsetsTheOtherDefault, TestUpdateAddressChangesOnlyTheNamedFields, TestUpdateAddressClearsThePostalCodeWithNull
+apps/api/src/test/me/me.route.test.ts | internal/modules/me: TestGetProfileReturnsTheFullProfile, TestUploadPhotoStoresTheImageAndAnswersASignedURL, TestChangePasswordRefusesABadBodyWith422, TestUploadPhotoRefusesABadFileWith422AndStoresNothing
+apps/api/src/test/me/me.service.test.ts | internal/modules/me: TestGetProfileOfAnAccountWithoutAProfileRowIs401, TestUploadPhotoDeletesTheOldObjectWhenReplacing, TestChangePasswordUpdatesTheHashAndRevokesTheRefreshTokens, TestChangePasswordWithAWrongCurrentPasswordChangesNothing
+apps/api/src/test/me/notification/notification.routes.test.ts | internal/modules/me: TestNotificationRoutesNeedAToken, TestListNotificationsNewestFirstThenByIDAndTakeDefaultsTo50, TestListNotificationsDoesNotListAnotherAccountsRows
+apps/api/src/test/me/signature/signature.route.test.ts | internal/modules/me: TestSignatureRoutesNeedAToken, TestUploadSignatureStoresTheObjectAndCreatesOneActiveRow
+apps/api/src/test/me/signature/signature.service.test.ts | internal/modules/me: TestGetSignatureIsNullWhenThereIsNoActiveSignature, TestSecondUploadDeactivatesTheOldRowKeepsItAndNeverDeletesItsObject, TestUploadSignatureRefusesABadFileWith422AndStoresNothing
+apps/api/src/test/middleware/auth.act-as.test.ts | internal/modules/auth: TestMeAnswersForTheTargetOfAnActAsToken, TestMeRefusesAnActAsTokenOfAnEndedSession
+apps/api/src/test/middleware/auth.issued-at.test.ts | internal/platform/httpx/middleware: TestAuthenticateRefusesAnIatThatIsNotATimestamp, TestAuthenticateRefusesATokenIssuedBeforeTheAccountRevocation
+apps/api/src/test/middleware/error.handler.test.ts | internal/platform/httpx: TestWriteErrorBodyOfAppError, TestWriteErrorUnhandledHidesCause, TestWriteErrorServiceUnavailableSetsRetryAfter, TestUnknownPathAnswersLikeHonoNotFound
+apps/api/src/test/middleware/forbid-act-as.routes.test.ts | internal/parity: TestGuards
+apps/api/src/test/middleware/permission.test.ts | internal/parity: TestEveryPermissionKeyIsEnforced; internal/platform/rbac: TestHasPerm
+apps/api/src/test/middleware/rate.limit.test.ts | internal/platform/httpx/middleware: TestRateLimitRefusesPastTheMaximum, TestRateLimitIgnoresSpoofedForwardedFor, TestRateLimitFailsClosedWhenRedisIsDown
+apps/api/src/test/middleware/request.logger.credentials.test.ts | dropped: the Go API has no request logger and never writes a request body to a log; the audit entry holds no body (TestLoginWritesTheActivityLog)
+apps/api/src/test/middleware/request.logger.test.ts | dropped: the Go API has no request-body logger; slog writes one JSON line per event (internal/platform/logging)
+apps/api/src/test/rbac/account.route.test.ts | internal/modules/rbac: TestAccountListAuth, TestAccountAssignAssignsRoleAndRevokesTokens, TestAccountAssignValidationAndNotFound
+apps/api/src/test/rbac/act-as-scope.test.ts | internal/platform/rbac: TestDescendantIDs; internal/modules/me: TestStatusCanStartForAGranteeAndASystemAccountAndShowsTheSession
+apps/api/src/test/rbac/act-as-session.test.ts | internal/platform/rbac: TestActAsStoreLifecycle, TestActAsStoreIgnoresCorruptValue, TestSessionExpired
+apps/api/src/test/rbac/division.route.test.ts | internal/modules/rbac: TestDivisionRoutesAuth, TestDivisionCreate, TestDivisionTree, TestDivisionHardDelete
+apps/api/src/test/rbac/division.service.test.ts | internal/modules/rbac: TestDivisionParallelMovesFormNoCycle, TestDivisionUpdateCycle, TestDivisionHideNeedsEmptyDivision
+apps/api/src/test/rbac/lock-wait.service.test.ts | internal/modules/rbac: TestLockWaitUpdateRolePermissionsWaitsOnRbacGrant, TestLockWaitHideDivisionWaitsOnRbacGrant, TestLockWaitPositionWritesWaitOnPositionOrder
+apps/api/src/test/rbac/permission.route.test.ts | internal/modules/rbac: TestPermissionList, TestPermissionListAuth
+apps/api/src/test/rbac/position.route.test.ts | internal/modules/rbac: TestPositionRoutesAuth, TestPositionCreate, TestPositionList, TestPositionOrderBodyLimit
+apps/api/src/test/rbac/position.service.test.ts | internal/modules/rbac: TestPositionParallelCreatesGetDistinctRanks, TestPositionReorder, TestPositionDeleteGuards
+apps/api/src/test/rbac/rbac-access.route.test.ts | internal/modules/rbac: TestAccountAssignHolderReadsEverythingAndMutatesNothing, TestUnregisteredMethodIsNotFound, TestDivisionEveryRBACReadKeyReads
+apps/api/src/test/rbac/role.route.test.ts | internal/modules/rbac: TestRoleRoutesAuth, TestRoleCreate, TestRoleList, TestRoleDelete
+apps/api/src/test/rbac/role.service.test.ts | internal/modules/rbac: TestRolePermissionsDelegation, TestRolePermissionsProtectedRoles, TestRolePermissionsStaleToken
+apps/api/src/test/rbac/seed-rbac.test.ts | internal/seed: TestRbacHoldsTheGenericBase, TestRbacSecondRunCreatesNothingAndChangesNothing, TestRbacSkipsAPositionWhoseNameExistsUnderAnotherSlugAndRanksAfterTheLargest, TestRbacRefusesADivisionNamedSystemUnderAnotherSlug, TestRbacRefusesANonSystemPositionFoundBySlug, TestRbacRefusesANonSystemPositionFoundByName, TestRunSeedsTheBaseAndTheSuperAdmin, TestRunTwiceKeepsOneAccountAndOneProfileAndUpdatesThePassword, TestRunRBACOnlyTouchesNoAccount, TestPasswordRule; internal/app: TestSeededSuperAdminSignsIn, TestSeededSuperAdminWithAHashFromTheCurrentAPISignsIn
+apps/api/src/test/setup.reset.test.ts | moved: internal/platform/db/dbtest - ResetAccessData truncates the access tables per test; dbtest clones one database per package, so no singleton row outlives a reset
+apps/api/src/test/test-environment.test.ts | internal/platform/db/dbtest: TestCloneName, TestParseEnvFile
+apps/api/src/test/user/act-as-grant.route.test.ts | internal/modules/user: TestGrantRequiresASystemAccount, TestGrantSetReadRevoke, TestGrantSuspendedCallerIsRefused
+apps/api/src/test/user/act-as-grant.service.test.ts | internal/modules/user: TestGrantCallerIsReReadInTheDatabase, TestGrantParallelSavesEndWithOneSet, TestGrantSaveWaitsForTheRowLock
+apps/api/src/test/user/user.act-as-flags.test.ts | internal/modules/user: TestListActAsFlags, TestListStatementsDoNotGrowWithThePage
+apps/api/src/test/user/user.route.test.ts | internal/modules/user: TestEveryRouteAnswers401And403, TestListUsersEnvelopeShape, TestListUsersRequiresAuthAndPermission, TestCreateUser
+apps/api/src/test/user/user.service.test.ts | internal/modules/user: TestChangeRole, TestChangeStatus, TestResetPassword, TestHardDelete, TestProtectedRoleIsRecheckedUnderTheGrantLock

@@ -18,7 +18,7 @@ describe("Bun runtime pin", () => {
     test("every CI Bun setup reads the canonical package.json pin", async () => {
         const workflow = await Bun.file(new URL("../../.github/workflows/sop-gate.yml", import.meta.url)).text();
         const setups = [...workflow.matchAll(/uses: oven-sh\/setup-bun@[0-9a-f]{40} # v2\s+with:\s+([^\n]+)/g)];
-        expect(setups).toHaveLength(8);
+        expect(setups).toHaveLength(6);
         for (const setup of setups) expect(setup[1]).toBe('bun-version-file: "package.json"');
     });
 });

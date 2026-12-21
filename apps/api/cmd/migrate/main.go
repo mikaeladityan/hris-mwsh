@@ -1,0 +1,91 @@
+// Command migrate brings the database up to date: the embedded goose files first, then River's own
+// tables, so one run sets up every table (ADR 0031 §2, ADR 0034 §2).
+// Usage: migrate [up|down|status]. The default is up. down reverts one goose migration only.
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/migrations"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "migrate:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	command := "up"
+	if len(args) > 0 {
+		command = args[0]
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	pool, err := db.NewPool(ctx, cfg.DatabaseURL, 2)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	sqlDB := stdlib.OpenDBFromPool(pool)
+	defer func() { _ = sqlDB.Close() }()
+
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
+	if err != nil {
+		return fmt.Errorf("goose provider: %w", err)
+	}
+
+	switch command {
+	case "up":
+		results, err := provider.Up(ctx)
+		if err != nil {
+			return fmt.Errorf("goose up: %w", err)
+		}
+		for _, r := range results {
+			fmt.Printf("goose: applied %s\n", r.Source.Path)
+		}
+		if err := jobs.Migrate(ctx, pool); err != nil {
+			return err
+		}
+		fmt.Println("river: migrations are current")
+	case "down":
+		result, err := provider.Down(ctx)
+		if err != nil {
+			return fmt.Errorf("goose down: %w", err)
+		}
+		fmt.Printf("goose: reverted %s\n", result.Source.Path)
+	case "status":
+		return printStatus(ctx, provider)
+	default:
+		return fmt.Errorf("unknown command %q (use up, down, or status)", command)
+	}
+	return nil
+}
+
+func printStatus(ctx context.Context, provider *goose.Provider) error {
+	statuses, err := provider.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("goose status: %w", err)
+	}
+	for _, s := range statuses {
+		fmt.Printf("%-8s %s\n", s.State, s.Source.Path)
+	}
+	return nil
+}

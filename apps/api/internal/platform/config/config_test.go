@@ -1,0 +1,188 @@
+package config_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
+)
+
+const goodKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+const goodBFFSecret = "bff-secret-of-at-least-32-characters!"
+
+func setRequired(t *testing.T) {
+	t.Helper()
+	t.Setenv("DATABASE_URL", "postgresql://u@localhost:5432/db")
+	t.Setenv("PASETO_LOCAL_KEY", goodKey)
+	t.Setenv("BFF_SECRET", goodBFFSecret)
+}
+
+// BR3: the API refuses to start without the BFF secret, and a short secret is refused.
+func TestLoadAPIRequiresALongBFFSecret(t *testing.T) {
+	setRequired(t)
+	t.Setenv("BFF_SECRET", "")
+	if _, err := config.LoadAPI(); err == nil || !strings.Contains(err.Error(), "BFF_SECRET") {
+		t.Fatalf("missing secret: err = %v", err)
+	}
+	t.Setenv("BFF_SECRET", strings.Repeat("x", 31))
+	if _, err := config.LoadAPI(); err == nil || !strings.Contains(err.Error(), "BFF_SECRET") {
+		t.Fatalf("31 characters: err = %v", err)
+	}
+	t.Setenv("BFF_SECRET", strings.Repeat("x", 32))
+	cfg, err := config.LoadAPI()
+	if err != nil || cfg.BFFSecret != strings.Repeat("x", 32) {
+		t.Fatalf("32 characters: cfg=%v err=%v", cfg.BFFSecret, err)
+	}
+}
+
+// The worker and the migrator do not take calls, so they start without the secret.
+func TestLoadDoesNotNeedTheBFFSecret(t *testing.T) {
+	setRequired(t)
+	t.Setenv("BFF_SECRET", "")
+	if _, err := config.Load(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadAppliesDefaults(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Port != 3000 || cfg.Host != "127.0.0.1" {
+		t.Fatalf("listen = %s:%d, want 127.0.0.1:3000", cfg.Host, cfg.Port)
+	}
+	if cfg.AccessTokenTTLSec != 900 || cfg.RefreshTokenTTLSec != 2592000 || cfg.RefreshTokenRetentionDays != 30 {
+		t.Fatalf("ttl defaults wrong: %+v", cfg)
+	}
+	if cfg.RefreshCookieName != "REFRESH-TOKEN" || cfg.Env != "development" {
+		t.Fatalf("defaults wrong: %+v", cfg)
+	}
+}
+
+func TestLoadFailsOnMissingRequiredValue(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("PASETO_LOCAL_KEY", goodKey)
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
+		t.Fatalf("err = %v, want a DATABASE_URL error", err)
+	}
+}
+
+func TestLoadRejectsBadPasetoKey(t *testing.T) {
+	setRequired(t)
+	t.Setenv("PASETO_LOCAL_KEY", "short")
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "PASETO_LOCAL_KEY") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestLoadRejectsNonPositiveTTLAndRetention(t *testing.T) {
+	for _, name := range []string{"ACCESS_TOKEN_TTL_SEC", "REFRESH_TOKEN_TTL_SEC", "REFRESH_TOKEN_RETENTION_DAYS"} {
+		t.Run(name, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv(name, "0")
+			if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), name) {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+func TestLoadRejectsUnknownEnv(t *testing.T) {
+	setRequired(t)
+	t.Setenv("NODE_ENV", "staging")
+	if _, err := config.Load(); err == nil {
+		t.Fatal("want an error for an unknown NODE_ENV")
+	}
+}
+
+// The S3 names and defaults match the TypeScript API (src/config/env.ts).
+func TestLoadReadsTheS3SettingsWithTheTypeScriptDefaults(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3Bucket != "hris" || cfg.S3Region != "auto" || cfg.S3Endpoint != "" || cfg.S3PresignedTTLSec != 3600 {
+		t.Fatalf("S3 defaults wrong: bucket=%q region=%q endpoint=%q ttl=%d", cfg.S3Bucket, cfg.S3Region, cfg.S3Endpoint, cfg.S3PresignedTTLSec)
+	}
+
+	t.Setenv("S3_BUCKET", "files")
+	t.Setenv("S3_ENDPOINT", "http://127.0.0.1:9000")
+	t.Setenv("S3_ACCESS_KEY_ID", "key-id")
+	t.Setenv("S3_SECRET_ACCESS_KEY", "key-secret")
+	t.Setenv("S3_PRESIGNED_TTL_SEC", "120")
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3Bucket != "files" || cfg.S3Endpoint != "http://127.0.0.1:9000" || cfg.S3AccessKeyID != "key-id" || cfg.S3SecretAccessKey != "key-secret" || cfg.S3PresignedTTLSec != 120 {
+		t.Fatalf("S3 settings not read: %+v", cfg)
+	}
+}
+
+func TestLoadRefusesANonPositiveS3PresignedTTL(t *testing.T) {
+	setRequired(t)
+	t.Setenv("S3_PRESIGNED_TTL_SEC", "0")
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "S3_PRESIGNED_TTL_SEC") {
+		t.Fatalf("err = %v, want a refusal that names S3_PRESIGNED_TTL_SEC", err)
+	}
+}
+
+func TestStringDoesNotLeakSecrets(t *testing.T) {
+	setRequired(t)
+	t.Setenv("REDIS_PASSWORD", "redis-secret")
+	t.Setenv("S3_SECRET_ACCESS_KEY", "s3-secret-value")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range []string{cfg.String(), cfg.LogValue().String()} {
+		if strings.Contains(out, goodKey) || strings.Contains(out, goodBFFSecret) || strings.Contains(out, "redis-secret") || strings.Contains(out, "s3-secret-value") || strings.Contains(out, "u@localhost") {
+			t.Fatalf("secret leaked: %s", out)
+		}
+	}
+}
+
+// ADR 0031 §9: CORS_ORIGINS and COOKIE_DOMAIN are read with the rest of the environment.
+func TestLoadReadsCORSOriginsAndCookieDomain(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.AllowedOrigins(), "|"); got != "http://localhost:3001|http://localhost:3002" {
+		t.Fatalf("default origins = %q", got)
+	}
+	if cfg.CookieDomain != "" {
+		t.Fatalf("default cookie domain = %q, want empty", cfg.CookieDomain)
+	}
+
+	t.Setenv("CORS_ORIGINS", " https://a.example , ,https://b.example ")
+	t.Setenv("COOKIE_DOMAIN", ".example.com")
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.AllowedOrigins(), "|"); got != "https://a.example|https://b.example" {
+		t.Fatalf("origins = %q, want the trimmed non-empty entries", got)
+	}
+	if cfg.CookieDomain != ".example.com" {
+		t.Fatalf("cookie domain = %q", cfg.CookieDomain)
+	}
+}
+
+// An empty CORS_ORIGINS keeps the default, as the TypeScript API did.
+func TestAllowedOriginsFallsBackWhenEmpty(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORS_ORIGINS", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.AllowedOrigins()) != 2 {
+		t.Fatalf("origins = %v, want the two defaults", cfg.AllowedOrigins())
+	}
+}
