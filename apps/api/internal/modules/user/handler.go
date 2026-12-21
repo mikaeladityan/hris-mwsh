@@ -3,7 +3,6 @@ package user
 import (
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -83,24 +82,12 @@ func decodeBody[T any](r *http.Request) (T, error) {
 	return v, nil
 }
 
-// checkPassword enforces the four character rules of the password. The OpenAPI schema states them in its
-// description only (its regular-expression engine has no lookahead), so the request validator checks the
-// length and this function checks the rest. Each failed rule is one issue, as with the zod regular expressions.
+// checkPassword enforces the character rules of the password (platform/auth); the request validator
+// checks the length. Each failed rule is one issue, as with the zod regular expressions.
 func checkPassword(password string) error {
-	rules := []struct {
-		pattern *regexp.Regexp
-		message string
-	}{
-		{regexp.MustCompile(`[A-Z]`), "Password harus memiliki setidaknya satu huruf besar"},
-		{regexp.MustCompile(`[a-z]`), "Password harus memiliki setidaknya satu huruf kecil"},
-		{regexp.MustCompile(`[0-9]`), "Password harus memiliki setidaknya satu angka"},
-		{regexp.MustCompile(`[^A-Za-z0-9]`), "Password harus memiliki setidaknya satu karakter spesial"},
-	}
 	var issues []issue
-	for _, rule := range rules {
-		if !rule.pattern.MatchString(password) {
-			issues = append(issues, issue{Code: "invalid_format", Path: []any{"password"}, Message: rule.message})
-		}
+	for _, message := range auth.PasswordRuleViolations(password) {
+		issues = append(issues, issue{Code: "invalid_format", Path: []any{"password"}, Message: message})
 	}
 	if len(issues) > 0 {
 		return httpx.Validation("Validasi gagal", issues)
