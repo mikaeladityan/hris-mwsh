@@ -33,7 +33,7 @@ flowchart LR
 
 One section per screen or dialog: the floorplan (`frontend-design`), one wireframe (layout and
 labels only, `design-board/references/wireframe.md`), and one `Elements` table. Write the data
-names and the action names; `@hris/shared` and the route file are the source after the contract
+names and the action names; the OpenAPI path file and the route file are the source after the contract
 lock. The endpoint column is a method and a path, not a DTO. A read may be one endpoint per
 screen; a write stays on the resource that owns the invariant (D12–D14, S10).
 
@@ -84,7 +84,7 @@ Ask the user for every list screen: "Mode daftar untuk <screen>? 1 = paginasi (d
 
 ## Forms
 
-| Form | Fields (from `@hris/shared`) | Server errors mapped | Status |
+| Form | Fields (from the form schema in `packages/shared/src/<module>/`) | Server errors mapped | Status |
 |---|---|---|---|
 | create | names only, for example `employee_id`, `days` | 409 → field, 422 → fields | planned |
 

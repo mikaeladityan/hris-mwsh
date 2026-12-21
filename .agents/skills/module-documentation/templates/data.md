@@ -1,8 +1,8 @@
 # <Module name> — Data
 
-Source of truth after migration: `apps/api/prisma/schema.prisma` and
-`apps/api/prisma/migrations/`. This file shows the model and the decisions, not every column
-type. Global ERD: `apps/api/docs/DATABASE.md`.
+Source of truth after migration: the goose files in `apps/api/migrations/` and the sqlc queries in
+`apps/api/internal/modules/<module>/queries.sql`. This file shows the tables and the decisions,
+not every column type. Global ERD: `apps/api/docs/DATABASE.md`.
 
 ## Model
 
@@ -17,28 +17,34 @@ erDiagram
     }
 ```
 
-## Models
+## Tables
 
-| Prisma model (table) | Purpose | Key constraints | Indexes | Status |
-|---|---|---|---|---|
-| `<Model>` (`<table>`) | <purpose> | `@@unique([<a>, <b>])` | `@@index([<a>, created_at])` | planned |
+| Table | Purpose | Key constraints | Indexes | Migration file | Status |
+|---|---|---|---|---|---|
+| `<table>` | <purpose> | `UNIQUE (<a>, <b>)` | `CREATE INDEX ... (<a>, created_at)` | `apps/api/migrations/<NNNNN>_<name>.sql` | planned |
+
+## Queries
+
+| Query (sqlc name) | Used by | Notes (lock, join, page) | Status |
+|---|---|---|---|
+| `<QueryName>` | `service*.go` of the module | <note> | planned |
 
 ## Enums
 
-| Prisma enum | `@hris/shared` export | Values | Status |
+| Database enum | Spec enum (`packages/contract/openapi/components/<module>.yaml`) | Values | Status |
 |---|---|---|---|
-| `<Enum>` | `<ENUM_VALUES>` in `packages/shared/src/enums.ts` | <values> | planned |
+| `<Enum>` | `<Enum>` | <values> | planned |
 
 `bun run check:parity` fails when the two lists differ.
 
 ## Normalization
 
-One row per new model (`backend-database/references/schema-design.md` §1). Name the reason of each
+One row per new table (`backend-database/references/schema-design.md` §1). Name the reason of each
 stored derived value.
 
-| Model (table) | Determinants | Check | Form |
+| Table | Determinants | Check | Form |
 |---|---|---|---|
-| `LeaveRequest` (`leave_requests`) | `id`, `slug` | <what each column depends on> | BCNF |
+| `leave_requests` | `id`, `slug` | <what each column depends on> | BCNF |
 
 ## Reference check
 
@@ -50,10 +56,10 @@ Only when another schema was a reference (`schema-design.md` §7). Delete this s
 
 ## Delete strategy (D11)
 
-| Model | Strategy | Archive / retention | Reason |
+| Table | Strategy | Archive / retention | Reason |
 |---|---|---|---|
-| `<Model>` | soft delete (`deleted_at`) | <rule> | <reason> |
+| `<table>` | soft delete (`deleted_at`) | <rule> | <reason> |
 
 ## Data rules
 
-- <invariant the DB enforces, for example a unique index, a foreign key, or a CHECK in the migration SQL>
+- <invariant the DB enforces, for example a unique index, a foreign key, or a CHECK in the goose SQL>
