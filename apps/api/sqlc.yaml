@@ -1,0 +1,20 @@
+# sqlc config (ADR 0031 §5). The goose files in migrations/ are the schema.
+# `go tool sqlc generate` writes the store packages; `go tool sqlc diff` checks that the committed files match.
+#
+# One entry per package that owns queries. A module adds its own entry:
+#   - queries: internal/modules/<module>/queries.sql
+#     gen.go.out: internal/modules/<module>/store
+# The platform entry below holds the shared liveness query, so `sqlc diff` has input before any module exists.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/db/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/db/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false

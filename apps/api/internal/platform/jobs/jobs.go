@@ -1,0 +1,64 @@
+// Package jobs sets up River, the job runner on Postgres (ADR 0034).
+//
+// cmd/worker runs the River client with workers. cmd/api only inserts jobs, through the
+// insert-only client, and a job that must commit with its data uses InsertTx with the same
+// transaction. Each job kind has one name constant here: the Go form of the old QUEUES registry.
+// The workers of a kind live in their own module (activitylog, auth), never here.
+package jobs
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivermigrate"
+)
+
+// Job kind names. A kind name is stored in the river_job table: never rename one.
+const (
+	// KindActivityLogCleanup deletes activity log rows past retention (BR14, ADR 0012).
+	KindActivityLogCleanup = "activity_log_cleanup"
+	// KindRefreshTokenCleanup deletes refresh token rows past retention (BR14, #341).
+	KindRefreshTokenCleanup = "refresh_token_cleanup"
+)
+
+// Migrate brings River's own tables up to the current version. cmd/migrate calls it after the
+// goose files, so one run sets up every table. It is safe to run again.
+func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	migrator, err := rivermigrate.New(riverpgxv5.New(pool), nil)
+	if err != nil {
+		return fmt.Errorf("jobs: new migrator: %w", err)
+	}
+	if _, err := migrator.Migrate(ctx, rivermigrate.DirectionUp, nil); err != nil {
+		return fmt.Errorf("jobs: migrate river: %w", err)
+	}
+	return nil
+}
+
+// NewInsertOnlyClient returns the client of cmd/api. It has no workers and never runs a job.
+func NewInsertOnlyClient(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{Logger: slog.Default()})
+	if err != nil {
+		return nil, fmt.Errorf("jobs: new insert-only client: %w", err)
+	}
+	return client, nil
+}
+
+// NewWorkerClient returns the client of cmd/worker. workers holds the registered job workers;
+// periodic holds the periodic jobs of the modules (nil for none). The default queue runs 10 jobs at once.
+func NewWorkerClient(pool *pgxpool.Pool, workers *river.Workers, periodic []*river.PeriodicJob) (*river.Client[pgx.Tx], error) {
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+		Logger:       slog.Default(),
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
+		Workers:      workers,
+		PeriodicJobs: periodic,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("jobs: new worker client: %w", err)
+	}
+	return client, nil
+}

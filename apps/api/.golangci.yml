@@ -1,0 +1,94 @@
+# golangci-lint v2 config (ADR 0031 §3, §10). Run: go tool golangci-lint run
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - errorlint
+    - gosec
+    - bodyclose
+    - noctx
+    - sqlclosecheck
+    - rowserrcheck
+  settings:
+    depguard:
+      rules:
+        # AC12, BR11: net/http is the only router. No HTTP framework.
+        no-http-framework:
+          list-mode: lax
+          files:
+            - $all
+          deny:
+            - pkg: github.com/gin-gonic/gin
+              desc: use net/http (BR11)
+            - pkg: github.com/labstack/echo
+              desc: use net/http (BR11)
+            - pkg: github.com/go-chi/chi
+              desc: use net/http (BR11)
+            - pkg: github.com/gofiber/fiber
+              desc: use net/http (BR11)
+            - pkg: github.com/gorilla/mux
+              desc: use net/http (BR11)
+            - pkg: github.com/julienschmidt/httprouter
+              desc: use net/http (BR11)
+            - pkg: github.com/valyala/fasthttp
+              desc: use net/http (BR11)
+        # Logs use log/slog (ADR 0031 §9).
+        no-std-log:
+          list-mode: lax
+          files:
+            - $all
+          deny:
+            - pkg: log$
+              desc: use log/slog (ADR 0031 §9)
+        # platform and contract never import modules (ADR 0031 §3).
+        platform-never-imports-modules:
+          list-mode: lax
+          files:
+            - "**/internal/platform/**"
+            - "**/internal/contract/**"
+          deny:
+            - pkg: github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules
+              desc: platform and contract never import a module (ADR 0031 §3)
+        # Nothing but a binary imports cmd.
+        nothing-imports-cmd:
+          list-mode: lax
+          files:
+            - "**/internal/**"
+          deny:
+            - pkg: github.com/mikaeladityan/hris-mwsh/apps/api/cmd
+              desc: cmd holds binaries; nothing imports it (ADR 0031 §3)
+        # Raw SQL lives in queries.sql (sqlc). No database/sql, no string-built SQL drivers beyond pgx.
+        no-database-sql:
+          list-mode: lax
+          files:
+            - $all
+          deny:
+            - pkg: github.com/lib/pq
+              desc: use pgx v5 (ADR 0031 §5)
+            - pkg: github.com/jmoiron/sqlx
+              desc: use sqlc and pgx (ADR 0031 §5)
+            - pkg: gorm.io/gorm
+              desc: use sqlc and pgx (ADR 0031 §5)
+
+  exclusions:
+    presets:
+      - comments
+      - std-error-handling
+    rules:
+      # Test files run httptest requests and child `go` commands without a context.
+      - path: _test\.go
+        linters:
+          - gosec
+          - noctx
+    paths:
+      - internal/contract/api.gen.go
+      - internal/modules/.*/store/.*\.go
+
+formatters:
+  enable:
+    - gofmt

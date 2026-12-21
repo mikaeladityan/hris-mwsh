@@ -1,0 +1,8 @@
+# oapi-codegen config (ADR 0032 §2). Input: packages/contract/openapi.bundled.yaml.
+# `bun run --cwd packages/contract generate` runs it; the drift gate covers api.gen.go.
+package: contract
+output: api.gen.go
+generate:
+  std-http-server: true
+  strict-server: true
+  models: true
