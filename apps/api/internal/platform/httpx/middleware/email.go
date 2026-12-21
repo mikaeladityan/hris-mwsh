@@ -33,6 +33,6 @@ func init() {
 		if validEmail(value) {
 			return nil
 		}
-		return errors.New(emailMessage)
+		return errors.New(emailMessage) //nolint:staticcheck // not a Go error text: it is the zod message that the client reads
 	}))
 }
