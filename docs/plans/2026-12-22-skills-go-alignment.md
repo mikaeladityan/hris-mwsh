@@ -70,9 +70,16 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | audit | – | claude:opus | fec10c2 | grep of TS-era backend terms; `apps/api` script names checked against `apps/api/package.json` | 0 | 5 findings (F1–F5); the other hits are correct history or web BFF text |
+| launch | T1–T2 | claude:sonnet (Orca `ctx_66fb0f7dd5d9`, run `run_1418f4797da8`) | 55c422e | `orca orchestration worker-start --spec-file /tmp/hris-fold/spec-goalign.md` | 0 | worker_done, outcome succeeded; the report left out the RED output |
+| T1 | T1 | claude:sonnet | 55c422e → 63428bc | `bun run check:skills`; `lessons.ts check`; `git diff --check` | 0 | F1, F2, F3, F6 lines name the Go code; `validator.go` answers 422 for a schema error and 400 for bad JSON |
+| T2 | T2 | claude:sonnet | 63428bc → 26e76e9 | the two script test files; `bun run test:scripts`; `check:golden`; `check:skills`; `check:workflow` | 0 | F4 `GOLDEN_ROOT` and `isGoldenPath`; F5 Go package roots; ADR 0019 amendment; README row; the worker amended its unpushed commit once for a test sort order |
+| RED (orchestrator) | T2 | claude:opus | 26e76e9 | the new tests against the scripts of 55c422e in a scratch worktree (`/tmp/hris-fold/red`, removed) | 1 (expected) | 2 fail: the Go-relative path test; the golden test file cannot import `GOLDEN_FOLDER` |
+| fix runner | T2 | claude:sonnet (send, `ctx_a418e7976ba1`) | 26e76e9 → c2290bf | the same checks | 0 | the spec of 55c422e put the Go runner inside `testdata/golden/`, which Go ignores. The runner is now `<calculation>_golden_test.go` in the owning package, and `isGoldenPath` counts it, so a runner change still needs the label (ADR 0019 Decision 6). RED: 2 fail before the script change. No lesson: the ADR amendment and `rules/testing.md` now state where the runner lives |
+| verify (orchestrator) | – | claude:opus | c2290bf | `bun run test:scripts`; `check:golden`; `check:skills`; `check:workflow`; `lessons.ts check`; `check:plan-gate`; `check-commit-msg`; `git diff --check` | 0 | `Ran 350 tests across 21 files`; `skill-check: 39 skills, ... 0 error`; `workflow-check: 0 error` |
+| self-review ARC | – | claude:opus | c2290bf | plan checklist against the diff | 0 | F1–F6 done; ADR 0019 keeps its decision text and adds an amendment; the new lines keep their `(L0NN)` ids |
 
 ## Record
 
 QA report: n/a — a docs and script-check change with no endpoint, screen, or form
 
-Lessons: PENDING
+Lessons: none — the one incident (runner inside `testdata`) was a spec slip that the orchestrator found before review; the owner text now states the rule
