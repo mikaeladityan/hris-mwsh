@@ -117,7 +117,7 @@ Notes:
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-21-be-golang-bff.md` (AC1–AC19 from `## Discovery`; every endpoint is rebuilt)
 - Contract SHA: `3ffdc71`
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `f85de40`
 - Base commit: `PENDING`
 - Environment per track (O3, 2026-12-21; Redis 6379 has no free index, so every slot uses the test Redis on 6380):
 
@@ -402,3 +402,5 @@ BFF session and CSRF design, and the track split of the build. Next: ARC.
 | toolchain | – | orchestrator | – | `brew install go` | 0 | go1.27.5 at `/opt/homebrew/bin/go` (user asked for the upgrade) |
 | launch T4 | T4 | claude:sonnet (orca, effort medium) | cb43bf2 → 3ffdc71 | worker spec `/tmp/hris-gobff/t4-spec.md` | 0 | succeeded; orchestrator rerun: `bun run --cwd packages/contract gate` exit 0 (11 pass), route coverage `61 of 61`; worker piped one RED run through `tail` (noted); choices: QueryEcho loose object, Guid pattern ids, `x-permission` list for requireAnyPerm, `x-guards`, stale `packages/shared/src/http.ts` ignored (T23 removes it) |
 | self-review ARC hand-off | T6 | orchestrator | 3ffdc71 | contract SHA recorded | – | next BE and FE (Mikael) |
+| launch be | T7 | claude:sonnet (orca) | f85de40 | spec `/tmp/hris-gobff/specs/t7.md`, worktree `gobff-be` | – | running (dispatch ctx_21790ff1a492) |
+| launch fe | T17, T18 | claude:sonnet (orca) | f85de40 | spec `/tmp/hris-gobff/specs/t17-18.md`, worktree `gobff-fe` | – | running (dispatch ctx_7eb19c8184dc) |
