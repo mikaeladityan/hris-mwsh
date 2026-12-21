@@ -5,10 +5,9 @@ One typed request serves the CSV file (`POST /report/csv`) and the print data
 the shared tests. `export-csv` adds the CSV writer and the header round trip. `print-report`
 adds the renderers, the popup and host flows, and the document print data.
 
-Canonical implementation: the supplier list. Backend: `apps/api/src/modules/application/suppliers/`
-(`supplier.route.ts`, `supplier.controller.ts`, `supplier.service.ts` → `reportRows`). Frontend:
-`apps/web/src/features/suppliers/` (`supplier.service.ts`, `use.supplier.ts`,
-`components/index.tsx`). Integration contract: `docs/modules/table-reports.md`.
+No HRIS module implements a report yet (`reference-implementations.md`). The shared primitives
+are in `apps/api/src/lib/table-report.ts` and `apps/web/src/hooks/use-table-report-actions.ts`.
+Integration contract: `docs/modules/table-reports.md`.
 
 ## Contract
 
@@ -20,7 +19,7 @@ The `contract` task commits these before the `fe` task starts (flow §6.2, H07).
 | Scope enum | `REPORT_SCOPE` in `packages/shared/src/enums.ts` | `["ALL", "SELECTED"]` |
 | Limits | `REPORT_MAX_ROWS = 50_000`, `REPORT_MAX_BODY_BYTES = 16 MiB` | Same file as the request union |
 | Response | `ResponseTableReportSchema` → `{ title, columns[{key,label}], rows, total }` | Cells: string, finite number, boolean, null. `total === rows.length`. Row keys equal column keys: give each projection value its own column. Strict, rows capped at 50,000: return a total row in its own field (L189, L440) |
-| Dataset schema | `Request<X>ReportSchema`, `Response<X>ReportSchema`, `<X>_REPORT_COLUMN_KEYS` in `packages/shared/src/<module>/<scope>/<scope>.schema.ts` | Example: `packages/shared/src/suppliers/supplier.schema.ts`. Column keys are a `z.enum` (D05). Template: `export-csv/templates/export.schema.md` |
+| Dataset schema | `Request<X>ReportSchema`, `Response<X>ReportSchema`, `<X>_REPORT_COLUMN_KEYS` in `packages/shared/src/<module>/<scope>/<scope>.schema.ts` | Column keys are a `z.enum` (D05). Template: `export-csv/templates/export.schema.md` |
 | Report query | Strict `z.object` of filter and sort fields only | No `page`, `take`, `visibleColumns`, or legacy selection keys. JSON numbers and booleans; no `z.coerce` (H02) |
 | Permission keys | `packages/shared/src/rbac/permissions.ts` | Report: the dataset read key, or a dedicated `*:export` key. Document print: `print-report` §2 → Print permission key row |
 
@@ -92,7 +91,7 @@ xRoute.post(
 - `bodyLimit` comes before `validate`, so an oversize body returns 413, not 422 (S06).
 - New code uses `requirePerm(PERMISSIONS.<group>.<key>)` from `@hris/shared/rbac/permissions`.
 - Use a dedicated `*:export` key when the business wants a report separate from screen read
-  (issuance: `inventory:fg-issuance:export`). Most existing print routes use the read key.
+  (for example `employee:export`). A print route uses the read key unless the plan says otherwise.
 - Rate limit (S15): `export-csv/references/backend.md` → Rate limit.
 
 ### Controller
@@ -127,23 +126,23 @@ export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXR
 ```
 
 - **Count first** (S18). `assertReportSize(count)` from `src/lib/table-report.ts` throws 400 above
-  `REPORT_MAX_ROWS`. The cap counts output rows: count expanded rows (recipe ingredients) before
-  you load them. Membership counts identities, not output rows (`recipe.service.ts` keeps both).
+  `REPORT_MAX_ROWS`. The cap counts output rows: count expanded rows (for example one row per
+  contract of each employee) before you load them. Membership counts identities, not output rows;
+  a report with expanded rows keeps both counts.
   Never read 200,000 rows and then refuse.
 - **One snapshot.** The count and the rows run in the same read-only `RepeatableRead` transaction.
 - **Membership** (S18). `assertSelectedMembership(selected, found)` throws 409 when an id is gone
   or outside the current filter. Never silently drop ids.
 - **No query per row** (D09). Bind the id list in one parameterized statement per step (D04).
 - **Fixed statement count** (L392). Build the report rows in a fixed number of set-based statements.
-  Never fan out id chunks with `Promise.all` on one transaction.
-- The supplier report still counts and reads `SELECTED` ids in chunks of 1,000 with `Promise.all`
-  (`supplier.service.ts` → `resolveSupplierExportRows`). Do not copy that pattern into a new report.
+  Never fan out id chunks with `Promise.all` on one transaction, and never count or read
+  `SELECTED` ids in chunks of 1,000 with `Promise.all`.
 - **Raw SQL** only as a tagged template (D04). Inside it, bind an id list with `Prisma.join` in an
   `IN (...)` list, or with `ANY(...)`. Cast the `ANY` value to the array type of the id column (`::text[]` for a slug).
   Sort only by a whitelisted column (D05).
 - **No columns allowed** → `BadRequestError("Tidak ada kolom laporan yang diizinkan.")`.
-- A permission that hides columns is checked in the service, not only in the route (S05). FG and
-  RM strip forecast columns without `inventory:fg-forecast:read` / `inventory:rm-forecast:read`.
+- A permission that hides columns is checked in the service, not only in the route (S05). For
+  example, a report strips salary columns without a dedicated salary read key.
 
 ## Frontend
 
@@ -244,8 +243,7 @@ const selection = useTableReportSelection({
   `getRowId` = the report id (`slug`).
 - `GenericReportActions` labels: "CSV", "Cetak / PDF", "CSV Terpilih", "Batal pilih". It disables
   both buttons while pending, and SELECTED at 0 rows.
-- When CSV and print need different keys (issuance), render separate `Button`s inside two
-  `<Can>` blocks, as `features/inventory/issuance/fg/components/index.tsx` does.
+- When CSV and print need different keys, render separate `Button`s inside two `<Can>` blocks.
 - The `<Can>` key equals the backend `requirePerm` key (FS01).
 
 **States.** `idle` → `pending` (`isPending` disables both buttons; a `busy` ref drops a second

@@ -5,7 +5,7 @@ description: 'Print output in the API and the web app: the table report for prin
 
 # Print and Report Output
 
-A print in ERP is HTML that the browser prints. The API returns data, never HTML or a PDF file.
+A print in HRIS is HTML that the browser prints. The API returns data, never HTML or a PDF file.
 The frontend writes escaped HTML into a popup window, and the user saves it as PDF.
 
 Two shapes exist:
@@ -27,7 +27,7 @@ Two shapes exist:
 Use this skill for:
 - a new dataset in the table report contract (`docs/modules/table-reports.md`);
 - a new or changed print layout, header, column set, or signature block;
-- a document print (PO, warehouse transfer, a new document type);
+- a document print (an employment contract, a leave letter, a new document type);
 - a selected-rows action ("Cetak terpilih").
 
 Do not use it for:
@@ -46,7 +46,7 @@ endpoint, permission, or shared schema changes.
 
 | Item | Source | Notes |
 |---|---|---|
-| Document print data | `Response<X>PrintDataSchema` in the module's shared schema | No module has one now; the QC handover held the only example and was removed (2026-12-14) |
+| Document print data | `Response<X>PrintDataSchema` in the module's shared schema | No module has one yet; follow `references/backend.md` → Document print data |
 | Print permission key | `packages/shared/src/rbac/permissions.ts` | A document print uses a dedicated `*:print` key |
 
 ## 3. Backend (print only)
@@ -78,10 +78,10 @@ Shared cases: `../export-csv/references/tests.md`. Common rules
 - **Frontend logic:** the renderer (escaping, `—` for null). Mock `window.open` in a renderer or
   popup test.
 - **Presentation:** layout and page breaks get visual review, not unit tests.
-- Before you approve A4 pagination of a PO print, render a short PO with supplier and third-party charges.
-  The third-party table took the space of the signatures (L295).
+- Before you approve A4 pagination of a document print, render a short document with every
+  optional table. An optional table once took the space of the signatures (L295).
 - In Orca browser QA, capture the print HTML from the print-host `BroadcastChannel`; `window.print` blocks the print tab.
-  Patch `BroadcastChannel.prototype.postMessage` in the ERP tab and read the `html` of the `report` message (L270).
+  Patch `BroadcastChannel.prototype.postMessage` in the app tab and read the `html` of the `report` message (L270).
 
 ## 6. Plan task rows
 
@@ -123,7 +123,7 @@ Self-review, hand-off, and `qa` rows: `../import-pipeline/references/cross-track
 | Print only the current page | Send the effective query; the API returns all rows |
 | Read rows, then check the cap | `count()` first, then `assertReportSize` |
 | Open the popup after `await` | Open it in the click handler; popup blockers block late opens |
-| Script-print a `document.write` popup in the ERP tab's browsing context group (it freezes the ERP tab while the dialog is open) | Print in the noopener host `print-host.html` (`references/frontend.md` → Host flow, L057) |
+| Script-print a `document.write` popup in the app tab's browsing context group (it freezes the app tab while the dialog is open) | Print in the noopener host `print-host.html` (`references/frontend.md` → Host flow, L057) |
 | Interpolate a value without escaping | `escapeHtml` on every value, also numbers and labels |
 | Use `bg-primary` or brand colors in print | Grayscale only (DS-P01) |
 | Add a new GET `/export-rows` print path | Use `POST /report/print` (the GET paths are legacy) |

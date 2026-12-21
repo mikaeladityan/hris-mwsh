@@ -58,7 +58,7 @@ Details and code: `references/backend.md`.
 |---|---|---|
 | Service | `reportCsv(request)` → `reportRows` → BOM + CRLF + escaped cells | `backend-endpoint` |
 | Controller | `reportCsvHandler` → `logActivity` → `csvResponse(buffer, "<x>-report.csv")` | `backend-endpoint` |
-| Tests | `apps/api/src/test/reports/` pattern | `backend-testing` |
+| Tests | `apps/api/src/test/<module>/` (`references/tests.md`) | `backend-testing` |
 
 Implement a cited export cap with `assertReportSize` after a `count()`. Never write a new cap (L355).
 
@@ -68,7 +68,7 @@ Details: `references/frontend.md`. On `done` the hook shows the notification "CS
 diunduh".
 
 Filename: the frontend `filename` decides the saved name, because the blob download ignores
-`Content-Disposition`. Use an Indonesian, kebab-case name (`pengeluaran-fg.csv`).
+`Content-Disposition`. Use an Indonesian, kebab-case name (`data-karyawan.csv`).
 
 ## 5. Tests
 

@@ -17,14 +17,6 @@ worker (src/worker.ts)       → parse payload → read cache → chunked bulk u
 FE polling                   → GET  /import/status/:import_id → state + progress + result, owner only
 ```
 
-**Outlet JSON variant.** The outlet Sales/BARDAT upload (`apps/api/src/modules/application/outlet/upload/`)
-is the one exception. It is **preview → execute without a worker or a status step**: the API
-reads a JSON file (`GetUploadedJsonFile`), keeps the preview session in Redis per owner, and
-`execute` writes the rows synchronously to local JSON storage (`src/lib/outlet-json-storage.ts`,
-`atomic-json-file.ts`: Redis period lease, file mutex, revision and master recheck, atomic
-rename, replay receipt). It writes no Postgres rows. Use it as the reference only for a new
-upload into that storage; the CSV, BullMQ, and status rules below do not apply to it.
-
 **File types.** The CSV pipeline accepts **CSV only** today (`GetUploadedFile` MIME allowlist in
 `apps/api/src/lib/get.file.ts`; tests assert that `.xlsx` gets 400). XLSX import is not
 built. If a user needs it, it is an open decision: parse in the worker, never in the API (C01).
@@ -32,13 +24,12 @@ built. If a user needs it, it is an open decision: parse in the worker, never in
 ## 1. When to use
 
 Use it for:
-- A new import of rows into one module (master data, stock, issuance, recipe).
+- A new import of rows into one module (master data, employees, attendance, balances).
 - A change to an import contract, header, row rule, mode, lock, worker, or wizard.
 - A plan that has an import feature.
 
 Do not use it for:
-- A single-file document upload (PO term documents, attachments) → `file-upload`. The outlet
-  Sales/BARDAT JSON upload is a data import (Outlet JSON variant above) and stays in this skill;
+- A single-file document upload (contract documents, attachments) → `file-upload`.
   `file-upload` owns only the multipart helper it shares (`src/lib/get.file.ts`).
 - A CSV or print download → `export-csv`.
 - A Google Sheets mirror after the import → `sheet-sync` (the worker only enqueues one resync-all).
@@ -50,20 +41,20 @@ Do not use it for:
 Both tracks import these from `packages/shared/src/<module>/<scope>/import/import.schema.ts`.
 Template: `templates/import.schema.md`.
 
-| Item | Standard | Example |
+| Item | Standard | Example (pattern) |
 |---|---|---|
-| Header map | `<X>_IMPORT_HEADERS` (UPPERCASE, space-exact); also the export headers. Before a design names a new column, read the existing header list of that import (L515) | `SUPPLIER_IMPORT_HEADERS` |
-| Required headers | `<X>_IMPORT_REQUIRED_HEADERS` array, shown in the upload step | `FG_RECIPE_IMPORT_REQUIRED_HEADERS` |
-| Row schema | `<X>ImportRowSchema`, keys = header strings, no `z.coerce` (H02) | `FGRecipeImportRowSchema` |
-| Preview response | `Response<X>ImportPreviewSchema`: `import_id` (uuid), counts, `rows[]` with `row_number` and `errors[]` | `ResponseFGRecipeImportPreviewSchema` |
-| Execute body | `Request<X>ImportSchema`: `{ import_id: z.uuid(), mode }` | `RequestFGRecipeImportSchema` |
-| Param | `Param<X>ImportSchema`: `{ import_id: z.uuid() }` | `ParamFGRecipeImportSchema` |
-| Mode enum | `<X>ImportModeSchema` (`skip`/`update`, or `replace`/`append`) | `RecipeImportModeSchema` |
-| State enum | `queued` \| `active` \| `completed` \| `failed` | `RecipeImportStateSchema` |
-| Enqueue response | `{ import_id, state }`, status 202 | `ResponseEnqueueFGRecipeImportSchema` |
-| Status response | `{ import_id, state, progress 0–100, attempts_made, failed_reason, result }` | `ResponseFGRecipeImportStatusSchema` |
-| Result | counters + per-row or per-group reasons | `ResponseFGRecipeImportResultSchema` |
-| Permission key | `<module>:<scope>:import`, or the module `write`/`create` key | `inventory:fg-issuance:import` |
+| Header map | `<X>_IMPORT_HEADERS` (UPPERCASE, space-exact); also the export headers. Before a design names a new column, read the existing header list of that import (L515) | `EMPLOYEE_IMPORT_HEADERS` |
+| Required headers | `<X>_IMPORT_REQUIRED_HEADERS` array, shown in the upload step | `EMPLOYEE_IMPORT_REQUIRED_HEADERS` |
+| Row schema | `<X>ImportRowSchema`, keys = header strings, no `z.coerce` (H02) | `EmployeeImportRowSchema` |
+| Preview response | `Response<X>ImportPreviewSchema`: `import_id` (uuid), counts, `rows[]` with `row_number` and `errors[]` | `ResponseEmployeeImportPreviewSchema` |
+| Execute body | `Request<X>ImportSchema`: `{ import_id: z.uuid(), mode }` | `RequestEmployeeImportSchema` |
+| Param | `Param<X>ImportSchema`: `{ import_id: z.uuid() }` | `ParamEmployeeImportSchema` |
+| Mode enum | `<X>ImportModeSchema` (`skip`/`update`, or `replace`/`append`) | `EmployeeImportModeSchema` |
+| State enum | `queued` \| `active` \| `completed` \| `failed` | `EmployeeImportStateSchema` |
+| Enqueue response | `{ import_id, state }`, status 202 | `ResponseEnqueueEmployeeImportSchema` |
+| Status response | `{ import_id, state, progress 0–100, attempts_made, failed_reason, result }` | `ResponseEmployeeImportStatusSchema` |
+| Result | counters + per-row or per-group reasons | `ResponseEmployeeImportResultSchema` |
+| Permission key | `<module>:<scope>:import`, or the module `write`/`create` key | `employee:import` |
 
 Backend-only (not in `@hris/shared`): the queue name in `QUEUES` (`apps/api/src/config/queue.ts`),
 the job payload schema (ids, mode, actor email, hash, counts; J04), the Redis key prefix, and

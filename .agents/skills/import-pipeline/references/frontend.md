@@ -2,9 +2,9 @@
 
 Rules: FA02, FA04, FA09, FT02, FT03, FT05, FT09, FD01–FD03, FD05, FD10, FF07, FU01, FU04,
 FU05, FU08, FS01, FS08, FQ01, FQ03, FQ04, FQ07.
-Reference implementation: `apps/web/src/features/forecast/recipe/import/` and its route
-`apps/web/src/app/(application)/forecast/recipe/import.tsx`. Tests:
-`apps/web/src/test/forecast/recipe/import/`.
+No HRIS feature has an import wizard yet (`reference-implementations.md`). Shared parts:
+`apps/web/src/components/import/` and `apps/web/src/lib/import-status-poll.ts`. Tests go to
+`apps/web/src/test/<module>/<scope>/import/`.
 
 ## Folder
 
@@ -76,8 +76,8 @@ factory test covers it.
 - Invalidation: when the status first reaches `completed` or `failed`, invalidate the module
   root keys once per `import_id` (`useRef(new Set<string>())` guard). Use
   `invalidateQueries({ queryKey: [ROOT_KEY], type: "all" })` (FD05). Invalidate on `failed`
-  too, because earlier chunks are already written. Add `invalidateRecipeBom(client)` when the
-  import changes stock or recipes (`@/lib/recipe-bom-cache`).
+  too, because earlier chunks are already written. Also invalidate every derived cache that
+  reads the imported rows.
 - `use<X>ImportWizard()` owns the wizard state:
 
 | State | Condition | UI |
@@ -90,10 +90,10 @@ factory test covers it.
 | `error` | any mutation or status error | `role="alert"` message; keep the current step |
 
 Derive `done` from the status query during render. Do not copy it into state with `useEffect`
-(FT05). The recipe wizard does that today; do not copy it.
+(FT05).
 
 Guard double submit with a `busy` ref and a `generation` ref. `restart()` bumps the generation,
-so a late response from an old file never shows (recipe `useRecipeImportWizard`).
+so a late response from an old file never shows.
 
 Client checks before upload (UX only, FF05): `.csv` extension, size > 0, size ≤ 10 MiB.
 
@@ -120,10 +120,10 @@ export const Route = createFileRoute("/(application)/<module>/<scope>/import/")(
 ```
 
 - The guard key equals the backend execute key. A guard on `read` while execute needs `create`
-  shows a wizard that fails at step 3 (supplier drift).
+  shows a wizard that fails at step 3.
 - List page entry: `<Can perm={PERMISSIONS.<group>.<importKey>}>` around a `Button asChild` +
   `Link to="/<module>/<scope>/import"`. Sidebar entry only when the import is a main task
-  (stock imports): `perm:` on the item (FS01).
+  (for example an attendance import): `perm:` on the item (FS01).
 
 ## Components
 
@@ -135,8 +135,7 @@ export const Route = createFileRoute("/(application)/<module>/<scope>/import/")(
 - Preview: show counts with `StatusPill` or `Badge`. Show the rows with errors in a `DataTable` or a
   bounded scroll list.
 - Mode choice: option cards built on `Button` with `aria-pressed`, `@/components/ui/select`, or
-  `RadioGroup` (`components/ui/radio-group.tsx`) (FU01). The recipe wizard
-  uses raw `<button>` option cards; do not copy that.
+  `RadioGroup` (`components/ui/radio-group.tsx`) (FU01). Never raw `<button>` option cards.
 - Execute: `@/components/ui/progress` (not native `<progress>`), state text, "Periksa Status"
   button when the status query errors.
 - Result: counters in a `dl`, skipped rows with `row_number` and message, "Import File Baru"

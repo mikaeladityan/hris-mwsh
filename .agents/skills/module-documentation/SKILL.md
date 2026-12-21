@@ -14,8 +14,8 @@ updates it. `feature-context-load` reads it before code.
 This replaces a per-change spec. The per-change part (tasks, owners, order) lives in the plan
 (`feature-plan`).
 
-A module with several features (for example `qc` with `incoming`, `issue`,
-`attachment`) keeps one folder. Each file has one section per feature. When the README grows
+A module with several features (for example `rbac` with `division`, `position`, `role`)
+keeps one folder. Each file has one section per feature. When the README grows
 over 200 lines, split it: `docs/modules/<module>/<feature>/` with the same file set.
 
 ## Owners in `team` mode
@@ -34,7 +34,7 @@ Write only the files that the module needs. An empty template is noise.
 
 | File | Required when | Template |
 |---|---|---|
-| `README.md` | Always. `feature-discovery` writes its requirement sections (problem, `BRn`, `ACn`, coverage, clarifications, Ready). Include `Abuse cases` when the module touches money, stock, permissions, imports, exports, or scoped data (outlet, warehouse, integration client) | `templates/README.md` |
+| `README.md` | Always. `feature-discovery` writes its requirement sections (problem, `BRn`, `ACn`, coverage, clarifications, Ready). Include `Abuse cases` when the module touches money, balances, permissions, imports, exports, or scoped data (division, own account) | `templates/README.md` |
 | `data.md` | The module owns Prisma models | `templates/data.md` |
 | `flow.md` | A multi-step flow, a status lifecycle, a BullMQ job, or a cross-module call exists | `templates/flow.md` |
 | `api.md` | The module has endpoints | `templates/api.md` |
@@ -45,7 +45,7 @@ create a module folder.
 
 ## Rules
 
-1. **One fact, one place.** Do not repeat a fact in two files. Link to it: `see data.md#po`.
+1. **One fact, one place.** Do not repeat a fact in two files. Link to it: `see data.md#division`.
 2. **The code wins after it exists.** After the contract lock, the source of the wire contract
    is `@hris/shared` (`packages/shared/src/<module>/`) and the route files. `api.md` names
    endpoints, permissions, and error cases. It never copies Zod fields. `schema.prisma` and
@@ -54,7 +54,7 @@ create a module folder.
    no DTO shape.
    **Consumer rule** (this rule's owner). It applies to a module with screens. Every endpoint
    in `api.md` has a consumer. A consumer is an `Elements` row, a job in `flow.md`, or an
-   external caller (for example the integration API). Name an external caller in the
+   external caller (for example a server-to-server client). Name an external caller in the
    endpoint's `Purpose` cell. A module without screens is exempt.
 3. **Mark the status of each item:** `implemented`, `planned (<plan path>)`, or `removed`. An
    agent must see what exists today. The `Status` column of `docs/modules/README.md` uses the
@@ -67,13 +67,13 @@ create a module folder.
    where the design makes a choice: delete strategy (D11), ownership scope (S05), queue job or
    direct call (J02), list pagination (D10, FD04), breaking contract (H06), and similar. The
    review gates check the other rules.
-6. **Abuse cases.** A module that touches money, stock, permissions, imports, exports, or scoped
+6. **Abuse cases.** A module that touches money, balances, permissions, imports, exports, or scoped
    data has an `Abuse cases` table in `README.md`. The AB4 cross-scope row is required for every
    model that belongs to a scope (S09, T10). One row per attack: case, attack, expected result,
    rule ID, and test. Each row becomes a test (T11).
 7. **Product vocabulary** comes from `docs/product-context.md`. Do not invent domain terms. If a
-   term is `PENDING` there, ask the user. ERP has no built-in tenant: do not describe Mandalika,
-   Flamboyan, or Performance as a scope.
+   term is `PENDING` there, ask the user. HRIS has no built-in organization or tenant: do not
+   describe a deployment's organization as a scope.
 8. **Write in simplified English** (`docs/conventions/writing-standard.md`). UI text quoted from
    the screens stays in Indonesian.
 9. **Keep it short.** A module README over 200 lines usually holds plan content. Move task
@@ -81,7 +81,7 @@ create a module folder.
 10. **Never fabricate.** Read the source before you write a fact. An unknown value is
     `TBD <!-- verify -->`.
     Before you write a status code, read the route `validate(...)` status and the schema strictness (L106).
-11. **Runbook steps pass the API.** A step that tells an operator to run an ERP action must pass
+11. **Runbook steps pass the API.** A step that tells an operator to run an HRIS action must pass
     that action's validators. Read them before you write the step (L046).
 
 ## Sources — read before writing
@@ -96,14 +96,14 @@ create a module folder.
 | `apps/api/prisma/schema.prisma` | Models, relations, indexes, enums, `deleted_at` → `data.md` |
 | `apps/web/src/app/(application)/<module>/`, `apps/web/src/features/<module>/` | Routes, screens, forms → `ui.md` |
 
-## ERP records
+## Project records
 
 These records exist outside `docs/modules/` and stay current with every change:
 
 | Record | Path | Rule |
 |---|---|---|
-| Postman collection | `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | One collection. Structure: root → module folder → feature folder → endpoint items. Variables `base_url`, `access_token`, `refresh_token`; header `Authorization: Bearer {{access_token}}`; no CSRF. Upsert by folder name; never rewrite the root `item` array. Template: `templates/postman-folder.json.tmpl`. Check: `bun run --cwd apps/api postman:validate`. A script that writes the file edits raw string lines, never a `json.dump` rewrite. It keeps the `\uXXXX` escape style; the diff holds only the intended lines (L044, L445). Disable an empty query item in an example; a .min(1) query schema answers 422 (L188) |
-| QA report | `docs/qa/<YYYY-MM-DD>-<topic>.md` | Replaces the frontend UIT document for new work. Required when `docs/qa/README.md` says so: black box per AC, white box per BR, QA sign-off. Template: `docs/qa/template.md`. Otherwise the plan records `QA report: n/a — <reason>` |
+| Postman collection | `apps/api/docs/postman/<collection>.postman_collection.json` | One collection. Structure: root → module folder → feature folder → endpoint items. Variables `base_url`, `access_token`, `refresh_token`; header `Authorization: Bearer {{access_token}}`; no CSRF. Upsert by folder name; never rewrite the root `item` array. Template: `templates/postman-folder.json.tmpl`. Check: `bun run --cwd apps/api postman:validate`. A script that writes the file edits raw string lines, never a `json.dump` rewrite. It keeps the `\uXXXX` escape style; the diff holds only the intended lines (L044, L445). Disable an empty query item in an example; a .min(1) query schema answers 422 (L188) |
+| QA report | `docs/qa/<YYYY-MM-DD>-<topic>.md` | Replaces the frontend UIT document for new work. Required when `docs/qa/README.md` says so: black box per AC, white box per BR, QA sign-off. Format: `docs/qa/README.md`. Otherwise the plan records `QA report: n/a — <reason>` |
 | Frontend UIT document (legacy) | `docs/testing/<scope>-fe-uit.md` | History. Existing UIT documents stay; update one only when the plan of a running scope already names it |
 | Global API docs | `apps/api/docs/CONVENTIONS.md`, `ERROR_HANDLING.md`, `AUTH.md`, `DATABASE.md` | Written once for the project: boundary casing (`snake_case` responses), ISO 8601 UTC dates with `zDate`, pagination `page` and `take` (max 100), the error envelope, the PASETO and refresh-cookie flow, the ERD. Link to them; never copy them into a module folder |
 | Legacy module docs | `apps/api/docs/application/<module>/<feature>/README.md`, `frontend-integration.md`, `docs/App/<module>/` | History. Read them as input when a module has no `docs/modules/` folder yet. Do not add new content there |
@@ -150,7 +150,7 @@ that docs and code agree.
       holds.
 - [ ] With screens: every new or touched `ACn` in `README.md` names its screen or `-`.
 - [ ] `SOP decisions` lists each choice with its rule ID.
-- [ ] A module that touches money, stock, permissions, imports, exports, or scoped data has an
+- [ ] A module that touches money, balances, permissions, imports, exports, or scoped data has an
       `Abuse cases` table, and each row names its rule ID and test (T11).
 - [ ] Design: the README `## Acceptance criteria` section records the QA scope. Either a report
       is needed (ACs for black box, BRs for white box), or `QA report: n/a — <reason>` where

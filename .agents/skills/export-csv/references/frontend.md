@@ -2,9 +2,9 @@
 
 Rules: FA02, FA04, FT03, FT09, FD02, FD03, FU01, FU04, FU05, FU06, FU08, FS01, FS11, FQ01,
 FQ03, FQ07.
-Reference implementation: `apps/web/src/features/suppliers/` (`supplier.service.ts` →
-`exportReportCsv`, `report`; `use.supplier.ts` → `buildSupplierReportRequest`,
-`useActionSupplierReport`; `components/index.tsx`).
+No HRIS feature has a report yet (`reference-implementations.md`). A feature adds
+`exportReportCsv` and `report` to its `.service.ts`, a `build<X>ReportRequest` builder and a
+`useAction<X>Report` hook to its `use.<feature>.ts`, and the buttons to its list component.
 
 Shared parts (building blocks, service, request builder, action hook, selection, buttons,
 states): `table-report-core.md` → Frontend.
@@ -31,7 +31,6 @@ need it; the report path uses `selectedReportIds` (`@/lib/table-report-selection
 
 ## Legacy path
 
-Some modules still have a `exportCsv` mutation that calls `GET /export` with `visibleColumns`
-and saves the blob with an inline anchor (`use.supplier.ts` → `exportCsv`). The supplier
-button calls the report path when `onReport` is passed and the legacy mutation only as a
-fallback. Do not add new callers of the legacy path.
+A legacy `exportCsv` mutation calls `GET /export` with `visibleColumns` and saves the blob with
+an inline anchor. Do not add one, and do not add new callers of a legacy path. A button calls
+the report path through `onReport`.

@@ -1,27 +1,27 @@
 # File and Document Upload — Frontend
 
-Canonical: QC attachments.
-- `apps/web/src/features/qc/attachment/attachment.service.ts` (upload, download, remove)
-- `apps/web/src/features/qc/attachment/use.attachment.ts` (`useAttachmentUpload`, `useAttachmentDelete`, `useAttachmentDownload`)
-- `apps/web/src/features/qc/attachment/qc-attachment-files.ts` (accept, validate, default title, size format)
-- `apps/web/src/features/qc/attachment/components/attachment-{dropzone,upload-dialog,delete-dialog,list}.tsx`
-- Tests: `apps/web/src/test/qc/attachment/`
+No HRIS feature uploads business documents yet. The first one becomes the canonical example
+(`implementations.md`). Its files:
+- `features/<module>/<scope>/attachment.service.ts` (upload, download, remove)
+- `features/<module>/<scope>/use.attachment.ts` (`useAttachmentUpload`, `useAttachmentDelete`, `useAttachmentDownload`)
+- `features/<module>/<scope>/<x>-files.ts` (accept, validate, default title, size format)
+- `features/<module>/<scope>/components/attachment-{dropzone,upload-dialog,delete-dialog,list}.tsx`
+- Tests: `apps/web/src/test/<module>/<scope>/`
 
-Variant: PO term documents (`features/purchase/po/term-document-files.ts`,
-`po.service.ts` → `uploadTermDocument`, `use.po.ts` → `useActionPurchaseOrderTermDocument`,
-`components/term-documents/`).
+HRIS upload today: the signature (`apps/web/src/features/me/signature/`, tests in
+`apps/web/src/test/me/signature/`).
 
 ## Service
 
 ```ts
-export const upload = async (ownerType: OwnerTypeDTO, ownerSlug: string, data: { file: File; title: string; expected_version: number; idempotency_key: string }): Promise<ResponseQCAttachmentDTO> => {
+export const upload = async (ownerType: OwnerTypeDTO, ownerSlug: string, data: { file: File; title: string; expected_version: number; idempotency_key: string }): Promise<ResponseXAttachmentDTO> => {
     const formData = new FormData();
     formData.append("file", data.file);
     formData.append("title", data.title.trim().slice(0, TITLE_MAX));
     formData.append("expected_version", String(data.expected_version));
     formData.append("idempotency_key", data.idempotency_key);
     const res = await apiFetch<unknown>(path(ownerType, ownerSlug), { method: "POST", formData });
-    return ResponseQCAttachmentSchema.parse(res);
+    return ResponseXAttachmentSchema.parse(res);
 };
 ```
 
@@ -29,7 +29,7 @@ export const upload = async (ownerType: OwnerTypeDTO, ownerSlug: string, data: {
   (`src/lib/api.ts`).
 - Encode every path segment (`encodeURIComponent`).
 - A proxy (nginx) may answer 413 with HTML (the production nginx body limit is not verified). Map it to "File terlalu besar untuk diunggah ke
-  server. Coba file yang lebih kecil." (`po.service.ts` → `uploadTermDocument`). This is the one
+  server. Coba file yang lebih kecil." in the upload function. This is the one
   allowed `.catch` in a service: it rethrows a clearer `ApiClientError` (FD03).
 
 ## File helper (`<x>-files.ts`)
@@ -51,8 +51,7 @@ Pure functions, tested first (FQ01). Limits come from `@hris/shared` (FT02).
 
 - Upload and delete go through a mutation hook that owns the `idempotency_key`: one
   `crypto.randomUUID()` per pending action, reused on retry of the same payload, reset after
-  success or a payload change (FS10). QC uses `useQCMutation`
-  (`features/qc/incoming/qc-mutation.ts`).
+  success or a payload change (FS10).
 - On success, invalidate the owner detail and the owner list keys (FD05). Example map:
   `OWNER_KEYS[ownerType](slug)` in `use.attachment.ts`.
 - Download is a mutation that changes no cache. It checks the URL before it returns:

@@ -1,9 +1,8 @@
 # Import Pipeline — Backend
 
 Rules: J01–J10, S01, S02, S05, S06, S19, D03, D04, D09, H01, H02, H05, E01, E04, C01, C05.
-Reference implementations: `apps/api/src/modules/application/forecast/recipe/import/` (contract,
-execute, status, worker) and `apps/api/src/modules/application/suppliers/import/` (row preview,
-bulk upsert). Playbook: `docs/testing/import-export-queue.md`.
+No HRIS module has an import yet (`reference-implementations.md`). Playbook:
+`docs/testing/import-export-queue.md`.
 
 ## Folder structure
 
@@ -19,7 +18,7 @@ bulk upsert). Playbook: `docs/testing/import-export-queue.md`.
 ```
 
 Optional split files when `import.service.ts` passes 300 lines: `import-parse.shared.ts`,
-`import-cache.shared.ts`, `import-result.service.ts` (recipe import pattern).
+`import-cache.shared.ts`, `import-result.service.ts`.
 
 Global wiring (single-writer files, flow §6.3; the `be` task owns them):
 - Queue name in `QUEUES` (`src/config/queue.ts`), kebab-case `<module>-<scope>-import`.
@@ -59,12 +58,12 @@ Prefer `requirePerm(PERMISSIONS.<group>.<key>)` from `@hris/shared/rbac/permissi
    actorEmail, 300)` (`src/lib/utils/import.cache.ts`). `get` returns `null` for another owner (S05).
 8. Return the preview parsed through the shared response schema.
 
-Large previews: gzip the snapshot before you cache it (`import-cache.shared.ts` in recipe).
+Large previews: gzip the snapshot before you cache it (`import-cache.shared.ts`).
 A `payload_hash` (sha256 of rows) lets execute and the worker detect a changed snapshot.
 
 ## Execute (lock + enqueue)
 
-Standard form (recipe import): a short, token-fenced lock plus a request marker.
+Standard form: a short, token-fenced lock plus a request marker.
 
 ```ts
 const token = crypto.randomUUID();
@@ -89,9 +88,9 @@ try {
 }
 ```
 
-Simple form (supplier, FG, RM, stock, issuance): `SET lock "1" EX 1800 NX`, delete the lock in
-`catch`, and let the worker delete it after success and in its `failed` handler. It works, but
-a retry releases the lock early (see drift). Use the standard form for new imports.
+Do not use the simple form: `SET lock "1" EX 1800 NX`, a delete in `catch`, and a worker delete
+after success and in its `failed` handler. A retry releases that lock early (see drift). Use the
+standard form for new imports.
 
 Never call `queue.add` inside `prisma.$transaction` (J02).
 
@@ -112,7 +111,7 @@ await queue.add("<x>-import", payload, {
 - Worker options: `concurrency: 1`, `lockDuration: 60_000` (C05).
 - Processor (J06): `PayloadSchema.parse(job.data)` → read the cache with the owner →
   `extendTTL` → chunk → write → `job.updateProgress(n)` → return the result.
-- Resume (recipe): save the partial result per chunk to Redis; a retry skips the done groups.
+- Resume: save the partial result per chunk to Redis; a retry skips the done groups.
 - Cleanup: remove the preview cache on `completed` and on the final `failed`
   (`job.attemptsMade >= job.opts.attempts`). Plain `Error` is allowed in the worker (E05).
 - After the import: enqueue one sheet resync-all when the module mirrors to Google Sheets
@@ -126,7 +125,7 @@ await queue.add("<x>-import", payload, {
 - One `prisma.$transaction(fn, { maxWait: 60_000, timeout: 120_000 })` per chunk (D03).
 - Generate missing codes per prefix group: one query per prefix, not per row.
 - `mode = "skip"` keeps existing rows; `mode = "update"` updates them and restores soft-deleted
-  rows (supplier pattern).
+  rows.
 
 ## Status
 
@@ -149,8 +148,8 @@ export const executeHandler = async (c: Context) => {
 };
 ```
 
-`previewHandler` writes only the Redis cache, so R002 does not require a log there. The recipe
-import logs the preview too; both are accepted.
+`previewHandler` writes only the Redis cache, so R002 does not require a log there. A preview
+log is also accepted.
 
 ## Known gap (J10)
 

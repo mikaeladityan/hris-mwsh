@@ -17,7 +17,7 @@ DB → sheet. The sheet never writes back. A sheet failure never fails the busin
 ## 1. When to use
 
 Use this skill for:
-- a new mirror for a module (today: FG, RM, suppliers, fragrance suppliers);
+- a new mirror for a module (HRIS has none yet; the first one also adds the sheet client);
 - a new, removed, or renamed sheet column;
 - a stuck resync, a header mismatch, or open sync failures.
 
@@ -41,7 +41,7 @@ name and the backend env belong to the `be` track after the lock; the frontend e
 
 | Item | Source | Notes |
 |---|---|---|
-| Header constants | `packages/shared/src/<module>/import/import.schema.ts` (`FG_SHEET_HEADERS`, `SUPPLIER_IMPORT_HEADERS`) | One source for import, export, and sheet. Column A = `SLUG` |
+| Header constants | `packages/shared/src/<module>/import/import.schema.ts` (`<X>_IMPORT_HEADERS`, example `EMPLOYEE_IMPORT_HEADERS`) | One source for import, export, and sheet. Column A = `SLUG` |
 | Response schemas | `packages/shared/src/<module>/sheet/sheet.schema.ts` | `Param…SheetSchema { slug }`, `ResponseResyncOne…`, `ResponseResyncFailed… { enqueued, total }`, `ResponseResyncAll… { jobId, state: "queued" }`, `ResponseResyncAllStatus… { jobId, state, synced, total, percent }` |
 | State enum | `<X>_SHEET_RESYNC_STATES` in the same file | `queued`, `active`, `completed`, `failed`, `delayed`, `waiting-children`, `prioritized`, `unknown`. Use `z.enum`, not `z.string()` (G12) |
 | Prisma model | `<X>SheetSyncFailure` in `apps/api/prisma/schema.prisma` | `<x>_id`, `action`, `error_message` (≤ 4,000), `attempt_count`, `last_attempted_at`, `resolved_at`, indexes on id, `resolved_at`, and both |
@@ -57,8 +57,8 @@ Contract-lock order:
 3. Run the contract gates (flow §6.2 step 4). Commit. Record the SHA.
 
 The contract track never writes `apps/web/`. The `fe` track adds `VITE_GOOGLE_<X>_SHEET_URL` to
-`apps/web/.env.example` and the FS05 allow list after the lock. That rule lists only FG and RM
-URLs today; ask the user before you add a new one.
+`apps/web/.env.example` and the FS05 allow list after the lock. Ask the user before you add a
+new URL to that list.
 
 ## 3. Backend
 
@@ -76,7 +76,11 @@ Details: `references/backend.md`. Files live in `apps/api/src/modules/applicatio
 | Register | `attachWorkerLogging(QUEUES.X, create<X>SheetSyncWorker())` in `src/worker.ts` | `backend-jobs` | J01 |
 | Tests | `apps/api/src/test/<module>/sheet/` | `backend-testing` | T01, T02, T04 |
 
-**Formula cells.** `GoogleSheetsClient` (`src/lib/google-sheets.ts`) escapes every text cell that starts with `=`, `+`, `-`, `@`, tab, or CR. Do not bypass it. Guard each input path of an exported text column too (L251).
+**Sheet client.** HRIS has no sheet client yet. The first mirror adds `GoogleSheetsClient` to
+`src/lib/` (`googleapis` JWT service account) as a class, so tests can `spyOn` its prototype.
+Give every request a timeout (C04).
+
+**Formula cells.** `GoogleSheetsClient` escapes every text cell that starts with `=`, `+`, `-`, `@`, tab, or CR. Do not bypass it. Guard each input path of an exported text column too (L251).
 
 **Lock model.** The mirror has no Redis lock. Worker `concurrency: 1` serializes all writes. A
 fixed `jobId` deduplicates resync-all. This is the standard; do not add `SET NX` here.

@@ -5,12 +5,12 @@ description: 'File upload in the API and the web app: multipart limits, MIME and
 
 # File and Document Upload
 
-ERP stores uploaded documents in S3-compatible storage. The database holds only metadata and the
+HRIS stores uploaded documents in S3-compatible storage. The database holds only metadata and the
 storage key. The browser downloads through a short-lived presigned URL.
 
-This skill exists because the same pattern runs in three features: QC attachments, PO payment-term
-documents, and FG reject attachments. Profile photo and signature use the same storage with an
-image conversion step.
+Today only the profile photo and the signature (`me/`) upload files; they add an image conversion
+step. Target domains (employee documents, contract files, leave evidence) use the document pattern
+of this skill.
 
 | Reference | Read when |
 |---|---|
@@ -39,7 +39,7 @@ The `contract` task commits these before the `fe` task starts (flow §6.2, H07).
 
 | Item | Source | Notes |
 |---|---|---|
-| Limits and types | `packages/shared/src/inventory/document-attachment/document-attachment.schema.ts` (`DOCUMENT_ATTACHMENT_MAX_BYTES` 50 MiB, `DOCUMENT_ATTACHMENT_MAX_ACTIVE` 30, `DOCUMENT_ATTACHMENT_MIME_TYPES`) | One source today: these alias the PO term-document constants. A new feature aliases them, it does not copy numbers |
+| Limits and types | `apps/api/src/lib/document-file.ts` (`DOCUMENT_FILE_MAX_BYTES` 50 MiB, `DOCUMENT_FILE_MIME_TYPES`) | One source. The first document feature moves these to `@hris/shared` and adds the active-file limit (30), so the web app reads the same values. A feature aliases them, it does not copy numbers |
 | Request base | `Request<X>AttachmentSchema` (strict): `title`, `expected_version` (`zQueryNumber.pipe(...)` for multipart strings), `idempotency_key` (`z.uuid`), `reason` | Routes `.pick()` / `.required()` the fields per action |
 | Response | `Response<X>AttachmentSchema`: `slug`, `title`, `original_name`, `mime_type` (`z.enum`), `size_bytes`, `uploaded_by`, `created_at`, `deleted_at` | Never the storage key (H04) |
 | Download | `Response<X>AttachmentDownloadSchema`: `{ url, expires_at }` | URL is presigned, TTL `S3_PRESIGNED_TTL_SEC` |
