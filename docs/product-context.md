@@ -83,6 +83,9 @@ pemeriksaan permission atau validasi business rule.
 - Modul inti SDM (data karyawan, struktur organisasi lanjutan, kontrak, cuti,
   absensi, payroll) belum ada. Rancang setiap modul lewat alur
   `docs/ai-development-flow.md` sebelum implementasi.
+- Di luar scope (keputusan user, 2026-12-22):
+  Integration API server-to-server dan SSO, baik HRIS sebagai identity
+  provider maupun sebagai client SSO. Login hanya lewat modul `auth` HRIS.
 
 Jangan mendeskripsikan domain target sebagai perilaku yang sudah tersedia
 sampai spec, kontrak, implementasi, dan test-nya telah landed.
