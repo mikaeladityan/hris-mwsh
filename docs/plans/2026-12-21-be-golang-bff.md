@@ -387,3 +387,5 @@ BFF session and CSRF design, and the track split of the build. Next: ARC.
 | DESIGN r1 | – | codex:gpt-6-luna medium | a9f7eec | `codex exec -s read-only` | 0 | REVISE, F1 high and F2 medium accepted and fixed in cd06a60 (`docs/reviews/2026-12-21-be-golang-bff-design-r1.md`) |
 | DESIGN r2 | – | codex:gpt-6-luna medium | cd06a60 | `codex exec -s read-only` | 0 | APPROVED (`docs/reviews/2026-12-21-be-golang-bff-design-r2.md`) |
 | self-review ARC | – | claude:opus-5-5 | – | feature-plan checklist, plan-checks.md | – | every BR1–BR16 maps to a Verification (T4, T8–T15, T17–T20, T28, T29); one owner per path; contract lock has no `apps/api/src/` path; `fe` tasks depend on T6 |
+| PLAN r1 | – | codex:gpt-6-luna medium | 7f04d1e | `codex exec -s read-only` | 0 | REVISE, F1 high and F2 medium accepted and fixed in 7cc35db (`docs/reviews/2026-12-21-be-golang-bff-plan-r1.md`) |
+| PLAN r2 | – | codex:gpt-6-luna medium | 7cc35db | `codex exec -s read-only` | 0 | APPROVED (`docs/reviews/2026-12-21-be-golang-bff-plan-r2.md`) |
