@@ -94,6 +94,12 @@ Notes:
   (none expected). It adds no dependency to `go.mod` and does not touch `cmd/`: its tests mount the module
   routes on a test mux. The `be` track wires every module in `cmd/api` in T14. The orchestrator merges each
   sub-track into `refactor/be-golang-bff-be` with `git merge --no-ff` before T14.
+- N6: Platform consolidation in T14 (from the T12 and T13 reports). The sub-tracks could not write
+  `internal/platform/`, so each module holds local copies. T14 moves them to platform and replaces the copies:
+  the activity writer (`platform/activity`, built in T9), the list window check of ADR 0013 (`platform/httpx`),
+  the password character rules (one helper for auth, me, user, rbac), and one JSON time format with three
+  fraction digits (the TypeScript API wrote `.000Z`; Go `time.Time` trims zeros). T14 also runs `go mod tidy`
+  (River `rivertype` becomes direct).
 
 ## Ownership
 
@@ -429,3 +435,4 @@ BFF session and CSRF design, and the track split of the build. Next: ARC.
 | T19, T20 | T19, T20 | claude:sonnet (orca) | 7cefc99 → 4077066 | `test:logic` (855), `test:ui` (335), build, `rg -e apiFetch -e accessTokenAtom` no hit | 0 | succeeded; orchestrator rerun: full `test:logic` 116 files 855 pass, `rg` no hit. Removed tests mapped to new tests in the report. Worker used `sed -i` once (noted) |
 | T13 | T13 | claude:sonnet (orca) | 6e0bb90 → 4dcf152 | `go test -race ./internal/modules/activitylog/...`; vet; sqlc diff | 0 | succeeded; orchestrator rerun: tests ok, `go tool golangci-lint run` 0 issues. Decisions: River unique job replaces the Redis lock; audit row and job insert in one transaction; local activity writer until T14 moves all modules to `platform/activity` (built in T9); rivertype import needs `go mod tidy` at T14; follow-up: generic plan risk of `$n IS NULL OR` filters on a large table |
 | launch fe | T21 (security row) | claude:sonnet (orca) | 4077066 | spec `/tmp/hris-gobff/specs/t21-sec.md` | – | running; T21 visual check moves to O7 (needs the integrated Go API) |
+| T12 | T12 | claude:sonnet (orca) | 6e0bb90 → 2ab27da | `go test -race ./internal/modules/user/... ./internal/modules/master/...`; lint; sqlc diff; archtest | 0 | succeeded; orchestrator rerun: both ok, `go tool golangci-lint run ./internal/modules/...` 0 issues. Local copies (activity writer, list window, password rules) and the time format go to T14 (N6). Worker used `sed -i` once and piped one RED run to `tee` (noted) |
