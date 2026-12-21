@@ -10,10 +10,6 @@ SELECT pg_advisory_xact_lock(@lock_key::bigint);
 -- The per-account session lock (D14). Take it before TakeAdvisoryLock(RBAC_GRANT) and before any row write.
 SELECT pg_advisory_xact_lock(@namespace::int, hashtext(@account_id::text));
 
--- name: InsertActivityLog :exec
-INSERT INTO logging_activities (email, activity, description)
-VALUES (@email, @activity, @description);
-
 -- Division ---------------------------------------------------------------------------------------
 
 -- name: ListDivisions :many

@@ -99,22 +99,6 @@ func (q *Queries) DeleteOldActivityLogBatch(ctx context.Context, arg DeleteOldAc
 	return result.RowsAffected(), nil
 }
 
-const insertActivityLog = `-- name: InsertActivityLog :exec
-INSERT INTO logging_activities (email, activity, description)
-VALUES ($1, $2::"LogActivities", $3)
-`
-
-type InsertActivityLogParams struct {
-	Email       string
-	Activity    LogActivities
-	Description string
-}
-
-func (q *Queries) InsertActivityLog(ctx context.Context, arg InsertActivityLogParams) error {
-	_, err := q.db.Exec(ctx, insertActivityLog, arg.Email, arg.Activity, arg.Description)
-	return err
-}
-
 const listActivityLogs = `-- name: ListActivityLogs :many
 SELECT id, email, activity, description, created_at
 FROM logging_activities

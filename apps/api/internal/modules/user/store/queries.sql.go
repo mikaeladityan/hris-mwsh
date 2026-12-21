@@ -205,24 +205,6 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (s
 	return id, err
 }
 
-const insertActivity = `-- name: InsertActivity :exec
-
-INSERT INTO logging_activities (email, activity, description, created_at)
-VALUES ($1, $2::"LogActivities", $3, (now() AT TIME ZONE 'UTC'))
-`
-
-type InsertActivityParams struct {
-	Email       string
-	Activity    LogActivities
-	Description string
-}
-
-// ── activity log ──────────────────────────────────────────────────────────────
-func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) error {
-	_, err := q.db.Exec(ctx, insertActivity, arg.Email, arg.Activity, arg.Description)
-	return err
-}
-
 const insertGrantRows = `-- name: InsertGrantRows :exec
 INSERT INTO act_as_grant_divisions (account_id, division_id, granted_by, created_at)
 SELECT $1::text, division_id, $2::text, (now() AT TIME ZONE 'UTC')

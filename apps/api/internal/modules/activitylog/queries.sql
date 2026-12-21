@@ -42,7 +42,3 @@ WHERE id IN (
     SELECT id FROM logging_activities WHERE created_at < sqlc.arg('cutoff')::timestamp LIMIT sqlc.arg('batch')::int
 )
   AND created_at < sqlc.arg('cutoff')::timestamp;
-
--- name: InsertActivityLog :exec
-INSERT INTO logging_activities (email, activity, description)
-VALUES (sqlc.arg('email'), sqlc.arg('activity')::"LogActivities", sqlc.arg('description'));

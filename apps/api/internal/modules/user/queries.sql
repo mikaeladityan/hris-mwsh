@@ -172,12 +172,6 @@ UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_ti
 -- The status is checked again in the statement: a parallel unsuspend must not purge an active account (TOCTOU).
 DELETE FROM accounts WHERE id = sqlc.arg(id)::text AND status = 'SUSPENDED';
 
--- ── activity log ──────────────────────────────────────────────────────────────
-
--- name: InsertActivity :exec
-INSERT INTO logging_activities (email, activity, description, created_at)
-VALUES (sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(description), (now() AT TIME ZONE 'UTC'));
-
 -- ── act-as grant ──────────────────────────────────────────────────────────────
 
 -- name: LockGrantee :one

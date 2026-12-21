@@ -430,22 +430,6 @@ func (q *Queries) HideDivision(ctx context.Context, id string) (Division, error)
 	return i, err
 }
 
-const insertActivityLog = `-- name: InsertActivityLog :exec
-INSERT INTO logging_activities (email, activity, description)
-VALUES ($1, $2, $3)
-`
-
-type InsertActivityLogParams struct {
-	Email       string
-	Activity    LogActivities
-	Description string
-}
-
-func (q *Queries) InsertActivityLog(ctx context.Context, arg InsertActivityLogParams) error {
-	_, err := q.db.Exec(ctx, insertActivityLog, arg.Email, arg.Activity, arg.Description)
-	return err
-}
-
 const insertDivision = `-- name: InsertDivision :one
 INSERT INTO divisions (id, name, slug, parent_id, created_at, updated_at)
 VALUES (gen_random_uuid()::text, $1, $2, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
