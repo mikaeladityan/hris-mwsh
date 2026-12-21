@@ -1,8 +1,8 @@
 # Shared error responses. Every body is `ErrorBody` (`errorHandler`).
 Unauthorized:
   description: >-
-    No bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations also use it
-    for bad credentials and refresh failures.
+    No BFF credential, no bearer token, or an invalid or expired token (`UNAUTHORIZED`). The auth operations
+    also use it for bad credentials and refresh failures.
   content:
     application/json:
       schema:
@@ -61,6 +61,12 @@ UnsupportedMediaType:
         $ref: "./common.yaml#/ErrorBody"
 InternalError:
   description: An unexpected failure that the handler does not map (`INTERNAL_SERVER_ERROR`).
+  content:
+    application/json:
+      schema:
+        $ref: "./common.yaml#/ErrorBody"
+GatewayTimeout:
+  description: The request deadline of the API passed before the answer was ready (`HTTP_EXCEPTION`, message `Gateway Timeout`).
   content:
     application/json:
       schema:

@@ -57,12 +57,20 @@
                   properties:
                     data:
                       $ref: "../components/activity-log.yaml#/ResponseActivityLogList"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/activity-logs/clean:
   post:
@@ -98,8 +106,18 @@
         $ref: "../components/responses.yaml#/Forbidden"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/activity-logs/clean/{jobId}:
   get:
@@ -127,6 +145,8 @@
                   properties:
                     data:
                       $ref: "../components/activity-log.yaml#/ResponseActivityLogCleanStatus"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -135,3 +155,9 @@
         $ref: "../components/responses.yaml#/NotFound"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
