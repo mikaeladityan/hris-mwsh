@@ -21,6 +21,10 @@
                       $ref: "../components/me.yaml#/ResponseMeProfile"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "502":
+        $ref: "../components/responses.yaml#/BadGateway"
   patch:
     operationId: meUpdateProfile
     tags: [me]
@@ -90,6 +94,10 @@
         $ref: "../components/responses.yaml#/PayloadTooLarge"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "502":
+        $ref: "../components/responses.yaml#/BadGateway"
   delete:
     operationId: meDeletePhoto
     tags: [me]
@@ -619,6 +627,10 @@
         $ref: "../components/responses.yaml#/PayloadTooLarge"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "502":
+        $ref: "../components/responses.yaml#/BadGateway"
   delete:
     operationId: meDeleteSignature
     tags: [me]

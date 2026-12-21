@@ -133,6 +133,17 @@ func sortOperations(ops []operation) {
 	}
 }
 
+// The ids are UUIDs, as the API generates them: the response validator checks the id pattern of the spec.
+const (
+	fixtureDivision       = "00000000-0000-4000-8000-000000000001"
+	fixtureStaff          = "00000000-0000-4000-8000-000000000002"
+	fixtureSystemPosition = "00000000-0000-4000-8000-000000000003"
+	fixturePlainRole      = "00000000-0000-4000-8000-000000000004"
+	fixtureSystemRole     = "00000000-0000-4000-8000-000000000005"
+	fixtureTarget         = "00000000-0000-4000-8000-000000000006"
+	fixtureActor          = "00000000-0000-4000-8000-000000000007"
+)
+
 // rig is the real handler of the API (internal/app, not a copy of its routes) on the test database
 // and Redis, with the accounts that the route table test needs.
 type rig struct {
@@ -172,22 +183,22 @@ func newRig(t *testing.T) *rig {
 	// ACTIVE account on each. "actor" acts as "target".
 	dbtest.ResetAccessData(t, pool)
 	rank := 10
-	dbtest.SeedDivision(t, pool, "div", "")
-	dbtest.SeedPosition(t, pool, "staff", &rank, false)
-	dbtest.SeedPosition(t, pool, "sys", nil, true)
-	dbtest.SeedRole(t, pool, "plain", "div", "staff", nil)
-	dbtest.SeedRole(t, pool, "system", "div", "sys", nil)
-	dbtest.SeedAccount(t, pool, "target", "ACTIVE", "plain")
-	dbtest.SeedAccount(t, pool, "actor", "ACTIVE", "system")
+	dbtest.SeedDivision(t, pool, fixtureDivision, "")
+	dbtest.SeedPosition(t, pool, fixtureStaff, &rank, false)
+	dbtest.SeedPosition(t, pool, fixtureSystemPosition, nil, true)
+	dbtest.SeedRole(t, pool, fixturePlainRole, fixtureDivision, fixtureStaff, nil)
+	dbtest.SeedRole(t, pool, fixtureSystemRole, fixtureDivision, fixtureSystemPosition, nil)
+	dbtest.SeedAccount(t, pool, fixtureTarget, "ACTIVE", fixturePlainRole)
+	dbtest.SeedAccount(t, pool, fixtureActor, "ACTIVE", fixtureSystemRole)
 
-	r := &rig{t: t, handler: handler, tokens: tokens}
-	session, _, err := platformrbac.NewActAsStore(rdb).Start(context.Background(), "actor", "target", time.Now())
+	r := &rig{t: t, handler: dbtest.ValidateResponses(t, handler), tokens: tokens}
+	session, _, err := platformrbac.NewActAsStore(rdb).Start(context.Background(), fixtureActor, fixtureTarget, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.actAsToken = r.token(platformauth.AccessClaims{
-		Sub: "target", Role: "plain", Email: "target@example.test",
-		Act: &platformauth.ActClaim{Sub: "actor", Email: "actor@example.test", SID: session.SID},
+		Sub: fixtureTarget, Role: fixturePlainRole, Email: fixtureTarget + "@example.test",
+		Act: &platformauth.ActClaim{Sub: fixtureActor, Email: fixtureActor + "@example.test", SID: session.SID},
 	})
 	return r
 }
@@ -204,7 +215,7 @@ func (r *rig) token(claims platformauth.AccessClaims) string {
 // userToken is the access token of the ACTIVE account "target" with the given permission keys.
 func (r *rig) userToken(isSystem bool, perms ...string) string {
 	return r.token(platformauth.AccessClaims{
-		Sub: "target", Role: "plain", Email: "target@example.test", Perms: perms, IsSystem: isSystem,
+		Sub: fixtureTarget, Role: fixturePlainRole, Email: fixtureTarget + "@example.test", Perms: perms, IsSystem: isSystem,
 	})
 }
 

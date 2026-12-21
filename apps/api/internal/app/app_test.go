@@ -61,7 +61,7 @@ func testHandlerEnv(t *testing.T, rdb *goredis.Client, env string) http.Handler 
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h
+	return dbtest.ValidateResponses(t, h)
 }
 
 func call(h http.Handler, method, path string, headers ...string) *httptest.ResponseRecorder {

@@ -35,6 +35,10 @@
                       $ref: "../components/auth.yaml#/AuthSession"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
       "429":
@@ -79,6 +83,8 @@
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
       "429":
@@ -117,8 +123,12 @@
                         ok:
                           type: boolean
                           enum: [true]
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
 
@@ -144,3 +154,5 @@
                       $ref: "../components/auth.yaml#/ResponseAuthMe"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"

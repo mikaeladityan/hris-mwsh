@@ -904,7 +904,7 @@ export interface components {
         };
         /** @description Envelope of every success body. Each operation narrows `data` with `allOf`. A paged list puts the page fields inside `data`. */
         SuccessEnvelope: {
-            /** @enum {string} */
+            /** @constant */
             status: "success";
             data: unknown;
         };
@@ -1411,6 +1411,24 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
+        /** @description The body or the uploaded file is over the limit (`PAYLOAD_TOO_LARGE`, `IMAGE_TOO_LARGE`). */
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description A write request has a `Content-Type` that the API does not accept (`HTTP_EXCEPTION`). */
+        UnsupportedMediaType: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
         /** @description The query, the path, or the body failed validation (`VALIDATION_ERROR`, with `details`). */
         ValidationFailed: {
             headers: {
@@ -1438,6 +1456,15 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
+        /** @description A guard refused the request before the handler ran: a malformed JSON body (`HTTP_EXCEPTION`) or a query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters). */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
         /** @description The request conflicts with the stored state (`CONFLICT` and the module codes). */
         Conflict: {
             headers: {
@@ -1456,8 +1483,17 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
-        /** @description The body or the uploaded file is over the limit (`PAYLOAD_TOO_LARGE`, `IMAGE_TOO_LARGE`). */
-        PayloadTooLarge: {
+        /** @description The object storage failed (`STORAGE_ERROR`). */
+        BadGateway: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorBody"];
+            };
+        };
+        /** @description An unexpected failure that the handler does not map (`INTERNAL_SERVER_ERROR`). */
+        InternalError: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1502,6 +1538,8 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -1534,6 +1572,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -1565,7 +1604,9 @@ export interface operations {
                     };
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -1590,6 +1631,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     activityLogList: {
@@ -1652,6 +1694,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
@@ -1737,6 +1780,8 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            502: components["responses"]["BadGateway"];
         };
     };
     meUpdateProfile: {
@@ -1796,6 +1841,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+            502: components["responses"]["BadGateway"];
         };
     };
     meDeletePhoto: {
@@ -2251,6 +2298,8 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["ValidationFailed"];
+            500: components["responses"]["InternalError"];
+            502: components["responses"]["BadGateway"];
         };
     };
     meDeleteSignature: {
@@ -2304,6 +2353,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationFailed"];
@@ -2695,6 +2745,7 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
