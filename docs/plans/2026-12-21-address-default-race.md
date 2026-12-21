@@ -54,8 +54,22 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | repro | – | claude:opus (orchestrator) | 6845a55 | `go test -race -count=1 -run DeletedMeanwhile ./internal/modules/me/` in scratch worktree `/tmp/hris-addr/repro` | 1 | both tests got 500 `no rows in result set`, want 404 (`/tmp/hris-addr/red.txt`) |
+| launch | T1–T2 | claude:sonnet (Orca `ctx_1b662329706e`) | 68f4864 | `orca orchestration worker-start --run run_1418f4797da8 --spec-file /tmp/hris-audit/spec-address.md` | 0 | Outcome succeeded (checkpoint unit) |
+| T1 | T1 | claude:sonnet | 68f4864 → 7b5c6c1 | `go test -race -count=1 -run DeletedMeanwhile ./internal/modules/me/`; `go test -race -count=1 ./internal/modules/me/`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/api gate` | 1 then 0 | RED 500 for both tests, GREEN 404 after the fix; test file equals the scratch repro (`diff` empty) |
+| T2 | T2 | claude:sonnet | 7b5c6c1 → 9ab7e5e | backend-security-review on the T1 diff | 0 | `docs/reviews/2026-12-21-address-default-race-security.md`: 0 findings, Status PASS |
+| self-review BE | – | claude:sonnet | 9ab7e5e | backend-security-review checklist (T2) | 0 | see T2 |
+| verify (orchestrator) | T1 | claude:opus | 9ab7e5e | `go test -race -count=1 ./internal/modules/me/` (rerun); `bun run check:security -- --base 6845a55 --head HEAD` | 0 | me ok; `security-quality: PASS (4 changed files, 1 security scope(s))` |
 
 ## Record
+
+Bug: `PATCH /api/app/me/addresses/{id}/default`, and `PATCH /api/app/me/addresses/{id}` with `is_default: true`, answered 500 when a parallel delete removed the address.
+Root cause: the default-path writes `UpdateAddress` and `SetAddressDefault` are `:one` queries; a row deleted after `AddressExists` gives `pgx.ErrNoRows`, and `passOrWrap` wrapped it as a 500 — evidence: `apps/api/internal/modules/me/address.go:108`, `:146`, `:157` at 6845a55; `/tmp/hris-addr/red.txt`.
+Fix: both writes map `pgx.ErrNoRows` to `notFound(addressNotFound)`; the transaction rolls back, so the old default stays (7b5c6c1).
+Test: `TestSetDefaultOfAnAddressDeletedMeanwhileIs404`, `TestUpdateWithIsDefaultOfAnAddressDeletedMeanwhileIs404` — failed before with 500, pass after with 404.
+Verification: `go test -race -count=1 ./internal/modules/me/` ok (worker and orchestrator rerun); `bun run --cwd apps/api typecheck` and `gate` exit 0 (worker); `check:security` PASS (4 changed files, 1 security scope). The full gate follows in `branch-finish` §2.
+Security: none — checked: own-row scope (`user_id` in every query stays), no new input, no new error detail in the 404, transaction rollback on the new path (`docs/reviews/2026-12-21-address-default-race-security.md`).
+Review: PENDING (CODE r1)
+Related risks: `deleteAddress` (`address.go:117`) still takes no `LockUser`; with this fix the race answers 404 and leaves consistent data, so no change.
 
 QA report: n/a — a status-code fix of two self-service endpoints with an automated test; no screen or form change.
 
