@@ -276,6 +276,7 @@ again before its first use here.
 The table below is a summary: the latest pass row per agent, transport, role, and model.
 `docs/testing/agent-transport-probes.md` is the source of every run, failures included. In O3,
 read the latest run there for the same agent, transport, role, model, and CLI version. Add a new run there first.
+Before the plan is approved, write a new run as a plan ledger row; copy it to that file after the approval (L578).
 
 | Date | Agent (version) | Transport | Role | Model | Repo | Result |
 |---|---|---|---|---|---|---|
