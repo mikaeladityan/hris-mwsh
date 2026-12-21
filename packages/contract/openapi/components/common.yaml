@@ -10,7 +10,7 @@ SuccessEnvelope:
   properties:
     status:
       type: string
-      enum: [success]
+      const: success
     data: {}
 
 ErrorBody:

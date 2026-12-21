@@ -904,7 +904,7 @@ export interface components {
         };
         /** @description Envelope of every success body. Each operation narrows `data` with `allOf`. A paged list puts the page fields inside `data`. */
         SuccessEnvelope: {
-            /** @enum {string} */
+            /** @constant */
             status: "success";
             data: unknown;
         };

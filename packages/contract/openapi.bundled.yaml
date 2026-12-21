@@ -2306,8 +2306,7 @@ components:
       properties:
         status:
           type: string
-          enum:
-            - success
+          const: success
         data: {}
     Status:
       type: string
