@@ -35,6 +35,12 @@ func TestMain(m *testing.M) {
 // rdb may be replaced to test an unhealthy process.
 func testHandler(t *testing.T, rdb *goredis.Client) http.Handler {
 	t.Helper()
+	return testHandlerEnv(t, rdb, "test")
+}
+
+// testHandlerEnv is testHandler for another NODE_ENV: the global limiter is off in "test" only.
+func testHandlerEnv(t *testing.T, rdb *goredis.Client, env string) http.Handler {
+	t.Helper()
 	pool := dbtest.Pool(t)
 	if rdb == nil {
 		rdb = dbtest.Redis(t, redisSlot)
@@ -45,7 +51,7 @@ func testHandler(t *testing.T, rdb *goredis.Client) http.Handler {
 	}
 	h, err := NewHandler(ProcessDeps{
 		Config: config.Config{
-			Env: "test", BFFSecret: testSecret, PasetoLocalKey: testKeyHex,
+			Env: env, BFFSecret: testSecret, PasetoLocalKey: testKeyHex,
 			AccessTokenTTLSec: 900, RefreshTokenTTLSec: 2592000, RefreshCookieName: "REFRESH-TOKEN",
 			RefreshTokenRetentionDays: 30, S3PresignedTTLSec: 3600,
 		},

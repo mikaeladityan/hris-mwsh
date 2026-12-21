@@ -31,6 +31,16 @@ import (
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
+const (
+	// requestTimeout is the deadline of one request, as `timeout(60000)` of the TypeScript app.
+	requestTimeout = 60 * time.Second
+	// defaultBodyLimit caps a body on every route that sets no limit of its own.
+	defaultBodyLimit = 1 << 20
+)
+
+// uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go).
+var uploadPaths = []string{"/api/app/me/photo", "/api/app/me/signature"}
+
 // ProcessDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
 // the object storage, and the parsed environment. NewHandler builds the rest from them.
 type ProcessDeps struct {
@@ -88,6 +98,17 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 		Now:      time.Now,
 		Started:  p.Started,
 	}))
-	root.Handle("/", httpx.Chain(router, middleware.BFFCredential(cfg.BFFSecret), middleware.ClientIP()))
+	// The order follows the TypeScript app: the deadline, the sanitizer, the global limiter. The default body
+	// limit comes last, and the two multipart uploads keep their own larger limit (S1-F3).
+	globalLimit := middleware.GlobalRateLimitOptions(cfg.Env)
+	globalLimit.Redis, globalLimit.Tokens = p.Redis, tokens
+	root.Handle("/", httpx.Chain(router,
+		middleware.BFFCredential(cfg.BFFSecret),
+		middleware.ClientIP(),
+		middleware.Timeout(requestTimeout),
+		middleware.Sanitize(),
+		middleware.RateLimit(globalLimit),
+		middleware.DefaultBodyLimit(defaultBodyLimit, "Request body exceeds 1 MiB", uploadPaths...),
+	))
 	return httpx.Base(root), nil
 }
