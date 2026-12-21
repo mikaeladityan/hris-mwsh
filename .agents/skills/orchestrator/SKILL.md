@@ -85,11 +85,12 @@ Also in O3, while the user is present:
 1. Create two Postgres databases per `contract` and `be` track from `Environment per track`.
    `createdb` asks for approval. Name them by `references/worktree-env.md` steps 3 and 4.
    Workers cannot run `createdb`.
-2. Assign one test slot (one database and one `REDIS_DB` index) per owner. Write the table of
-   slots in `Environment per track`: owner, database, `REDIS_DB`, command scope. Never give one
+2. Assign one test slot (one template database and one base `REDIS_DB` index, with the 13 slot
+   indexes above it) per owner. Write the table of
+   slots in `Environment per track`: owner, database, base `REDIS_DB`, command scope. Never give one
    slot to two runners at the same time. The orchestrator reuses the `be` slot in O7 only after
    that track settles.
-   Check each `REDIS_DB` index first (`references/worktree-env.md` step 4, L105). The API tests flush their index.
+   Check each index of the range first (`references/worktree-env.md` step 4, L105). Two ranges must not overlap. The API tests flush their index.
 3. Tell the user which commands of the unattended phase are on the `ask` list of
    `.claude/settings.json`, or on no list (they prompt by default): `git worktree add` and
    `remove`, `git merge`, `bun run --cwd apps/api migrate` (O4 migration phases),
