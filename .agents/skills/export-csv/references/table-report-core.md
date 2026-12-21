@@ -1,198 +1,137 @@
 # Table report core (shared by `export-csv` and `print-report`)
 
-One typed request serves the CSV file (`POST /report/csv`) and the print data
-(`POST /report/print`). This file owns the contract, the shared backend and frontend code, and
-the shared tests. `export-csv` adds the CSV writer and the header round trip. `print-report`
-adds the renderers, the popup and host flows, and the document print data.
+**Pattern (no HRIS implementation yet).** One typed request serves the CSV file
+(`POST /report/csv`) and the print data (`POST /report/print`). This file owns the contract, the
+shared backend and frontend code, and the shared tests. `export-csv` adds the CSV writer and the
+header round trip. `print-report` adds the renderers, the host flow, and the document print data.
 
-No HRIS module implements a report yet (`reference-implementations.md`). The shared primitives
-are in `apps/api/src/lib/table-report.ts` and `apps/web/src/hooks/use-table-report-actions.ts`.
-Integration contract: `docs/modules/table-reports.md`.
+Existing frontend primitives (checked 2026-12-21; they have no HRIS caller yet):
+`apps/web/src/hooks/use-table-report-actions.ts`, `apps/web/src/hooks/use-table-report-selection.ts`,
+`apps/web/src/lib/table-report-selection.ts`, `apps/web/src/lib/utils/table-report.ts`,
+`apps/web/src/lib/utils/print-report.ts`, `apps/web/src/components/ui/table/report-actions.tsx`.
+No Go report primitive exists. Integration notes: `docs/modules/table-reports.md`. That file
+describes the old API; check it against the spec before you rely on it.
 
 ## Contract
 
-The `contract` task commits these before the `fe` task starts (flow §6.2, H07).
+The `contract` task commits these before the `fe` task starts (flow §6.2, H07). They live in the
+OpenAPI spec (`packages/contract/openapi/`, ADR 0032).
 
-| Item | Source | Notes |
+| Item | Standard | Notes |
 |---|---|---|
-| Request union | `createReportRequestSchema(idSchema, querySchema, columnSchema)` in `packages/shared/src/report/report.schema.ts` | `scope: "ALL"` or `"SELECTED"` + `selected_ids` (1–50,000, unique) + optional unique `columns`. Strict objects |
-| Scope enum | `REPORT_SCOPE` in `packages/shared/src/enums.ts` | `["ALL", "SELECTED"]` |
-| Limits | `REPORT_MAX_ROWS = 50_000`, `REPORT_MAX_BODY_BYTES = 16 MiB` | Same file as the request union |
-| Response | `ResponseTableReportSchema` → `{ title, columns[{key,label}], rows, total }` | Cells: string, finite number, boolean, null. `total === rows.length`. Row keys equal column keys: give each projection value its own column. Strict, rows capped at 50,000: return a total row in its own field (L189, L440) |
-| Dataset schema | `Request<X>ReportSchema`, `Response<X>ReportSchema`, `<X>_REPORT_COLUMN_KEYS` in `packages/shared/src/<module>/<scope>/<scope>.schema.ts` | Column keys are a `z.enum` (D05). Template: `export-csv/templates/export.schema.md` |
-| Report query | Strict `z.object` of filter and sort fields only | No `page`, `take`, `visibleColumns`, or legacy selection keys. JSON numbers and booleans; no `z.coerce` (H02) |
-| Permission keys | `packages/shared/src/rbac/permissions.ts` | Report: the dataset read key, or a dedicated `*:export` key. Document print: `print-report` §2 → Print permission key row |
+| Request | One schema per dataset: `scope` = `ALL` or `SELECTED`, `query`, `selected_ids` (1–50,000, unique), optional unique `columns` | `additionalProperties: false`. `selected_ids` only with `SELECTED` (`oneOf`) |
+| Scope enum | `ReportScope`: `ALL`, `SELECTED` | One schema in `components/`, shared by all datasets |
+| Limits | 50,000 rows, 16 MiB body | `maxItems: 50000` in the spec. A Go constant holds the same numbers |
+| Response (print) | `ResponseTableReport`: `title`, `columns[{key,label}]`, `rows`, `total` | Cells: string, finite number, boolean, null. `total` equals the row count. Row keys equal column keys |
+| Column keys | An enum per dataset, in the default display order | Same keys as the export columns |
+| Report query | Filter and sort fields only | No `page`, `take`, or `visibleColumns`. JSON numbers and booleans |
+| Permission keys | `packages/contract/permissions.yaml` | Report: the dataset read key, or a dedicated `*:export` key. Document print: `print-report` §2 |
 
-The request DTO uses `z.input`; the response DTO uses `z.infer` (`docs/modules/table-reports.md`).
-
-Error statuses and conditions: `docs/modules/table-reports.md` → Errors and verification owns them
-(400, 401, 403, 409, 413, 422). Success is 200 with the file or the print JSON. The cap and
-membership helpers are in `src/lib/table-report.ts`. Local detail: a 400 for no permitted column uses
-`Tidak ada kolom laporan yang diizinkan.`
+Error statuses: 400 (no permitted column, row cap), 401, 403, 409 (a selected id is gone or outside
+the filter), 413 (body over 16 MiB), 422 (spec validation). Success is 200 with the file or the print JSON.
 
 Contract-lock order:
-1. Add `<X>_REPORT_COLUMN_KEYS`, the query schema, and the request and response schemas with
-   their `.schema.test.ts`. A report reads data only, so it has no migration.
-2. Add a permission key only when the dataset needs one (`*:export`). A document print key is a
-   `print-report` item.
-3. Verify as flow §6.2 step 4 says: the shared gate, `bun run check:parity`, and
-   `bunx turbo run typecheck --filter=@hris/api --filter=@hris/web` (L247).
+1. Add the column enum, the query schema, and the request and response schemas to the spec. A report
+   reads data only, so it has no migration.
+2. Add a permission key only when the dataset needs one (`*:export`). A document print key is a `print-report` item.
+3. Run `bun run --cwd packages/contract gate`. Run `bun run --cwd apps/api gate` and `bun run --cwd apps/web gate` to check the consumers (L247).
 4. Commit as flow §6.2 step 5 says. Record the SHA.
 
-```ts
-// packages/shared/src/<module>/<scope>.schema.ts
-import { createReportRequestSchema, ResponseTableReportSchema } from "../report/report.schema.js";
-
-export const X_REPORT_COLUMN_KEYS = ["code", "name", /* … */] as const;
-const xReportColumns = z.enum(X_REPORT_COLUMN_KEYS);
-const xReportQuery = z.object({ /* filters + sortBy (z.enum) + sortOrder; no page/take */ }).strict();
-
-export const RequestXReportSchema = createReportRequestSchema(z.string().trim().min(1), xReportQuery, xReportColumns);
-export type RequestXReportDTO = z.input<typeof RequestXReportSchema>;
-
-export const ResponseXReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
-  report.columns.forEach((column, index) => {
-    if (!xReportColumns.safeParse(column.key).success) context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown column" });
-  });
-});
-export type ResponseXReportDTO = z.infer<typeof ResponseXReportSchema>;
-```
+The report path returns a file, not the JSON envelope. The CSV operation answers with
+`text/csv` in the spec. Check that the generated types and `API_PATH_METHODS` in
+`apps/web/src/lib/api-paths.ts` handle a non-JSON success before you rely on them.
 
 ## Backend
 
 | Layer | Work | Skill | Rules |
 |---|---|---|---|
-| Schema | BE `<scope>.schema.ts` re-exports `Request/Response<X>Report*` | `backend-module` | H01 |
-| Service | `reportRows(request)` (below) | `backend-endpoint`, `backend-database` | S18, D04, D05, D09, C05 |
-| Controller | `getValidated` → service → `logActivity` (metadata only) → response | `backend-endpoint` | H02, H05, S02 |
-| Route | `requirePerm` → `bodyLimit(REPORT_MAX_BODY_BYTES)` → `validate("json", …)`, before `/:slug` | `backend-endpoint`, `backend-auth` | S01, S06 |
+| Route | `RequirePerm` → rate limit → `BodyLimit(16 MiB)` → `Validate` → handler | `backend-endpoint`, `backend-auth` | S01, S06, S15 |
+| Handler | Decode → service → activity log (metadata only) → response | `backend-endpoint` | H05, S02 |
+| Service | `reportRows(ctx, req)` (below) | `backend-endpoint`, `backend-database` | S18, D09, C05 |
+| Queries | `queries.sql`: one count and one read statement per scope | `backend-database` | D09 |
 
 ### Route
 
-```ts
-xRoute.post("/report/csv",
-    requirePerm("x:read"),                       // CSV: the read key, or the dataset *:export key
-    limitReports,                                // module report limiter (S15)
-    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
-    validate("json", RequestXReportSchema),
-    reportCsvHandler,
-);
-xRoute.post(
-    "/report/print",
-    requirePerm("x:read"),                       // print: the dataset read key (docs/modules/table-reports.md)
-    limitReports,
-    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
-    validate("json", RequestXReportSchema),
-    reportPrintHandler,
-);
+```go
+route("POST /api/app/<module>/report/csv",   h.reportCSV,   rateLimit, middleware.BodyLimit(reportMaxBodyBytes, "Report body exceeds 16 MiB."))
+route("POST /api/app/<module>/report/print", h.reportPrint, rateLimit, middleware.BodyLimit(reportMaxBodyBytes, "Report body exceeds 16 MiB."))
 ```
 
-- Register both before any `/:slug` route in the same router.
-- `bodyLimit` comes before `validate`, so an oversize body returns 413, not 422 (S06).
-- New code uses `requirePerm(PERMISSIONS.<group>.<key>)` from `@hris/shared/rbac/permissions`.
-- Use a dedicated `*:export` key when the business wants a report separate from screen read
-  (for example `employee:export`). A print route uses the read key unless the plan says otherwise.
+- `RequirePerm` comes after `RequireActive`. The 401 and the 403 come before the body is read.
+- `BodyLimit` runs before the request validator, so an oversize body returns 413, not 422 (S06).
+- A 16 MiB JSON body is over the 1 MiB default of `DefaultBodyLimit`. An outer cap cannot be raised by
+  an inner one. Add both report paths to the exemption list `uploadPaths` in `apps/api/internal/app/app.go`.
+- Use a dedicated `*:export` key when the business wants a report separate from screen read. A print
+  route uses the read key unless the plan says otherwise.
 - Rate limit (S15): `export-csv/references/backend.md` → Rate limit.
+- Register both routes before any `{slug}` route of the same module.
 
-### Controller
+### Handler
 
-```ts
-export const reportPrintHandler = async (c: Context) => {
-    const request = getValidated<RequestXReportDTO>(c, "json");
-    const data = await xService.reportRows(request);
-    await logActivity(c, "CREATE", `Report x: print, scope=${request.scope}, columns=${request.columns?.length ?? "default"}`);
-    return sendSuccess(c, data, 200);
-};
-```
-
-The activity line holds metadata only: dataset, format, scope, and column count. No ids, no
-rows. The CSV handler logs `…: csv, …` and returns `csvResponse` (`export-csv/references/backend.md`).
+The activity line holds metadata only: dataset, format, scope, and column count. No ids, no rows.
+The print handler returns `httpx.WriteSuccess(w, http.StatusOK, report)`. The CSV handler writes
+the file (`export-csv/references/backend.md`).
 
 ### Service: `reportRows`
 
-```ts
-export const reportRows = async (request: RequestXReportDTO): Promise<ResponseXReportDTO> => prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-    // one where builder for list, export, and print, so they never disagree
-    // 1. resolve allowed columns (permission projection when the dataset has one)
-    // 2. ALL: one count of the filter. SELECTED: one set-based count over all ids (L392)
-    // 3. assertReportSize(outputRowCount)
-    // 3b. SELECTED: matched ids !== selected.length → assertSelectedMembership(selected, [])
-    // 4. read rows in one set-based statement; SELECTED → assertSelectedMembership(selected, foundIds)
-    // 5. order: whitelisted column + unique tie-break ("slug" ASC); Prisma.sql only
-    // 6. map rows to exactly the returned column keys; null for empty cells
-    return { title, columns, rows, total: rows.length };
-}, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 120_000 });
-```
+Steps, in one read-only `RepeatableRead` transaction:
 
-- **Count first** (S18). `assertReportSize(count)` from `src/lib/table-report.ts` throws 400 above
-  `REPORT_MAX_ROWS`. The cap counts output rows: count expanded rows (for example one row per
-  contract of each employee) before you load them. Membership counts identities, not output rows;
-  a report with expanded rows keeps both counts.
-  Never read 200,000 rows and then refuse.
-- **One snapshot.** The count and the rows run in the same read-only `RepeatableRead` transaction.
-- **Membership** (S18). `assertSelectedMembership(selected, found)` throws 409 when an id is gone
-  or outside the current filter. Never silently drop ids.
-- **No query per row** (D09). Bind the id list in one parameterized statement per step (D04).
-- **Fixed statement count** (L392). Build the report rows in a fixed number of set-based statements.
-  Never fan out id chunks with `Promise.all` on one transaction, and never count or read
-  `SELECTED` ids in chunks of 1,000 with `Promise.all`.
-- **Raw SQL** only as a tagged template (D04). Inside it, bind an id list with `Prisma.join` in an
-  `IN (...)` list, or with `ANY(...)`. Cast the `ANY` value to the array type of the id column (`::text[]` for a slug).
-  Sort only by a whitelisted column (D05).
-- **No columns allowed** → `BadRequestError("Tidak ada kolom laporan yang diizinkan.")`.
+1. Resolve the allowed columns (a permission projection when the dataset has one). None → 400 "Tidak ada kolom laporan yang diizinkan."
+2. ALL: one count of the filter. SELECTED: one set-based count over all ids (`= ANY($1)`, L392).
+3. Check the cap against the count of output rows → 400. Never read 200,000 rows and then refuse.
+4. SELECTED: matched ids differ from the selected count → 409.
+5. Read the rows in one set-based statement. Order by a whitelisted column and a unique tie-break (the id).
+6. Map rows to exactly the returned column keys; null for empty cells.
+7. Return `{ title, columns, rows, total }`.
+
+Rules:
+- **One snapshot.** The count and the rows run in the same transaction. `db.InTx` in
+  `apps/api/internal/platform/db/db.go` takes no options. A read-only `RepeatableRead` transaction
+  needs `pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})`
+  or a new `platform/db` helper. That is an open item for the first export.
+- **Count first** (S18). The cap counts output rows: count expanded rows before you load them.
+- **Membership** (S18). A gone id or an id outside the filter gives 409. Never drop ids silently.
+- **No query per row** (D09). Bind the id list in one parameterized statement per step.
+- **Fixed statement count** (L392). Never fan out id chunks with goroutines on one transaction.
+- **SQL** only in `queries.sql`, parameterized. Sort only by a whitelisted column. Do not build SQL from the column keys.
 - A permission that hides columns is checked in the service, not only in the route (S05). For
   example, a report strips salary columns without a dedicated salary read key.
+- The report types are generated from the spec. A new shared report helper goes to
+  `apps/api/internal/platform/` once a second dataset needs it (A08).
 
 ## Frontend
 
-Shared building blocks (do not copy them):
-
-| File | Holds |
-|---|---|
-| `src/lib/utils/print-report.ts` | `renderCanonicalPrintHtml` (list), `renderDocumentPrintHtml` (one document), types `PrintReportColumn`, `PrintReportIdentity`, `PrintDocumentOptions` |
-| `src/lib/utils/table-report.ts` | `renderTableReport`, `printTableReport` (popup flow), `downloadTableReportCsv` |
-| `src/hooks/use-table-report-actions.ts` | `useActionTableReport` (busy guard, error toast, CSV + print) |
-| `src/hooks/use-table-report-selection.ts` | `useTableReportSelection` (row selection with a context fingerprint) |
-| `src/lib/table-report-selection.ts` | `selectedReportIds`, `reportSelectionFingerprint` |
-| `src/components/ui/table/report-actions.tsx` | `GenericReportActions` (CSV / Cetak / Batal pilih buttons) |
+The browser calls only the BFF (ADR 0033). A report call is a BFF call that returns a file or JSON.
 
 | Layer | Work | Skill | Rules |
 |---|---|---|---|
-| Service | `exportReportCsv(body)` and `report(body)` (below) | `frontend-api-client` | FA02, FT02, FT03, FD02 |
+| Server function (print) | `createServerFn({ method: "POST" })` with `requireSessionMiddleware` and `bffCall` to `/report/print` | `frontend-api-client` | FA02 |
+| Server route (CSV) | A route under `apps/web/src/app/api/` that checks CSRF and the session, calls the Go API, and streams the CSV | `frontend-api-client` | FS01 |
+| Service | `exportReportCsv(body)` returns a `Blob`; `report(body)` returns the print data | `frontend-api-client` | FA02, FD02 |
 | Request builder | `build<X>ReportRequest(options)`: drops `page`, `take`, `visibleColumns`; keeps only known column keys | `frontend-api-client` | FD03 |
 | Action hook | `useAction<X>Report()` on `useActionTableReport({ csv, report, filename, render })` | `frontend-api-client` | FD10 |
 | Selection | `useTableReportSelection({ actor, dataset, query })` | `frontend-api-client`, `frontend-ui` | FD04 |
 | Buttons | `GenericReportActions` (`scope="ALL"` in the toolbar, `scope="SELECTED"` in `renderSelectedActions`) inside `<Can perm={…}>` | `frontend-ui`, `frontend-auth` | FU01, FU04, FU05, FS01 |
 
-### Service
+Open item (ADR 0033 does not decide it): `callApi` in `apps/web/src/lib/api.server.ts` parses a JSON
+body (`response.json()`). A CSV answer needs a raw-response call, or a new method of that wrapper.
+Decide it in the `contract` or the first `fe` task. Keep the rule of the wrapper: a path from the
+contract only, never a string from user input (BR6).
 
-```ts
-export const exportReportCsv = async (body: RequestXReportDTO): Promise<Blob> =>
-    apiFetchBlob(`${BASE}/report/csv`, { method: "POST", json: RequestXReportSchema.parse(body) });
-
-export const report = async (body: RequestXReportDTO): Promise<ResponseXReportDTO> =>
-    ResponseXReportSchema.parse(await apiFetch<unknown>(`${BASE}/report/print`, {
-        method: "POST", json: RequestXReportSchema.parse(body),
-    }));
-```
-
-- Parse the request before the call.
-- In the print service, parse the response after the call. A drifted response fails there, not in
-  the renderer. The CSV service returns a `Blob`.
-- `apiFetchBlob` (`@/lib/api`) returns the raw `Blob` and throws `ApiClientError` for a non-2xx
-  response, with the JSON error message. No try/catch in the service (FD03).
+The BFF CSV route checks CSRF (`isCsrfAllowed` in `apps/web/src/lib/csrf.ts`) and the session, then
+calls the Go API with the Bearer token of the session. It answers with `text/csv` and
+`Cache-Control: private, no-store`. Pattern: `apps/web/src/features/me/file-route.server.ts`.
 
 ### Request builder and action hook
 
 ```ts
 export function buildXReportRequest(options: XReportOptions): RequestXReportDTO {
-    const { page: _p, take: _t, visibleColumns: _v, ...query } = QueryXSchema.parse(options.query);
+    const { page: _p, take: _t, visibleColumns: _v, ...query } = options.query;
     const columns = [...new Set(options.columnIds.filter(isXReportColumn))];
-    return RequestXReportSchema.parse({
+    return {
         scope: options.scope, query, columns,
         ...(options.scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedIds)] } : {}),
-    });
+    };
 }
 
 export function useActionXReport() {
@@ -208,8 +147,9 @@ export function useActionXReport() {
 }
 ```
 
+- `RequestXReportDTO` and `ResponseXReportDTO` come from `apps/web/src/lib/contract-types.ts`. No local copy (FD01).
 - The snapshot function runs at click time, so the request uses the current filters.
-- Column ids come from the table's visible columns; selection and action column ids drop out.
+- Column ids come from the table's visible columns. Selection and action column ids drop out.
 - The global (ALL) action always sends `scope: "ALL"`, even when rows are selected.
 
 ### Selection and buttons
@@ -221,13 +161,13 @@ const selection = useTableReportSelection({
     query: Object.fromEntries(Object.entries(table.queryParams).filter(([key]) => key !== "visibleColumns")),
 });
 
-<Can perm={PERMISSIONS.<group>.<readOrExportKey>}>
+<Can perm="<module>:export">
     <GenericReportActions scope="ALL" isPending={report.isPending}
         onCsv={() => void report.exportCsv(reportOptions("ALL"))}
         onPrint={() => void report.printPdf(reportOptions("ALL"))} />
 </Can>
 <DataTable …
-    renderSelectedActions={() => <Can perm={PERMISSIONS.<group>.<readOrExportKey>}>
+    renderSelectedActions={() => <Can perm="<module>:export">
         <GenericReportActions scope="SELECTED"
             selectedCount={selection.selectedCount} isPending={report.isPending}
             onClear={selection.clearSelection}
@@ -240,11 +180,11 @@ const selection = useTableReportSelection({
   page, and page-size changes (`reportSelectionFingerprint` ignores `page`, `take`, `sortBy`,
   `sortOrder`, `columns`).
 - Pass `selection.rowSelection` and `selection.onRowSelectionChange` to `DataTable`, with
-  `getRowId` = the report id (`slug`).
+  `getRowId` = the report id.
 - `GenericReportActions` labels: "CSV", "Cetak / PDF", "CSV Terpilih", "Batal pilih". It disables
   both buttons while pending, and SELECTED at 0 rows.
 - When CSV and print need different keys, render separate `Button`s inside two `<Can>` blocks.
-- The `<Can>` key equals the backend `requirePerm` key (FS01).
+- The `<Can>` key equals the backend `RequirePerm` key (FS01).
 
 **States.** `idle` → `pending` (`isPending` disables both buttons; a `busy` ref drops a second
 click) → `done` or `error` (`errorAtom` toast with the server message). No polling and no query

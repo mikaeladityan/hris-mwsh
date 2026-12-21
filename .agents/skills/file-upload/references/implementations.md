@@ -4,39 +4,37 @@ Checked against the code on 2026-12-21.
 
 ## Why this skill exists
 
-Every upload uses `src/lib/document-file.ts` or `src/lib/image.ts`, and `src/lib/s3.ts`, in the
-same order: checks → S3 → transaction → cleanup → presigned download. Target domains (employee
-documents, contract files, leave evidence) will add document uploads.
+Every upload runs the same order: BFF checks → Go checks → put the object → write the row →
+clean up on error → presigned download. Target domains (employee documents, contract files,
+leave evidence) will add document uploads.
 
 | Feature | Backend | Frontend | Key prefix |
 |---|---|---|---|
-| Profile photo, signature (images) | `me/me.service.ts`, `me/signature/` | `features/me/` | `accounts/<account id>/` (`generateKey`) |
+| Profile photo | `apps/api/internal/modules/me/profile.go` | `apps/web/src/features/me/` | `accounts/<account id>/` |
+| Signature | `apps/api/internal/modules/me/signature.go` | `apps/web/src/features/me/signature/` | `signatures/<account id>/` |
 
-A JSON or CSV data import (preview → execute) belongs to `import-pipeline`. It shares only the
-multipart boundary helpers of `src/lib/get.file.ts` and `bodyLimit` with this skill.
+A CSV data import (preview, execute) belongs to `import-pipeline`. It shares only the multipart and body-limit rules.
 
 ## Canonical
 
 | Side | Path | Why |
 |---|---|---|
-| Backend, image | `apps/api/src/modules/application/me/signature/` | Magic-byte check before decode (`hasAllowedImageSignature`), S3 first, DB second |
-| Backend, document | none yet; follow `backend.md` | The first document feature becomes the example: per-owner permission, `assertDocumentFile`, idempotency with content hash, version check, S3 cleanup, tombstone delete, audit |
-| Frontend | `apps/web/src/features/me/signature/` | Upload through `apiFetch` with `formData`; tests in `apps/web/src/test/me/signature/` |
+| Go, image | `apps/api/internal/modules/me/` (`upload.go`, `image.go`, `reencode.go`, `signature.go`) | Magic-byte check before decode, decode budget, put first and row second, cleanup after a failed transaction |
+| Go, storage | `apps/api/internal/platform/storage/storage.go` | One S3-compatible client; `deps.Storage` is the interface modules take |
+| Go, limits | `apps/api/internal/app/app.go` (`uploadPaths`) | The 1 MiB default body limit and the upload exemption |
+| Go, document | none yet; follow `backend.md` → Document pattern | The first document feature becomes the example |
+| BFF | `apps/web/src/features/me/file-route.server.ts`, `apps/web/src/app/api/files/` | CSRF, session, length, one file, forward only `file` |
+| Browser | `apps/web/src/features/me/file-upload.ts` | Multipart post to the BFF route, `BffResult` unwrap |
 
 ## Drift that affects new work
 
 | Where | Drift | Standard |
 |---|---|---|
-| `me/me.service.ts` `uploadPhoto` | DB row first, then `putObject` | S3 first, DB second, delete the object on failure (as `signature.service.ts`) |
-| `me` photo and signature | sharp conversion runs in the API request | C01: heavy image work belongs in a worker. Accepted today with a small `bodyLimit` (6 MiB photo, 3 MiB signature) and `maxSize` |
-| `me` photo | MIME allowlist only; no magic-byte check | Review only: sharp decode rejects non-images. A new upload checks magic bytes before decode (`hasAllowedImageSignature` in `signature.service.ts`) |
-| `me` photo and signature | `deleteObject(oldKey).catch(() => {})` drops the error | Log the orphan key with `logger.warn` |
-| Document limits | `DOCUMENT_FILE_MAX_BYTES` and the MIME list live only in `src/lib/document-file.ts` | The first document feature moves them to `@hris/shared` (`SKILL.md` → Shared contract) |
-| New document feature | No idempotency key, or own size and magic-byte checks | Idempotency key with a request hash (S11, T08); `assertDocumentFile`: `DOCUMENT_FILE_TOO_LARGE` 413, `DOCUMENT_FILE_INVALID` 400 |
-| FE download link | Presigned URL used with no protocol check | Check `https:` before you open it (FS03) |
-| FE file helpers | Same size, validate, and default-title code in two features | The second feature extracts a shared helper in `src/lib/utils/` with tests |
-| FE dropzones | Hidden native `<input type="file">` | No shadcn file input exists; keep it hidden behind a `Button` (DS-N03) |
+| Limits | The Go limits and the BFF `FILE_RULES` hold the same numbers in two places | Change both together. Test both sides |
+| Image work | Decode and encode run inside the request, bounded by the decode budget and two slots | C01: a heavy or batch image job belongs in a River job |
+| Delete of the old object | A failure is logged and ignored | Keep it. Log the key. A cleanup job for orphans does not exist |
+| Document limits | No document feature exists, so no document limits exist | The first feature defines them in the OpenAPI spec and the module `api.md` |
+| FE file input | A hidden native `<input type="file">` behind a `Button` | No shadcn file input exists. Keep it hidden (DS-N03) |
+| Direct browser upload | `storage.S3` has no presigned PUT | Ask before you design a direct-to-S3 upload. It bypasses the BFF checks |
 
-`presignPutUrl` (direct browser upload) exists in `src/lib/s3.ts`, but no feature uses it. Ask
-before you design a direct-to-S3 upload. Common drift rule:
-`../../import-pipeline/references/cross-track-common.md` → Drift.
+Common drift rule: `../../import-pipeline/references/cross-track-common.md` → Drift.
