@@ -59,6 +59,7 @@ its hand-off.
 | T2 | T2 | claude:sonnet | 7b5c6c1 → 9ab7e5e | backend-security-review on the T1 diff | 0 | `docs/reviews/2026-12-21-address-default-race-security.md`: 0 findings, Status PASS |
 | self-review BE | – | claude:sonnet | 9ab7e5e | backend-security-review checklist (T2) | 0 | see T2 |
 | verify (orchestrator) | T1 | claude:opus | 9ab7e5e | `go test -race -count=1 ./internal/modules/me/` (rerun); `bun run check:security -- --base 6845a55 --head HEAD` | 0 | me ok; `security-quality: PASS (4 changed files, 1 security scope(s))` |
+| review CODE r1 | – | codex:gpt-6-luna medium | cfbae63 | `codex exec -s read-only` (`/tmp/hris-audit/addr-code-r1.txt`) | 0 | APPROVED, no finding; `docs/reviews/2026-12-21-address-default-race-code-branch-r1.md` |
 
 ## Record
 
@@ -68,9 +69,10 @@ Fix: both writes map `pgx.ErrNoRows` to `notFound(addressNotFound)`; the transac
 Test: `TestSetDefaultOfAnAddressDeletedMeanwhileIs404`, `TestUpdateWithIsDefaultOfAnAddressDeletedMeanwhileIs404` — failed before with 500, pass after with 404.
 Verification: `go test -race -count=1 ./internal/modules/me/` ok (worker and orchestrator rerun); `bun run --cwd apps/api typecheck` and `gate` exit 0 (worker); `check:security` PASS (4 changed files, 1 security scope). The full gate follows in `branch-finish` §2.
 Security: none — checked: own-row scope (`user_id` in every query stays), no new input, no new error detail in the 404, transaction rollback on the new path (`docs/reviews/2026-12-21-address-default-race-security.md`).
-Review: PENDING (CODE r1)
+Review: `docs/reviews/2026-12-21-address-default-race-code-branch-r1.md` — APPROVED at cfbae63
 Related risks: `deleteAddress` (`address.go:117`) still takes no `LockUser`; with this fix the race answers 404 and leaves consistent data, so no change.
 
 QA report: n/a — a status-code fix of two self-service endpoints with an automated test; no screen or form change.
 
-Lessons: PENDING
+Lessons: none — the job had no failed command, retry, or accepted review finding
+Fold due: 18 active lessons
