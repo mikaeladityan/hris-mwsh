@@ -1,157 +1,121 @@
 # Rules J — Background Jobs
 
-Stack: Redis (ioredis) + BullMQ 5. Queue names in `src/config/queue.ts`, processors registered
-in `src/worker.ts`. How-to: `../../../backend-jobs/SKILL.md`.
+Stack: River v0.51 on Postgres (`github.com/riverqueue/river`, ADR 0034). Job kinds in
+`apps/api/internal/platform/jobs/jobs.go`; workers run in `apps/api/cmd/worker`.
+How-to: `../../../backend-jobs/SKILL.md`. HRIS has no Redis queue.
 
 ## J01 — Jobs run in the worker process
 
-`src/worker.ts` (`bun run worker`; `bun run dev` starts it beside the API) creates every BullMQ
-`Worker`. The API process only adds jobs. A slow import or a crash in a processor then never
-affects request latency. Both processes use the same services and `src/config/` singletons.
+`cmd/worker` runs the River client with the workers (`jobs.NewWorkerClient`). `cmd/api` builds the
+insert-only client (`jobs.NewInsertOnlyClient`, handed to modules as `deps.Deps.Jobs`) and never runs a job.
+A slow import or a crash in a worker then never affects request latency. Both binaries use the same module services and `platform` packages.
 
-A new `*.queue.ts` creates its `Queue` lazily: `let queue` plus a `get<X>Queue()` function, as in
-`modules/auth/cleanup/cleanup.queue.ts`. A `Queue` created at module load lets
-`import app from "./app.js"` open a BullMQ connection. Never create one; convert such a file when you touch it.
+## J02 — Insert in the same transaction when the job must not be lost
 
-## J02 — Enqueue after the commit; no outbox
+River stores jobs in Postgres, so a job insert can commit with the data (ADR 0034 item 4). This closes
+the old "no transactional outbox" decision.
 
-Redis and Postgres do not share a transaction:
-- enqueue **inside** the transaction → the job can run before the commit, or for data that rolls back;
-- enqueue **after** the commit → the process can die between commit and enqueue, and the job is
-  lost with no record that it was needed.
+| Case | Pattern |
+|---|---|
+| The job must exist if and only if the data commits | `client.InsertTx(ctx, tx, args, opts)` inside `db.InTx`, with the same `pgx.Tx` |
+| The insert is the only business effect of the request | Insert from the service. An insert error fails the request, so the user can retry |
+| Best-effort side effect with a recovery path | Insert after the commit with `client.Insert`; log the error; keep a recovery path |
 
-HRIS enqueues after the commit and has no transactional outbox. Use these patterns:
+Never insert a job inside a transaction and then commit later by another path. Never call outside I/O inside the transaction (D03).
 
-| Case | Pattern | Example |
-|---|---|---|
-| The enqueue is the only business effect of the request | Enqueue from the service. Let an enqueue error fail the request, so the user can retry | Import execute, payroll run |
-| Best-effort mirror of a DB change | `void enqueue…()` after the write; the enqueue function catches and logs; a recovery path exists | Sheet sync: failure table + `resync-failed` + `resync-all` |
-| A DB change whose job must never be lost | **Open decision.** Ask the user; options below | — |
+## J03 — Idempotent workers, River unique jobs
 
-Never call `queue.add` inside a `prisma.$transaction` callback (D03).
-
-Best-effort pattern (target module `employee`, not existing code). The enqueue function catches
-and logs with `runBestEffort` (`src/lib/best-effort.ts`) or its own `try/catch`. An import worker
-ends with `enqueueEmployeeSheetResyncAll().catch(...)` when sheet sync is on.
-
-```ts
-const row = await prisma.employee.create({ data: { ... } });
-void enqueueEmployeeSheetSync({ action: "upsert", employeeId: row.id });   // after the write
-return mapResponse(row);
-```
-
-The enqueue function returns early when its kill switch is off, and catches and logs its own errors.
-
-If a database change must trigger a job that must never be lost, ask the user.
-An email that must go out is an example. Do not choose silently. The options are:
-1. **Postgres outbox table + relay.** Insert an outbox row in the same `$transaction`. A repeatable
-   job reads pending rows with `FOR UPDATE SKIP LOCKED`. It enqueues each with `jobId = outbox id`.
-   Then it marks the row sent. Delivery is at-least-once; processors stay idempotent (J03).
-2. **Status row + sweeper.** The change sets a status (`PENDING_SYNC`) in the same transaction. A
-   repeatable job sweeps rows in that status and processes them.
-
-Best effort with a recovery screen is not an option for such a job. Get the user's approval before you use
-manual recovery instead of the no-loss guarantee. The pattern is the sheet sync: a failure
-table and a resync action.
-
-Record the choice in `docs/architecture/` and the module docs before implementation.
-
-## J03 — Idempotent processors, deterministic job ids
-
-BullMQ delivers at least once: a worker can crash after the work and before the ack, and a retry
-runs the processor again. A processor must give the same result when it runs twice:
-- upsert by a natural key (`INSERT … ON CONFLICT DO UPDATE` in `bulk.upsert.ts`);
+River delivers at least once: a worker can crash after the work and before the completion. A worker must give the same result when it runs twice:
+- upsert by a natural key (`INSERT … ON CONFLICT DO UPDATE`);
 - check the state first (record already gone → return);
 - a unique constraint decides, and the violation counts as success.
 
-Give every job a deterministic `jobId`. BullMQ ignores an `add` with an id that already exists:
-- import: `jobId = import_id` (a double click on execute creates one job);
-- per-record sheet sync: `` `${action}-${id}` ``;
-- singleton job: a fixed id (`"employee-sheet-resync-all"`, `"activity-log-retention-cron"`); before `add`, read the job's state:
-  `waiting|active|delayed` → return `already_running` (409); `completed|failed` → `remove()`, then add.
+Use `UniqueOpts` in `InsertOpts()` to stop a duplicate. `activitylog.CleanArgs` skips an insert when another cleanup is
+available, pending, running, retryable, or scheduled; a finished job does not block the next one. This replaces the Redis `SET NX` lock.
 
-## J04 — Small payloads
-
-```ts
-// ❌ a snapshot that is stale by the time the job runs, and a large Redis value
-await queue.add("employee-import", { rows });
-// ✅ ids and parameters; the processor reloads the data
-await queue.add("employee-import", { import_id, mode, actorEmail }, { jobId: import_id });
-```
-
-Bulk rows of an import stay in the Redis import cache (`ImportCacheService`, owner-checked, with
-a TTL). Never put secrets, tokens, or file contents in a payload.
-
-## J05 — BullMQ owns the retry
-
-Job options: `attempts: 3`, `backoff: { type: "exponential", delay: 5000 }`,
-`removeOnComplete: { age: 3600, count: 100 }` (the status endpoint can still read it),
-`removeOnFail: false` for imports (keep the failure for diagnosis), `true` for per-record sync.
-
-- `worker.ts` → `attachWorkerLogging` logs every `failed` event with the job id and attempt.
-- A final failure that users must see goes to Postgres: the sheet worker's `failed` handler
-  records a `<X>SheetSyncFailure` row only when `attemptsMade >= attempts`.
-- An error that can never succeed on retry (record not found, payload invalid) may throw BullMQ's
-  `UnrecoverableError` to skip the remaining attempts. The repo does not use it yet.
-- Long processors set `lockDuration` above the expected step time (imports `60_000`).
-
-## J06 — Thin processors (BSEC005)
-
-```ts
-export async function processEmployeeImportJob(job: Job<EmployeeImportJobPayload>): Promise<EmployeeImportJobResult> {
-    const { import_id, mode, actorEmail } = EmployeeImportJobPayloadSchema.parse(job.data);   // re-validate
-    await job.updateProgress(5);
-    // load cache → chunked bulk upsert in $transaction per chunk → progress → result
+```go
+func (CleanArgs) InsertOpts() river.InsertOpts {
+    return river.InsertOpts{
+        MaxAttempts: 3,
+        UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
+            rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
+            rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+        }},
+    }
 }
 ```
 
-The logic lives in service or `bulk.upsert.ts` functions, so it is tested like any service
-function (T01). `check:security` fails a `*.worker.ts` that reads `job.data` without
-`parse`/`safeParse` of a schema.
+## J04 — Small payloads
 
-## J07 — Queue naming and connections (Q1–Q4)
+The `Args` struct holds ids, mode, and the actor email. The worker reloads the data.
+Bulk rows stay in Postgres. Never put secrets, tokens, or file contents in `Args`.
 
-- Add the name to `QUEUES` in `src/config/queue.ts`: kebab-case `<module>-<job>`
-  (`activity-log-cleanup`, `refresh-token-cleanup`). The `test-` prefix in `NODE_ENV=test` keeps test jobs
-  away from staging and development queues.
-- One payload type per queue. The owning feature defines the queue file
-  (`<feature>/import/queue/<feature>-import.queue.ts`) and the worker file.
-- `*.queue.ts` uses `bullConnection` (Q2) and never imports ioredis (Q1). `src/worker.ts` (Q3) and
-  `*.processor.ts` (Q4) never import ioredis.
-- Register the worker in `src/worker.ts` with `attachWorkerLogging(QUEUES.X, createXWorker())`.
-  A worker that is not registered never runs.
+```go
+type ImportExecuteArgs struct {
+    ImportID   string `json:"importId"`
+    Mode       string `json:"mode"`
+    ActorEmail string `json:"actorEmail"`
+}
+```
 
-## J08 — Redis for queues
+## J05 — River owns the retry
 
-- HRIS uses one Redis server: BullMQ, the import cache, Redis locks, rate-limit windows, and login
-  counters share it, separated by key prefix and `REDIS_DB`.
-- Production needs `maxmemory-policy noeviction`: any other policy can delete queue keys under
-  memory pressure, and jobs disappear silently. Use AOF persistence (`appendonly yes`,
-  `appendfsync everysec`) so a restart keeps the queue.
-  The server config is not in the repo; check it on the server before you rely on a queue.
-- Tests use a separate `REDIS_DB` (`.env.test`); `flushRedis()` flushes that index before and
-  after the run.
+- Set `MaxAttempts` in `InsertOpts()` (3 for the cleanup jobs). River retries with its default backoff.
+- An error that can never succeed on retry (payload invalid, record gone) returns `river.JobCancel(err)`.
+- A worker stops on its context. A cancelled run returns an error, and River retries the job.
+- A job that exhausts its attempts is `discarded` in `river_job`. A final failure that users must see goes to a domain table (J10).
+- A worker takes `ctx` first and checks it between batches (`activitylog` cleanup does).
+
+## J06 — Thin workers
+
+```go
+func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[CleanArgs]) error {
+    args := job.Args
+    if args.Days < RetentionDays || args.Actor == "" {
+        return river.JobCancel(fmt.Errorf("refused payload"))   // validate before any write
+    }
+    res, err := w.svc.prune(ctx, args.Days, stillRunning)
+    // …
+    return river.RecordOutput(ctx, map[string]int{"deleted": res.Deleted})
+}
+```
+
+The logic lives in service functions, so it is tested like any service function (T01). Validate the
+`Args` first. No machine check exists (BSEC005 is retired): review reads each worker.
+
+## J07 — Kind names and registration
+
+- Add a constant to `apps/api/internal/platform/jobs/jobs.go`: `snake_case` (`KindActivityLogCleanup = "activity_log_cleanup"`).
+  A kind name is stored in the `river_job` table: never rename one.
+- The `Args` type returns that constant from `Kind()`.
+- The module owns the worker and the `RegisterJobs` function (`jobs.go` in the module). `apps/api/cmd/worker/jobs.go` (`buildJobs`)
+  calls it. A worker that is not registered never runs.
+- A module test mounts `RegisterJobs` on a worker client with the test pool.
+
+## J08 — Redis is not a queue
+
+River tables live in the main Postgres, so a database backup covers the jobs. Redis holds the rate-limit windows, the act-as
+session keys, and the BFF session (ADR 0033). Never write a job to Redis. Tests use their own Redis index per package (`dbtest`).
 
 ## J09 — Schedules
 
-Cron work is a BullMQ repeatable job added at worker start:
+Cron work is a `river.PeriodicJob` returned by `RegisterJobs` and passed to `jobs.NewWorkerClient`:
 
-```ts
-await queue.add("wipe", {}, {
-    repeat: { pattern: "0 3 1 1,7 *", tz: "Asia/Jakarta" },   // 03:00 WIB, 1 Jan and 1 Jul
-    jobId: "activity-log-cleanup-cron",
-});
+```go
+river.NewPeriodicJob(
+    dailyAt0300WIB{},   // a PeriodicSchedule with Next(time.Time) time.Time
+    func() (river.JobArgs, *river.InsertOpts) { return retentionArgs(), nil },
+    &river.PeriodicJobOpts{ID: "activity_log_retention"},
+)
 ```
 
-- The fixed `jobId` and the repeat key make the schedule exist once, even when several worker
-  processes call the bootstrap.
-- Always set `tz`. Business times are `Asia/Jakarta`.
-- Scheduled processors are idempotent (J03): a restart near a tick can repeat it.
+- Business times are `Asia/Jakarta`: UTC+7, no daylight saving, so `time.FixedZone("WIB", 7*60*60)` is exact.
+- The `ID` keeps the periodic job one per client.
+- Periodic jobs in free River are not durable: a tick missed during a restart runs at the next tick (ADR 0034). A scheduled worker is idempotent (J03).
 
 ## J10 — User-visible state
 
-BullMQ job state and progress (`job.updateProgress({ synced, total, percent })`) serve the status
-endpoints while the job is retained (`removeOnComplete: { age: 3600 }`). State that users need
-after that window, or that an audit needs, goes to Postgres: sheet sync failures
-(`<X>SheetSyncFailure` models), import results that change master data (the rows themselves), payroll
-results. A status endpoint returns 404 when the job is gone; the UI treats that as "expired".
+River job state and `river.RecordOutput` serve a status endpoint while River keeps the finished job. River removes finished
+jobs after its retention period [Likely: 24 hours by default; check the River config before you rely on it]. State that users need after that
+window, or that an audit needs, goes to Postgres domain tables: failure records, import results, payroll results. A status endpoint
+returns 404 when the job is gone; the UI treats that as "expired".

@@ -1,74 +1,59 @@
-# Errors and Request Validation — `errors.ts`, `errorHandler`, `validator.ts`, `prisma-errors.ts`
+# Errors and Request Validation — `httpx`, the Request Validator, Database Errors
 
 Rules: E01–E05, H02, H03, H05 in `rules.md`.
 
-## `src/lib/errors.ts` — the error types
+## `apps/api/internal/platform/httpx/errors.go` — the error type
 
-The classes, their statuses, and the code rules: E01 (`rules/architecture.md`).
+The constructors, their statuses, and the code rules: E01 (`rules/architecture.md`).
 
 ### No placeholder routes
 
 The contract lock (`docs/ai-development-flow.md` §6.2) registers no placeholder route. A route
-exists only with its real handler, `validate(...)`, and `requirePerm(...)`. Never throw a
-hand-made 501 to reserve a path.
+exists only with its real handler, `d.Validate`, and `RequirePerm`. Never return a hand-made 501 to reserve a path.
 
-## `src/middleware/error.handler.ts` — the only renderer
+## `httpx.WriteError` — the only renderer
 
-`app.onError(errorHandler)` turns every thrown value into the error envelope:
+`httpx.Handler(fn)` calls `WriteError` for the error that a handler returns. Every middleware that
+refuses a request calls it too.
 
-| Thrown | Response |
+| Error | Response |
 |---|---|
-| `ValidationError` | `{ success: false, error: "ValidationError", message, code, details?, requestId }` with its status |
-| Other `AppError` | `{ success: false, error: <class name>, message, code, requestId }`; `Retry-After` for `ServiceUnavailableError` with seconds |
-| Hono `HTTPException` (for example the 503 of `/health`, `timeout`) | `{ success: false, error: "HttpException", message, code: "HTTP_EXCEPTION", requestId }` |
-| Anything else | Logged once (`Unhandled Exception`, stack outside production); `500 { error: "InternalServerError", message: "Internal Server Error", code: "INTERNAL_SERVER_ERROR" }` |
+| `*httpx.AppError` | `{ success: false, error: <class>, message, code, details?, requestId }` with its status; `Retry-After` for a 503 with seconds |
+| `httpx.Validation` | The same body with `error: "ValidationError"`, `code: "VALIDATION_ERROR"`, and `details` (list of `{ code, path, message }`) |
+| `context.DeadlineExceeded` | Logged as a warning; `504 HTTP_EXCEPTION` "Gateway Timeout" |
+| `httpx.HTTPException(status, message)` | `error: "HttpException"`, `code: "HTTP_EXCEPTION"` (malformed JSON is a 400) |
+| Anything else | Logged once with `slog` (`unhandled error`); `500 { error: "InternalServerError", message: "Internal Server Error", code: "INTERNAL_SERVER_ERROR" }` |
 
-Unknown paths return `404 NOT_FOUND` from `app.notFound`. Never catch an error in a controller
-only to format it (E04). Never throw a 500 by hand.
+Unknown paths and wrong methods return `404 NOT_FOUND` from `httpx.WriteNotFound`. Never write an error body in a handler (E04).
+Never build a 500 by hand.
 
-## `src/lib/validator.ts` — the only input boundary
+## The request validator — the only input boundary
 
-```ts
-export function validate<T>(target: "json" | "query" | "param", schema: ZodSchema<T>, statusCode = 422);
-export function getValidated<T>(c: Context, target: "json" | "query" | "param"): T;
-export const hasPerm = (c: Context, perm: string): boolean;   // is_system → true; else perms.includes(perm)
-```
+`middleware.NewRequestValidator(doc)` (`apps/api/internal/platform/httpx/middleware/validator.go`) loads the spec
+(`contract.GetSpec()`) and checks each request against its operation:
 
-- `validate` runs `schema.safeParse(value)` in Hono's validator and throws
-  `new ValidationError("Validasi gagal", result.error.issues, statusCode)`. The `details` are the
-  zod issues (path, code, message). The frontend maps them to form fields.
-- Pass a status other than 422 only when the module contract says so.
-- Take status codes from the status table in `rules/api.md`. It overrides
-  `apps/api/docs/ERROR_HANDLING.md` when the two disagree (L084).
-- Malformed JSON never reaches the handler: Hono's validator throws an `HTTPException` (400)
-  before `safeParse`, and `errorHandler` renders it with code `HTTP_EXCEPTION`.
-- `getValidated<T>` returns the parsed value. The generic must be the DTO of the same schema.
+- A body that is not valid JSON → 400 `HTTP_EXCEPTION` "Malformed JSON in request body". The validator puts the body back, so the handler can decode it.
+- A parameter or body that breaks the schema → 422 `VALIDATION_ERROR`. The `details` carry the path and a zod-shaped `code` (`invalid_type`, `too_small`, …), so the frontend maps them to form fields.
+- The module reads input only after `d.Validate` ran (H02, H03).
+- A rule the spec cannot state (a trim, a list window, a password character class) returns `httpx.Validation("Validasi gagal", []issue{…})` from the handler or the service
+  (`errValidation` in `apps/api/internal/modules/user/errors.go` is the module-private helper).
+- Take status codes from the status table in `rules/api.md`. It overrides `apps/api/docs/ERROR_HANDLING.md` when the two disagree (L084).
 
-## `src/lib/prisma-errors.ts` — constraint mapping helpers (E03)
+## Database errors — constraint mapping (E03)
 
-| Helper | Prisma code | Typical mapping |
+There is no shared mapping helper in `platform`. Modules read the SQLSTATE with `errors.As` on `*pgconn.PgError`
+(`pgCode` in `apps/api/internal/modules/user/errors.go`). When a second module needs the same helper, move it to `platform` (A08).
+
+| Signal | Check | Typical mapping |
 |---|---|---|
-| `isPrismaUniqueError(err)` | P2002 | 400 "… sudah digunakan" (project standard) |
-| `isPrismaUniqueErrorOn(err, field)` | P2002 on one field (reads `meta.target`, `fields`, driver adapter cause) | Pick the message per field |
-| `isPrismaNotFoundError(err)` | P2025 | 404 |
-| `isPrismaForeignKeyError(err)` | P2003, or the driver's "violates foreign key constraint" | 409 "masih dipakai" |
-| `isPrismaTransactionStartTimeout(err)` | P2028 "Unable to start a transaction" | 409 or 503 "coba lagi" |
-| `isPrismaSerializationError(err)` | P2034 / P2028 | Retry once or 409 |
+| Unique violation | `pgErr.Code == "23505"`; `pgErr.ConstraintName` picks the message | 409 or 400 "… sudah digunakan" |
+| Foreign key | `"23503"` | 409 "masih dipakai" |
+| No row | `errors.Is(err, pgx.ErrNoRows)` | 404 |
+| Serialization failure, deadlock | `"40001"`, `"40P01"` | Retry once, or 409 "coba lagi" |
 
-Example of map-and-rethrow: E02 (`rules/architecture.md`).
+Example of map-and-wrap: E02 (`rules/architecture.md`).
 
-Inside an interactive transaction, a mapped error thrown from the callback rolls back the whole
-transaction. Map after the transaction when the caller must see the business error, or throw the
-`AppError` inside the callback.
-
-## Narrowing `unknown` in `catch`
-
-`useUnknownInCatchVariables` types every `catch` variable as `unknown`. Narrow before use:
-
-```ts
-} catch (err) {
-    if (err instanceof AppError) throw err;
-    logger.error("Sheet write failed", { error: err instanceof Error ? err.message : String(err) });
-    throw new ServiceUnavailableError("Google Sheets tidak dapat dihubungi");
-}
-```
+Inside `db.InTx`, an error returned from the function rolls back the whole transaction. Map after the
+transaction when the caller must see the business error, or return the `*httpx.AppError` from inside.
+Wrap an unexpected error with `%w` and a short context: `fmt.Errorf("create division: %w", err)`.
+Check `AppError` with `errors.As`; never compare error values with `==`.

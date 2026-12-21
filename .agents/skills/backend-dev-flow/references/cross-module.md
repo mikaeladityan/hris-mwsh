@@ -1,64 +1,59 @@
-# Cross-Feature Work — Shared Primitives, Shared Transactions, Side Effects
+# Cross-Module Work — Shared Primitives, Shared Transactions, Side Effects
 
-Rules: A02 (no cross-feature import outside the ADR 0030 allow list, arch S1), A03 (acyclic),
-A08 (lib imports no module), D03 (transactions).
+Rules: A02 (no module imports another module, `arch:module-never-imports-module`), A03 (acyclic),
+A08 (`platform` imports no module), D03 (transactions).
 
 ## The boundary
 
-A top-level feature is the first folder under `src/modules/application/` (`rbac`, `user`, `me`,
-`activity-log`, …). A service does not import a file of another top-level feature,
-unless the pair is a declared provider edge (lane E) in `s1-allowed-edges.ts` (ADR 0030).
-Sub-features inside one top-level feature may import each other.
-
-Lane L: shared domain code lifts to `src/lib/<topic>` or `src/queues/<topic>.queue.ts`.
-Lane E: the code stays with its owner and the importer has an allow-list entry with a reason and
-a doc link. HRIS has no lane E edge today. A new edge needs a new entry and a recorded decision.
+A module is a folder under `apps/api/internal/modules/` (`auth`, `me`, `rbac`, `user`, `master`, `activitylog`).
+No module imports another module. No pair is allowed: the old lane E (declared edges, ADR 0030) does not exist in Go.
+Shared code moves to `apps/api/internal/platform/<pkg>` (lane L only).
 
 | Need | Mechanism |
 |---|---|
-| Two features apply the same domain primitive (RBAC locks, role assignment, session revocation), and its imports belong to one feature (lane L) | A function in `src/lib/` (or `src/queues/` for a queue helper) that takes plain values and a `Prisma.TransactionClient` (`takeLock`, `assertRoleAssignable`, `lockAccountSessions`) |
-| A feature needs a large domain helper of another feature, and a lift would drag its closure into `lib` (lane E) | An import through a declared edge in `s1-allowed-edges.ts`; the code stays with its owner |
-| Two sub-features of one feature share helpers | A `<topic>.shared.ts`, `<topic>.utils.ts`, or `<topic>.service.ts` at the feature root (`rbac/rbac.shared.ts`); a new `internal/` folder is a design change (A01) |
-| A feature reads another feature's rows for its own decision | Prisma in its own service, read-only, with a comment that names the owner; prefer a `src/lib/` reader when a second feature needs the same read |
-| Wire types used by both features | `@hris/shared` schemas and enums |
-| A reaction that must not fail the original request | A BullMQ job enqueued after the commit (`backend-jobs`, J02) |
+| Two modules apply the same domain primitive (RBAC assignment checks, act-as session) | A function in `apps/api/internal/platform/<pkg>` that takes plain values or a `store.DBTX` (`rbac.MissingPermissions`, `rbac.IsProtectedRole`, `rbac.ReadActAsActor`) |
+| Two modules run the same SQL statement | The shared query goes in `apps/api/internal/platform/db/queries.sql` (the platform store), or each module keeps its own copy in its own `queries.sql`. The `LockAccountSessions` and `StampAccountRevocation` queries exist once per module store; the lock key constants must stay equal |
+| A module reads another module's rows for its own decision | A read-only query in its own `queries.sql`, with a comment that names the owner. Prefer a `platform` reader when a second module needs the same read |
+| Wire types used by both modules | The generated types of `apps/api/internal/contract` |
+| A reaction that must not fail the original request | A River job (`backend-jobs`, J02) |
+
+A `store` package belongs to one module. Never import `modules/<other>/store`.
 
 ## Sharing a transaction
 
-The shared primitive takes the caller's transaction client. The caller owns the transaction,
-the business document, and the audit.
+The shared primitive takes the caller's transaction. The caller owns the transaction, the business
+document, and the activity log.
 
-```ts
-// src/lib/account-session-lock.ts
-export async function lockAccountSessions(tx: Prisma.TransactionClient, accountId: string): Promise<void> { /* advisory lock per account */ }
+```go
+// apps/api/internal/platform/<pkg>: takes plain values and the caller's DBTX
+func AssertRoleAssignable(ctx context.Context, q *store.Queries, actor Actor, roleID string) error
+
+// a module service
+err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+    q := store.New(tx)
+    if err := q.LockAccountSessions(ctx, accountID); err != nil { return err }
+    // … the change, then StampAccountRevocation in the same transaction
+    return nil
+})
 ```
 
-```ts
-// a feature service (user, rbac/account, me, auth all call it)
-await prisma.$transaction(async (tx) => {
-    await lockAccountSessions(tx, record.account_id);
-    // ... the change, then stampAccountRevocation(tx, ...) in the same transaction
-});
-```
+A service function that other code in the same module may call inside a transaction takes `db store.DBTX` (or a `*store.Queries`) as a parameter.
 
-A service function that other code in the same feature may call inside a transaction takes
-`db: Prisma.TransactionClient = prisma` as its last parameter.
+## Lock order across modules
 
-## Lock order across features
+When two modules lock the same rows, they must take the locks in one documented order, or they deadlock.
+The order lives next to the lock constants:
+- the account session lock first (`accountSessionLockNamespace`, key 7302001 + hash of the account id), before the RBAC locks and before any row write;
+- RBAC: `lockDivisionTree` → `lockPositionOrder` → `lockRbacGrant` (`apps/api/internal/modules/rbac/helpers.go`).
 
-When two features lock the same rows, they must take the locks in one documented order, or they
-deadlock. The order lives next to the primitive:
-- account sessions: `lockAccountSessions` first, before `RBAC_GRANT` and before any row write
-  (`src/lib/account-session-lock.ts`);
-- RBAC: `DIVISION_TREE` → `POSITION_ORDER` → `RBAC_GRANT` advisory locks (`src/lib/rbac/locks.ts`).
 A new lock joins the documented order; write it in the comment block.
 
 ## Side effects
 
 | Need | Mechanism |
 |---|---|
-| May be lost and has a recovery (sheet mirror) | `void enqueue<X>SheetSync(...)` after the write; the enqueue catches and logs |
-| Must happen (import, payroll run, cleanup) | A BullMQ job with a deterministic `jobId`; status endpoint for the user |
-| Must happen and must stay consistent with a DB change | Open decision: HRIS has no outbox (J02) |
+| May be lost and has a recovery | A best-effort `client.Insert` after the commit; the call logs its own error |
+| Must happen (import, payroll run, cleanup) | A River job with `UniqueOpts`; a status endpoint for the user |
+| Must happen and must stay consistent with a DB change | `client.InsertTx` in the same transaction (J02) |
 
-Never call another feature only to trigger its side effect. That reverses the dependency.
+Never call another module only to trigger its side effect. That reverses the dependency.
