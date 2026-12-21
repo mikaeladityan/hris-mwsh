@@ -52,11 +52,21 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| T1 | T1 | claude:opus-5-5 | 2afb38f → 3fa89fb | `bun audit fix`; web gate; `test:ui`; web build | 0 | 7 advisories fixed in 5 packages; vite 8.3.7, ws 8.23.0, cross-spawn 7.1.1, semver 7.8.6 and 6.3.2, minimatch 11.0.10; web gate 836 tests, `test:ui` 335 |
+| T2 | T2 | claude:opus-5-5 | 3fa89fb → d43358c | `bun remove exceljs`; `rg -n exceljs` no hit (control `csv-parse` hit); `check:audit`; api gate | 0 | unzipper and glob gone; GHSA-c859 ignore row after the user accepted it (C1); `check:audit`: no vulnerabilities, 2 ignored |
+| review r1 | DESIGN | codex:gpt-6-luna medium (read-only) | d43358c | `docs/reviews/2026-12-21-deps-audit-r1.md` | 0 | REVISE: F1 (acceptance not recorded), F2 (low, wording); both accepted, fixed in 6348c85 |
+| review r2 | DESIGN | codex:gpt-6-luna medium (read-only) | 7043149 | `docs/reviews/2026-12-21-deps-audit-r2.md` | 0 | APPROVED |
+| T3 | T3 | claude:opus-5-5 | 42c3ff9 → HEAD | `check:bun`; shared gate; `check-parity --strict`; `bun run --cwd apps/api test`; `check:security`; `check-protected-branch`; `check-commit-msg` | 0 | api test 1169 pass 0 fail (4 workers, `hris_deps_test`); shared 311 pass; parity 0 error; security PASS (Fast security check, `docs/reviews/2026-12-21-deps-audit-security.md`, 0 findings); commit-msg ok (one 73-char subject warning) |
+| self-review BE | – | claude:opus-5-5 | HEAD | plan mini checklist | – | every advisory of the Design fixed or recorded; no file outside the T1 and T2 rows changed except the review and evidence records |
 
 ## Record
 
-Fast: the verify output goes here.
+Verify (HEAD): `check:audit` exit 0 (695 packages, 2 ignored); apps/api gate exit 0; apps/api test 1169 pass; apps/web gate 836 pass; `test:ui` 335 pass; web build exit 0; shared gate 311 pass; `check-parity --strict` 0 error; `check:security` PASS.
+
+Note: an apps/api `test:serial` run with the copied `.env.test` (Redis 6380) failed 2 isolation tests that require a non-6380 Redis for serial runs. That is the worktree setup, not this change; the parallel suite passed.
+
+Follow-up: the `export-csv` skill references (rewritten in PR #2) still name `workbookToCsvBuffer`; fix them after PR #2 merges.
 
 QA report: n/a — dependency versions only; no endpoint, screen, or form change
 
-Lessons: none yet
+Lessons: none new (the missed advisory came from reading only the first `bun audit` version per package; the C1 question corrected it)
