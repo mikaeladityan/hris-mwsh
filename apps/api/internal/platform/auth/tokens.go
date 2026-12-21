@@ -11,11 +11,9 @@ import (
 	"time"
 
 	"aidanwoods.dev/go-paseto"
-)
 
-// isoMillis is the time form of the TypeScript API (`Date.toISOString()`). Millisecond precision
-// matters: the revocation check compares `iat` with a column of three fractional digits (ADR 0010).
-const isoMillis = "2006-01-02T15:04:05.000Z"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+)
 
 var keyPattern = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
@@ -75,7 +73,9 @@ func NewTokens(hexKey string, accessTTL, refreshTTL time.Duration) (*Tokens, err
 	return &Tokens{key: key, accessTTL: accessTTL, refreshTTL: refreshTTL, now: time.Now}, nil
 }
 
-func iso(t time.Time) string { return t.UTC().Format(isoMillis) }
+// iso writes the `iat` of a token. Millisecond precision matters: the revocation check compares it
+// with a column of three fractional digits (ADR 0010).
+func iso(t time.Time) string { return jsontime.Format(t) }
 
 // EncryptAccess issues an access token.
 func (t *Tokens) EncryptAccess(c AccessClaims, o IssueOptions) (string, error) {

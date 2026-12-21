@@ -16,6 +16,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 )
 
 // The act-as grant of a user (BR1, BR2, BR14; ADR 0007). The routes hold the system-only guard; the service
@@ -75,7 +76,7 @@ func toGrantDTO(accountID string, rows []grantRow) contract.ResponseActAsGrant {
 			Name string        `json:"name"`
 		}{}
 	}
-	out.CreatedAt = latest
+	out.CreatedAt = jsontime.Time(latest)
 	return out
 }
 

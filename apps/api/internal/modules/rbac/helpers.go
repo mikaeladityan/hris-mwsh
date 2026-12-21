@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 )
 
 // Port of apps/api/src/lib/rbac/ (slug.ts, division-tree.ts, role-name.ts, locks.ts).
@@ -159,10 +161,8 @@ func buildTree(rows []treeRow) []*treeNode {
 	return roots
 }
 
-// isoMillis is the time form of the TypeScript API (`Date.toISOString()`). The columns are `timestamp(3)` in UTC.
-const isoMillis = "2006-01-02T15:04:05.000Z"
-
-func isoTime(ts pgtype.Timestamp) string { return ts.Time.UTC().Format(isoMillis) }
+// isoTime is the time text of a `timestamp(3)` column in UTC (jsontime).
+func isoTime(ts pgtype.Timestamp) string { return jsontime.Format(ts.Time) }
 
 func isoTimePtr(ts pgtype.Timestamp) *string {
 	if !ts.Valid {

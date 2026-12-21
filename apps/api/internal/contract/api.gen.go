@@ -17,9 +17,9 @@ import (
 	"net/url"
 	"path"
 	"strings"
-	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -1432,9 +1432,9 @@ type RequestUserStatus struct {
 // ResponseActAsGrant defines model for ResponseActAsGrant.
 type ResponseActAsGrant struct {
 	// AccountId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
-	AccountId   Guid      `json:"account_id"`
-	CreatedAt   time.Time `json:"created_at"`
-	DivisionIds []Guid    `json:"division_ids"`
+	AccountId   Guid          `json:"account_id"`
+	CreatedAt   jsontime.Time `json:"created_at"`
+	DivisionIds []Guid        `json:"division_ids"`
 	Divisions   []struct {
 		// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
 		Id   Guid   `json:"id"`
@@ -1445,8 +1445,8 @@ type ResponseActAsGrant struct {
 
 // ResponseActAsSession Start and resume return it. `tokens` holds the act-as access token, issued the way login issues one.
 type ResponseActAsSession struct {
-	ExpiresAt time.Time           `json:"expires_at"`
-	StartedAt time.Time           `json:"started_at"`
+	ExpiresAt jsontime.Time       `json:"expires_at"`
+	StartedAt jsontime.Time       `json:"started_at"`
 	Target    ActAsTargetIdentity `json:"target"`
 	Tokens    struct {
 		AccessToken          string `json:"accessToken"`
@@ -1463,8 +1463,8 @@ type ResponseActAsSessionEnd struct {
 type ResponseActAsStatus struct {
 	CanStart bool `json:"can_start"`
 	Session  *struct {
-		ExpiresAt time.Time           `json:"expires_at"`
-		StartedAt time.Time           `json:"started_at"`
+		ExpiresAt jsontime.Time       `json:"expires_at"`
+		StartedAt jsontime.Time       `json:"started_at"`
 		Target    ActAsTargetIdentity `json:"target"`
 	} `json:"session"`
 }
@@ -1493,11 +1493,11 @@ type ResponseActAsTargetList struct {
 
 // ResponseActivityLog defines model for ResponseActivityLog.
 type ResponseActivityLog struct {
-	Activity    LogActivity `json:"activity"`
-	CreatedAt   time.Time   `json:"created_at"`
-	Description string      `json:"description"`
-	Email       string      `json:"email"`
-	Id          int         `json:"id"`
+	Activity    LogActivity   `json:"activity"`
+	CreatedAt   jsontime.Time `json:"created_at"`
+	Description string        `json:"description"`
+	Email       string        `json:"email"`
+	Id          int           `json:"id"`
 }
 
 // ResponseActivityLogCleanJob defines model for ResponseActivityLogCleanJob.
@@ -1565,15 +1565,15 @@ type ResponseAuthMe struct {
 
 // ResponseDivision defines model for ResponseDivision.
 type ResponseDivision struct {
-	CreatedAt time.Time  `json:"created_at"`
-	DeletedAt *time.Time `json:"deleted_at"`
+	CreatedAt jsontime.Time  `json:"created_at"`
+	DeletedAt *jsontime.Time `json:"deleted_at"`
 
 	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
-	Id        Guid      `json:"id"`
-	Name      string    `json:"name"`
-	ParentId  *Guid     `json:"parent_id"`
-	Slug      string    `json:"slug"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Id        Guid          `json:"id"`
+	Name      string        `json:"name"`
+	ParentId  *Guid         `json:"parent_id"`
+	Slug      string        `json:"slug"`
+	UpdatedAt jsontime.Time `json:"updated_at"`
 }
 
 // ResponseDivisionList defines model for ResponseDivisionList.
@@ -1659,12 +1659,12 @@ type ResponseMeProfile struct {
 
 // ResponseNotification defines model for ResponseNotification.
 type ResponseNotification struct {
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt jsontime.Time `json:"created_at"`
 
 	// Link In-app path to open, or null when the notification has no target.
 	Link    *string                  `json:"link"`
 	Message string                   `json:"message"`
-	ReadAt  *time.Time               `json:"read_at"`
+	ReadAt  *jsontime.Time           `json:"read_at"`
 	Slug    string                   `json:"slug"`
 	Title   string                   `json:"title"`
 	Type    ResponseNotificationType `json:"type"`
@@ -1707,17 +1707,17 @@ type ResponsePhoto struct {
 
 // ResponsePosition defines model for ResponsePosition.
 type ResponsePosition struct {
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt jsontime.Time `json:"created_at"`
 
 	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
-	Id              Guid      `json:"id"`
-	IsCrossDivision bool      `json:"is_cross_division"`
-	IsSystem        bool      `json:"is_system"`
-	Name            string    `json:"name"`
-	Rank            *int      `json:"rank"`
-	RoleCount       int       `json:"role_count"`
-	Slug            string    `json:"slug"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	Id              Guid          `json:"id"`
+	IsCrossDivision bool          `json:"is_cross_division"`
+	IsSystem        bool          `json:"is_system"`
+	Name            string        `json:"name"`
+	Rank            *int          `json:"rank"`
+	RoleCount       int           `json:"role_count"`
+	Slug            string        `json:"slug"`
+	UpdatedAt       jsontime.Time `json:"updated_at"`
 }
 
 // ResponseRbacAccount defines model for ResponseRbacAccount.
@@ -1750,8 +1750,8 @@ type ResponseRbacAccountList struct {
 
 // ResponseRole defines model for ResponseRole.
 type ResponseRole struct {
-	AccountCount int       `json:"account_count"`
-	CreatedAt    time.Time `json:"created_at"`
+	AccountCount int           `json:"account_count"`
+	CreatedAt    jsontime.Time `json:"created_at"`
 	Division     struct {
 		// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
 		Id   Guid   `json:"id"`
@@ -1772,8 +1772,8 @@ type ResponseRole struct {
 		Rank            *int   `json:"rank"`
 		Slug            string `json:"slug"`
 	} `json:"position"`
-	Slug      string    `json:"slug"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Slug      string        `json:"slug"`
+	UpdatedAt jsontime.Time `json:"updated_at"`
 }
 
 // ResponseRoleList defines model for ResponseRoleList.
@@ -1798,7 +1798,7 @@ type ResponseRoleOption struct {
 
 // ResponseSignature defines model for ResponseSignature.
 type ResponseSignature struct {
-	CreatedAt time.Time `json:"created_at"`
+	CreatedAt jsontime.Time `json:"created_at"`
 
 	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
 	Id  Guid   `json:"id"`
@@ -1815,8 +1815,8 @@ type ResponseSuccessFlagSuccess bool
 
 // ResponseUser defines model for ResponseUser.
 type ResponseUser struct {
-	CreatedAt time.Time `json:"created_at"`
-	Email     string    `json:"email"`
+	CreatedAt jsontime.Time `json:"created_at"`
+	Email     string        `json:"email"`
 
 	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
 	Id           Guid `json:"id"`
@@ -1835,8 +1835,8 @@ type ResponseUser struct {
 		Name     string `json:"name"`
 		Slug     string `json:"slug"`
 	} `json:"role"`
-	Status    Status    `json:"status"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Status    Status        `json:"status"`
+	UpdatedAt jsontime.Time `json:"updated_at"`
 }
 
 // ResponseUserList defines model for ResponseUserList.
@@ -1852,9 +1852,9 @@ type ResponseUserList struct {
 
 // ResponseUserListItem defines model for ResponseUserListItem.
 type ResponseUserListItem struct {
-	CanActAs  bool      `json:"can_act_as"`
-	CreatedAt time.Time `json:"created_at"`
-	Email     string    `json:"email"`
+	CanActAs  bool          `json:"can_act_as"`
+	CreatedAt jsontime.Time `json:"created_at"`
+	Email     string        `json:"email"`
 
 	// HasActAsGrant Null unless the caller is a system account.
 	HasActAsGrant *bool `json:"has_act_as_grant"`
@@ -1876,8 +1876,8 @@ type ResponseUserListItem struct {
 		Name     string `json:"name"`
 		Slug     string `json:"slug"`
 	} `json:"role"`
-	Status    Status    `json:"status"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Status    Status        `json:"status"`
+	UpdatedAt jsontime.Time `json:"updated_at"`
 }
 
 // Status defines model for Status.

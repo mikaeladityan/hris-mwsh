@@ -41,7 +41,7 @@ const (
 const missingID = "11111111-1111-4111-8111-111111111111"
 
 func TestMain(m *testing.M) {
-	os.Exit(dbtest.Run(m, "rbac"))
+	os.Exit(dbtest.Run(m, "rbacmodule"))
 }
 
 // env is one test setup: a clean database, the module on a test mux, and the Guard.

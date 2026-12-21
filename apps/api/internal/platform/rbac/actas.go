@@ -13,6 +13,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 )
 
 // ActAsSessionMax is the longest act-as session (ADR 0007).
@@ -20,9 +21,6 @@ const ActAsSessionMax = 60 * time.Minute
 
 // cleanupTTL keeps the key a day past its end, so an expired session can still be ended with its log entry.
 const cleanupTTL = 24 * time.Hour
-
-// isoMillis is the time form of the TypeScript API (`Date.toISOString()`).
-const isoMillis = "2006-01-02T15:04:05.000Z"
 
 // ActAsSession is the Redis value of one act-as session. One key per actor: `act-as:session:<actorId>`.
 type ActAsSession struct {
@@ -90,8 +88,8 @@ func (a *ActAsStore) Start(ctx context.Context, actorID, targetAccountID string,
 	session = &ActAsSession{
 		SID:             auth.NewFamilyID(),
 		TargetAccountID: targetAccountID,
-		StartedAt:       now.UTC().Format(isoMillis),
-		ExpiresAt:       now.Add(ActAsSessionMax).UTC().Format(isoMillis),
+		StartedAt:       jsontime.Format(now),
+		ExpiresAt:       jsontime.Format(now.Add(ActAsSessionMax)),
 	}
 	payload, err := json.Marshal(session)
 	if err != nil {

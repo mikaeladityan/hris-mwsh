@@ -23,6 +23,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 )
 
 const (
@@ -36,9 +37,6 @@ const (
 	// dummyPasswordHash is verified when the email is unknown, so an unknown email costs the same time as a wrong password.
 	dummyPasswordHash = "$argon2id$v=19$m=65536,t=2,p=1$in3ZgqmlC1k7r8E5eaS5cELWSzE3Y9B5AFIDNebF8yA$5ZVSHIuDDJwFObLtppPuPjnKSvLCRvuHkjF7AA5MbR0" //nolint:gosec // the hash of a random string, not a credential
 )
-
-// isoMillis is the form of `Date.toISOString()` of the TypeScript API.
-const isoMillis = "2006-01-02T15:04:05.000Z"
 
 // countScript counts one hit of a key in a fixed window. INCR and EXPIRE run in one script, so a crash can
 // never leave a counter without a TTL. A key that lacks a TTL gets one on the next call. A later call never
@@ -464,7 +462,7 @@ func (s *service) Me(ctx context.Context, accountID string) (contract.ResponseAu
 	out.Account.Permissions = user.Permissions
 	out.Account.IsSystem = &user.IsSystem
 	out.Account.Profile = user.Profile
-	out.Account.CreatedAt = row.CreatedAt.Time.UTC().Format(isoMillis)
+	out.Account.CreatedAt = jsontime.Format(row.CreatedAt.Time)
 	return out, nil
 }
 

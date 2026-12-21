@@ -17,12 +17,10 @@ import (
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/storage"
 )
-
-// isoMillis is the form of `Date.toISOString()` of the TypeScript API.
-const isoMillis = "2006-01-02T15:04:05.000Z"
 
 // newKey makes the object key of an upload: <module>/<entity>/<uuid>.<ext>. A test replaces it.
 var newKey = storage.GenerateKey
@@ -67,9 +65,9 @@ func accountNotFound() error { return httpx.Unauthorized("Account not found", ""
 func notFound(message string) error { return httpx.NotFound(message, "") }
 
 // iso is a `timestamp` column (the UTC wall clock) in the form of Date.toISOString().
-func iso(t pgtype.Timestamp) string { return t.Time.UTC().Format(isoMillis) }
+func iso(t pgtype.Timestamp) string { return jsontime.Format(t.Time) }
 
-func utc(t pgtype.Timestamp) time.Time { return t.Time.UTC() }
+func utc(t pgtype.Timestamp) jsontime.Time { return jsontime.Time(t.Time.UTC()) }
 
 func optString(t pgtype.Text) *string {
 	if !t.Valid {

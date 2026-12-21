@@ -15,6 +15,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	platformstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -63,8 +64,8 @@ func toUserDTO(row accountRow) contract.ResponseUser {
 	out.Profile.Photo = textPtr(row.Photo)
 	out.Profile.Phone = textPtr(row.Phone)
 	out.Profile.Whatsapp = textPtr(row.Whatsapp)
-	out.CreatedAt = row.CreatedAt.Time
-	out.UpdatedAt = row.UpdatedAt.Time
+	out.CreatedAt = jsontime.Time(row.CreatedAt.Time)
+	out.UpdatedAt = jsontime.Time(row.UpdatedAt.Time)
 	return out
 }
 

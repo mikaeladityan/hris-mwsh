@@ -17,6 +17,7 @@ import (
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -112,8 +113,8 @@ func (s *service) issue(actor actAsActor, session *rbac.ActAsSession, target sto
 	var out contract.ResponseActAsSession
 	out.Tokens.AccessToken = token
 	out.Tokens.AccessTokenExpiresIn = max(1, int(expiresAt.Sub(s.now())/time.Second))
-	out.StartedAt = startedAt.UTC()
-	out.ExpiresAt = expiresAt.UTC()
+	out.StartedAt = jsontime.Time(startedAt)
+	out.ExpiresAt = jsontime.Time(expiresAt)
 	out.Target = contract.ActAsTargetIdentity{Id: target.ID, Email: target.Email, Name: displayName(target.FirstName, target.LastName)}
 	return out, nil
 }
@@ -144,8 +145,8 @@ func (s *service) actAsStatus(ctx context.Context, user platformauth.User) (cont
 	expiresAt, _ := time.Parse(time.RFC3339, session.ExpiresAt)
 	alloc(&out.Session)
 	out.Session.Target = contract.ActAsTargetIdentity{Id: target.ID, Email: target.Email, Name: displayName(target.FirstName, target.LastName)}
-	out.Session.StartedAt = startedAt.UTC()
-	out.Session.ExpiresAt = expiresAt.UTC()
+	out.Session.StartedAt = jsontime.Time(startedAt)
+	out.Session.ExpiresAt = jsontime.Time(expiresAt)
 	return out, nil
 }
 
@@ -230,7 +231,7 @@ func (s *service) startActAs(ctx context.Context, actor actAsActor, targetID str
 	if res.Session, err = s.issue(actor, session, target, authIssuedAt); err != nil {
 		return actAsStarted{}, err
 	}
-	res.Until = clock(res.Session.ExpiresAt)
+	res.Until = clock(time.Time(res.Session.ExpiresAt))
 	return res, nil
 }
 
@@ -276,7 +277,7 @@ func (s *service) resumeActAs(ctx context.Context, actor actAsActor, authIssuedA
 	if res.Session, err = s.issue(actor, session, target, authIssuedAt); err != nil {
 		return actAsStarted{}, err
 	}
-	res.Until = clock(res.Session.ExpiresAt)
+	res.Until = clock(time.Time(res.Session.ExpiresAt))
 	return res, nil
 }
 
