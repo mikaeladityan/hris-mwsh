@@ -1,5 +1,7 @@
 import { z } from "zod";
+import type { ContractSchema } from "../../lib/contract.ts";
 
+// Form of the address dialog.
 export const RequestAddressSchema = z.object({
   label: z
     .string({ message: "Label wajib diisi" })
@@ -27,27 +29,15 @@ export const RequestAddressSchema = z.object({
     .boolean({ message: "Is default harus berupa boolean" })
     .default(false),
 });
-export type RequestAddressDTO = z.input<typeof RequestAddressSchema>;
+export type RequestAddressFormValues = z.input<typeof RequestAddressSchema>;
 
-export const RequestAddressParamSchema = z.object({
-  id: z.string({ message: "ID wajib diisi" }).guid("ID tidak valid"),
-});
-export type RequestAddressParamDTO = z.infer<typeof RequestAddressParamSchema>;
-
-const addressShape = z.object({
-  id: z.string({ message: "ID harus berupa teks" }),
-  label: z.string({ message: "Label harus berupa teks" }),
-  street: z.string({ message: "Jalan harus berupa teks" }),
-  city: z.string({ message: "Kota harus berupa teks" }),
-  province: z.string({ message: "Provinsi harus berupa teks" }),
-  postal_code: z.string({ message: "Kode pos harus berupa teks" }).nullable(),
-  is_default: z.boolean({ message: "Is default harus berupa boolean" }),
-  created_at: z.string({ message: "Created at harus berupa teks" }),
-  updated_at: z.string({ message: "Updated at harus berupa teks" }),
-});
-
-export const ResponseAddressListSchema = z.array(addressShape);
-export const ResponseAddressItemSchema = addressShape;
-
-export type ResponseAddressListDTO = z.infer<typeof ResponseAddressListSchema>;
-export type ResponseAddressItemDTO = z.infer<typeof ResponseAddressItemSchema>;
+/** Form value → the generated request. A contract change that the form cannot build fails type check here. */
+export const toRequestAddress = (values: z.output<typeof RequestAddressSchema>) =>
+  ({
+    label: values.label,
+    street: values.street,
+    city: values.city,
+    province: values.province,
+    postal_code: values.postal_code,
+    is_default: values.is_default,
+  }) satisfies ContractSchema<"RequestAddress">;

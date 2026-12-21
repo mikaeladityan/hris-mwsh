@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { QueryDivisionSchema, RequestDivisionSchema, ResponseDivisionTreeNodeSchema } from "./division.schema.ts";
+import { RequestDivisionSchema, toRequestDivision } from "./division.schema.ts";
 
 describe("RequestDivisionSchema", () => {
   test("trims the name and strips an unknown slug", () => {
@@ -36,29 +36,14 @@ describe("RequestDivisionSchema parent_id", () => {
   });
 });
 
-describe("ResponseDivisionTreeNodeSchema", () => {
-  test("parses nested children", () => {
-    const node = ResponseDivisionTreeNodeSchema.parse({
-      id: "a", name: "Supply Chain", slug: "supply-chain", parent_id: null, roles: [],
-      children: [{ id: "b", name: "PPIC", slug: "ppic", parent_id: "a", roles: [], children: [] }],
-    });
-    expect(node.children[0]?.name).toBe("PPIC");
+describe("toRequestDivision", () => {
+  test("builds the generated request and leaves no form-only field", () => {
+    const values = RequestDivisionSchema.parse({ name: " IC ", parent_id: null });
+    expect(toRequestDivision(values)).toEqual({ name: "IC", parent_id: null });
   });
-});
 
-describe("QueryDivisionSchema visibility", () => {
-    test("defaults to active Divisions only", () => {
-        expect(QueryDivisionSchema.parse({}).visibility).toBe("active");
-    });
-
-    test("accepts hidden and all", () => {
-        expect(QueryDivisionSchema.parse({ visibility: "hidden" }).visibility).toBe("hidden");
-        expect(QueryDivisionSchema.parse({ visibility: "all" }).visibility).toBe("all");
-    });
-
-    test("rejects an unknown visibility with an Indonesian message", () => {
-        const result = QueryDivisionSchema.safeParse({ visibility: "deleted" });
-        expect(result.success).toBe(false);
-        expect(result.error?.issues[0]?.message).toBe("Filter visibilitas tidak valid");
-    });
+  test("keeps a parent GUID", () => {
+    const parent = "11111111-1111-4111-8111-111111111111";
+    expect(toRequestDivision(RequestDivisionSchema.parse({ name: "IC", parent_id: parent }))).toEqual({ name: "IC", parent_id: parent });
+  });
 });

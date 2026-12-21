@@ -1,7 +1,10 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, withListWindow, zListTake } from "../lib/boundary.js";
+import { zQueryNumber, withListWindow, zListTake } from "../lib/boundary.js";
+import type { ContractQuery, ContractSchema } from "../lib/contract.ts";
 import { STATUS } from "../enums.js";
 
+// Fields of the user dialogs. Each dialog derives its form with `.pick` or `.omit`; the converters below build the
+// generated request of each operation.
 export const RequestUserSchema = z.object({
   email: z
     .string({ message: "Email harus berupa teks" })
@@ -38,33 +41,32 @@ export const RequestUserSchema = z.object({
     message: "Status tidak valid",
   }),
 });
-export type RequestUserDTO = z.input<typeof RequestUserSchema>;
+export type RequestUserFormValues = z.input<typeof RequestUserSchema>;
+type RequestUserOutput = z.output<typeof RequestUserSchema>;
 
-export const ResponseUserSchema = z.object({
-  id: z.string({ message: "ID harus berupa teks" }).guid(),
-  email: z.string({ message: "Email harus berupa teks" }),
-  status: z.enum(STATUS, {
-    message: "Status tidak valid",
-  }),
-  is_restricted: z.boolean({ message: "is_restricted harus berupa boolean" }),
-  role: z.object({
-    id: z.string().guid(),
-    slug: z.string(),
-    name: z.string(),
-    is_system: z.boolean(),
-  }),
-  profile: z.object({
-    first_name: z.string(),
-    last_name: z.string().nullable(),
-    photo: z.string().nullable(),
-    phone: z.string().nullable(),
-    whatsapp: z.string().nullable(),
-  }),
-  created_at: zDate,
-  updated_at: zDate,
-});
-export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
+/** `POST /users`. The create dialog has no `status` field. */
+export const toRequestUserCreate = (values: Omit<RequestUserOutput, "status">) =>
+  ({
+    email: values.email,
+    password: values.password,
+    role_id: values.role_id,
+    first_name: values.first_name,
+    last_name: values.last_name,
+  }) satisfies ContractSchema<"RequestUserCreate">;
 
+/** `PATCH /users/:id/profile`. */
+export const toRequestUserProfile = (values: Pick<RequestUserOutput, "first_name" | "last_name">) =>
+  ({ first_name: values.first_name, last_name: values.last_name }) satisfies ContractSchema<"RequestUserProfile">;
+
+/** `PATCH /users/:id/role`. */
+export const toRequestUserRole = (values: Pick<RequestUserOutput, "role_id">) =>
+  ({ role_id: values.role_id }) satisfies ContractSchema<"RequestUserRole">;
+
+/** `PATCH /users/:id/status`. */
+export const toRequestUserStatus = (values: Pick<RequestUserOutput, "status">) =>
+  ({ status: values.status }) satisfies ContractSchema<"RequestUserStatus">;
+
+// URL filter state of the user list (form-class: the user edits it, the route parses it).
 export const QueryUserSchema = withListWindow(z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
   role_id: z
@@ -82,7 +84,12 @@ export const QueryUserSchema = withListWindow(z.object({
 }));
 export type QueryUserDTO = z.infer<typeof QueryUserSchema>;
 
-export const ParamUserSchema = z.object({
-  id: z.guid({ message: "ID harus berupa teks" }),
-});
-export type ParamUserDTO = z.infer<typeof ParamUserSchema>;
+/** Filter state → the generated query. */
+export const toUserQuery = (filters: QueryUserDTO) =>
+  ({
+    search: filters.search,
+    role_id: filters.role_id,
+    status: filters.status,
+    page: filters.page,
+    take: filters.take,
+  }) satisfies ContractQuery<"/api/app/users", "get">;

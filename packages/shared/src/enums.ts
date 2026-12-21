@@ -1,16 +1,6 @@
-import { z } from "zod";
+import type { ContractSchema } from "./lib/contract.ts";
 
-// Canonical enums — value-matched to apps/api/prisma/schema.prisma. Source of
-// truth is Prisma; keep these arrays in sync (SP3 adds a parity check).
-export const STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
-export const LogActivities = ["CREATE", "UPDATE", "DELETE", "CLEAN", "LOGIN", "LOGOUT"] as const;
-export const NotificationType = ["GENERAL"] as const;
-export const REPORT_SCOPE = ["ALL", "SELECTED"] as const;
-
-export const StatusEnumSchema = z.enum(STATUS);
-export const LogActivitiesEnumSchema = z.enum(LogActivities);
-export const NotificationTypeEnumSchema = z.enum(NotificationType);
-
-export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
-export type LogActivitiesDTO = z.infer<typeof LogActivitiesEnumSchema>;
-export type NotificationTypeDTO = z.infer<typeof NotificationTypeEnumSchema>;
+// Runtime lists for the forms and filters. The type of each entry is the spec enum of `@hris/contract`:
+// a value that leaves the spec breaks the line below at type check (ADR 0032 §5).
+export const STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const satisfies readonly ContractSchema<"Status">[];
+export const LogActivities = ["CREATE", "UPDATE", "DELETE", "CLEAN", "LOGIN", "LOGOUT"] as const satisfies readonly ContractSchema<"LogActivity">[];
