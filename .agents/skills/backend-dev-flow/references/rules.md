@@ -61,7 +61,7 @@ N1–N2b, S1, P1, Q1–Q4) no longer exist. This table maps each one to its Go c
 
 Read the detail file for the reasons, examples, and the correct pattern.
 
-## G — Go code (detail: `rules/typescript-code.md`, the file keeps its old name)
+## G — Go code (detail: `rules/go-code.md`)
 
 | ID | Rule | Enforced by |
 |---|---|---|
@@ -81,7 +81,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | G14 | MUST write comments in English that explain **why**. Every exported identifier has a doc comment that starts with its name | review |
 | G15 | MUST add a Go module only to `apps/api/go.mod`, commit `go.sum`, and give the reason in the PR. Pin a build tool with a `tool` line. Run `govulncheck` after a change | verify (`vulncheck`) + review |
 
-## C — Concurrency and cost (detail: `rules/typescript-code.md`)
+## C — Concurrency and cost (detail: `rules/go-code.md`)
 
 | ID | Rule | Enforced by |
 |---|---|---|

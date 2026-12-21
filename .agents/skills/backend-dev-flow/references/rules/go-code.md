@@ -1,7 +1,5 @@
 # Rules G and C — Go Code, Concurrency, Dependencies
 
-This file keeps its old name so that links from other skills stay valid. It holds the Go rules.
-
 `apps/api/go.mod` pins Go 1.27.5. `bun run --cwd apps/api gate` runs `go vet`, the `gofmt` check,
 `golangci-lint` (`apps/api/.golangci.yml`: the `standard` set plus `depguard`, `errorlint`, `gosec`,
 `bodyclose`, `noctx`, `sqlclosecheck`, `rowserrcheck`), `sqlc diff`, and the archtest. When a check

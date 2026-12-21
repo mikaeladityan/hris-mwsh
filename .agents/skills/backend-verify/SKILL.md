@@ -34,7 +34,7 @@ bun .agents/skills/backend-verify/scripts/backend-verify.ts --only vulncheck,mig
 | Step | Id | Command | Rule |
 |---|---|---|---|
 | 1 | `bun` | `bun scripts/check-bun-version.ts` (Bun equals `packageManager`) | AGENTS.md pin |
-| 2 | `gate` | `bun run gate` in `apps/api`: `go vet`, `gofmt` check, `golangci-lint` (depguard), `sqlc diff`, archtest (`NODE_OPTIONS=--max-old-space-size=8192`, L067) | A01–A08, D04, G13 |
+| 2 | `gate` | `bun run gate` in `apps/api`: `go vet`, `gofmt` check, `golangci-lint` (depguard), `sqlc diff`, archtest (`NODE_OPTIONS=--max-old-space-size=8192`, L067) | A02–A06, A08, C04, D04, D06, G03, G04, G06, G08, G13 |
 | 3 | `contract` | `bun run gate` in `packages/contract` (lint, bundle, generate, drift diff, typecheck, tests). Needed when the contract changed; the script runs it always | H01, H06, H07 |
 | 4 | `shared` | `bun run gate` in `packages/shared` (form schemas `satisfies` the contract types). Needed when shared changed | H01 |
 | 5 | `test` | `bun run test` in `apps/api` (`go test -race -count=1 ./...`; needs `.env.test`, test Redis on 6380, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone (L069) | T01–T08, T11 |

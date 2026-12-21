@@ -75,7 +75,7 @@ A missing mount is a 404; a missing key does not compile (the generated `rbac.<K
 
 ## Module checklist
 
-- [ ] The files of §1; no repository layer; no HTTP framework (A01, archtest `no-http-framework`).
+- [ ] The files of §1; no repository layer; no HTTP framework (A01, A05, A06, archtest `no-http-framework`).
 - [ ] No import of another module (A02, archtest `module-never-imports-module`).
 - [ ] Routes: `Authenticate`, `RequireActive`, `RequirePerm`, then `d.Validate`, then the handler; a method in every pattern (S01, H02, H03).
 - [ ] Handler: decode once, one service call, the activity log on every mutation, `httpx.WriteSuccess` (A04, S02, H05).

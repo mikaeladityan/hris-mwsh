@@ -148,7 +148,7 @@ const steps: Step[] = [
     { id: "bun", rule: "AGENTS.md (Bun pin)", commands: () => [{ argv: ["bun", "scripts/check-bun-version.ts"] }] },
     {
         id: "gate",
-        rule: "go vet, gofmt, golangci-lint (depguard), sqlc diff, archtest → A01–A08, D04, G13",
+        rule: "go vet, gofmt, golangci-lint (depguard), sqlc diff, archtest → A02–A06, A08, C04, D04, D06, G03, G04, G06, G08, G13",
         commands: () => [{ argv: ["bun", "run", "gate"], cwd: "apps/api", env: { NODE_OPTIONS: "--max-old-space-size=8192" } }],
     },
     { id: "contract", rule: "H01, H06, H07 (bundle, generators, drift, tests)", commands: () => [{ argv: ["bun", "run", "gate"], cwd: "packages/contract" }] },

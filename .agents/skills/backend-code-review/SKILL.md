@@ -41,11 +41,17 @@ contract in `packages/contract` and `packages/shared`.
 | archtest `platform-never-imports-modules`, depguard of the same name | A08 |
 | archtest `module-never-imports-module` | A02 |
 | archtest `store-is-lowest-layer` | A04 |
-| archtest `nothing-imports-cmd` | A01 |
-| archtest `no-http-framework`, depguard `no-http-framework` | A01 |
-| depguard `no-database-sql`, `no-std-log` | D04, S03 |
-| `go vet`, `gofmt`, `golangci-lint` (errorlint, gosec, noctx, bodyclose, rowserrcheck) | G13 |
-| `sqlc diff` | D04 |
+| archtest `nothing-imports-cmd`, depguard of the same name | A04 |
+| archtest `no-http-framework`, depguard `no-http-framework` | A06 |
+| depguard `no-database-sql` | D04, A05 |
+| depguard `no-std-log` | G03 |
+| `go vet` | G13 |
+| `gofmt` (`fmt:check`) | G08 |
+| `golangci-lint` `errcheck`, `staticcheck` | G06 |
+| `golangci-lint` `gosec` | G04 |
+| `golangci-lint` `noctx` | C04 |
+| `sqlc diff` | D06 |
+| `bun run --cwd packages/contract gate` | H01, H07 |
 | `bun scripts/check-security-quality.ts` BSEC001–BSEC004 | S01, H02, D04, H04 |
 
 ## High-miss checks
@@ -58,7 +64,8 @@ contract in `packages/contract` and `packages/shared`.
 | S01 | Every route chain has `RequirePerm` or `RequireAnyPerm`; the `me/` exception per `../backend-dev-flow/references/rules/security.md` → S01 | A route without it (BSEC001), or a sub-route relying on a parent |
 | S02 | Every POST, PUT, PATCH, and DELETE handler writes the activity log after success (`activity.Writer`) | A mutating handler without it |
 | H05 | Handlers return `httpx.WriteSuccess` with the right status | A hand-written JSON response, or a wrong status (201 create, 202 job) |
-| A01 | The module layout and file names of `backend-module`; no HTTP framework | A framework import, a rogue folder |
+| A01 | The module layout and file names of `backend-module` (rule A01) | A rogue folder or layer, a `shared/` folder, a missing `sqlc.yaml` entry |
+| A06 | Singletons only in `cmd/*` and `internal/platform/*`; no HTTP framework | A framework import, a second pool, a client built in a module |
 | A04 | Layers `routes` → `handler` → `service` → `store`; only services use the pool | SQL or `pgx` in a handler; `net/http` types in a service |
 | A02 | No module imports another module | An import of another `internal/modules/<module>` package |
 | G01 | No `any` and no untyped `map[string]any` in a typed path | Present with no reason comment |
