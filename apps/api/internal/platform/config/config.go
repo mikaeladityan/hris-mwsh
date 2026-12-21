@@ -35,6 +35,12 @@ type Config struct {
 	// Only cmd/api needs it: LoadAPI requires it, Load does not.
 	BFFSecret string `env:"BFF_SECRET"`
 
+	// CORSOrigins is the comma-separated list of origins that the origin guard of refresh and logout
+	// accepts (x-guards: origin). Read it through AllowedOrigins.
+	CORSOrigins string `env:"CORS_ORIGINS"`
+	// CookieDomain is the Domain of the refresh cookie. Empty means a host-only cookie.
+	CookieDomain string `env:"COOKIE_DOMAIN"`
+
 	PasetoLocalKey            string `env:"PASETO_LOCAL_KEY,notEmpty"`
 	AccessTokenTTLSec         int    `env:"ACCESS_TOKEN_TTL_SEC" envDefault:"900"`
 	RefreshTokenTTLSec        int    `env:"REFRESH_TOKEN_TTL_SEC" envDefault:"2592000"`
@@ -111,6 +117,25 @@ func (c Config) validate() error {
 		return fmt.Errorf("S3_PRESIGNED_TTL_SEC must be positive")
 	}
 	return nil
+}
+
+// defaultCORSOrigins is the default of CORS_ORIGINS in the TypeScript API.
+const defaultCORSOrigins = "http://localhost:3001,http://localhost:3002"
+
+// AllowedOrigins returns the trimmed, non-empty entries of CORS_ORIGINS. An empty value gives the
+// default of the TypeScript API.
+func (c Config) AllowedOrigins() []string {
+	raw := c.CORSOrigins
+	if raw == "" {
+		raw = defaultCORSOrigins
+	}
+	var out []string
+	for _, o := range strings.Split(raw, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // IsProduction reports whether the process runs in production.

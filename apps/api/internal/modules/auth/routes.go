@@ -4,18 +4,13 @@ package auth
 
 import (
 	"net/http"
-	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
-
-// defaultCORSOrigins is the default of CORS_ORIGINS in the TypeScript API.
-const defaultCORSOrigins = "http://localhost:3001,http://localhost:3002"
 
 // Register mounts the auth routes on mux. Every route is public except /me, which needs a valid access
 // token and runs no active-account check (the operation says so: x-permission "-"). Refresh and logout
@@ -24,8 +19,8 @@ const defaultCORSOrigins = "http://localhost:3001,http://localhost:3002"
 // Chain per route: [body limit, rate limit, origin guard,] authenticate, validator, handler. The
 // validator never runs before the 401 of authenticate or the 403 of the origin guard.
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := &handler{svc: newService(d), cfg: d.Config, cookieDomain: os.Getenv("COOKIE_DOMAIN")}
-	origin := originGuard(d.Config.Env, allowedOrigins())
+	h := &handler{svc: newService(d), cfg: d.Config, cookieDomain: d.Config.CookieDomain}
+	origin := originGuard(d.Config.Env, d.Config.AllowedOrigins())
 	sessionBody := middleware.BodyLimit(maxSessionBody, "Auth request body exceeds 16 KiB")
 	refreshLimit := middleware.RateLimit(middleware.RateLimitOptions{
 		Redis:          d.Redis,
@@ -44,20 +39,6 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	mux.Handle("POST /api/auth/refresh", httpx.Chain(httpx.Handler(h.refresh), sessionBody, refreshLimit, origin, d.Validate))
 	mux.Handle("POST /api/auth/logout", httpx.Chain(httpx.Handler(h.logout), sessionBody, origin, d.Validate))
 	mux.Handle("GET /api/auth/me", httpx.Chain(httpx.Handler(h.me), d.Guard.Authenticate, d.Validate))
-}
-
-func allowedOrigins() []string {
-	raw := os.Getenv("CORS_ORIGINS")
-	if raw == "" {
-		raw = defaultCORSOrigins
-	}
-	var out []string
-	for _, o := range strings.Split(raw, ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			out = append(out, o)
-		}
-	}
-	return out
 }
 
 // originGuard refuses a request whose Origin header is present and not allowed (x-guards: origin).

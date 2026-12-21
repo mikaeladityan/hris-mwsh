@@ -13,11 +13,15 @@ import (
 
 func production(c *config.Config) { c.Env = "production" }
 
+// withOrigins sets CORS_ORIGINS as the config holds it (config.Load reads the variable, ADR 0031 §9).
+func withOrigins(list string) func(*config.Config) {
+	return func(c *config.Config) { c.CORSOrigins = list }
+}
+
 // ADR 0033: the BFF calls the API from the server and sends no Origin header; the BFF credential
 // authenticates the caller. The guard refuses only an Origin that is present and not allowed.
 func TestOriginGuardOnRefreshAndLogoutInProduction(t *testing.T) {
-	t.Setenv("CORS_ORIGINS", "https://hris.example, https://admin.example")
-	e := newEnv(t, production)
+	e := newEnv(t, production, withOrigins("https://hris.example, https://admin.example"))
 
 	for _, path := range []string{"/api/auth/refresh", "/api/auth/logout"} {
 		t.Run(path, func(t *testing.T) {
@@ -43,14 +47,12 @@ func TestOriginGuardOnRefreshAndLogoutInProduction(t *testing.T) {
 
 // The guard runs before the validator, so a foreign Origin never reaches the body check.
 func TestOriginGuardRunsBeforeTheValidator(t *testing.T) {
-	t.Setenv("CORS_ORIGINS", "https://hris.example")
-	e := newEnv(t, production)
+	e := newEnv(t, production, withOrigins("https://hris.example"))
 	wantError(t, e.post("/api/auth/refresh", map[string]any{"refreshToken": ""}, withHeader("Origin", "https://evil.example")), 403, "ForbiddenError", "", "Origin not allowed")
 }
 
 func TestLoginAndMeNeedNoOrigin(t *testing.T) {
-	t.Setenv("CORS_ORIGINS", "https://hris.example")
-	e := newEnv(t, production)
+	e := newEnv(t, production, withOrigins("https://hris.example"))
 	email := e.account("acc")
 	data := e.login(email)
 	if rec := e.get("/api/auth/me", withBearer(str(t, data, "accessToken"))); rec.Code != 200 {
@@ -59,8 +61,7 @@ func TestLoginAndMeNeedNoOrigin(t *testing.T) {
 }
 
 func TestTheRefreshCookieIsSecureInProduction(t *testing.T) {
-	t.Setenv("COOKIE_DOMAIN", "hris.example")
-	e := newEnv(t, production)
+	e := newEnv(t, production, func(c *config.Config) { c.CookieDomain = "hris.example" })
 	email := e.account("acc")
 
 	rec := e.post("/api/auth/login", map[string]string{"email": email, "password": password})
@@ -73,8 +74,7 @@ func TestTheRefreshCookieIsSecureInProduction(t *testing.T) {
 
 // BR1: the refresh limiter allows 60 calls per minute per identity, then blocks the identity.
 func TestRefreshLimiterAnswers429AfterSixtyCalls(t *testing.T) {
-	t.Setenv("CORS_ORIGINS", "https://hris.example")
-	e := newEnv(t, production)
+	e := newEnv(t, production, withOrigins("https://hris.example"))
 	origin := withHeader("Origin", "https://hris.example")
 
 	for i := range 60 {

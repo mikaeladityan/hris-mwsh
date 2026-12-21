@@ -145,3 +145,44 @@ func TestStringDoesNotLeakSecrets(t *testing.T) {
 		}
 	}
 }
+
+// ADR 0031 §9: CORS_ORIGINS and COOKIE_DOMAIN are read with the rest of the environment.
+func TestLoadReadsCORSOriginsAndCookieDomain(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.AllowedOrigins(), "|"); got != "http://localhost:3001|http://localhost:3002" {
+		t.Fatalf("default origins = %q", got)
+	}
+	if cfg.CookieDomain != "" {
+		t.Fatalf("default cookie domain = %q, want empty", cfg.CookieDomain)
+	}
+
+	t.Setenv("CORS_ORIGINS", " https://a.example , ,https://b.example ")
+	t.Setenv("COOKIE_DOMAIN", ".example.com")
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(cfg.AllowedOrigins(), "|"); got != "https://a.example|https://b.example" {
+		t.Fatalf("origins = %q, want the trimmed non-empty entries", got)
+	}
+	if cfg.CookieDomain != ".example.com" {
+		t.Fatalf("cookie domain = %q", cfg.CookieDomain)
+	}
+}
+
+// An empty CORS_ORIGINS keeps the default, as the TypeScript API did.
+func TestAllowedOriginsFallsBackWhenEmpty(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORS_ORIGINS", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.AllowedOrigins()) != 2 {
+		t.Fatalf("origins = %v, want the two defaults", cfg.AllowedOrigins())
+	}
+}
