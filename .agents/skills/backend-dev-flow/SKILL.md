@@ -110,7 +110,7 @@ Read a reference only when the task needs it:
 | File | Read when |
 |---|---|
 | `references/rules.md` | Once per session; before a review. Index of all MUST / MUST NOT rules and the map of old checks to Go checks |
-| `references/rules/typescript-code.md` | Details and examples for G (Go code) and C (concurrency) rules. The file keeps its old name |
+| `references/rules/go-code.md` | Details and examples for G (Go code) and C (concurrency) rules |
 | `references/rules/architecture.md` | Details for A (architecture) and E (errors) rules |
 | `references/rules/data.md` | Details for D (data, SQL, migrations, delete strategy) rules |
 | `references/rules/api.md` | Details for H (spec, generated types, status codes, URLs) rules |
