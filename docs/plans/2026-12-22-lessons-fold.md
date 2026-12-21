@@ -74,6 +74,8 @@ its hand-off.
 | T2 | T2 | claude:sonnet | b229629 → 096630e | `lessons.ts check`; `lessons.ts audit` | 0 | L529, L571, L573 have a `Retired:` line and `Status: retired`; index rows `retired`; audit: 0 active |
 | verify (orchestrator) | – | claude:opus | 096630e | `lessons.ts check`; `bun run check:skills`; `git diff --check 62207b2 HEAD`; placement read of each new line | 0 | `lessons: ok (580 lessons: 0 active, 548 folded, 32 retired)`; `skill-check: 39 skills, descriptions 10652/11000 characters, 0 error`; the worker report said 9 lines, the diff holds the 8 of the spec |
 | self-review ARC | – | claude:opus | 096630e | `lessons-learned` → Fold step 4 checks | 0 | each new line stands alone, keeps the conditions of its rule, and has at most 20 words per instruction sentence |
+| review DESIGN r1 | – | codex:gpt-6-luna high | d93fb94 | `codex exec -s read-only` (`/tmp/hris-fold/fold-r1.txt`) | 0 | REVISE: F1 medium accepted (L579 line 21 words); no lesson, a one-step slip that Fold step 4 already covers; `docs/reviews/2026-12-22-lessons-fold-design-r1.md` |
+| fix F1 | T1 | claude:sonnet (send, `ctx_87c57c287580`) | d93fb94 → 37f905f | `lessons.ts check`; `bun run check:skills`; `git diff --check` | 0 | L579 line split into two sentences of 10 and 9 words |
 
 ## Record
 
