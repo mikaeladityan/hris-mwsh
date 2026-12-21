@@ -21,6 +21,8 @@ require (
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/riverqueue/river v0.51.3
 	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.3
+	github.com/riverqueue/river/rivertype v0.51.3
+	github.com/robfig/cron/v3 v3.0.1
 )
 
 require (
@@ -232,7 +234,6 @@ require (
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/riverqueue/river/riverdriver v0.51.3 // indirect
 	github.com/riverqueue/river/rivershared v0.51.3 // indirect
-	github.com/riverqueue/river/rivertype v0.51.3 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/riza-io/grpc-go v0.2.0 // indirect
 	github.com/rogpeppe/go-internal v1.16.0 // indirect

@@ -68,6 +68,23 @@ func (q *Queries) GetAccountStatus(ctx context.Context, id string) (STATUS, erro
 	return status, err
 }
 
+const insertActivity = `-- name: InsertActivity :exec
+INSERT INTO logging_activities (email, activity, description)
+VALUES ($1, $2::"LogActivities", $3)
+`
+
+type InsertActivityParams struct {
+	Email       string
+	Activity    LogActivities
+	Description string
+}
+
+// One activity log entry (platform/activity). The caller cuts the description to the 255 characters of the column.
+func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) error {
+	_, err := q.db.Exec(ctx, insertActivity, arg.Email, arg.Activity, arg.Description)
+	return err
+}
+
 const listActAsGrantDivisionIDs = `-- name: ListActAsGrantDivisionIDs :many
 SELECT division_id FROM act_as_grant_divisions WHERE account_id = $1
 `

@@ -55,3 +55,8 @@ WHERE a.id = sqlc.arg(target_id)
       sqlc.arg(actor_is_system)::boolean
       OR (r.division_id = ANY(sqlc.arg(division_ids)::text[]) AND p.rank > sqlc.narg(actor_rank)::int)
   );
+
+-- name: InsertActivity :exec
+-- One activity log entry (platform/activity). The caller cuts the description to the 255 characters of the column.
+INSERT INTO logging_activities (email, activity, description)
+VALUES (sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(description));

@@ -7,17 +7,305 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const ping = `-- name: Ping :one
-SELECT 1::int AS alive
+const accountTokenIssuedAt = `-- name: AccountTokenIssuedAt :one
+SELECT (extract(epoch FROM GREATEST(clock_timestamp(), sessions_revoked_at + interval '1 millisecond')) * 1000)::float8 AS issued_ms
+FROM accounts
+WHERE id = $1
 `
 
-// Placeholder: sqlc needs one query per package, so `sqlc diff` passes before the module has its own.
-// Delete it when the module adds its first real query.
-func (q *Queries) Ping(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, ping)
-	var alive int32
-	err := row.Scan(&alive)
-	return alive, err
+// BR4b: the `iat` of a token issued now. The Postgres clock, or 1 ms after the account revocation time when
+// that is later, so a revocation in the same millisecond never ends a token issued after it. Epoch milliseconds
+// cross the boundary so the value is the same instant in every session time zone.
+func (q *Queries) AccountTokenIssuedAt(ctx context.Context, id string) (float64, error) {
+	row := q.db.QueryRow(ctx, accountTokenIssuedAt, id)
+	var issued_ms float64
+	err := row.Scan(&issued_ms)
+	return issued_ms, err
+}
+
+const activeRefreshRateLimitAccount = `-- name: ActiveRefreshRateLimitAccount :one
+SELECT r.account_id
+FROM refresh_tokens r
+JOIN accounts a ON a.id = r.account_id
+WHERE r.jti = $1
+  AND r.account_id = $2
+  AND r.family_id = $3
+  AND r.revoked_at IS NULL
+  AND r.replaced_by_id IS NULL
+  AND r.expires_at > (now() AT TIME ZONE 'UTC')
+  AND a.status = 'ACTIVE'
+`
+
+type ActiveRefreshRateLimitAccountParams struct {
+	Jti       string
+	AccountID string
+	FamilyID  string
+}
+
+// The account that a live refresh token names. A revoked or rotated credential spends no account quota.
+func (q *Queries) ActiveRefreshRateLimitAccount(ctx context.Context, arg ActiveRefreshRateLimitAccountParams) (string, error) {
+	row := q.db.QueryRow(ctx, activeRefreshRateLimitAccount, arg.Jti, arg.AccountID, arg.FamilyID)
+	var account_id string
+	err := row.Scan(&account_id)
+	return account_id, err
+}
+
+const deleteExpiredRefreshTokens = `-- name: DeleteExpiredRefreshTokens :execrows
+DELETE FROM refresh_tokens
+WHERE id IN (
+    SELECT t.id FROM refresh_tokens t
+    WHERE t.expires_at < $1::timestamp
+    LIMIT $2::int
+)
+AND expires_at < $1::timestamp
+`
+
+type DeleteExpiredRefreshTokensParams struct {
+	Cutoff    pgtype.Timestamp
+	BatchSize int32
+}
+
+// BR14: one batch of the cleanup job. The delete repeats the expires_at guard, so a row that changed after the
+// select stays. Only expires_at decides: a revoked or rotated row stays until it qualifies.
+func (q *Queries) DeleteExpiredRefreshTokens(ctx context.Context, arg DeleteExpiredRefreshTokensParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredRefreshTokens, arg.Cutoff, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const findCredentialByEmail = `-- name: FindCredentialByEmail :one
+SELECT id, password, status FROM accounts WHERE email = $1
+`
+
+type FindCredentialByEmailRow struct {
+	ID       string
+	Password string
+	Status   STATUS
+}
+
+// The first read of a login: the password hash and the status. The session row is read again under the lock.
+func (q *Queries) FindCredentialByEmail(ctx context.Context, email string) (FindCredentialByEmailRow, error) {
+	row := q.db.QueryRow(ctx, findCredentialByEmail, email)
+	var i FindCredentialByEmailRow
+	err := row.Scan(&i.ID, &i.Password, &i.Status)
+	return i, err
+}
+
+const getAccountEmail = `-- name: GetAccountEmail :one
+SELECT email FROM accounts WHERE id = $1
+`
+
+func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountEmail, id)
+	var email string
+	err := row.Scan(&email)
+	return email, err
+}
+
+const getRefreshTokenByJTI = `-- name: GetRefreshTokenByJTI :one
+SELECT id, account_id, family_id, expires_at, revoked_at, replaced_by_id
+FROM refresh_tokens
+WHERE jti = $1
+`
+
+type GetRefreshTokenByJTIRow struct {
+	ID           string
+	AccountID    string
+	FamilyID     string
+	ExpiresAt    pgtype.Timestamp
+	RevokedAt    pgtype.Timestamp
+	ReplacedByID pgtype.Text
+}
+
+func (q *Queries) GetRefreshTokenByJTI(ctx context.Context, jti string) (GetRefreshTokenByJTIRow, error) {
+	row := q.db.QueryRow(ctx, getRefreshTokenByJTI, jti)
+	var i GetRefreshTokenByJTIRow
+	err := row.Scan(
+		&i.ID,
+		&i.AccountID,
+		&i.FamilyID,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.ReplacedByID,
+	)
+	return i, err
+}
+
+const getSessionAccount = `-- name: GetSessionAccount :one
+SELECT a.id,
+       a.email,
+       a.password,
+       a.status,
+       a.created_at,
+       r.slug AS role_slug,
+       r.permissions,
+       p.name AS position_name,
+       p.slug AS position_slug,
+       p.is_system,
+       d.name AS division_name,
+       d.slug AS division_slug,
+       u.first_name,
+       u.last_name,
+       u.photo
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+JOIN divisions d ON d.id = r.division_id
+LEFT JOIN users u ON u.account_id = a.id
+WHERE a.id = $1
+`
+
+type GetSessionAccountRow struct {
+	ID           string
+	Email        string
+	Password     string
+	Status       STATUS
+	CreatedAt    pgtype.Timestamp
+	RoleSlug     string
+	Permissions  []string
+	PositionName string
+	PositionSlug string
+	IsSystem     bool
+	DivisionName string
+	DivisionSlug string
+	FirstName    pgtype.Text
+	LastName     pgtype.Text
+	Photo        pgtype.Text
+}
+
+// The account with its Role, Position, Division, and profile: what login, refresh, and me answer. A user row
+// may be absent. The caller reads it under the account session lock when the result mints a token.
+func (q *Queries) GetSessionAccount(ctx context.Context, id string) (GetSessionAccountRow, error) {
+	row := q.db.QueryRow(ctx, getSessionAccount, id)
+	var i GetSessionAccountRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Password,
+		&i.Status,
+		&i.CreatedAt,
+		&i.RoleSlug,
+		&i.Permissions,
+		&i.PositionName,
+		&i.PositionSlug,
+		&i.IsSystem,
+		&i.DivisionName,
+		&i.DivisionSlug,
+		&i.FirstName,
+		&i.LastName,
+		&i.Photo,
+	)
+	return i, err
+}
+
+const insertRefreshToken = `-- name: InsertRefreshToken :one
+INSERT INTO refresh_tokens (id, jti, family_id, account_id, expires_at, user_agent, ip)
+VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6)
+RETURNING id
+`
+
+type InsertRefreshTokenParams struct {
+	Jti       string
+	FamilyID  string
+	AccountID string
+	ExpiresAt pgtype.Timestamp
+	UserAgent pgtype.Text
+	Ip        pgtype.Text
+}
+
+// `expires_at` is a `timestamp` without time zone and holds the UTC wall clock.
+func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertRefreshToken,
+		arg.Jti,
+		arg.FamilyID,
+		arg.AccountID,
+		arg.ExpiresAt,
+		arg.UserAgent,
+		arg.Ip,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lockAccountSessions = `-- name: LockAccountSessions :exec
+SELECT pg_advisory_xact_lock(7302001, hashtext($1::text))
+`
+
+// One transaction-scoped advisory lock per account for everything that creates or revokes its refresh tokens
+// (D14). Namespace 7302001 is the one of the TypeScript API. Take it first in a transaction, before any row write.
+func (q *Queries) LockAccountSessions(ctx context.Context, accountID string) error {
+	_, err := q.db.Exec(ctx, lockAccountSessions, accountID)
+	return err
+}
+
+const revokeAccountRefreshFamily = `-- name: RevokeAccountRefreshFamily :execrows
+UPDATE refresh_tokens
+SET revoked_at = (now() AT TIME ZONE 'UTC')
+WHERE family_id = $1 AND account_id = $2 AND revoked_at IS NULL
+`
+
+type RevokeAccountRefreshFamilyParams struct {
+	FamilyID  string
+	AccountID string
+}
+
+// Logout: only the family and the account that the authentic token names.
+func (q *Queries) RevokeAccountRefreshFamily(ctx context.Context, arg RevokeAccountRefreshFamilyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeAccountRefreshFamily, arg.FamilyID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeCurrentRefreshToken = `-- name: RevokeCurrentRefreshToken :execrows
+UPDATE refresh_tokens
+SET revoked_at = (now() AT TIME ZONE 'UTC')
+WHERE jti = $1 AND revoked_at IS NULL AND replaced_by_id IS NULL
+`
+
+// C2: the atomic rotate. 0 rows means the token was used already: reuse.
+func (q *Queries) RevokeCurrentRefreshToken(ctx context.Context, jti string) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeCurrentRefreshToken, jti)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeRefreshFamily = `-- name: RevokeRefreshFamily :execrows
+UPDATE refresh_tokens
+SET revoked_at = (now() AT TIME ZONE 'UTC')
+WHERE family_id = $1 AND revoked_at IS NULL
+`
+
+// Reuse detection and an inactive account: every live row of the family. A revoked row stays until the cleanup
+// job deletes it, because reuse detection reads it until the token expires (C3).
+func (q *Queries) RevokeRefreshFamily(ctx context.Context, familyID string) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeRefreshFamily, familyID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setRefreshTokenReplacedBy = `-- name: SetRefreshTokenReplacedBy :exec
+UPDATE refresh_tokens SET replaced_by_id = $1 WHERE id = $2
+`
+
+type SetRefreshTokenReplacedByParams struct {
+	ReplacedByID pgtype.Text
+	ID           string
+}
+
+func (q *Queries) SetRefreshTokenReplacedBy(ctx context.Context, arg SetRefreshTokenReplacedByParams) error {
+	_, err := q.db.Exec(ctx, setRefreshTokenReplacedBy, arg.ReplacedByID, arg.ID)
+	return err
 }
