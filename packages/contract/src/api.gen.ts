@@ -1420,7 +1420,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
-        /** @description A write request has a `Content-Type` that the API does not accept (`HTTP_EXCEPTION`). */
+        /** @description A write request has a `Content-Type` that the API does not accept (`UNSUPPORTED_MEDIA_TYPE`). */
         UnsupportedMediaType: {
             headers: {
                 [name: string]: unknown;
@@ -1456,7 +1456,7 @@ export interface components {
                 "application/json": components["schemas"]["ErrorBody"];
             };
         };
-        /** @description A guard refused the request before the handler ran: a malformed JSON body (`HTTP_EXCEPTION`) or a query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters). */
+        /** @description A guard refused the request before the handler ran. A malformed JSON body answers `HTTP_EXCEPTION`. A query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters) answers `INVALID_INPUT`. */
         BadRequest: {
             headers: {
                 [name: string]: unknown;
