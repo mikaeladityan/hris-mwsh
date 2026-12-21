@@ -55,7 +55,7 @@ describe("start while the target view is mounted (QA Q2)", () => {
         store.set(accessTokenAtom, "OWN-TOKEN");
         store.set(currentUserAtom, OWN_USER);
         env.readToken = () => store.get(effectiveTokenAtom);
-        vi.spyOn(authService, "me").mockResolvedValue({ account: { ...OWN_USER, id: "t1", created_at: "x" } });
+        vi.spyOn(authService, "meWithActAsToken").mockResolvedValue({ account: { ...OWN_USER, id: "t1", created_at: "x" } });
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
         const wrapper = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={qc}>

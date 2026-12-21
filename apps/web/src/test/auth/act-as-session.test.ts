@@ -21,7 +21,7 @@ vi.mock("@/features/me/act-as/act-as.service", () => ({
 
 import * as actAsService from "@/features/me/act-as/act-as.service";
 import * as authService from "@/features/auth/auth.service";
-import { resolveAuthToken } from "@/features/auth/auth.guard";
+import { resolveShell } from "@/features/auth/auth.shell";
 import {
   accessTokenAtom,
   actAsCanStartAtom,
@@ -154,21 +154,23 @@ describe("act-as store", () => {
   });
 });
 
-describe("resolveAuthToken during act-as", () => {
-  it("returns the act-as token so the shell reads /me of the target", async () => {
+describe("resolveShell during act-as", () => {
+  it("reads /me of the target with the act-as token, never the own session", async () => {
     const store = ownSessionStore();
     store.set(beginActAsAtom, { user: TARGET_USER, token: "ACT-TOKEN", session: STATE });
-    const refresh = vi.spyOn(authService, "refresh");
+    const own = vi.spyOn(authService, "me");
+    const target = vi.spyOn(authService, "meWithActAsToken").mockResolvedValue({ account: { ...TARGET_USER, created_at: "x" } });
 
-    await expect(resolveAuthToken(store)).resolves.toBe("ACT-TOKEN");
-    expect(refresh).not.toHaveBeenCalled();
+    await expect(resolveShell(store, new QueryClient())).resolves.toBe("ready");
+    expect(target).toHaveBeenCalledWith("ACT-TOKEN");
+    expect(own).not.toHaveBeenCalled();
   });
 });
 
 describe("useActAsSession", () => {
   it("start reads the target with the act-as token, stores the session, clears the cache, and goes to /", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    const me = vi.spyOn(authService, "me").mockResolvedValueOnce({ account: { ...TARGET_USER, created_at: "x" } });
+    const me = vi.spyOn(authService, "meWithActAsToken").mockResolvedValueOnce({ account: { ...TARGET_USER, created_at: "x" } });
     const { store, qc, wrapper } = makeWrapper();
     qc.setQueryData(["po.list"], { items: ["own data"] });
 
@@ -186,7 +188,7 @@ describe("useActAsSession", () => {
 
   it("start ends the new session on the server when the target user cannot be read", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "me").mockRejectedValueOnce(new Error("boom"));
+    vi.spyOn(authService, "meWithActAsToken").mockRejectedValueOnce(new Error("boom"));
     const { store, wrapper } = makeWrapper();
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
@@ -199,7 +201,7 @@ describe("useActAsSession", () => {
   it("a start response that arrives after logout installs nothing and ends the new server session", async () => {
     let resolveStart: (value: typeof SESSION_RESPONSE) => void = () => {};
     vi.mocked(actAsService.startSession).mockImplementationOnce(() => new Promise((resolve) => { resolveStart = resolve; }));
-    const me = vi.spyOn(authService, "me");
+    const me = vi.spyOn(authService, "meWithActAsToken");
     const { store, wrapper } = makeWrapper();
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
@@ -268,7 +270,7 @@ describe("useActAsLifecycle", () => {
       session: { target: TARGET, started_at: STARTED_AT, expires_at: EXPIRES_AT },
     });
     vi.mocked(actAsService.resumeSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    const me = vi.spyOn(authService, "me").mockResolvedValue({ account: { ...TARGET_USER, created_at: "x" } });
+    const me = vi.spyOn(authService, "meWithActAsToken").mockResolvedValue({ account: { ...TARGET_USER, created_at: "x" } });
     const { store, wrapper } = makeWrapper();
 
     renderHook(() => useActAsLifecycle(), { wrapper });
@@ -355,7 +357,7 @@ describe("a feature flag during act-as", () => {
 
   it("start shows the flag of the target, not the flag of the own user", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "me").mockResolvedValueOnce(targetAnswer(false));
+    vi.spyOn(authService, "meWithActAsToken").mockResolvedValueOnce(targetAnswer(false));
     const store = ownSessionStore();
     store.set(currentUserAtom, withFlag(OWN_USER, true));
     const { wrapper } = makeWrapper(store);
@@ -368,7 +370,7 @@ describe("a feature flag during act-as", () => {
 
   it("start reads a missing flag of the target as false", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "me").mockResolvedValueOnce(targetAnswer());
+    vi.spyOn(authService, "meWithActAsToken").mockResolvedValueOnce(targetAnswer());
     const store = ownSessionStore();
     store.set(currentUserAtom, withFlag(OWN_USER, true));
     const { wrapper } = makeWrapper(store);
@@ -381,7 +383,7 @@ describe("a feature flag during act-as", () => {
 
   it("start shows a true flag of the target", async () => {
     vi.mocked(actAsService.startSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "me").mockResolvedValueOnce(targetAnswer(true));
+    vi.spyOn(authService, "meWithActAsToken").mockResolvedValueOnce(targetAnswer(true));
     const { store, wrapper } = makeWrapper();
 
     const { result } = renderHook(() => useActAsSession(), { wrapper });
@@ -396,7 +398,7 @@ describe("a feature flag during act-as", () => {
       session: { target: TARGET, started_at: STARTED_AT, expires_at: EXPIRES_AT },
     });
     vi.mocked(actAsService.resumeSession).mockResolvedValueOnce(SESSION_RESPONSE);
-    vi.spyOn(authService, "me").mockResolvedValue(targetAnswer(true));
+    vi.spyOn(authService, "meWithActAsToken").mockResolvedValue(targetAnswer(true));
     const { store, wrapper } = makeWrapper();
 
     renderHook(() => useActAsLifecycle(), { wrapper });
@@ -416,7 +418,7 @@ describe("a feature flag during act-as", () => {
     expect(store.get(sampleFlagAtom)).toBe(false);
   });
 
-  it("an end reads /me with the own token and shows the own flag", async () => {
+  it("an end reads /me of the own session cookie and shows the own flag", async () => {
     const me = vi.spyOn(authService, "me").mockResolvedValue({ account: { ...withFlag(OWN_USER, true), created_at: "x" } });
     const { store, wrapper } = makeWrapper();
     store.set(beginActAsAtom, { user: withFlag(TARGET_USER, false), token: "ACT-TOKEN", session: STATE });
@@ -425,7 +427,7 @@ describe("a feature flag during act-as", () => {
     act(() => store.set(endActAsAtom));
 
     await waitFor(() => expect(store.get(sampleFlagAtom)).toBe(true));
-    expect(me.mock.calls).toEqual([["OWN-TOKEN"]]);
+    expect(me.mock.calls).toEqual([[]]);
   });
 
   it("an end whose /me read fails keeps the flag false and does not break the end", async () => {

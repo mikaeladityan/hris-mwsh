@@ -8,7 +8,9 @@ export const accessTokenAtom = atom<string | null>(null);
 export const accessTokenExpiresAtAtom = atom<number | null>(null); // epoch ms
 export const currentUserAtom = atom<AuthUser | null>(null);
 
-export const isAuthenticatedAtom = atom((get) => !!get(accessTokenAtom));
+// The browser holds no token after T18 (ADR 0033 §11, BR2): a signed-in tab is a tab with a user. The token atoms
+// below stay only for the legacy `apiFetch` path until T20 removes it; nothing in the auth feature writes them.
+export const isAuthenticatedAtom = atom((get) => !!get(currentUserAtom));
 
 // Act-as (ADR 0007). The act-as token lives in memory only, beside the own token (FS02).
 // While it is set, `currentUserAtom` holds the target, so <Can>, the sidebar, and route guards
@@ -102,7 +104,7 @@ export const applyMeAnswerAtom = atom(
 /** Set full session after /api/auth/login. */
 export const setSessionAtom = atom(
   null,
-  (get, set, payload: { user: AuthUser; tokens: AuthTokens }) => {
+  (get, set, payload: { user: AuthUser; tokens?: AuthTokens }) => {
     // A new login starts a new session: the generation moves, so a request or refresh of the previous session is stale.
     set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
     // The act-as state of the previous session ends with it, in the same update that installs the new session: otherwise
@@ -114,8 +116,9 @@ export const setSessionAtom = atom(
     set(actAsCanStartAtom, null);
     // The login payload carries no feature flags: the flag stays false until /me answers.
     set(currentUserAtom, withoutFeatures(payload.user));
-    set(accessTokenAtom, payload.tokens.accessToken);
-    set(accessTokenExpiresAtAtom, Date.now() + payload.tokens.accessTokenExpiresIn * 1000);
+    // Sign-in through the BFF passes no tokens. `tokens` stays optional for the legacy transport tests until T20.
+    set(accessTokenAtom, payload.tokens?.accessToken ?? null);
+    set(accessTokenExpiresAtAtom, payload.tokens ? Date.now() + payload.tokens.accessTokenExpiresIn * 1000 : null);
   },
 );
 

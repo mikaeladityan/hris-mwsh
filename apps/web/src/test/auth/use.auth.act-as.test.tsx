@@ -63,13 +63,7 @@ describe("act-as caches across login and logout (F1)", () => {
   });
 
   it("login removes the act-as status, targets, and grant caches", async () => {
-    vi.spyOn(authService, "login").mockResolvedValue({
-      user: OWN_USER,
-      accessToken: "NEW",
-      refreshToken: "r",
-      accessTokenExpiresIn: 60,
-      refreshTokenExpiresIn: 600,
-    });
+    vi.spyOn(authService, "login").mockResolvedValue({ user: OWN_USER });
     const { qc, wrapper } = setup();
     seedActAsCaches(qc);
 

@@ -1,0 +1,34 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+// `start.ts` and the server functions run only inside the Start runtime, so the logic suite checks their wiring in the
+// source. The decisions behind them (`csrf.test.ts`, `session.server.test.ts`) have their own tests.
+const source = (file: string) => readFileSync(resolve(__dirname, "../..", file), "utf8");
+
+describe("start.ts (ADR 0033 §4, BR5, AC6)", () => {
+  const start = source("start.ts");
+
+  it("registers the CSRF middleware as a request middleware, so it covers every server function URL and server route", () => {
+    expect(start).toContain("createCsrfMiddleware(csrfMiddlewareOptions(");
+    expect(start).toMatch(/requestMiddleware:\s*\[csrf\]/);
+  });
+
+  it("takes the allowed origin from the server env, not from the request", () => {
+    expect(start).toContain("readServerEnv(process.env).appOrigin");
+  });
+});
+
+describe("auth server functions (ADR 0033 §9, BR16, AC19)", () => {
+  const functions = source("features/auth/auth.functions.ts");
+
+  it("send Cache-Control private, no-store on every answer", () => {
+    expect(functions).toContain("setResponseHeader(\"Cache-Control\", USER_DATA_CACHE_CONTROL)");
+    expect(functions.match(/\.middleware\(\[noStore\]\)/g)).toHaveLength(3);
+  });
+
+  it("use POST for the two state-changing functions, so the CSRF check applies (ADR 0033 §4)", () => {
+    expect(functions).toMatch(/loginFn = createServerFn\(\{ method: "POST" \}\)/);
+    expect(functions).toMatch(/logoutFn = createServerFn\(\{ method: "POST" \}\)/);
+  });
+});

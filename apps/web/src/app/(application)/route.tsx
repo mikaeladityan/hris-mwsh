@@ -6,30 +6,35 @@ import { MenuSearch } from "@/components/layout/menu-search";
 import { SIDEBAR_COLLAPSED_KEY } from "@/components/layout/sidebar-storage";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ActAsBanner } from "@/features/me/act-as/components/act-as-banner";
-import { decideShell } from "@/features/auth/auth.shell";
+import { useHydrateAtoms } from "jotai/utils";
+import { useAuthQuery } from "@/features/auth/use.auth";
+import { resolveShell, shellRedirect, userDataHeaders } from "@/features/auth/auth.shell";
+import type { AuthUser } from "@/features/auth/auth.schema";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { jotaiStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { isEditableTarget } from "@/lib/keyboard";
 
 export const Route = createFileRoute("/(application)")({
-  // Shell terproteksi: gate + bootstrap token (refresh dari cookie) jalan di CLIENT saat hydration.
-  // SSR di-skip karena cookie REFRESH-TOKEN (path /api/auth) tak ikut di request halaman → refresh server pasti gagal.
-  ssr: false,
-  beforeLoad: async ({ context, location }) => {
-    // Token and /me bootstrap (see auth.shell.ts): the answers are bound to the session that asked.
-    const decision = await decideShell(context.store, context.queryClient);
-    // The last check runs in the same step as the redirect: a login that installed another session since the decision
-    // must not be sent to the login page (a stale `inactive` notice would block a valid session).
-    const outcome = decision.settle();
-    if (outcome === "rate_limited") throw redirect({ to: "/login", search: { notice: "rate_limited" } });
-    if (outcome === "account_changed") throw redirect({ to: "/login", search: { notice: "account_changed" } });
-    if (outcome === "inactive") throw redirect({ to: "/login", search: { notice: "inactive" } });
+  // Shell terproteksi, dirender di SERVER (ADR 0033 §9, BR16). Tanpa cookie sesi, guard ini melempar redirect
+  // sebelum HTML shell dikirim (AC18). Guard hanya UX; setiap server function memeriksa sesinya sendiri (BR4).
+  beforeLoad: async ({ context, location }): Promise<undefined> => {
+    const outcome = await resolveShell(context.store, context.queryClient);
     // location.href = pathname + search string (relatif); location.search adalah objek ter-parse.
-    if (outcome === "login") throw redirect({ to: "/login", search: { next: location.href } });
+    if (outcome !== "ready") throw redirect(shellRedirect(outcome, location.href));
+    return undefined;
   },
+  // Halaman dengan data pengguna tidak boleh disimpan cache bersama (AC19).
+  headers: userDataHeaders,
   component: AppLayout,
 });
 
 function AppLayout() {
+    // The server render puts the user into the store of its own request (`resolveShell`). The browser store starts
+    // empty after a page load, so it takes the same user from the query cache that the server dehydrated.
+    const { user } = useAuthQuery();
+    useHydrateAtoms(new Map<typeof currentUserAtom, AuthUser>(user ? [[currentUserAtom, user]] : []), { store: jotaiStore });
+
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState<boolean>(() => {
         try {
