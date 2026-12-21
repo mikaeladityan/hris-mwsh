@@ -106,6 +106,10 @@ func (s *service) updateAddress(ctx context.Context, userID, id string, patch fi
 			return err
 		}
 		row, err := q.UpdateAddress(ctx, p)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// A parallel delete removed the row after AddressExists; the tx rolls back.
+			return notFound(addressNotFound)
+		}
 		out = toAddress(store.ListAddressesRow(row))
 		return err
 	})
@@ -144,6 +148,10 @@ func (s *service) setDefaultAddress(ctx context.Context, userID, id string) (con
 			return err
 		}
 		row, err := q.SetAddressDefault(ctx, store.SetAddressDefaultParams{ID: id, UserID: userID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			// A parallel delete removed the row after AddressExists; the tx rolls back.
+			return notFound(addressNotFound)
+		}
 		out = toAddress(store.ListAddressesRow(row))
 		return err
 	})
