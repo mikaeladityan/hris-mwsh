@@ -23,6 +23,8 @@ Evidence: `git grep` on `origin/staging` finds no integration or SSO code under 
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
+| verify | T1 | claude:sonnet | 8f71946 → fbff092 | `rg -c -e SSO -e "Integration API" -e "integration clients" -e "Integration clients" docs/prd/README.md`; `rg -c -F "Integration API server-to-server" docs/product-context.md`; `bun run team:queue`; `git diff --check` | 1; 0; 0; 0 | Positive control printed 9 before the edit. PRD rg: no match. product-context rg printed 1 |
+| verify | T2 | claude:sonnet | fbff092 → 9c8f187 | `rg -n -e SSO -e satellite -e "Integration API" -e "integration-client" -e "sso/" docs/modules/README.md docs/modules/rbac/ui.md docs/modules/rbac/api.md`; `rg -c -F "0006-erp-oidc-provider.md" docs/architecture/README.md`; `git diff --check` | 1; 1; 0 | Positive controls printed 7 lines and 1 before the edit. Both rg: no match |
 | T1 | docs | SA | docs | `docs/prd/README.md`, `docs/product-context.md` | `module-documentation` | `rg -c -e SSO -e "Integration API" -e "integration clients" -e "Integration clients" docs/prd/README.md` exits 1 (no match); positive control: before the edit it prints 9. `rg -c -F "Integration API server-to-server" docs/product-context.md` prints 1. `bun run team:queue` exits 0. `git diff --check` exits 0 | – |
 | T2 | docs | ARC | docs | `docs/modules/README.md`, `docs/modules/rbac/ui.md`, `docs/modules/rbac/api.md`, `docs/architecture/README.md` | `module-documentation` | `rg -n -e SSO -e satellite -e "Integration API" -e "integration-client" -e "sso/" docs/modules/README.md docs/modules/rbac/ui.md docs/modules/rbac/api.md` exits 1; positive control: before the edit it prints 7 lines. `rg -c -F "0006-erp-oidc-provider.md" docs/architecture/README.md` exits 1; positive control: before the edit it prints 1. `git diff --check` exits 0. Hand-off: draft PR to `staging`, end stop to the user | T1 |
 
@@ -50,8 +52,8 @@ its hand-off.
 
 ## Record
 
-Fast: the verify output goes here.
+Fast: T1 and T2 Verification ran green (see Ledger). T1: the PRD rg found no match (control 9), the product-context rg printed 1, `team:queue` and `git diff --check` exited 0. T2: both rg found no match (controls 7 lines and 1), `git diff --check` exited 0.
 
 QA report: n/a — docs-only change, no endpoint, screen, or form.
 
-Lessons: PENDING
+Lessons: none — routine docs change
