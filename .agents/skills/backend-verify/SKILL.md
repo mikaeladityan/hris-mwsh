@@ -1,65 +1,65 @@
 ---
 name: backend-verify
-description: 'Required gate before backend work is done: Bun pin, Prisma checks, conventions, arch, typecheck, the shared gate, the parallel test suite, parity, and check:security, reported exactly. Use before "selesai", a commit, or a PR, and for "CI lolos?".'
+description: 'Required gate before backend work is done: Bun pin, the Go gate (vet, gofmt, lint, sqlc diff, archtest), the contract and shared gates, the parallel go test suite, parity, and check:security, reported exactly. Use before "selesai", a commit, or a PR, and for "CI lolos?".'
 ---
 
 # Backend Quality Gate
 
 "Done" is valid only with output from commands run in this session. A one-line change can break
-the shared contract, the web typecheck, or a convention rule, and CI or the frontend would find
-it later.
+the contract, the web typecheck, or an arch rule, and CI or the frontend would find it later.
 
 ## Bounded verification
 
 `docs/conventions/testing-policy.md` → Bounded execution and verification owns the rules. They
 cover affected tests while working, the full gate once at the end, evidence reuse, and doc-only changes.
 
-- Affected backend tests: `bun run test <files>` from `apps/api` (L029).
-- Heavy steps (`test`, `arch`, `web`) compete for CPU and memory. Run the API gate and the shared
-  gate one after the other: `check:arch` times out when they overlap (L540). Do not run them beside
-  another agent's gate on the same machine (`docs/ai-development-flow.md` §6.4).
+- Affected backend tests: `go test -race -count=1 ./internal/modules/<module>/...` from `apps/api` (L029).
+- Heavy steps (`gate`, `test`, `web`) compete for CPU and memory. Run the API gate and the contract gate
+  one after the other (L540). Do not run them beside another agent's gate on the same machine
+  (`docs/ai-development-flow.md` §6.4).
 
 ## Full gate (from the repo root; stop at the first failure and fix it)
 
 One script runs the steps in order and stops at the first failure. Exit codes: 1 = a step failed,
-2 = bad arguments or not the HRIS repo. `--only` and `--skip` do not combine. `migration-test` is
-optional: it runs only when named in `--only`.
+2 = bad arguments or not the HRIS repo. `--only` and `--skip` do not combine. `vulncheck` and
+`migration-test` are optional: they run only when named in `--only`.
 
 ```bash
 bun .agents/skills/backend-verify/scripts/backend-verify.ts                     # all default steps
-bun .agents/skills/backend-verify/scripts/backend-verify.ts --skip web,security # name the irrelevant steps
-bun .agents/skills/backend-verify/scripts/backend-verify.ts --only conventions,arch,typecheck
-bun .agents/skills/backend-verify/scripts/backend-verify.ts --only prisma,migrate,migration-test   # a migration change
+bun .agents/skills/backend-verify/scripts/backend-verify.ts --skip contract,web,security   # name the irrelevant steps
+bun .agents/skills/backend-verify/scripts/backend-verify.ts --only gate,test
+bun .agents/skills/backend-verify/scripts/backend-verify.ts --only vulncheck,migration-test   # a dependency or migration change
 ```
 
 | Step | Id | Command | Rule |
 |---|---|---|---|
 | 1 | `bun` | `bun scripts/check-bun-version.ts` (Bun equals `packageManager`) | AGENTS.md pin |
-| 2 | `prisma` | `bunx prisma validate`, `bunx prisma generate` in `apps/api` (needs the workspace install) | D06 |
-| 3 | `migrate` | `bunx prisma migrate status` for the development database (exported `DATABASE_URL`, else `apps/api/.env`) and the test database (`apps/api/.env.test`, must be `_test`) | D01 |
-| 4 | `conventions` | `bun run check:conventions` in `apps/api` (R001–R013) | G01, G02, S02, D03, D04, D07, H01, H02, H05, A01, A05, E03, G06 |
-| 5 | `arch` | `bun run check:arch` in `apps/api` (`ARCH_ONLY=1`, no database) | A01–A08, J07 |
-| 6 | `typecheck` | `bun run typecheck:heap` in `apps/api` | G13 |
-| 7 | `shared` | `bun run gate` in `packages/shared` (R009 + `tsc` + `bun test`) | H01, H02 |
-| 8 | `test` | `bun run test` in `apps/api` (parallel workers, ADR 0011; needs `.env.test`, test Redis on 6380, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone: arch N1 times out when another suite runs beside it (L069) | T01–T08, T11 |
-| 9 | `parity` | `bun scripts/check-parity.ts --strict` (Prisma enums ↔ `@hris/shared/enums`, BE ↔ FE modules) | D06, H07 |
-| 10 | `web` | `bunx turbo run typecheck --filter=@hris/web` with `NODE_OPTIONS=--max-old-space-size=8192` (builds `@hris/api` first, then type-checks the web app against the new route types and schemas). Step 6 already type-checked the API, so this step omits `--filter=@hris/api`; `frontend-verify` step 0 runs both filters | H06 |
-| 11 | `security` | Fetch `main` and the PR base with an explicit refspec; a failed fetch stops the step. Scan from the merge base of `refs/remotes/origin/<PR base>` and `HEAD` (`scripts/base-branch.ts`, flow §2.0.1; BSEC001–BSEC005 + evidence) | S01, H02, D04, H04, J06 |
-| opt | `migration-test` | `bun run test:migration` in `apps/api` | D01, D13 |
+| 2 | `gate` | `bun run gate` in `apps/api`: `go vet`, `gofmt` check, `golangci-lint` (depguard), `sqlc diff`, archtest (`NODE_OPTIONS=--max-old-space-size=8192`, L067) | A01–A08, D04, G13 |
+| 3 | `contract` | `bun run gate` in `packages/contract` (lint, bundle, generate, drift diff, typecheck, tests). Needed when the contract changed; the script runs it always | H01, H06, H07 |
+| 4 | `shared` | `bun run gate` in `packages/shared` (form schemas `satisfies` the contract types). Needed when shared changed | H01 |
+| 5 | `test` | `bun run test` in `apps/api` (`go test -race -count=1 ./...`; needs `.env.test`, test Redis on 6380, real Postgres and Redis; an exported non-test `DATABASE_URL` is removed for this step). Run it alone (L069) | T01–T08, T11 |
+| 6 | `parity` | `bun scripts/check-parity.ts --strict` (spec ↔ database enums, spec tags ↔ modules ↔ web features) | D06, H07 |
+| 7 | `web` | `bunx turbo run typecheck --filter=@hris/web` with `NODE_OPTIONS=--max-old-space-size=8192` (type-checks the web app against the generated contract types) | H06 |
+| 8 | `security` | Fetch `main` and the PR base with an explicit refspec; a failed fetch stops the step. Scan from the merge base of `refs/remotes/origin/<PR base>` and `HEAD` (`scripts/base-branch.ts`, flow §2.0.1; BSEC001–BSEC004 + evidence) | S01, H02, D04, H04 |
+| opt | `vulncheck` | `bun run vulncheck` in `apps/api` (`govulncheck`) | S08 |
+| opt | `migration-test` | `go run ./cmd/migrate up` and `status` on the `_test` database of `apps/api/.env.test` | D01, D13 |
 
-Steps `migrate`, `web`, and `security` may be skipped only when clearly irrelevant (no schema
-change; no contract change; no committed production source change). State the reason in the
+Steps `contract`, `web`, and `security` may be skipped only when clearly irrelevant (no spec change;
+no contract change; no committed production source change). State the reason in the
 report. `security` sees committed changes only; run it after the commit that holds the work.
 It scans the merge-base range. The security-review skill records the result in the evidence
 file and reruns the scan after committing that evidence update. Exception: `bug-fix` §7
 skips `security` on its first verify run, before the security review writes the evidence file.
 
 Also run when they apply:
-- `bun run check:audit` (`bun audit` with the recorded ignores, `backend-dev-flow/references/dependencies.md`) after a dependency change (S08, G15). Pin every dependency specifier to a version; never commit `latest` (L064).
-- `migration-test` when a migration or a data migration changed (CI job `backend-migration`).
+- `bun run check:audit` (`bun audit` with the recorded ignores, `backend-dev-flow/references/dependencies.md`) after a dependency change of a TypeScript package (S08, G15). Pin every dependency specifier to a version; never commit `latest` (L064).
+- `vulncheck` after a change of `apps/api/go.mod` or `apps/api/go.sum`.
+- `migration-test` when a migration changed (CI job `backend-migration`). It needs a disposable `_test` database.
+- CI runs the same checks in `.github/workflows/sop-gate.yml`: jobs `sop-gate` (turbo gate, vulncheck, parity), `security-quality`,
+  `backend-integration` (`go run ./cmd/migrate`, `go test -race -count=1 ./...`), and `backend-migration`.
 
-Race, idempotency, scope, and abuse-case tests (T07, T08, T10 → S05, T11) are normal `bun test`
-tests. Step 8 (`test`) runs them. A missing test for a changed balance, money, status, or
+Race, idempotency, scope, and abuse-case tests (T07, T08, T10 → S05, T11) are normal `go test`
+tests. Step 5 (`test`) runs them. A missing test for a changed balance, money, status, or
 owner-scoped path is a gap; report it. T09 has no helper: report the manual N+1 review.
 
 Load tests are not part of this gate (T12). They run only after the user says yes.
@@ -72,40 +72,34 @@ Run the scan as one chain, so a failed fetch or merge base skips it (L147):
 | Fails at | Usual cause | Action |
 |---|---|---|
 | bun | Local Bun differs from the pin | Install the pinned version; never edit `packageManager` to match |
-| prisma | Schema error, or the workspace is not installed | Fix the schema; run `bun install` |
-| migrate | Pending migration, drift, or a missing `.env`/`.env.test` | Fix missing environment files first. Use `bunx prisma migrate dev` for development. For worktree tests, run `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Only the main checkout uses `bun run test:setup` for tests. Never edit an applied migration (D01, L091) |
-| migrate: a new `migration.sql` has a `DROP INDEX` the change did not intend | A raw-SQL index that `schema.prisma` does not declare (HRIS has none today); `migrate dev` always proposes its drop | Delete the unintended `DROP` lines before you apply or commit. Read the whole file for other unintended drops (`backend-database` → Migration workflow) |
-| conventions R001 | `any`, `as any`, `Record<string, any>`, `Function` | Concrete types, `unknown` + narrowing (G01) |
-| conventions R002 | Mutating handler without `logActivity` | Add it after the service call (S02) |
-| conventions R003 | Two writes without `$transaction` | Wrap them (D03) |
-| conventions R011 | A call in a `$transaction` callback without `tx`, or with the global `prisma` | Pass `tx`; call `tx.<model>` (D03, A05) |
-| conventions R004/R005/R006/R009 | `c.json`, schema without DTO or a derived export, no default export, `z.coerce` | `sendSuccess`; base pairs only; `export default`; `zQueryNumber`/strict types |
-| arch L1–L3, D1 | Wrong import direction, Prisma outside the service | Move the code to its layer (A04) |
-| arch S1 | Cross-feature service import | A `src/lib/` primitive or a job (A02) |
-| arch N1/N2/N2b | Rogue file suffix, repository file | Approved suffixes; data access in the service (A01, A05) |
-| arch Q1–Q4 | ioredis in a queue, worker, or processor file | `bullConnection` / `redisClient` from `src/config/` (J07) |
-| typecheck | Stale Prisma client, wrong DTO, unnarrowed `unknown` | `bunx prisma generate`; fix the types; never relax `tsconfig` (G05) |
-| test: `Destructive tests require …` | `.env.test` missing or not isolated | Create or fix `apps/api/.env.test` (`_test` database, own `REDIS_DB`) |
-| test: `ECONNREFUSED` | Postgres or Redis down, or a sandbox | Start the service; rerun outside the sandbox and record both runs; never mock |
-| test: `relation does not exist` | Test database not migrated | Confirm the target first (flow §6.4). Worktree: `env DATABASE_URL=<.env.test url> bunx prisma migrate deploy` from `apps/api`. Main checkout: `bun run --cwd apps/api test:setup`, which hard-codes `hris_test` (L091) |
-| parity | Prisma enum ≠ shared array, or a FE feature without a BE module | Update `@hris/shared/enums` or the module path |
+| gate: `go vet` or build | A compile or vet error | Fix the code; never relax a check |
+| gate: `gofmt` | An unformatted file | Run `gofmt -w` on the file |
+| gate: `golangci-lint` | errorlint, gosec, noctx, bodyclose, rowserrcheck, or a depguard rule | Fix the code. A `//nolint` needs a reason comment (G05) |
+| gate: `sqlc diff` | A migration or `queries.sql` changed with no regenerated `store/` | `go tool sqlc generate` in `apps/api`; commit `store/` (`backend-database`) |
+| gate: archtest | Wrong import direction, a module imports a module, a platform package imports a module, an HTTP framework | Move the code to its layer (A02, A04, A08) |
+| contract | The spec, the bundle, or a generated file is out of date | `bun run --cwd packages/contract generate`; commit the generated files (H01) |
+| shared | A form schema no longer satisfies the contract type | Fix the form schema (`frontend-forms`) |
+| test: `dbtest: DATABASE_URL is empty` or the name check | `.env.test` missing or not a `_test` database | Create or fix `apps/api/.env.test` (`_test` database, own `REDIS_DB`) |
+| test: `connection refused` | Postgres or Redis down, or a sandbox | Start the service; rerun outside the sandbox and record both runs; never mock |
+| test: `relation does not exist`, or the clone fails | Test template database not migrated | Confirm the target first (flow §6.4). Run `bun run --cwd apps/api test:setup`; read `DATABASE_URL` of this worktree's `.env.test` first (L091) |
+| parity | Database enum ≠ spec enum, or a FE feature without a BE module | Update the spec enum, the migration, or the module path |
 | web | Breaking contract change | Fix `apps/web` or restore compatibility (H06) |
-| security BSEC00x | Missing `requirePerm`, `c.req.json()`, raw SQL, token field, unparsed job | Fix the code (S01, H02, D04, H04, J06) |
+| security BSEC00x | Missing `RequirePerm`, a body read outside the validator, string-built SQL, token field | Fix the code (S01, H02, D04, H04) |
 | security EVIDENCE | No evidence file for changed backend source | Write it (`backend-security-review` → Evidence file) |
+| vulncheck | A vulnerable Go dependency or standard library version | Upgrade the module in `apps/api/go.mod`; record a reason for any ignore |
 
-Never "fix" the gate with `any`, `.skip`, removed assertions, a new R002 exemption without a
-reason, an arch exception without review, or relaxed compiler flags (T05).
+Never "fix" the gate with `//nolint` with no reason, `t.Skip`, removed assertions, an arch exception without review, or relaxed
+lint settings (T05).
 
 ## Report
 
 ```
 Backend verification:
-- bun ✅  prisma ✅  migrate ✅ (development + test: up to date)
-- conventions ✅ (0 error, 1 warn R007)  arch ✅  typecheck ✅
-- shared ✅  test ✅ (412 pass)  parity ✅
+- bun ✅  gate ✅ (vet, gofmt, lint, sqlc diff, archtest)  contract ✅  shared ✅
+- test ✅ (go test -race: 412 pass)  parity ✅
 - web ✅  security ✅ PASS (merge-base origin/staging; evidence docs/reviews/<date>-<topic>-be-security.md)
+- vulncheck ⏭️ no dependency change
 - migration-test ⏭️ not requested (no migration change)
-- bun audit ⏭️ no dependency change
 - T09: manual N+1 review of division.list — no query in a loop
 Lessons: none — no incident in this session (lessons.ts check ✅)
 ```
