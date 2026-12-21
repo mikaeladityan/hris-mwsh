@@ -5,7 +5,7 @@ Rules: FF01, FF04, FU01, FU05, FT01.
 ## 2. Form wrapper and field components — `src/components/ui/form/`
 
 The app has no form hook factory. Each feature calls `useForm` from `react-hook-form` with
-`zodResolver`, and renders the shared wrappers. The wrappers exist once; features never copy
+`zodResolver`, and renders the shared wrappers of `src/components/ui/form/`. The wrappers exist once; features never copy
 or redefine them.
 
 ```tsx

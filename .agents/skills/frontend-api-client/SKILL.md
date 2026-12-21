@@ -188,6 +188,8 @@ Surfaces column above for mutation errors. For a widget or in-page query error, 
   `instanceof ApiOutcomeUnknownError` instead.
 - A write whose contract request has `idempotency_key` uses the outcome layer (FS12). The classifier
   rules: `references/client.md` → Mutation outcome states.
+- `FetchError` / `ResponseError` (`@/lib/utils/error`) keep a legacy axios shape. Do not use
+  them in new code.
 
 ## 8. Parallel and batched calls
 

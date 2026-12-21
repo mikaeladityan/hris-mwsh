@@ -135,7 +135,7 @@ values; stub them with `vi.stubEnv` (`frontend-testing`).
 | `lib/ssr.ts` | `isServer` (isomorphic) |
 | `lib/query.ts`, `lib/store.ts` | `MakeQueryClient`, `jotaiStore` (per request on the server) |
 | `lib/utils/index.ts` | `cn`, `ParseDate`, `formatWib`, `formatCurrency`, `formatNumber`, `formatQuantity`, `formatPercent`, `downloadBlob` (FD08) |
-| `lib/utils/error.ts` | `handleApiFormError` (FF06) |
+| `lib/utils/error.ts` | `handleApiFormError` (FF06); `FetchError` (legacy shape, kept for old callers) |
 | `lib/utils/print-report.ts` | Print HTML builders (DS-P01) |
 | `shared/hooks.ts` | `useDebounce`, `useDebouncedUrlInput`, `useQueryParams` |
 | `shared/store.ts` | `errorAtom`, `notificationAtom`, `authErrorAtom` |
