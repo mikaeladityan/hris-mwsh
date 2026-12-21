@@ -21,6 +21,8 @@ type handler struct{ svc *Service }
 const (
 	defaultTake = 20
 	nameMax     = 100
+	// maxPositionOrderIDs bounds the position order list before any lookup (S2-F5).
+	maxPositionOrderIDs = 500
 )
 
 var letterOrDigit = regexp.MustCompile(`[A-Za-z0-9]`)

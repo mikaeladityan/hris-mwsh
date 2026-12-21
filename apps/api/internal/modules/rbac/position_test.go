@@ -1,6 +1,7 @@
 package rbac_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -250,4 +251,21 @@ func TestPositionDeleteGuards(t *testing.T) {
 	wantError(t, e.do("DELETE", posBase+"/"+used.PositionID, manager, nil), 409, "ConflictError", "CONFLICT")
 	system := queryString(t, e.pool, `SELECT id FROM positions WHERE slug = 'developer'`)
 	wantError(t, e.do("DELETE", posBase+"/"+system, manager, nil), 403, "ForbiddenError", "FORBIDDEN")
+}
+
+// S2-F5: a position order list over 500 ids is refused before any lookup. The contract has no maxItems (T23, ARC).
+func TestPositionOrderRefusesMoreThan500IDsBeforeAnyLookup(t *testing.T) {
+	e := newEnv(t)
+	manager := e.staff(rbac.SystemPositionManage)
+	ids := make([]string, 501)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("00000000-0000-4000-8000-%012d", i) // distinct: the contract has uniqueItems
+	}
+
+	body := wantError(t, e.do("PUT", posBase+"/order", manager, map[string]any{"ids": ids}), 422, "ValidationError", "VALIDATION_ERROR")
+
+	details, _ := body["details"].([]any)
+	if len(details) != 1 || details[0].(map[string]any)["code"] != "too_big" {
+		t.Fatalf("details = %v", body["details"])
+	}
 }

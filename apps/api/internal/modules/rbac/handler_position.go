@@ -81,6 +81,9 @@ func (h handler) reorderPositions(w http.ResponseWriter, r *http.Request) error 
 	if err := decodeBody(r, &body); err != nil {
 		return err
 	}
+	if len(body.IDs) > maxPositionOrderIDs {
+		return invalid("too_big", "Daftar posisi maksimal 500", "ids")
+	}
 	positions, err := h.svc.ReorderPositions(r.Context(), body.IDs)
 	if err != nil {
 		return err

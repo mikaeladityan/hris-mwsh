@@ -326,3 +326,31 @@ func TestRoleDelete(t *testing.T) {
 	}
 	wantError(t, e.do("DELETE", roleBase+"/"+free.RoleID, manager, nil), 404, "NotFoundError", "NOT_FOUND")
 }
+
+// S2-F5: more keys than the registry holds cannot be valid. The handler refuses the body before it
+// loops over the keys, with the validator error shape. The contract has no maxItems (T23, ARC).
+func TestRolePermissionsRefusesMoreKeysThanTheRegistryBeforeAnyWork(t *testing.T) {
+	e := newEnv(t)
+	target := e.fixture("many", fixtureOptions{perms: []string{rbac.MasterUserRead}})
+	keys := make([]string, len(rbac.Keys)+1)
+	for i := range keys {
+		keys[i] = rbac.MasterUserRead
+	}
+
+	code, body := putPermissions(e, e.superToken, target.RoleID, keys)
+
+	if code != 422 || body["error"] != "ValidationError" || body["code"] != "VALIDATION_ERROR" {
+		t.Fatalf("got %d %v", code, body)
+	}
+	details, _ := body["details"].([]any)
+	if len(details) != 1 || details[0].(map[string]any)["code"] != "too_big" {
+		t.Fatalf("details = %v", body["details"])
+	}
+	if got := queryString(t, e.pool, `SELECT array_to_string(permissions, ',') FROM roles WHERE id = $1`, target.RoleID); got != rbac.MasterUserRead {
+		t.Fatalf("permissions = %q, nothing may be saved", got)
+	}
+	// The registry size itself is still accepted.
+	if code, _ := putPermissions(e, e.superToken, target.RoleID, append([]string(nil), rbac.Keys...)); code != 200 {
+		t.Fatalf("a list of exactly the registry size = %d", code)
+	}
+}

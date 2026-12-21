@@ -6,6 +6,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 func (h handler) listRoles(w http.ResponseWriter, r *http.Request) error {
@@ -58,6 +59,10 @@ func (h handler) updateRolePermissions(w http.ResponseWriter, r *http.Request) e
 	}
 	if err := decodeBody(r, &body); err != nil {
 		return err
+	}
+	// More keys than the registry holds cannot all be valid. Refuse before uniqueKeys loops (S2-F5).
+	if len(body.Permissions) > len(rbac.Keys) {
+		return invalid("too_big", "Daftar hak akses melebihi jumlah permission key", "permissions")
 	}
 	user := requestUser(r)
 	role, err := h.svc.UpdateRolePermissions(r.Context(), r.PathValue("id"), body.Permissions, user.ID)
