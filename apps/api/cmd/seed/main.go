@@ -3,7 +3,8 @@
 //
 // Environment: DATABASE_URL, and SEED_TARGET_DB naming the same database (the operator confirms the
 // target on every run). SEED_SUPERADMIN_EMAIL defaults to superadmin@hris.local. SEED_SUPERADMIN_PASSWORD
-// is required when NODE_ENV is production; elsewhere it defaults to a development value.
+// must pass the password rule of the API. It defaults to a development value only when NODE_ENV is exactly
+// development or test; any other value, and an empty NODE_ENV, refuses the run before any write.
 package main
 
 import (

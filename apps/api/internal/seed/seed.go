@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/url"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,6 +29,9 @@ const (
 	DevSuperadminPassword  = "ChangeMe123!"
 	superadminSlug         = "superadmin"
 	superadminFirstName    = "Super Admin"
+	// minPasswordLength and maxPasswordLength are the bounds of the Password schema of the contract.
+	minPasswordLength = 8
+	maxPasswordLength = 128
 )
 
 type namedSlug struct{ name, slug string }
@@ -73,16 +77,28 @@ func AssertTarget(databaseURL, confirmed string) (string, error) {
 	return database, nil
 }
 
-// SuperadminPassword returns the Super Admin password. A production target must set one;
-// any other target falls back to the development value.
+// SuperadminPassword returns the Super Admin password. A configured value must pass the password rule of
+// the API (8 to 128 characters and the four character classes). Without one, only NODE_ENV exactly
+// `development` or `test` gets the public development value; an empty or any other environment is refused
+// before any write (S1-F4), so a host with no NODE_ENV never gets the public password.
 func SuperadminPassword(environment, configured string) (string, error) {
 	if configured != "" {
+		if n := utf8.RuneCountInString(configured); n < minPasswordLength || n > maxPasswordLength {
+			return "", fmt.Errorf("Seed refused: SEED_SUPERADMIN_PASSWORD must have %d to %d characters.", minPasswordLength, maxPasswordLength) //nolint:staticcheck // the operator-facing text, as above
+		}
+		if violations := platformauth.PasswordRuleViolations(configured); len(violations) > 0 {
+			return "", fmt.Errorf("Seed refused: SEED_SUPERADMIN_PASSWORD is too weak: %s.", strings.Join(violations, "; ")) //nolint:staticcheck // as above
+		}
 		return configured, nil
 	}
-	if environment == "production" {
+	switch environment {
+	case "development", "test":
+		return DevSuperadminPassword, nil
+	case "production":
 		return "", errors.New("Seed refused: set SEED_SUPERADMIN_PASSWORD for a production target.") //nolint:staticcheck // the operator-facing text of the TypeScript seed
+	default:
+		return "", errors.New("Seed refused: set SEED_SUPERADMIN_PASSWORD, or set NODE_ENV to development or test.") //nolint:staticcheck // as above
 	}
-	return DevSuperadminPassword, nil
 }
 
 // Rbac seeds the generic RBAC base. It is create-only and idempotent, so it is safe on a database with data:
@@ -218,7 +234,8 @@ func Run(ctx context.Context, pool *pgxpool.Pool, out io.Writer, opts Options) e
 		if err != nil {
 			return fmt.Errorf("seed: find the superadmin role: %w", err)
 		}
-		accountID, err := q.UpsertSeedAccount(ctx, store.UpsertSeedAccountParams{Email: opts.Email, Password: hash, RoleID: roleID})
+		// Login lower-cases the email, so the account keeps it lower-case or it could never sign in.
+		accountID, err := q.UpsertSeedAccount(ctx, store.UpsertSeedAccountParams{Email: strings.ToLower(strings.TrimSpace(opts.Email)), Password: hash, RoleID: roleID})
 		if err != nil {
 			return fmt.Errorf("seed: upsert the Super Admin account: %w", err)
 		}

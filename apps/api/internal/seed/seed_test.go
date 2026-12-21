@@ -100,15 +100,23 @@ func TestPasswordRule(t *testing.T) {
 		{"configured value wins in development", "development", "Own-Pass-1", "Own-Pass-1", false},
 		{"configured value wins in production", "production", "Own-Pass-1", "Own-Pass-1", false},
 		{"development falls back to the dev value", "development", "", "ChangeMe123!", false},
-		{"an empty environment falls back to the dev value", "", "", "ChangeMe123!", false},
+		{"test falls back to the dev value", "test", "", "ChangeMe123!", false},
+		// S1-F4: the public dev password never reaches a target that is not development or test.
+		{"an empty environment is refused", "", "", "", true},
+		{"staging without a password is refused", "staging", "", "", true},
+		{"a mixed-case development is refused", "Development", "", "", true},
 		{"production without a password is refused", "production", "", "", true},
+		{"an empty environment accepts a configured value", "", "Own-Pass-1", "Own-Pass-1", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := seed.SuperadminPassword(tc.env, tc.configured)
 			if tc.wantErr {
-				if err == nil || err.Error() != "Seed refused: set SEED_SUPERADMIN_PASSWORD for a production target." {
-					t.Fatalf("error = %v; want the production refusal", err)
+				if err == nil || !strings.HasPrefix(err.Error(), "Seed refused: set SEED_SUPERADMIN_PASSWORD") {
+					t.Fatalf("error = %v; want the refusal", err)
+				}
+				if tc.env == "production" && err.Error() != "Seed refused: set SEED_SUPERADMIN_PASSWORD for a production target." {
+					t.Fatalf("production error = %v", err)
 				}
 				return
 			}
@@ -116,6 +124,41 @@ func TestPasswordRule(t *testing.T) {
 				t.Fatalf("got %q, %v; want %q", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// S1-F4: a configured password follows the password rule of the API (length 8 to 128 and the four classes).
+func TestPasswordRuleChecksAConfiguredPassword(t *testing.T) {
+	for name, weak := range map[string]string{
+		"no upper-case": "own-pass-1!", "no lower-case": "OWN-PASS-1!", "no digit": "Own-Pass-x!",
+		"no special": "OwnPass123", "too short": "Aa1!", "too long": "Aa1!" + strings.Repeat("x", 125),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := seed.SuperadminPassword("development", weak)
+			if err == nil || got != "" || !strings.HasPrefix(err.Error(), "Seed refused: SEED_SUPERADMIN_PASSWORD") {
+				t.Fatalf("got %q, %v; want the refusal", got, err)
+			}
+		})
+	}
+}
+
+// S1-F4: login lower-cases the email, so the seed stores it lower-case.
+func TestRunStoresTheEmailInLowerCase(t *testing.T) {
+	fresh(t)
+	pool := dbtest.Pool(t)
+	opts := options(false, "First-Pass-1")
+	opts.Email = " Root@HRIS.Test "
+
+	if err := seed.Run(ctx(t), pool, &bytes.Buffer{}, opts); err != nil {
+		t.Fatal(err)
+	}
+
+	var email string
+	if err := pool.QueryRow(ctx(t), `SELECT email FROM accounts`).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	if email != "root@hris.test" {
+		t.Fatalf("email = %q, want root@hris.test", email)
 	}
 }
 
