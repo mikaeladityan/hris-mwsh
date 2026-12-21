@@ -21,7 +21,7 @@ Structural rules for `apps/api`, checked automatically. Run: `bun run --cwd apps
 | `module-never-imports-module` | A module never imports another module; share through `internal/platform/` | A02 |
 | `store-is-lowest-layer` | A `store/` package imports no non-store package of its own module | A04 |
 | `nothing-imports-cmd` | No package under `internal/` imports `cmd/` | A04 |
-| `no-http-framework` | No package imports or depends on an HTTP framework outside `net/http` (ADR 0031 §1) | ADR 0031 |
+| `no-http-framework` | No package imports or depends on an HTTP framework outside `net/http` (ADR 0031 §1) | A06 |
 
 ## Implementation notes
 

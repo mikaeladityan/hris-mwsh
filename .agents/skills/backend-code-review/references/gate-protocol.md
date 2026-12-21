@@ -39,7 +39,7 @@
 
 ## Report rules
 
-- Cite the rule ID in every finding. Add the checker code when one fired (`D03 (conv:R003)`).
+- Cite the rule ID in every finding. Add the checker name when one fired (`A02 (archtest:module-never-imports-module)`).
 - Each finding has a location, a rule, a consequence, and a fix.
 - Omit empty sections.
 - A cross-family gate reviewer reports every finding in one reply (`.agents/prompt-review.md`).
