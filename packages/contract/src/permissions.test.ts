@@ -14,8 +14,11 @@ describe("permission catalog", async () => {
   });
 
   test("the generated keys and entries are those of the catalog file", () => {
-    expect([...PERMISSION_KEYS]).toEqual(catalog.map((entry) => entry.key));
-    expect(PERMISSION_CATALOG.map((entry) => entry.key)).toEqual(catalog.map((entry) => entry.key));
+    const fileKeys: string[] = catalog.map((entry) => entry.key);
+    const generatedKeys: string[] = [...PERMISSION_KEYS];
+    const generatedEntryKeys: string[] = PERMISSION_CATALOG.map((entry) => entry.key);
+    expect(generatedKeys).toEqual(fileKeys);
+    expect(generatedEntryKeys).toEqual(fileKeys);
   });
 
   test("the keys have no duplicate", () => {
