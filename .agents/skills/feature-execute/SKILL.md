@@ -62,11 +62,11 @@ the refusal, and the hand-off order. Solo mode skips this check.
    edits the PRD. `docs/prd/README.md` is outside every track's `May write`.
 1. Run `feature-context-load` for the track.
 2. Check the environment the track needs. `be` and `contract` need Postgres and Redis
-   (`pg_isready && redis-cli ping`). Before any runner or Prisma command, check the worktree
-   against `orchestrator/references/worktree-env.md` (env files, database names, `REDIS_DB`, `prisma generate`).
+   (`pg_isready && redis-cli ping`). Before any test or `migrate` command, check the worktree
+   against `orchestrator/references/worktree-env.md` (env files, database names, `REDIS_DB`, `API_URL`, `BFF_SECRET`).
    - The targets match `Environment per track` in the plan. Inline plan owner: when
      `Base commit` or `Environment per track` is `PENDING`, write the current `HEAD` and this
-     checkout's test database and `REDIS_DB` index there (flow §6.4) before the first task.
+     checkout's test template database and base `REDIS_DB` index there (flow §6.4) before the first task.
    An `fe` track that runs only Vitest needs no Postgres or Redis.
 3. Run the baseline: the track checks from `orchestrator/references/worker-spec.md` on the
    current commit. A failing baseline stops the work. Report it; do not attribute it to the
@@ -77,12 +77,10 @@ the refusal, and the hand-off order. Solo mode skips this check.
    Wait for the baseline exit before editing task files; only read-only discovery may run alongside it (L156).
    Run `bun run check:bun` before `bun install` and the baseline; an older Bun cannot read `bun.lock` (L344).
 
-One controller owns each Postgres database and `REDIS_DB` pair (a test slot). Never run two
-suites against the same pair at the same time, even when the code ownership is disjoint (L031).
-Every `bun test` in `apps/api` counts as a suite, a pure convention or unit test included: the
-preload (`apps/api/bunfig.toml` → `src/test/preload.ts`) resets the test database and Redis first
-(L031, 2026-10-24: a 3-file `r010.test.ts` run during the full suite failed 5 unrelated tests).
-Only `ARCH_ONLY=1` runs and runs of migration test files skip that reset.
+One controller owns each template database and base `REDIS_DB` index (a test slot). Never run two
+`go test` runs against the same pair at the same time, even when the code ownership is disjoint (L031).
+Every `go test` run of a package that uses `dbtest` counts as a suite: it clones the template
+database and flushes its Redis index (`apps/api/internal/platform/db/dbtest/dbtest.go`).
 Before you stop a runner, stop its child processes too, and confirm that they exited.
 
 ## 3. Task loop
@@ -94,7 +92,7 @@ Take tasks in `Depends` order. For each task:
 2. Load every `REQUIRED SKILL` of the task in full. A skill loaded earlier in this context does
    not need a reload unless it changed.
 3. **RED** — where `docs/conventions/testing-policy.md` requires TDD, write the test and run it.
-   It must fail for the expected reason. Keep the output. Backend, `@hris/shared` contracts, and
+   It must fail for the expected reason. Keep the output. Backend, contract and form schemas, and
    frontend service, hooks, and logic need TDD. Presentation-only UI uses visual evidence.
 4. **GREEN** — write the minimum code that passes, inside the task's `Files` only.
 5. Run the task's `Verification`. Keep the output and the exit code. Follow the bounded
@@ -191,8 +189,8 @@ of a builder session that does not hold `QA`.
 **Whole-branch CODE review (two tracks).** When the plan has a `be` and an `fe` track, run one
 more CODE review after both tracks passed their gates (inline) or merged (§5 step 5): same
 reviewer, same `Review cap`, on `git diff <base>..HEAD`. It checks every item that a frontend gate
-marked "verify after merge" (route method, `validate(...)`, `requirePerm(...)` key) against the real
-routes. Before the review, the author runs `bun scripts/check-parity.ts --strict` on the merged
+marked "verify after merge" (route method, the spec operation, `RequirePerm` key) against the real
+routes in `apps/api/internal/modules/<module>/routes.go`. Before the review, the author runs `bun scripts/check-parity.ts --strict` on the merged
 branch. The author gives the output to the reviewer. The reviewer runs no gate
 (`.agents/prompt-review.md` → reviewer prompt, item 6). Under the `orchestrator`, O7 is this review. The status edits of step 3 come before it.
 
@@ -206,8 +204,8 @@ Use this only for a Full-tier plan with two tracks when one CLI is enough. For d
 cross-agent review, or a roster, use `orchestrator`.
 
 1. Finish the `contract` tasks yourself, if the plan has any. Record the contract SHA. When a
-   subagent owns a migration, use the two phases of `orchestrator` O4:
-   `bunx prisma migrate dev` is on the `ask` list and not on the worker allow list.
+   subagent owns a migration, use the two phases of `orchestrator` O4: the subagent writes the
+   goose file, and the `migrate` run follows the allow list of the worker.
 2. Create one worktree per track from the fork SHA: the contract SHA, or the plan branch HEAD
    when there is no contract task (`orchestrator/references/transports.md` §1).
 3. Dispatch one subagent per track with the template in
