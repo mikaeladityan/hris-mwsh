@@ -1,6 +1,6 @@
 # 0022 One runtime list envelope: `zPaginated`
 
-Status: Accepted (2026-11-29, T13; proposed 2026-11-29, branch `refactor/zpaginated-list`; plan
+Status: Accepted (2026-11-29; superseded by [ADR 0032](0032-openapi-contract.md) on 2026-12-21; T13; proposed 2026-11-29, branch `refactor/zpaginated-list`; plan
 `docs/plans/2026-11-29-zpaginated-list.md`, issue #537, milestone #46).
 Module docs: none (contract hygiene across modules; no endpoint, screen, or data change).
 Requirements: the plan → `## Discovery` (BR1–BR7, AC1–AC10).

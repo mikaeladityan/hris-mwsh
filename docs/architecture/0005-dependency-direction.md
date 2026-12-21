@@ -1,5 +1,7 @@
 # 0005 Dependency direction and injection
 
+Status: Accepted (2026-11-05); superseded by [ADR 0031](0031-go-api.md) on 2026-12-21. History only.
+
 ## Context
 
 Generic guidance for Hono and other light frameworks applies Clean or Hexagonal Architecture:

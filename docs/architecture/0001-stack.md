@@ -1,5 +1,7 @@
 # 0001 Stack and repo shape
 
+Status: Accepted (recorded 2026-10-19); superseded on 2026-12-21: the `apps/api` part by [ADR 0031](0031-go-api.md), the contract part by [ADR 0032](0032-openapi-contract.md), the frontend part by [ADR 0033](0033-bff-session.md). History only.
+
 ## Context
 
 ERP is a business operations platform with no built-in organization (`docs/product-context.md`).

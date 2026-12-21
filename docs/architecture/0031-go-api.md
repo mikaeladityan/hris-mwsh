@@ -1,6 +1,6 @@
 # 0031 Go API on the standard library router
 
-Status: Proposed (2026-12-21). On acceptance it supersedes the `apps/api` part of ADR 0001, ADR 0005,
+Status: Accepted (2026-12-21; proposed 2026-12-21, branch `refactor/be-golang-bff`). It supersedes the `apps/api` part of ADR 0001, ADR 0005,
 and ADR 0011. Plan: `docs/plans/2026-12-21-be-golang-bff.md`.
 
 ## Context

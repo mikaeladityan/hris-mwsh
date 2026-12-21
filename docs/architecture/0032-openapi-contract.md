@@ -1,6 +1,6 @@
 # 0032 OpenAPI contract and permission catalog
 
-Status: Proposed (2026-12-21). On acceptance it supersedes the contract part of ADR 0001 and ADR 0022.
+Status: Accepted (2026-12-21; proposed 2026-12-21, branch `refactor/be-golang-bff`). It supersedes the contract part of ADR 0001 and ADR 0022.
 Plan: `docs/plans/2026-12-21-be-golang-bff.md`.
 
 ## Context

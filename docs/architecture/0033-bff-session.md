@@ -1,6 +1,6 @@
 # 0033 Web app as a BFF with a Redis session
 
-Status: Proposed (2026-12-21). On acceptance it changes the frontend part of ADR 0001.
+Status: Accepted (2026-12-21; proposed 2026-12-21, branch `refactor/be-golang-bff`). It changes the frontend part of ADR 0001.
 Plan: `docs/plans/2026-12-21-be-golang-bff.md`.
 
 ## Context

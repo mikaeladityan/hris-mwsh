@@ -1,6 +1,6 @@
 # 0012 Data retention
 
-Status: Accepted (2026-11-24, branch `bugfix/data-retention`; built per plan `docs/plans/2026-11-24-data-retention.md`).
+Status: Accepted (2026-11-24; the BullMQ part superseded by [ADR 0034](0034-river-jobs.md) on 2026-12-21; branch `bugfix/data-retention`; built per plan `docs/plans/2026-11-24-data-retention.md`).
 Module docs: `docs/modules/activity-log/`, `docs/modules/sso/`.
 
 ## Context

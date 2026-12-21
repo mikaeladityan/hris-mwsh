@@ -1,6 +1,6 @@
 # 0034 Background jobs on River
 
-Status: Proposed (2026-12-21). On acceptance it supersedes ADR 0003 and the BullMQ part of ADR 0002 and
+Status: Accepted (2026-12-21; proposed 2026-12-21, branch `refactor/be-golang-bff`). It supersedes ADR 0003 and the BullMQ part of ADR 0002 and
 ADR 0012. Plan: `docs/plans/2026-12-21-be-golang-bff.md`.
 
 ## Context

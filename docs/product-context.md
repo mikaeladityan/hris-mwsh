@@ -34,7 +34,10 @@ tersendiri.
 | Divisi (Division) | Unit organisasi dalam pohon divisi (`parent_id`). |
 | Posisi (Position) | Tingkat jabatan dengan `rank`; bisa lintas divisi. |
 | Jabatan (Role) | Pasangan unik Divisi + Posisi yang memegang daftar permission key. |
-| Permission key | Kunci akses statis dari registry `packages/shared/src/rbac/permissions.ts`. |
+| Permission key | Kunci akses statis dari katalog `packages/contract/permissions.yaml`; generator membuat konstanta Go dan TypeScript darinya. |
+| BFF (backend for frontend) | Server TanStack Start di `apps/web`. Hanya BFF yang memanggil API Go; browser tidak pernah memanggil API langsung. |
+| Server function | Fungsi TanStack Start yang berjalan di server BFF. Komponen memanggilnya untuk membaca atau mengubah data. |
+| Session cookie | Cookie `__Host-hris_session` (HttpOnly) yang hanya membawa ID sesi acak. Token API tersimpan di Redis, tidak di browser. |
 | Act-as | Sesi ketika satu Account bertindak sebagai Account lain dalam divisi yang diizinkan (`ActAsGrantDivision`). |
 | Activity log | Jejak audit aktivitas user (CREATE, UPDATE, DELETE, CLEAN, LOGIN, LOGOUT). |
 | Notifikasi | Pesan in-app per Account: judul, pesan, dan link opsional. |
@@ -44,11 +47,13 @@ lainnya) ke tabel ini saat modulnya dirancang.
 
 ## Domain Boundaries And Source Of Truth
 
-Kontrak wire lintas backend dan frontend berada di `packages/shared`
-(`@hris/shared`) sebagai Zod schema, DTO, dan enum kanonis. Backend Hono/Prisma
-di `apps/api` adalah pemilik akses database dan business mutation. Frontend
-TanStack Start di `apps/web` mengonsumsi kontrak tersebut tanpa membuat mirror
-wire schema lokal.
+Kontrak wire lintas backend dan frontend berada di `packages/contract`
+(`@hris/contract`): spesifikasi OpenAPI dan katalog permission. Generator membuat
+tipe Go dan TypeScript dari kontrak itu. API Go di `apps/api` adalah pemilik
+akses database dan business mutation. Frontend TanStack Start di `apps/web`
+adalah BFF: server function memanggil API Go dengan tipe dari kontrak, tanpa
+mirror wire schema lokal. `packages/shared` hanya menyimpan Zod schema untuk
+form dan filter URL.
 
 ## Authorization And Audit Boundary
 
