@@ -32,6 +32,7 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger) *Service {
 const (
 	pgUniqueViolation     = "23505"
 	pgForeignKeyViolation = "23503"
+	pgRestrictViolation   = "23001"
 )
 
 func pgCode(err error) string {
@@ -40,6 +41,13 @@ func pgCode(err error) string {
 		return pgErr.Code
 	}
 	return ""
+}
+
+// isReferencedViolation reports a delete that a child row blocks. A RESTRICT foreign key fails with
+// 23001, not 23503 (L395); map both codes.
+func isReferencedViolation(err error) bool {
+	code := pgCode(err)
+	return code == pgForeignKeyViolation || code == pgRestrictViolation
 }
 
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

@@ -409,6 +409,9 @@ func (s *Service) HardDeleteDivision(ctx context.Context, id string) (divisionDT
 		out = toDivisionDTO(row)
 		return nil
 	})
+	if isReferencedViolation(err) {
+		return divisionDTO{}, conflict("Divisi masih dipakai oleh jabatan atau sub-divisi")
+	}
 	if err != nil {
 		return divisionDTO{}, wrap("delete division", err)
 	}
