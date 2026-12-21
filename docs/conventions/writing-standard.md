@@ -9,15 +9,15 @@ Written text in this repository follows the rules of ASD-STE100 Simplified Techn
 Apply this standard to:
 
 - Documentation, specs, plans, reviews, skills, prompt templates, and README files.
-- API contract text: schema descriptions in `@hris/shared`, legacy API docs, and the Integration
-  API description (`docs/integration/`).
+- API contract text: `description` fields in the OpenAPI spec (`packages/contract/openapi/`)
+  and legacy API docs.
 - UI text, error messages, and code comments.
 - Commit messages and pull request descriptions.
 
 Do not change:
 
 - Code, identifiers, commands, file paths, and quoted error text.
-- Generated files (`apps/web/src/routeTree.gen.ts`, the Prisma client, `docs/integration/openapi.v1.json`).
+- Generated files (`apps/web/src/routeTree.gen.ts`, `packages/contract/openapi.bundled.yaml`, `*.gen.go`, `*.gen.ts`, the `store/` folders of `sqlc`).
   Change their source, then generate them again.
 - Approved historical records (approved specs, plans, reviews). Apply the standard to new text
   only.
