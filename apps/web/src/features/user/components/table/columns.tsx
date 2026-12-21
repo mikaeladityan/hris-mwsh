@@ -1,0 +1,196 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import {
+    ArchiveRestore,
+    KeyRound,
+    Lock,
+    MoreHorizontal,
+    Pencil,
+    ShieldCheck,
+    Trash2,
+    UserCheck,
+    UserCog,
+    UserRoundCog,
+    UserX,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ParseDate } from "@/lib/utils";
+import type { ResponseUserListItemDTO } from "@hris/shared/user/act-as-grant.schema";
+import type { PermissionKey } from "@/shared/permissions";
+
+/** Row actions surfaced from the kebab menu, dispatched up to the list page. */
+export type UserRowAction =
+    | "edit"
+    | "role"
+    | "status"
+    | "reset"
+    | "hard-delete"
+    | "suspend"
+    | "unsuspend"
+    | "act-as"
+    | "act-as-grant";
+
+const statusVariant = (s: ResponseUserListItemDTO["status"]) =>
+    s === "ACTIVE" ? "default" : s === "SUSPENDED" ? "destructive" : ("secondary" as const);
+
+type ColumnsOptions = {
+    onAction: (user: ResponseUserListItemDTO, action: UserRowAction) => void;
+    can: (permission: PermissionKey) => boolean;
+    /** The caller is a system account: it sees the act-as badge and sets grants (BR1, UX only). */
+    isSystem: boolean;
+};
+
+export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): ColumnDef<ResponseUserListItemDTO>[] => [
+    {
+        id: "email",
+        accessorKey: "email",
+        header: "EMAIL",
+        cell: ({ row }) => {
+            const { email, profile, is_restricted } = row.original;
+            const name = `${profile.first_name}${profile.last_name ? ` ${profile.last_name}` : ""}`;
+            return (
+                <div className="flex flex-col">
+                    <span className="flex items-center gap-1.5 font-medium text-foreground">
+                        {email}
+                        {is_restricted ? (
+                            <Lock className="size-3 text-muted-foreground" aria-label="Akun terproteksi" />
+                        ) : null}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">{name}</span>
+                </div>
+            );
+        },
+    },
+    {
+        id: "role",
+        accessorKey: "role.name",
+        header: "JABATAN",
+        cell: ({ row }) => (
+            <Badge variant="outline" className="text-[10px]">
+                {row.original.role.name}
+            </Badge>
+        ),
+    },
+    {
+        id: "status",
+        accessorKey: "status",
+        header: "STATUS",
+        cell: ({ row }) => (
+            <Badge variant={statusVariant(row.original.status)}>{row.original.status}</Badge>
+        ),
+    },
+    ...(isSystem
+        ? [
+              {
+                  id: "act_as",
+                  accessorKey: "has_act_as_grant",
+                  header: "ACT-AS",
+                  cell: ({ row }) =>
+                      row.original.has_act_as_grant ? <Badge variant="secondary">Act-as</Badge> : null,
+              } satisfies ColumnDef<ResponseUserListItemDTO>,
+          ]
+        : []),
+    {
+        id: "created_at",
+        accessorKey: "created_at",
+        header: "DIBUAT",
+        cell: ({ row }) => (
+            <span className="font-mono text-xs text-muted-foreground">
+                {ParseDate(row.original.created_at)}
+            </span>
+        ),
+    },
+    {
+        id: "actions",
+        meta: { label: "Aksi" },
+        header: "",
+        cell: ({ row }) => {
+            const user = row.original;
+            const canUpdate = can("user:update");
+            const canDelete = can("user:delete");
+            const canStartActAs = user.can_act_as;
+            const canSetGrant = isSystem && canUpdate && !user.role.is_system;
+            if (!canUpdate && !canDelete && !canStartActAs) return null;
+            // is_restricted (Developer/is_system) → BE 403s every mutation, so the
+            // whole action menu is locked out.
+            if (user.is_restricted) {
+                return (
+                    <div className="flex justify-end pr-2">
+                        <Lock className="size-4 text-muted-foreground/50" aria-label="Aksi terkunci" />
+                    </div>
+                );
+            }
+            return (
+                <div className="flex justify-end">
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button size="icon" variant="ghost" aria-label="Aksi">
+                                <MoreHorizontal className="size-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                                Aksi
+                            </DropdownMenuLabel>
+                            {user.status === "SUSPENDED" ? (
+                                <>
+                                    {canSetGrant && <DropdownMenuItem onClick={() => onAction(user, "act-as-grant")}>
+                                        <UserRoundCog className="size-4" /> Atur act-as
+                                    </DropdownMenuItem>}
+                                    {canSetGrant && canUpdate && <DropdownMenuSeparator />}
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "unsuspend")}>
+                                        <ArchiveRestore className="size-4" /> Aktifkan Kembali
+                                    </DropdownMenuItem>}
+                                    {canUpdate && canDelete && <DropdownMenuSeparator />}
+                                    {canDelete && <DropdownMenuItem
+                                        onClick={() => onAction(user, "hard-delete")}
+                                        className="text-destructive focus:text-destructive"
+                                    >
+                                        <Trash2 className="size-4" /> Hapus Permanen
+                                    </DropdownMenuItem>}
+                                </>
+                            ) : (
+                                <>
+                                    {canStartActAs && <DropdownMenuItem onClick={() => onAction(user, "act-as")}>
+                                        <UserCheck className="size-4" /> Act-as
+                                    </DropdownMenuItem>}
+                                    {canSetGrant && <DropdownMenuItem onClick={() => onAction(user, "act-as-grant")}>
+                                        <UserRoundCog className="size-4" /> Atur act-as
+                                    </DropdownMenuItem>}
+                                    {(canStartActAs || canSetGrant) && canUpdate && <DropdownMenuSeparator />}
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "edit")}>
+                                        <Pencil className="size-4" /> Edit Profil
+                                    </DropdownMenuItem>}
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "role")}>
+                                        <UserCog className="size-4" /> Ganti Jabatan
+                                    </DropdownMenuItem>}
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "status")}>
+                                        <ShieldCheck className="size-4" /> Ubah Status
+                                    </DropdownMenuItem>}
+                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "reset")}>
+                                        <KeyRound className="size-4" /> Reset Password
+                                    </DropdownMenuItem>}
+                                    {canUpdate && <DropdownMenuSeparator />}
+                                    {canUpdate && <DropdownMenuItem
+                                        onClick={() => onAction(user, "suspend")}
+                                        className="text-warning focus:text-warning"
+                                    >
+                                        <UserX className="size-4" /> Suspend
+                                    </DropdownMenuItem>}
+                                </>
+                            )}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+            );
+        },
+    },
+];

@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Papan desain</title>
+<style>
+  /* Tokens mirror docs/DESIGN.md (light theme). The board is a viewer, not product UI. */
+  :root {
+    --background: #FFFFFF; --foreground: #030712;
+    --card: #FFFFFF; --muted: #EEF4EE; --muted-foreground: #414B41;
+    --accent: #E3EFE3; --primary: #344832; --primary-foreground: #F9FAFB;
+    --border: #CAD0CA; --destructive: #E7000B; --success: #167249; --warning: #8A5900;
+    --sidebar: #344832; --sidebar-foreground: #F9FAFB;
+    --radius: 6px; --font: Poppins, ui-sans-serif, system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 var(--font); color: var(--foreground); background: var(--background); }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 16px; align-items: center;
+    padding: 12px 24px; background: var(--sidebar); color: var(--sidebar-foreground); }
+  header h1 { font-size: 16px; margin: 0; letter-spacing: -0.01em; }
+  header .meta { font-size: 12px; opacity: .8; }
+  nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  nav a { color: var(--sidebar-foreground); text-decoration: none; padding: 6px 10px; border-radius: var(--radius);
+    font-size: 12px; font-weight: 600; opacity: .85; }
+  nav a:hover, nav a.active { background: rgba(255,255,255,.15); opacity: 1; }
+  main { max-width: 1400px; margin: 0 auto; padding: 24px; }
+  section.phase { margin-bottom: 40px; }
+  section.phase > h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; margin: 0 0 4px; }
+  section.phase > p.lead { margin: 0 0 16px; color: var(--muted-foreground); }
+  .question { border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 20px; background: var(--card); }
+  .question h3 { margin: 0 0 4px; font-size: 16px; }
+  .question .why { color: var(--muted-foreground); margin: 0 0 12px; font-size: 13px; }
+  .question .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .badge { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+    padding: 2px 8px; border-radius: 9999px; background: var(--muted); color: var(--muted-foreground); }
+  .badge.default { background: var(--success); color: #fff; }
+  .badge.rule { background: var(--accent); color: var(--primary); }
+  .options { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .option { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .option.is-default { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+  .option .head { display: flex; align-items: baseline; gap: 8px; }
+  .option .key { font: 700 12px/1 var(--mono); background: var(--primary); color: var(--primary-foreground);
+    padding: 4px 7px; border-radius: 4px; }
+  .option .title { font-weight: 600; }
+  .option .diagram { background: var(--muted); border-radius: 4px; padding: 8px; min-height: 80px; overflow: auto; }
+  .option .diagram svg { max-width: 100%; height: auto; }
+  .option .wire { background: var(--muted); border-radius: 4px; padding: 8px; overflow: auto; }
+  .option table.tradeoff { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .option table.tradeoff td { padding: 3px 6px; border-top: 1px solid var(--border); vertical-align: top; }
+  .option table.tradeoff td:first-child { font-weight: 600; width: 32%; color: var(--muted-foreground); }
+  .answer-line { margin-top: 24px; padding: 12px 16px; border-radius: var(--radius); background: var(--accent);
+    font-family: var(--mono); font-size: 13px; }
+  .answer-line strong { font-family: var(--font); }
+  .doc { border: 1px solid var(--border); border-radius: 8px; padding: 16px 24px; margin-bottom: 20px; background: var(--card); }
+  .doc > h3.file { margin: -16px -24px 16px; padding: 8px 24px; background: var(--muted); font: 600 12px/1.5 var(--mono);
+    border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0; }
+  .md h1 { font-size: 22px; letter-spacing: -0.02em; }
+  .md h2 { font-size: 17px; margin-top: 24px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+  .md h3 { font-size: 14px; }
+  .md table { border-collapse: collapse; font-size: 13px; width: 100%; display: block; overflow-x: auto; }
+  .md th { background: var(--muted); color: var(--muted-foreground); font-size: 12px; text-align: left; padding: 6px 8px; }
+  .md td { padding: 6px 8px; border-top: 1px solid var(--border); vertical-align: top; }
+  .md code { font-family: var(--mono); font-size: 12px; background: var(--muted); padding: 1px 4px; border-radius: 3px; }
+  .md pre { background: var(--muted); padding: 12px; border-radius: var(--radius); overflow: auto; }
+  .md pre code { background: none; padding: 0; }
+  .md pre.mermaid { background: #fff; border: 1px dashed var(--border); text-align: center; }
+  .md pre.wireframe { background: #fff; border: 1px dashed var(--border); padding: 0; }
+  .md .mermaid-error { color: var(--destructive); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+  .status-planned, .status-implemented, .status-removed { font-weight: 700; }
+  .status-implemented { color: var(--success); }
+  .status-removed { color: var(--destructive); }
+  /* Wireframe mini-language: a <pre class="wireframe"> block rendered as boxes. */
+  .wf { font-family: var(--mono); font-size: 12px; padding: 12px; display: grid; gap: 8px; }
+  .wf .wf-row { display: flex; gap: 8px; }
+  .wf .wf-box { flex: 1; border: 1px solid var(--border); border-radius: 4px; padding: 8px; min-height: 36px;
+    background: var(--card); color: var(--muted-foreground); }
+  .wf .wf-box.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  .wf .wf-box.muted { background: var(--muted); }
+  .wf .wf-box.table { min-height: 96px; background: repeating-linear-gradient(var(--card) 0 23px, var(--muted) 23px 24px); }
+  .wf .wf-box.sidebar { flex: 0 0 160px; background: var(--sidebar); color: var(--sidebar-foreground); border-color: var(--sidebar); min-height: 200px; }
+  .wf .wf-box.danger { border-color: var(--destructive); color: var(--destructive); }
+  /* Positions (docs/team.md): one color per position, hand-off order SA → ARC → BE / FE → ARC (records) → QA. */
+  .pos { display: inline-block; font: 700 10px/1 var(--mono); padding: 3px 6px; border-radius: 4px; margin-right: 8px; border: 1px solid; }
+  .pos-SA { background: #DBEAFE; color: #1D4ED8; border-color: #1D4ED8; }
+  .pos-ARC { background: #EDE9FE; color: #6D28D9; border-color: #6D28D9; }
+  .pos-BE { background: #E3EFE3; color: #344832; border-color: #344832; }
+  .pos-FE { background: #FEF3C7; color: #8A5900; border-color: #8A5900; }
+  .pos-QA { background: #FEE2E2; color: #B91C1C; border-color: #B91C1C; }
+  .pos-none { background: var(--muted); color: var(--muted-foreground); border-color: var(--border); }
+  .pos-filter { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0 8px; }
+  .pos-filter button { font: 600 12px/1 var(--font); padding: 6px 10px; border-radius: var(--radius); cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--foreground); }
+  .pos-filter button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+  .pos-tasks { border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; }
+  .pos-tasks h3 { margin: 0 0 8px; font-size: 14px; }
+  .pos-tasks table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  .pos-tasks td, .pos-tasks th { padding: 4px 8px; border-top: 1px solid var(--border); text-align: left; vertical-align: top; }
+  .pos-tasks th { background: var(--muted); color: var(--muted-foreground); font-size: 12px; }
+  footer { color: var(--muted-foreground); font-size: 12px; text-align: center; padding: 24px; }
+  @media print { header { position: static; } nav { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Papan desain</h1>
+  <span class="meta" id="meta"></span>
+  <nav id="nav"></nav>
+</header>
+<main id="main"></main>
+<footer>Hanya penampil. Jawab di terminal. Sumber kebenaran: <code>docs/modules/</code> dan <code>docs/plans/</code>.</footer>
+
+<script>/*__MARKED__*/</script>
+<script>/*__PURIFY__*/</script>
+<script>/*__MERMAID__*/</script>
+<script id="board-data" type="application/json">/*__DATA__*/null</script>
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById("board-data").textContent);
+  const $ = (tag, attrs = {}, children = []) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") el.className = v;
+      else if (k === "html") el.innerHTML = v;
+      else el.setAttribute(k, v);
+    }
+    for (const c of children) el.append(c);
+    return el;
+  };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  document.getElementById("title").textContent = `Papan desain — ${data.topic}`;
+  document.getElementById("meta").textContent = `dibuat ${data.generatedAt.slice(0, 16).replace("T", " ")} UTC`;
+  document.title = `Papan — ${data.topic}`;
+
+  const main = document.getElementById("main");
+  const nav = document.getElementById("nav");
+  const addNav = (id, label) => nav.append($("a", { href: `#${id}` }, [label]));
+
+  // --- Wireframe mini-language -------------------------------------------------------------
+  // One line = one row. Cells split on "|". A cell is "label" or "label @class1 @class2".
+  // Classes: primary, muted, table, sidebar, danger. A line "---" ends a horizontal split.
+  const renderWire = (text) => {
+    const wrap = $("div", { class: "wf" });
+    let side = null;
+    const rows = [];
+    for (const raw of text.split("\n")) {
+      const line = raw.trimEnd();
+      if (!line.trim()) continue;
+      const cells = line.split("|").map((c) => c.trim()).filter(Boolean).map((cell) => {
+        const parts = cell.split(/\s+@/);
+        return $("div", { class: `wf-box ${parts.slice(1).join(" ")}`.trim() }, [parts[0]]);
+      });
+      const row = $("div", { class: "wf-row" }, cells);
+      const sidebar = cells.find((c) => c.classList.contains("sidebar"));
+      if (sidebar && !side) {
+        // Sidebar row: the sidebar spans every following row. Build a two-column layout.
+        side = $("div", { class: "wf-row" }, [sidebar, $("div", { class: "wf", style: "flex:1;padding:0" })]);
+        const rest = cells.filter((c) => c !== sidebar);
+        if (rest.length) side.lastChild.append($("div", { class: "wf-row" }, rest));
+        rows.push(side);
+      } else if (side) {
+        side.lastChild.append(row);
+      } else {
+        rows.push(row);
+      }
+    }
+    wrap.append(...rows);
+    return wrap;
+  };
+
+  // --- Markdown with mermaid + wireframe fences --------------------------------------------
+  const renderer = new marked.Renderer();
+  renderer.code = ({ text, lang }) => {
+    if (lang === "mermaid") return `<pre class="mermaid">${esc(text)}</pre>`;
+    if (lang === "wireframe") return `<pre class="wireframe" data-wire="${esc(text)}"></pre>`;
+    return `<pre><code>${esc(text)}</code></pre>`;
+  };
+  // Markdown comes from local files, but a doc can still carry raw HTML. Sanitize before insert:
+  // no scripts, no event handlers, no external URLs (the CSP above blocks them as a second layer).
+  const sanitize = (html) => DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ["img", "iframe", "object", "embed", "form", "input", "button", "style", "link", "svg", "math"],
+    FORBID_ATTR: ["style", "srcset"],
+    ALLOWED_URI_REGEXP: /^(?:#|\.{1,2}\/|\/(?!\/)|[a-z0-9._~-]+(?:\/|$))/i,
+    ADD_ATTR: ["data-wire"],
+  });
+  const md = (text) => {
+    const el = $("div", { class: "md", html: sanitize(marked.parse(text, { renderer, gfm: true })) });
+    el.querySelectorAll("td").forEach((td) => {
+      const v = td.textContent.trim();
+      if (/^(planned|implemented|removed)\b/.test(v)) td.classList.add(`status-${v.split(/\s/)[0]}`);
+    });
+    el.querySelectorAll("pre.wireframe").forEach((pre) => pre.replaceWith(renderWire(pre.dataset.wire)));
+    return el;
+  };
+
+  // --- Phase 1: option cards ---------------------------------------------------------------
+  if (data.board && Array.isArray(data.board.questions) && data.board.questions.length) {
+    const b = data.board;
+    const sec = $("section", { class: "phase", id: "questions" }, [
+      $("h2", {}, [b.title || "Pertanyaan desain"]),
+      $("p", { class: "lead" }, [b.lead || "Bandingkan kartunya. Balas di terminal, satu jawaban per pertanyaan."]),
+    ]);
+    const answerParts = [];
+    b.questions.forEach((q, qi) => {
+      const qid = q.id || `Q${qi + 1}`;
+      const tags = [];
+      if (q.rules) q.rules.forEach((r) => tags.push($("span", { class: "badge rule" }, [r])));
+      if (q.topic) tags.push($("span", { class: "badge" }, [q.topic]));
+      const opts = $("div", { class: "options" });
+      (q.options || []).forEach((o, oi) => {
+        const key = o.key || String.fromCharCode(65 + oi);
+        const isDefault = q.default === key;
+        const card = $("div", { class: `option${isDefault ? " is-default" : ""}` });
+        card.append($("div", { class: "head" }, [
+          $("span", { class: "key" }, [key]),
+          $("span", { class: "title" }, [o.title || ""]),
+          ...(isDefault ? [$("span", { class: "badge default" }, ["rekomendasi"])] : []),
+        ]));
+        if (o.summary) card.append($("div", {}, [o.summary]));
+        if (o.mermaid) card.append($("pre", { class: "mermaid diagram" }, [o.mermaid]));
+        if (o.wireframe) card.append($("div", { class: "wire" }, [renderWire(o.wireframe)]));
+        if (o.tradeoff) {
+          const t = $("table", { class: "tradeoff" });
+          for (const [k, v] of Object.entries(o.tradeoff)) t.append($("tr", {}, [$("td", {}, [k]), $("td", {}, [v])]));
+          card.append(t);
+        }
+        opts.append(card);
+      });
+      sec.append($("div", { class: "question", id: qid }, [
+        $("h3", {}, [`${qid}. ${q.question || ""}`]),
+        ...(q.why ? [$("p", { class: "why" }, [q.why])] : []),
+        $("div", { class: "tags" }, tags),
+        opts,
+      ]));
+      answerParts.push(`${qid}=${q.default || "?"}`);
+    });
+    sec.append($("div", { class: "answer-line" }, [
+      $("strong", {}, ["Format balasan: "]),
+      `${answerParts.join(" ")}   (balas "default" untuk terima semua rekomendasi)`,
+    ]));
+    main.append(sec);
+    addNav("questions", "Pertanyaan");
+  }
+
+  // --- Phase 2: module docs ----------------------------------------------------------------
+  if (data.docs && data.docs.length) {
+    const sec = $("section", { class: "phase", id: "docs" }, [
+      $("h2", {}, [data.sources.module ? `Dokumen — ${data.sources.module}` : "Dokumen arsitektur dan desain"]),
+      $("p", { class: "lead" }, [`Dirender dari ${[data.sources.module, ...(data.sources.docs || [])].filter(Boolean).join(", ")}. Diagram berasal dari blok Mermaid di file.`]),
+    ]);
+    for (const d of data.docs) {
+      const id = `doc-${d.name.replace(/\W/g, "-")}`;
+      const owner = d.owner ? [$("span", { class: `pos pos-${d.owner}` }, [d.owner])] : [];
+      sec.append($("article", { class: "doc", id }, [$("h3", { class: "file" }, [...owner, d.name]), md(d.text)]));
+      addNav(id, d.name.replace(/\.md$/, ""));
+    }
+    main.append(sec);
+  }
+
+  // --- Phase 3: plan -----------------------------------------------------------------------
+  if (data.plan) {
+    const sec = $("section", { class: "phase", id: "plan" }, [
+      $("h2", {}, [`Plan — ${data.plan.name}`]),
+    ]);
+    // Task dependency graph, parsed by scripts/plan-graph.ts at render time (ranges expanded, bad tokens as warnings).
+    const graph = data.plan.graph;
+    if (graph && graph.nodes.length) {
+      const POSITIONS = ["SA", "ARC", "BE", "FE", "QA"];
+      const NAMES = { SA: "System Analyst", ARC: "System Architect", BE: "Backend", FE: "Frontend", QA: "QA Security" };
+      const COLORS = { SA: ["#DBEAFE", "#1D4ED8"], ARC: ["#EDE9FE", "#6D28D9"], BE: ["#E3EFE3", "#344832"], FE: ["#FEF3C7", "#8A5900"], QA: ["#FEE2E2", "#B91C1C"] };
+      const holder = (p) => (graph.positions && graph.positions[p]) || "PENDING";
+      const owned = graph.nodes.some((n) => n.owner);
+      const node = (n) => `    ${n.id}["${n.id} ${n.layer}<br/><i>${n.track}</i>"]`;
+      const edges = graph.edges.map(([from, to]) => `  ${from} --> ${to}`);
+      let body;
+      if (owned) {
+        // One subgraph per position, in hand-off order; a task without an owner goes last.
+        const groups = [...POSITIONS, ""].map((p) => {
+          const members = graph.nodes.filter((n) => n.owner === p);
+          if (!members.length) return "";
+          const title = p ? `${p} — ${NAMES[p]} (${holder(p)})` : "tanpa posisi";
+          return `  subgraph pos_${p || "none"}["${title}"]\n${members.map(node).join("\n")}\n  end`;
+        }).filter(Boolean);
+        const classes = POSITIONS.map((p) => `  classDef c${p} fill:${COLORS[p][0]},stroke:${COLORS[p][1]},color:#030712`);
+        const assign = POSITIONS.map((p) => {
+          const ids = graph.nodes.filter((n) => n.owner === p).map((n) => n.id);
+          return ids.length ? `  class ${ids.join(",")} c${p}` : "";
+        }).filter(Boolean);
+        body = [...groups, ...edges, ...classes, ...assign].join("\n");
+        sec.append($("p", { class: "lead" }, [`Urutan task dari kolom Depends, dikelompokkan per posisi (kolom Owner). Serah terima: SA → ARC → BE / FE → ARC (records) → QA.${graph.mode ? ` Mode tim: ${graph.mode}.` : ""}`]));
+      } else {
+        body = [...graph.nodes.map(node), ...edges].join("\n");
+        sec.append($("p", { class: "lead" }, ["Urutan task dari kolom Depends."]));
+      }
+      if (graph.warnings.length) {
+        sec.append($("ul", { class: "mermaid-error" }, graph.warnings.map((w) => $("li", {}, [w]))));
+      }
+      sec.append($("pre", { class: "mermaid" }, [`flowchart LR\n${body}`]));
+
+      if (owned) {
+        // "My tasks" view: one table per position; the buttons show one position or all.
+        const dependsOf = (id) => graph.edges.filter(([, to]) => to === id).map(([from]) => from).join(", ") || "–";
+        // A task without an owner gets its own table, shown only under "Semua".
+        const unowned = graph.nodes.some((n) => !n.owner);
+        const lists = [...POSITIONS, ...(unowned ? [""] : [])].map((p) => {
+          const members = graph.nodes.filter((n) => n.owner === p);
+          const rows = members.length
+            ? members.map((n) => $("tr", {}, [$("td", {}, [n.id]), $("td", {}, [n.layer.replace(/#quot;/g, '"')]), $("td", {}, [n.track]), $("td", {}, [dependsOf(n.id)])]))
+            : [$("tr", {}, [$("td", { colspan: "4" }, ["Tidak ada task untuk posisi ini."])])];
+          const heading = p
+            ? [$("span", { class: `pos pos-${p}` }, [p]), `${NAMES[p]} — ${holder(p)}`]
+            : ["Tanpa posisi — isi kolom Owner"];
+          return $("div", { class: "pos-tasks", "data-pos": p || "none" }, [
+            $("h3", {}, heading),
+            $("table", {}, [$("tr", {}, ["Task", "Layer", "Track", "Depends"].map((h) => $("th", {}, [h]))), ...rows]),
+          ]);
+        });
+        const buttons = ["Semua", ...POSITIONS].map((p) => $("button", { type: "button", "data-pos": p, "aria-pressed": p === "Semua" ? "true" : "false" }, [p === "Semua" ? "Semua posisi" : `Task ${p}`]));
+        const filter = $("div", { class: "pos-filter", role: "group", "aria-label": "Filter task per posisi" }, buttons);
+        filter.addEventListener("click", (event) => {
+          const button = event.target.closest("button");
+          if (!button) return;
+          const pick = button.dataset.pos;
+          buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+          lists.forEach((l) => { l.hidden = pick !== "Semua" && l.dataset.pos !== pick; });
+        });
+        sec.append($("h3", { id: "plan-positions" }, ["Task per posisi"]), filter, ...lists);
+      }
+    }
+    sec.append($("article", { class: "doc" }, [$("h3", { class: "file" }, [data.plan.name]), md(data.plan.text)]));
+    main.append(sec);
+    addNav("plan", "Plan");
+  }
+
+  // --- Mermaid -----------------------------------------------------------------------------
+  mermaid.initialize({
+    startOnLoad: false, securityLevel: "strict", theme: "base",
+    themeVariables: { primaryColor: "#E3EFE3", primaryBorderColor: "#344832", primaryTextColor: "#030712",
+      lineColor: "#414B41", secondaryColor: "#EEF4EE", tertiaryColor: "#FFFFFF", fontFamily: "Poppins, sans-serif", fontSize: "13px" },
+  });
+  mermaid.run({ nodes: document.querySelectorAll("pre.mermaid") }).catch((e) => {
+    document.body.append($("div", { class: "mermaid-error" }, [String(e)]));
+  });
+  // Mermaid writes a parse error into the element; keep the source visible under it.
+  mermaid.parseError = (err, hash) => { console.error(err, hash); };
+
+  const links = [...nav.querySelectorAll("a")];
+  const mark = () => {
+    const y = window.scrollY + 80;
+    let active = links[0];
+    for (const a of links) { const t = document.querySelector(a.getAttribute("href")); if (t && t.offsetTop <= y) active = a; }
+    links.forEach((a) => a.classList.toggle("active", a === active));
+  };
+  window.addEventListener("scroll", mark, { passive: true }); mark();
+})();
+</script>
+</body>
+</html>

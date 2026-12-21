@@ -1,0 +1,22 @@
+{
+  "$schema": "https://v2-10-13.turborepo.dev/schema.json",
+  "tasks": {
+    "typecheck": { "dependsOn": ["^build"], "outputs": [] },
+    "check": { "dependsOn": ["^build"], "outputs": [] },
+    "test": { "dependsOn": ["^build"], "outputs": [] },
+    "gate": { "dependsOn": ["^build"], "outputs": [] },
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".output/**"] },
+    "@hris/web#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "env": ["VITE_*"],
+      "outputs": ["dist/**", ".output/**"]
+    },
+    "dev": { "cache": false, "persistent": true },
+    "@hris/api#test": {
+      "dependsOn": ["^build"],
+      "outputs": [],
+      "cache": false
+    }
+  }
+}

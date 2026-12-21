@@ -1,0 +1,19 @@
+{
+  "name": "@hris/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+  ".": "./src/index.ts",
+  "./*": "./src/*.ts"
+},
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "check:conventions": "bun scripts/check-conventions.ts",
+    "check": "bun run check:conventions && tsc --noEmit",
+    "gate": "bun run check:conventions && tsc --noEmit && bun test",
+    "test": "bun test"
+  },
+  "dependencies": { "zod": "^4.6.7" },
+  "devDependencies": { "typescript": "^6.0.3", "@types/bun": "1.4.3", "ts-morph": "^28.0.0" }
+}

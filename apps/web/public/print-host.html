@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Menyiapkan laporan…</title>
+    <style>
+        body { margin: 0; padding: 32px; background: #fff; color: #222; font-family: Poppins, ui-sans-serif, system-ui, sans-serif; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <p id="status">Menyiapkan laporan…</p>
+    <script>
+        // Print host: the app tab opens this page with noopener, so a print dialog here does not pause the
+        // app tab. One BroadcastChannel per print job; protocol in docs/plans/2026-10-28-print-popup-low-spec-render.md N2.
+        (function () {
+            var ACK_TIMEOUT_MS = 15000;
+            var REPORT_TIMEOUT_MS = 90000;
+            var jobId = location.hash.slice(1);
+            var status = document.getElementById("status");
+            var state = "waiting-ack";
+            var channel = null;
+            var timer = 0;
+            function finish(next, text) {
+                state = next;
+                clearTimeout(timer);
+                if (channel) channel.close();
+                if (text) status.textContent = text;
+            }
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(jobId) || typeof BroadcastChannel === "undefined") {
+                finish("failed", "Laporan tidak dapat dimuat. Tutup tab ini lalu coba lagi.");
+                return;
+            }
+            channel = new BroadcastChannel("erp-print:" + jobId);
+            channel.onmessage = function (event) {
+                var message = event.data;
+                if (!message || typeof message !== "object") return;
+                if (state === "waiting-ack") {
+                    if (message.type !== "ack") return;
+                    state = "waiting-report";
+                    clearTimeout(timer);
+                    timer = setTimeout(function () {
+                        channel.postMessage({ type: "expired" });
+                        finish("expired", "Waktu menyiapkan laporan habis. Tutup tab ini lalu coba lagi.");
+                    }, REPORT_TIMEOUT_MS);
+                    return;
+                }
+                if (state !== "waiting-report") return;
+                if (message.type === "fail") {
+                    finish("failed", "Laporan gagal dimuat. Tutup tab ini lalu coba lagi.");
+                    window.close();
+                    return;
+                }
+                if (message.type !== "report" || typeof message.html !== "string") return;
+                channel.postMessage({ type: "received" });
+                finish("printed");
+                history.replaceState(null, "", location.pathname);
+                document.open();
+                document.write(message.html);
+                document.close();
+            };
+            timer = setTimeout(function () {
+                channel.postMessage({ type: "expired" });
+                finish("expired", "Tab aplikasi tidak merespons. Tutup tab ini, kembali ke aplikasi, lalu klik tombol cetak lagi.");
+            }, ACK_TIMEOUT_MS);
+            channel.postMessage({ type: "ready" });
+        })();
+    </script>
+</body>
+</html>

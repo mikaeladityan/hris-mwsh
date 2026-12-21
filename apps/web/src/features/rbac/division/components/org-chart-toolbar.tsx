@@ -1,0 +1,50 @@
+import { ChevronsDownUp, ChevronsUpDown, Plus, Search, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+
+export function OrgChartToolbar({ search, onSearchChange, canSearchAccounts, allCollapsed, collapseDisabled, onToggleCollapseAll, onCreateRoot }: {
+    search: string;
+    onSearchChange: (value: string) => void;
+    canSearchAccounts: boolean;
+    allCollapsed: boolean;
+    collapseDisabled: boolean;
+    onToggleCollapseAll: () => void;
+    onCreateRoot: () => void;
+}) {
+    return (
+        <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3 md:flex-row md:items-center md:justify-between">
+            <InputGroup className="h-9 w-full bg-card md:w-80">
+                <InputGroupAddon><Search className="size-4 text-muted-foreground" aria-hidden /></InputGroupAddon>
+                <InputGroupInput
+                    aria-label={canSearchAccounts ? "Cari divisi, jabatan, atau akun" : "Cari divisi atau jabatan"}
+                    placeholder={canSearchAccounts ? "Cari divisi, jabatan, atau akun..." : "Cari divisi atau jabatan..."}
+                    value={search}
+                    maxLength={100}
+                    className="h-9 text-xs"
+                    onChange={(event) => onSearchChange(event.target.value)}
+                />
+                {search && (
+                    <InputGroupAddon align="inline-end">
+                        <Button type="button" variant="ghost" size="icon" className="size-7" aria-label="Hapus pencarian" onClick={() => onSearchChange("")}>
+                            <X className="size-3.5" aria-hidden />
+                        </Button>
+                    </InputGroupAddon>
+                )}
+            </InputGroup>
+            <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" variant="outline" size="sm" className="h-9 text-xs" disabled={collapseDisabled} onClick={onToggleCollapseAll}>
+                    {allCollapsed ? <ChevronsUpDown className="size-4" aria-hidden /> : <ChevronsDownUp className="size-4" aria-hidden />}
+                    {allCollapsed ? "Buka semua" : "Lipat semua"}
+                </Button>
+                <Can perm={PERMISSIONS.system.divisionManage}>
+                    <Button type="button" size="sm" className="h-9 text-xs" onClick={onCreateRoot}>
+                        <Plus className="size-4" aria-hidden />
+                        Divisi puncak
+                    </Button>
+                </Can>
+            </div>
+        </div>
+    );
+}

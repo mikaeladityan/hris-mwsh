@@ -1,0 +1,79 @@
+# ── deps ──────────────────────────────────────────────
+node_modules/
+.bun/
+.yarn/
+!.yarn/releases
+
+# ── env & secrets ─────────────────────────────────────
+# Ignore semua .env, tapi tetap track template .env.example
+.env
+.env.*
+!.env.example
+# kredensial / kunci
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ── build & output ────────────────────────────────────
+/dist
+/build
+src/generated/
+/src/generated/prisma
+*.tsbuildinfo
+
+# ── test & coverage ───────────────────────────────────
+coverage/
+*.lcov
+.nyc_output/
+
+# ── cache & temp ──────────────────────────────────────
+.cache/
+tmp/
+temp/
+*.tmp
+
+# ── logs ──────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+# PM2 (api-erp-worker)
+.pm2/
+
+# ── editor / IDE ──────────────────────────────────────
+.vscode/*
+!.vscode/launch.json
+!.vscode/*.code-snippets
+.idea/workspace.xml
+.idea/usage.statistics.xml
+.idea/shelf
+.aider*
+
+# ── OS ────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ── tooling lokal ─────────────────────────────────────
+# .claude/ is tracked (shared CLAUDE.md, settings.json, skills); only the
+# machine-specific local config stays ignored.
+.claude/settings.local.json
+.remember
+
+# ── postman desktop sync (saat pull dari Postman Cloud workspace) ─────────
+# Hanya `docs/postman/erp-mandalika.postman_collection.json` yang di-track.
+docs/postman/.postman/
+docs/postman/postman/
+
+# ── prisma ────────────────────────────────────────────
+# Migration files DI-TRACK (commit) → dibutuhkan `prisma migrate deploy` di produksi/CI.
+# Jangan ignore prisma/migrations/.
+
+/src/generated/prisma
+CLAUDE.md
+.mcp.json
+.codegraph/daemon.pid

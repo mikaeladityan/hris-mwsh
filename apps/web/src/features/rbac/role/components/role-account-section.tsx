@@ -1,0 +1,52 @@
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import { useRbacAccounts } from "@/features/rbac/account/use.account";
+import { AccountAssignPicker, accountName } from "./account-assign-picker";
+
+// QueryRbacAccountSchema caps take at 100.
+const MAX_ROWS = 100;
+
+/** Render inside `<Can perm={PERMISSIONS.system.accountAssign}>`. */
+export function RoleAccountSection({ role }: { role: ResponseRoleDTO }) {
+    const accounts = useRbacAccounts({ role_id: role.id, page: 1, take: MAX_ROWS }, true);
+    const items = accounts.data?.items ?? [];
+    const total = accounts.data?.total ?? role.account_count;
+    const headingId = `role-accounts-${role.id}`;
+
+    return (
+        <section aria-labelledby={headingId} className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+                <h3 id={headingId} className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                    Akun <span className="tabular-nums">({total})</span>
+                </h3>
+                <AccountAssignPicker role={role} />
+            </div>
+            {accounts.isLoading ? (
+                <div role="status" aria-label="Memuat akun" className="flex flex-col gap-1.5">
+                    <Skeleton className="h-10 w-full" />
+                    <Skeleton className="h-10 w-full" />
+                </div>
+            ) : accounts.isError ? (
+                <div className="flex items-center gap-2 text-xs text-destructive">
+                    Daftar akun gagal dimuat.
+                    <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => void accounts.refetch()}>Coba lagi</Button>
+                </div>
+            ) : items.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Belum ada akun di jabatan ini.</p>
+            ) : (
+                <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+                    {items.map((account) => (
+                        <li key={account.id} className="flex min-w-0 flex-col px-3 py-2">
+                            <span className="truncate text-sm font-bold text-foreground">{accountName(account)}</span>
+                            <span className="truncate text-[11px] text-muted-foreground">{account.email}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {items.length > 0 && total > items.length && (
+                <p className="text-[11px] tabular-nums text-muted-foreground">Menampilkan {items.length} dari {total} akun.</p>
+            )}
+        </section>
+    );
+}

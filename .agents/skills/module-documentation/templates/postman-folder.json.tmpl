@@ -1,0 +1,81 @@
+{
+  "_comment": "Postman folder template for one scope. Copy this object into the item array of the matching module folder in apps/api/docs/postman/erp-flamboyan.postman_collection.json. Replace each <...> placeholder. Remove _comment. Validate the JSON before you save.",
+  "name": "<Scope>",
+  "description": "<Deskripsi singkat scope, base path: /api/app/<base-path>>",
+  "item": [
+    {
+      "name": "List",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/app/<base-path>?page=1&take=20&sortBy=updated_at&sortOrder=desc",
+          "host": ["{{base_url}}"],
+          "path": ["api", "app", "<base-path-segment-1>", "<base-path-segment-2>"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "take", "value": "20" },
+            { "key": "sortBy", "value": "updated_at" },
+            { "key": "sortOrder", "value": "desc" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Create",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"field_1\": \"<value>\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/app/<base-path>",
+          "host": ["{{base_url}}"],
+          "path": ["api", "app", "<base-path-segment-1>", "<base-path-segment-2>"]
+        }
+      }
+    },
+    {
+      "name": "Detail",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" }
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/app/<base-path>/:id",
+          "host": ["{{base_url}}"],
+          "path": ["api", "app", "<base-path-segment-1>", "<base-path-segment-2>", ":id"],
+          "variable": [{ "key": "id", "value": "1" }]
+        }
+      }
+    },
+    {
+      "name": "Update",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"field_1\": \"<new value>\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/app/<base-path>/:id",
+          "host": ["{{base_url}}"],
+          "path": ["api", "app", "<base-path-segment-1>", "<base-path-segment-2>", ":id"],
+          "variable": [{ "key": "id", "value": "1" }]
+        }
+      }
+    }
+  ]
+}

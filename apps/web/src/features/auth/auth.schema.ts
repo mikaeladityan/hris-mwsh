@@ -1,0 +1,51 @@
+// Shared schemas & DTOs — single source of truth in @hris/shared (includes .transform on email)
+import type { ResponseAuthMeDTO } from "@hris/shared/auth/auth.schema";
+
+export {
+  RequestLoginSchema,
+  RequestRefreshSchema,
+  ResponseAuthMeSchema,
+  type RequestLoginDTO,
+  type RequestRefreshDTO,
+  type ResponseAuthMeDTO,
+} from "@hris/shared/auth/auth.schema";
+
+/** Feature flags of the `/api/auth/me` answer. */
+export type AuthFeatures = NonNullable<ResponseAuthMeDTO["account"]["features"]>;
+
+// FE-only response types (not in shared)
+export interface AuthProfile {
+  first_name: string;
+  last_name: string | null;
+  photo: string | null;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  status: "PENDING" | "ACTIVE" | "SUSPENDED";
+  /** Slug of the account's Role (Jabatan = Division × Position). Same value as the token claim `role`. */
+  role: string;
+  /** Position master (level) of the Role. Optional: sessions cached before this field shipped omit it. */
+  position?: { name: string; slug: string };
+  /** Division of the Role. Optional for the same reason. */
+  division?: { name: string; slug: string };
+  permissions: string[]; // Permission.key[]
+  /** `is_system` of the Role's Position — mirrors the BE requirePerm bypass. Optional: older sessions omit it. */
+  is_system?: boolean;
+  profile: AuthProfile;
+  /** Set only from a `/api/auth/me` answer. Login and refresh carry none, so it is absent (flag `false`) until /me answers. */
+  features?: AuthFeatures;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  accessTokenExpiresIn: number;
+  refreshTokenExpiresIn: number;
+}
+
+export type ResponseLoginDTO = { user: AuthUser } & AuthTokens;
+/** The refresh answer names the account of the refresh cookie. The cookie is shared by all tabs (s04-F1). */
+export type ResponseRefreshDTO = AuthTokens & { accountId: string };
+export type ResponseLogoutDTO = { ok: true };
