@@ -28,9 +28,23 @@ Findings to fix:
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | docs | ARC | docs | `.agents/skills/feature-discovery/SKILL.md`, `docs/conventions/testing-policy.md` (F1–F3) | `lessons-learned` | `bun run check:skills` exits 0; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` exits 0; `git diff --check` prints nothing | – |
-| T2 | docs | ARC | scripts | F4 and F5 as the Plan stop decides: `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, `scripts/check-skill-descriptions.ts`, `.agents/skills/backend-dev-flow/references/rules/testing.md` | `lessons-learned` | `bun test scripts/__tests__/check-golden-fixtures.test.ts scripts/__tests__/check-skill-descriptions.test.ts` exits 0; `bun run check:golden` exits 0; `bun run check:skills` exits 0 | T1 |
+| T1 | docs | ARC | docs | `.agents/skills/feature-discovery/SKILL.md`, `docs/conventions/testing-policy.md`, `.agents/skills/feature-plan/references/plan-checks.md` (F1–F3, F6; see N1) | `lessons-learned` | `bun run check:skills` exits 0; `bun .agents/skills/lessons-learned/scripts/lessons.ts check` exits 0; `git diff --check` prints nothing | – |
+| T2 | docs | ARC | scripts | F4 (option B) and F5: `scripts/check-golden-fixtures.ts`, `scripts/__tests__/check-golden-fixtures.test.ts`, `scripts/check-skill-descriptions.ts`, `.agents/skills/backend-dev-flow/references/rules/testing.md`, `docs/architecture/0019-golden-fixtures.md` (amendment), `docs/architecture/README.md` (see N1) | `lessons-learned` | `bun test scripts/__tests__/check-golden-fixtures.test.ts scripts/__tests__/check-skill-descriptions.test.ts` exits 0; `bun run check:golden` exits 0; `bun run check:skills` exits 0 | T1 |
 | T3 | docs | ARC | hand-off | – | none (hand-off) | DESIGN review by another model family on the final commit (`.agents/prompt-review.md`); end stop to the user | T2 |
+
+Notes:
+- N1 — option B, added after the Plan stop because the choice reaches these files (no new decision):
+  - F6 `.agents/skills/feature-plan/references/plan-checks.md:10` (L148) says to list `golden-fixtures.arch.test.ts`.
+    That TypeScript arch test is gone. The line names the `testdata/golden/` folder and the Go runner test instead.
+  - ADR 0019 Decision 1 names `apps/api/src/test/golden/` and Decision 5 the TypeScript arch test. The ADR is an approved
+    record, so T2 appends an `## Amendment 2026-12-22 (Go API)` section and changes no decision text:
+    the folder is a `testdata/golden/` folder of the owning package under `apps/api/internal/`; Decision 5 has no Go check yet (open);
+    Decision 6 reads the new folders. The index row in `docs/architecture/README.md` names the amendment.
+  - Script shape: `GOLDEN_DIR` becomes `GOLDEN_ROOT = "apps/api/internal"` and `GOLDEN_FOLDER = "testdata/golden"`.
+    `isGoldenPath(path)` is true for a path under `GOLDEN_ROOT/` that holds `/testdata/golden/`. `readSnapshot` and
+    `collectGoldenSets` list `GOLDEN_ROOT/` and keep only those paths. The label message names the folder pattern.
+    New tests: two sets in two packages are both read; a JSON file outside `testdata/golden/` is ignored; a changed Go
+    runner (`*_test.go`) in the folder needs the label. Example names use HRIS terms (for example `leave-balance`).
 
 ## Execution Context
 
