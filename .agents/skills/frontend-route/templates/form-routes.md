@@ -45,9 +45,8 @@ function EmployeeDetailPage() {
 
 - The route passes the param to the feature component as a prop. A feature component deep in
   the tree may call `useParams({ from: "/(application)/employee/$slug/" })` instead.
-- A param with a shared param schema is parsed in the loader:
-  `ParamEmployeeSchema.parse(params).slug`. Services still take a raw `string` / `number`
-  (FD01).
+- A path param is a plain `string`: read `params.slug` in the loader. The wrapper encodes it and the Go API
+  validates it. Services take a raw `string` / `number` (FD01).
 - The detail query and the loader use the same `xQueries.detail(slug)` call.
 - 404 and 403 arrive as `ApiClientError`; the error component checks `error.status`
   (`references/errors-and-pending.md`).
@@ -61,7 +60,7 @@ export const Route = createFileRoute("/(application)/employee/$slug/edit")({
     loader: async ({ context, params }) => {
         if (!context.store.get(currentUserAtom)) return undefined;      // user not loaded yet
         const detail = await context.queryClient.query({
-            ...employeeQueries.detail(ParamEmployeeSchema.parse(params).slug), staleTime: "static",
+            ...employeeQueries.detail(params.slug), staleTime: "static",
         });
         // A permission that depends on the record (its state) is checked after the load.
         const access = resolveEmployeeEditAccess(detail.status, context.store);
@@ -73,7 +72,7 @@ export const Route = createFileRoute("/(application)/employee/$slug/edit")({
 });
 ```
 
-- A record-dependent check in the loader is UX only. The backend `requirePerm` and its scope
+- A record-dependent check in the loader is UX only. The Go `RequirePerm` and its scope
   check decide (FS01, FS09).
 - After a successful update, the page navigates to the detail route. The hook already
   invalidated the root key, so the detail loader fetches again.

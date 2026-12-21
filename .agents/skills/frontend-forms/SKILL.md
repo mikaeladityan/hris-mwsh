@@ -1,18 +1,19 @@
 ---
 name: frontend-forms
-description: 'Forms in apps/web with react-hook-form and Zod 4: the shared request schema, field wrappers, the useForm mutation hook, server errors on fields, dialogs, idempotency keys, and confirmations. Use when a screen creates or edits data; "bikin form", "validasi form", "submit dua kali".'
+description: 'Forms in apps/web with react-hook-form and Zod 4: the form-only schema from @hris/shared, field wrappers, the useForm mutation hook, server errors on fields, dialogs, idempotency keys, and confirmations. Use when a screen creates or edits data; "bikin form", "validasi form", "submit dua kali".'
 ---
 
 # Frontend — Forms
 
-One Zod schema per form, used by `zodResolver` in the browser (fast feedback). The backend
-route validates the shared request schema again with `validate("json", ...)` (FF05). Field
-names equal the request DTO field names (FF03), so the converter stays small.
+One Zod schema per form, used by `zodResolver` in the browser (fast feedback). Zod is for forms
+and URL filters only. The wire contract is the OpenAPI spec in `packages/contract/openapi/`; the Go
+API validates every request against it again (FF05). Field names equal the contract request field
+names (FF03), so the converter stays small.
 
 ```
-@hris/shared Request<X>Schema ─► (FE) <X>FormSchema = Request<X>BaseSchema.extend({...}) + to<X>Request()
+@hris/shared form schema (satisfies ContractSchema<"Request<X>">) ─► (FE) <X>FormSchema = Request<X>BaseSchema.extend({...}) + to<X>Request()
    ─► useForm({ resolver: zodResolver(schema), defaultValues })  +  <Form methods={form}>
-   ─► submit: to<X>Request(values) → useForm<X>().create.mutateAsync(body) → service → apiFetch
+   ─► submit: to<X>Request(values) → useForm<X>().create.mutateAsync(body) → service → server function → BFF → Go API
         → ApiClientError 400/422 → handleApiFormError → fields │ unmapped detail → form message │ other → errorAtom toast
    ─► success: hook toast (notificationAtom) + invalidate root key; caller closes dialog or navigates
 ```
@@ -24,8 +25,12 @@ Mutation hooks (`useForm<X>`, `useAction<X>`): `frontend-api-client/references/c
 
 | Case | Schema | File |
 |---|---|---|
-| Form fields equal the wire body | The shared `Request<X>Schema` directly | none |
+| Form fields equal the wire body | The form schema of `@hris/shared` (`Request<X>Schema`) directly | none |
 | Form needs text input for a number, a confirm field, or stricter rules | `Request<X>BaseSchema.extend({...})` + converter | `src/features/<module>/<leaf>-form.schema.ts` or `<leaf>.schema.ts` |
+
+The form schema lives in `packages/shared/src/<module>/`. Each converter ends with
+`satisfies ContractSchema<"Request<X>">` (`packages/shared/src/lib/contract.ts`), as `toRequestUserCreate` does in
+`packages/shared/src/user/user.schema.ts`. A contract change then breaks the converter at type check.
 
 ```ts
 // src/features/master/leave-type/leave-type-form.schema.ts (example of a target module)
@@ -45,13 +50,13 @@ export function toLeaveTypeRequest(values: LeaveTypeFormValues): RequestLeaveTyp
 ```
 
 - Extend only the request schema. Never `.extend()` a response or param schema; a missing
-  response field is a contract change (FD01, `backend-endpoint`).
+  response field is a contract change (FD01, `backend-endpoint`). A form schema never declares a response.
 - Zod 4 forbids `.extend()` on a refined schema. The shared file exports a `...BaseSchema`
   for that reason; extend the base, then refine.
-- The converter return type is the shared DTO (FF02). A changed contract fails `typecheck` here.
+- The converter return type is the contract DTO from `@/lib/contract-types` (FF02). A changed contract fails `typecheck` here.
 - No `z.coerce.*` (FF04, F007). Convert in the converter or in the field (`numberAsString`).
 - No file that only re-exports shared schemas. No named derivative DTO export (FD01).
-- Messages are Indonesian (FU08). Copy the backend limits so the user sees them before submit.
+- Messages are Indonesian (FU08). Copy the limits of the contract so the user sees them before submit.
 
 ## 2. Form wrapper and field components — `src/components/ui/form/`
 
@@ -73,7 +78,7 @@ the control, and the error text. Props, value types, and conversion rules:
 | `MonthPicker` / `MonthRangePicker` | `{ month, year }` / `{ from?, to? }` | controlled, not a `*Form` wrapper |
 | `SliderForm` / `RangeSliderForm` | `number` / `[number, number]` | `valueFormat` |
 | `EnhancedCreatableCombobox` | `string` (or `valueParser`) | searchable, `allowCreate`; reads the form from `<Form>` context (no `control` prop) |
-| File | `File` | Hidden `<input type="file">` behind a `Button` (DS-N03); upload with `apiFetch(..., { formData })` |
+| File | `File` | Hidden `<input type="file">` behind a `Button` (DS-N03); upload with `postFile` (`apps/web/src/features/me/file-upload.ts`) to a file route of this app |
 
 - In a number `setValueAs`, map null and empty string to null; `Number(null)` is 0 (L125).
 
@@ -116,8 +121,8 @@ FQ02, FQ07).
 
 ## Checklist
 
-- [ ] Schema: the shared request schema, or `Request<X>BaseSchema.extend(...)` with a converter
-      typed `RequestXDTO` (FF02). No local wire mirror (FT02).
+- [ ] Schema: the form schema of `@hris/shared`, or `Request<X>BaseSchema.extend(...)` with a converter
+      typed `RequestXDTO` and `satisfies` the contract request (FF02). No local wire mirror (FT02).
 - [ ] Field names equal DTO field names (FF03). No `z.coerce` (FF04).
 - [ ] `useForm<FormValues>({ resolver: zodResolver(schema), defaultValues })`; `<Form methods>`;
       only `*Form` wrappers (FF01, FU01).
@@ -128,7 +133,7 @@ FQ02, FQ07).
 - [ ] Submit button disabled while `isPending`, label "Menyimpan..." (FU04). UX only.
 - [ ] Dialog: reset the form when the dialog opens.
 - [ ] Dialog close: `references/server-errors-and-dialogs.md` → Forms in dialogs.
-- [ ] Mutations whose shared schema has `idempotency_key` follow FS10 and FS12 (`frontend-api-client/references/client.md`).
+- [ ] Mutations whose contract request has `idempotency_key` follow FS10 and FS12 (`frontend-api-client/references/client.md`).
       The form side (read-only, "Kirim Ulang", close question, DS-M07) is in `references/form-component.md`.
 - [ ] Every field has a label; the error text uses `text-destructive` (FU05). UI text Indonesian (FU08).
 - [ ] Destructive actions through `ConfirmDialog` (FF08).

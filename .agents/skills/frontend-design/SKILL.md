@@ -15,7 +15,7 @@ stack. Apply the HRIS rules in this skill for implementation.
 their machine-readable form. This skill explains how to apply them. When the two differ,
 `DESIGN.md` is right; fix this skill in the same change.
 
-**Scope.** Frontend design only. Business rules stay in the backend (FA01). The rules apply to
+**Scope.** Frontend design only. Business rules stay in the Go API (FA01). The rules apply to
 new screens and to screens a change touches. An old screen that differs goes to
 `docs/DESIGN.md` → Known Deviations; fix it when its file is touched.
 

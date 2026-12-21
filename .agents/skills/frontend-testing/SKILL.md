@@ -12,7 +12,8 @@ much to rerun. This skill says how to write and run the test.
 
 | Scope | Approach |
 |---|---|
-| Services (`<feature>.service.ts`) | Test-first: exact path, method, `searchParams`, and body per call (FQ01, FQ07) |
+| Services (`<feature>.service.ts`) | Test-first: exact server function call (`{ data: { params, query, body } }`) per operation, and the thrown `ApiClientError` for a failure result (FQ01, FQ07) |
+| BFF server code (`session*.server.ts`, `api.server.ts`, `csrf.ts`, `csp.ts`, file routes) | Test-first: one test per decision, with a fake Redis and a fake API client (`frontend-auth/references/tests.md`, `frontend-security-review`) |
 | Query factories (`<feature>.queries.ts`) | Test-first: keys nest under the feature root key; filters split keys; infinite `getNextPageParam` (FD05) |
 | Feature hooks (`use.<feature>.ts`) | Test-first: READ calls the service with the params; `skipToken` blocks the inactive query; WRITE / ACTION invalidate `[FEATURE_KEY]` with `type: "all"` and set the toast atom (FD05, FD10) |
 | Mutations with `idempotency_key` | Test-first: valid UUID, one key per dialog open, new key on a changed payload, reset after success; the key stays while an outcome is uncertain (FS10, FS12, FQ07) |
@@ -57,7 +58,9 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 
 | Code under test | Mock | How |
 |---|---|---|
-| Service | `@/lib/api` | `vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }))` (add `apiFetchBlob` when used) |
+| Service | The server functions of its feature | `vi.mock("@/features/<m>/<m>.functions", () => ({ <m>ListFn: vi.fn(), ... }))`; resolve with `{ ok: true, data }` or `{ ok: false, status, message }` |
+| Server function wrapper (`api.server.ts`) | The `fetch` dependency | Pass `deps.fetch` to `createApiClient`; never start the Go API |
+| Session code (`session.server.ts`) | Redis | `createFakeRedis` from `apps/web/src/test/lib/session.fixtures.ts` |
 | Feature hook | The feature service | `vi.mock("@/features/<m>/<m>.service", () => ({ list: vi.fn(), ... }))` |
 | Component | The feature hook module | `vi.hoisted` mocks + `vi.mock("@/features/<m>/use.<m>", () => ({ ... }))` |
 | Router hooks only | `@tanstack/react-router` | `importOriginal` + override `useNavigate` / `useSearch` / `useParams` |
@@ -66,8 +69,8 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
   the import.
 - After you change the hooks a component calls, grep `apps/web/src/test` for the component and
   run every hit. A test in another folder can still mock the old hook (L074).
-- Never mock shadcn primitives or `fetch` below `apiFetch`.
-- Build a fake response from a value the server really sends, parsed by its `@hris/shared` schema; never invent an id or key format (L275).
+- Never mock shadcn primitives, `bffCall`, or `fetch` below a service.
+- Build a fake response from a value the API really sends, typed by the contract DTO of `@/lib/contract-types`; never invent an id or key format (L275).
 - When a component test mocks a mutation hook, test the hook's own `onError` and `onSuccess` paths too (L294).
 - No casts in fakes outside mock plumbing. If one is needed, write `// reason: ...` (FT01).
 
@@ -87,7 +90,7 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 ## Rules
 
 - Assert what the user or the API sees: returned data, thrown error, rendered text, calls sent.
-- Assert the full call list for services: `expect(apiFetchMock.mock.calls).toEqual([...])`.
+- Assert the full call list for services: `expect(vi.mocked(fns.<m>ListFn).mock.calls).toEqual([...])`.
   Never "called at least once" (FQ07).
 - Assert API failures with `toBeInstanceOf(ApiClientError)` and `status`. Assert route guards
   with `toThrow()` / `not.toThrow()`.
@@ -103,7 +106,9 @@ Mock only the layer below the code under test. Use the real Query, Router, Zod, 
 `vitest run` runs in mode `test`, so Vite loads `apps/web/.env.test` when it exists. Only
 `VITE_*` values reach `import.meta.env`; `.env.testing` is never read. The file is gitignored and
 does not exist in CI. Never depend on a real env value: stub it with
-`vi.stubEnv("VITE_API_URL", "...")` and call `vi.unstubAllEnvs()` in `afterEach`. Never put a
+`vi.stubEnv("VITE_APP_ENV", "...")` and call `vi.unstubAllEnvs()` in `afterEach`. Server values
+(`BFF_SECRET`, `API_URL`, `REDIS_URL`, `APP_ORIGIN`, `TRUSTED_PROXY`) go to `readServerEnv(env)` as a plain object
+(`apps/web/src/test/lib/server-env.test.ts`); never read `process.env` in a test. Never put a
 secret in any `VITE_*` value.
 
 ## Commands (from the repo root)
@@ -119,8 +124,8 @@ bun run --cwd apps/web gate                                 # conventions + arch
 
 ## Concurrency and idempotency
 
-A frontend test proves that one action sends one request. It does not prove that the backend
-deduplicates. That proof is a backend test (T07, T08).
+A frontend test proves that one action sends one request. It does not prove that the Go API
+deduplicates. That proof is a Go test (`backend-testing`).
 
 ## Browser and E2E gate (FQ06)
 
@@ -140,8 +145,10 @@ After a yes:
    actions, expected UI and API result, viewport and a11y checks, error capture, cleanup.
 2. Separate read-only cases from writes. Writes on the dev database are destructive: confirm
    the scope first. If a fixture or permission is missing, mark the case blocked and ask.
-3. Setup: Postgres and Redis up; `apps/api/.env` on the dev database; seeded once
-   (`SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed`); `python3 -m playwright install chromium` once; credentials
+3. Setup: Postgres and Redis up; `apps/api/.env` on the dev database with `BFF_SECRET`; seeded once
+   (`SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed`); the Go API and the worker
+   running (`bun run --cwd apps/api dev`); `apps/web/.env` with the same `BFF_SECRET`, `API_URL`, `REDIS_URL`,
+   and `APP_ORIGIN`; `python3 -m playwright install chromium` once; credentials
    in `E2E_EMAIL` / `E2E_PASSWORD` (never commit or print them). On a restored production dump,
    start the API with dummy S3 values; `/me` presigns avatars (L058).
    Before a live QA with uploads, probe the S3 keys; on a refusal, run a local MinIO through `S3_*`
@@ -150,12 +157,13 @@ After a yes:
    Without Python Playwright, load a Node Playwright matched to the cached Chromium build from a folder outside the repo (L377).
 4. Give this worktree its own API port, Vite port, databases, and Redis indexes; never queue browser QA behind another worktree (L205).
    Start the web with `bunx vite dev --port <port> --strictPort` in this worktree.
-   Set `API_URL` and `VITE_API_URL` of the web process to this worktree's API origin; SSR otherwise
-   calls `localhost:3000` (L453).
-   Serve the web on a `CORS_ORIGINS` port.
-   The Vite `/api` proxy does not serve browser calls (L053).
+   Set `API_URL` of the web process to this worktree's API origin, and `APP_ORIGIN` to the exact origin
+   that the browser opens (scheme, host, and port). The CSRF check refuses every write when they differ.
+   The browser calls only the web app: the dev server forwards nothing to the API, so a browser
+   call to the API port is a bug.
+   Give the web process its own `REDIS_URL` index, so sessions of two worktrees never mix.
    Before the check, read the cwd of each dev port process (`lsof -p <pid> | grep cwd`); use this worktree's own port when it differs (L252).
-5. After a scripted API QA run, clear the `login_attempts:*` keys in this worktree's dev `REDIS_DB` before browser login (L269).
+5. After a scripted API QA run, clear the `login_attempts:*` keys in this worktree's dev API Redis index before browser login (L269).
    Log in with the helper script (`references/patterns.md` → Browser script). In a manual login,
    click only the submit button by role and name, never a show-password toggle (L429).
 6. Run the matrix in one server and browser lifecycle. Stop each dev server by its listening socket, `lsof -t -sTCP:LISTEN -i :<port>`; check each PID's command before kill (L550). On failure, capture URL, screenshot,
@@ -163,7 +171,7 @@ After a yes:
    cases. Report a partial run as partial.
    A table layout finding (clipped or hidden column) records `scrollLeft`, `scrollWidth`,
    `clientWidth`, and the pinned column ids before it names a cause (L152).
-   Measure page widths in one same-origin iframe and resize it; parallel iframes race the refresh token (L221).
+   Measure page widths in one same-origin iframe and resize it; parallel iframes race the session refresh (L221).
    A live QA spec judges every Expected sentence for PASS. The orchestrator rechecks each FAIL and one screenshot per batch (L325). Run the browser part first in the watched tab, then the API scripts (L428).
    When an Orca browser click changes nothing, focus the button and press Enter; an overlay may cover it (L342).
 7. Landing on `/` instead of the module means the account lacks the permission

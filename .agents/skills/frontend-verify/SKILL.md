@@ -1,15 +1,15 @@
 ---
 name: frontend-verify
-description: 'Required gate before apps/web work is done: contract checks, web gate, logic and UI suites, build, route tree, canonical greps, check:security, and bun audit, reported exactly. Use before "selesai", a commit, or a PR, and for "CI lolos?".'
+description: 'Required gate before apps/web work is done (BFF): contract checks, web gate, logic and UI suites, build, route tree, canonical greps, check:security, and bun audit, reported exactly. Use before "selesai", a commit, or a PR, and for "CI lolos?".'
 ---
 
 # Frontend Quality Gate
 
 "Done" is valid only with output from commands run in this session. A one-line change can break
-a type against the shared contract, a convention rule, a layer boundary, or the SSR build.
+a type against the generated contract, a convention rule, a layer boundary, or the SSR build.
 
 The script names come from `apps/web/package.json` and the root `package.json` (checked
-2026-10-19). If a script is missing or behaves differently, fix this skill and
+2026-12-21). If a script is missing or behaves differently, fix this skill and
 `frontend-dev-flow/references/setup.md` first. Never invent a second command here.
 
 ## Bounded verification
@@ -29,16 +29,17 @@ Parity in step 0: a Full `fe` worktree can run before the `be` track merges. The
 fail there; only module parity warns. Run the strict line after the merge.
 
 ```bash
-# 0. Contract — required when packages/shared changed (flow §6.2).
+# 0. Contract — required when packages/contract or packages/shared changed (flow §6.2).
+#    The contract gate bundles the spec, generates the TypeScript and Go files, and runs
+#    git diff --exit-code on them, so stage or commit the generated files first.
+bun run --cwd packages/contract gate
 bun run --cwd packages/shared gate
-NODE_OPTIONS=--max-old-space-size=8192 bunx turbo run typecheck --filter=@hris/api --filter=@hris/web   # flow §6.2 step 4; turbo builds @hris/api (dist/rpc.d.ts) first
-bun scripts/check-parity.ts --strict     # Prisma enums ↔ @hris/shared, BE ↔ FE module parity (as CI)
+bun scripts/check-parity.ts --strict     # contract enums ↔ database enums, BE ↔ FE module parity (as CI)
 
-# 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F008, FS1)
-#    + check:arch (Vitest + archunit: FL1-FL3, FN1, F005 contract, palette DS-C01/C03/C04/T01)
-#    + typecheck (tsc --noEmit).
-#    A direct --cwd apps/web run skips the Turbo ^build step. In a fresh worktree, first run
-#    `bun run --cwd apps/api build`; without apps/api/dist/rpc.d.ts tsc reports false errors (L024).
+# 1. Conventions, architecture, types. `check` = check:conventions (ts-morph F001-F008, FA01, FA02, FA05, FA06, FD04, FS1)
+#    + check:arch (Vitest + archunit: FL1-FL3, FN1, FA01b, F005 contract, palette DS-C01/C03/C04/T01)
+#    + typecheck (tsc --noEmit). The generated `packages/contract/src/api.gen.ts` is committed,
+#    so tsc needs no build of the Go API.
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web check   # check includes tsc; the heap stops the OOM
 
 # 2. Lint — apps/web has no ESLint or Prettier. Step 1 and review cover the lint-type rules.
@@ -83,8 +84,9 @@ After `bun add`, run `bun install --frozen-lockfile` before the commit; regenera
 
 Notes:
 
-- **Step 1.** `check:conventions` exits 1 only on `error` rules (F001, F002, F004, F007, F008, FS1).
-  F003, F005, and F006 print `warn` lines and never fail. A new `warn` line in a file you
+- **Step 1.** `check:conventions` exits 1 only on `error` rules (F001, F002, F004, F007, F008, FS1, FA01, FA02, FA05, FA06, FD04).
+  F003 and F006 print `warn` lines and never fail. F005 is an `error` for an import of a `Response…` or `Param…` name from
+  `@hris/shared`, a re-export of a shared schema, and an exported derivative type. It is a `warn` for a local schema mirror. A new `warn` line in a file you
   changed is still a review finding (FA08, FT02, FT03).
 - **Step 5.** A modified `routeTree.gen.ts` means the routes changed. Keep it in the same commit
   as the route change. On a fully committed branch (`branch-finish`), the status line must be
@@ -96,8 +98,8 @@ Notes:
 - **Checks 6a–6i.** 6a FU02/DS-C01 palettes. 6b FU02/DS-C02 hex, `rgb()`, `hsl()`, `oklch()`
   literals. 6c FU01/FF08/DS-N01–N02 native controls, raw `<button>` / `<table>`, `confirm()`,
   `title=` tooltips in features and routes. 6d FD05 deprecated Query methods
-  (`ensureQueryData`, `fetchQuery`, `prefetchQuery`, infinite forms). 6e FA02 `apiFetch`,
-  `fetch`, `axios`, or `hono/client` outside `*.service.ts`. 6f FS02 tokens in Web Storage,
+  (`ensureQueryData`, `fetchQuery`, `prefetchQuery`, infinite forms). 6e FA02 a `<name>Fn` server function call,
+  `fetch`, or `axios` outside `*.service.ts` (`*.functions.ts` and `file-upload.ts` are exempt). 6f FS02 tokens in Web Storage,
   `document.cookie`. 6g DS-S01 radius outside the `--radius` scale and DS-C06 `bg-` / `text-` /
   `border-` white or black. 6h `toLocaleString()` or `Intl.NumberFormat()` without a locale (L017). 6i a bare CSS variable in a
   Tailwind arbitrary value, such as `w-[--x]` (L047). Print builders (`*-print.ts`, `print-report`) are exempt from 6a–6c
@@ -107,7 +109,8 @@ Notes:
   production source under `apps/web/src/` needs the evidence file
   `docs/reviews/YYYY-MM-DD-<topic>-fe-security.md` from
   `frontend-security-review`. It also scans for FSEC001–FSEC004 (Web Storage tokens,
-  `dangerouslySetInnerHTML`, secret-like `VITE_*` names, unguarded redirects).
+  `dangerouslySetInnerHTML`, secret-like `VITE_*` names, unguarded redirects). The BFF checks (CSRF, CSP, cookie flags)
+  are not in the scan; the review and `apps/web/src/test/lib/start.wiring.test.ts` cover them.
 - **a11y.** No a11y lint runs. UI tests and review cover FU05.
 
 Browser and Playwright checks are not part of this gate. They run only after the user says yes
@@ -123,29 +126,31 @@ skip reason.
 
 | Fails at | Usual cause | Action |
 |---|---|---|
-| shared gate / parity | Contract or enum drift | Fix `packages/shared` first (`backend-module`, `backend-endpoint`); rerun step 0 |
-| check: F001 | `any`, `as any`, `Record<string, any>`, `Function` | Shared DTO, Zod `safeParse`, or a narrow type (FT01, FT03) |
+| contract gate / shared gate / parity | Contract, generated file, or enum drift | Fix `packages/contract/openapi/` first, generate again (`backend-module`, `backend-endpoint`); rerun step 0 |
+| check: F001 | `any`, `as any`, `Record<string, any>`, `Function` | Contract DTO, Zod `safeParse` for a form, or a narrow type (FT01, FT03) |
 | check: F002 | `useMutation` in a hook not named `useForm*` / `useAction*` | Rename the hook (FD10) |
 | check: F004 | `useMutation` without generics | `useMutation<ResponseDTO, ApiClientError, RequestDTO>` (FT09) |
 | check: F007 | `z.coerce.*` | Convert at the form boundary; `zQueryNumber` / `zQueryBool` for URL values (FF04) |
 | check: F008 | A column with a renderer `header` and no `meta.label` | Add `meta: { label: "<header text>" }` (FU09) |
 | check: FS1 | Import of another feature's `.service.ts` | Import its queries or hook instead (FA03) |
+| check: FA01, FA02, FA05, FA06, FD04 | Route file helper; a `*Fn` call outside a service; `../../` import; literal query key; `.parse(search)` | The rule text in `frontend-dev-flow/references/rules.md` |
 | check:arch FL1–FL3 | A lower layer imports an upper layer | Move the code down a layer (FA04) |
 | check:arch FN1 | Dotted file name repeats an ancestor folder | Rename to the leaf prefix (FA09) |
 | check:arch palette | Palette class, Gold/Zinc name, solid surface without its foreground, other font | Semantic token from `src/styles.css` (FU02) |
-| typecheck: property does not exist on a shared DTO | Contract changed | Follow the new shared field names; never loosen the type (FT02) |
-| typecheck: `labels.ts` misses a key | New enum value in `@hris/shared` | Add the Indonesian label (FU07) |
+| typecheck: property does not exist on a contract DTO | Contract changed | Follow the new contract field names; never loosen the type (FT02) |
+| typecheck: a form schema fails its `satisfies` | The contract request changed | Update the form schema and converter (`frontend-forms`) |
+| typecheck: `labels.ts` misses a key | New enum value in the contract | Add the Indonesian label (FU07) |
 | typecheck: cannot find `./routeTree.gen` | Route tree not generated | Run `bun run --cwd apps/web build` or `dev` once; commit the file (step 5) |
 | test:logic or test:ui | Mock, query client, jsdom, or wait problem | `frontend-testing` → Flaky or failing tests |
-| API build `externref` error, or Vitest fails on a Zod import | Bun does not override a Node shebang; the child runs under a wrong runtime | Run the tool under a Node version from its `engines`. Do not add `--bun` without a check (L079) |
+| Vitest fails on a Zod import | Bun does not override a Node shebang; the child runs under a wrong runtime | Run the tool under a Node version from its `engines`. Do not add `--bun` without a check (L079) |
 | build: nitro error | `nitro` is a pinned nightly | Check the pinned version in `apps/web/package.json`; update it on purpose only |
 | build: stale output after an env change | Turbo cache misses a gitignored env file | List the env file as a Turbo task input and its vars as `env` in `turbo.json` (L028) |
 | step 5 prints `error: pathspec` | Route tree untracked | `git add apps/web/src/routeTree.gen.ts` |
 | step 6a or 6b | Palette class or color literal | Semantic token (FU02); a new color is a token in `src/styles.css` first |
 | step 6c | Native control | shadcn replacement from `docs/DESIGN.md` → DS-N02 (FU01, FF08) |
 | step 6d | Deprecated Query method | `context.queryClient.query({ ...opts, staleTime: "static" })` (FD05) |
-| step 6e | API call outside a service | Move it into `<feature>.service.ts` and call it through the query factory or a hook (FA02) |
-| step 6f | Token in Web Storage | In-memory atom + refresh cookie (FS02) |
+| step 6e | Server function call, `fetch`, or `axios` outside a service | Move it into `<feature>.service.ts` and call it through the query factory or a hook (FA02) |
+| step 6f | Token or session data in Web Storage, or `document.cookie` | The tab holds no token; the session cookie is `HttpOnly` and set by the server (FS02) |
 | step 6g | Radius or white/black utility | `rounded-sm|md|lg|full`; `bg-card`, `text-primary-foreground` (DS-S01, DS-C06) |
 | step 6i | `w-[--x]` compiles to `width: --x` | `style={{ width: "var(--x)" }}` like the shared form components, or `w-(--x)` (L047) |
 | check:security EVIDENCE | No evidence file for the web scope | Run `frontend-security-review`; it writes the file |
@@ -159,7 +164,7 @@ without a reason, `.skip`, `.only`, removed assertions, a narrowed grep, or rela
 
 ```
 Frontend verification:
-- contract ⏭️ skipped — packages/shared unchanged
+- contract ⏭️ skipped — packages/contract and packages/shared unchanged
 - check ✅ (conventions: 0 errors, 2 warn in untouched files; arch ✅; typecheck ✅)
 - test:logic ✅ (412 passed)  test:ui ✅ (96 passed)
 - build ✅

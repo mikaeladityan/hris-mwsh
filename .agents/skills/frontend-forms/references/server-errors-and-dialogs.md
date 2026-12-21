@@ -4,7 +4,7 @@ Rules: FF06, FD03, FT03, FU04.
 
 ## 5. Server errors (FF06)
 
-`apiFetch` throws `ApiClientError(status, message, body)` for every non-2xx (FD03). A backend
+A service throws `ApiClientError(status, message, body)` for every non-2xx (`unwrapBff`, FD03). A Go API
 validation error has status 400 (or 422) and `body.details: [{ path, message }]`.
 
 `handleApiFormError` (`@/lib/utils/error`, real code) maps the details onto react-hook-form:
@@ -94,12 +94,13 @@ form message above shows every such message.
 - `errorAtom` and `notificationAtom` live in `@/shared/store`. `ErrorToastProvider` and
   `NotificationToastProvider` (`@/components/providers`) render them with `sonner`. Features
   set the atom with `useSetAtom(errorAtom)`; they do not call `toast()` from a hook.
-- `FetchError` (`@/lib/utils/error`) is the legacy helper for the old axios shape; new code uses
+- `FetchError` (`@/lib/utils/error`) is a legacy helper for old callers (`use.user.ts` still calls it); new code uses
   `handleApiFormError` plus `errorAtom`.
-- Backend messages are shown as they come; the backend writes them for users. Never render a
+- API messages are shown as they come; the API writes them for users. Never render a
   stack trace (FS06).
-- A 401 never reaches the form: `apiFetch` refreshes once, retries, and clears the session on
-  failure (`frontend-auth`).
+- A 401 for a dead session never reaches the form: the BFF refreshes the token, and on failure it ends the session and
+  the global handler redirects (`frontend-auth`). One 401 does reach the form: a refused business action, such as a
+  wrong current password. The BFF keeps the session for it (`sessionKept`), and the form shows the message.
 
 ## 6. Forms in dialogs
 

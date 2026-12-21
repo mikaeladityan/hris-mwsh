@@ -1,6 +1,6 @@
 ---
 name: frontend-route
-description: 'File routes in apps/web: permission guard in beforeLoad, validateSearch with the shared query schema, loaders, pending and error components, URL list state, list modes, and invalidation. Use for a new page or list; "tambah filter", "pagination", "halaman detail".'
+description: 'File routes in apps/web: permission guard in beforeLoad, validateSearch with the shared URL-filter schema, loaders, pending and error components, URL list state, list modes, and invalidation. Use for a new page or list; "tambah filter", "pagination", "halaman detail".'
 ---
 
 # Frontend — Routes, Loaders, and List State
@@ -13,21 +13,22 @@ Routes are thin (FA01). A route file does five things only:
 5. Render a page component that renders the feature component; declare `pendingComponent`
    and, when needed, an `errorComponent` override.
 
-The backend `requirePerm` on each endpoint is the security boundary. The route guard, `<Can>`,
-and the sidebar filter only give a clear page (`frontend-auth`).
+The Go API `RequirePerm` on each endpoint, and `requireSessionMiddleware` on each server function, are the
+security boundary. The route guard, `<Can>`, and the sidebar filter only give a clear page (`frontend-auth`).
 
-API calls belong in `<feature>.service.ts`, query options in `<feature>.queries.ts`, and list
-state hooks in `use.<feature>.ts` (`frontend-api-client`). Display logic belongs in feature
-components (`frontend-ui`). Business rules belong in the backend.
+API calls belong in `<feature>.service.ts` (through server functions), query options in `<feature>.queries.ts`,
+and list state hooks in `use.<feature>.ts` (`frontend-api-client`). Display logic belongs in feature
+components (`frontend-ui`). Business rules belong in the Go API.
 
 ## Route set for a CRUD feature
 
 ```
 src/app/
 ├─ __root.tsx                          # document shell, RouterContext { queryClient, store }
-├─ (auth)/login.tsx                    # public, ssr: false
+├─ (auth)/login.tsx                    # public, server render
+├─ api/files/{avatar,signature}.ts     # server routes for file uploads (BFF)
 └─ (application)/
-   ├─ route.tsx                        # protected shell: ssr: false, token bootstrap, /me, layout
+   ├─ route.tsx                        # protected shell: server render, session guard, /me, layout
    ├─ user/index.tsx                   # list; create and edit open a dialog in the feature
    ├─ me/address/index.tsx             # nested page
    └─ <module>/$slug/{index,edit}.tsx  # detail and edit pages (target pattern)
@@ -51,10 +52,10 @@ The full route file is `templates/list-route.md` → Mode 1 `paged` — route fi
 
 | Option | Rule |
 |---|---|
-| `beforeLoad` | `requirePermission(context.store, key \| key[])` (`@/features/auth/require-permission`). It skips on the server and before `/me` loads, so it is UX only (FS01) |
-| `validateSearch` | `(search) => QueryXSchema.parse(search)` with the shared query schema. A bad URL value throws and renders the error component |
+| `beforeLoad` | `requirePermission(context.store, key \| key[])` (`@/features/auth/require-permission`). It skips before `/me` loads, so it is UX only (FS01) |
+| `validateSearch` | `(search) => parseListSearch(QueryXSchema, search)` (`@/lib/list-search`) with the shared query schema. The helper is lenient: it never throws, and a bad URL value falls back to the schema default (FD04). Never `QueryXSchema.parse(search)` |
 | `loaderDeps` | `({ search }) => ({ search })`. Each change reruns the loader |
-| `loader` | Prefetch through `context.queryClient` with the query factory only. Never call a service, `apiFetch`, or `process.env` (FD07) |
+| `loader` | Prefetch through `context.queryClient` with the query factory only. Never call a service, a server function, or `process.env` (FD07) |
 | `pendingComponent` | Only for a loader that waits (detail, or data that decides the key, a redirect, or a 404): `TableSkeleton` (`@/components/ui/usage/table.skeleton`) or a local skeleton (FU04). A list loader does not wait, so it needs none |
 | `errorComponent` | Default is `RouteError` from `src/router.tsx`. Override only for a route-specific message |
 | params | Read with `Route.useParams()` in the route, or `useParams({ from: "<route id>" })` in a feature component |
@@ -84,16 +85,17 @@ while it loads and `TableLoadError` (`@/components/table-load-error`) with the h
 - `staleTime: "static"` fetches only when the cache has no data. The hook keeps the global
   `staleTime` (15 min, `@/lib/query`) unless the factory sets its own. `startQuery` adds it; pass
   `{ revalidate: true }` to keep a factory `staleTime: 0` (for example shared settings).
-- The protected shell has `ssr: false`, so its child loaders run in the browser. A loader that
-  needs the user reads `context.store.get(currentUserAtom)` and skips the prefetch when it is
+- The protected shell renders on the server, so child loaders run on the server for a page load and in the
+  browser for a navigation. Both paths call server functions through the query factory, so a loader needs no
+  token. A loader that needs the user reads `context.store.get(currentUserAtom)` and skips the prefetch when it is
   still `null`.
 - Return nothing from the loader except data that the route itself needs.
 
 ## List state lives in the URL (FD04)
 
 - `page`, `take`, `search`, `sortBy`, `sortOrder`, and filters are search params. The shared
-  `Query<X>Schema` defines them (`zQueryNumber`, `zQueryBool` from `@hris/shared`). Never add
-  `z.coerce` (FF04).
+  `Query<X>Schema` (URL-filter schema in `@hris/shared`, `satisfies` the contract query) defines them
+  (`zQueryNumber`, `zQueryBool` from `@hris/shared`). Never add `z.coerce` (FF04).
 - The feature hook `use<X>TableState` owns reading and writing: `useSearch({ from: ROUTE_ID })`
   and `useNavigate({ from: ROUTE_PATH })`, then `navigate({ search: (prev) => ({ ...prev, ...next }) })`.
   Never keep list state in `useState`, except the text of the search input before the debounce.
@@ -143,8 +145,9 @@ state, and an error state (FU04).
 
 ## Page options
 
-- `ssr: false` is set on `(application)/route.tsx` and `(auth)/login.tsx`. Do not set it again
-  on a child route.
+- The shell `(application)/route.tsx` and `(auth)/login.tsx` render on the server and send `userDataHeaders`
+  (`Cache-Control: private, no-store`). Do not set `ssr: false` on a route. A new route with user data in its
+  document sets the same `headers`.
 - The router sets `defaultPreload: "intent"`, `defaultPreloadStaleTime: 0`, and
   `scrollRestoration: true`.
 - For searchable navigation results, disable intent preloading: navigate on select, without an
@@ -158,7 +161,7 @@ state, and an error state (FU04).
 - [ ] `beforeLoad` calls `requirePermission` with the read key; write controls use `<Can>`; the
       sidebar entry has `perm:` (FS01, `frontend-auth`).
 - [ ] A route that redirects to another path: its sidebar entry has `activeOn` for that path (L060).
-- [ ] `validateSearch` uses the shared query schema; no local wire schema, no `z.coerce` (FT02, FF04).
+- [ ] `validateSearch` calls `parseListSearch` with the shared query schema; no local wire schema, no `z.coerce` (FT02, FF04, FD04).
 - [ ] `loaderDeps` returns the search; the loader and the hook use the same factory call.
 - [ ] New or changed loader lines use `context.queryClient.query` / `infiniteQuery` (FD05, FD07).
 - [ ] Independent queries run in `Promise.all` (FD06).

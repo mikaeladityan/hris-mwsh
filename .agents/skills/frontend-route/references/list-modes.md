@@ -12,7 +12,7 @@ This file holds the route-side facts only.
 
 ## Endpoint contract
 
-- The API list endpoint is offset-based: `page` and `take` in the query, `PaginatedResponse`
+- The API list endpoint is offset-based: `page` and `take` in the query, the list shape of the contract
   (`items`, `total`, `page`, `take`, `query`) in the response. One endpoint serves all modes.
 
 ## Route side per mode
