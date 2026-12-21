@@ -125,3 +125,13 @@ flowchart LR
   stays the proof of approval.
 - **Limit:** the runner cannot prove that a person computed a value by hand. Review and the
   `intermediate` steps carry that.
+
+## Amendment 2026-12-22 (Go API)
+
+The Go API (ADR 0031) replaced the TypeScript API, so Decisions 1, 5, and 6 change as follows.
+
+- Decision 1: each set lives in a `testdata/golden/` folder of the package that owns the calculation, under
+  `apps/api/internal/`. The runner is a Go test in that folder's package. The `model-safety-stock` set left with the old API.
+- Decision 5: the TypeScript arch test is gone. No Go shape check exists yet; this stays open.
+- Decision 6: `scripts/check-golden-fixtures.ts` reads every `testdata/golden/` folder under `apps/api/internal/`.
+  The rest of Decision 6 and Decision 7 stay the same.

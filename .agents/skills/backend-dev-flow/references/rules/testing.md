@@ -153,6 +153,6 @@ ADR 0019 owns the design. HRIS has no set yet; a payroll or leave accrual calcul
 - The business owner approves each value. A change needs a new `change_reason` and a new `approved_on`. Never delete a case: retire it with a reason and a date.
 - Cover at least one `boundary`, `missing_data`, `rounding`, and `large_value` case.
 
-**Open item.** `scripts/check-golden-fixtures.ts` (`bun run check:golden`) still reads its `GOLDEN_DIR` constant, a folder of the deleted
-TypeScript API. The gate checks no Go fixture until a task points it at the Go folder.
-The `golden-fixture-approved` label of CI belongs to the same gate. The folder `testdata/golden/` above is a proposal until that task decides it.
+`scripts/check-golden-fixtures.ts` (`bun run check:golden`) reads every `testdata/golden/` folder under `apps/api/internal/`
+(ADR 0019 amendment 2026-12-22). The `golden-fixture-approved` label of CI belongs to the same gate.
+**Open item.** No Go check validates the case shape of ADR 0019 Decision 5 yet. The runner test of each set must fail on a missing field.

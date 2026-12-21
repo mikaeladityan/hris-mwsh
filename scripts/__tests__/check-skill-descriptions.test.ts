@@ -174,3 +174,11 @@ test("skips placeholders, local-only files, URLs, and fenced code", async () => 
     await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, body));
     expect((await checkSkills(root)).errors).toEqual([]);
 });
+
+test("resolves a Go package-relative path under internal and reports a missing one", async () => {
+    const root = await fixture();
+    await put(root, "apps/api/internal/platform/db/db.go", "package db\n");
+    await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, "`internal/platform/db/db.go` and `internal/missing/x.go`.\n"));
+    const { errors } = await checkSkills(root);
+    expect(errors).toEqual(["Dead path in .agents/skills/alpha/SKILL.md: internal/missing/x.go"]);
+});

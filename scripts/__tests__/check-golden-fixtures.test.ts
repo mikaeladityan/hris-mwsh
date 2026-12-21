@@ -5,15 +5,21 @@ import { dirname, join } from "node:path";
 
 import {
     APPROVAL_LABEL,
-    GOLDEN_DIR,
+    GOLDEN_FOLDER,
+    GOLDEN_ROOT,
     MAX_SET_BYTES,
     checkGoldenChanges,
     collectGoldenSets,
+    isGoldenPath,
     parseLabels,
     type GoldenSnapshot,
 } from "../check-golden-fixtures";
 
-const SET = `${GOLDEN_DIR}/model-safety-stock.json`;
+const GOLDEN = "apps/api/internal/modules/leave/testdata/golden";
+const SET = `${GOLDEN}/leave-balance.json`;
+const RUNNER = `${GOLDEN}/leave_balance_golden_test.go`;
+const SET_2 = "apps/api/internal/modules/payroll/testdata/golden/net-pay.json";
+const OUTSIDE = "apps/api/internal/modules/leave/leave.json";
 
 const goldenCase = (id: string, overrides: Record<string, unknown> = {}) => ({
     id,
@@ -116,7 +122,7 @@ describe("checkGoldenChanges", () => {
     test("a changed runner or set metadata without a case change still needs the label (review F1)", () => {
         const same = snapshot([goldenCase("MSS-AC5")]);
 
-        const errors = checkGoldenChanges(same, same, ["bug"], [`${GOLDEN_DIR}/model-safety-stock.golden.test.ts`]);
+        const errors = checkGoldenChanges(same, same, ["bug"], [RUNNER]);
 
         expect(errors.join("\n")).toContain(APPROVAL_LABEL);
     });
@@ -125,6 +131,19 @@ describe("checkGoldenChanges", () => {
         const same = snapshot([goldenCase("MSS-AC5")]);
 
         expect(checkGoldenChanges(same, same, [])).toEqual([]);
+    });
+});
+
+describe("isGoldenPath", () => {
+    test("is true for a set and a runner in a golden folder under apps/api/internal", () => {
+        expect(isGoldenPath(SET)).toBe(true);
+        expect(isGoldenPath(RUNNER)).toBe(true);
+        expect(`${GOLDEN_ROOT}/x/${GOLDEN_FOLDER}/y`).toBe("apps/api/internal/x/testdata/golden/y");
+    });
+
+    test("is false outside a golden folder or outside apps/api/internal", () => {
+        expect(isGoldenPath(OUTSIDE)).toBe(false);
+        expect(isGoldenPath("apps/web/testdata/golden/x.json")).toBe(false);
     });
 });
 
@@ -162,7 +181,7 @@ describe("git integration", () => {
     git("commit", "-q", "-m", "base");
     const base = git("rev-parse", "HEAD");
     write(SET, JSON.stringify({ cases: [goldenCase("MSS-AC5")] }));
-    write(`${GOLDEN_DIR}/model-safety-stock.golden.test.ts`, "// runner\n");
+    write(RUNNER, "package golden\n");
     git("add", ".");
     git("commit", "-q", "-m", "add golden");
     const head = git("rev-parse", "HEAD");
@@ -172,11 +191,25 @@ describe("git integration", () => {
 
         expect(sets.base).toEqual({});
         expect(Object.keys(sets.head)).toEqual([SET]);
-        expect(sets.changedPaths.sort()).toEqual([`${GOLDEN_DIR}/model-safety-stock.golden.test.ts`, SET]);
+        expect(sets.changedPaths.sort()).toEqual([SET, RUNNER]);
+    });
+
+    test("reads a set of another package and ignores JSON outside a golden folder", () => {
+        write(SET_2, JSON.stringify({ cases: [goldenCase("NP-AC1")] }));
+        write(OUTSIDE, JSON.stringify({ cases: [goldenCase("X-AC1")] }));
+        git("add", ".");
+        git("commit", "-q", "-m", "second set");
+        const second = git("rev-parse", "HEAD");
+
+        const sets = collectGoldenSets(base, second, repo);
+
+        expect(Object.keys(sets.head).sort()).toEqual([SET_2, SET].sort());
+        expect(sets.changedPaths).not.toContain(OUTSIDE);
+        git("reset", "-q", "--hard", head);
     });
 
     test("a golden set above the size limit fails before parsing (review F4)", () => {
-        write(`${GOLDEN_DIR}/huge.json`, `{"cases":[],"pad":"${"x".repeat(MAX_SET_BYTES)}"}`);
+        write(`${GOLDEN}/huge.json`, `{"cases":[],"pad":"${"x".repeat(MAX_SET_BYTES)}"}`);
         git("add", ".");
         git("commit", "-q", "-m", "huge set");
         const huge = git("rev-parse", "HEAD");

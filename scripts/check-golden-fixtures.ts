@@ -7,7 +7,12 @@
 
 import { currentBaseRef } from "./base-branch";
 
-export const GOLDEN_DIR = "apps/api/src/test/golden";
+export const GOLDEN_ROOT = "apps/api/internal";
+export const GOLDEN_FOLDER = "testdata/golden";
+/** True for a path inside a `testdata/golden/` folder of a Go package under `apps/api/internal/`. */
+export function isGoldenPath(path: string): boolean {
+    return path.startsWith(`${GOLDEN_ROOT}/`) && path.includes(`/${GOLDEN_FOLDER}/`);
+}
 export const APPROVAL_LABEL = "golden-fixture-approved";
 /** A golden set above this size fails before parsing, so a PR cannot exhaust the CI runner. */
 export const MAX_SET_BYTES = 1_000_000;
@@ -40,7 +45,7 @@ const casesById = (set: { cases: unknown[] } | null | undefined): Map<string, Ca
 
 /**
  * BR13, BR15, BR15a, BR15b. `labels` is `null` outside CI. `changedPaths` lists every changed
- * path under the golden folder (runners and metadata included), so any change needs the label.
+ * path under a golden folder (runners and metadata included), so any change needs the label.
  */
 export function checkGoldenChanges(
     base: GoldenSnapshot,
@@ -77,7 +82,7 @@ export function checkGoldenChanges(
         }
     }
     if (changed && labels !== null && !labels.includes(APPROVAL_LABEL)) {
-        errors.push(`${GOLDEN_DIR} changed: the PR needs the label ${APPROVAL_LABEL} (BR15)`);
+        errors.push(`a golden fixture folder (${GOLDEN_ROOT}/**/${GOLDEN_FOLDER}/) changed: the PR needs the label ${APPROVAL_LABEL} (BR15)`);
     }
     return errors;
 }
@@ -99,9 +104,9 @@ function git(args: string[], cwd: string): string {
 
 function readSnapshot(rev: string, cwd: string): GoldenSnapshot {
     const snapshot: GoldenSnapshot = {};
-    const paths = git(["ls-tree", "-r", "--name-only", "-z", rev, "--", `${GOLDEN_DIR}/`], cwd)
+    const paths = git(["ls-tree", "-r", "--name-only", "-z", rev, "--", `${GOLDEN_ROOT}/`], cwd)
         .split("\0")
-        .filter((path) => path.endsWith(".json"));
+        .filter((path) => isGoldenPath(path) && path.endsWith(".json"));
     for (const path of paths) {
         const size = Number(git(["cat-file", "-s", `${rev}:${path}`], cwd).trim());
         if (!(size <= MAX_SET_BYTES)) {
@@ -119,9 +124,9 @@ export function collectGoldenSets(
     head: string,
     cwd: string = process.cwd(),
 ): { base: GoldenSnapshot; head: GoldenSnapshot; changedPaths: string[] } {
-    const changedPaths = git(["diff", "--name-only", "-z", "--no-renames", base, head, "--", `${GOLDEN_DIR}/`], cwd)
+    const changedPaths = git(["diff", "--name-only", "-z", "--no-renames", base, head, "--", `${GOLDEN_ROOT}/`], cwd)
         .split("\0")
-        .filter((path) => path !== "");
+        .filter(isGoldenPath);
     return { base: readSnapshot(base, cwd), head: readSnapshot(head, cwd), changedPaths };
 }
 
