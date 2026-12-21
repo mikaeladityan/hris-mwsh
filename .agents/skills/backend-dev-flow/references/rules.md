@@ -169,7 +169,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 | S17 | MUST NOT add an update or delete path to a domain history table. The activity log is operational and can be cleaned; it is not the legal audit | review |
 | S18 | MUST protect exports: read or `*:export` permission, a row cap checked before rendering, formula-injection escaping, an activity log entry | test + review |
 | S19 | MUST validate uploads: size limit, type by magic bytes, random storage keys (`storage.GenerateKey`), presigned URLs for download | test + review |
-| S20 | MUST keep each identity on its own route group: `/api/app/*` accepts only an access token, `/api/auth/refresh` only a refresh token, and every route first passes `BFFCredential`. Never read the identity or role from a path, header, or body field | test + review |
+| S20 | MUST keep each identity on its own route group: `/api/app/*` accepts only an access token, `/api/auth/refresh` only a refresh token, and every route except `GET /health` first passes `BFFCredential`. Never read the identity or role from a path, header, or body field | test + review |
 | S21 | MUST NOT fetch a URL that a user, a setting, or a job payload supplies unless it passes a host allowlist with private addresses blocked. HRIS has no such URL today | test + review |
 | S22 | MUST bound the cost of every request: the 60 s request context (`middleware.Timeout`), a hard `take` maximum, `BodyLimit`, `maxLength` and `maxItems` in the spec, an index for each free-text search, and a database `statement_timeout` (gap: none today) | review + test |
 | S23 | MUST treat third-party responses as untrusted input: validate the shape, set a timeout and a size cap, re-check any value that changes money or status | review |

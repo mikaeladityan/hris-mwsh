@@ -8,6 +8,8 @@ This is a pattern for the target leave domain (`docs/product-context.md`), not e
 HRIS code with the same parts: the RBAC services take row and advisory locks
 (`apps/api/internal/modules/rbac/service_account.go`, `apps/api/internal/modules/rbac/helpers.go`).
 HRIS has no Go idempotency helper yet; the first S11 endpoint adds one to `apps/api/internal/platform/`.
+The names `result`, `resultOf`, `viewOf`, `findReplay`, `hashRequest`, and `errStaleVersion` below are part of the
+pattern: `result` holds `Request` (the response body) and `Replayed`.
 
 ## Contract (spec)
 
@@ -95,7 +97,7 @@ func (s *Service) Cancel(ctx context.Context, slug string, in cancelInput, actor
 		if n != 1 {
 			return errStaleVersion()
 		}
-		out = result{Slug: slug}
+		out = result{Request: viewOf(locked)}
 		return nil
 	})
 	// A parallel identical request won the unique (scope, key): return its result.

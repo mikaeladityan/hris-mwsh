@@ -24,8 +24,8 @@ Shared building blocks, service, request builder, action hook, selection, and bu
 5. Write the HTML, close the document, focus. The HTML calls `window.print()` on load.
 6. Any error → close the popup and rethrow. `useActionTableReport` shows the `errorAtom` toast.
 
-A document print uses the same order. It writes `renderDocumentPrintHtml(...)` in the click
-handler, after the data is loaded.
+A document print uses the same order. The page loaded the data before the click. The click handler
+opens the window first, never after an `await`, then writes `renderDocumentPrintHtml(...)`.
 
 This flow keeps the popup in the browsing context group of the app tab. Its scripted `print()`
 pauses the app tab until the dialog closes (L057). New and changed prints use the host flow.

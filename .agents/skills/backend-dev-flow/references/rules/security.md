@@ -217,7 +217,7 @@ does not meet the target today, § Gaps names it.
 
 A refresh token used as an access token, or a role from the body, merges two identities (API5).
 
-- Every route first passes `BFFCredential` (the shared secret header, constant-time compare, refuses the call with 401 before any other work; BR3).
+- Every route except `GET /health` first passes `BFFCredential` (the shared secret header, constant-time compare, refuses the call with 401 before any other work; BR3).
 - `/api/app/*`: `Authenticate` accepts only a PASETO access token. `DecryptAccess` rejects a token of another type, so a refresh token is 401.
 - `/api/auth/refresh`: only a refresh token (`DecryptRefresh`). An access token there is 401.
 - A new route group gets its own credential and middleware, and a user token on it is 401. Design it with the user first.

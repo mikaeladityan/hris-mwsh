@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 // Example of the target module master/leave-type (not existing code).
-import type { ResponseLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
+import type { ResponseLeaveTypeDTO } from "@/lib/contract-types";
 import { LEAVE_PAY_LABELS } from "../leave-type.labels";
 
 interface Props {
