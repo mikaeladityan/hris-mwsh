@@ -23,16 +23,25 @@ BFF pattern; OWASP gives the cookie, session, and CSRF practice (plan → Discov
 3. **Store.** Redis key `hris:bff:session:<sha256 of ID>` holds the access token, the refresh token,
    their expiry, and the act-as state. The key TTL equals the refresh token expiry. Only the hash of the
    ID is a key, so a Redis dump does not give a usable cookie.
-4. **CSRF.** `createCsrfMiddleware()` runs on every server function and server route: `Sec-Fetch-Site`
-   first, then an exact `Origin` match (BR5). The web app has no `src/start.ts` today; when one is added,
-   the middleware moves into its `requestMiddleware`.
+4. **CSRF.** The web app gets `src/start.ts` with `createCsrfMiddleware()` in its `requestMiddleware`,
+   so the check runs on every request to the server: each server function URL (also a direct call
+   by URL, AC6) and each server route, files included. It checks `Sec-Fetch-Site` first, then an
+   exact `Origin` match, and refuses a request with neither (BR5, X1). A state-changing server function
+   uses `method: 'POST'`; a `GET` server function only reads.
 5. **Session check per call.** Each server function runs one `requireSession` middleware; a route
    guard is UX only (BR4).
 6. **Refresh.** When the access token is near expiry, the server function refreshes it under a Redis
    lock per session (`SET NX`, short TTL). A second call waits and reads the new tokens (ASSUMPTION A1).
 7. **Rotation and logout.** Sign-in, act-as start, and act-as end create a new ID and delete the old
-   key. Logout calls the API logout, deletes the key, and clears the cookie; a copied cookie then gets
-   401 (BR8).
+   key. Logout runs in this order:
+   1. The BFF calls the API logout with the refresh token of the session. The API revokes the whole
+      refresh family under the account session lock, as today (`apps/api/src/modules/auth/auth.service.ts:316-327`).
+      By ADR 0010 every access token of a dead family then answers 401, so a token copied out of Redis
+      also stops working.
+   2. The BFF deletes the Redis key and clears the cookie, also when step 1 fails. A copied cookie then
+      finds no session and gets 401 (BR8, AC9).
+   3. When step 1 fails, the BFF logs a warning with the account ID and no token. The tokens are no longer
+      reachable through the BFF, and the family ends at its refresh expiry.
 8. **Calls to the API.** The wrapper adds `Authorization: Bearer`, the shared secret header, and the
    client IP header (ASSUMPTION A2). The client IP is the socket address of the request, or the last
    address that a configured trusted proxy added (MDN `X-Forwarded-For`).

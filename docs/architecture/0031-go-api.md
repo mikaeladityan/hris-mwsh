@@ -63,8 +63,9 @@ safety (plan → Discovery → Clarifications Q1). The user chose these limits:
    403 per endpoint, as today (BR1).
 7. **Auth.** PASETO v3.local stays, through `aidanwoods.dev/go-paseto`; a probe on 2026-12-21
    decrypted a token from the current API. Passwords stay argon2id PHC strings, verified with
-   `alexedwards/argon2id` (BR9). Act-as (ADR 0007) and durable revocation (ADR 0010) keep their
-   behavior.
+   `alexedwards/argon2id` (BR9). Act-as (ADR 0007), durable revocation (ADR 0010), refresh
+   rotation with reuse detection, and logout that revokes the whole refresh family under the account
+   session lock keep their behavior.
 8. **BFF only.** The server binds to `127.0.0.1` (ASSUMPTION A2). The `BFFCredential` middleware
    refuses a call without the shared secret header (constant-time compare) before any other work
    (BR3). The client IP header is read only after that check (BR7).
