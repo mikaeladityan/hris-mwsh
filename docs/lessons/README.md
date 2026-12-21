@@ -620,3 +620,4 @@ Lesson ids on staging differ from main for these lessons:
 | L577 | 2026-12-21 | docs | In a skill rewrite, keep every folded lesson line and run lessons.ts check in the docs track checks. | fold, folded, rewrite, skill, owner, lessons.ts check, docs worker, citation | active |
 | L578 | 2026-12-21 | process | Before the plan approval, record a probe run in the plan ledger; copy it to the probes file afterward. | probe, smoke test, agent-transport-probes, plan-gate, check:plan-gate, roster, O0, O3, discovery | active |
 | L579 | 2026-12-21 | backend | In a test of env defaults, clear every variable with a default; CI sets several of them. | TestLoadAppliesDefaults, config, envDefault, NODE_ENV, REDIS_DB, CI, sop-gate, hermetic, t.Setenv | active |
+| L580 | 2026-12-21 | database | Strip the query string from DATABASE_URL before you pass it to the goose CLI. | goose, DATABASE_URL, schema, up-to, pgx, probe | active |

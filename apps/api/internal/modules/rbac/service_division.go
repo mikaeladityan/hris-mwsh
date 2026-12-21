@@ -202,7 +202,11 @@ func (s *Service) CreateDivision(ctx context.Context, name string, parentID *str
 		out = toDivisionDTO(row)
 		return nil
 	})
+	if appErr := divisionUniqueConflict(err); appErr != nil {
+		return divisionDTO{}, appErr
+	}
 	if db.ErrorCode(err) == pgUniqueViolation {
+		// Another unique violation keeps the old answer.
 		return divisionDTO{}, conflict("Slug divisi sudah digunakan")
 	}
 	if err != nil {
@@ -286,6 +290,9 @@ func (s *Service) UpdateDivision(ctx context.Context, id string, patch divisionP
 		out = toDivisionDTO(row)
 		return nil
 	})
+	if appErr := divisionUniqueConflict(err); appErr != nil {
+		return divisionDTO{}, appErr
+	}
 	if err != nil {
 		return divisionDTO{}, wrap("update division", err)
 	}

@@ -13,6 +13,17 @@ An admin assigns permission keys to a Jabatan (Role). The editor has one checkbo
 per feature and automatic prerequisite keys, so an admin builds a correct Jabatan without
 knowing the key list.
 
+## Problem and impact
+
+Division name uniqueness (2026-12-21, branch `bugfix/division-name-unique`, tier Standard):
+- Problem: the rule "a Division name is unique among its siblings" lives only in the service. Rule D13
+  requires a database constraint too. A writer that skips the service check can store two sibling Divisions with one name.
+- Who: the RBAC admin (`system:division:manage`), and every later code path that writes `divisions`.
+- Outcome: the database refuses a duplicate sibling name, and the API answers 409 for it on every path, never 500.
+- Success signal: AC8–AC11 pass; the 2026-12-21 backend audit gap D13 is closed.
+- Non-goals: no change to the rule itself, to the slug rule, or to the screens.
+- Affected: module `rbac` (Division create and update), `apps/api/migrations/`, the `divisions` table.
+
 ## Codebase findings
 
 - Exists: the registry `CATALOG` (`packages/shared/src/rbac/permissions.ts`), 148 keys, 54 with
@@ -26,6 +37,23 @@ knowing the key list.
 - Exists: `PUT /rbac/roles/:id/permissions` replaces the full list; `assertPermissionsDelegable`
   refuses keys the actor does not hold (`role.service.ts:126-153`).
 - Not found: an access level concept; a generic dependency map.
+- Exists (2026-12-21): the sibling name check `assertSiblingNameFree` (`apps/api/internal/modules/rbac/service_division.go:153-166`,
+  query `DivisionSiblingNameTaken` at `apps/api/internal/modules/rbac/queries.sql:54-61`). Create and update run it under
+  the advisory lock `lockDivisionTree` (`service_division.go:181`, `:189`, `:230`, `:273`).
+- Not found (2026-12-21): a database constraint for that rule. `apps/api/migrations/00001_hris_init.sql:165` has only
+  `divisions_slug_key`.
+- Exists (2026-12-21): create maps every unique violation to "Slug divisi sudah digunakan" (`service_division.go:203`);
+  update maps none, so a unique violation there answers 500 (`service_division.go:286-288`).
+- Exists (2026-12-21): writers outside the service: the seed (`apps/api/internal/seed/queries.sql:15`, it skips a name
+  that exists, case-insensitive), `apps/api/internal/platform/db/dbtest/seed.go:37`, and six test fixtures. Probe
+  2026-12-21: with the index of BR8 on the test template, the full `go test -race` suite passed (27 packages, exit 0).
+- Data (2026-12-21): 0 duplicate sibling names in `hris_dev` and `hris_divname`. The data of the staging server is unknown.
+- Practice: a unique index treats NULL values as distinct; `NULLS NOT DISTINCT` exists from PostgreSQL 15
+  (https://www.postgresql.org/docs/current/indexes-unique.html). The repo supports PostgreSQL 14 or later (`AGENTS.md` →
+  Local setup), so the root level needs an expression: `COALESCE(parent_id, '')`
+  (https://www.postgresql.org/docs/current/indexes-expressional.html).
+- Recommendation (2026-12-21): one goose migration with a unique expression index on `(COALESCE(parent_id, ''), lower(name))`;
+  create and update map its unique violation, by constraint name, to the 409 of BR8.
 - Recommendation: a pure dependency map in `@hris/shared` (data, tested against the registry), and
   access levels computed in the frontend from the scope keys. No endpoint or schema change.
 
@@ -57,6 +85,7 @@ Out of scope:
 | BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | implemented |
 | BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
 | BR7 | A scoped Warehouse key meets the `warehouse:read` prerequisite (BR3) and has its own delegation case (BR5). The rules and examples are `docs/modules/warehouse/access-scope/README.md` BR14, BR15, AC23–AC28. | shared resolver + FE + backend | implemented |
+| BR8 | A Division name is unique among the Divisions with the same parent, case-insensitive. A hidden Division counts. The root Divisions (no parent) are one sibling group. A duplicate answers 409 "Nama divisi sudah digunakan di induk yang sama". Source: `service_division.go:153-166`, rule D13. | backend service (under `lockDivisionTree`) + unique index | implemented (docs/plans/2026-12-21-division-name-unique.md) |
 
 ## Acceptance criteria
 
@@ -69,12 +98,17 @@ Out of scope:
 | AC5 | Removed 2026-11-22: the PO draft bundle no longer holds `warehouse:read` (`docs/modules/purchase/receipt-flow/README.md` BR17), so clearing it clears no PO key. | – |
 | AC6 | Every key in the dependency map exists in the registry, and the map has no cycle. | shared test |
 | AC7 | Every registry key appears exactly once in the level map; every non-default level has a reason; a scope without a "Lihat" key adds no read prerequisite. | shared test |
+| AC8 | Given the Division "Keuangan" under parent P, when an admin creates or renames a Division under P to "keuangan", then the API answers 409 "Nama divisi sudah digunakan di induk yang sama" and no row changes. | route test |
+| AC9 | Given the root Division "Keuangan", when a writer that skips the service inserts the root Division "KEUANGAN", then the database refuses it with a unique violation of the BR8 index. | database test |
+| AC10 | Given a sibling insert with the same name that commits while a create or an update waits on the index, when the write finishes, then it answers 409 with the BR8 message, not 500 and not the slug message. | route test (held insert) |
+| AC11 | Given the Division "Keuangan" under P, when an admin creates "Keuangan" under another parent Q or at the root, then the API answers 201. | route test |
 
 ## Abuse cases
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Privilege escalation through auto-add | An admin without a prerequisite key selects a key; the editor auto-adds the prerequisite (since 2026-11-22 the PO draft bundle no longer holds `warehouse:read`) | The save is refused by delegation (403); nothing changes | BR5, S14 | existing delegation route test | implemented |
+| AB2 | Duplicate through a parallel or unchecked write | Two writes of one sibling name commit at the same time, or a new code path skips `assertSiblingNameFree` | One write succeeds; the other answers 409 (BR8); the table never holds two sibling rows with one name | BR8, D13, D14 | AC9, AC10 | implemented |
 
 ## SOP decisions
 
@@ -83,6 +117,39 @@ Out of scope:
 | H01 | Level map and dependency map in `packages/shared/src/rbac/` as explicit data per key, tested against the registry | One source; deterministic for all 148 keys; a new key fails the test until it gets a level |
 | H06 | No wire contract change | The save stays `PUT /roles/:id/permissions` with the full list |
 | S14 | Delegation stays the backend authority | Auto-add is UX only |
+| D13 | BR8 has a database constraint: the unique expression index `divisions_sibling_name_key` on `(COALESCE(parent_id, ''), lower(name))`, in goose migration `00002` (implemented, docs/plans/2026-12-21-division-name-unique.md). No `deleted_at` filter: a hidden Division counts | `NULLS NOT DISTINCT` needs PostgreSQL 15; the repo supports 14 or later |
+| D14 | The service check stays under `lockDivisionTree`; create and update map a unique violation of `divisions_sibling_name_key` to the BR8 409 and of `divisions_slug_key` to the slug 409, by constraint name | A writer that skips the lock still gets 409, never 500 |
+| D11 | The migration refuses a database that holds duplicate sibling names: it raises an error that names them and changes nothing (Q1) | No silent rename of data |
+
+## Coverage
+
+Division name uniqueness (2026-12-21):
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | `Problem and impact` |
+| C2 | Actors, permissions, scope | Clear | `system:division:manage`, existing route guards (`apps/api/internal/modules/rbac/routes.go`) |
+| C3 | Scope and non-goals | Clear | `Problem and impact` |
+| C4 | Rules and examples | Clear | BR8, AC8–AC11 |
+| C5 | Data, lifecycle, delete strategy | Clear | Hidden Divisions count (BR8). Existing duplicates stop the migration (Q1) |
+| C6 | States and transitions | N/A | No state change; hide and show stay as they are |
+| C7 | UX flow and list mode | N/A | No screen change; the 409 message exists |
+| C8 | Edge, failure, and abuse cases | Clear | AC10, AB2 |
+| C9 | Integrations and background work | N/A | No job or integration |
+| C10 | Non-functional, privacy, compliance | Clear | No personal data; the index build is one statement on a small table |
+| C11 | Impact on modules and the contract | Clear | `rbac` only; the contract already lists 409 for Division create and update (checked in the plan) |
+| C12 | Terminology | Clear | Division, Divisi induk (`docs/product-context.md`) |
+| C13 | Completion signal | Clear | AC8–AC11 as automated tests |
+
+## Clarifications
+
+### Session 2026-12-21
+
+- Q1 (C5): What does the migration do when a database already holds two sibling Divisions with one name? → It fails with a clear message that names the duplicates. An admin renames them, then runs the migration again. No data changes silently (user, 2026-12-21).
+
+## Ready
+
+Ready: 2026-12-21, user (division name uniqueness)
 
 ## Open questions
 
