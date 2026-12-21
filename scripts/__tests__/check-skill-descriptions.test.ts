@@ -128,8 +128,34 @@ test("resolves a relative link from the file that cites it", async () => {
     expect(errors).toEqual(["Dead path in .agents/skills/beta/references/a.md: ../../alpha/references/gone.md"]);
 });
 
+test("reports a placeholder or brace path under a missing directory", async () => {
+    const root = await fixture();
+    await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, "`docs/missing/<topic>.md` and `apps/api/src/old/{a,b}.ts`\n"));
+    const { errors } = await checkSkills(root);
+    expect(errors).toContain("Dead path in .agents/skills/alpha/SKILL.md: docs/missing/<topic>.md");
+    expect(errors).toContain("Dead path in .agents/skills/alpha/SKILL.md: apps/api/src/old/{a,b}.ts");
+});
+
+test("accepts a placeholder path under an existing directory", async () => {
+    const root = await fixture();
+    const body = "`docs/<topic>.md` `src/lib/<name>.ts` `references/*.md` `apps/api/src/lib/{a,b}.ts` `<module>/README.md`\n";
+    await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, body));
+    expect((await checkSkills(root)).errors).toEqual([]);
+});
+
+test("skips relative links in a template, but checks its repo paths", async () => {
+    const root = await fixture();
+    await put(root, ".agents/skills/alpha/templates/plan.md", "[readme](../modules/<module>/README.md) [x](../gone.md) `docs/gone/<topic>.md`\n");
+    const { errors } = await checkSkills(root);
+    expect(errors).toEqual(["Dead path in .agents/skills/alpha/templates/plan.md: docs/gone/<topic>.md"]);
+});
+
 test("skips placeholders, local-only files, URLs, and fenced code", async () => {
     const root = await fixture();
+    await mkdir(join(root, "docs/plans"), { recursive: true });
+    await mkdir(join(root, "docs/modules"), { recursive: true });
+    await mkdir(join(root, "apps/api/src/modules/application"), { recursive: true });
+    await mkdir(join(root, "apps/web/src/features"), { recursive: true });
     const body = [
         "`docs/plans/YYYY-MM-DD-<topic>.md` `apps/api/src/modules/application/<module>/` `apps/api/.../x.ts`",
         "`apps/web/src/features/*/` `docs/modules/{a,b}/` `apps/api/.env.test` `apps/api/dist/rpc.d.ts`",

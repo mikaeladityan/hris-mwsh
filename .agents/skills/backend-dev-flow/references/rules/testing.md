@@ -200,7 +200,7 @@ A golden fixture set proves a critical calculation with expected values from the
 A golden master records the current output, so it cannot prove that the output is correct.
 ADR 0019 owns the design. HRIS has no set yet; a payroll or leave accrual calculation is a likely first set.
 
-- One JSON set per calculation in `apps/api/src/test/golden/<calculation>.json`, and its runner
+- One JSON set per calculation, `<calculation>.json` in the `golden/` folder of `apps/api/src/test/`, and its runner
   `<calculation>.golden.test.ts`. The folder holds no other file.
 - Compute each expected value by hand from its `BRn` rule. Never copy a value from the
   implementation output, and never call the implementation to build an expected value.

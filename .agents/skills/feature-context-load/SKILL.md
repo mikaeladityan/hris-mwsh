@@ -42,7 +42,7 @@ Find the track from the request or the path:
      other positions. They are the input of the white-box review.
    - When `docs/modules/<module>/` does not exist yet, read the legacy module docs and say so in
      the output: `apps/api/docs/application/<feature>/README.md` and its
-     `frontend-integration.md` (FE prefers this file), then `docs/App/<module>/`. These files
+     `frontend-integration.md` (FE prefers this file). These files
      can be stale. When they disagree with `@hris/shared` or the code, the code wins; flag the
      difference.
    - Read the matching plan in `docs/plans/`. Extract the tasks of this track,

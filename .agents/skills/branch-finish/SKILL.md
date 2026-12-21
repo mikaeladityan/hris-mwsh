@@ -122,8 +122,8 @@ Check these. The status edits were made before the last CODE review round (`feat
   mode, the rows are `qa` with `Next: QA` (records done). Nobody edits them after the CODE
   approval: `team:queue` shows `qa-passed` from the PASS QA report. The next branch that touches
   a released row sets `implemented` (only rows that exist).
-- The Postman collection (`apps/api/docs/postman/<collection>.postman_collection.json`) has
-  the new or changed endpoints: `bun run --cwd apps/api postman:validate` exits 0.
+- The Postman collection (`module-documentation` → Project records) has the new or changed
+  endpoints: `bun run --cwd apps/api postman:validate` exits 0.
 - A change with UI scope has its black box cases in the QA report (`docs/qa/`), or the plan
   records `QA report: n/a — <reason>`.
 - The plan: every ledger row filled; the review records in `docs/reviews/` are linked.

@@ -172,7 +172,7 @@ Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 
 Use a golden fixture set for a critical calculation with business-approved examples (ADR 0019).
 
-1. Write the cases in `src/test/golden/<calculation>.json`. Compute each value by hand from its rule.
+1. Write the cases in `<calculation>.json` in the `golden/` folder of `src/test/`. Compute each value by hand from its rule.
 2. Write `<calculation>.golden.test.ts`. It only calls the implementation; it computes no expected value.
 3. Record each intermediate step and its rounding. Give each expected value a precision.
 4. Ask the business owner to approve the values. Record `approved_by`, `approved_on`, and `change_reason`.

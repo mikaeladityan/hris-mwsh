@@ -28,7 +28,7 @@ const PACKAGE_ROOTS = new Set(["src", "prisma", "scripts"]);
 const PACKAGES = ["apps/api", "apps/web", "packages/shared"];
 /** Local or generated files that a fresh checkout does not have. */
 const LOCAL_ONLY = /(^|\/)(\.env[^/]*|dist|node_modules|\.codegraph|\.design-board|\.turbo)(\/|$)/;
-/** Placeholders and patterns, not real paths. */
+/** Placeholders and patterns. Only the literal directory before the first one is checked. */
 const PLACEHOLDER = /[<>{}*?$|\\]|\.\.\.|YYYY/;
 const XML_TAG = /<\/?[A-Za-z][\w.-]*(?:\s[^<>]*)?\/?>/;
 
@@ -92,13 +92,24 @@ function citations(body: string): Citation[] {
     return out;
 }
 
+/**
+ * Returns the path to check: the path itself, or for a path with a placeholder or glob, its
+ * literal directory up to the last `/` before the first placeholder. Empty when no such directory.
+ */
+function literalPath(path: string): string {
+    const index = PLACEHOLDER.exec(path)?.index;
+    if (index === undefined) return path;
+    const cut = path.lastIndexOf("/", index);
+    return cut <= 0 ? "" : path.slice(0, cut + 1);
+}
+
 /** Returns the candidate files of a cited path, or an empty list when it is not a repo path. */
 function candidates(root: string, skillDirs: string[], fileDir: string, citation: Citation): string[] {
-    if (PLACEHOLDER.test(citation.path)) return [];
     if (/^[a-z][a-z0-9+.-]*:/i.test(citation.path) || citation.path.startsWith("#")) return [];
-    const path = citation.path.replace(/^\.\//, "").replace(/#.*$/, "").replace(/:\d.*$/, "");
+    const path = literalPath(citation.path.replace(/^\.\//, "").replace(/#.*$/, "").replace(/:\d.*$/, ""));
     if (path.length === 0 || LOCAL_ONLY.test(path)) return [];
-    if (citation.link) return [resolve(fileDir, path)];
+    // A template is copied elsewhere; its relative links resolve at the copy, not in the skill.
+    if (citation.link) return fileDir.split(sep).includes("templates") ? [] : [resolve(fileDir, path)];
     const first = path.split("/")[0] ?? "";
     if (!path.includes("/")) return [];
     const out: string[] = [];
