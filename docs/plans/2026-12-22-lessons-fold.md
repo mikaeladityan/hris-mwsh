@@ -69,9 +69,16 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | audit | – | claude:opus | 7ca68bd | `bun .agents/skills/lessons-learned/scripts/lessons.ts audit` | 0 | 19 active; 9 already cited by an owner file |
+| launch | T1–T2 | claude:sonnet (Orca `ctx_9e1b43624cea`, run `run_1418f4797da8`) | 62207b2 | `orca orchestration worker-start --spec-file /tmp/hris-fold/spec-fold.md` | 0 | worker_done, outcome succeeded |
+| T1 | T1 | claude:sonnet | 62207b2 → b229629 | `lessons.ts check`; `bun run check:skills`; `git diff --check` | 0 | 8 owner lines written or changed as the fold table says; 16 entry files removed with `git rm`; 16 index rows `folded → <owner file>` |
+| T2 | T2 | claude:sonnet | b229629 → 096630e | `lessons.ts check`; `lessons.ts audit` | 0 | L529, L571, L573 have a `Retired:` line and `Status: retired`; index rows `retired`; audit: 0 active |
+| verify (orchestrator) | – | claude:opus | 096630e | `lessons.ts check`; `bun run check:skills`; `git diff --check 62207b2 HEAD`; placement read of each new line | 0 | `lessons: ok (580 lessons: 0 active, 548 folded, 32 retired)`; `skill-check: 39 skills, descriptions 10652/11000 characters, 0 error`; the worker report said 9 lines, the diff holds the 8 of the spec |
+| self-review ARC | – | claude:opus | 096630e | `lessons-learned` → Fold step 4 checks | 0 | each new line stands alone, keeps the conditions of its rule, and has at most 20 words per instruction sentence |
 
 ## Record
 
 QA report: n/a — a docs change with no endpoint, screen, or form
 
-Lessons: PENDING
+Verify: `lessons.ts check` exit 0 (0 active, 548 folded, 32 retired, no fold warning); `bun run check:skills` exit 0; `git diff --check` clean. A docs-only change runs no build or tests (testing policy).
+
+Lessons: none — no failed command, retry, or accepted finding in this job
