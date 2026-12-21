@@ -79,9 +79,12 @@ its hand-off.
 | self-review ARC | – | claude:opus | c2290bf | plan checklist against the diff | 0 | F1–F6 done; ADR 0019 keeps its decision text and adds an amendment; the new lines keep their `(L0NN)` ids |
 | review DESIGN r1 | – | codex:gpt-6-luna high | 328f874 | `codex exec -s read-only` (`/tmp/hris-fold/goalign-r1.txt`) | 0 | REVISE: F1 low accepted; `docs/reviews/2026-12-22-skills-go-alignment-design-r1.md`. The golden checks of Decision 6 hold |
 | fix F1 | T2 | claude:sonnet (send, `ctx_3889e490ad18`) | 328f874 → f3dbdc2 | `git diff --check`; `bun run check:skills` | 0 | the sentence is two sentences; no lesson, a one-step slip |
+| review DESIGN r2 | – | codex:gpt-6-luna high | 99b9cf5 | delta review (`/tmp/hris-fold/goalign-r2.txt`) | 0 | APPROVED, no finding; `docs/reviews/2026-12-22-skills-go-alignment-design-r2.md` |
 
 ## Record
 
 QA report: n/a — a docs and script-check change with no endpoint, screen, or form
+
+Review: DESIGN r1 REVISE (F1 low accepted, fixed in f3dbdc2), r2 APPROVED at 99b9cf5.
 
 Lessons: none — the one incident (runner inside `testdata`) was a spec slip that the orchestrator found before review; the owner text now states the rule
