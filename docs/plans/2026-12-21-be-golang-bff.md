@@ -240,7 +240,13 @@ Research (checked 2026-12-21):
 
 ### Ready
 
-Not ready.
+Ready: 2026-12-21, user (Mikael). Summary: Go API on `net/http` + TanStack Start BFF with a Redis session,
+16 rules, 19 examples, 4 ASSUMPTION rows.
+
+SA hand-off (solo): self-review done against `feature-discovery/references/coverage.md` §2 and §4. No
+visible screen change, so no `ui.md` requirement. Open items for `ARC`: the ADRs that supersede ADR 0001
+(contract) and ADR 0003 (jobs), the Go module layout per feature, the permission catalog format, the
+BFF session and CSRF design, and the track split of the build. Next: ARC.
 
 ## Ledger
 
