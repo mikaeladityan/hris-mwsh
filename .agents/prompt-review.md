@@ -131,7 +131,7 @@ Required:
    fix is at the root cause, and the `Security:` section covers the diff. Then read the relevant code. At the CODE
    stage, open every changed or new file, including tests.
 3. Apply the rule catalogs for the layers that the change touches:
-   - Backend (`apps/api`, `packages/shared`): `.agents/skills/backend-dev-flow/references/rules.md`
+   - Backend (`apps/api`, `packages/contract`): `.agents/skills/backend-dev-flow/references/rules.md`
      and the files it points to.
    - Frontend (`apps/web`): `.agents/skills/frontend-dev-flow/references/rules.md` and the
      files it points to.
@@ -163,7 +163,7 @@ Required:
    backend contract), tasks without `REQUIRED SKILL` or `Verification`, edge cases and
    security risks that are not handled, and SOP violations.
    CODE: look for bugs, regressions, violations of the module docs, the plan, or the rules, security
-   and authorization gaps (a route without `requirePerm`, a missing activity log on a mutation, IDOR),
+   and authorization gaps (a route without `RequirePerm`, a missing activity log on a mutation, IDOR),
    contract drift (a local frontend copy of an `@hris/shared` schema, a backend wire schema that
    is not re-exported from `@hris/shared`, broken enum parity), tests that
    only confirm the implementation, missing 401/403 tests, and changed files without tests.
