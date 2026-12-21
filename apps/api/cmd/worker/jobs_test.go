@@ -1,0 +1,74 @@
+package main
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"os"
+	"testing"
+
+	"github.com/riverqueue/river"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(dbtest.Run(m, "cmdworker"))
+}
+
+// strangerArgs is a job kind that no module registered.
+type strangerArgs struct{}
+
+func (strangerArgs) Kind() string { return "stranger" }
+
+// ADR 0034: cmd/worker registers the worker of every job kind and the periodic job of each cleanup.
+// River refuses an insert of a kind that has no worker, so an insert proves the registration.
+func TestWorkerRegistersEveryJobKind(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.Pool(t)
+	if err := jobs.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{RefreshTokenRetentionDays: 30}
+	workers, periodic, err := buildJobs(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(periodic) != 2 {
+		t.Fatalf("periodic jobs = %d, want 2 (refresh token cleanup, activity log retention)", len(periodic))
+	}
+	client, err := jobs.NewWorkerClient(pool, workers, periodic)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	for _, tc := range []struct {
+		name    string
+		args    river.JobArgs
+		wantErr bool
+	}{
+		{"refresh token cleanup", auth.CleanupArgs{}, false},
+		{"activity log cleanup", activitylog.CleanArgs{Days: 400, ActorEmail: "a@example.test"}, false},
+		{"a kind nobody registered", strangerArgs{}, true},
+	} {
+		sp, err := tx.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.InsertTx(ctx, sp, tc.args, nil)
+		_ = sp.Rollback(ctx)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("%s: insert error = %v, wantErr %v", tc.name, err, tc.wantErr)
+		}
+	}
+}
