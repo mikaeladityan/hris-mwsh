@@ -1,127 +1,84 @@
-# Template 05 — `<feature>.controller.ts`, `<feature>.route.ts`, Mount
+# Template 05 — `handler.go`, `routes.go`, and the mount
 
-## `<feature>.controller.ts`
+The handler is thin (A04): it reads the validated request, calls the service once, writes the activity log, and writes the response.
+It holds no SQL and no business rule. Copy `apps/api/internal/modules/user/handler.go` and `apps/api/internal/modules/rbac/routes.go`.
 
-Thin handlers: read the validated input, call one service function, write the activity log for a
-mutation, return through `sendSuccess` (A04, S02, H05). No Prisma, no business `if`s.
+## `handler.go`
 
-```ts
-import type { Context } from "hono";
-import { sendSuccess, csvResponse } from "../../../lib/api.response.js";
-import { getValidated } from "../../../lib/validator.js";
-import { logActivity } from "../../../lib/activity-logger.js";
-import * as employeeService from "./employee.service.js";
-import type { ParamEmployeeDTO, QueryEmployeeDTO, RequestEmployeeDTO } from "./employee.schema.js";
-import type { RequestUser } from "../../../types/index.js";
+```go
+package employee
 
-export const listHandler = async (c: Context) => {
-    const query = getValidated<QueryEmployeeDTO>(c, "query");
-    return sendSuccess(c, await employeeService.list(query), 200);
-};
+type handler struct{ svc *Service }
 
-export const detailHandler = async (c: Context) => {
-    const { slug } = getValidated<ParamEmployeeDTO>(c, "param");
-    return sendSuccess(c, await employeeService.detail(slug), 200);
-};
+func decodeBody[T any](r *http.Request) (T, error) {
+	var v T
+	if err := json.NewDecoder(r.Body).Decode(&v); err != nil {
+		return v, httpx.BadRequest("Request body could not be read", "")
+	}
+	return v, nil
+}
 
-export const createHandler = async (c: Context) => {
-    const body = getValidated<RequestEmployeeDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await employeeService.create(body, actorEmail);
-    await logActivity(c, "CREATE", `Karyawan: ${data.name} [${data.code}]`);
-    return sendSuccess(c, data, 201);
-};
-
-export const updateHandler = async (c: Context) => {
-    const { slug } = getValidated<ParamEmployeeDTO>(c, "param");
-    const body = getValidated<Partial<RequestEmployeeDTO>>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await employeeService.update(slug, body, actorEmail);
-    await logActivity(c, "UPDATE", `Karyawan: ${data.name} [${data.code}]`);
-    return sendSuccess(c, data, 200);
-};
-
-export const softDeleteHandler = async (c: Context) => {
-    const { slug } = getValidated<ParamEmployeeDTO>(c, "param");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await employeeService.softDelete(slug, actorEmail);
-    await logActivity(c, "DELETE", `Soft deleted employee ${slug}`);
-    return sendSuccess(c, data, 200);
-};
-
-export const exportHandler = async (c: Context) => {
-    const query = getValidated<QueryEmployeeDTO>(c, "query");
-    const buffer = await employeeService.exportCsv(query);
-    return csvResponse(buffer, `employees-export-${Date.now()}.csv`);
-};
+func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
+	user, _ := auth.UserFrom(r.Context())            // the actor never comes from the body (S10)
+	body, err := decodeBody[contract.RequestEmployeeCreate](r)
+	if err != nil {
+		return err
+	}
+	created, err := h.svc.CreateEmployee(r.Context(), toCreateInput(body), user.Email)
+	if err != nil {
+		return err
+	}
+	h.svc.activity.Log(r.Context(), activity.Create, "Karyawan dibuat: "+created.Name) // every mutation (S02)
+	httpx.WriteSuccess(w, http.StatusCreated, created)
+	return nil
+}
 ```
 
-- Import the service as a namespace: `import * as employeeService`.
-- The actor comes from the token: `(c.get("user") as RequestUser).email` (and `.id` when the
-  service needs the account id). Never from the body (S10).
-- `hasPerm(c, key)` (from `src/lib/validator.ts`) strips RBAC-gated response fields; it mirrors
-  the `is_system` bypass of `requirePerm`.
-- A document action with a replay: `if (replayed) return sendSuccess(c, document, 200);` before
-  `logActivity`, so a retry writes no second log row.
-- PATCH of a subset uses `Pick<RequestFeatureDTO, "field">` inline.
+- The handler returns an `error`; `httpx.Handler` turns it into the error envelope.
+- Status codes: 200 read and update, 201 create, 202 job inserted (H05).
+- A path value is `r.PathValue("slug")`. The request validator already checked its type and bounds against the spec (H03).
+- A list handler calls `httpx.CheckListWindow(page, take)` before the service (D10).
+- A response with a field that only some readers may see strips it with `rbac.HasPerm(user, key)`.
+- A file response or a CSV has its own helper; see `export-csv` and `file-upload`.
 
-## `<feature>.route.ts`
+## `routes.go`
 
-```ts
-import { Hono } from "hono";
-import { requirePerm } from "../../../middleware/permission.js";
-import { validate } from "../../../lib/validator.js";
-import { PERMISSIONS } from "../../../lib/permissions.js";
-import { ParamEmployeeSchema, QueryEmployeeSchema, RequestEmployeeSchema } from "./employee.schema.js";
-import { createHandler, detailHandler, exportHandler, listHandler, softDeleteHandler, updateHandler } from "./employee.controller.js";
-import importRoute from "./import/import.route.js";
-import type { RequestUser } from "../../../types/index.js";
+```go
+package employee
 
-const employeeRoute = new Hono<{ Variables: { user: RequestUser } }>();
+const basePath = "/api/app/employee"
 
-// Sub-routers and static paths BEFORE dynamic /:slug — Hono matches top-down.
-employeeRoute.route("/import", importRoute);
+// Register mounts the module routes. Each pattern has a method. The chain order is fixed, so 401 comes
+// before 403 and 403 before 422.
+func Register(mux *http.ServeMux, d deps.Deps) {
+	h := &handler{svc: NewService(d.Pool, d.Logger)}
 
-employeeRoute.get("/", requirePerm(PERMISSIONS.employee.read), validate("query", QueryEmployeeSchema), listHandler);
-employeeRoute.post("/", requirePerm(PERMISSIONS.employee.create), validate("json", RequestEmployeeSchema), createHandler);
-employeeRoute.get(
-    "/export",
-    requirePerm(PERMISSIONS.employee.read),
-    validate("query", QueryEmployeeSchema.omit({ page: true, take: true })),
-    exportHandler,
-);
+	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
+		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm}, extra...)
+		chain = append(chain, d.Validate)
+		mux.Handle(pattern, httpx.Chain(httpx.Handler(fn), chain...))
+	}
 
-employeeRoute.get("/:slug", requirePerm(PERMISSIONS.employee.read), validate("param", ParamEmployeeSchema), detailHandler);
-employeeRoute.put(
-    "/:slug",
-    requirePerm(PERMISSIONS.employee.update),
-    validate("param", ParamEmployeeSchema),
-    validate("json", RequestEmployeeSchema.partial()),   // derived inline, never exported (H01)
-    updateHandler,
-);
-employeeRoute.delete("/:slug", requirePerm(PERMISSIONS.employee.delete), validate("param", ParamEmployeeSchema), softDeleteHandler);
-
-export default employeeRoute;   // R006
+	route("GET "+basePath, h.list, middleware.RequirePerm(rbac.EmployeeRead))
+	route("GET "+basePath+"/{slug}", h.get, middleware.RequirePerm(rbac.EmployeeRead))
+	route("POST "+basePath, h.create, middleware.RequirePerm(rbac.EmployeeCreate))
+	route("PATCH "+basePath+"/{slug}", h.update, middleware.RequirePerm(rbac.EmployeeUpdate))
+	route("DELETE "+basePath+"/{slug}", h.softDelete, middleware.RequirePerm(rbac.EmployeeDelete))
+}
 ```
 
-- Order per registration: `requirePerm` → (`bodyLimit`) → `validate(...)` → handler (S01, S06, H02, H03).
-- `PERMISSIONS.<group>.<leaf>` (re-exported by `src/lib/permissions.ts`) or the literal key; both
-  are typed as `PermissionKey`, so a key outside the registry does not compile.
-- Every route has its own `requirePerm`, including `/export`, `/import/*`, `/sheet/*`, and
-  `/report/*` (BSEC001). S01 exceptions (authenticated-only under `me/`, global lookup read):
-  `../../backend-dev-flow/references/rules/security.md` → S01.
-- The `Variables: { user: RequestUser }` generic types `c.get("user")`.
+- `RequirePerm` uses the generated constant of `apps/api/internal/platform/rbac/permissions_gen.go` (S01). `RequireAnyPerm` only with a written reason.
+- A static path such as `/trash/clean` is a more specific pattern than `/{slug}`. It needs no registration order.
+- A route with a large body adds `middleware.BodyLimit(n, message)` between the permission and `d.Validate` (S06).
+- Every sub-route is gated by itself. No route relies on a parent (BSEC001).
+- The self-service routes under `apps/api/internal/modules/me/` are the only routes without `RequirePerm` (S01).
 
 ## Mount
 
-```ts
-// a new top-level feature — src/modules/application/app.routes.ts
-import employeeRoute from "./employee/employee.route.js";
-appRoutes.route("/employee", employeeRoute);
-
-// a sub-feature — in the parent route, before the parent's dynamic routes
-rbacRoute.route("/divisions", divisionRoute);
+```go
+// apps/api/internal/app/app.go — in NewHandler, with the other modules
+employee.Register(router, d)
 ```
 
-`app.routes.ts` already applies `authenticate` and `requireActive`. Never mount an application
-route in `src/app.ts`.
+Add the import. `apps/api/internal/app/app_test.go` boots the real handler. The route table test in `apps/api/internal/parity/`
+checks that every spec operation has a registered route.

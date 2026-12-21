@@ -1,121 +1,101 @@
-# Template 02 — Errors and the Shared Contract (Schemas + DTOs)
+# Step 2 and 4 — Contract (OpenAPI) and `errors.go`
 
-## Errors (in the service file)
+The wire contract is the OpenAPI spec in `packages/contract/openapi/` (ADR 0032). There is no hand-written
+wire struct in Go and no Zod wire schema. A contract change starts in the spec.
 
-HRIS has no per-module error enum. A service throws `AppError` subclasses from
-`src/lib/errors.ts` (E01). Repeated errors become module-private factories at the top of the
-service, so every path uses the same message and code:
+## Spec files
 
-```ts
-import { BadRequestError, ConflictError, NotFoundError } from "../../../lib/errors.js";
+| File | Holds |
+|---|---|
+| `packages/contract/openapi/paths/<module>.yaml` | One entry per path and method: `operationId`, `tags`, `x-permission`, parameters, request body, responses |
+| `packages/contract/openapi/components/<module>.yaml` | Request and response schemas, enums |
+| `packages/contract/openapi/openapi.yaml` | The tag and one `$ref` per path |
 
-const employeeNotFound = () => new NotFoundError("Karyawan tidak ditemukan");
-const alreadyInTrash = () => new BadRequestError("Karyawan sudah ada di trash");
-const staleVersion = () => new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION");
+Copy `packages/contract/openapi/paths/master.yaml` and `packages/contract/openapi/components/master.yaml`.
+
+```yaml
+# paths/employee.yaml
+/api/app/employee:
+  get:
+    operationId: employeeList
+    tags: [employee]
+    summary: List employees
+    x-permission: "employee:read"
+    parameters:
+      - name: page
+        in: query
+        schema: { type: integer, minimum: 1, default: 1 }
+      - name: take
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 500, default: 20 }
+    responses:
+      "200":
+        description: A page of employees.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  properties:
+                    data:
+                      $ref: "../components/employee.yaml#/ResponseEmployeeList"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
 ```
 
-- Messages are Indonesian and safe to show (E04).
-- Pass a specific `code` when the frontend must react differently (`STALE_VERSION`,
-  `IDEMPOTENCY_CONFLICT`). Write the codes in the module's `api.md`.
-- Map Prisma errors with `src/lib/prisma-errors.ts` (E03): duplicate → 400, not found → 404,
-  FK RESTRICT → 409.
+- Every operation names its key in `x-permission` (S01). `x-guards` lists extra guards (`forbid-act-as`, `system-only`).
+- Name schemas `Request<Feature><Action>` and `Response<Feature>`. A per-operation request schema needs a real shape
+  difference (create-only field, required `version`, different bounds), as H01 says.
+- Set `maxLength` on every string, `maxItems` on every array, and the page-size maximum on every list (S22).
+- A paged list uses the shared list shape of `packages/contract/openapi/components/common.yaml` (`PagedMeta`, `QueryEcho`; ADR 0032 §6).
+  Copy the `page` and `take` parameters of `paths/master.yaml`.
+- Do not let a request carry `status`, a price, `created_by`, or a document number (S10).
+- After an edit, run `bun run --cwd packages/contract generate`. It writes `apps/api/internal/contract/api.gen.go`,
+  `packages/contract/src/api.gen.ts`, and the bundled spec. Commit them with the spec.
+- Run `bun run --cwd packages/contract gate`.
 
-## The contract — `packages/shared/src/<module>/<feature>.schema.ts`
+The Go side uses the generated types: `contract.RequestEmployeeCreate`, `contract.ResponseEmployee`.
+The request validator (`d.Validate`) checks each request against the spec before the handler runs.
 
-```ts
-// packages/shared/src/employee/employee.schema.ts
-import { z } from "zod";
-import { zDate, zQueryBool, zQueryNumber } from "../lib/boundary.js";
-import { EmploymentType } from "../enums.js";
+## `errors.go`
 
-// Request: every field a client may send. Server-computed fields (slug, updated_by, timestamps) are absent (S10).
-export const RequestEmployeeSchema = z.object({
-  code: z.string().trim().max(15)
-    .refine((value) => value === "" || /^[A-Za-z0-9-]+$/.test(value), { message: "Nomor karyawan hanya boleh huruf, angka, dan tanda hubung" })
-    .transform((value) => value === "" ? undefined : value)
-    .optional(),
-  name: z.string().trim().min(1, "Nama karyawan wajib diisi").max(100),
-  nationality: z.string().trim().max(100).transform((value) => value === "" ? null : value).nullable().optional(),
-  phone: z.string().trim().max(20).transform((value) => value === "" ? null : value).nullable().optional(),
-  employment_type: z.enum(EmploymentType).default("PERMANENT"),
-});
-export type RequestEmployeeDTO = z.input<typeof RequestEmployeeSchema>;
+Error factories return `*httpx.AppError`. Copy `apps/api/internal/modules/user/errors.go`.
 
-// Response: one schema for detail and list items.
-export const ResponseEmployeeSchema = z.object({
-  code: z.string(),
-  name: z.string(),
-  slug: z.string(),
-  nationality: z.string().nullable(),
-  phone: z.string().nullable(),
-  employment_type: z.enum(EmploymentType),
-  updated_by: z.string().nullable(),
-  deleted_at: zDate.nullable(),
-  created_at: zDate,
-  updated_at: zDate,
-});
-export type ResponseEmployeeDTO = z.infer<typeof ResponseEmployeeSchema>;
+```go
+package employee
 
-export const EMPLOYEE_SORT_KEYS = ["name", "nationality", "updated_at", "created_at"] as const;
+import (
+	"errors"
 
-// Query: URL strings → validated values through the boundary helpers (no z.coerce, R009).
-export const QueryEmployeeSchema = z.object({
-  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
-  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
-  search: z.string().trim().optional(),
-  employment_type: z.enum(EmploymentType).optional(),
-  sortBy: z.enum(EMPLOYEE_SORT_KEYS).default("updated_at").optional(),
-  sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-  trash: zQueryBool.optional(),
-});
-export type QueryEmployeeDTO = z.infer<typeof QueryEmployeeSchema>;
+	"github.com/jackc/pgx/v5/pgconn"
 
-// Param: used by the route only.
-export const ParamEmployeeSchema = z.object({
-  slug: z.string().trim().min(1, "Slug karyawan tidak valid"),
-});
-export type ParamEmployeeDTO = z.infer<typeof ParamEmployeeSchema>;
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+)
+
+func errEmployeeNotFound() *httpx.AppError { return httpx.NotFound("Karyawan tidak ditemukan", "") }
+
+func errEmployeeEmailTaken() *httpx.AppError {
+	return httpx.Conflict("Email karyawan sudah digunakan", "", nil)
+}
+
+const pgUniqueViolation = "23505"
+
+func pgCode(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code
+	}
+	return ""
+}
 ```
 
-Rules (H01, H02):
-- Base pairs. No mechanical derivative: no exported `RequestEmployeeSchema.partial()` copy, no
-  exported `Partial<…>` type. The route uses `RequestEmployeeSchema.partial()` inline; the service
-  takes `Partial<RequestEmployeeDTO>`.
-- Export a `Request<F><Action>Schema` + DTO only for a real shape difference: a create-only
-  field, a required `version` on update, or a different default or refine
-  (`backend-dev-flow/references/rules/api.md` → H01). The example has none, so it has no such schema.
-- `z.input<>` for the Request DTO; `z.infer<>` for Response, Query, Param.
-- Enums from `../enums.js`; never inline arrays, never `@prisma/client`.
-- A list returns `PaginatedResponse<ResponseEmployeeDTO, QueryEmployeeDTO>` (from `@hris/shared`). No list schema.
-- Booleans in a query use `zQueryBool`; numbers use `zQueryNumber.pipe(...)`; dates use `zDate`.
-- Add schema tests next to the file (`<feature>.schema.test.ts`) for boundary cases: empty
-  string to `null`, max lengths, invalid enum, query numbers.
-
-## The BE re-export — `apps/api/src/modules/application/<module>/<feature>.schema.ts`
-
-```ts
-export * from "@hris/shared/employee/employee.schema";
-```
-
-Add only BE-internal schemas below the re-export: BullMQ job payloads, CSV sanitizers, export
-column constants. Never a wire schema.
-
-## Wire mapping in the service
-
-```ts
-const mapResponse = (row: Employee): ResponseEmployeeDTO => ({
-    code: row.code,
-    name: row.name,
-    slug: row.slug,
-    nationality: row.nationality,
-    phone: row.phone,
-    employment_type: row.employment_type,
-    updated_by: row.updated_by,
-    deleted_at: row.deleted_at,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-});
-```
-
-The mapper drops internal columns (`id`, `address` when the DTO does not declare it) (H04).
-Convert `Decimal` fields deliberately when the DTO declares a number.
+- Constructors: `httpx.NotFound`, `BadRequest`, `Unauthorized`, `Forbidden`, `Validation`, `Conflict`, `TooManyRequests`
+  (`apps/api/internal/platform/httpx/errors.go`). The second argument is a stable `UPPER_SNAKE` code, or `""` for the default (E01).
+- Message text is Indonesian when the web app shows it. Do not return internal error text and do not build a 500 by hand (E04, E05).
+- Only `httpx.WriteError` renders an error. A handler returns it.
+- A rule that the schema cannot state (trim, at least one field) returns `httpx.Validation("Validasi gagal", []issue{...})`.
