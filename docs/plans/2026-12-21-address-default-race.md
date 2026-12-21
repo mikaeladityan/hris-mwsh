@@ -35,7 +35,7 @@ Modules: `me` (self-service addresses; no module docs folder)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-21 (Plan stop, flow §5); GitHub tracking: no
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
