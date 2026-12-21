@@ -32,6 +32,8 @@ var signatureRules = imageRules{
 	missing:  "File tanda tangan wajib diisi",
 	badType:  signatureFormatMessage,
 	tooLarge: "Ukuran tanda tangan maksimal 2 MB",
+	maxSide:  800,
+	output:   formatPNG,
 }
 
 func (s *service) toSignature(ctx context.Context, id, key string, created store.GetActiveSignatureRow) (contract.ResponseSignature, error) {

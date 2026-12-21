@@ -33,15 +33,15 @@ func TestUploadPhotoStoresTheImageAndAnswersASignedURL(t *testing.T) {
 	wantStatus(t, rec, 200)
 	url := get[string](t, objectOf(t, rec), "photo")
 	key, ok := photoOf(e, "a1")
-	if !ok || !strings.HasPrefix(key, "accounts/a1/") || !strings.HasSuffix(key, ".png") {
-		t.Fatalf("stored key = %q, want accounts/a1/<uuid>.png", key)
+	if !ok || !strings.HasPrefix(key, "accounts/a1/") || !strings.HasSuffix(key, ".jpg") {
+		t.Fatalf("stored key = %q, want accounts/a1/<uuid>.jpg", key)
 	}
 	if url != "https://cdn.example.com/"+key+"?ttl=3600" {
 		t.Fatalf("photo url = %q, want the signed URL of %q", url, key)
 	}
 	putKey, body, contentType := e.store.lastPut()
-	if putKey != key || contentType != "image/png" || !bytes.Equal(body, png) {
-		t.Fatalf("stored object: key=%q type=%q, want %q image/png with the uploaded bytes", putKey, contentType, key)
+	if putKey != key || contentType != "image/jpeg" || !bytes.HasPrefix(body, []byte{0xFF, 0xD8}) {
+		t.Fatalf("stored object: key=%q type=%q, want %q image/jpeg with JPEG bytes", putKey, contentType, key)
 	}
 	e.wantActivity("a1@example.test", "UPDATE", "Updated profile photo")
 }
@@ -52,7 +52,7 @@ func TestUploadPhotoAcceptsJPEGAndWebP(t *testing.T) {
 	tok := e.token("a1")
 
 	wantStatus(t, e.upload(tok, photoPath, filePart("a.jpg", "image/jpeg", jpegBytes(t))), 200)
-	wantStatus(t, e.upload(tok, photoPath, filePart("a.webp", "image/webp", webpBytes())), 200)
+	wantStatus(t, e.upload(tok, photoPath, filePart("a.webp", "image/webp", realWebP(t))), 200)
 }
 
 func TestUploadPhotoDeletesTheOldObjectWhenReplacing(t *testing.T) {

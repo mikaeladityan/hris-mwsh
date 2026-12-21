@@ -25,6 +25,7 @@ require (
 	github.com/riverqueue/river/riverdriver/riverpgxv5 v0.51.3
 	github.com/riverqueue/river/rivertype v0.51.3
 	github.com/robfig/cron/v3 v3.0.1
+	golang.org/x/image v0.49.0
 )
 
 require (

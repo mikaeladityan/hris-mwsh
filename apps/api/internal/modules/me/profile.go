@@ -32,6 +32,8 @@ var photoRules = imageRules{
 	missing:  "File required",
 	badType:  "Unsupported image type",
 	tooLarge: "Image too large",
+	maxSide:  512,
+	output:   formatJPEG,
 }
 
 func (s *service) profile(ctx context.Context, accountID string) (contract.ResponseMeProfile, error) {

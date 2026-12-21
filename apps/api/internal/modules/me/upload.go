@@ -20,6 +20,10 @@ type imageRules struct {
 	badType string
 	// tooLarge is the 413 message when the image is over maxFile.
 	tooLarge string
+	// maxSide is the side of the square the stored image fits inside.
+	maxSide int
+	// output is the format of the stored image.
+	output outputFormat
 }
 
 // imageFile is an accepted upload.
@@ -48,8 +52,7 @@ func readImage(r *http.Request, rules imageRules) (imageFile, error) {
 	fh := headers[0]
 
 	declared := mediaType(fh.Header.Get("Content-Type"))
-	ext, ok := imageExt[declared]
-	if !ok {
+	if _, ok := imageExt[declared]; !ok {
 		return imageFile{}, httpx.Validation(rules.badType, nil)
 	}
 	if fh.Size > rules.maxFile {
@@ -65,6 +68,10 @@ func readImage(r *http.Request, rules imageRules) (imageFile, error) {
 		return imageFile{}, httpx.Validation(rules.missing, nil)
 	}
 	contentType, err := checkImage(declared, data)
+	if err == nil {
+		// Decode and encode again: the stored bytes never hold the metadata of the source.
+		data, err = reencode(data, contentType, rules.maxSide, rules.output)
+	}
 	switch {
 	case errors.Is(err, errImageType):
 		return imageFile{}, httpx.Validation(rules.badType, nil)
@@ -73,5 +80,5 @@ func readImage(r *http.Request, rules imageRules) (imageFile, error) {
 	case err != nil:
 		return imageFile{}, err
 	}
-	return imageFile{data: data, contentType: contentType, ext: ext}, nil
+	return imageFile{data: data, contentType: rules.output.contentType, ext: rules.output.ext}, nil
 }
