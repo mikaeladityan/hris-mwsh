@@ -7,17 +7,168 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const ping = `-- name: Ping :one
-SELECT 1::int AS alive
+const countActivityLogs = `-- name: CountActivityLogs :one
+SELECT count(*)::bigint
+FROM logging_activities
+WHERE ($1::"LogActivities" IS NULL OR activity = $1::"LogActivities")
+  AND ($2::text IS NULL OR email ILIKE '%' || $2::text || '%' ESCAPE '\')
+  AND ($3::text IS NULL OR description ILIKE '%' || $3::text || '%' ESCAPE '\')
+  AND ($4::timestamp IS NULL OR created_at >= $4::timestamp)
+  AND ($5::timestamp IS NULL OR created_at < $5::timestamp)
 `
 
-// Placeholder: sqlc needs one query per package, so `sqlc diff` passes before the module has its own.
-// Delete it when the module adds its first real query.
-func (q *Queries) Ping(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, ping)
-	var alive int32
-	err := row.Scan(&alive)
-	return alive, err
+type CountActivityLogsParams struct {
+	Activity NullLogActivities
+	Email    pgtype.Text
+	Search   pgtype.Text
+	DateFrom pgtype.Timestamp
+	DateTo   pgtype.Timestamp
+}
+
+// Exact count of every match. The service uses it when `search` or `email` is set (BR8, BR9).
+func (q *Queries) CountActivityLogs(ctx context.Context, arg CountActivityLogsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActivityLogs,
+		arg.Activity,
+		arg.Email,
+		arg.Search,
+		arg.DateFrom,
+		arg.DateTo,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countActivityLogsCapped = `-- name: CountActivityLogsCapped :one
+SELECT count(*)::bigint
+FROM (
+    SELECT 1
+    FROM logging_activities
+    WHERE ($1::"LogActivities" IS NULL OR activity = $1::"LogActivities")
+      AND ($2::timestamp IS NULL OR created_at >= $2::timestamp)
+      AND ($3::timestamp IS NULL OR created_at < $3::timestamp)
+    LIMIT $4::int
+) AS capped
+`
+
+type CountActivityLogsCappedParams struct {
+	Activity NullLogActivities
+	DateFrom pgtype.Timestamp
+	DateTo   pgtype.Timestamp
+	Cap      int32
+}
+
+// Counts at most `cap` rows: the service passes MAX_LIST_WINDOW + 1, so one extra row tells a capped
+// total from an exact one (BR8, BR9).
+func (q *Queries) CountActivityLogsCapped(ctx context.Context, arg CountActivityLogsCappedParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countActivityLogsCapped,
+		arg.Activity,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Cap,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const deleteOldActivityLogBatch = `-- name: DeleteOldActivityLogBatch :execrows
+DELETE FROM logging_activities
+WHERE id IN (
+    SELECT id FROM logging_activities WHERE created_at < $1::timestamp LIMIT $2::int
+)
+  AND created_at < $1::timestamp
+`
+
+type DeleteOldActivityLogBatchParams struct {
+	Cutoff pgtype.Timestamp
+	Batch  int32
+}
+
+// One batch of the cleanup (D11). The delete repeats the cutoff guard, so a row inside the window
+// is never deleted, even when the batch query and the delete see different data.
+func (q *Queries) DeleteOldActivityLogBatch(ctx context.Context, arg DeleteOldActivityLogBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldActivityLogBatch, arg.Cutoff, arg.Batch)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertActivityLog = `-- name: InsertActivityLog :exec
+INSERT INTO logging_activities (email, activity, description)
+VALUES ($1, $2::"LogActivities", $3)
+`
+
+type InsertActivityLogParams struct {
+	Email       string
+	Activity    LogActivities
+	Description string
+}
+
+func (q *Queries) InsertActivityLog(ctx context.Context, arg InsertActivityLogParams) error {
+	_, err := q.db.Exec(ctx, insertActivityLog, arg.Email, arg.Activity, arg.Description)
+	return err
+}
+
+const listActivityLogs = `-- name: ListActivityLogs :many
+SELECT id, email, activity, description, created_at
+FROM logging_activities
+WHERE ($1::"LogActivities" IS NULL OR activity = $1::"LogActivities")
+  AND ($2::text IS NULL OR email ILIKE '%' || $2::text || '%' ESCAPE '\')
+  AND ($3::text IS NULL OR description ILIKE '%' || $3::text || '%' ESCAPE '\')
+  AND ($4::timestamp IS NULL OR created_at >= $4::timestamp)
+  AND ($5::timestamp IS NULL OR created_at < $5::timestamp)
+ORDER BY created_at DESC, id DESC
+LIMIT $7::int OFFSET $6::int
+`
+
+type ListActivityLogsParams struct {
+	Activity NullLogActivities
+	Email    pgtype.Text
+	Search   pgtype.Text
+	DateFrom pgtype.Timestamp
+	DateTo   pgtype.Timestamp
+	Skip     int32
+	Take     int32
+}
+
+// Newest first. The order ends with the unique id, so a page boundary never repeats or skips a row
+// with an equal created_at (BR7). The filters are optional: a NULL parameter turns its filter off.
+func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsParams) ([]LoggingActivity, error) {
+	rows, err := q.db.Query(ctx, listActivityLogs,
+		arg.Activity,
+		arg.Email,
+		arg.Search,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LoggingActivity{}
+	for rows.Next() {
+		var i LoggingActivity
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Activity,
+			&i.Description,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
