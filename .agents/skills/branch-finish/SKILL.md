@@ -27,7 +27,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       `Result: PENDING (user black box sign-off)` with every other row PASS. Write the result and
       the sign-off after the user's answer, before you claim `Ready for PR`.
 - Fast tier (plan mini): skip the gate, self-review, and QA items above. The verify output goes in the PR body. A
-  change to `apps/api/src/` or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). Check the
+  change to `apps/api/internal/`, `apps/api/cmd/`, or `apps/web/src/` needs the evidence file of the Fast security check (`docs/ai-development-flow.md` §2.1). Check the
   ledger of a Fast job with a reviewer. Flow §2.1 and §7 set what its review record must show. The
   approval holds for HEAD per `POLICY.md` → Manual merge rule, item 3. Flow §2.0 sets when a job has a reviewer.
 - Bug tier (`bugfix`, or `hotfix` for a production bug; a plan mini from `bug-fix`): the bug report goes in its `## Record`.
@@ -58,13 +58,13 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       the user (ADR 0018). The repo has no Git hooks (flow §8.2), so this step is the check.
 - [ ] Every changed golden fixture case has a new reason and approval date, and no case was
       removed: `bun run check:golden` exits 0 (rule T13, ADR 0019).
-- [ ] After merging the PR base, rename an unreleased migration that sorts before the base's newest migration (L138).
+- [ ] After merging the PR base, renumber an unreleased goose file in `apps/api/migrations/` that sorts before the base's newest file (L138).
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 
 ## 2. Verify once on the final commit
 
-After merging the PR base, run typecheck and affected tests for every file changed by both branches (L151). When a merge joins `AGENTS.md` changes of both sides, run `bun run check:workflow` before the push (L421).
+After merging the PR base, run the build check (`go build ./...` or the web typecheck) and affected tests for every file changed by both branches (L151). When a merge joins `AGENTS.md` changes of both sides, run `bun run check:workflow` before the push (L421).
 
 Run the full gate for each touched track once, on the final commit. This holds for every tier,
 Bug and Fast included. Reuse the `orchestrator` O7 integration output when every later commit
@@ -72,29 +72,29 @@ only adds the QA report (`docs/qa/`), review records (`docs/reviews/`), or ledge
 (`POLICY.md` → Manual merge rule, item 3), and cite its ledger row. Never run the same gate
 twice on one commit:
 
-- `apps/api`, `packages/shared` → `backend-verify`
-- `apps/web` → `frontend-verify`
-- Both when the contract changed (`apps/api/prisma/`, `packages/shared/src/`, route types in
-  `apps/api/src/rpc.ts`).
+- `apps/api`, `packages/contract` → `backend-verify`
+- `apps/web`, `packages/shared` → `frontend-verify`
+- Both when the contract changed (`packages/contract/openapi/`, `packages/contract/permissions.yaml`,
+  `apps/api/migrations/`).
 
 Then run the three repo checks below on the final commit; CI also runs the first two:
 
 1. Scan when the branch changes production source under
-   `apps/api/src/` or `apps/web/src/`. Test files and `/test/` folders do not count. The scan
+   `apps/api/internal/`, `apps/api/cmd/`, or `apps/web/src/`. Test files (`*_test.go`) and `/test/` folders do not count. The scan
    starts at the merge base of the PR base and `HEAD`. The command is
    `base=$(bun scripts/base-branch.ts --fetch --require) && mb=$(git merge-base "$base" HEAD) && bun run check:security -- --base "$mb" --head HEAD`.
    `--fetch` updates the PR base ref first. A failed fetch or a missing ref exits 1, so the scan
    does not run on a wrong or stale base.
    It scans the BSEC and FSEC patterns. It also needs a security evidence file in that diff,
    in the format of `feature-execute` §4 step 1. `--base <sha>` and `--head <sha>` change the range.
-2. `bun scripts/check-parity.ts --strict` — Prisma enums must equal the `@hris/shared` enums.
-   Every frontend feature folder and route folder must match a backend module that has a
-   `*.route.ts`.
+2. `bun scripts/check-parity.ts --strict` — the spec enums must equal the database enums of the goose files.
+   The spec tags, the Go module folders in `apps/api/internal/modules/`, and the web feature
+   and route folders must agree.
 3. `bun run check:bun` — the local Bun matches the `packageManager` pin. A frontend-only branch
    runs no `backend-verify`, so this is its only Bun pin check.
 
-While CI cannot run, also run the arch gate without env files and `test:migration` before the PR (L065).
-While CI cannot run, run the full typecheck of `apps/api` and `apps/web` locally before you merge to `staging` or `main` (L257).
+While CI cannot run, also run `bun run --cwd apps/api check:arch` without env files and a fresh `migrate` on an empty `_test` database before the PR (L065).
+While CI cannot run, run the full build check of `apps/api` (`bun run --cwd apps/api typecheck`) and the typecheck of `apps/web` locally before you merge to `staging` or `main` (L257).
 While CI cannot run, a back-merge head also runs `test:logic`, `test:ui`, and the API suite before its merge (L352).
 
 Earlier output does not count once the code changed after it (the O7 reuse above is the one
@@ -122,8 +122,8 @@ Check these. The status edits were made before the last CODE review round (`feat
   mode, the rows are `qa` with `Next: QA` (records done). Nobody edits them after the CODE
   approval: `team:queue` shows `qa-passed` from the PASS QA report. The next branch that touches
   a released row sets `implemented` (only rows that exist).
-- The Postman collection (`module-documentation` → Project records) has the new or changed
-  endpoints: `bun run --cwd apps/api postman:validate` exits 0.
+- The OpenAPI path file of the module (`packages/contract/openapi/paths/`) has the new or changed
+  endpoints: `bun run --cwd packages/contract gate` exits 0.
 - A change with UI scope has its black box cases in the QA report (`docs/qa/`), or the plan
   records `QA report: n/a — <reason>`.
 - The plan: every ledger row filled; the review records in `docs/reviews/` are linked.
