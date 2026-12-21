@@ -1,0 +1,91 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	goredis "github.com/redis/go-redis/v9"
+	"github.com/riverqueue/river"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/health"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+)
+
+// processDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
+// the object storage, and the parsed environment. newHandler builds the rest from them.
+type processDeps struct {
+	Config config.Config
+	Pool   *pgxpool.Pool
+	Redis  *goredis.Client
+	Jobs   *river.Client[pgx.Tx]
+	// Storage may be nil in a test that uploads nothing.
+	Storage deps.Storage
+	Logger  *slog.Logger
+	// Started is the start time of the process, for the uptime of /health.
+	Started time.Time
+}
+
+// newHandler builds the handler of the API (ADR 0031 §2, §6). It mounts every module on one router
+// with method patterns only, then wraps the router: the BFF credential first (BR3), then the client IP
+// (BR7). Only GET /health stands outside the credential: a local probe has no secret. Request ID and
+// recover wrap the whole.
+func newHandler(p processDeps) (http.Handler, error) {
+	cfg := p.Config
+	tokens, err := platformauth.NewTokens(cfg.PasetoLocalKey,
+		time.Duration(cfg.AccessTokenTTLSec)*time.Second, time.Duration(cfg.RefreshTokenTTLSec)*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := contract.GetSpec()
+	if err != nil {
+		return nil, fmt.Errorf("load the contract: %w", err)
+	}
+	validate, err := middleware.NewRequestValidator(doc)
+	if err != nil {
+		return nil, err
+	}
+	d := deps.Deps{
+		Pool: p.Pool, Redis: p.Redis, Config: cfg, Logger: p.Logger, Jobs: p.Jobs, Storage: p.Storage,
+		Tokens: tokens, Validate: validate, Now: time.Now,
+		Guard: middleware.NewGuard(middleware.GuardOptions{
+			DB: p.Pool, Tokens: tokens, ActAs: platformrbac.NewActAsStore(p.Redis),
+			Activity: activity.New(p.Pool, p.Logger),
+		}),
+	}
+
+	router := httpx.NewRouter()
+	auth.Register(router, d)
+	me.Register(router, d)
+	rbac.Register(router, d)
+	user.Register(router, d)
+	master.Register(router, d)
+	activitylog.Register(router, d)
+
+	root := http.NewServeMux()
+	root.Handle("GET /health", health.Handler(health.Options{
+		Database: func(ctx context.Context) error { return p.Pool.Ping(ctx) },
+		Redis:    func(ctx context.Context) error { return p.Redis.Ping(ctx).Err() },
+		Now:      time.Now,
+		Started:  p.Started,
+	}))
+	root.Handle("/", httpx.Chain(router, middleware.BFFCredential(cfg.BFFSecret), middleware.ClientIP()))
+	return httpx.Base(root), nil
+}

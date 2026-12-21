@@ -1,5 +1,5 @@
 // Command api is the HTTP server. It binds to loopback: the BFF is its one client (ADR 0031 §8).
-// Modules mount their routes on the router in the wiring step (T14); this file builds the shell.
+// handler.go mounts the modules; this file builds the process: config, pool, Redis, jobs, storage, server.
 package main
 
 import (
@@ -15,10 +15,10 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/logging"
 	platformredis "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/redis"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/storage"
 )
 
 func main() {
@@ -58,14 +58,26 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	_ = jobClient // handed to the modules in T14
 
-	router := httpx.NewRouter()
-	// T14: module.Register(router, deps) for each module.
+	// The S3 client makes no network call at start: a missing key shows at the first upload.
+	objects, err := storage.New(storage.Config{
+		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket,
+		AccessKeyID: cfg.S3AccessKeyID, SecretAccessKey: cfg.S3SecretAccessKey,
+	})
+	if err != nil {
+		return err
+	}
+
+	handler, err := newHandler(processDeps{
+		Config: cfg, Pool: pool, Redis: rdb, Jobs: jobClient, Storage: objects, Logger: logger, Started: time.Now(),
+	})
+	if err != nil {
+		return err
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.Addr(),
-		Handler:           httpx.Base(router),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

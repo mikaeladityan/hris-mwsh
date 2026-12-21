@@ -18,7 +18,9 @@ var fixed = time.Date(2026, 12, 21, 8, 0, 0, 0, time.UTC)
 
 func ok(context.Context) error { return nil }
 
-func failing(context.Context) error { return errors.New("connection refused: 10.0.0.5:5432 password=hunter2") }
+func failing(context.Context) error {
+	return errors.New("connection refused: 10.0.0.5:5432 password=hunter2")
+}
 
 func get(h http.Handler) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
