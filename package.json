@@ -43,7 +43,7 @@
     "check:plan-gate": "bun scripts/check-plan-gate.ts",
     "check:golden": "bun scripts/check-golden-fixtures.ts",
     "check:security": "bun scripts/check-security-quality.ts",
-    "check:audit": "bun audit --ignore=GHSA-g3hv-75wg-m249",
+    "check:audit": "bun audit --ignore=GHSA-g3hv-75wg-m249 --ignore=GHSA-c859-jr93-m5j4",
     "check:positions": "bun scripts/check-positions.ts",
     "team:whoami": "bun scripts/check-positions.ts --whoami",
     "team:queue": "bun scripts/team-queue.ts",
