@@ -1,0 +1,123 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { API_PATHS } from "@/lib/api-paths";
+import {
+  ApiPathError,
+  BFF_CLIENT_IP_HEADER,
+  BFF_SECRET_HEADER,
+  createApiClient,
+  resolveClientIp,
+} from "@/lib/api.server";
+import { ApiClientError } from "@/lib/api";
+
+const API_URL = "http://127.0.0.1:8080";
+
+const envelope = (data: unknown, status = 200) =>
+  new Response(JSON.stringify({ status: "success", data }), { status, headers: { "Content-Type": "application/json" } });
+
+const setup = (respond: () => Response = () => envelope({ ok: true })) => {
+  const fetchSpy = vi.fn(async (_input: string | URL | Request, _init?: RequestInit) => respond());
+  const client = createApiClient({ apiUrl: API_URL, bffSecret: "s3cret", fetch: fetchSpy });
+  return { client, fetchSpy };
+};
+
+const headersOf = (init?: RequestInit) => new Headers(init?.headers);
+
+describe("createApiClient: what the wrapper sends (ADR 0033 §8, BR3, BR7)", () => {
+  it("sends Bearer, the shared secret, and the client IP, and fills path params", async () => {
+    const { client, fetchSpy } = setup();
+    await client.call("/api/app/users/{id}", "get", { accessToken: "tok-1", clientIp: "203.0.113.9", params: { id: "u 1" } });
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(String(url)).toBe(`${API_URL}/api/app/users/u%201`);
+    expect(init?.method).toBe("GET");
+    const headers = headersOf(init);
+    expect(headers.get("Authorization")).toBe("Bearer tok-1");
+    expect(headers.get(BFF_SECRET_HEADER)).toBe("s3cret");
+    expect(headers.get(BFF_CLIENT_IP_HEADER)).toBe("203.0.113.9");
+  });
+
+  it("sends a JSON body and a query string, and returns the envelope data", async () => {
+    const { client, fetchSpy } = setup(() => envelope({ items: [] }));
+    const data = await client.call("/api/app/users", "get", { accessToken: "t", clientIp: "1.1.1.1", query: { page: 2 } });
+    expect(data).toEqual({ items: [] });
+    expect(String(fetchSpy.mock.calls[0][0])).toBe(`${API_URL}/api/app/users?page=2`);
+
+    await client.call("/api/auth/login", "post", { clientIp: "1.1.1.1", body: { email: "a@b.id", password: "pw" } });
+    const init = fetchSpy.mock.calls[1][1];
+    expect(init?.body).toBe(JSON.stringify({ email: "a@b.id", password: "pw" }));
+    expect(headersOf(init).get("Content-Type")).toBe("application/json");
+    expect(headersOf(init).get("Authorization")).toBeNull();
+  });
+
+  it("never forwards the browser cookie or a browser-set forwarding header", async () => {
+    const { client, fetchSpy } = setup();
+    await client.call("/api/app/me", "get", { accessToken: "t", clientIp: "198.51.100.4" });
+    const headers = headersOf(fetchSpy.mock.calls[0][1]);
+    expect(headers.get("Cookie")).toBeNull();
+    expect(headers.get(BFF_CLIENT_IP_HEADER)).toBe("198.51.100.4");
+  });
+
+  it("throws ApiClientError with the status and the error body for a non-2xx answer", async () => {
+    const body = { success: false, error: "UnauthorizedError", message: "Invalid credentials", code: "UNAUTHORIZED" };
+    const { client } = setup(() => new Response(JSON.stringify(body), { status: 401 }));
+    const err = await client.call("/api/auth/me", "get", { accessToken: "t", clientIp: "1.1.1.1" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiClientError);
+    expect(err).toMatchObject({ status: 401, message: "Invalid credentials", body });
+  });
+});
+
+describe("createApiClient: what the wrapper refuses (BR6, X3, AC7)", () => {
+  const refused = async (path: string, params?: Record<string, string>) => {
+    const { client, fetchSpy } = setup();
+    const call = client.call(path as never, "get" as never, { accessToken: "t", clientIp: "1.1.1.1", params } as never);
+    await expect(call).rejects.toBeInstanceOf(ApiPathError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  };
+
+  it("refuses an absolute URL", () => refused("https://evil.example/api/app/users"));
+  it("refuses a protocol-relative URL", () => refused("//evil.example/api/app/users"));
+  it("refuses a URL with the API host inside it", () => refused(`${API_URL}/api/app/users`));
+  it("refuses a path that is not a key of paths", () => refused("/api/app/not-in-the-contract"));
+  it("refuses a path with a dot segment", () => refused("/api/app/users/../../admin"));
+  it("refuses a path with an encoded host trick", () => refused("/api/app/users@evil.example"));
+  it("refuses a param that climbs the path", () => refused("/api/app/users/{id}", { id: ".." }));
+  it("refuses an empty param", () => refused("/api/app/users/{id}", { id: "" }));
+  it("refuses a missing param", () => refused("/api/app/users/{id}", {}));
+
+  it("refuses a method that the contract does not define for the path", async () => {
+    const { client, fetchSpy } = setup();
+    await expect(
+      client.call("/api/auth/login" as never, "delete" as never, { clientIp: "1.1.1.1" } as never),
+    ).rejects.toBeInstanceOf(ApiPathError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("API_PATHS", () => {
+  it("lists exactly the keys of paths in the locked contract", () => {
+    const yamlPath = resolve(__dirname, "../../../../../packages/contract/openapi.bundled.yaml");
+    const text = readFileSync(yamlPath, "utf8");
+    const block = text.slice(text.indexOf("\npaths:\n") + 8, text.indexOf("\ncomponents:\n"));
+    const fromSpec = [...block.matchAll(/^ {2}(\/[^\s:]*):\s*$/gm)].map((m) => m[1]).sort();
+    expect([...API_PATHS].sort()).toEqual(fromSpec);
+    expect(fromSpec.length).toBeGreaterThan(40);
+  });
+});
+
+describe("resolveClientIp (ADR 0033 §8)", () => {
+  it("uses the socket address when no trusted proxy is configured and ignores a browser X-Forwarded-For", () => {
+    expect(resolveClientIp({ socketIp: "203.0.113.7", forwardedFor: "10.9.9.9", trustedProxy: false })).toBe("203.0.113.7");
+  });
+
+  it("uses the last address that the trusted proxy added", () => {
+    expect(resolveClientIp({ socketIp: "10.0.0.2", forwardedFor: "6.6.6.6, 198.51.100.20", trustedProxy: true })).toBe("198.51.100.20");
+  });
+
+  it("falls back to the socket address when the trusted proxy sent no header, and to a placeholder when both are absent", () => {
+    expect(resolveClientIp({ socketIp: "10.0.0.2", forwardedFor: null, trustedProxy: true })).toBe("10.0.0.2");
+    expect(resolveClientIp({ socketIp: null, forwardedFor: null, trustedProxy: false })).toBe("unknown");
+  });
+});
