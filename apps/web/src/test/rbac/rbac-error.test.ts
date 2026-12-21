@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { apiErrorCode, POSITION_ORDER_STALE } from "@/features/rbac/rbac-error";
 
 describe("apiErrorCode", () => {

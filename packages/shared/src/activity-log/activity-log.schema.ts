@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../lib/boundary.js";
-import { zPaginated } from "../lib/paginated.js";
+import type { ContractQuery, ContractSchema } from "../lib/contract.ts";
 import { LogActivities } from "../enums.js";
 
+// URL filter state of the activity log list (form-class: the user edits it, the route parses it).
 export const QueryActivityLogSchema = withListWindow(z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).trim().max(100, "Pencarian maksimal 100 karakter").optional(),
   email: z.string({ message: "Email harus berupa teks" }).trim().max(100, "Email maksimal 100 karakter").optional(),
@@ -14,15 +15,19 @@ export const QueryActivityLogSchema = withListWindow(z.object({
 }));
 export type QueryActivityLogDTO = z.infer<typeof QueryActivityLogSchema>;
 
-export const ResponseActivityLogSchema = z.object({
-  id: z.number().int(),
-  email: z.string(),
-  activity: z.enum(LogActivities),
-  description: z.string(),
-  created_at: zDate,
-});
-export type ResponseActivityLogDTO = z.infer<typeof ResponseActivityLogSchema>;
+/** Filter state → the generated query. A server function carries JSON, so dates leave as ISO strings; empty text is omitted. */
+export const toActivityLogQuery = (filters: QueryActivityLogDTO) =>
+  ({
+    ...(filters.search ? { search: filters.search } : {}),
+    ...(filters.email ? { email: filters.email } : {}),
+    ...(filters.activity ? { activity: filters.activity } : {}),
+    ...(filters.date_from ? { date_from: filters.date_from.toISOString() } : {}),
+    ...(filters.date_to ? { date_to: filters.date_to.toISOString() } : {}),
+    ...(filters.page !== undefined ? { page: filters.page } : {}),
+    ...(filters.take !== undefined ? { take: filters.take } : {}),
+  }) satisfies ContractQuery<"/api/app/activity-logs", "get">;
 
+// Form of the cleanup dialog: "older than N days".
 export const RequestActivityLogSchema = z.object({
   mode: z.literal("olderThan"),
   // 36500 days is about 100 years: a larger value overflows the cutoff Date and the job fails after the 202.
@@ -34,11 +39,6 @@ export const RequestActivityLogSchema = z.object({
 });
 export type RequestActivityLogDTO = z.input<typeof RequestActivityLogSchema>;
 
-export const ParamActivityLogSchema = z.object({ jobId: z.string().min(1, "jobId wajib") });
-export type ParamActivityLogDTO = z.infer<typeof ParamActivityLogSchema>;
-
-export const ResponseActivityLogListSchema = zPaginated(ResponseActivityLogSchema, QueryActivityLogSchema).extend({
-  // BR9: true when more than MAX_LIST_WINDOW rows match. Optional keeps the change additive (H06).
-  total_capped: z.boolean().optional(),
-});
-export type ResponseActivityLogListDTO = z.infer<typeof ResponseActivityLogListSchema>;
+/** Form value → the generated request. */
+export const toActivityLogCleanRequest = (values: z.output<typeof RequestActivityLogSchema>) =>
+  ({ mode: values.mode, days: values.days }) satisfies ContractSchema<"RequestActivityLogClean">;

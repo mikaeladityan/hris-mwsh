@@ -23,6 +23,7 @@ What cross-model review rounds taught about the reviewer side. Every prompt that
 - Tell a `cli` reviewer: open one file per command, at most 150 lines per command. An Orca
   reviewer may read several files (L286). Finish the slice files before the context files. A
   truncated read does not count as read.
+- When a slice ends `BLOCKED` on a partial read, re-run it as two halves; do not re-run it whole (L101).
 - Run the slices in parallel. Each slice gets its own output file and its own record section.
 - Give a CODE reviewer the list of files to open. Say that truncated output is no reason to stop (L101).
   Split a review diff over 900 lines into chunk files of at most 140 lines; list each chunk file (L513).

@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  RequestActAsGrantSchema,
-  ResponseActAsGrantSchema,
-  ResponseUserListItemSchema,
-} from "./act-as-grant.schema.js";
+import { RequestActAsGrantSchema, toRequestActAsGrant } from "./act-as-grant.schema.js";
 
 const idA = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 const idB = "aaaaaaaa-0000-0000-0000-000000000002";
@@ -45,50 +41,7 @@ test("grant request: a missing list, a wrong type, or an unknown key fails", () 
   expect(RequestActAsGrantSchema.safeParse({ division_ids: [idA], extra: 1 }).success).toBe(false);
 });
 
-const grant = {
-  account_id: idA,
-  division_ids: [idB],
-  divisions: [{ id: idB, name: "Purchasing" }],
-  granted_by: "admin@example.com",
-  created_at: "2026-11-17T08:00:00.000Z",
-};
-
-test("grant response: a full grant passes and created_at becomes a Date", () => {
-  const parsed = ResponseActAsGrantSchema.safeParse(grant);
-  expect(parsed.success).toBe(true);
-  if (parsed.success) expect(parsed.data.created_at).toBeInstanceOf(Date);
-});
-
-test("grant response: every field is required", () => {
-  for (const key of Object.keys(grant)) {
-    const { [key as keyof typeof grant]: _omitted, ...rest } = grant;
-    expect(ResponseActAsGrantSchema.safeParse(rest).success, key).toBe(false);
-  }
-});
-
-const userRow = {
-  id: idA,
-  email: "staff@example.com",
-  status: "ACTIVE",
-  is_restricted: false,
-  role: { id: idB, slug: "staff", name: "Staf", is_system: false },
-  profile: { first_name: "Budi", last_name: null, photo: null, phone: null, whatsapp: null },
-  created_at: "2026-11-17T08:00:00.000Z",
-  updated_at: "2026-11-17T08:00:00.000Z",
-};
-
-test("user list item: has_act_as_grant true and false pass", () => {
-  for (const has_act_as_grant of [true, false]) {
-    expect(ResponseUserListItemSchema.safeParse({ ...userRow, can_act_as: true, has_act_as_grant }).success).toBe(true);
-  }
-});
-
-test("user list item: has_act_as_grant null passes (caller is not a system account)", () => {
-  expect(ResponseUserListItemSchema.safeParse({ ...userRow, can_act_as: false, has_act_as_grant: null }).success).toBe(true);
-});
-
-test("user list item: both new fields are required", () => {
-  expect(ResponseUserListItemSchema.safeParse({ ...userRow, has_act_as_grant: null }).success).toBe(false);
-  expect(ResponseUserListItemSchema.safeParse({ ...userRow, can_act_as: true }).success).toBe(false);
-  expect(ResponseUserListItemSchema.safeParse({ ...userRow, can_act_as: "yes", has_act_as_grant: null }).success).toBe(false);
+test("toRequestActAsGrant builds the generated request from the parsed form", () => {
+  const values = RequestActAsGrantSchema.parse({ division_ids: [idA, idB] });
+  expect(toRequestActAsGrant(values)).toEqual({ division_ids: [idA, idB] });
 });

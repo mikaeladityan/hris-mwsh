@@ -1,0 +1,26 @@
+# Schemas of /api/app/master (packages/shared/src/master/user/user.schema.ts).
+ResponseMasterUser:
+  type: object
+  required: [id, email, first_name, last_name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    email:
+      type: string
+    first_name:
+      type: string
+    last_name:
+      type: [string, "null"]
+
+ResponseMasterUserList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseMasterUser"
+        query:
+          $ref: "./common.yaml#/QueryEcho"

@@ -3,7 +3,7 @@
 ## Claude Code notes
 
 - Invoke skills with the Skill tool. For any backend work in `apps/api`, or in
-  `packages/shared` for the wire contract, start with `backend-dev-flow`; it routes to the
+  `packages/contract` for the wire contract, start with `backend-dev-flow`; it routes to the
   other backend skills. For any frontend work in `apps/web`, start with `frontend-dev-flow`.
 - Invoke `backend-verify` / `frontend-verify` before you say the work is done.
 - On Standard and Full, `feature-discovery` comes before `feature-design`; every tier has a plan

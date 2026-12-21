@@ -1,7 +1,9 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
-import { NOTIFICATION_LIST_TAKE_DEFAULT } from "@hris/shared/me/notification/notification.schema";
 import { nextListPage } from "@hris/shared/lib/boundary";
 import * as notificationService from "./notification.service";
+
+// Page size of the bell list; the API default is the list take default of ADR 0026.
+const NOTIFICATION_LIST_TAKE_DEFAULT = 50;
 
 export const NOTIFICATION_KEY = "me.notification";
 

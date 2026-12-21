@@ -6,12 +6,8 @@ import { createStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { postAuthSignal, registerAuthCrossTab } from "@/features/auth/auth.cross-tab";
-import { ACCOUNT_CHANGED_PATH, hasAccountChanged } from "@/features/auth/auth.refresh-lock";
-import {
-  accessTokenAtom,
-  currentUserAtom,
-  setSessionAtom,
-} from "@/features/auth/auth.store";
+import { ACCOUNT_CHANGED_PATH, hasAccountChanged } from "@/features/auth/auth.account-changed";
+import { currentUserAtom, setSessionAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 
 type Listener = (event: { data: unknown }) => void;
@@ -53,10 +49,9 @@ const userOf = (id: string): AuthUser => ({
 });
 
 const signIn = (store: ReturnType<typeof createStore>, id: string) =>
-  store.set(setSessionAtom, {
-    user: userOf(id),
-    tokens: { accessToken: `token-${id}`, refreshToken: "r", accessTokenExpiresIn: 60, refreshTokenExpiresIn: 600 },
-  });
+  store.set(setSessionAtom, { user: userOf(id) });
+
+const userIdOf = (store: ReturnType<typeof createStore>) => store.get(currentUserAtom)?.id ?? null;
 
 const makeTab = () => {
   const store = createStore();
@@ -88,7 +83,6 @@ describe("auth cross-tab signal", () => {
 
     postAuthSignal(tab1.store, { type: "logout" });
 
-    expect(tab2.store.get(accessTokenAtom)).toBeNull();
     expect(tab2.store.get(currentUserAtom)).toBeNull();
     expect(tab2.qc.getQueryData(["me"])).toBeUndefined();
     expect(assign).toHaveBeenCalledTimes(1);
@@ -110,7 +104,7 @@ describe("auth cross-tab signal", () => {
 
     postAuthSignal(tab1.store, { type: "login", accountId: "b" });
 
-    expect(tab2.store.get(accessTokenAtom)).toBeNull();
+    expect(userIdOf(tab2.store)).toBeNull();
     expect(hasAccountChanged(tab2.store)).toBe(true);
     expect(assign).toHaveBeenCalledTimes(1);
     expect(assign).toHaveBeenCalledWith(ACCOUNT_CHANGED_PATH);
@@ -122,7 +116,7 @@ describe("auth cross-tab signal", () => {
     const tab2 = makeTab();
     signIn(tab2.store, "a");
     postAuthSignal(tab1.store, { type: "login", accountId: "a" });
-    expect(tab2.store.get(accessTokenAtom)).toBe("token-a");
+    expect(userIdOf(tab2.store)).toBe("a");
     expect(assign).not.toHaveBeenCalled();
   });
 
@@ -142,8 +136,8 @@ describe("auth cross-tab signal", () => {
       // reason: feeds the raw channel with data outside the signal type
       (FakeChannel.instances[0] as FakeChannel).postMessage(bad);
     }
-    expect(tab1.store.get(accessTokenAtom)).toBeNull();
-    expect(tab2.store.get(accessTokenAtom)).toBe("token-a");
+    expect(userIdOf(tab1.store)).toBeNull();
+    expect(userIdOf(tab2.store)).toBe("a");
     expect(assign).not.toHaveBeenCalled();
   });
 

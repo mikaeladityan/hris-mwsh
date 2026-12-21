@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { handleApiFormError } from "@/lib/utils/error";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import type { UseFormSetError } from "react-hook-form";
 
 type MeForm = { first_name: string };

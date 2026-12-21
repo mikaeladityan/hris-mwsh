@@ -19,10 +19,10 @@ import { MultiSelectForm, type Option } from "@/components/ui/form/multi.select"
 import { flattenTree } from "@/features/rbac/division/division-tree";
 import { useDivisionTree } from "@/features/rbac/division/use.division";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { ApiClientError, apiErrorCode } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
-import { RequestActAsGrantSchema, type RequestActAsGrantDTO } from "@hris/shared/user/act-as-grant.schema";
+import { RequestActAsGrantSchema, type RequestActAsGrantFormValues as RequestActAsGrantDTO } from "@hris/shared/user/act-as-grant.schema";
 import { useActAsGrant, useActionActAsGrant, useFormActAsGrant } from "../use.act-as-grant";
 
 type Props = {

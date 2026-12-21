@@ -1,10 +1,16 @@
 # Print and Report — Frontend
 
-No HRIS feature prints yet. Build on the shared helpers:
+**Pattern (no HRIS implementation yet).** No HRIS feature prints. The helpers below exist and have
+tests, but no feature calls them. Build on them:
 - Table report popup: `apps/web/src/lib/utils/table-report.ts` (`printTableReport`, `renderTableReport`).
-- Host flow: `apps/web/src/lib/utils/print-host.ts` (`printTableReportInHost`, `printHtmlInHost`).
+- Host flow: `apps/web/src/lib/utils/print-host.ts` (`printTableReportInHost`, `printHtmlInHost`) and `apps/web/public/print-host.html`.
 - Layout: `apps/web/src/lib/utils/print-report.ts` (`renderCanonicalPrintHtml`, `renderDocumentPrintHtml`).
 - Action hook: `apps/web/src/hooks/use-table-report-actions.ts`.
+
+The print data comes from the Go API through a BFF server function. The browser never calls the Go
+API (ADR 0033). The service of a feature calls the server function and returns the generated type
+(`apps/web/src/lib/contract-types.ts`). Server function pattern:
+`apps/web/src/features/me/signature/signature.functions.ts`.
 
 Shared building blocks, service, request builder, action hook, selection, and buttons:
 `../../export-csv/references/table-report-core.md` → Frontend. Do not copy them.
@@ -18,8 +24,8 @@ Shared building blocks, service, request builder, action hook, selection, and bu
 5. Write the HTML, close the document, focus. The HTML calls `window.print()` on load.
 6. Any error → close the popup and rethrow. `useActionTableReport` shows the `errorAtom` toast.
 
-A document print uses the same order. It writes `renderDocumentPrintHtml(...)` in the click
-handler, after the data is loaded.
+A document print uses the same order. The page loaded the data before the click. The click handler
+opens the window first, never after an `await`, then writes `renderDocumentPrintHtml(...)`.
 
 This flow keeps the popup in the browsing context group of the app tab. Its scripted `print()`
 pauses the app tab until the dialog closes (L057). New and changed prints use the host flow.
@@ -27,7 +33,7 @@ pauses the app tab until the dialog closes (L057). New and changed prints use th
 ## Host flow (`printTableReportInHost`, L057)
 
 Pass `print: printTableReportInHost` to `useActionTableReport`. The helper is in
-`src/lib/utils/print-host.ts` (test: `src/test/lib/print-host.test.ts`). The steps below are the protocol.
+`apps/web/src/lib/utils/print-host.ts` (test: `apps/web/src/test/lib/print-host.test.ts`). The steps below are the protocol.
 
 1. In the click: one job id (`crypto.randomUUID()`), one `BroadcastChannel` named
    `erp-print:<job id>`, then `window.open("/print-host.html#<job id>", "_blank", "noopener")`.
@@ -72,12 +78,10 @@ export function renderXReport(report: ResponseTableReportDTO, preparedBy?: Print
 
 - A4 landscape, grayscale, strong borders, a header that repeats on each page, zebra rows.
 - Signature block with three columns ("Dibuat Oleh", "Diketahui Oleh", "Disetujui Oleh").
-- Print CSS builders live in `src/lib/utils/print-report.ts`. Use the shared builders for new prints.
-- The three legacy builders in `implementations.md` keep their own CSS for now. When a feature
-  change touches a listed legacy builder, move that builder to the shared builders.
-- Literal black, white, and slate values are allowed only in `src/lib/utils/print-report.ts`,
-  `src/components/ui/print-report.tsx`, and `@media print` rules. The palette gate
-  (`src/test/arch/palette.arch.test.ts`) checks Tailwind class names only, not CSS in strings.
+- Print CSS builders live in `apps/web/src/lib/utils/print-report.ts`. Use the shared builders for new prints.
+- Literal black, white, and slate values are allowed only in `apps/web/src/lib/utils/print-report.ts`,
+  `apps/web/src/components/ui/print-report.tsx`, and `@media print` rules. The palette gate
+  (`apps/web/src/test/arch/palette.arch.test.ts`) checks Tailwind class names only, not CSS in strings.
 - Toolbar buttons inside the popup are HTML in the print string. FU01 applies to React screens,
   not to the popup HTML.
 
@@ -87,4 +91,5 @@ Service, request builder, hook, and shared helper tests: `../../export-csv/refer
 
 | Test | File pattern | Checks |
 |---|---|---|
-| Renderer | `src/test/<module>/<x>-print.test.ts` | `<script>` in a value is escaped; null → `—`; number cells right-aligned |
+| Renderer | `apps/web/src/test/<module>/<x>-print.test.ts` | `<script>` in a value is escaped; null → `—`; number cells right-aligned |
+| Server function call | `apps/web/src/test/<module>/` | The service calls the print server function with the parsed request (FQ07); a failure keeps its status |

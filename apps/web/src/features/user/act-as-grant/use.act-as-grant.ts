@@ -1,8 +1,8 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { notificationAtom } from "@/shared/store";
-import type { RequestActAsGrantDTO, ResponseActAsGrantDTO } from "@hris/shared/user/act-as-grant.schema";
+import type { RequestActAsGrantDTO, ResponseActAsGrantDTO } from "@/lib/contract-types";
 import { ACT_AS_GRANT_KEY, actAsGrantQueries } from "./act-as-grant.queries";
 import * as grantService from "./act-as-grant.service";
 import { USER_LIST_KEY } from "@/features/rbac/rbac-keys";

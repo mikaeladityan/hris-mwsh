@@ -39,7 +39,8 @@ const listSchemas = entries.filter((entry) => !entry.name.endsWith("FieldsSchema
 
 describe("list window gate", () => {
   test("finds the list query schemas", () => {
-    expect(listSchemas.length).toBeGreaterThanOrEqual(5);
+    // The activity log and user list filters. A wire list query leaves with the wire schemas (ADR 0032 §5).
+    expect(listSchemas.length).toBeGreaterThanOrEqual(2);
   });
 
   test("every schema with page and take uses withListWindow", () => {
@@ -59,8 +60,8 @@ describe("list window gate", () => {
   });
 
   test("a fields schema keeps `.pick`, `.omit`, and `.partial` working", () => {
+    // No `*FieldsSchema` is left today; the check runs for one that a later filter adds.
     const fields = entries.filter((entry) => entry.name.endsWith("FieldsSchema"));
-    expect(fields.length).toBeGreaterThan(0);
     for (const { name, schema } of fields) {
       expect(hasListWindow(schema), name).toBe(false);
       expect(() => schema.partial(), name).not.toThrow();

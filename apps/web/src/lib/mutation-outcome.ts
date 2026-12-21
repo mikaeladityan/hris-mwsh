@@ -1,4 +1,4 @@
-import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from './api'
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from './api-error'
 
 export type MutationOutcomeClassification = 'uncertain' | 'failure'
 

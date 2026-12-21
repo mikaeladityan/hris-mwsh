@@ -1,7 +1,6 @@
-import { apiFetch } from "@/lib/api";
+import { unwrapBff } from "@/lib/bff-result";
+import { masterUserListFn } from "./user.functions";
 import type { QueryMasterUserDTO, ResponseMasterUserDTO } from "./user.schema";
-
-const BASE = "/master/users";
 
 export interface MasterUserListResponse {
     items: ResponseMasterUserDTO[];
@@ -10,5 +9,5 @@ export interface MasterUserListResponse {
     take: number;
 }
 
-export const list = (params?: QueryMasterUserDTO): Promise<MasterUserListResponse> =>
-    apiFetch(BASE, { searchParams: params });
+export const list = async (params?: QueryMasterUserDTO): Promise<MasterUserListResponse> =>
+    unwrapBff(await masterUserListFn({ data: { query: params } }));

@@ -1,17 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/api")>();
-    return { ...actual, apiFetch: vi.fn() };
-});
+vi.mock("@/features/rbac/role/role.functions", () => ({
+    roleListFn: vi.fn(),
+    roleDetailFn: vi.fn(),
+    roleCreateFn: vi.fn(),
+    roleUpdatePermissionsFn: vi.fn(),
+    roleRemoveFn: vi.fn(),
+}));
 
-import { apiFetch } from "@/lib/api";
+import * as fns from "@/features/rbac/role/role.functions";
 import * as roleService from "@/features/rbac/role/role.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
-afterEach(() => apiFetchMock.mockReset());
+const ok = (data: unknown) => ({ ok: true, data }) as never;
+afterEach(() => vi.clearAllMocks());
 
-const BASE = "/rbac/roles";
 const ROLE = "11111111-1111-4111-8111-111111111111";
 const DIV = "22222222-2222-4222-8222-222222222222";
 const POS = "33333333-3333-4333-8333-333333333333";
@@ -24,45 +26,47 @@ const role = {
 };
 
 describe("roleService", () => {
-    it("list GETs /rbac/roles with every filter", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [role], total: 1, page: 1, take: 20, query: {} } as never);
+    it("list calls roleListFn with every filter as the query", async () => {
+        vi.mocked(fns.roleListFn).mockResolvedValueOnce(ok({ items: [role], total: 1, page: 1, take: 20, query: {} }));
         const result = await roleService.list({ division_id: DIV, position_id: POS, search: "staff", page: 1, take: 20 });
-        expect(apiFetchMock).toHaveBeenCalledWith(BASE, {
-            searchParams: { division_id: DIV, position_id: POS, search: "staff", page: 1, take: 20 },
+        expect(fns.roleListFn).toHaveBeenCalledWith({
+            data: { query: { division_id: DIV, position_id: POS, search: "staff", page: 1, take: 20 } },
         });
         expect(result.items[0]?.permissions).toEqual(["item:fg:read"]);
     });
 
-    it("detail GETs /rbac/roles/:id and parses dates", async () => {
-        apiFetchMock.mockResolvedValueOnce(role as never);
+    it("detail calls roleDetailFn with the id and returns the answer as the API sent it", async () => {
+        vi.mocked(fns.roleDetailFn).mockResolvedValueOnce(ok(role));
         const detail = await roleService.detail(ROLE);
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${ROLE}`);
-        expect(detail.created_at).toBeInstanceOf(Date);
+        expect(fns.roleDetailFn).toHaveBeenCalledWith({ data: { params: { id: ROLE } } });
+        expect(detail.created_at).toBe(ISO);
     });
 
-    it("create POSTs division_id and position_id", async () => {
-        apiFetchMock.mockResolvedValueOnce(role as never);
+    it("create calls roleCreateFn with division_id and position_id", async () => {
+        vi.mocked(fns.roleCreateFn).mockResolvedValueOnce(ok(role));
         await roleService.create({ division_id: DIV, position_id: POS });
-        expect(apiFetchMock).toHaveBeenCalledWith(BASE, { method: "POST", json: { division_id: DIV, position_id: POS } });
+        expect(fns.roleCreateFn).toHaveBeenCalledWith({ data: { body: { division_id: DIV, position_id: POS } } });
     });
 
-    it("updatePermissions PUTs /:id/permissions with the full key list", async () => {
-        apiFetchMock.mockResolvedValueOnce(role as never);
+    it("updatePermissions calls roleUpdatePermissionsFn with the full key list", async () => {
+        vi.mocked(fns.roleUpdatePermissionsFn).mockResolvedValueOnce(ok(role));
         await roleService.updatePermissions(ROLE, { permissions: ["item:fg:read", "item:rm:read"] });
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${ROLE}/permissions`, {
-            method: "PUT",
-            json: { permissions: ["item:fg:read", "item:rm:read"] },
+        expect(fns.roleUpdatePermissionsFn).toHaveBeenCalledWith({
+            data: { params: { id: ROLE }, body: { permissions: ["item:fg:read", "item:rm:read"] } },
         });
     });
 
-    it("remove DELETEs /:id", async () => {
-        apiFetchMock.mockResolvedValueOnce({ message: "ok" } as never);
+    it("remove calls roleRemoveFn with the id", async () => {
+        vi.mocked(fns.roleRemoveFn).mockResolvedValueOnce(ok({ message: "ok" }));
         await roleService.remove(ROLE);
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${ROLE}`, { method: "DELETE" });
+        expect(fns.roleRemoveFn).toHaveBeenCalledWith({ data: { params: { id: ROLE } } });
     });
 
-    it("rejects an invalid detail body with 502", async () => {
-        apiFetchMock.mockResolvedValueOnce({ id: ROLE } as never);
-        await expect(roleService.detail(ROLE)).rejects.toMatchObject({ status: 502 });
+    it("throws ApiClientError with the status and body of a failed call", async () => {
+        const failure = { ok: false, status: 403, message: "Permission required", body: { code: "FORBIDDEN" } } as never;
+        vi.mocked(fns.roleRemoveFn).mockResolvedValueOnce(failure);
+        await expect(roleService.remove(ROLE)).rejects.toMatchObject({
+            name: "ApiClientError", status: 403, message: "Permission required", body: { code: "FORBIDDEN" },
+        });
     });
 });

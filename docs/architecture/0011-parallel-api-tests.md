@@ -1,6 +1,6 @@
 # 0011 Parallel API tests with one database per worker
 
-Status: Accepted (2026-11-24, built on branch `chore/api-test-speed`; measured on Bun 1.4.5). Requirements:
+Status: Accepted (2026-11-24; superseded by [ADR 0031](0031-go-api.md) §10 on 2026-12-21; built on branch `chore/api-test-speed`; measured on Bun 1.4.5). Requirements:
 `docs/plans/2026-11-24-api-test-speed.md` → Discovery (BR1–BR7, AC1–AC9). Extends ADR 0002
 (local services).
 

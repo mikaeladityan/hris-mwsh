@@ -1,7 +1,7 @@
 import type { SetStateAction, Dispatch } from "react";
 import type { ErrorState } from "@/shared/store";
 import { ApiError } from "./api.error";
-import { ApiClientError } from "../api";
+import { ApiClientError } from "../api-error";
 import type { UseFormSetError, FieldValues, Path } from "react-hook-form";
 
 export type ResponseError = {
@@ -29,7 +29,7 @@ export function FetchError(
         return;
     }
 
-    // apiFetch melempar ApiClientError (bukan bentuk axios err.response) — message = pesan backend
+    // Service melempar ApiClientError (bukan bentuk axios err.response) — message = pesan backend
     if (err instanceof ApiClientError) {
         if (err.status === 429) {
             setErr({

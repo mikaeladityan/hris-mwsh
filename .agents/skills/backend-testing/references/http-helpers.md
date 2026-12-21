@@ -1,87 +1,91 @@
-# Route Test Helpers — Tokens, `app.request`, Fixtures
+# Route Test Helpers — Tokens, `httptest`, Fixtures
 
-HRIS has no shared HTTP test helper module. Each route test file builds its tokens and header
-helpers at the top, from the pieces below. Do not invent a `signTestToken` helper; use
-`encryptAccess`.
+HRIS has no shared HTTP test helper package. Each module test package builds its env, tokens, and
+request helpers in `helpers_test.go` from the pieces below. The reference is
+`apps/api/internal/modules/rbac/helpers_test.go`. Copy it; do not invent a new token helper.
 
 ## Building blocks
 
 | Piece | Source | Use |
 |---|---|---|
-| `app` | `src/app.ts` (default export) | `await app.request(path, init)` runs the full middleware chain in process |
-| `encryptAccess(claims)` | `src/lib/paseto.ts` | Mints a real PASETO access token |
-| `TEST_SUPERADMIN_ID`, `TEST_STAFF_ID`, `TEST_DIVISION_SLUG` | `src/test/setup.ts` | Accounts that `resetDatabase()` seeds; `requireActive` finds them |
-| `getAllPermissions()` | `src/lib/permissions.ts` | All keys, for a broad system token |
-| `createRoleFixture(prefix, key, options)` | `src/test/fixtures/rbac.ts` | A Division + Position + Role with chosen keys and `is_system`, for RBAC and assignment tests |
-| `prisma` | `src/config/prisma.ts` | Arrange data and assert persisted state |
+| `dbtest.Run`, `dbtest.Pool`, `dbtest.Redis` | `apps/api/internal/platform/db/dbtest/dbtest.go` | The clone database and the Redis slot of the package |
+| `dbtest.ResetAccessData`, `Seed*` | `apps/api/internal/platform/db/dbtest/seed.go` | Division, Position, Role, Account, act-as grant, refresh token rows |
+| `auth.NewTokens`, `Tokens.EncryptAccess` | `apps/api/internal/platform/auth/tokens.go` | Mints a real PASETO access token |
+| `middleware.NewGuard`, `middleware.NewRequestValidator` | `apps/api/internal/platform/httpx/middleware/` | The same Authenticate, RequireActive, and spec validation that `cmd/api` uses |
+| `contract.GetSpec()` | `apps/api/internal/contract/` | The spec for the request validator |
+| `httpx.NewRouter()`, `httpx.Base(mux)` | `apps/api/internal/platform/httpx/router.go` | The mux and the base chain (request ID, recover) |
+| `deps.Deps` | `apps/api/internal/platform/deps/deps.go` | What `<module>.Register` needs |
 
-## Tokens
+## Env and tokens
 
-```ts
-import { beforeAll } from "bun:test";
-import { encryptAccess } from "../../lib/paseto.js";
-import { getAllPermissions } from "../../lib/permissions.js";
-import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../setup.js";
+```go
+func newEnv(t *testing.T) *env {
+	pool := dbtest.Pool(t)
+	dbtest.ResetAccessData(t, pool)
+	tk, _ := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour) // a 64-hex-character test key
+	doc, _ := contract.GetSpec()
+	validate, _ := middleware.NewRequestValidator(doc)
+	guard := middleware.NewGuard(middleware.GuardOptions{
+		DB: pool, Tokens: tk, ActAs: platformrbac.NewActAsStore(dbtest.Redis(t, redisSlot)),
+	})
+	mux := httpx.NewRouter()
+	rbac.Register(mux, deps.Deps{Pool: pool, Tokens: tk, Guard: guard, Validate: validate, Logger: discardLogger, Now: time.Now})
+	return &env{pool: pool, handler: httpx.Base(mux), tokens: tk}
+}
 
-const ALL_PERMS = getAllPermissions().map((p) => p.key);
-let superToken: string;      // broad setup and happy paths
-let noPermToken: string;     // 403 tests: is_system false, no keys
-let readerToken: string;     // exact-key tests
-
-beforeAll(async () => {
-    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS, is_system: true, email: "superadmin@test.local" });
-    noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local" });
-    readerToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["system:division:manage"], is_system: false, email: "reader@test.local" });
-});
+// token issues an access token for a seeded account. The refresh token family must be live (SeedRefreshToken).
+tok, _ := e.tokens.EncryptAccess(
+	auth.AccessClaims{Sub: accountID, Role: "r", Perms: perms, IsSystem: false, Email: email, Fid: family},
+	auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)},
+)
 ```
 
-- `sub` must be a seeded account id. An arbitrary string fails `requireActive` with 401.
-- `perms` and `is_system` in the token decide `requirePerm`; the database role does not (until the
-  next login). Security code that re-reads access from the database (role assignment) needs a real
-  role on the account: use `createRoleFixture` and update the account's role.
-- A 403 test always uses `is_system: false` (T02).
-- The `email` claim becomes `actorEmail` and the activity-log `email`; give each token a distinct
-  email when the test asserts who acted.
+- `Sub` must be a seeded account id. An arbitrary string fails `Authenticate` with 401.
+- `Perms` and `IsSystem` in the token decide `RequirePerm`; the database role does not (until the next login). Security code
+  that re-reads access from the database (role assignment) needs a real role on the account: seed it with `SeedRole`.
+- A 403 test always uses `IsSystem: false` (T02).
+- The `Email` claim becomes the actor email of the activity log; give each token a distinct email when the test asserts who acted.
+- Seed a refresh family with `dbtest.SeedRefreshToken` and put its id in `Fid`. `Authenticate` checks that the family is live (ADR 0010).
 
 ## Requests
 
-```ts
-const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
-const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
-
-const res = await app.request("/api/app/rbac/divisions?search=Finance", { headers: auth(readerToken) });
-const created = await app.request("/api/app/rbac/divisions", { method: "POST", headers: json(superToken), body: JSON.stringify(payload) });
+```go
+func (e *env) do(method, path, token string, body any) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, reader(body))
+	if token != "" { req.Header.Set("Authorization", "Bearer "+token) }
+	if body != nil { req.Header.Set("Content-Type", "application/json") }
+	rec := httptest.NewRecorder()
+	e.handler.ServeHTTP(rec, req)
+	return rec
+}
 ```
 
-Multipart upload:
+A test mounts the module without the global chain, so the BFF credential and the global limiter are not active. The
+wiring test of `apps/api/internal/app/` covers the chain (`chain_test.go`). Do not assert 429 through the global limiter.
 
-```ts
-const form = new FormData();
-form.append("file", new File([pngBytes], "signature.png", { type: "image/png" }));
-const res = await app.request("/api/app/me/signature", { method: "POST", headers: auth(noPermToken), body: form });   // self-service: no key needed
-```
+Multipart upload: build the body with `mime/multipart`, set the `Content-Type` of the writer, and post to the route
+(`apps/api/internal/modules/me/photo_test.go`).
 
 ## Envelopes
 
-```ts
-// success: { status: "success", data }
-const body = (await res.json()) as { data: { slug: string } };
-expect(res.status).toBe(201);
-expect(ResponseDivisionSchema.safeParse(body.data).success).toBe(true);
+```go
+// success: { "status": "success", "data": ... }
+rec := e.do("POST", "/api/app/rbac/divisions", token, payload)
+wantStatus(t, rec, http.StatusCreated)
+var out contract.ResponseDivision
+strictData(t, rec, &out) // decodes data with DisallowUnknownFields
 
-// error: { success: false, error, message, code, details?, requestId }
-const err = (await res.json()) as { code: string; details?: unknown };
-expect(res.status).toBe(409);
-expect(err.code).toBe("STALE_VERSION");
+// error: the contract ErrorBody
+wantError(t, rec, http.StatusConflict, "ConflictError", "STALE_VERSION")
 ```
 
-Always assert `res.status` explicitly, not only the body.
+Always assert the status explicitly, not only the body.
 
 ## Pattern for one endpoint
 
 | Case | Assertion |
 |---|---|
-| Happy path | Status, envelope, DTO `safeParse`, persisted state, activity-log row for a mutation |
+| Happy path | Status, envelope, decoded response type, persisted state, activity-log row for a mutation |
 | Missing or invalid input | 422 with `details`, or 400 for a module rule; no side effect |
 | No token | 401, no side effect |
 | Token without the key | 403, no data in the body |
@@ -90,11 +94,10 @@ Always assert `res.status` explicitly, not only the body.
 | Race or unique constraint | Two parallel requests: one success, one expected error |
 | Idempotency | Exact retry → no second effect; another payload with the same key → 409 |
 
-Source: `docs/testing/api-integration.md`. Global rate limiting is off in tests; do not assert 429
-through the global limiter.
+Source: `docs/testing/api-integration.md`.
 
-## Spying inside a route test
+## Faking inside a route test
 
-A route test may `spyOn` a service function to force an error path the data cannot reach
-or to observe the call (`spyOn(divisionService, "<function>")`). Restore it in `afterEach` (`mockRestore()`). Never `mock.module` on a
-module that other test files import.
+A route test may swap an external dependency of `deps.Deps` (storage) for a fake to force an error path
+the data cannot reach, or to observe the call. See `external-io.md`. Never replace a package-level function of
+shared code with a global variable in a test: parallel tests in the package see it.

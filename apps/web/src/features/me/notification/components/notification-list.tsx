@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LoadMoreStatus } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
 import { cn, formatWib } from "@/lib/utils";
-import type { ResponseNotificationDTO } from "@hris/shared/me/notification/notification.schema";
+import type { ResponseNotificationDTO } from "@/lib/contract-types";
 import { useNotificationList } from "../use.notification";
 
 interface NotificationListProps {

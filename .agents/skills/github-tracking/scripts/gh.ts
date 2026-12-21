@@ -136,7 +136,7 @@ const needRef = (o: Record<string, string | true>, key: string): string => {
 // Labels used by the issues. Colors follow docs/DESIGN.md (primary, accent foreground, warning,
 // muted foreground, muted, destructive, secondary).
 export const LABELS: Array<{ name: string; color: string; description: string }> = [
-    { name: "track:contract", color: "253E51", description: "Contract lock: Prisma migration, @hris/shared schemas, permission keys" },
+    { name: "track:contract", color: "253E51", description: "Contract lock: goose migration, OpenAPI spec, permission catalog" },
     { name: "track:be", color: "416E8B", description: "Backend track" },
     { name: "track:fe", color: "8A5900", description: "Frontend track" },
     { name: "track:docs", color: "526B7C", description: "Docs track" },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 
 describe("classifyMutationOutcome", () => {

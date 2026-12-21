@@ -1,5 +1,7 @@
 # 0002 Local services
 
+Status: Accepted (recorded 2026-10-19); the BullMQ worker part superseded by [ADR 0034](0034-river-jobs.md) on 2026-12-21.
+
 ## Context
 
 The API needs PostgreSQL, Redis, a background worker, and object storage. Developers run the

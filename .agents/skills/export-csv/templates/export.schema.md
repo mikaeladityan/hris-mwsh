@@ -1,46 +1,76 @@
-# Template — `@hris/shared` table report contract
+# Template — OpenAPI table report contract
 
-Add to the module schema `packages/shared/src/<module>/<scope>/<scope>.schema.ts`. Test it in
-`<scope>.schema.test.ts`. Base contract: `packages/shared/src/report/report.schema.ts`.
-Replace `<X>`, the column keys, and the query fields.
+**Pattern (no HRIS implementation yet).** Add to `packages/contract/openapi/paths/<module>.yaml`
+(operations) and `packages/contract/openapi/components/` (schemas). ADR 0032 owns the layout. Read the
+existing files first and match their style. Replace `<X>`, the column keys, and the query fields.
+Run `bun run --cwd packages/contract gate` and commit the generated files with the spec.
 
-```ts
-import { createReportRequestSchema, ResponseTableReportSchema } from "../../report/report.schema.js";
+```yaml
+# components: shared by every dataset
+ReportScope:
+  type: string
+  enum: [ALL, SELECTED]
+ResponseTableReport:
+  type: object
+  required: [title, columns, rows, total]
+  properties:
+    title: { type: string }
+    columns:
+      type: array
+      items:
+        type: object
+        required: [key, label]
+        properties: { key: { type: string }, label: { type: string } }
+    rows:
+      type: array
+      maxItems: 50000
+      items:
+        type: object   # keys equal column keys; cells are string, number, boolean, or null
+        additionalProperties: { type: [string, number, boolean, "null"] }
+    total: { type: integer, minimum: 0 }   # equals rows.length
 
-// Same keys as the export columns, in the default display order.
-export const <X>_REPORT_COLUMN_KEYS = ["slug", "code", "name", "updated_at"] as const;
-const <x>ReportColumns = z.enum(<X>_REPORT_COLUMN_KEYS);
-
-// Filter and sort only. No page, take, or visibleColumns. Strict.
-const <x>ReportQuery = z.object({
-  search: Query<X>Schema.shape.search,
-  sortBy: Query<X>Schema.shape.sortBy,          // z.enum whitelist (D05)
-  sortOrder: Query<X>Schema.shape.sortOrder,
-  trash: z.boolean().and(Query<X>Schema.shape.trash).optional(),   // JSON boolean, not "true"
-}).strict();
-
-export const Request<X>ReportSchema = createReportRequestSchema(
-  z.string().trim().min(1),                     // the SELECTED id: slug
-  <x>ReportQuery,
-  <x>ReportColumns,
-);
-export type Request<X>ReportDTO = z.input<typeof Request<X>ReportSchema>;
-
-export const Response<X>ReportSchema = ResponseTableReportSchema.superRefine((report, context) => {
-  report.columns.forEach((column, index) => {
-    if (!<x>ReportColumns.safeParse(column.key).success) {
-      context.addIssue({ code: "custom", path: ["columns", index, "key"], message: "Unknown report column" });
-    }
-  });
-});
-export type Response<X>ReportDTO = z.infer<typeof Response<X>ReportSchema>;
+# components: one set per dataset
+EmployeeReportColumn:
+  type: string
+  enum: [slug, code, name, updated_at]   # same keys as the export columns, in display order
+EmployeeReportQuery:
+  type: object
+  additionalProperties: false           # filter and sort only: no page, take, or visibleColumns
+  properties:
+    search: { type: string, maxLength: 100 }
+    sortBy: { type: string, enum: [name, code, updated_at] }   # a whitelist
+    sortOrder: { type: string, enum: [asc, desc] }
+RequestEmployeeReport:
+  oneOf:
+    - type: object
+      required: [scope, query]
+      additionalProperties: false
+      properties:
+        scope: { const: ALL }
+        query: { $ref: "#/components/schemas/EmployeeReportQuery" }
+        columns: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/EmployeeReportColumn" } }
+    - type: object
+      required: [scope, query, selected_ids]
+      additionalProperties: false
+      properties:
+        scope: { const: SELECTED }
+        query: { $ref: "#/components/schemas/EmployeeReportQuery" }
+        selected_ids: { type: array, minItems: 1, maxItems: 50000, uniqueItems: true, items: { type: string, minLength: 1 } }
+        columns: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/EmployeeReportColumn" } }
 ```
 
-Backend re-export: `<scope>.schema.ts` in the API module already does
-`export * from "@hris/shared/<module>/<scope>/<scope>.schema"`.
+Operations:
 
-Header labels for CSV come from the import headers when the dataset is importable
-(`<X>_IMPORT_HEADERS`), so the file re-imports without renamed columns.
+| Method and path | Success | Permission |
+|---|---|---|
+| `POST /api/app/<module>/report/csv` | 200 `text/csv; charset=utf-8` | the read key, or `<module>:export` |
+| `POST /api/app/<module>/report/print` | 200 `ResponseTableReport` inside the envelope | the read key |
 
-A dedicated CSV key, when needed, goes in `packages/shared/src/rbac/permissions.ts`:
-`<scope>Export: { key: "<module>:<scope>:export", description: "Export CSV <scope>" }`.
+Each operation lists 400, 401, 403, 409, 413, and 422. Check that the code generators handle a
+non-JSON success response (`../references/table-report-core.md` → Contract).
+
+Header labels for CSV come from the import header list when the dataset is importable, so the
+file re-imports without renamed columns.
+
+A dedicated CSV key, when needed, goes in `packages/contract/permissions.yaml` with its group, label,
+level, and prerequisites, for example `<module>:export`. The generator writes the TypeScript and Go copies.

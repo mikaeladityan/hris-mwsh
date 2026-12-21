@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryPositionDTO } from "@hris/shared/rbac/position/position.schema";
+import type { QueryPositionDTO } from "@/lib/contract-types";
 import { RBAC_KEYS } from "../rbac-keys";
 import * as positionService from "./position.service";
 

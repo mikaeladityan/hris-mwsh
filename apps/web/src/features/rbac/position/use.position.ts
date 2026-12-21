@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import type { ApiClientError } from "@/lib/api";
+import type { ApiClientError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type {
     QueryPositionDTO,
     RequestPositionDTO,
     RequestPositionOrderDTO,
     ResponsePositionDTO,
-} from "@hris/shared/rbac/position/position.schema";
+} from "@/lib/contract-types";
 import { apiErrorCode, POSITION_ORDER_STALE } from "../rbac-error";
 import { invalidateKeys, RBAC_KEYS, USER_ROLE_OPTIONS_KEY } from "../rbac-keys";
 import { positionQueries } from "./position.queries";

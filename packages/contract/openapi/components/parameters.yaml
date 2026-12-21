@@ -1,0 +1,7 @@
+# Shared path parameters. A list query is declared per operation: each list has its own default and maximum `take`.
+IdPath:
+  name: id
+  in: path
+  required: true
+  schema:
+    $ref: "./common.yaml#/Guid"

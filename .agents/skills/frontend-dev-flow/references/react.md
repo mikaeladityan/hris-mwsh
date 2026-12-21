@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 // Example of the target module master/leave-type (not existing code).
-import type { ResponseLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
+import type { ResponseLeaveTypeDTO } from "@/lib/contract-types";
 import { LEAVE_PAY_LABELS } from "../leave-type.labels";
 
 interface Props {
@@ -77,7 +77,7 @@ useEffect(() => setLabel(`${code} · ${name}`), [code, name]);
 const label = `${code} · ${name}`;
 
 // Wrong: fetch in an effect
-useEffect(() => { apiFetch("/x").then(setData); }, []);
+useEffect(() => { xService.list().then(setData); }, []);
 // Right: service + query factory + feature hook
 ```
 
@@ -145,11 +145,10 @@ export function useSelection(): Selection {
 
 ## Module state and SSR
 
-- `jotaiStore` (`@/lib/store`) is one instance per process. On the server it is shared by all
-  requests. Never `store.set` user data on the server (FA07); `resolveAuthToken` persists the
-  token only in the browser.
-- The protected shell and the login route are `ssr: false`, so their guards and pages render
-  in the browser. Code under them still must not read `window` at module scope.
+- `jotaiStore` (`@/lib/store`) is one instance in the browser and one instance per request on the
+  server. Never keep request or user data in module-level state on the server (FA07).
+- The protected shell and the login route render on the server (ADR 0033 §9), so their guards and
+  pages run there too. Code under them must not read `window` at module scope.
 
 ## Hydration safety
 

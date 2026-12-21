@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import type { ResponseRoleDTO } from "@/lib/contract-types";
 import { getPermissionScopes, searchPermissionScopes } from "@/features/rbac/permission/permission-scopes";
 import { buildPermissionMeta, canDelegatePermission } from "../permission-selection";
 import { usePermissionEditor } from "../use.permission-editor";

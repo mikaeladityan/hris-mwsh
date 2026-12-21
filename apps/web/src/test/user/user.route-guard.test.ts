@@ -102,11 +102,10 @@ describe("requireUserManagementAccess (UX only, AC25, AC27)", () => {
     const { context, store } = setup(makeUser({ permissions: [PERMISSIONS.user.read] }));
     store.set(beginActAsAtom, {
       user: makeUser({ id: "t1", email: "sari@example.test" }),
-      token: "ACT-TOKEN",
       session: {
         target: { id: "t1", email: "sari@example.test", name: "Sari" },
-        started_at: new Date("2026-11-17T09:00:00.000Z"),
-        expires_at: new Date("2026-11-17T10:00:00.000Z"),
+        started_at: "2026-11-17T09:00:00.000Z",
+        expires_at: "2026-11-17T10:00:00.000Z",
       },
     });
     store.set(actAsCanStartAtom, true);

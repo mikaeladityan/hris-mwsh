@@ -78,7 +78,7 @@ Verbatim dari `src/modules/application/activity-log/activity-log.schema.ts` (kon
 
 ```ts
 import { z } from "zod";
-import { LogActivities } from "@prisma/client";
+// LogActivities was a Prisma enum; the Go API names it LogActivity in packages/contract.
 
 // ─── Query (list filters) ─────────────────────────────────────────
 export const QueryActivityLogSchema = z.object({

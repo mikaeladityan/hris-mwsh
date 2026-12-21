@@ -1,73 +1,51 @@
-import { apiFetch } from "@/lib/api";
-import { ResponseRoleOptionSchema, type ResponseRoleOptionDTO } from "@hris/shared/rbac/role/role-options.schema";
-import type { PaginatedResponse } from "@hris/shared";
+import { unwrapBff } from "@/lib/bff-result";
+import { toUserQuery } from "@hris/shared/user/user.schema";
 import type {
-    QueryUserDTO,
+    RequestUserCreateDTO,
+    RequestUserProfileDTO,
+    RequestUserRoleDTO,
+    RequestUserStatusDTO,
+    ResponseRoleOptionDTO,
     ResponseUserDTO,
-} from "./user.schema";
-import { ResponseUserSchema } from "./user.schema";
-import type { RequestUserDTO } from "./user.schema";
-import { ResponseUserListItemSchema, type ResponseUserListItemDTO } from "@hris/shared/user/act-as-grant.schema";
+    ResponseUserListDTO,
+} from "@/lib/contract-types";
+import type { QueryUserDTO } from "./user.schema";
+import {
+    userChangeRoleFn,
+    userChangeStatusFn,
+    userCreateFn,
+    userDetailFn,
+    userHardDeleteFn,
+    userListFn,
+    userResetPasswordFn,
+    userRoleOptionsFn,
+    userUpdateProfileFn,
+} from "./user.functions";
 
-type ResponseUserListDTO = PaginatedResponse<ResponseUserListItemDTO, QueryUserDTO>;
-
-const BASE = "/users";
-
-export const list = async (params: QueryUserDTO = {}): Promise<ResponseUserListDTO> => {
-    const payload: unknown = await apiFetch(BASE, {
-        searchParams: {
-            search: params.search,
-            role_id: params.role_id,
-            status: params.status,
-            page: params.page as number | undefined,
-            take: params.take as number | undefined,
-        },
-    });
-    if (!payload || typeof payload !== "object" || !("items" in payload)) {
-        throw new Error("Respons daftar user tidak valid");
-    }
-    const value = payload as Record<string, unknown>;
-    return {
-        ...(value as Omit<ResponseUserListDTO, "items">),
-        items: Array.isArray(value.items) ? value.items.map((item) => ResponseUserListItemSchema.parse(item)) : [],
-    };
-};
+export const list = async (params: QueryUserDTO = {}): Promise<ResponseUserListDTO> =>
+    unwrapBff(await userListFn({ data: { query: toUserQuery(params) } }));
 
 export const detail = async (id: string): Promise<ResponseUserDTO> =>
-    ResponseUserSchema.parse(await apiFetch<unknown>(`${BASE}/${id}`));
+    unwrapBff(await userDetailFn({ data: { params: { id } } }));
 
-export const create = async (body: Omit<RequestUserDTO, "status">): Promise<ResponseUserDTO> =>
-    ResponseUserSchema.parse(await apiFetch<unknown>(BASE, { method: "POST", json: body }));
+export const create = async (body: RequestUserCreateDTO): Promise<ResponseUserDTO> =>
+    unwrapBff(await userCreateFn({ data: { body } }));
 
-export const updateProfile = (
-    id: string,
-    body: Partial<Pick<RequestUserDTO, "first_name" | "last_name">>,
-): Promise<ResponseUserDTO> =>
-    apiFetch<unknown>(`${BASE}/${id}/profile`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
+export const updateProfile = async (id: string, body: RequestUserProfileDTO): Promise<ResponseUserDTO> =>
+    unwrapBff(await userUpdateProfileFn({ data: { params: { id }, body } }));
 
-export const changeRole = (
-    id: string,
-    body: Pick<RequestUserDTO, "role_id">,
-): Promise<ResponseUserDTO> =>
-    apiFetch<unknown>(`${BASE}/${id}/role`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
+export const changeRole = async (id: string, body: RequestUserRoleDTO): Promise<ResponseUserDTO> =>
+    unwrapBff(await userChangeRoleFn({ data: { params: { id }, body } }));
 
-export const changeStatus = (
-    id: string,
-    body: Pick<RequestUserDTO, "status">,
-): Promise<ResponseUserDTO> =>
-    apiFetch<unknown>(`${BASE}/${id}/status`, { method: "PATCH", json: body }).then((value) => ResponseUserSchema.parse(value));
+export const changeStatus = async (id: string, body: RequestUserStatusDTO): Promise<ResponseUserDTO> =>
+    unwrapBff(await userChangeStatusFn({ data: { params: { id }, body } }));
 
-export const resetPassword = (id: string, password: string): Promise<{ success: true }> =>
-    apiFetch<{ success: true }>(`${BASE}/${id}/reset-password`, {
-        method: "POST",
-        json: { password },
-    });
+export const resetPassword = async (id: string, password: string): Promise<{ success: true }> =>
+    unwrapBff(await userResetPasswordFn({ data: { params: { id }, body: { password } } }));
 
-export const hardDelete = (id: string): Promise<{ message: string }> =>
-    apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
+export const hardDelete = async (id: string): Promise<{ message: string }> =>
+    unwrapBff(await userHardDeleteFn({ data: { params: { id } } }));
 
 /** Role choices for the user screens (`GET /users/role-options`). */
-export const listRoleOptions = async (): Promise<ResponseRoleOptionDTO[]> => {
-    const response: unknown = await apiFetch(`${BASE}/role-options`);
-    return ResponseRoleOptionSchema.array().parse(response);
-};
+export const listRoleOptions = async (): Promise<ResponseRoleOptionDTO[]> =>
+    unwrapBff(await userRoleOptionsFn({ data: {} }));

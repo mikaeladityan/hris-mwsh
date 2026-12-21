@@ -1,0 +1,344 @@
+# Schemas of /api/app/rbac (packages/shared/src/rbac/**).
+EntityName:
+  type: string
+  minLength: 1
+  maxLength: 100
+  description: The API trims it. It needs at least one letter or digit.
+
+# ── Division ──
+RequestDivision:
+  type: object
+  required: [name]
+  properties:
+    name:
+      $ref: "#/EntityName"
+    parent_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+
+RequestDivisionUpdate:
+  type: object
+  description: Every field of `RequestDivision` is optional.
+  properties:
+    name:
+      $ref: "#/EntityName"
+    parent_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+
+ResponseDivision:
+  type: object
+  required: [id, name, slug, parent_id, created_at, updated_at, deleted_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    slug:
+      type: string
+    parent_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+    deleted_at:
+      type: [string, "null"]
+      format: date-time
+
+ResponseDivisionList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseDivision"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+DivisionVisibility:
+  type: string
+  description: >-
+    `active` lists visible Divisions (default). `hidden` and `all` need `system:division:manage`
+    (403 `DIVISION_HIDDEN_FORBIDDEN`).
+  enum: [active, hidden, all]
+
+DivisionVisibilityAction:
+  type: string
+  enum: [hide, show]
+
+ResponseDivisionTreeRole:
+  type: object
+  required: [id, slug, name, position, account_count]
+  properties:
+    id:
+      type: string
+    slug:
+      type: string
+    name:
+      type: string
+    position:
+      type: object
+      required: [id, name, slug, rank, is_system, is_cross_division]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        rank:
+          type: [integer, "null"]
+        is_system:
+          type: boolean
+        is_cross_division:
+          type: boolean
+    account_count:
+      type: integer
+      minimum: 0
+
+ResponseDivisionTreeNode:
+  type: object
+  required: [id, name, slug, parent_id, roles, children]
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    slug:
+      type: string
+    parent_id:
+      type: [string, "null"]
+    roles:
+      type: array
+      items:
+        $ref: "#/ResponseDivisionTreeRole"
+    children:
+      type: array
+      items:
+        $ref: "#/ResponseDivisionTreeNode"
+
+# ── Position ──
+RequestPosition:
+  type: object
+  required: [name]
+  properties:
+    name:
+      $ref: "#/EntityName"
+    is_cross_division:
+      type: boolean
+
+RequestPositionUpdate:
+  type: object
+  description: Every field of `RequestPosition` is optional.
+  properties:
+    name:
+      $ref: "#/EntityName"
+    is_cross_division:
+      type: boolean
+
+RequestPositionOrder:
+  type: object
+  required: [ids]
+  properties:
+    ids:
+      type: array
+      minItems: 1
+      maxItems: 500
+      uniqueItems: true
+      items:
+        $ref: "./common.yaml#/Guid"
+
+ResponsePosition:
+  type: object
+  required: [id, name, slug, rank, is_cross_division, is_system, role_count, created_at, updated_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    slug:
+      type: string
+    rank:
+      type: [integer, "null"]
+    is_cross_division:
+      type: boolean
+    is_system:
+      type: boolean
+    role_count:
+      type: integer
+      minimum: 0
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+# ── Role ──
+RequestRole:
+  type: object
+  required: [division_id, position_id]
+  properties:
+    division_id:
+      $ref: "./common.yaml#/Guid"
+    position_id:
+      $ref: "./common.yaml#/Guid"
+
+RequestRolePermission:
+  type: object
+  required: [permissions]
+  properties:
+    permissions:
+      type: array
+      # 12 = the number of keys in packages/contract/permissions.yaml. Raise it when the catalog grows.
+      maxItems: 12
+      items:
+        type: string
+        maxLength: 255
+
+ResponseRole:
+  type: object
+  required: [id, slug, name, division, position, permissions, account_count, created_at, updated_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    slug:
+      type: string
+    name:
+      type: string
+    division:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        name:
+          type: string
+        slug:
+          type: string
+    position:
+      type: object
+      required: [id, name, slug, rank, is_system, is_cross_division]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        name:
+          type: string
+        slug:
+          type: string
+        rank:
+          type: [integer, "null"]
+        is_system:
+          type: boolean
+        is_cross_division:
+          type: boolean
+    permissions:
+      type: array
+      items:
+        type: string
+    account_count:
+      type: integer
+      minimum: 0
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+ResponseRoleList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseRole"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ── Permission ──
+ResponsePermissionItem:
+  type: object
+  required: [key, description, module]
+  properties:
+    key:
+      type: string
+      maxLength: 255
+    description:
+      type: string
+      maxLength: 255
+    module:
+      type: string
+      maxLength: 100
+    group:
+      type: string
+      maxLength: 100
+    level:
+      type: string
+      enum: [view, manage, full]
+    depends_on:
+      type: array
+      items:
+        type: string
+        maxLength: 100
+    retired:
+      type: boolean
+
+# ── Account ──
+RequestRbacAccountRole:
+  type: object
+  required: [role_id]
+  properties:
+    role_id:
+      $ref: "./common.yaml#/Guid"
+
+ResponseRbacAccount:
+  type: object
+  required: [id, email, first_name, last_name, role]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    email:
+      type: string
+    first_name:
+      type: string
+    last_name:
+      type: [string, "null"]
+    role:
+      type: object
+      required: [id, slug, name, is_system]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        slug:
+          type: string
+        name:
+          type: string
+        is_system:
+          type: boolean
+
+ResponseRbacAccountList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseRbacAccount"
+        query:
+          $ref: "./common.yaml#/QueryEcho"

@@ -1,5 +1,5 @@
 import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { Button } from "@/components/ui/button";
 import { ShieldX, AlertTriangle, RefreshCw } from "lucide-react";
 
@@ -11,7 +11,7 @@ function cleanErrorMessage(raw: string): string {
     return stripped || "Terjadi kesalahan tak terduga.";
 }
 
-// 403 dari apiFetch = ApiClientError.status — bedakan "no access" dari error generik
+// 403 dari server function = ApiClientError.status — bedakan "no access" dari error generik
 // `title` replaces the heading of a non-403 error. A caller that shows only a region of the page
 // (TableLoadError) names the failure as data; the default names a page.
 export function RouteError({ error, reset, title }: { error: unknown; reset?: () => void; title?: string }) {

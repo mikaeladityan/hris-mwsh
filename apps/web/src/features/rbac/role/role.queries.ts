@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import type { QueryRoleDTO } from "@/lib/contract-types";
 import { RBAC_KEYS } from "../rbac-keys";
 import * as roleService from "./role.service";
 

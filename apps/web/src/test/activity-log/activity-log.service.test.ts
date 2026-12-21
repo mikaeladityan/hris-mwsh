@@ -1,26 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({
-    apiFetch: vi.fn(),
+vi.mock("@/features/activity-log/activity-log.functions", () => ({
+    activityLogListFn: vi.fn(),
+    activityLogCleanFn: vi.fn(),
+    activityLogCleanStatusFn: vi.fn(),
 }));
 
-import { apiFetch } from "@/lib/api";
+import * as fns from "@/features/activity-log/activity-log.functions";
 import * as activityLogService from "@/features/activity-log/activity-log.service";
-import type { Mock } from "vitest";
 
-const apiFetchMock = apiFetch as unknown as Mock;
-
-afterEach(() => apiFetchMock.mockReset());
+const ok = (data: unknown) => ({ ok: true, data }) as never;
+afterEach(() => vi.clearAllMocks());
 
 describe("activityLogService.list", () => {
-    it("GETs /activity-logs with no query string when empty", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 20 } as never);
+    it("calls activityLogListFn with an empty query when no filter is set", async () => {
+        vi.mocked(fns.activityLogListFn).mockResolvedValueOnce(ok({ items: [], total: 0, page: 1, take: 20 }));
         await activityLogService.list();
-        expect(apiFetchMock).toHaveBeenCalledWith("/activity-logs");
+        expect(fns.activityLogListFn).toHaveBeenCalledWith({ data: { query: {} } });
     });
 
-    it("serialises filters incl. ISO dates into the query string", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 20 } as never);
+    it("sends filters, with dates as ISO strings", async () => {
+        vi.mocked(fns.activityLogListFn).mockResolvedValueOnce(ok({ items: [], total: 0, page: 1, take: 20 }));
         await activityLogService.list({
             search: "login",
             email: "a@b.com",
@@ -30,32 +30,39 @@ describe("activityLogService.list", () => {
             page: 2,
             take: 50,
         });
-        const [path] = apiFetchMock.mock.calls[0];
-        expect(path).toContain("/activity-logs?");
-        expect(path).toContain("search=login");
-        expect(path).toContain("email=a%40b.com");
-        expect(path).toContain("activity=LOGIN");
-        expect(path).toContain("date_from=2026-01-01T00%3A00%3A00.000Z");
-        expect(path).toContain("date_to=2026-02-01T00%3A00%3A00.000Z");
-        expect(path).toContain("page=2");
-        expect(path).toContain("take=50");
+        expect(fns.activityLogListFn).toHaveBeenCalledWith({
+            data: {
+                query: {
+                    search: "login",
+                    email: "a@b.com",
+                    activity: "LOGIN",
+                    date_from: "2026-01-01T00:00:00.000Z",
+                    date_to: "2026-02-01T00:00:00.000Z",
+                    page: 2,
+                    take: 50,
+                },
+            },
+        });
     });
 });
 
 describe("activityLogService.clean", () => {
-    it("POSTs /activity-logs/clean with the olderThan body", async () => {
-        apiFetchMock.mockResolvedValueOnce({ jobId: "job-1" } as never);
+    it("calls activityLogCleanFn with the olderThan body", async () => {
+        vi.mocked(fns.activityLogCleanFn).mockResolvedValueOnce(ok({ jobId: "job-1" }));
         await activityLogService.clean({ mode: "olderThan", days: 365 });
-        expect(apiFetchMock.mock.calls).toEqual([
-            ["/activity-logs/clean", { method: "POST", json: { mode: "olderThan", days: 365 } }],
-        ]);
+        expect(vi.mocked(fns.activityLogCleanFn).mock.calls).toEqual([[{ data: { body: { mode: "olderThan", days: 365 } } }]]);
+    });
+
+    it("keeps the 409 of a clean that is already running", async () => {
+        vi.mocked(fns.activityLogCleanFn).mockResolvedValueOnce({ ok: false, status: 409, message: "running" } as never);
+        await expect(activityLogService.clean({ mode: "olderThan", days: 365 })).rejects.toMatchObject({ status: 409 });
     });
 });
 
 describe("activityLogService.getCleanStatus", () => {
-    it("GETs /activity-logs/clean/:jobId", async () => {
-        apiFetchMock.mockResolvedValueOnce({ jobId: "job-1", status: "active" } as never);
+    it("calls activityLogCleanStatusFn with the job id", async () => {
+        vi.mocked(fns.activityLogCleanStatusFn).mockResolvedValueOnce(ok({ jobId: "job-1", status: "active" }));
         await activityLogService.getCleanStatus("job-1");
-        expect(apiFetchMock).toHaveBeenCalledWith("/activity-logs/clean/job-1");
+        expect(fns.activityLogCleanStatusFn).toHaveBeenCalledWith({ data: { params: { jobId: "job-1" } } });
     });
 });

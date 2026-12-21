@@ -79,9 +79,10 @@ def shot(page, name: str) -> pathlib.Path:
 def login(headless: bool = True, capture_console: bool = True):
     """Launch chromium, sign in, and yield (browser, page) past the auth guard.
 
-    The refresh cookie is SameSite=Strict and issued by the API on :3000; the
-    Vite dev proxy makes /api same-origin on :3001, so ALWAYS drive the app
-    through :3001. Hitting :3000 directly drops the session.
+    The session cookie `__Host-hris_session` belongs to the web app (the BFF)
+    on :3001, and the CSRF check compares the Origin header with APP_ORIGIN.
+    ALWAYS drive the app through the origin that APP_ORIGIN names. The browser
+    never calls the Go API on :3000.
     """
     email, password = _require_credentials()
 

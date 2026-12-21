@@ -14,7 +14,7 @@ vi.mock("@/features/me/notification/notification.service", () => ({
     markRead: vi.fn(),
 }));
 
-import { actAsTokenAtom } from "@/features/auth/auth.store";
+import { actAsSessionAtom } from "@/features/auth/auth.store";
 import { NotificationBell } from "@/features/me/notification/components/notification-bell";
 import * as notificationService from "@/features/me/notification/notification.service";
 
@@ -25,13 +25,19 @@ const unreadRow = {
     title: MESSAGE,
     message: "Pengajuan cuti Anda sudah disetujui.",
     link: "/me",
-    created_at: new Date("2026-03-04T08:40:00.000Z"),
+    created_at: "2026-03-04T08:40:00.000Z",
     read_at: null,
+};
+
+const ACT_AS_SESSION = {
+    target: { id: "t1", email: "t@example.test", name: "Target" },
+    started_at: "2026-03-04T08:00:00.000Z",
+    expires_at: "2026-03-04T09:00:00.000Z",
 };
 
 function renderBell(actAs: boolean) {
     const store = createStore();
-    if (actAs) store.set(actAsTokenAtom, "act-token");
+    if (actAs) store.set(actAsSessionAtom, ACT_AS_SESSION);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(
         <QueryClientProvider client={qc}>
@@ -62,7 +68,7 @@ describe("NotificationBell badge after a click (real hooks, mocked service)", ()
             .mockResolvedValueOnce({ unread_count: 1 })
             .mockResolvedValue({ unread_count: 0 });
         vi.mocked(notificationService.list).mockResolvedValue({ items: [unreadRow], total: 1, page: 1, take: 50 });
-        vi.mocked(notificationService.markRead).mockResolvedValue({ ...unreadRow, read_at: new Date() });
+        vi.mocked(notificationService.markRead).mockResolvedValue({ ...unreadRow, read_at: new Date().toISOString() });
 
         renderBell(false);
         await waitFor(() => expect(screen.getByTestId("notification-badge").textContent).toBe("1"));

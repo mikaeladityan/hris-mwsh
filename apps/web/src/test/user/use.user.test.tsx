@@ -36,8 +36,8 @@ const user: ResponseUserDTO = {
     is_restricted: false,
     role: { id: ROLE_ID, slug: "produksi-staff", name: "Produksi · Staff", is_system: false },
     profile: { first_name: "Staff", last_name: null, photo: null, phone: null, whatsapp: null },
-    created_at: new Date("2026-10-16T00:00:00.000Z"),
-    updated_at: new Date("2026-10-16T00:00:00.000Z"),
+    created_at: "2026-10-16T00:00:00.000Z",
+    updated_at: "2026-10-16T00:00:00.000Z",
 };
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); });

@@ -1,97 +1,90 @@
 ---
 name: backend-module
-description: 'Scaffold a new backend module: Prisma model and migration, @hris/shared contract, service, controller, route, permission keys, activity log, mount, and tests. Use for a new domain or resource in the API; "bikin modul", "CRUD master baru". For an existing module, use backend-endpoint.'
+description: 'Scaffold a new backend module in the Go API: goose migration, queries.sql and sqlc, OpenAPI paths, service, handler, routes, permission keys, activity log, mount, and tests. Use for a new domain or resource in the API; "bikin modul", "CRUD master baru". For an existing module, use backend-endpoint.'
 ---
 
 # New Feature Module
 
-One module = one business concept with its own lifecycle and data (usually one main Prisma
-model). Test: "Does this data have its own lifecycle?" Yes → new module (or a sub-feature folder
-inside an existing top-level feature). No, it is an attribute of another entity → change the
-existing module with `backend-endpoint`.
+One module = one business concept with its own lifecycle and data (usually one main table).
+Test: "Does this data have its own lifecycle?" Yes → new module. No, it is an attribute of another
+entity → change the existing module with `backend-endpoint`.
 
 Before you start, read `../backend-dev-flow/SKILL.md` (preflight + rule summary) and
 `../backend-dev-flow/references/rules.md`. The templates below use an example `Employee` master:
-slug identity, soft delete with trash, P2002 mapping, activity log, best-effort side effect. The
-closest real neighbor is `rbac/division` (`apps/api/src/modules/application/rbac/division/`).
+slug identity, soft delete with trash, unique-violation mapping, activity log. The closest real neighbors are
+`apps/api/internal/modules/rbac/` (division, position, role) and `apps/api/internal/modules/user/`.
 Copy the pattern, rename, and cut what the feature does not need.
 
-`bun run --cwd apps/api gen:feature` is a stub today: it prints "not implemented yet". Scaffold
-by copying the closest module.
+`apps/api/package.json` has no generator script. Scaffold by copying the closest module.
 
 ## Steps
 
 ### 1. Name and boundary
 
-- Folder: `src/modules/application/<module>/` for a new top-level feature, or
-  `<feature>/<sub-feature>/` inside an existing one (`rbac/division/`, `me/address/`).
-- Files: `<feature>.{schema,service,controller,route}.ts` (singular or the folder name, as the
-  neighbors do: `division.*.ts` in `rbac/division/`).
-- Prisma model: PascalCase singular (`Division`), table `@@map("divisions")`.
-- URL: `/api/app/<module>` (kebab-case, mounted in `app.routes.ts`) or under the parent route.
-- Permission keys: `<module>:<action>` or `<module>:<feature>:<action>` in
-  `packages/shared/src/rbac/permissions.ts` (`backend-auth`).
-- Write one sentence: what the module owns, and which features it reads. A service may not import
-  another top-level feature (A02); plan a `src/lib/` primitive or a job instead.
+- Package: `apps/api/internal/modules/<module>/`, lowercase, one word (`activitylog`, `rbac`).
+- Files: `routes.go`, `handler*.go`, `service*.go`, `errors.go`, `queries.sql`, `store/` (generated), `*_test.go`.
+  `apps/api/internal/modules/activitylog/` still names its files `route.go`, `controller.go`, and `schema.go`; new modules use the first set.
+- Table: snake_case plural (`employees`). URL: `/api/app/<module>` (kebab-case).
+- Permission keys: `<module>:<action>` or `<module>:<feature>:<action>` in `packages/contract/permissions.yaml` (`backend-auth`).
+- Write one sentence: what the module owns, and which features it reads. A module never imports
+  another module (A02, archtest `module-never-imports-module`); move shared code to `apps/api/internal/platform/`.
 - Choose the delete strategy: never / hard / soft / status (D11).
 
 ### 2. Build in this order
 
-Each step type-checks against the previous one. Read only the template for the step you are on.
+Each step builds against the previous one. Read only the template for the step you are on.
 
 | # | File(s) | Template | Also use |
 |---|---|---|---|
-| 1 | `prisma/schema.prisma` + `prisma/migrations/<ts>_<name>/` | `templates/01-migration-model.md` | `backend-database` |
-| 2 | `packages/shared/src/<path>/<feature>.schema.ts`, enums | `templates/02-error-dto.md` | |
-| 3 | Error factories and query helpers inside the service | `templates/02-error-dto.md`, `templates/03-repository.md` | `backend-database` |
-| 4 | BE re-export `<feature>.schema.ts`, `<feature>.service.ts` | `templates/02-error-dto.md`, `templates/04-service.md` | |
+| 1 | `apps/api/migrations/<NNNNN>_<name>.sql` | `templates/01-migration-model.md` | `backend-database` |
+| 2 | `packages/contract/openapi/paths/<module>.yaml`, `openapi.yaml`, `components/` | `templates/02-error-dto.md` | `backend-endpoint` |
+| 3 | `queries.sql`, `sqlc.yaml` entry, `store/` | `templates/03-repository.md` | `backend-database` |
+| 4 | `errors.go`, `service.go` | `templates/02-error-dto.md`, `templates/04-service.md` | |
 | 5 | Permission keys | — | `backend-auth` |
-| 6 | `<feature>.controller.ts`, `<feature>.route.ts`, mount | `templates/05-handlers-routes-mod.md` | |
-| 7 | `src/test/<feature>/<feature>.service.test.ts`, `<feature>.route.test.ts` (most HRIS tests, for example `src/test/rbac/division.route.test.ts`) or `<feature>.routes.test.ts` (also valid, for example `src/test/me/notification/notification.routes.test.ts`) | `templates/06-tests.md` | `backend-testing` |
+| 6 | `handler.go`, `routes.go`, mount in `apps/api/internal/app/app.go` | `templates/05-handlers-routes-mod.md` | |
+| 7 | `main_test.go`, `helpers_test.go`, `<feature>_test.go` | `templates/06-tests.md` | `backend-testing` |
 
 Write the service tests (step 7, service part) together with step 4, not at the end
-(RED → GREEN, `docs/conventions/testing-policy.md`). The shared schema tests live in
-`packages/shared` next to the schema.
+(RED → GREEN, `docs/conventions/testing-policy.md`).
 
 Contract lock (Full tier with a frontend track, `docs/ai-development-flow.md` §6.2): steps 1, 2,
-and 5 come first and are committed together (H07); they write only `apps/api/prisma/` and
-`packages/shared/`. The BE re-export (step 4) and everything under `apps/api/src/` belong to the
-`be` track after the lock. Do not register a placeholder route: each route is registered with its
-real handler in step 6.
+and 5 come first and are committed together (H07); run `bun run --cwd packages/contract generate`
+and commit the generated files. The Go handler, service, and tests (steps 3, 4, 6, 7) belong to the `be` track
+after the lock. Do not register a placeholder route: each route is registered with its real handler in step 6.
 
-### 3. Register the module (two places)
+### 3. Register the module (three places)
 
-```ts
-// src/modules/application/app.routes.ts — a new top-level feature
-import employeeRoute from "./employee/employee.route.js";
-appRoutes.route("/employee", employeeRoute);
-
-// or the parent route — a sub-feature, BEFORE the parent's dynamic /:slug routes
-rbacRoute.route("/divisions", divisionRoute);
+```go
+// apps/api/internal/app/app.go — in NewHandler
+employee.Register(router, d)
 ```
 
-And the permission keys in `packages/shared/src/rbac/permissions.ts` (`CATALOG`). A missing mount
-is a 404; a missing key does not compile (`PermissionKey`).
+- `sqlc.yaml`: add an entry with `queries: internal/modules/<module>/queries.sql` and `out: internal/modules/<module>/store`
+  (the `rbac` entry is the pattern). The task that owns `apps/api/sqlc.yaml` makes this edit.
+- `apps/api/internal/platform/db/dbtest/dbtest.go`: add the Redis slot of the package to the list in the package comment
+  (`TestRedisSlotsAreNotShared` fails otherwise).
+- The permission keys in `packages/contract/permissions.yaml`.
+
+A missing mount is a 404; a missing key does not compile (the generated `rbac.<Key>` constant).
 
 ### 4. Gates
 
 1. `backend-security-review` — the gate rules of `backend-dev-flow` → Execution mode and gates apply (stop for the user; orchestrator exception).
 2. `backend-code-review` on the new module.
-3. `backend-verify` — especially: Prisma validate/generate and `migrate status`, conventions,
-   arch, typecheck, shared gate, tests, parity, and the web typecheck.
+3. `backend-verify` — especially: `migrate`, `sqlc:diff`, the gate, the contract gate, tests, parity.
 
 ## Module checklist
 
-- [ ] Files use approved suffixes; no repository file; route file `export default` (A01, N1, N2b, R006).
-- [ ] No import of another top-level feature from the service (A02, arch S1).
-- [ ] Route: `requirePerm` then `validate` then handler on every registration; static paths before `/:slug` (S01, H02, H03).
-- [ ] Controller: `getValidated`, one service call, `logActivity` on every mutation, `sendSuccess` (A04, S02, H05).
-- [ ] Service: functional exports, no `hono` import, every multi-write in `$transaction`, single writes map P2002/P2025 (A05, D03, E03).
-- [ ] Wire schemas only in `@hris/shared`; BE schema file re-exports; 4 base pairs, no derived exports, no `z.coerce` (H01, H02).
-- [ ] Responses mapped to the Response DTO; no internal or credential field (H04).
+- [ ] The files of §1; no repository layer; no HTTP framework (A01, A05, A06, archtest `no-http-framework`).
+- [ ] No import of another module (A02, archtest `module-never-imports-module`).
+- [ ] Routes: `Authenticate`, `RequireActive`, `RequirePerm`, then `d.Validate`, then the handler; a method in every pattern (S01, H02, H03).
+- [ ] Handler: decode once, one service call, the activity log on every mutation, `httpx.WriteSuccess` (A04, S02, H05).
+- [ ] Service: every multi-write in `db.InTx`; single writes map `23505` and `pgx.ErrNoRows` (A05, D03, E03).
+- [ ] Wire shapes only in the OpenAPI spec; generated types, no hand-written wire struct (H01).
+- [ ] Responses mapped to the generated response type; no internal or credential field (H04).
 - [ ] Indexes for every FK and list, filter, and sort column; soft delete has trash, restore, clean trash (D02, D11).
 - [ ] New soft-delete table meets D11 rules 5–7.
-- [ ] Prisma enums equal `@hris/shared/enums` (D06, parity).
-- [ ] Tests: each service function success + each error; each route success, 401, 403 (non-system token; none for an authenticated-only route under `me/` or a global lookup read list, S01), 422 (T01, T02).
+- [ ] Database enums equal the spec enums (D06, parity).
+- [ ] Tests: each service function success + each error; each route success, 401, 403 (non-system token; none for an authenticated-only route under `me/`, S01), 422 (T01, T02).
 - [ ] Money, balance, and status paths: server-computed fields (S10), `idempotency_key` (S11), race and idempotency tests (T07, T08).
 - [ ] Module docs: `docs/modules/<module>/` lists the API, the permission keys, the delete strategy, and the abuse cases (T11).

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { permissionQueries } from "./permission.queries";
-import type { ResponsePermissionItemDTO } from "@hris/shared/rbac/permission/permission.schema";
+import type { ResponsePermissionItemDTO } from "@/lib/contract-types";
 
 export type PermissionGroup = {
     module: string;

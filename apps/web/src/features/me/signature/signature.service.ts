@@ -1,19 +1,15 @@
-import { apiFetch } from "@/lib/api";
-import { ResponseSignatureSchema } from "@hris/shared/me/signature/signature.schema";
-import type { ResponseSignatureDTO } from "@hris/shared/me/signature/signature.schema";
+import { unwrapBff } from "@/lib/bff-result";
+import type { ResponseSignatureDTO } from "@/lib/contract-types";
+import { postFile } from "../file-upload";
+import { signatureDeleteFn, signatureGetFn } from "./signature.functions";
 
-const BASE = "/me/signature";
+export const getSignature = async (): Promise<ResponseSignatureDTO | null> =>
+    unwrapBff(await signatureGetFn({ data: {} }));
 
-export const getSignature = (): Promise<ResponseSignatureDTO | null> =>
-    apiFetch<unknown>(BASE).then((response) => ResponseSignatureSchema.nullable().parse(response));
-
-export const uploadSignature = (file: File): Promise<ResponseSignatureDTO> => {
-    const formData = new FormData();
-    formData.append("file", file);
-    return apiFetch<unknown>(BASE, { method: "POST", formData })
-        .then((response) => ResponseSignatureSchema.parse(response));
-};
+// The file goes to the server route of this app, which checks the session, the CSRF rule, and the limits (ADR 0033 §10).
+export const uploadSignature = async (file: File): Promise<ResponseSignatureDTO> =>
+    postFile("/api/files/signature", file);
 
 export const deleteSignature = async (): Promise<void> => {
-    await apiFetch<void>(BASE, { method: "DELETE" });
+    unwrapBff(await signatureDeleteFn({ data: {} }));
 };

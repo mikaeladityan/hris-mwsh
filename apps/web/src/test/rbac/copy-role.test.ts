@@ -1,9 +1,8 @@
 import { describe, expect, test } from "vitest";
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
-import type { ResponseDivisionTreeNodeDTO } from "@hris/shared/rbac/division/division.schema";
+import type { ResponseDivisionTreeNodeDTO, ResponseRoleDTO } from "@/lib/contract-types";
 import { collectActiveDivisionIds, filterCopyRoleOptions } from "@/features/rbac/role/copy-role";
 
-const NOW = new Date("2026-10-16T00:00:00.000Z");
+const NOW = "2026-10-16T00:00:00.000Z";
 
 const makeRole = (overrides: Partial<ResponseRoleDTO> = {}): ResponseRoleDTO => ({
     id: "00000000-0000-4000-8000-000000000001",

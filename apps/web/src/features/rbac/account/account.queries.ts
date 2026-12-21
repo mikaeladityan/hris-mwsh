@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { QueryRbacAccountDTO } from "@hris/shared/rbac/account/account.schema";
+import type { QueryRbacAccountDTO } from "@/lib/contract-types";
 import { RBAC_KEYS } from "../rbac-keys";
 import * as accountService from "./account.service";
 

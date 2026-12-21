@@ -1,9 +1,10 @@
 import { createRouter as createTanStackRouter, Link } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
+import { requestCspNonce } from './lib/csp-nonce'
 import { MakeQueryClient } from './lib/query'
 import { routeTree } from './routeTree.gen'
 import { jotaiStore } from './lib/store'
-import { registerAuthBridge } from './features/auth/auth.bridge'
+import { registerAuthHandlers } from './features/auth/auth.handlers'
 import { registerAuthCrossTab } from './features/auth/auth.cross-tab'
 import { DefaultRouteError } from './components/route-error'
 import { RoutePending } from './components/route-pending'
@@ -28,11 +29,13 @@ function NotFound() {
 
 export function getRouter() {
   const queryClient = MakeQueryClient()
-  registerAuthBridge()
+  registerAuthHandlers()
 
   const router = createTanStackRouter({
     routeTree,
     context: { queryClient, store: jotaiStore },
+    // The nonce of the CSP (X6): the inline scripts of Start carry it. The browser reads it from the meta tag.
+    ssr: { nonce: requestCspNonce() },
     scrollRestoration: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,

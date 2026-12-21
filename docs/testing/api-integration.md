@@ -1,54 +1,61 @@
 # API Integration Verification
 
-Gunakan full-flow Hono `app.request()` untuk memastikan middleware, validation,
-controller, service, database, dan response parser bekerja bersama. Backend
-test memakai Bun dan dependency test nyata sesuai `backend-testing`.
+Use a full-flow Go test to prove that the middleware, the request validator, the handler, the
+service, the database, and the response envelope work together. A route test mounts the module
+routes on a test mux with the real `Guard` and the spec validator, and sends requests with
+`httptest`. Use a real Postgres and Redis through `dbtest`, as `backend-testing` describes.
 
 ## Environment and reset
 
-Jalankan dari `apps/api`:
+Run from the repo root:
 
 ```bash
-NODE_ENV=test bun test --serial
+bun run --cwd apps/api test:setup   # migrate the template database of apps/api/.env.test
+bun run --cwd apps/api test         # go test -race -count=1 ./...
 ```
 
-`src/test/preload.ts` mereset PostgreSQL test dan flush Redis; `ARCH_ONLY=1`
-hanya untuk structural tests yang tidak membutuhkan database. Jangan mengganti
-PostgreSQL/Redis nyata dengan mock untuk service/integration suite. Jika sandbox
-menolak koneksi localhost, ulangi command yang sama dengan terminal escalated dan
-catat hasil keduanya.
+`dbtest.Run` (called from `TestMain`) clones the template database into `<template>_<package>`
+and drops the clone at exit. `dbtest.Redis` gives a package its own Redis index, `REDIS_DB` +
+slot, and flushes it at the start and the end. Read the package comment of
+`apps/api/internal/platform/db/dbtest` for the slot list. A new package that needs Redis takes the
+next free slot and adds it to that list.
+
+The tests of one package share one database clone. Call `dbtest.ResetAccessData` and the seed
+helpers (`SeedBase`, `SeedAccount`, `SeedRole`, `SeedRefreshToken`) at the start of a test. Never
+replace Postgres or Redis with a mock in a service or integration test. If the sandbox refuses
+a localhost connection, repeat the same command in an environment that reaches both services,
+and record both results.
 
 ## Request matrix
 
 | Case | Assertion minimum |
 |---|---|
-| Happy path | HTTP status eksplisit, response envelope, DTO `safeParse` |
-| Missing/invalid input | 400/422 sesuai route contract, field path/details |
-| Unauthenticated | 401, tidak ada side effect |
-| Authenticated without permission | 403, data tidak bocor. Tidak berlaku untuk route self-service di `modules/application/me/` yang hanya menyentuh baris akun token (S01 exception): uji own-row scope (404). Tidak berlaku juga untuk daftar global lookup read (S01 exception, `GLOBAL_LOOKUP_READ_ROUTES`): uji 200 untuk token tanpa permission |
+| Happy path | Explicit HTTP status, the `{"status":"success","data":…}` envelope, the data shape of the spec schema |
+| Missing or invalid input | 400 or 422 as the spec says, with field path and details from the request validator |
+| Unauthenticated | 401, no side effect |
+| Authenticated without permission | 403, no data leak. Not for a self-service route in `internal/modules/me/` that touches only the rows of the token account (S01 exception): test own-row scope (404) |
 | Missing resource | 404 |
-| State/version conflict | 409, versi/transaction tetap konsisten |
-| Race/unique constraint | Dua request paralel: satu sukses, satu error yang diharapkan |
-| Idempotency | Retry exact tidak menggandakan side effect; payload berbeda ditolak |
+| State or version conflict | 409, and the version and transaction stay consistent |
+| Race or unique constraint | Two parallel requests: one succeeds, one returns the expected error |
+| Idempotency | An exact retry does not repeat the side effect; a different payload is refused |
 
-Protected route token dibuat dengan `encryptAccess` memakai account fixture dari
-`src/test/setup.ts`; jangan memakai arbitrary `sub` atau helper token yang tidak
-ada. Assert status HTTP, bukan hanya `body.status`.
+Make a protected-route token with `auth.Tokens.EncryptAccess` and an account that the seed
+helpers inserted. Do not use an arbitrary `sub`. Assert the HTTP status, not only the body.
 
-## Shared contract and evidence
+## Contract and evidence
 
-Parse response dengan schema dari `@hris/shared`; jangan membuat mirror schema di
-test FE/BE. Untuk setiap test report, simpan command, file test, dependency
-state, hasil fresh/cache, dan failure diagnosis. Test unit service harus memakai
-fixture prefix unik dan cleanup scoped; hindari blanket `deleteMany()`.
+Check a response against the spec schema (the generated types in `apps/api/internal/contract`).
+Do not copy a schema into a test. For each test report, record the command, the test files, the
+dependency state, a fresh run or a cache hit (`-count=1` makes every run fresh), and the failure
+diagnosis. Use unique fixture ids and scoped cleanup; avoid a blanket `DELETE` in a test.
 
 ## Focused commands
 
 ```bash
 cd apps/api
-NODE_ENV=test bun test --serial src/test/<module>/<scope>/<scope>.routes.test.ts
-NODE_ENV=test bun test --serial src/test/<module>/<scope>/<scope>.service.test.ts
+go test -race -count=1 ./internal/modules/<module>/...
+go test -race -count=1 -run '<TestName>' ./internal/modules/<module>/
 ```
 
-Setelah perubahan layer, jalankan juga `bun run check:conventions`,
-`bun run check:arch`, dan `bun run build` bila build/configuration terdampak.
+After a layer change, also run `bun run --cwd apps/api gate`. Run `bun run --cwd apps/api build`
+when the build or the configuration is affected.

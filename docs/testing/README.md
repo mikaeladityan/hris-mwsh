@@ -8,18 +8,18 @@ add a component-test duty for presentation changes.
 
 | Change | Must verify | Playbook / skill |
 |---|---|---|
-| Prisma schema, migration, query, transaction | Migration applies on a disposable `_test` database, constraints, indexes, query plan for hot queries, enum parity | `backend-database`; `bun run --cwd apps/api test:migration`; `bun run check:parity` |
-| Shared Zod contract | Parse, reject, boundary values, DTO types | `packages/shared` tests (`bun run --cwd packages/shared gate`); `backend-dev-flow`, `frontend-api-client` |
+| goose migration, `sqlc` query, transaction | Migration applies on a disposable `_test` database, constraints, indexes, query plan for hot queries, `sqlc diff`, enum parity | `backend-database`; `go run ./cmd/migrate up` (CI `backend-migration`); `bun run check:parity` |
+| OpenAPI spec, permission catalog | Lint, bundle, generated files without a diff, form schemas still `satisfies` the types | `bun run --cwd packages/contract gate`; `bun run --cwd packages/shared gate`; `backend-dev-flow`, `frontend-api-client` |
 | Backend service | RED → GREEN → REFACTOR, every error path, activity log entry | `backend-testing` |
-| Backend route | Status codes, `sendSuccess` envelope, 401/403, validation errors | [API integration](./api-integration.md); `backend-testing` |
-| Background job | Enqueue with `jobId`, lock, progress, retry, permanent failure | [Import/export/queue](./import-export-queue.md); `backend-jobs`; `backend-testing` |
-| Import or export | Header contract, row limits, lock, progress, round trip | [Import/export/queue](./import-export-queue.md); `backend-jobs` |
+| Backend route | Status codes, `WriteSuccess` envelope, 401/403, validation errors | [API integration](./api-integration.md); `backend-testing` |
+| Background job | River insert (also `InsertTx`), unique job, retry, permanent failure | [Import/export/queue](./import-export-queue.md); `backend-jobs`; `backend-testing` |
+| Import or export | Pattern only (no HRIS implementation yet): header contract, row limits, unique job, progress, round trip | [Import/export/queue](./import-export-queue.md); `backend-jobs` |
 | Stock, money, or status change | Parallel calls keep the invariant; conflict returns the documented status | [API integration](./api-integration.md); `backend-testing` |
-| Frontend service, query, hook, form schema | Request mapping, response and error mapping, query keys, invalidation, 401/403 | `frontend-testing` |
+| Frontend service, BFF server function, query, hook, form schema | Request mapping, response and error mapping, session and CSRF boundary, query keys, invalidation, 401/403 | `frontend-testing` |
 | Presentational UI | Browser or visual check, responsive, focus, required states | [Browser / UI](./browser-ui.md); `frontend-ui` |
 | Critical end-to-end flow | Browser run, only after the user says yes | [Browser / UI](./browser-ui.md) |
 | CI pipeline | Same gates as `backend-verify` and `frontend-verify` on a runner | [CI](./ci.md) |
-| Large-data performance | Latency, plans, imports, and integrity at 1M+ rows on an isolated instance, with pass/fail thresholds; manual, never in CI | [Large-data benchmark](./large-data-benchmark.md) (history: the script is removed in S12b); `backend-database`, `backend-testing` |
+| Large-data performance | Latency, plans, imports, and integrity at 1M+ rows on an isolated instance, with pass/fail thresholds; manual, never in CI | [Large-data benchmark](./large-data-benchmark.md) (a pattern; HRIS has no harness yet); `backend-database`, `backend-testing` |
 
 Feature-specific UI test records (`*-fe-uit.md`, `*-uit.md`)
 in this folder are history of earlier changes. Read the one for the screen you change.
@@ -44,17 +44,17 @@ bun run check:parity
 git fetch origin main staging
 bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD
 bun run test:scripts
-bunx turbo run gate                            # conventions + arch + typecheck per package (+ web logic, shared tests)
+bunx turbo run gate                            # lint + arch + typecheck per package (+ web logic, shared tests)
 
 # backend (apps/api; needs apps/api/.env.test)
-bun run --cwd apps/api test:setup              # migrate flamboyan_test
-NODE_ENV=test bun test --serial src/test/<module>/   # affected module, from apps/api
-bun run --cwd apps/api test                    # full suite, parallel workers (backend-verify; ADR 0011)
-bun run --cwd apps/api test:serial             # full suite, one database, for debugging
-bun run --cwd apps/api test:migration          # migration contracts and query plans
-bun run --cwd apps/api gate                    # conventions + arch + typecheck
+bun run --cwd apps/api test:setup              # migrate the hris_test template
+(cd apps/api && go test -race -count=1 ./internal/modules/<module>/...)   # affected module
+bun run --cwd apps/api test                    # full suite, one clone per package (backend-verify; ADR 0031 §10)
+bun run --cwd apps/api gate                    # go vet + gofmt + golangci-lint + sqlc diff + archtest
+bun run --cwd apps/api vulncheck               # govulncheck
 
-# shared contract
+# contract and form schemas
+bun run --cwd packages/contract gate
 bun run --cwd packages/shared gate
 
 # frontend (apps/web)

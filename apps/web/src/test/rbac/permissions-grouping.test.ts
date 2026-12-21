@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ResponsePermissionItemDTO } from "@hris/shared/rbac/permission/permission.schema";
+import type { ResponsePermissionItemDTO } from "@/lib/contract-types";
 import { groupPermissions } from "@/features/rbac/permission/use.permission";
 
 const permission = (key: string, group?: string): ResponsePermissionItemDTO => ({

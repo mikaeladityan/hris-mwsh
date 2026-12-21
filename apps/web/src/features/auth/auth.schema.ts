@@ -1,14 +1,8 @@
-// Shared schemas & DTOs — single source of truth in @hris/shared (includes .transform on email)
-import type { ResponseAuthMeDTO } from "@hris/shared/auth/auth.schema";
+// The sign-in form schema stays in @hris/shared (forms only); the answer types come from the generated contract.
+import type { ResponseAuthMeDTO } from "@/lib/contract-types";
 
-export {
-  RequestLoginSchema,
-  RequestRefreshSchema,
-  ResponseAuthMeSchema,
-  type RequestLoginDTO,
-  type RequestRefreshDTO,
-  type ResponseAuthMeDTO,
-} from "@hris/shared/auth/auth.schema";
+export { RequestLoginSchema, toRequestLogin } from "@hris/shared/auth/auth.schema";
+export type { RequestLoginDTO, ResponseAuthMeDTO } from "@/lib/contract-types";
 
 /** Feature flags of the `/api/auth/me` answer. */
 export type AuthFeatures = NonNullable<ResponseAuthMeDTO["account"]["features"]>;
@@ -38,14 +32,6 @@ export interface AuthUser {
   features?: AuthFeatures;
 }
 
-export interface AuthTokens {
-  accessToken: string;
-  refreshToken: string;
-  accessTokenExpiresIn: number;
-  refreshTokenExpiresIn: number;
-}
-
-export type ResponseLoginDTO = { user: AuthUser } & AuthTokens;
-/** The refresh answer names the account of the refresh cookie. The cookie is shared by all tabs (s04-F1). */
-export type ResponseRefreshDTO = AuthTokens & { accountId: string };
+/** The sign-in answer for the browser: the user only. The tokens stay on the BFF (ADR 0033 §2, BR2). */
+export type ResponseLoginDTO = { user: AuthUser };
 export type ResponseLogoutDTO = { ok: true };

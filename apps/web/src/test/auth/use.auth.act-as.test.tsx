@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 import * as authService from "@/features/auth/auth.service";
 import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
-import { accessTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { useActionAuth, useFormAuth } from "@/features/auth/use.auth";
 
@@ -28,7 +28,6 @@ const OWN_USER: AuthUser = {
 
 function setup() {
   const store = createStore();
-  store.set(accessTokenAtom, "OWN-TOKEN");
   store.set(currentUserAtom, OWN_USER);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -63,13 +62,7 @@ describe("act-as caches across login and logout (F1)", () => {
   });
 
   it("login removes the act-as status, targets, and grant caches", async () => {
-    vi.spyOn(authService, "login").mockResolvedValue({
-      user: OWN_USER,
-      accessToken: "NEW",
-      refreshToken: "r",
-      accessTokenExpiresIn: 60,
-      refreshTokenExpiresIn: 600,
-    });
+    vi.spyOn(authService, "login").mockResolvedValue({ user: OWN_USER });
     const { qc, wrapper } = setup();
     seedActAsCaches(qc);
 

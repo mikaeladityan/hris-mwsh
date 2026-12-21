@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/api")>();
-    return { ...actual, apiFetch: vi.fn() };
-});
+vi.mock("@/features/rbac/account/account.functions", () => ({
+    accountListFn: vi.fn(),
+    accountAssignRoleFn: vi.fn(),
+}));
 
-import { apiFetch } from "@/lib/api";
+import * as fns from "@/features/rbac/account/account.functions";
 import * as accountService from "@/features/rbac/account/account.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
-afterEach(() => apiFetchMock.mockReset());
+const ok = (data: unknown) => ({ ok: true, data }) as never;
+afterEach(() => vi.clearAllMocks());
 
 const ACCOUNT = "11111111-1111-4111-8111-111111111111";
 const ROLE = "22222222-2222-4222-8222-222222222222";
@@ -19,29 +19,18 @@ const account = {
 };
 
 describe("accountService", () => {
-    it("list GETs /rbac/accounts with search, role_id, page and take", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [account], total: 1, page: 1, take: 20, query: { role_id: ROLE } } as never);
+    it("list calls accountListFn with search, role_id, page and take", async () => {
+        vi.mocked(fns.accountListFn).mockResolvedValueOnce(ok({ items: [account], total: 1, page: 1, take: 20, query: { role_id: ROLE } }));
         const result = await accountService.list({ role_id: ROLE, page: 1, take: 20 });
-        expect(apiFetchMock).toHaveBeenCalledWith("/rbac/accounts", {
-            searchParams: { search: undefined, role_id: ROLE, page: 1, take: 20 },
+        expect(fns.accountListFn).toHaveBeenCalledWith({
+            data: { query: { search: undefined, role_id: ROLE, page: 1, take: 20 } },
         });
         expect(result.items[0]?.email).toBe("budi@example.test");
     });
 
-    it("drops fields outside the contract", async () => {
-        apiFetchMock.mockResolvedValueOnce({
-            items: [{ ...account, password: "secret", refresh_token: "token", status: "ACTIVE" }],
-            total: 1, page: 1, take: 20, query: {},
-        } as never);
-        const result = await accountService.list({ page: 1, take: 20 });
-        expect(result.items[0]).not.toHaveProperty("password");
-        expect(result.items[0]).not.toHaveProperty("refresh_token");
-        expect(result.items[0]).not.toHaveProperty("status");
-    });
-
-    it("assignRole PATCHes /rbac/accounts/:id/role with role_id", async () => {
-        apiFetchMock.mockResolvedValueOnce(null as never);
+    it("assignRole calls accountAssignRoleFn with the id and role_id", async () => {
+        vi.mocked(fns.accountAssignRoleFn).mockResolvedValueOnce(ok(null));
         await accountService.assignRole(ACCOUNT, { role_id: ROLE });
-        expect(apiFetchMock).toHaveBeenCalledWith(`/rbac/accounts/${ACCOUNT}/role`, { method: "PATCH", json: { role_id: ROLE } });
+        expect(fns.accountAssignRoleFn).toHaveBeenCalledWith({ data: { params: { id: ACCOUNT }, body: { role_id: ROLE } } });
     });
 });

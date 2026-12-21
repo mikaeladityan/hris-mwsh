@@ -105,11 +105,14 @@ const CHECKS: Check[] = [
     },
     {
         id: "6e",
-        rule: "FA02 API calls only in *.service.ts (apiFetch, fetch, axios, hono/client)",
-        pattern: /\bapiFetch(Blob)?(<[^>\n]*>)?\(|(^|[^\w.$])fetch\(|\baxios\b|["']hono\/client["']/,
+        rule: "FA02 server function calls (`<name>Fn(`), fetch, and axios only in *.service.ts",
+        // A server function is named `<name>Fn` (ADR 0033 §1). `create*Fn` factories are not calls.
+        pattern: /(?<![.\w$])(?!create)[a-z][A-Za-z0-9]*Fn\(|(^|[^\w.$])fetch\(|\baxios\b/,
         roots: ["src/features/", "src/app/", "src/components/", "src/hooks/", "src/shared/"],
-        // Text samples shown to integration clients are documentation, not calls.
-        exclude: (f) => f.endsWith(".service.ts") || f.endsWith(".samples.ts") || isTest(f),
+        // Text samples shown to integration clients are documentation, not calls. `file-upload.ts` posts a file to the
+        // file routes of this app (ADR 0033 §10).
+        exclude: (f) =>
+            f.endsWith(".service.ts") || f.endsWith(".functions.ts") || f.endsWith(".samples.ts") || f.endsWith("/file-upload.ts") || isTest(f),
     },
     {
         id: "6f",

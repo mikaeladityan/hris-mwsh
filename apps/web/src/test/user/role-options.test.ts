@@ -4,21 +4,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/api")>();
-    return { ...actual, apiFetch: vi.fn() };
-});
+vi.mock("@/features/user/user.functions", () => ({ userRoleOptionsFn: vi.fn() }));
 
-import { apiFetch } from "@/lib/api";
+import { userRoleOptionsFn } from "@/features/user/user.functions";
 import { listRoleOptions } from "@/features/user/user.service";
 import { roleOptionQueries } from "@/features/user/user.queries";
 import { toRoleSelectOptions, useRoleOptions } from "@/features/user/use.user";
 import { USER_ROLE_OPTIONS_KEY } from "@/features/rbac/rbac-keys";
 
-const apiFetchMock = vi.mocked(apiFetch);
+const roleOptionsMock = vi.mocked(userRoleOptionsFn);
+const reply = (data: unknown) => roleOptionsMock.mockResolvedValueOnce({ ok: true, data } as never);
 afterEach(() => {
     cleanup();
-    apiFetchMock.mockReset();
+    roleOptionsMock.mockReset();
 });
 
 const ROLE_ID = "11111111-1111-4111-8111-111111111111";
@@ -27,15 +25,10 @@ const option = { id: ROLE_ID, slug: "produksi-staff", name: "Produksi · Staff",
 const systemOption = { id: SYSTEM_ROLE_ID, slug: "developer", name: "Developer", is_system: true };
 
 describe("user Role options", () => {
-    it("GETs /users/role-options and parses the options", async () => {
-        apiFetchMock.mockResolvedValueOnce([option] as never);
+    it("calls userRoleOptionsFn and returns the options as the API sent them", async () => {
+        reply([option]);
         await expect(listRoleOptions()).resolves.toEqual([option]);
-        expect(apiFetchMock.mock.calls).toEqual([["/users/role-options"]]);
-    });
-
-    it("rejects a response in the old Position shape", async () => {
-        apiFetchMock.mockResolvedValueOnce([{ id: ROLE_ID, name: "Staff", slug: "staff" }] as never);
-        await expect(listRoleOptions()).rejects.toThrow();
+        expect(roleOptionsMock.mock.calls).toEqual([[{ data: {} }]]);
     });
 
     it("labels each option with the Role display name", () => {
@@ -61,7 +54,7 @@ describe("user Role options", () => {
     });
 
     it("offers all Roles by default via useRoleOptions for the user-list filter", async () => {
-        apiFetchMock.mockResolvedValueOnce([option, systemOption] as never);
+        reply([option, systemOption]);
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const wrapper = ({ children }: { children: React.ReactNode }) =>
             React.createElement(QueryClientProvider, { client }, children);
@@ -76,7 +69,7 @@ describe("user Role options", () => {
     });
 
     it("excludes system Roles via useRoleOptions({ excludeSystem: true }) for create and change-Role dialogs", async () => {
-        apiFetchMock.mockResolvedValueOnce([option, systemOption] as never);
+        reply([option, systemOption]);
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const wrapper = ({ children }: { children: React.ReactNode }) =>
             React.createElement(QueryClientProvider, { client }, children);

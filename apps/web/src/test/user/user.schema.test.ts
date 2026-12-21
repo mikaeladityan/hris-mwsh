@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
     QueryUserSchema,
     RequestUserSchema,
-    ResponseUserSchema,
     USER_STATUS,
 } from "@/features/user/user.schema";
 
@@ -48,19 +47,3 @@ describe("QueryUserSchema", () => {
     });
 });
 
-describe("ResponseUserSchema", () => {
-    it("converts ISO date strings and keeps is_restricted", () => {
-        const parsed = ResponseUserSchema.parse({
-            id: "22222222-2222-4222-8222-222222222222",
-            email: "a@b.com",
-            status: "ACTIVE",
-            is_restricted: true,
-            role: { id: "33333333-3333-4333-8333-333333333333", name: "System · Developer", slug: "developer", is_system: true },
-            profile: { first_name: "A", last_name: null, photo: null, phone: null, whatsapp: null },
-            created_at: "2026-06-20T00:00:00.000Z",
-            updated_at: "2026-06-20T00:00:00.000Z",
-        });
-        expect(parsed.created_at).toBeInstanceOf(Date);
-        expect(parsed.is_restricted).toBe(true);
-    });
-});

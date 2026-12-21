@@ -18,7 +18,7 @@ vi.mock("@/features/auth/components/login-form", () => ({ LoginForm: () => <form
 
 import { Route as LoginRoute } from "@/app/(auth)/login";
 import { LoginPage } from "@/features/auth/components/login-page";
-import { decideShell } from "@/features/auth/auth.shell";
+import { endSessionForAccountChange } from "@/features/auth/auth.account-changed";
 import * as authService from "@/features/auth/auth.service";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -32,14 +32,6 @@ const userOf = (id: string): AuthUser => ({
   permissions: [],
   profile: { first_name: id, last_name: null, photo: null },
 });
-const answerFor = (accountId: string) => ({
-  accountId,
-  accessToken: `TOKEN-${accountId}`,
-  refreshToken: "r",
-  accessTokenExpiresIn: 60,
-  refreshTokenExpiresIn: 600,
-});
-
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -47,17 +39,19 @@ afterEach(() => {
 
 describe("login route with notice=account_changed", () => {
   const beforeLoad = LoginRoute.options.beforeLoad as unknown as (args: {
-    context: { store: unknown };
+    context: { store: unknown; queryClient: QueryClient };
     search: { notice?: string };
   }) => Promise<void>;
 
   it("calls no refresh and throws no redirect", async () => {
-    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue(answerFor("B"));
+    const me = vi.spyOn(authService, "me").mockResolvedValue({ account: { ...userOf("B"), created_at: "x" } });
     const store = createStore();
 
-    await expect(beforeLoad({ context: { store }, search: { notice: "account_changed" } })).resolves.toBeUndefined();
+    await expect(
+      beforeLoad({ context: { store, queryClient: new QueryClient() }, search: { notice: "account_changed" } }),
+    ).resolves.toBeUndefined();
 
-    expect(refresh).not.toHaveBeenCalled();
+    expect(me).not.toHaveBeenCalled();
   });
 
   it("accepts the notice as an enum value and rejects anything else", () => {
@@ -92,20 +86,22 @@ describe("LoginPage banner", () => {
   });
 });
 
-describe("shell guard and hard load end at the same notice", () => {
-  it("the bootstrap guard decides account_changed and the login route then stays put", async () => {
+describe("a login of another account in another tab ends at the same notice", () => {
+  it("the tab ends its session and the login route then stays put without reading /me", async () => {
     vi.stubGlobal("location", { ...window.location, assign: vi.fn() });
     const store = createStore();
     store.set(currentUserAtom, userOf("A"));
-    const refresh = vi.spyOn(authService, "refresh").mockResolvedValue(answerFor("B"));
-    const beforeLoad = LoginRoute.options.beforeLoad as unknown as (args: { context: { store: unknown }; search: object }) => Promise<void>;
+    const me = vi.spyOn(authService, "me").mockResolvedValue({ account: { ...userOf("B"), created_at: "x" } });
+    const beforeLoad = LoginRoute.options.beforeLoad as unknown as (args: {
+      context: { store: unknown; queryClient: QueryClient };
+      search: object;
+    }) => Promise<void>;
 
-    const decision = await decideShell(store as never, new QueryClient());
-    expect(decision.settle()).toBe("account_changed");
+    endSessionForAccountChange(store);
+    expect(store.get(currentUserAtom)).toBeNull();
 
-    // Even a redirect to /login without the notice (in-page, before the hard load) must not bootstrap account B.
-    refresh.mockClear();
-    await expect(beforeLoad({ context: { store }, search: { next: "/x" } })).resolves.toBeUndefined();
-    expect(refresh).not.toHaveBeenCalled();
+    // Even a redirect to /login without the notice (in-page, before the hard load) must not become account B.
+    await expect(beforeLoad({ context: { store, queryClient: new QueryClient() }, search: { next: "/x" } })).resolves.toBeUndefined();
+    expect(me).not.toHaveBeenCalled();
   });
 });

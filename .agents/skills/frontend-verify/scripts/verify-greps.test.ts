@@ -42,7 +42,7 @@ test.each([
     ["6c", `<span title="Info">i</span>`],
     ["6c", `<Button variant="ghost" title="Hapus baris" onClick={remove}>x</Button>`],
     ["6d", `loader: ({ context }) => context.queryClient.ensureQueryData(q.list())`],
-    ["6e", `const data = await apiFetch<X>("/x");`],
+    ["6e", `const data = await userListFn({ data: {} });`],
     ["6e", `fetch("/api/app/x")`],
     ["6f", `localStorage.setItem("authToken", t);`],
     ["6g", `<div className="rounded-xl" />`],
@@ -80,9 +80,18 @@ test("allowed shapes pass", () => {
     expect(code).toBe(0);
 });
 
-test("a service may call apiFetch", () => {
+test("a service may call a server function", () => {
     const { code } = run({
-        "src/features/x/x.service.ts": `export const list = (): Promise<X> => apiFetch<X>("/x");\n`,
+        "src/features/x/x.service.ts": `export const list = async (): Promise<X> => unwrapBff(await xListFn({ data: {} }));\n`,
+    });
+    expect(code).toBe(0);
+});
+
+test("a server function factory and the file upload helper are not flagged", () => {
+    const { code } = run({
+        "src/features/x/x.functions.ts": `export const xListFn = createServerFn({ method: "GET" });\n`,
+        "src/features/me/file-upload.ts": `const response = await fetch(path, { method: "POST" });\n`,
+        "src/features/x/use.x.ts": `const q = useQuery({ queryKey: [], queryFn: () => 1 }); options.queryFn();\n`,
     });
     expect(code).toBe(0);
 });

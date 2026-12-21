@@ -75,14 +75,14 @@ export function LeaveTypeFormDialog({ id, open, onOpenChange }: Props) {
 - The hook shows the success toast (`notificationAtom`) and invalidates the root key. The form
   does not toast success itself.
 - `handleSubmit` runs the resolver first; an invalid form never calls `onSubmit`.
-- The disabled button is UX only. The backend is the guard against a replayed request (FS10).
+- The disabled button is UX only. The Go API is the guard against a replayed request (FS10).
 - `<Form>` does not set `noValidate` yet (known deviation in `docs/DESIGN.md`). Pass
   `noValidate` when a wrapper forwards `required`, `min`, or `max` to the `<input>`.
 
 ### Idempotency key (FS10)
 
-A shared request schema can carry `idempotency_key` (for example a leave request or a balance
-adjustment). The backend replays the first result for a reused key. No HRIS form uses one yet.
+A contract request can carry `idempotency_key` (for example a leave request or a balance
+adjustment). The Go API replays the first result for a reused key. No HRIS form uses one yet.
 
 The key lifecycle (open, retry, changed payload, success) and the uncertain-outcome rules have one
 owner: `frontend-api-client/references/client.md` → Idempotency key (FS10) and Mutation outcome
@@ -116,7 +116,7 @@ useEffect(() => {
 A key made per click or once per page is an anti-pattern. See `frontend-dev-flow/references/anti-patterns.md`:
 "Idempotency key created per click or per `mutate` call" and "Idempotency key made once per page".
 
-- The key lives in the request body as `idempotency_key`, as the shared schema defines it.
+- The key lives in the request body as `idempotency_key`, as the contract defines it.
 - Never render the key and never put it in the URL.
 - `crypto.randomUUID()` exists only in a secure context (HTTPS or `localhost`). A dev machine
   reached over `http://<LAN-IP>` throws. Use `localhost` or HTTPS.

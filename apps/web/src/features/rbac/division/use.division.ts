@@ -1,12 +1,12 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import type { ApiClientError } from "@/lib/api";
+import type { ApiClientError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type {
     RequestDivisionDTO,
     ResponseDivisionDTO,
     ResponseDivisionTreeNodeDTO,
-} from "@hris/shared/rbac/division/division.schema";
+} from "@/lib/contract-types";
 import { invalidateKeys, RBAC_KEYS, USER_ROLE_OPTIONS_KEY } from "../rbac-keys";
 import { divisionQueries } from "./division.queries";
 import * as divisionService from "./division.service";

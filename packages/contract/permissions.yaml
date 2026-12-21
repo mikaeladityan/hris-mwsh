@@ -1,0 +1,69 @@
+# Permission catalog: the one source of the permission keys (BR15, ADR 0032 §4).
+# Values copy packages/shared/src/rbac/{permissions,permission-levels,permission-dependencies}.ts.
+# `group` is the catalog module name that GET /api/app/rbac/permissions returns as `module`.
+# After an edit, run `bun run --cwd packages/contract generate`.
+permissions:
+  - key: "system:settings:manage"
+    group: system
+    description: "Kelola pengaturan sistem"
+    level: full
+    depends_on: []
+  - key: "system:division:manage"
+    group: system
+    description: "Kelola divisi"
+    level: full
+    depends_on: []
+  - key: "system:position:manage"
+    group: system
+    description: "Kelola posisi & urutan rank"
+    level: full
+    depends_on: []
+  - key: "system:role:manage"
+    group: system
+    description: "Kelola jabatan & hak akses"
+    level: full
+    depends_on: []
+  - key: "system:account:assign"
+    group: system
+    description: "Assign akun ke jabatan"
+    level: full
+    depends_on: []
+  - key: "master:user:read"
+    group: master
+    description: "Lihat daftar user (thin selector untuk form)"
+    level: view
+    depends_on: []
+  - key: "activity_log:read"
+    group: activityLog
+    description: "Lihat log aktivitas"
+    level: view
+    depends_on: []
+  - key: "activity_log:clean"
+    group: activityLog
+    description: "Bersihkan / hapus log aktivitas"
+    level: full
+    depends_on:
+      - "activity_log:read"
+  - key: "user:read"
+    group: user
+    description: "Lihat daftar & detail user"
+    level: view
+    depends_on: []
+  - key: "user:create"
+    group: user
+    description: "Tambah user baru"
+    level: manage
+    depends_on:
+      - "user:read"
+  - key: "user:update"
+    group: user
+    description: "Edit profil, posisi, status, reset password, suspend user"
+    level: manage
+    depends_on:
+      - "user:read"
+  - key: "user:delete"
+    group: user
+    description: "Hapus permanen user"
+    level: full
+    depends_on:
+      - "user:read"

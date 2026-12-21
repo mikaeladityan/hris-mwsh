@@ -1,11 +1,10 @@
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
-import type { ApiClientError } from "@/lib/api";
+import type { ApiClientError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import type { ResponseTableReportDTO } from "@hris/shared/report/report.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import { downloadTableReportCsv, printTableReport } from "@/lib/utils/table-report";
+import { downloadTableReportCsv, printTableReport, type ResponseTableReportDTO } from "@/lib/utils/table-report";
 
 export function useActionTableReport<Request, Response extends ResponseTableReportDTO>({ csv, report, filename, render, print = printTableReport }: {
     csv: (body: Request) => Promise<Blob>;

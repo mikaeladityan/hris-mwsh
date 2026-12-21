@@ -1,7 +1,14 @@
-import type { ResponsePermissionItemDTO } from "@hris/shared/rbac/permission/permission.schema";
-import { permissionLevel, type PermissionLevel } from "@hris/shared/rbac/permission-levels";
-import { isPrerequisiteMet, missingPrerequisites, permissionDependents, permissionPrerequisites } from "@hris/shared/rbac/permission-dependencies";
-import { isValidPermissionKey, type PermissionKey } from "@hris/shared/rbac/permissions";
+import type { ResponsePermissionItemDTO } from "@/lib/contract-types";
+import {
+    isPrerequisiteMet,
+    isValidPermissionKey,
+    missingPrerequisites,
+    permissionDependents,
+    permissionLevel,
+    permissionPrerequisites,
+    type PermissionKey,
+    type PermissionLevel,
+} from "@/shared/permissions";
 
 export function togglePermissionScope(selected: ReadonlySet<string>, keys: readonly string[]): Set<string> {
     const next = new Set(selected);

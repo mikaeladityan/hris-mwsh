@@ -11,126 +11,134 @@ The examples use the target leave domain (`LeaveRequest`, `LeaveBalance`,
 
 | Test | Service level | Route level |
 |---|---|---|
-| Race (T07) | `Promise.all` / held-lock race on the service function | Two parallel `app.request` calls when the race spans middleware |
+| Race (T07) | Goroutines or a held-lock race on the service function | Two parallel requests when the race spans middleware |
 | Idempotency (T08) | Same key twice, other payload, parallel | 200 on replay versus 201 on first, one activity-log row |
-| Scope (T10 → S05) | Another actor → `NotFoundError` | Another user's token → 404 |
+| Scope (T10 → S05) | Another actor → not-found error | Another user's token → 404 |
 | Abuse cases (T11) | The refusal and the unchanged state | The status and code |
 
 ## Race — Pattern A: parallel calls (T07)
 
-```ts
-test("race condition: 2 parallel leave grants don't lose an update", async () => {
-    await leaveBalanceService.adjust({ employee_slug, year, days: 10, reason: "Seed", idempotency_key: crypto.randomUUID() }, ACTOR_USER);
+```go
+func TestParallelLeaveGrantsDoNotLoseAnUpdate(t *testing.T) {
+	e := newEnv(t)
+	seedBalance(t, e, 10)
 
-    await Promise.all([
-        leaveBalanceService.adjust({ employee_slug, year, days: 5, reason: "A", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
-        leaveBalanceService.adjust({ employee_slug, year, days: 5, reason: "B", idempotency_key: crypto.randomUUID() }, ACTOR_USER),
-    ]);
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for _, reason := range []string{"A", "B"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if _, err := e.svc.Adjust(ctx, adjustInput(5, reason, uuid.NewString()), actor); err != nil {
+				t.Error(err) // t.Fatal is not allowed in a goroutine
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
 
-    const balance = await prisma.leaveBalance.findUnique({ where: { employee_id_year: { employee_id, year } } });
-    expect(balance!.days).toBe(20);
-});
+	if got := balanceOf(t, e, employeeID, year); got != 20 {
+		t.Fatalf("balance = %d, want 20", got)
+	}
+}
 ```
 
-For "exactly one wins" cases use `Promise.allSettled` and assert both sides:
+For "exactly one wins" cases, collect each result and assert both sides:
 
-```ts
-const results = await Promise.allSettled(Array.from({ length: 10 }, () => service.cancel(slug, input(), actor)));
-expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-for (const r of results) if (r.status === "rejected") expect(r.reason).toMatchObject({ statusCode: 409 });
+```go
+results := make(chan error, 10)
+// start 10 goroutines that each call Cancel and send the error to results
+var ok, conflict int
+for err := range results {
+	var app *httpx.AppError
+	switch {
+	case err == nil: ok++
+	case errors.As(err, &app) && app.Status == http.StatusConflict: conflict++
+	default: t.Fatalf("unexpected error: %v", err)
+	}
+}
+if ok != 1 || conflict != 9 { t.Fatalf("ok=%d conflict=%d", ok, conflict) }
 ```
 
-- N ≥ 10 for balance and money paths; the `pg` pool defaults to 10 connections. A function that
+- N ≥ 10 for balance and money paths. The test pool has 8 connections (`dbtest.Run`). A function that
   holds one connection and waits for a second can deadlock the test at high N: fix the function.
 - Assert the database: final balance, row counts, change rows.
+- Run the package with `-race` (`bun run --cwd apps/api test` does).
 
 ## Race — Pattern B: deterministic held-lock race (T07)
 
-Observe lock owners through `pg_locks`; scope assertions to the blocked session and database (L153).
+Parallel calls can finish in order by luck. Hold the lock in a test transaction, start the request,
+check that it still waits, then release. Prove the test by removing the guard once: it must fail (L036, L009).
+HRIS examples: `holdLock`, `holdTx`, `sendAsync`, and `wantPending` in `apps/api/internal/modules/rbac/helpers_test.go`, used by
+`apps/api/internal/modules/rbac/lockwait_test.go`.
 
-Parallel calls can finish in order by luck. Hold the row lock in a test transaction, start the
-calls, wait until Postgres shows them waiting, then release. Prove the test by removing the guard
-once: it must fail (L036, L009). Start a Prisma query with `.then()` before you wait for its lock:
-a stored PrismaPromise never reaches the database (L042). HRIS example:
-`src/test/rbac/lock-wait.service.test.ts`.
-
-```ts
-import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
-
-test("a balance correction and a concurrent leave approval never both commit", async () => {
-    const holder = await holdLock(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM leave_balances WHERE id = ${balanceId} FOR UPDATE`;
-    });
-    const calls = Promise.allSettled([callA(), callB()]);
-    await waitForLockWaiters(2);
-    await holder.release();
-    const results = await calls;
-    // assert exactly the allowed outcome and the final state
-});
+```go
+func TestApprovalWaitsOnTheBalanceRowLock(t *testing.T) {
+	e := newEnv(t)
+	release := e.holdTx(func(exec func(string, ...any)) {
+		exec(`SELECT id FROM leave_balances WHERE id = $1 FOR UPDATE`, balanceID)
+	})
+	pending := e.sendAsync("POST", approvePath, token, body)
+	wantPending(t, pending) // the request must still wait after a short pause
+	release()
+	rec := <-pending
+	// assert exactly the allowed outcome and the final state
+}
 ```
 
-Import `lockWaiters`, `waitForLockWaiters`, `waitUntil`, and `holdLock` from `src/test/fixtures/race.ts`.
-Do not copy them. A local count without `datname = current_database()` sees other parallel worker databases (L524).
+Observe lock owners through `pg_locks`; scope assertions to the blocked session and the current database (L153, L524).
 Typical cases: last leave day, cancel or approve twice, two documents that get the same
 number, a role change and a posting, a role assignment and a permission grant.
 
 ## Idempotency (T08)
 
-```ts
-const payload = () => ({ employee_slug, year, days: 5, reason: "Idem", idempotency_key: KEY });
+```go
+func TestIdenticalRetryReplaysTheFirstResult(t *testing.T) {
+	e := newEnv(t)
+	first, _ := e.svc.Adjust(ctx, payload(key), actor)
+	second, _ := e.svc.Adjust(ctx, payload(key), actor)
 
-test("an identical retry replays the first result and posts once", async () => {
-    const first = await leaveBalanceService.adjust(payload(), IDEM_ACTOR);
-    const second = await leaveBalanceService.adjust(payload(), IDEM_ACTOR);
+	if first.Replayed || !second.Replayed { t.Fatal("want first not replayed, second replayed") }
+	if got := balanceOf(t, e, employeeID, year); got != 5 { t.Fatalf("balance = %d", got) }
+}
 
-    expect(first.replayed).toBe(false);
-    expect(second.replayed).toBe(true);
-    expect(await balanceOf(employee_id, year)).toBe(5);
-});
-
-test("the same key with a different payload returns 409 IDEMPOTENCY_CONFLICT", async () => {
-    await leaveBalanceService.adjust(payload(), IDEM_ACTOR);
-
-    await expect(leaveBalanceService.adjust({ ...payload(), days: 6 }, IDEM_ACTOR))
-        .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
-    expect(await balanceOf(employee_id, year)).toBe(5);
-});
-
-test("concurrent identical requests post once; keys are scoped per actor", async () => {
-    const results = await Promise.all([leaveBalanceService.adjust(payload(), IDEM_ACTOR), leaveBalanceService.adjust(payload(), IDEM_ACTOR)]);
-
-    expect(results.filter((r) => !r.replayed)).toHaveLength(1);
-    expect((await leaveBalanceService.adjust(payload(), OTHER_ACTOR)).replayed).toBe(false);
-});
+func TestSameKeyWithAnotherPayloadIs409(t *testing.T) {
+	e := newEnv(t)
+	_, _ = e.svc.Adjust(ctx, payload(key), actor)
+	_, err := e.svc.Adjust(ctx, payloadDays(key, 6), actor)
+	wantAppError(t, err, http.StatusConflict, "IDEMPOTENCY_CONFLICT")
+	// the balance stays 5
+}
 ```
 
-Count every side effect: the document, balances, attachments, change rows. At the route
-level, the replay returns 200 (not 201) and writes no second activity-log row.
+Also test: concurrent identical requests post once (Pattern A, assert one non-replayed result), and a key is scoped per actor
+(another actor with the same key is not a replay). Count every side effect: the document, balances, attachments,
+change rows. At the route level, the replay returns 200 (not 201) and writes no second activity-log row.
 
 ## Statement count (T09) — gap
 
-HRIS has no statement-count helper: `src/config/prisma.ts` exposes neither a query event nor the
-`pg` pool. Until a helper exists:
-- review every list and detail function for `await` in a loop (D09);
+HRIS has no statement-count helper. Until a helper exists:
+- review every list and detail function for a query in a loop (D09);
 - run `EXPLAIN ANALYZE` on new queries (`backend-database` → `references/performance.md`);
 - write "T09 helper missing" in the plan's gaps when a list or detail function changes.
-Building the helper (for example a Prisma client extension used only by tests) is its own task;
-ask the user first.
+Building the helper (for example a `pgx` tracer used only by tests) is its own task; ask the user first.
 
 ## Scope (T10 → S05)
 
 HRIS has no tenant (S09). Test the owner and self rules instead:
 
-```ts
-test("another user cannot read an import preview", async () => {
-    const { import_id } = await importService.preview(csvBuffer, "owner@test.local");
-
-    await expect(importService.getPreview(import_id, "intruder@test.local")).rejects.toMatchObject({ statusCode: 404 });
-});
+```go
+func TestAnotherUserCannotReadAnImportPreview(t *testing.T) {
+	id := previewAs(t, "owner@test.local")
+	_, err := e.svc.GetPreview(ctx, id, "intruder@test.local")
+	wantAppError(t, err, http.StatusNotFound, "")
+}
 ```
 
 Also: a self-service route ignores a foreign id; an actor cannot suspend or delete their own
-account (403); a non-system actor cannot assign a role with keys they do not hold (403).
+account (403); a non-system actor cannot assign a role with keys they do not hold (403, S2-F2:
+`apps/api/internal/modules/rbac/account_test.go`).
 
 ## Abuse cases (T11)
 
@@ -139,33 +147,29 @@ and the refusal. Assert that the state did not change, not only the error.
 
 ### Client-computed field is ignored (S10)
 
-```ts
-test("create ignores a client status and stores DRAFT", async () => {
-    const res = await app.request("/api/app/leave/requests", { method: "POST", headers: json(token), body: JSON.stringify({ ...draft, status: "APPROVED" }) });
-
-    expect(res.status).toBe(201);
-    const body = (await res.json()) as { data: { status: string } };
-    expect(body.data.status).toBe("DRAFT");
-});
+```go
+func TestCreateIgnoresAClientStatus(t *testing.T) {
+	rec := e.do("POST", "/api/app/leave/requests", token, map[string]any{"employee": slug, "status": "APPROVED"})
+	wantStatus(t, rec, http.StatusCreated)
+	if got := str(data(t, rec), "status"); got != "DRAFT" { t.Fatalf("status = %q", got) }
+}
 ```
 
 ### Zero or negative amount (S12)
 
-```ts
-test("rejects a zero or negative day count with 422", async () => {
-    for (const days of [0, -5]) {
-        const res = await app.request(url, { method: "POST", headers: json(token), body: JSON.stringify({ ...body, days }) });
-        expect(res.status).toBe(422);
-    }
-    expect(await balanceOf(employee_id, year)).toBe(before);
-});
+```go
+for _, days := range []int{0, -5} {
+	wantStatus(t, e.do("POST", url, token, body(days)), http.StatusUnprocessableEntity)
+}
+// the balance stays the same
 ```
 
 ### Use above the balance (S12)
 
-```ts
-await expect(service.request({ ...input, days: balance + 1 }, actor)).rejects.toMatchObject({ code: "LEAVE_BALANCE_INSUFFICIENT" });
-expect(await balanceOf(employee_id, year)).toBe(balance);
+```go
+_, err := e.svc.Request(ctx, input(balance+1), actor)
+wantAppError(t, err, http.StatusConflict, "LEAVE_BALANCE_INSUFFICIENT")
+// the balance stays the same
 ```
 
 ### Posted record cannot change (S13)
@@ -176,33 +180,33 @@ returns to its earlier value exactly once.
 
 ### Self-decision (S14)
 
-```ts
-await expect(leaveRequestService.approve(requestSlug, body, requesterActor)).rejects.toMatchObject({ statusCode: 403 });
+```go
+_, err := e.svc.Approve(ctx, requestSlug, body, requesterActor)
+wantAppError(t, err, http.StatusForbidden, "")
 ```
 
 ### CSV formula (S18)
 
-```ts
-test("report CSV prefixes formula cells with a quote", async () => {
-    await createEmployee({ name: "=HYPERLINK(\"http://evil\",\"x\")" });
-    const csv = (await employeeService.reportCsv({ scope: "ALL" })).toString("utf8");
-    expect(csv).toContain("'=HYPERLINK");
-});
+```go
+func TestReportCSVPrefixesFormulaCells(t *testing.T) {
+	createEmployee(t, e, `=HYPERLINK("http://evil","x")`)
+	csv := reportCSV(t, e, "ALL")
+	if !strings.Contains(csv, "'=HYPERLINK") { t.Fatal("formula cell not escaped") }
+}
 ```
 
 ## Jobs
 
-- Test the exported process function with a fake job: `{ id, name, data, updateProgress: mock(async () => {}) }`.
-- Assert the database result, the progress calls, the lock release, and that a second run with the
-  same input gives the same rows (J03).
-- An invalid payload throws before any write (J06).
-- Reference: `src/test/activity-log/processor.test.ts`.
+- Call the worker `Work` function with a fake job: `&river.Job[Args]{JobRow: &rivertype.JobRow{ID: 1}, Args: args}`.
+- Assert the database result, the output, and that a second run with the same input gives the same rows (J03).
+- An invalid payload returns `river.JobCancel` before any write (J06).
+- Reference: `apps/api/internal/modules/activitylog/jobs_test.go`.
 
 ## Error mapping without HTTP
 
-A pure mapping (Prisma error → `AppError`) gets a unit test with a constructed error object:
+A pure mapping (SQLSTATE → `AppError`) gets a unit test with a constructed error:
 
-```ts
-const err = Object.assign(new Error("Unique constraint failed"), { code: "P2002", meta: { target: ["code"] } });
-expect(isPrismaUniqueErrorOn(err, "code")).toBe(true);
+```go
+err := &pgconn.PgError{Code: "23505", ConstraintName: "employees_email_key"}
+if pgCode(err) != pgUniqueViolation { t.Fatal("not mapped") }
 ```

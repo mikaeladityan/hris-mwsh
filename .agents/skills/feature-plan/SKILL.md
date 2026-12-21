@@ -127,7 +127,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 | `#` | `T1`, `T2`, … Numbers are labels, not order. `Depends` sets the order |
 | `Track` | `contract`, `be`, `fe`, `be-<module>` (a second backend module), `docs`, or `qa` |
 | `Owner` | Exact header `Owner` (`design-board` reads it). One position code: `SA`, `ARC`, `BE`, `FE`, or `QA` (`docs/team.md` → Positions). `ARC` for `contract`, `BE` for `be` and `be-<module>`, `FE` for `fe`, `SA` for discovery docs and `ARC` for the records task in `docs`, `QA` for `qa`. An executor session runs only the tasks whose owner position its holder holds (`docs/team.md` → Position boundary) |
-| `Layer` | The layer name from the dev-flow map: migration, shared contract, module scaffold, endpoint, auth, jobs, api-client, route, form, ui, tests, docs |
+| `Layer` | The layer name from the dev-flow map: migration, contract, module scaffold, endpoint, auth, jobs, api-client, route, form, ui, tests, docs |
 | `Files` | Exact paths or folders. Tests the task writes are listed too |
 | `REQUIRED SKILL` | One or more skill names from the dev-flow maps. Never empty. A `self-review` row names the skill whose checklist it runs; the `QA` self-review row writes `none (QA checklist: docs/qa/README.md)`, because no skill owns that checklist. A `hand-off` row writes `none (hand-off)`: it loads no skill, and `docs/team.md` → Hand-offs governs it. The holder's session runs `self-review` and `hand-off` rows; a worker never gets them. Add the cross-track feature skill (`import-pipeline`, `export-csv`, `print-report`, `sheet-sync`, `file-upload`) to every task of that feature, on both tracks. That skill lists example task rows (`import-pipeline/references/plan-rows.md`, `export-csv/references/plan-rows.md`, or its Plan task rows section) |
 | `Rules` | Rule IDs that the reviewer checks for this task |
@@ -157,27 +157,30 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    code commit. Split a task that needs two skills
    from different tracks. Give the approval commit, each PRD status write, and each track merge a task row with its files (L477).
 2. **Contract first.** When the change touches the contract, plan one contract task with one commit:
-   migrations, enums, shared schemas (L111). On Full with a frontend track, that commit is the contract
+   the OpenAPI files, the permission catalog, the regenerated files, and a goose migration when tables change (ADR 0032, L111). On Full with a frontend track, that commit is the contract
    lock (flow §3 phase 4). In team mode, `ARC` commits the contract commit (`docs/team.md` → Ownership per position). When `ARC` and `QA` holders differ, plan a signed commit or a merged `ARC` PR for each `ARC` commit (L470). A plan without
    contract tasks has no lock.
-   When the lock refines a request schema, also export its unrefined base for the FF02 form (L397).
-   Check each contract-lock path against flow §6.2: no path under `apps/api/src/`, tests included (L338, L522). Never copy contract rows from an earlier plan (L338).
-   When the plan adds permission keys, list `permission-dependencies.ts` and `permission-levels.ts` in the contract row (L339).
+   When a form schema refines a request field, also export its unrefined base for the FF02 form (L397).
+   Check each contract-lock path against flow §6.2: no path under `apps/api/internal/modules/`, tests included (L338, L522). Never copy contract rows from an earlier plan (L338).
+   When the plan adds permission keys, list the `prerequisites` and `level` fields of each key in `packages/contract/permissions.yaml` in the contract row (L339).
    Keep the lock additive for `apps/api`: no nullable column change, no new required response field. The lock adds response fields as optional. A `be` task fills them and makes any nullable change with its readers (L212).
-   Every contract lock Verification runs `bunx turbo run typecheck --filter=@hris/api --filter=@hris/web` (L247).
+   Every contract lock Verification runs `bun run --cwd packages/contract gate`, `bun run --cwd apps/api typecheck`, and `bun run --cwd apps/web typecheck` (L247).
    List the expected caller errors from a typecheck of the draft lock, not from the module folders (L566).
    On Full with a frontend track and contract tasks, put the `contract` task first.
-   When the schema changes, list the Prisma model and migration in `apps/api/prisma/` in that task.
-   When the schema already fits, record the inspected model and the reason in the change brief (flow §6.2 step 1). A migration task that a worker owns runs in the two
+   When tables change, list the goose file in `apps/api/migrations/` in that task. The plan names no
+   generated file as hand-written: the regenerated files are `packages/contract/openapi.bundled.yaml`,
+   `packages/contract/src/api.gen.ts`, `packages/contract/src/permissions.gen.ts`,
+   `apps/api/internal/contract/api.gen.go`, and `apps/api/internal/platform/rbac/permissions_gen.go`.
+   When the tables already fit, record the inspected tables and the reason in the change brief (flow §6.2 step 1). A migration task that a worker owns runs in the two
    phases of `orchestrator` O4. A later `be` migration uses the same phases.
-   Then → `@hris/shared` schemas
-   (`packages/shared/src/<module>/<scope>/<scope>.schema.ts` with its `.schema.test.ts`), enums
-   in `packages/shared/src/enums.ts`, permission keys in
-   `packages/shared/src/rbac/permissions.ts` (flow §6.2). The contract
+   Then → the contract: path file `packages/contract/openapi/paths/<module>.yaml`, schemas in
+   `packages/contract/openapi/components/<module>.yaml`, permission keys in
+   `packages/contract/permissions.yaml` (ADR 0032, flow §6.2). Form schemas in
+   `packages/shared/src/<module>/` come with their tests and `satisfies` the generated request type. The contract
    lock registers no placeholder route and no stub handler: routes come in `be` tasks with a real
-   handler, `validate(...)`, and `requirePerm(...)`. The `fe` track types against the
-   `@hris/shared` DTOs. Until the `be` track merges, a new frontend feature folder has no backend
-   `*.route.ts`, so `check:parity --strict` fails (exit 1) in the `fe` worktree; that is expected.
+   handler and the per-route chain (`Authenticate`, `RequireActive`, `RequirePerm`, `Validate`). The `fe` track types against the
+   generated types in `@hris/contract`. Until the `be` track merges, a new frontend feature folder has no backend
+   module in `apps/api/internal/modules/`, so `check:parity --strict` fails (exit 1) in the `fe` worktree; that is expected.
    Run `bun run check:parity` (warnings only) there. The
    strict parity check runs after the merge (`orchestrator` O7, `branch-finish`). With contract tasks,
    every `fe` task depends on the last contract task. Without contract tasks, the `fe` track starts
@@ -193,7 +196,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    `implemented`. Team mode: it sets the PRD row to `qa` with `Next: QA`. Solo mode: it sets the PRD row
    to `implemented` with `Next: -`. The status edits land before the last CODE review (flow §7,
    `feature-execute` §4 step 3); `branch-finish` §3 checks them. When endpoints change, it also
-   updates the Postman collection (`module-documentation` → Project records). It runs after the tracks merge and before the CODE
+   checks that the OpenAPI path file matches `api.md` (`module-documentation` → Project records). It runs after the tracks merge and before the CODE
    branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
    document; a running scope whose plan already names a UIT document keeps it.
 6. **Gates are not tasks.** The security gate runs per track after its last task. The code review
@@ -204,7 +207,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    Copy each ui.md list loading mode value, staleTime included, into the api-client task Verification (L396).
 8. Never put a pipe character in a task cell; write rg alternatives with -e flags (L159). Give each no-match grep Verification a positive control; a missing binary or failed rewrite also exits 1 (L542).
 9. Make the last `fe` task Verification check each `ui.md` `Elements` row and permission matrix line against the component (L230).
-10. Name the app typecheck in the Verification of every test task: `bun test` does not type-check (L319).
+10. Name the app typecheck in the Verification of every web test task: `vitest` does not type-check (L319). A Go test task names `go build ./...` through `bun run --cwd apps/api typecheck`.
 11. Plan a held-lock test per write-path mode gate, per check that runs after a lock, and per idempotency key lock (L381, L475).
 12. When tasks split a signature change and its callers, plan transitional forms and one removal task (L446).
 13. Before a case names a control of a shared component, read that component; write its real label (L495).
@@ -215,15 +218,15 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
 One row per track. A worker writes only its `May write` paths.
 
 - Files in `docs/ai-development-flow.md` §6.3 have exactly one owner in the plan.
-- `contract` owns `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/`,
-  `packages/shared/src/<module>/`, `packages/shared/src/enums.ts`, the permission registry
-  (`packages/shared/src/rbac/permissions.ts`) until the contract SHA exists. After that, `be` owns
+- `contract` owns `apps/api/migrations/`, `packages/contract/openapi/`,
+  `packages/contract/permissions.yaml`, the regenerated files of ADR 0032, and
+  `packages/shared/src/<module>/` (form schemas) until the contract SHA exists. After that, `be` owns
   them. A contract change after the lock goes through `be` and pauses `fe`. In `team` mode `ARC`
   owns the contract files also after the lock: a contract change goes through `ARC` and pauses
   `fe` (`docs/team.md` → Rules that change from `solo`).
-- `be` owns `apps/api/src/modules/application/<module>/` (the route registration in
-  `<module>.route.ts` included), `apps/api/src/modules/application/app.routes.ts`, and
-  `apps/api/src/test/<module>/`. The contract track never writes a route (flow §6.2).
+- `be` owns `apps/api/internal/modules/<module>/` (`routes.go`, `queries.sql`, the generated
+  `store/`, and the `*_test.go` files included), the module entry in `apps/api/sqlc.yaml`, and the
+  wiring in `apps/api/internal/app/app.go`. The contract track never writes a route (flow §6.2).
   `fe` owns its feature folder, its routes under `apps/web/src/app/(application)/<module>/`,
   its tests under `apps/web/src/test/<module>/`, and the generated
   `apps/web/src/routeTree.gen.ts`. When the plan adds a permission key, `fe` also owns
@@ -233,7 +236,7 @@ One row per track. A worker writes only its `May write` paths.
 - `docs/qa/<date>-<topic>.md` belongs to `QA` on `<branch>`, after the records commit. No other
   track writes it.
 - Team mode: `ARC` owns only the §6.3 Backend data and Contract rows. Each other §6.3 file has
-  one writing position in the plan: `BE` for backend wiring (`app.routes.ts`), `FE` for frontend
+  one writing position in the plan: `BE` for backend wiring (`apps/api/internal/app/app.go`), `FE` for frontend
   wiring (`routeTree.gen.ts`, `permission-scopes.ts`).
 - `docs` belongs to the plan owner on `<branch>`. Its tasks run after the tracks merge and
   before the last CODE review (flow §7), so the approved commit holds the status edits.
@@ -260,7 +263,7 @@ One row per track. A worker writes only its `May write` paths.
 - [ ] Each screen AC maps to a UI test of its rendered value; an API test alone misses the screen (L217).
 - [ ] Each AC clause, constraint, state row, and `Elements` row maps to a named test case that can fail (L268, L471).
 - [ ] When a rework removes tests, list each rule they proved; name its new test in a task Verification (L234).
-- [ ] The records task updates the module docs, the PRD row, and Postman; no new UIT document.
+- [ ] The records task updates the module docs, the PRD row, and the OpenAPI check; no new UIT document.
 - [ ] `Execution Context` exists. Roster answers are copied; undecided fields and
       `Execution mode` are `PENDING`.
 - [ ] No pasted code beyond short notes.

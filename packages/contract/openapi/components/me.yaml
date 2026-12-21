@@ -1,0 +1,318 @@
+# Schemas of /api/app/me (packages/shared/src/me/**).
+RequestMeProfile:
+  type: object
+  properties:
+    first_name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    last_name:
+      type: [string, "null"]
+      minLength: 1
+      maxLength: 100
+    phone:
+      type: [string, "null"]
+      minLength: 1
+      maxLength: 20
+    whatsapp:
+      type: [string, "null"]
+      minLength: 1
+      maxLength: 20
+
+RequestMePassword:
+  type: object
+  required: [current_password, new_password]
+  properties:
+    current_password:
+      type: string
+      minLength: 1
+      maxLength: 128
+    new_password:
+      type: string
+      minLength: 8
+      maxLength: 128
+
+ResponseMeProfile:
+  type: object
+  required: [account, profile]
+  properties:
+    account:
+      type: object
+      required: [id, email, status, role, created_at]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        status:
+          $ref: "./common.yaml#/Status"
+        role:
+          type: object
+          required: [slug, name, division, position]
+          properties:
+            slug:
+              type: string
+            name:
+              type: string
+            division:
+              $ref: "./common.yaml#/MasterRef"
+            position:
+              $ref: "./common.yaml#/MasterRef"
+        created_at:
+          type: string
+    profile:
+      type: object
+      required: [first_name, last_name, photo, phone, whatsapp]
+      properties:
+        first_name:
+          type: string
+        last_name:
+          type: [string, "null"]
+        photo:
+          type: [string, "null"]
+        phone:
+          type: [string, "null"]
+        whatsapp:
+          type: [string, "null"]
+
+ResponsePhoto:
+  type: object
+  required: [photo]
+  properties:
+    photo:
+      type: string
+
+RequestFileUpload:
+  type: object
+  required: [file]
+  properties:
+    file:
+      type: string
+      format: binary
+
+ActAsTargetIdentity:
+  type: object
+  required: [id, email, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    email:
+      type: string
+    name:
+      type: string
+
+ResponseActAsStatus:
+  type: object
+  required: [can_start, session]
+  properties:
+    can_start:
+      type: boolean
+    session:
+      type:
+        - object
+        - "null"
+      required: [target, started_at, expires_at]
+      properties:
+        target:
+          $ref: "#/ActAsTargetIdentity"
+        started_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+
+ResponseActAsTarget:
+  allOf:
+    - $ref: "#/ActAsTargetIdentity"
+    - type: object
+      required: [role_name, division_name]
+      properties:
+        role_name:
+          type: string
+        division_name:
+          type: string
+
+ResponseActAsTargetList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseActAsTarget"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestActAsSessionStart:
+  type: object
+  additionalProperties: false
+  required: [target_account_id]
+  properties:
+    target_account_id:
+      $ref: "./common.yaml#/Guid"
+
+ResponseActAsSession:
+  type: object
+  description: Start and resume return it. `tokens` holds the act-as access token, issued the way login issues one.
+  required: [tokens, started_at, expires_at, target]
+  properties:
+    tokens:
+      type: object
+      required: [accessToken, accessTokenExpiresIn]
+      properties:
+        accessToken:
+          type: string
+        accessTokenExpiresIn:
+          type: integer
+    started_at:
+      type: string
+      format: date-time
+    expires_at:
+      type: string
+      format: date-time
+    target:
+      $ref: "#/ActAsTargetIdentity"
+
+ResponseActAsSessionEnd:
+  type: object
+  required: [ended]
+  properties:
+    ended:
+      type: boolean
+
+RequestAddress:
+  type: object
+  required: [label, street, city, province]
+  properties:
+    label:
+      type: string
+      minLength: 1
+      maxLength: 100
+    street:
+      type: string
+      minLength: 1
+      maxLength: 255
+    city:
+      type: string
+      minLength: 1
+      maxLength: 100
+    province:
+      type: string
+      minLength: 1
+      maxLength: 100
+    postal_code:
+      type: [string, "null"]
+      minLength: 1
+      maxLength: 10
+    is_default:
+      type: boolean
+      default: false
+
+RequestAddressUpdate:
+  type: object
+  description: Every field of `RequestAddress` is optional.
+  properties:
+    label:
+      type: string
+      minLength: 1
+      maxLength: 100
+    street:
+      type: string
+      minLength: 1
+      maxLength: 255
+    city:
+      type: string
+      minLength: 1
+      maxLength: 100
+    province:
+      type: string
+      minLength: 1
+      maxLength: 100
+    postal_code:
+      type: [string, "null"]
+      minLength: 1
+      maxLength: 10
+    is_default:
+      type: boolean
+
+ResponseAddress:
+  type: object
+  required: [id, label, street, city, province, postal_code, is_default, created_at, updated_at]
+  properties:
+    id:
+      type: string
+    label:
+      type: string
+    street:
+      type: string
+    city:
+      type: string
+    province:
+      type: string
+    postal_code:
+      type: [string, "null"]
+    is_default:
+      type: boolean
+    created_at:
+      type: string
+    updated_at:
+      type: string
+
+ResponseNotification:
+  type: object
+  required: [slug, type, title, message, link, created_at, read_at]
+  properties:
+    slug:
+      type: string
+    type:
+      type: string
+      enum: [GENERAL]
+    title:
+      type: string
+    message:
+      type: string
+    link:
+      type: [string, "null"]
+      description: In-app path to open, or null when the notification has no target.
+    created_at:
+      type: string
+      format: date-time
+    read_at:
+      type: [string, "null"]
+      format: date-time
+
+ResponseNotificationList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseNotification"
+
+ResponseNotificationUnreadCount:
+  type: object
+  required: [unread_count]
+  properties:
+    unread_count:
+      type: integer
+      minimum: 0
+
+ResponseSignature:
+  type: object
+  required: [id, url, created_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    url:
+      type: string
+      minLength: 1
+    created_at:
+      type: string
+      format: date-time

@@ -1,86 +1,65 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
+
+// The service calls server functions (ADR 0033 §1). The browser never calls the API itself, so the fake is the
+// server function and no `fetch` happens here.
+const fns = vi.hoisted(() => ({ loginFn: vi.fn(), logoutFn: vi.fn(), shellSessionFn: vi.fn() }));
+vi.mock("@/features/auth/auth.functions", () => fns);
+
 import * as authService from "@/features/auth/auth.service";
 
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-// In the node test env backendOrigin() resolves to the server fallback.
-const BASE = "http://localhost:3000/api/auth";
+const USER = { id: "u1", email: "a@b.com", status: "ACTIVE", role: "staff", permissions: [], profile: { first_name: "A", last_name: null, photo: null } };
 
 afterEach(() => {
+  vi.clearAllMocks();
   vi.restoreAllMocks();
 });
 
-describe("auth.service", () => {
-  it("login posts to /api/auth/login and unwraps the success envelope", async () => {
-    const data = { user: { id: "u1" }, accessToken: "a", refreshToken: "r" };
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(jsonResponse(200, { status: "success", data }));
-
+describe("auth.service login", () => {
+  it("calls the login server function with the form data and returns the user only", async () => {
+    fns.loginFn.mockResolvedValue({ ok: true, user: USER });
     const result = await authService.login({ email: "a@b.com", password: "x" });
-
-    expect(result).toEqual(data);
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/login`);
-    expect(init?.method).toBe("POST");
-    expect(init?.body).toBe(JSON.stringify({ email: "a@b.com", password: "x" }));
+    expect(fns.loginFn).toHaveBeenCalledWith({ data: { email: "a@b.com", password: "x" } });
+    expect(result).toEqual({ user: USER });
   });
 
-  it("me sends a GET with the Authorization: Bearer header", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(jsonResponse(200, { status: "success", data: { account: { id: "u1" } } }));
-
-    await authService.me("ACCESS-TOKEN");
-
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/me`);
-    expect(init?.method).toBe("GET");
-    const headers = (init?.headers ?? {}) as Record<string, string>;
-    expect(headers.Authorization).toBe("Bearer ACCESS-TOKEN");
+  it("throws ApiClientError with the status and message of a refused login", async () => {
+    fns.loginFn.mockResolvedValue({ ok: false, status: 401, message: "Invalid credentials" });
+    const error = await authService.login({ email: "a@b.com", password: "x" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error).toMatchObject({ status: 401, message: "Invalid credentials" });
   });
 
-  it("throws ApiClientError carrying status + server message on a non-2xx response", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      jsonResponse(401, { success: false, message: "Invalid credentials" }),
-    );
+  it("makes no browser fetch", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    fns.loginFn.mockResolvedValue({ ok: true, user: USER });
+    await authService.login({ email: "a@b.com", password: "x" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
 
-    await expect(authService.login({ email: "a@b.com", password: "x" })).rejects.toMatchObject({
-      status: 401,
-      message: "Invalid credentials",
-    });
-    await expect(authService.login({ email: "a@b.com", password: "x" })).rejects.toBeInstanceOf(
-      ApiClientError,
-    );
+describe("auth.service me", () => {
+  it("returns the /me answer of the session", async () => {
+    const answer = { account: { id: "u1" } };
+    fns.shellSessionFn.mockResolvedValue({ status: "user", me: answer });
+    await expect(authService.me()).resolves.toBe(answer);
   });
 
-  it("refresh posts to /api/auth/refresh (cookie fallback, empty body)", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(jsonResponse(200, { status: "success", data: { accessToken: "a" } }));
-
-    await authService.refresh();
-
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe(`${BASE}/refresh`);
-    expect(init?.method).toBe("POST");
-    expect(init?.body).toBe(JSON.stringify({}));
+  it("throws 401 Unauthorized when there is no session", async () => {
+    fns.shellSessionFn.mockResolvedValue({ status: "anonymous" });
+    await expect(authService.me()).rejects.toMatchObject({ status: 401, message: "Unauthorized" });
   });
 
-  it("logout posts to /api/auth/logout", async () => {
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValue(jsonResponse(200, { status: "success", data: { ok: true } }));
+  it("throws 401 Invalid credentials for an inactive account", async () => {
+    fns.shellSessionFn.mockResolvedValue({ status: "inactive" });
+    await expect(authService.me()).rejects.toMatchObject({ status: 401, message: "Invalid credentials" });
+  });
+});
 
-    await authService.logout();
-
-    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/logout`);
-    expect(fetchMock.mock.calls[0][1]?.method).toBe("POST");
+describe("auth.service logout", () => {
+  it("calls the logout server function once", async () => {
+    fns.logoutFn.mockResolvedValue({ ok: true });
+    await expect(authService.logout()).resolves.toEqual({ ok: true });
+    expect(fns.logoutFn).toHaveBeenCalledTimes(1);
   });
 });

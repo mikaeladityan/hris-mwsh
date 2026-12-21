@@ -1,0 +1,209 @@
+-- Queries of the `me` module: the self-service routes under /api/app/me. Every query takes the
+-- token account (or its user row) and reads or writes only that account's rows (S05).
+--
+-- Columns of type `timestamp` hold the UTC wall clock, so a write uses (now() AT TIME ZONE 'UTC').
+
+-- ---------------------------------------------------------------- profile
+
+-- name: GetProfile :one
+SELECT u.id AS user_id,
+       a.id AS account_id, a.email, a.status, a.created_at,
+       r.slug AS role_slug,
+       d.name AS division_name, d.slug AS division_slug,
+       p.name AS position_name, p.slug AS position_slug,
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+FROM users u
+JOIN accounts a ON a.id = u.account_id
+JOIN roles r ON r.id = a.role_id
+JOIN divisions d ON d.id = r.division_id
+JOIN positions p ON p.id = r.position_id
+WHERE u.account_id = sqlc.arg(account_id);
+
+-- name: UpdateProfile :execrows
+-- A field changes only when its set_* flag is true: an absent field stays, and a null clears a nullable one.
+UPDATE users
+SET first_name = CASE WHEN sqlc.arg(set_first_name)::boolean THEN sqlc.arg(first_name)::text ELSE first_name END,
+    last_name  = CASE WHEN sqlc.arg(set_last_name)::boolean  THEN sqlc.narg(last_name)::text ELSE last_name END,
+    phone      = CASE WHEN sqlc.arg(set_phone)::boolean      THEN sqlc.narg(phone)::text ELSE phone END,
+    whatsapp   = CASE WHEN sqlc.arg(set_whatsapp)::boolean   THEN sqlc.narg(whatsapp)::text ELSE whatsapp END,
+    updated_at = (now() AT TIME ZONE 'UTC')
+WHERE account_id = sqlc.arg(account_id);
+
+-- name: GetUserPhoto :one
+SELECT id, photo FROM users WHERE account_id = $1;
+
+-- name: SetUserPhoto :execrows
+UPDATE users
+SET photo = sqlc.narg(photo)::text, updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = sqlc.arg(id);
+
+-- ---------------------------------------------------------------- password
+
+-- name: LockAccountSessions :exec
+-- The account session lock of ADR 0010 and D14 (namespace 7302001, the one of the TypeScript API). Take it
+-- first in a transaction, before any row write: refresh, logout, and every revocation take the same lock.
+SELECT pg_advisory_xact_lock(7302001, hashtext(sqlc.arg(account_id)::text));
+
+-- name: GetAccountPassword :one
+SELECT password FROM accounts WHERE id = $1;
+
+-- name: SetAccountPassword :exec
+UPDATE accounts
+SET password = sqlc.arg(password), updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = sqlc.arg(id);
+
+-- name: RevokeAccountRefreshTokens :exec
+UPDATE refresh_tokens
+SET revoked_at = (now() AT TIME ZONE 'UTC')
+WHERE account_id = $1 AND revoked_at IS NULL;
+
+-- name: StampAccountRevocation :one
+-- BR3: the revocation time comes from the Postgres clock and never goes back. Run it in the transaction
+-- that holds the account lock, after the write of that transaction (L168).
+UPDATE accounts
+SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
+WHERE id = $1
+RETURNING id;
+
+-- ---------------------------------------------------------------- address
+
+-- name: GetUserIDByAccount :one
+SELECT id FROM users WHERE account_id = $1;
+
+-- name: LockUser :one
+-- Serializes the writes of one user's addresses, so two parallel "make default" calls leave one default.
+SELECT id FROM users WHERE id = $1 FOR UPDATE;
+
+-- name: ListAddresses :many
+SELECT id, label, street, city, province, postal_code, is_default, created_at, updated_at
+FROM addresses
+WHERE user_id = $1
+ORDER BY created_at ASC, id ASC;
+
+-- name: CreateAddress :one
+INSERT INTO addresses (id, user_id, label, street, city, province, postal_code, is_default, updated_at)
+VALUES (gen_random_uuid()::text, sqlc.arg(user_id), sqlc.arg(label), sqlc.arg(street), sqlc.arg(city), sqlc.arg(province),
+        sqlc.narg(postal_code), sqlc.arg(is_default), (now() AT TIME ZONE 'UTC'))
+RETURNING id, label, street, city, province, postal_code, is_default, created_at, updated_at;
+
+-- name: AddressExists :one
+SELECT EXISTS (SELECT 1 FROM addresses WHERE id = $1 AND user_id = $2)::boolean AS found;
+
+-- name: ClearDefaultAddresses :exec
+UPDATE addresses SET is_default = false WHERE user_id = $1 AND is_default;
+
+-- name: UpdateAddress :one
+-- A field changes only when its set_* flag is true (null clears postal_code).
+UPDATE addresses
+SET label       = CASE WHEN sqlc.arg(set_label)::boolean       THEN sqlc.arg(label)::text ELSE label END,
+    street      = CASE WHEN sqlc.arg(set_street)::boolean      THEN sqlc.arg(street)::text ELSE street END,
+    city        = CASE WHEN sqlc.arg(set_city)::boolean        THEN sqlc.arg(city)::text ELSE city END,
+    province    = CASE WHEN sqlc.arg(set_province)::boolean    THEN sqlc.arg(province)::text ELSE province END,
+    postal_code = CASE WHEN sqlc.arg(set_postal_code)::boolean THEN sqlc.narg(postal_code)::text ELSE postal_code END,
+    is_default  = CASE WHEN sqlc.arg(set_is_default)::boolean  THEN sqlc.arg(is_default)::boolean ELSE is_default END,
+    updated_at  = (now() AT TIME ZONE 'UTC')
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)
+RETURNING id, label, street, city, province, postal_code, is_default, created_at, updated_at;
+
+-- name: DeleteAddress :execrows
+DELETE FROM addresses WHERE id = $1 AND user_id = $2;
+
+-- name: SetAddressDefault :one
+UPDATE addresses
+SET is_default = true, updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $1 AND user_id = $2
+RETURNING id, label, street, city, province, postal_code, is_default, created_at, updated_at;
+
+-- ---------------------------------------------------------------- signature
+
+-- name: GetActiveSignature :one
+SELECT id, file_key, created_at
+FROM user_signatures
+WHERE user_id = $1 AND deactivated_at IS NULL;
+
+-- name: DeactivateSignatures :execrows
+-- Keeps the row and its object: only the active mark ends.
+UPDATE user_signatures
+SET deactivated_at = (now() AT TIME ZONE 'UTC')
+WHERE user_id = $1 AND deactivated_at IS NULL;
+
+-- name: InsertSignature :one
+-- The partial unique index user_signatures_one_active_per_user refuses a second active row (23505).
+INSERT INTO user_signatures (id, user_id, file_key)
+VALUES (gen_random_uuid()::text, $1, $2)
+RETURNING id, file_key, created_at;
+
+-- ---------------------------------------------------------------- notification
+
+-- name: ListNotifications :many
+SELECT slug, type, title, message, link, read_at, created_at
+FROM notifications
+WHERE account_id = sqlc.arg(account_id)
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;
+
+-- name: CountNotifications :one
+SELECT count(*)::int FROM notifications WHERE account_id = $1;
+
+-- name: CountUnreadNotifications :one
+SELECT count(*)::int FROM notifications WHERE account_id = $1 AND read_at IS NULL;
+
+-- name: MarkNotificationRead :execrows
+-- The read_at IS NULL guard is the atomic check: a repeat changes nothing and keeps the first read_at.
+UPDATE notifications
+SET read_at = (now() AT TIME ZONE 'UTC')
+WHERE account_id = $1 AND slug = $2 AND read_at IS NULL;
+
+-- name: GetNotification :one
+SELECT slug, type, title, message, link, read_at, created_at
+FROM notifications
+WHERE account_id = $1 AND slug = $2;
+
+-- ---------------------------------------------------------------- act-as
+
+-- name: GetActAsTarget :one
+SELECT a.id, a.email, u.first_name, u.last_name, r.slug AS role_slug
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+LEFT JOIN users u ON u.account_id = a.id
+WHERE a.id = $1;
+
+-- name: GetAccountEmail :one
+SELECT email FROM accounts WHERE id = $1;
+
+-- name: ListActAsTargets :many
+-- BR4, BR5, BR13: the accounts the actor may act as, in one paged query (D09). The condition is the one
+-- of FindActAsTarget in platform/db. A non-system actor with no rank or no covered Division gets no call.
+SELECT a.id, a.email, u.first_name, u.last_name, d.name AS division_name, p.name AS position_name
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN divisions d ON d.id = r.division_id
+JOIN positions p ON p.id = r.position_id
+LEFT JOIN users u ON u.account_id = a.id
+WHERE a.status = 'ACTIVE'
+  AND a.id <> sqlc.arg(actor_id)
+  AND p.is_system = false
+  AND (sqlc.arg(actor_is_system)::boolean
+       OR (r.division_id = ANY(sqlc.arg(division_ids)::text[]) AND p.rank > sqlc.narg(actor_rank)::int))
+  AND (sqlc.narg(search)::text IS NULL
+       OR u.first_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
+       OR u.last_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
+       OR a.email ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\')
+ORDER BY u.first_name ASC, a.email ASC
+LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;
+
+-- name: CountActAsTargets :one
+SELECT count(*)::int
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+LEFT JOIN users u ON u.account_id = a.id
+WHERE a.status = 'ACTIVE'
+  AND a.id <> sqlc.arg(actor_id)
+  AND p.is_system = false
+  AND (sqlc.arg(actor_is_system)::boolean
+       OR (r.division_id = ANY(sqlc.arg(division_ids)::text[]) AND p.rank > sqlc.narg(actor_rank)::int))
+  AND (sqlc.narg(search)::text IS NULL
+       OR u.first_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
+       OR u.last_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
+       OR a.email ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\');

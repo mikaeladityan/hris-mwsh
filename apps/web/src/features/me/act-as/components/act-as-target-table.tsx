@@ -11,11 +11,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import type { QueryActAsTargetDTO, ResponseActAsTargetDTO } from "@hris/shared/me/act-as/act-as.schema";
+import type { QueryActAsTargetDTO, ResponseActAsTargetDTO } from "@/lib/contract-types";
 import { useActAsTargets } from "../use.act-as";
 
 type Props = {
-    params: QueryActAsTargetDTO;
+    // The table state always holds a page and a size; the generated query leaves both optional.
+    params: QueryActAsTargetDTO & { page: number; take: number };
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
     onStart: (target: ResponseActAsTargetDTO) => void;

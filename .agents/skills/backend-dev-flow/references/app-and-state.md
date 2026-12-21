@@ -1,87 +1,61 @@
-# `app.ts`, `app.routes.ts`, `rpc.ts` — Global Middleware, Mounts, RPC Types
+# `internal/app` — Global Middleware, Mounts, Contract Types
 
-HRIS has no `AppState` object. Shared state lives in the `src/config/` singletons (A06), and
-request-scoped values live in the Hono context (`c.get("user")`, `c.get("requestId")`).
+HRIS has no application state object. Process singletons live in `cmd/*` and
+`apps/api/internal/platform/*` (A06). A module receives them in one `deps.Deps`.
+Request-scoped values live in the request context (`auth.UserFrom(ctx)`,
+`middleware.ClientIPFrom(ctx)`, `httpx.RequestIDFrom(ctx)`).
 
-## `src/app.ts` — global middleware and top-level mounts
+## `apps/api/internal/app/app.go` — the handler of the API
 
-Order of `app.use("*", …)` (first registered runs first):
+`app.NewHandler(ProcessDeps)` builds the handler. `cmd/api` owns the process; this package owns the
+routing, so a test (`apps/api/internal/parity`) can boot the real handler.
+
+It builds `deps.Deps` (tokens, the OpenAPI request validator, the `Guard`, the clock), mounts every
+module on one `httpx.NewRouter()` with `Register`, then wraps the router.
+
+Order of the global chain (`httpx.Chain`, the first listed runs first):
 
 | # | Middleware | Purpose |
 |---|---|---|
-| — | `app.onError(errorHandler)` | Renders every thrown error as the error envelope (`errors.md`) |
-| 1 | `requestId` (`src/middleware/request.ts`) | Sets `c.get("requestId")`; the error envelope returns it |
-| 2 | `secureHeaders({...})` | HSTS, CSP (`connectSrc` includes `corsConfig.origins`), `X-Frame-Options: DENY`, `nosniff`, referrer policy |
-| 3 | `cors({...})` | Development reflects any origin; otherwise only `CORS_ORIGINS`; `credentials: true` (S07) |
-| 4 | `compress()` | Response compression |
-| 5 | `requestLogger`, `honoLogger` → `logger.http` | Request line, validated query, and JSON body; `logger` redacts sensitive keys (S03) |
-| 6 | `timeout(60000)` | Ends a request after 60 s |
-| 7 | `sanitizer` | Rejects null bytes in query parameters (400 `INVALID_INPUT`) |
-| 8 | `rateLimiter({ namespace: "global", … })` | Per account or IP; skips `/health`; high limits in development and tests (S15) |
+| 1 | `httpx.RequestID` (in `httpx.Base`) | Sets the request id; the error body returns it |
+| 2 | `httpx.Recover` (in `httpx.Base`) | Turns a panic into a 500 |
+| 3 | `middleware.BFFCredential(cfg.BFFSecret)` | Refuses a call without the shared secret with 401 (constant-time compare) before any other work (BR3) |
+| 4 | `middleware.ClientIP()` | Reads `X-Client-IP` only after the BFF credential passed (BR7) |
+| 5 | `middleware.Timeout(60s)` | Puts a 60 s deadline on the request context |
+| 6 | `middleware.Sanitize()` | Refuses a NUL byte or a value over 2,000 characters in the query (400 `INVALID_INPUT`) and an unsupported content type (415) |
+| 7 | `middleware.RateLimit(globalLimit)` | Per account or client IP; high limits in development and test (S15) |
+| 8 | `middleware.DefaultBodyLimit(1 MiB, …, uploadPaths...)` | Caps every body; the upload paths keep their own larger limit (S06) |
 
-Then:
+`GET /health` sits outside this chain on the root mux: a local probe has no secret. It checks Postgres and Redis.
+The API sets no CORS, compression, or browser security headers (S07): only the BFF calls it.
 
-```ts
-app.get("/health", …);   // public: checks Postgres (SELECT 1) and Redis (PING); 503 when one is down
+Unknown paths and wrong methods answer `404 NOT_FOUND` from `httpx.WriteNotFound` (the catch-all `"/"` pattern of `httpx.NewRouter`).
 
-const routes = app
-    .route("/api/auth", authRoute)                       // public auth: login, refresh, logout, me
-    .route("/api/app", appRoutes);                       // user token: every application module
+- Never mount an application route in `app.go` itself. Add `<module>.Register(router, d)` to `NewHandler`.
+- A test that needs the whole handler uses `app.NewHandler`. A module test mounts only its module (T02).
+- Importing the app opens no connection: the process (`cmd/api`) creates the pool, Redis client, and River client.
 
-export type AppType = typeof routes;
+## Module mounts and the route chain
 
-app.notFound((c) => c.json({ success: false, error: "Not Found", code: "NOT_FOUND", … }, 404));
-export default app;
+A module's `Register(mux, d)` builds its routes. Every protected route has this chain, in this order:
+
+```go
+httpx.Chain(httpx.Handler(fn),
+    d.Guard.Authenticate,      // 401 without a valid access token; puts auth.User in the context
+    d.Guard.RequireActive,     // 401 account missing, 403 not ACTIVE; one query per request
+    middleware.RequirePerm(k), // 403 without the key (is_system bypasses)
+    /* extra guards */         // RequireSystem, ForbidActAs, d.Guard.RequireActAsCapability
+    d.Validate,                // the OpenAPI request validator: 400 malformed JSON, 422 schema violation
+)
 ```
 
-- Never mount an application module in `app.ts`. Add it to `app.routes.ts`.
-- `app.ts` sets no global body limit. Routes set `bodyLimit` themselves (S06).
-- Importing `app.ts` must not open a BullMQ connection. A queue file creates its queue lazily (J01).
-  Route tests import `app` and call `app.request(...)`.
+401 comes before 403, and 403 before 422 (T02). `apps/api/internal/modules/user/routes.go` is the reference.
+A new top-level module adds one `Register` call in `NewHandler`. A sub-feature registers in its parent's `Register`.
+Go's `ServeMux` picks the most specific pattern, so registration order does not matter; a conflicting pair stops the process at start.
 
-## `src/modules/application/app.routes.ts` — the application mount
+## Contract types for the frontend
 
-```ts
-// Chained so the typed registrations reach AppType.
-const appRoutes = new Hono()
-    .use(authenticate)
-    .use(requireActive)
-    .route("/rbac", rbacRoute)
-    .route("/users", userRoute);
-    // one .route line per top-level feature
-export default appRoutes;
-```
-
-- `authenticate` → 401 without a valid Bearer token; sets `c.get("user")` (`RequestUser`).
-- `requireActive` → reads the account status from the database on every request: missing → 401,
-  not `ACTIVE` → 403. Accepted cost: one query per request (`backend-auth` → `references/rbac.md`).
-- A new top-level feature adds one `.route("/<module>", <module>Route)` line to the chain. A
-  sub-feature mounts in its parent route file, before the parent's dynamic `/:slug` routes.
-
-## `src/rpc.ts` — RPC types for the frontend
-
-```ts
-export type { AppType } from "./app.js";
-```
-
-`apps/api/package.json` exports it as `@hris/api/client` (types from `dist/rpc.d.ts`, built by
-`bun run build`). `apps/web/src/lib/api-client.ts` uses `hc<AppType>("/")`. The file is
-type-only: importing it pulls no runtime code (no `Bun.serve`, no Prisma) into the frontend.
-Because the web package resolves the built declaration, the web typecheck needs the API build
-first: `bunx turbo run typecheck --filter=@hris/web` runs `^build` (H06).
-
-## Route-level layers
-
-Module-specific middleware goes in the route registration, in this order:
-
-```ts
-employeeRoute.post("/report/csv",                                   // pattern: target module
-    requirePerm("employee:read"),                                    // S01 first
-    bodyLimit({ maxSize: REPORT_MAX_BODY_BYTES, onError: () => { throw new PayloadTooLargeError("Report body exceeds 16 MiB."); } }),
-    validate("json", RequestEmployeeReportSchema),                   // H02
-    reportCsvHandler,
-);
-```
-
-Auth routes add `originGuard` (`src/middleware/origin.ts`) for cookie-based refresh and logout.
-A future server-to-server route group gets its own credential middleware (S20).
+The Go API exports no route types. The contract is the OpenAPI spec (`packages/contract/openapi/`);
+`apps/web` imports generated types from `@hris/contract` through `apps/web/src/lib/contract-types.ts`, and calls the API
+only from server functions through `apps/web/src/lib/api.server.ts` (ADR 0032, ADR 0033).
+A route that the spec does not list is a drift: `apps/api/internal/parity` (route table test) and the contract gate catch it.

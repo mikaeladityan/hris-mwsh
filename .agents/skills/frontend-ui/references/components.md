@@ -63,7 +63,7 @@ button never shows.
 
 | File | Owns |
 |---|---|
-| `app/(application)/route.tsx` | `ssr: false` shell, auth `beforeLoad`, desktop `aside`, mobile `Sheet`, ⌘B collapse, `main` |
+| `app/(application)/route.tsx` | server-rendered shell, session `beforeLoad`, desktop `aside`, mobile `Sheet`, ⌘B collapse, `main` |
 | `components/layout/sidebar.tsx` | Sidebar container (`bg-sidebar text-sidebar-foreground`), collapsed rail, settings link behind `<Can anyOf={SYSTEM_ADMIN_PERMS}>` |
 | `components/layout/sidebar-nav.tsx` | Renders `filterSidebarGroups(SIDEBAR_GROUPS, ...)` with `usePermissions().hasAny` |
 | `components/layout/sidebar.config.ts` | `SIDEBAR_GROUPS` with `perm:` / `allOf:` gates (`frontend-auth`) |

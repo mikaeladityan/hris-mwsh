@@ -36,7 +36,7 @@ const GRANT = {
     division_ids: [DIVISION_ID],
     divisions: [{ id: DIVISION_ID, name: "Gudang" }],
     granted_by: "admin@example.test",
-    created_at: new Date("2026-11-17T09:00:00.000Z"),
+    created_at: "2026-11-17T09:00:00.000Z",
 };
 
 afterEach(() => vi.clearAllMocks());

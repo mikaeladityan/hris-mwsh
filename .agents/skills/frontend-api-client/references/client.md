@@ -1,28 +1,35 @@
 # Data Layer — Source
 
-Code shapes for the shared transport and the real HRIS feature `rbac/division`
-(`src/features/rbac/division/`), with `src/features/user/` for list URL state. A pattern that no
+Code shapes for the BFF transport and the real HRIS feature `rbac/division`
+(`apps/web/src/features/rbac/division/`), with `apps/web/src/features/user/` for list URL state. A pattern that no
 HRIS feature has yet uses the placeholders `X`, `x`, and `<feature>`; replace every one before use.
 
 | File | Owns |
 |---|---|
-| `src/lib/api.ts` | `apiFetch`, `apiFetchBlob`, `ApiClientError`, `ApiOutcomeUnknownError`, `apiErrorCode`, `ApiEnvelope`, `AuthBridge`, `setAuthBridge`, `RequestOptions` |
-| `src/lib/ssr.ts` | `isServer`, `backendOrigin()`, `forwardedCookieHeader` (isomorphic) |
-| `src/lib/query.ts` | `MakeQueryClient()` defaults |
-| `src/lib/api-client.ts` | `api = hc<AppType>("/")` typed Hono client (available; no feature uses it yet) |
-| `src/lib/utils/error.ts` | `handleApiFormError`, legacy `FetchError` / `ResponseError` |
-| `src/shared/store.ts` | `errorAtom`, `notificationAtom`, `authErrorAtom` |
-| `src/features/rbac/division/` | Real service, query factory, WRITE and ACTION hooks |
-| `src/features/rbac/rbac-keys.ts` | Real query roots and `invalidateKeys` across features |
-| `src/features/user/` | Real list hooks, table state, and an option list |
+| `apps/web/src/lib/api.server.ts` | `createApiClient`, `ApiPathError`, `resolveClientIp`, the BFF secret and client IP header names |
+| `apps/web/src/lib/api-paths.ts` | `API_PATH_METHODS`, `isApiPath`, `apiPathAllows` |
+| `apps/web/src/lib/bff-input.ts` | `apiInput`, `ApiInput` |
+| `apps/web/src/lib/bff-result.ts` | `BffResult`, `BffFailure`, `Wire`, `unwrapBff`, `setBffHandlers` |
+| `apps/web/src/lib/api-error.ts` | `ApiClientError`, `ApiOutcomeUnknownError`, `apiErrorCode` |
+| `apps/web/src/lib/contract-types.ts` | Names for the generated types of `@hris/contract` |
+| `apps/web/src/lib/session-context.server.ts` | `bffCall`, `resolveSessionContext` |
+| `apps/web/src/lib/session-call.server.ts` | `callAsSession`, `openActAs`, `closeActAs` |
+| `apps/web/src/lib/session.middleware.ts` | `requireSessionMiddleware` |
+| `apps/web/src/lib/query.ts` | `MakeQueryClient()` defaults |
+| `apps/web/src/lib/utils/error.ts` | `handleApiFormError` |
+| `apps/web/src/shared/store.ts` | `errorAtom`, `notificationAtom` |
+| `apps/web/src/features/rbac/division/` | Real server functions, service, query factory, WRITE and ACTION hooks |
+| `apps/web/src/features/rbac/rbac-keys.ts` | Real query roots and `invalidateKeys` across features |
+| `apps/web/src/features/user/` | Real list hooks, table state, and an option list |
 
-Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders and URL state
+Owned elsewhere: the session, cookie, and guards (`frontend-auth`), route loaders and URL state
 (`frontend-route`), form schemas and converters (`frontend-forms`).
 
 ## Contents
 
-- [Contract imports (`@hris/shared`)](#contract-imports-hrisshared)
-- [`src/lib/api.ts`](#srclibapits)
+- [Contract imports](#contract-imports)
+- [The BFF transport](#the-bff-transport)
+- [Server functions — `division.functions.ts`](#server-functions--divisionfunctionsts)
 - [Service — `division.service.ts`](#service--divisionservicets)
 - [Query factory — `division.queries.ts`](#query-factory--divisionqueriests)
 - [Feature hooks — `use.division.ts`](#feature-hooks--usedivisionts)
@@ -34,126 +41,137 @@ Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders an
 - [Cross-feature invalidation](#cross-feature-invalidation)
 - [Tests outline](#tests-outline)
 
-## Contract imports (`@hris/shared`)
+## Contract imports
 
 ```ts
-import type { PaginatedResponse } from "@hris/shared";
-import {
-    ResponseDivisionListSchema,
-    ResponseDivisionSchema,
-    type QueryDivisionDTO,
-    type RequestDivisionDTO,
-    type ResponseDivisionDTO,
-    type ResponseDivisionListDTO,
-} from "@hris/shared/rbac/division/division.schema";
+import type {
+    QueryDivisionDTO,
+    RequestDivisionDTO,
+    ResponseDivisionDTO,
+    ResponseDivisionListDTO,
+} from "@/lib/contract-types";
 ```
 
-- `@hris/shared` exports `.` (`src/index.ts`) and `./*` (`src/*.ts`). The path mirrors the
-  backend module tree.
-- Request JSON DTOs use `z.input<>`. Query, Param, and Response DTOs use `z.infer<>` (the
-  validated output). The shared file exports both the schema and the DTO type.
-- Request numbers and booleans are strict `z.number()` / `z.boolean()`. Forms convert before
-  the service call (FF04). URL values use `zQueryNumber` / `zQueryBool`. Response dates use
-  `zDate` (accepts `Date` or an ISO wire string, outputs `Date`).
-- `PaginatedResponse<T, Q>` = `{ items: T[]; total: number; page: number; take: number; query: Q }`.
-- Enums come from `@hris/shared`. Never from `@/shared/types`, never a local copy.
-- Param schemas stay in shared. The frontend never imports `ParamXSchema` or `ParamXDTO`.
+- Every DTO is an alias of a generated type: `Schema<"ResponseDivision">` or
+  `OperationQuery<"/api/app/rbac/divisions", "get">`. The aliases live in `apps/web/src/lib/contract-types.ts`.
+  A new alias goes there, in the group of its module. It holds no field list.
+- The generated types come from `packages/contract/src/api.gen.ts`. Do not edit that file; change
+  `packages/contract/openapi/` and generate it again.
+- A list answer has the shape `{ items, total, page, take, query }`, defined once in the spec. The
+  alias `ResponseXListDTO` names it.
+- `Wire<T>` (`bff-result.ts`) turns an `unknown` field of a contract type into `Json`, because a
+  server function result must be serializable. `Json` is assignable to `unknown`, so a service
+  returns the contract DTO without a cast.
+- Enums come from `@hris/shared/enums` for form options and from the contract for wire values.
+  Never from a local copy.
+- Zod schemas are for forms and URL filters only (`@hris/shared`, `frontend-forms`). The web app
+  never parses a response with Zod.
 - A list screen needs sort fields that the shared query schema lacks: `.merge()` a local sort
   schema in the FE schema file. This is the one allowed derivative, because `validateSearch`
-  needs the full URL state. Never push UI-only sort fields up to shared.
+  needs the full URL state.
 
 Red flags — stop and fix:
 
 | Found | Fix |
 |---|---|
-| Local `Request/Response/QueryXSchema` | Import it from `@hris/shared` (FT02, F005) |
-| A local file that only re-exports shared | Delete it; import directly (FD01) |
-| `ResponseXSchema.extend(...)` to "add missing fields" | Fix the shared schema (backend owner) |
-| `.partial()` / `.pick()` / `.omit()` on a shared schema in a FE schema file | Inline `Partial<Omit<...>>` in the function signature |
+| Local `Request/Response/QueryXSchema` or an interface that copies a wire shape | Use the alias of `@/lib/contract-types` (FT02, F005) |
+| An import of a `Response…` or `Param…` name from `@hris/shared` | Use the alias of `@/lib/contract-types` (F005) |
+| A local file that only re-exports types | Delete it; import directly (FD01) |
+| `ResponseXSchema.extend(...)` to "add missing fields" | Fix the contract (contract owner) |
 | `export type RequestUpdateXDTO = ...` | Inline the derivative in the service or hook signature (FD01) |
-| `z.input<>` for a Query or Param DTO | The shared contract must use `z.infer<>` |
-| Raw `transform(Number)` for URL values | Shared `zQueryNumber` |
-| Local `ResponseXListSchema` or `{ items }` wrapper | `PaginatedResponse<T, Q>`; options use the shared item schema array |
+| A field list in `contract-types.ts` | Use `Schema<"Name">` |
 | `z.coerce.*` anywhere | Convert at the form boundary (FF04, F007) |
 
-## `src/lib/api.ts`
+## The BFF transport
 
-Do not edit it per feature. The shape that services rely on:
+Do not edit it per feature. What a service and a server function rely on:
 
 ```ts
-export class ApiClientError extends Error {
-    constructor(public readonly status: number, message: string, public readonly body?: unknown) {
-        super(message);
-        this.name = "ApiClientError";
-    }
+// apps/web/src/lib/api.server.ts (server only)
+export function createApiClient(deps: { apiUrl: string; bffSecret: string; fetch?: typeof fetch }) {
+    return {
+        call<P extends ApiPath, M extends MethodsOf<P>>(path: P, method: M, options: CallOptions<P, M>): Promise<SuccessOf<...>>;
+    };
 }
-
-export interface RequestOptions extends Omit<RequestInit, "body"> {
-    json?: unknown;                 // stringified; sets Content-Type
-    formData?: FormData;            // upload; the browser sets the boundary
-    searchParams?: Record<string, string | number | boolean | null | undefined>;
-    isCurrent?: () => boolean;      // identity guard: false once the identity that asked is gone
-    throwOnUnknownOutcome?: boolean; // S11 writes: a lost answer throws ApiOutcomeUnknownError (FS12)
-}
-
-export async function apiFetch<T>(path: string, options?: RequestOptions): Promise<T>;
-export async function apiFetchBlob(path: string, options?: RequestOptions): Promise<Blob>;
+// apps/web/src/lib/bff-result.ts (isomorphic)
+export type BffResult<T> = { ok: true; data: T } | { ok: false; status: number; message: string; body?: Json; sessionKept?: true };
+export function unwrapBff<T>(result: BffResult<T>): T; // throws ApiClientError after the global handlers ran
 ```
 
-Behavior (`requestWithAuth`):
-1. Build the URL from `backendOrigin()` + `VITE_API_PREFIX` (default `/api/app`). On the server
-   the origin is `API_URL` (default `http://localhost:3000`). In the browser it is
-   `VITE_API_URL`; an empty value resolves through the Vite proxy.
-2. Send `Accept: application/json`, `Authorization: Bearer <token>` from the bridge, and on the
-   server the forwarded `Cookie` header. `credentials: "include"`.
-3. On 401: `authBridge.refresh()` once, then retry once. A refresh 429 rethrows (no logout).
-   A second 401 calls `authBridge.onAuthFail()`.
-4. Non-2xx: read `message` from the JSON body (fallback `Request gagal (<status>)`), call
-   `onAccountInactive` for 403 `Account is not active`, throw `ApiClientError`.
-5. 2xx: return `payload.data` when the envelope has `data`, else the payload. 204 returns `null`.
+Behavior of `call`:
+1. Check the path against `API_PATH_METHODS` and the method against the path. Throw `ApiPathError`
+   before any network call when either is unknown.
+2. Fill the `{param}` slots. Refuse an empty value, `.`, and `..`. Encode each value.
+3. Build the query string from `query`. Skip `null` and `undefined` values.
+4. Refuse a URL that leaves the API origin.
+5. Send `Accept: application/json`, the BFF secret header, the client IP header (only a valid IP),
+   and `Authorization: Bearer <token>` when the call has a token. `redirect: "error"`, timeout 30 s.
+6. 2xx: return `payload.data` when the envelope has `data`, else the payload. 204 returns `null`.
+7. Non-2xx: throw `ApiClientError(status, message, body)`.
 
-The backend error body is `{ message, details?: [{ path, message }] }`. Check `res.ok`, never a
-discriminator field.
+`bffCall(context, path, method, options)` wraps `call` for a server function. It takes the token of
+the session (the act-as token while act-as is open), runs the session rules, and returns a
+`BffResult`. Pass `tokenKind: "own"` for a call that the API refuses with an act-as token. Pass
+`keepSessionOn401: true` for a call whose 401 is a refused business action.
+
+The API error body is `{ success: false, code, message, details?: [{ path, message }] }`. Check
+`result.ok`, never a discriminator field of the body.
+
+## Server functions — `division.functions.ts`
+
+From `apps/web/src/features/rbac/division/division.functions.ts`:
+
+```ts
+export const divisionListFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/rbac/divisions", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/rbac/divisions", "get", data));
+
+export const divisionUpdateFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/rbac/divisions/{id}", "patch">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/rbac/divisions/{id}", "patch", data));
+```
+
+- Use the method and the path of the contract. A write is a `POST` server function even when the
+  API method is `PATCH` or `DELETE`: the CSRF check relies on the server function method.
+- `data` has the shape `{ params?, query?, body? }`, typed from the operation.
+- A server function is named `<feature><Action>Fn` and is called only from the service of its feature.
 
 ## Service — `division.service.ts`
 
-Shortened from `src/features/rbac/division/division.service.ts`:
+From `apps/web/src/features/rbac/division/division.service.ts`:
 
 ```ts
-import { apiFetch } from "@/lib/api";
-import {
-    ResponseDivisionListSchema, ResponseDivisionSchema,
-    type QueryDivisionDTO, type RequestDivisionDTO, type ResponseDivisionDTO, type ResponseDivisionListDTO,
-} from "@hris/shared/rbac/division/division.schema";
-import { parseRbacResponse } from "../rbac-response";
-
-const BASE = "/rbac/divisions";
+import { unwrapBff } from "@/lib/bff-result";
+import type { QueryDivisionDTO, RequestDivisionDTO, ResponseDivisionDTO, ResponseDivisionListDTO } from "@/lib/contract-types";
+import { divisionChangeVisibilityFn, divisionCreateFn, divisionListFn, divisionUpdateFn } from "./division.functions";
 
 export const list = async (params: QueryDivisionDTO = {}): Promise<ResponseDivisionListDTO> =>
-    parseRbacResponse(ResponseDivisionListSchema, await apiFetch<unknown>(BASE, {
-        searchParams: { page: params.page, take: params.take, search: params.search, parent_id: params.parent_id, visibility: params.visibility },
+    unwrapBff(await divisionListFn({
+        data: { query: { page: params.page, take: params.take, search: params.search, parent_id: params.parent_id, visibility: params.visibility } },
     }));
 export const create = async (body: RequestDivisionDTO): Promise<ResponseDivisionDTO> =>
-    parseRbacResponse(ResponseDivisionSchema, await apiFetch<unknown>(BASE, { method: "POST", json: body }));
+    unwrapBff(await divisionCreateFn({ data: { body } }));
 export const update = async (id: string, body: Partial<RequestDivisionDTO>): Promise<ResponseDivisionDTO> =>
-    parseRbacResponse(ResponseDivisionSchema, await apiFetch<unknown>(`${BASE}/${id}`, { method: "PATCH", json: body }));
+    unwrapBff(await divisionUpdateFn({ data: { params: { id }, body } }));
 // hide = soft-delete, show = restore.
-export const changeVisibility = (id: string, action: "hide" | "show"): Promise<{ message: string }> =>
-    apiFetch(`${BASE}/${id}/visibility`, { method: "PATCH", searchParams: { action } });
+export const changeVisibility = async (id: string, action: "hide" | "show"): Promise<{ message: string }> =>
+    unwrapBff(await divisionChangeVisibilityFn({ data: { params: { id }, query: { action } } }));
 ```
 
-- Parse each response with its shared schema (FD02). `parseRbacResponse` turns a parse failure
-  into `ApiClientError(502)`.
-- Use the method the backend route declares (`PUT` or `PATCH`). Read the route file, or
-  `docs/modules/<module>/api.md` and the plan before the `be` track merges.
-- An action without data returns `Promise<void>`. An export returns `Promise<Blob>` through
-  `apiFetchBlob`; save it with `downloadBlob` from `@/lib/utils`.
-- Always go through a service, never `apiFetch` in a component (FA02). The service is also the
+- The service does not parse the answer. The contract type is the check, and the Go API validates
+  the response against the spec.
+- Use the method that the contract declares. Read the operation in `packages/contract/openapi/`.
+- An action without data returns `Promise<void>` or the small contract answer (`{ message }`).
+- A file upload does not use a server function: call `postFile` from
+  `apps/web/src/features/me/file-upload.ts` (`frontend-auth` → file routes).
+- Always go through a service, never a `*Fn` in a component (FA02). The service is also the
   mock point for hook tests (FQ03).
 
 ## Query factory — `division.queries.ts`
 
-From `src/features/rbac/division/division.queries.ts`; the roots live in `src/features/rbac/rbac-keys.ts`
+From `apps/web/src/features/rbac/division/division.queries.ts`; the roots live in `apps/web/src/features/rbac/rbac-keys.ts`
 (`RBAC_KEYS.division = ["rbac.division"]`):
 
 ```ts
@@ -173,7 +191,7 @@ export const divisionQueries = {
 
 Every key of the feature starts with its root, so one `invalidateQueries({ queryKey: root })`
 reaches all of them (FD05). A list with params puts them in the key:
-`[...USER_LIST_KEY, params]` in `src/features/user/user.queries.ts`.
+`[...USER_LIST_KEY, params]` in `apps/web/src/features/user/user.queries.ts`.
 
 The loader and the hook call the same factory with the same input, so the hook hits the cache
 that the loader filled. `setupRouterSsrQueryIntegration` handles hydration. A conditional
@@ -183,8 +201,8 @@ fine only when nothing calls `.refetch()` on it (next section).
 ## Feature hooks — `use.division.ts`
 
 READ — one hook per query is the simplest shape (`useUserList`, `useUserDetail` in
-`src/features/user/use.user.ts`). Gate a query that may not run with `skipToken`
-(`useHiddenDivisions` in `src/features/rbac/division/use.division.ts`):
+`apps/web/src/features/user/use.user.ts`). Gate a query that may not run with `skipToken`
+(`useHiddenDivisions` in `apps/web/src/features/rbac/division/use.division.ts`):
 
 ```ts
 export function useHiddenDivisions(canManage: boolean) {
@@ -231,12 +249,12 @@ The query then goes to the `error` state with `Missing queryFn` (`ensureQueryFn`
 **Gotcha — `enabled: false` does not stop a manual `.refetch()`.** In TanStack Query v5,
 `enabled` blocks only automatic fetches (mount, focus, interval). A combined hook exposes
 `refetch` for both queries. With `enabled` gating, a "Refresh" click on the list also runs
-`detail.refetch()` with an empty id (`detail(slug ?? "")`). That sends a stray `GET /<feature>/`
-that returns 404, once per click. `skipToken` as `queryFn` blocks the request, but a manual
+`detail.refetch()` with an empty id (`detail(slug ?? "")`). That sends a server function call
+with an empty path param, and the BFF refuses it, once per click. `skipToken` as `queryFn` blocks the request, but a manual
 refetch of that query still sets its `error` state (bug above). So gate the query with
 `skipToken` and gate the `refetch` call with the same condition. This bug happened in six
 earlier list modules. Copy the gating of `queryFn` and the `refetch` from the example above.
-HRIS code that gates with `skipToken`: `src/features/rbac/account/use.account.ts`.
+HRIS code that gates with `skipToken`: `apps/web/src/features/rbac/account/use.account.ts`.
 
 WRITE — create and update, from `useFormDivision`. The toast text follows DS-W03:
 
@@ -281,7 +299,7 @@ const hide = useMutation<{ message: string }, ApiClientError, string>({
 ```
 
 TABLE STATE and QUERY wrapper, shortened from `useUserTableState` and `useUserQuery` in
-`src/features/user/use.user.ts` (full URL-state rules: `frontend-route`
+`apps/web/src/features/user/use.user.ts` (full URL-state rules: `frontend-route`
 `references/search-state.md`):
 
 ```ts
@@ -320,7 +338,7 @@ export function useUserQuery(params: QueryUserDTO) {
 ## Option lists and pickers
 
 A picker hook loads its options with a longer `staleTime`, then maps them to
-`{ value, label, description }`. HRIS example: `useRoleOptions` in `src/features/user/use.user.ts`
+`{ value, label, description }`. HRIS example: `useRoleOptions` in `apps/web/src/features/user/use.user.ts`
 with `roleOptionQueries` in `user.queries.ts`:
 
 ```ts
@@ -340,15 +358,15 @@ export function useRoleOptions(options?: UseRoleOptionsOptions) {
 - A small catalog may load all pages through an infinite query (§ Infinite query). `nextListPage`
   still bounds its pages. A screen may use it for a filter.
 - A picker over a large list searches on the server and shows the first page
-  (`useMasterUserSelect` in `src/features/master/user/use.user.ts`, `account-assign-picker.tsx`).
+  (`useMasterUserSelect` in `apps/web/src/features/master/user/use.user.ts`).
 - For list pagination, see `frontend-ui/references/data-table.md` → One core, three modes.
-- A deliberate projection (selector fields only) uses the shared `ResponseXOptionDTO`. Parse
-  `ResponseXOptionSchema.array()` at the service or query boundary.
+- A deliberate projection (selector fields only) uses a contract option type with its own alias in
+  `contract-types.ts`.
 
 ## Infinite query
 
 HRIS pagination is `page` / `take` with a `total`. An infinite list derives the next page with
-`nextListPage` (`src/features/me/notification/notification.queries.ts`):
+`nextListPage` (`apps/web/src/features/me/notification/notification.queries.ts`):
 
 ```ts
 list: () =>
@@ -380,7 +398,7 @@ loads the next page through the `DataTable` `loadMore` prop. A card list (a list
 
 ## Idempotency key (FS10)
 
-When the shared request schema has `idempotency_key`, the WRITE hook owns the key. No HRIS
+When the contract request has `idempotency_key`, the WRITE hook owns the key. No HRIS
 feature has one yet:
 
 1. `useState(() => crypto.randomUUID())` per hook instance.
@@ -388,7 +406,7 @@ feature has one yet:
 3. A new key when the payload changes between attempts (compare a JSON key of the body without
    `idempotency_key`). A retry of the same payload reuses the key.
 4. A new key after success.
-5. The key goes in the JSON body as `idempotency_key`, as the shared schema declares.
+5. The key goes in the JSON body as `idempotency_key`, as the contract declares.
 6. Exception (FS12): while an outcome is uncertain, steps 2 and 3 do not apply. The pending key and payload stay
    until the outcome resolves or the user confirms the close. New code takes the key layer from
    `@/hooks/use-command-key` (key per payload, released on success or 409 `IDEMPOTENCY_CONFLICT`) instead of a copy.
@@ -396,18 +414,19 @@ feature has one yet:
 ## Mutation outcome states (FS12)
 
 A write can commit while the answer is lost. Treat that answer as uncertain, never as a failure (ADR 0015). No HRIS
-screen uses the layer yet. Its tests: `src/test/hooks/use.command-outcome.test.tsx`, `src/test/hooks/use.command-key.test.tsx`.
+screen uses the layer yet. Its tests: `apps/web/src/test/hooks/use.command-outcome.test.tsx`, `apps/web/src/test/hooks/use.command-key.test.tsx`.
 
 | Piece | Where | Rule |
 |---|---|---|
-| Lost-answer error | `apiFetch` opt-in flag `throwOnUnknownOutcome: true` in `RequestOptions` (`@/lib/api`) | The service of an S11 write passes it. A rejected or aborted `fetch`, an unreadable 2xx body, or a session check that fails after the send throws `ApiOutcomeUnknownError` |
+| Lost-answer error | `ApiOutcomeUnknownError` (`@/lib/api-error`) | The outcome layer throws it with reason `identity` when the identity changed before the send. A server function call that fails without an `ApiClientError` (network, unreadable answer) is uncertain too |
 | Classifier | `@/lib/mutation-outcome` | Fail-safe (L308). Confirmed failure: only a 4xx with a body, or a 5xx with a domain code other than `INTERNAL_SERVER_ERROR`. Uncertain: everything else after the send (`ApiOutcomeUnknownError`, a 5xx without the envelope or with `INTERNAL_SERVER_ERROR`, a 4xx without a body, any non-`ApiClientError`) |
 | Key layer | `@/hooks/use-command-key` | Key per payload; the same payload reuses it; release on success or `IDEMPOTENCY_CONFLICT` |
 | Outcome layer | `@/hooks/use-command-outcome` | States, "Kirim Ulang" with the same key and payload, a refused changed payload while uncertain |
 
-- **Identity at the send.** Pass an identity reader. The hook reads it inside `mutationFn`, right before `apiFetch`,
-  and passes `isCurrent`. A mutation that waited offline (`networkMode` `online`) must not go out as another account:
-  the backend scopes the key per actor, so it would run as a new command.
+- **Identity at the send.** Pass an identity reader. The hook reads it inside `mutationFn`, right before the service call.
+  A mutation that waited offline (`networkMode` `online`) must not go out as another account:
+  the API scopes the key per actor, so it would run as a new command. The BFF session decides the account at the send;
+  an act-as start or end changes it.
 - **Resend rejections.** List per command the error codes that the server raises after its replay check and nothing
   before it. Only those unlock the form (L305). These keep the outcome uncertain: a 429, a 401/403/404, a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx.
   The generic 422 `VALIDATION_ERROR` also keeps it uncertain, because the route validator raises it too.
@@ -447,7 +466,7 @@ Use this pattern when a loaded list must show a confirmed change immediately.
 ## Cross-feature invalidation
 
 A mutation that changes data of other features invalidates their roots. HRIS example:
-`src/features/rbac/rbac-keys.ts` and `use.division.ts`. A Division name shows in the tree, in
+`apps/web/src/features/rbac/rbac-keys.ts` and `use.division.ts`. A Division name shows in the tree, in
 Role names, in account rows, and in the user Role dropdown:
 
 ```ts
@@ -459,18 +478,19 @@ export function invalidateKeys(qc: QueryClient, keys: readonly (readonly string[
 const DIVISION_DEPENDENTS = [RBAC_KEYS.division, RBAC_KEYS.role, RBAC_KEYS.account, USER_ROLE_OPTIONS_KEY] as const;
 ```
 
-Put a shared helper in `src/lib/` when features outside one module need the same set.
+Put a shared helper in `apps/web/src/lib/` when features outside one module need the same set.
 
 ## Tests outline
 
-Recipes: `frontend-testing` `references/patterns.md`. Per feature, in `src/test/<module>/`:
+Recipes: `frontend-testing` `references/patterns.md`. Per feature, in `apps/web/src/test/<module>/`:
 
-- `<feature>.service.test.ts` — `vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }))`. Assert the
-  exact calls, for example `expect(apiFetchMock).toHaveBeenCalledWith("/rbac/divisions", { searchParams: {...} })`
-  in `src/test/rbac/division.service.test.ts` (FQ07).
+- `<feature>.service.test.ts` — `vi.mock("./<feature>.functions")` or the functions module. Assert the
+  exact `{ data: { params, query, body } }` of each server function call (FQ07), and that a failure
+  result throws `ApiClientError`.
 - `use.<feature>.test.tsx` — `/** @vitest-environment jsdom */`, `vi.mock` the service module,
   `renderHook` with a fresh `QueryClient` (`retry: false`) and a `JotaiProvider` around it.
   Assert the service call and `invalidateQueries` with `{ queryKey: [ROOT], type: "all" }`.
 - Combined hook: assert that a list `refetch()` does not call the detail service (skipToken)
   and that `isError` stays `false` after it.
 - Idempotency: the same payload reuses the key; a changed payload and a success get a new key.
+- Transport: `apps/web/src/test/lib/api.server.test.ts` owns the wrapper rules; do not repeat them per feature.

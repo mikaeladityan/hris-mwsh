@@ -20,19 +20,19 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
     actor U as User
-    participant W as apps/web
+    participant W as apps/web (BFF)
     participant A as apps/api
-    participant Q as worker (BullMQ)
+    participant Q as worker (River)
     U->>W: submit form
-    W->>A: POST /api/app/<base-path>
-    A->>A: validate, write in one prisma.$transaction, logActivity
+    W->>A: POST /api/app/<base-path> with the BFF credential
+    A->>A: validate, write in one db.InTx, write the activity log
     A-->>W: 201
-    A->>Q: enqueue <job> (when the flow has one)
+    A->>Q: insert <job> in the same transaction (when the flow has one)
     Q->>Q: process the job
 ```
 
 ## Jobs and cross-module calls
 
-| Name | Queue (`src/config/queue.ts`) | Trigger | Lock / idempotency key | Retry | Status |
+| Name | Job kind (`apps/api/internal/platform/jobs/jobs.go`) | Trigger | Unique rule / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| `<job>` | `<QUEUE>` | after <event> | Redis `SET NX` `<key>` | <n> times, backoff | planned |
+| `<job>` | `<kind constant>` | after <event> | River unique args `<key>` | <n> times, backoff | planned |

@@ -1,12 +1,12 @@
 ---
 name: module-documentation
-description: 'Templates and rules for the module docs in docs/modules/ (README with BR/AC, data, flow, api, ui), the Postman collection, and the QA report. Use when a change alters a module, for "dokumentasi modul", "PRD", "ERD", "postman", or when docs and code disagree.'
+description: 'Templates and rules for the module docs in docs/modules/ (README with BR/AC, data, flow, api, ui), the OpenAPI spec record, and the QA report. Use when a change alters a module, for "dokumentasi modul", "PRD", "ERD", "postman", or when docs and code disagree.'
 ---
 
 # Module Documentation
 
 Each module has one folder: `docs/modules/<module>/`. The name matches
-`apps/api/src/modules/application/<module>/`, `packages/shared/src/<module>/`, and
+`apps/api/internal/modules/<module>/`, `packages/contract/openapi/paths/<module>.yaml`, and
 `apps/web/src/features/<module>/`. The folder describes the module as it is designed now, for
 the backend and the frontend together. It is permanent: every change that alters the module
 updates it. `feature-context-load` reads it before code.
@@ -35,8 +35,8 @@ Write only the files that the module needs. An empty template is noise.
 | File | Required when | Template |
 |---|---|---|
 | `README.md` | Always. `feature-discovery` writes its requirement sections (problem, `BRn`, `ACn`, coverage, clarifications, Ready). Include `Abuse cases` when the module touches money, balances, permissions, imports, exports, or scoped data (division, own account) | `templates/README.md` |
-| `data.md` | The module owns Prisma models | `templates/data.md` |
-| `flow.md` | A multi-step flow, a status lifecycle, a BullMQ job, or a cross-module call exists | `templates/flow.md` |
+| `data.md` | The module owns tables (goose migration and sqlc queries) | `templates/data.md` |
+| `flow.md` | A multi-step flow, a status lifecycle, a River job, or a cross-module call exists | `templates/flow.md` |
 | `api.md` | The module has endpoints | `templates/api.md` |
 | `ui.md` | The module has screens in `apps/web`. Written first on such a change (`feature-design` step 3): Screen flow, Elements per screen, Permission matrix. **Transition:** these three sections are required for a new module and for every screen a change touches. An untouched screen of an existing `ui.md` keeps its old sections | `templates/ui.md` |
 
@@ -47,9 +47,10 @@ create a module folder.
 
 1. **One fact, one place.** Do not repeat a fact in two files. Link to it: `see data.md#division`.
 2. **The code wins after it exists.** After the contract lock, the source of the wire contract
-   is `@hris/shared` (`packages/shared/src/<module>/`) and the route files. `api.md` names
-   endpoints, permissions, and error cases. It never copies Zod fields. `schema.prisma` and
-   `apps/api/prisma/migrations/` are the schema source. `data.md` shows the model and the
+   is the OpenAPI spec (`packages/contract/openapi/paths/<module>.yaml`) and the route files
+   (`apps/api/internal/modules/<module>/routes.go`). `api.md` names
+   endpoints, permissions, and error cases. It never copies schema fields. The goose files in
+   `apps/api/migrations/` are the schema source. `data.md` shows the tables and the
    decisions, not every column type. `ui.md` → `Elements` names data and endpoints; it copies
    no DTO shape.
    **Consumer rule** (this rule's owner). It applies to a module with screens. Every endpoint
@@ -80,7 +81,7 @@ create a module folder.
    detail to the plan.
 10. **Never fabricate.** Read the source before you write a fact. An unknown value is
     `TBD <!-- verify -->`.
-    Before you write a status code, read the route `validate(...)` status and the schema strictness (L106).
+    Before you write a status code, read the response codes of the spec operation, the `httpx.WriteSuccess` status in the handler, and the schema strictness (L106).
 11. **Runbook steps pass the API.** A step that tells an operator to run an HRIS action must pass
     that action's validators. Read them before you write the step (L046).
 
@@ -88,12 +89,12 @@ create a module folder.
 
 | Source | For |
 |---|---|
-| `packages/shared/src/<module>/**/*.schema.ts` | Schema and DTO names, enums → `api.md`, `ui.md` forms |
-| `packages/shared/src/rbac/permissions.ts` | Permission keys → README, `api.md`, `ui.md` |
-| `apps/api/src/modules/application/<module>/**/*.route.ts` | Endpoint list, `validate(...)`, `requirePerm(...)` → `api.md` |
-| `*.controller.ts` | Status codes from `sendSuccess(c, data, <code>)`: 201 create, 202 enqueue, 200 read → `api.md` |
-| `*.service.ts` | Business rules, thrown `AppError` subclasses, limits → README, `api.md` errors |
-| `apps/api/prisma/schema.prisma` | Models, relations, indexes, enums, `deleted_at` → `data.md` |
+| `packages/contract/openapi/paths/<module>.yaml`, `packages/contract/openapi/components/<module>.yaml` | Operations, schema and enum names → `api.md`, `ui.md` forms |
+| `packages/contract/permissions.yaml` | Permission keys → README, `api.md`, `ui.md` |
+| `apps/api/internal/modules/<module>/routes.go` | Endpoint list, `RequirePerm` key, per-route middleware → `api.md` |
+| `handler*.go` | Status codes from `httpx.WriteSuccess(w, <code>, data)`: 201 create, 202 enqueue, 200 read → `api.md` |
+| `service*.go`, `errors.go` | Business rules, returned `*httpx.AppError` values, limits → README, `api.md` errors |
+| `apps/api/migrations/*.sql`, `queries.sql` of the module | Tables, relations, indexes, enums, `deleted_at`, the queries → `data.md` |
 | `apps/web/src/app/(application)/<module>/`, `apps/web/src/features/<module>/` | Routes, screens, forms → `ui.md` |
 
 ## Project records
@@ -102,22 +103,24 @@ These records exist outside `docs/modules/` and stay current with every change:
 
 | Record | Path | Rule |
 |---|---|---|
-| Postman collection | Under `apps/api/docs/`: `postman/<collection>.postman_collection.json`. HRIS has none yet; the first endpoint change creates the folder, the file, and the `postman:validate` script | One collection. Structure: root → module folder → feature folder → endpoint items. Variables `base_url`, `access_token`, `refresh_token`; header `Authorization: Bearer {{access_token}}`; no CSRF. Upsert by folder name; never rewrite the root `item` array. Template: `templates/postman-folder.json.tmpl`. Check: `bun run --cwd apps/api postman:validate`. A script that writes the file edits raw string lines, never a `json.dump` rewrite. It keeps the `\uXXXX` escape style; the diff holds only the intended lines (L044, L445). Disable an empty query item in an example; a .min(1) query schema answers 422 (L188) |
+| OpenAPI spec | `packages/contract/openapi/` (ADR 0032) | The spec replaces the Postman collection as the API record. One path file per module. Check: `bun run --cwd packages/contract gate`. A script that edits a file keeps its escape style; the diff holds only the intended lines (L044, L445). A `.min(1)` query rule answers 422: keep an empty query item out of examples (L188) |
+| Postman collection (optional) | Under `apps/api/docs/`: `postman/<collection>.postman_collection.json`. HRIS has none | Pattern (no HRIS implementation yet). When a team asks for one, build it from `packages/contract/openapi.bundled.yaml`. Structure: root → module folder → feature folder → endpoint items. Template: `templates/postman-folder.json.tmpl`. The browser never calls the API (ADR 0033): a collection needs the `X-BFF-Secret` header and an access token from the auth module |
 | QA report | `docs/qa/<YYYY-MM-DD>-<topic>.md` | Replaces the frontend UIT document for new work. Required when `docs/qa/README.md` says so: black box per AC, white box per BR, QA sign-off. Format: `docs/qa/README.md`. Otherwise the plan records `QA report: n/a — <reason>` |
 | Frontend UIT document (legacy) | `docs/testing/<scope>-fe-uit.md` | History. Existing UIT documents stay; update one only when the plan of a running scope already names it |
-| Global API docs | `apps/api/docs/CONVENTIONS.md`, `ERROR_HANDLING.md`, `AUTH.md`, `DATABASE.md` | Written once for the project: boundary casing (`snake_case` responses), ISO 8601 UTC dates with `zDate`, pagination `page` and `take` (max 100), the error envelope, the PASETO and refresh-cookie flow, the ERD. Link to them; never copy them into a module folder |
+| Global API docs | `apps/api/docs/CONVENTIONS.md`, `ERROR_HANDLING.md`, `AUTH.md`, `DATABASE.md` | Written once for the project: boundary casing (`snake_case` responses), ISO 8601 UTC dates, pagination `page` and `take` (max 100), the error envelope, the PASETO and BFF session flow, the ERD. Link to them; never copy them into a module folder |
 | Legacy module docs | `apps/api/docs/application/<module>/<feature>/README.md`, `frontend-integration.md` | History. Read them as input when a module has no `docs/modules/` folder yet. Do not add new content there |
 
 ## Contract-ready gate
 
 An endpoint is ready for the frontend when all of these are true:
 
-1. The request and response schemas exist once in `@hris/shared`. The backend re-exports them;
-   the frontend imports them. No mirror exists.
-2. A backend test parses a real response with the `@hris/shared` response schema
-   (`ResponseSchema.safeParse(...)`).
+1. The request and response schemas exist once in `packages/contract/openapi/`. The Go and
+   TypeScript types are generated from it. No mirror exists.
+2. A backend test sends a real request through the handler and asserts the response fields that
+   the spec names. The parity test (`apps/api/internal/parity/routes_test.go`) runs every spec
+   operation against the real handler.
 3. `api.md` lists the endpoint, its permission, its success code, and its error cases.
-4. The Postman collection has the endpoint.
+4. `bun run --cwd packages/contract gate` passes.
 5. A scope with UI has its QA report planned, or the plan records `QA report: n/a — <reason>`.
 
 ## When to update
@@ -127,8 +130,8 @@ An endpoint is ready for the frontend when all of these are true:
 | New module | Create the folder and the index line (`feature-design`) |
 | New or changed business rule | `README.md` → Business rules and its `ACn` rows, and `flow.md` if it changes a flow |
 | New attack path found in review or production | `README.md` → Abuse cases, and a test (T11) |
-| Prisma migration | `data.md` |
-| Endpoint added, changed, or removed | `api.md`, the Postman collection |
+| Goose migration | `data.md` |
+| Endpoint added, changed, or removed | `api.md`, the OpenAPI path file |
 | Screen, route, form, or list filter | `ui.md` (Screen flow, Elements, Permission matrix of that screen), the QA report black box cases |
 | Plan finished | Change `planned (...)` to `implemented` in the same branch |
 
@@ -139,9 +142,9 @@ that docs and code agree.
 
 - [ ] Every file in the folder is required by the table above.
 - [ ] Every item has a status.
-- [ ] No Zod fields or column types are copied from code.
+- [ ] No schema fields or column types are copied from code.
 - [ ] Every permission key in `api.md` and `ui.md` exists in, or is planned for,
-      `packages/shared/src/rbac/permissions.ts`, with the form `<module>:<action>` or
+      `packages/contract/permissions.yaml`, with the form `<module>:<action>` or
       `<module>:<feature>:<action>`.
 - [ ] Every `BRn` has at least one `ACn`, and every `ACn` names its `BRn`.
 - [ ] With screens: `ui.md` has a Screen flow and an `Elements` table per new or touched
@@ -155,7 +158,7 @@ that docs and code agree.
 - [ ] Design: the README `## Acceptance criteria` section records the QA scope. Either a report
       is needed (ACs for black box, BRs for white box), or `QA report: n/a — <reason>` where
       `docs/qa/README.md` allows it. `feature-plan` copies the scope into `Execution Context`.
-- [ ] Finish (`branch-finish`): the Postman collection matches the change. A required QA report
+- [ ] Finish (`branch-finish`): the OpenAPI path file matches the change. A required QA report
       has a result for every planned case and the QA sign-off. Otherwise the plan records
       `QA report: n/a — <reason>`.
 - [ ] A module with new models has the `Normalization` table in `data.md`, and a `Reference check` when it used another schema.

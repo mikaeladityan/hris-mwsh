@@ -12,6 +12,18 @@
       "env": ["VITE_*"],
       "outputs": ["dist/**", ".output/**"]
     },
+    "@hris/api#build": {
+      "inputs": ["go.mod", "go.sum", "cmd/**", "internal/**", "migrations/**"],
+      "outputs": ["dist/**"]
+    },
+    "@hris/api#typecheck": {
+      "inputs": ["go.mod", "go.sum", "cmd/**", "internal/**", "migrations/**"],
+      "outputs": []
+    },
+    "@hris/api#gate": {
+      "inputs": ["go.mod", "go.sum", "cmd/**", "internal/**", "migrations/**", "sqlc.yaml", ".golangci.yml"],
+      "outputs": []
+    },
     "dev": { "cache": false, "persistent": true },
     "@hris/api#test": {
       "dependsOn": ["^build"],

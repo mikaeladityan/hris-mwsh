@@ -8,7 +8,6 @@ import {
     isSuperAdminAtom,
 } from "@/features/auth/auth.store";
 import { startQuery } from "@/lib/loader-prefetch";
-import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { userQueries } from "./user.queries";
@@ -41,7 +40,6 @@ async function readCanStart(context: UserAccessContext): Promise<boolean> {
  * act-as token is refused.
  */
 export async function requireUserManagementAccess(context: UserAccessContext): Promise<void> {
-    if (isServer) return;
     if (!context.store.get(currentUserAtom)) return; // bootstrap race, as requirePermission
     if (holdsUserRead(context.store)) return;
     if (!context.store.get(isActAsAtom) && (await readCanStart(context))) return;

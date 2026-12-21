@@ -23,7 +23,7 @@ If this file and `AGENTS.md` disagree, `AGENTS.md` wins. Update `AGENTS.md` firs
    An unregistered email stays read-only.
 4. Use `feature-context-load` at the start of each track.
 5. Before a design or plan, run discovery with the CodeGraph CLI (`docs/conventions/discovery.md`).
-6. Use `backend-dev-flow` for `apps/api` and for the wire contract in `packages/shared`. Use
+6. Use `backend-dev-flow` for `apps/api` and for the wire contract in `packages/contract`. Use
    `frontend-dev-flow` for `apps/web`.
 
 Skills live in `.agents/skills/` (`.gemini/settings.json` → `skills.paths`). Load the full

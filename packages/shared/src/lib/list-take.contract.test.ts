@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { z } from "zod";
-import { QueryActAsTargetSchema } from "../me/act-as/act-as.schema.ts";
 import { QueryUserSchema } from "../user/user.schema.ts";
 
 // ADR 0026: every paged list takes 1-500 with default 25.
 const lists: Array<[string, z.ZodType<{ take?: number }>]> = [
-  ["act-as targets", QueryActAsTargetSchema],
   ["user", QueryUserSchema],
 ];
 

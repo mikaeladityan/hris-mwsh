@@ -62,18 +62,18 @@ sequenceDiagram
     SA-->>ARC: hand-off (Ready passed, self-review SA)
     ARC->>ARC: api.md, data.md, flow.md, ADR, plan
     ARC->>U: start bundle (docs + plan + execution mode)
-    ARC->>ARC: contract lock commit (Prisma, @hris/shared, permission keys)
+    ARC->>ARC: contract lock commit (OpenAPI spec, permission catalog, generated files, goose migration)
     ARC-->>BE: hand-off SHA (contract or plan commit)
     ARC-->>FE: hand-off SHA (contract or plan commit)
     par
-        BE->>BE: service, controller, route, jobs, tests, affected tests + type check
-        FE->>FE: services, queries, hooks, routes, forms, tests, affected tests + type check
+        BE->>BE: service, handler, routes, jobs, tests, affected tests + go build
+        FE->>FE: server functions, services, queries, hooks, routes, forms, tests, affected tests + type check
     end
     BE->>FE: peer CODE review of PR <branch>-be
     FE->>BE: peer CODE review of PR <branch>-fe
     BE-->>ARC: hand-off (track checks green, track PR merged into <branch>)
     FE-->>ARC: hand-off (track checks green, track PR merged into <branch>)
-    ARC->>ARC: records: module docs status, PRD row, Postman
+    ARC->>ARC: records: module docs status, PRD row
     ARC-->>QA: hand-off (records commit)
     QA->>QA: full verify once, CODE branch review, final security review, black box, white box, QA report
     QA->>U: end stop with QA sign-off
@@ -85,8 +85,8 @@ sequenceDiagram
 | Position | Owns | Done when | Self-review |
 |---|---|---|---|
 | `SA` | `feature-discovery`: the problem, the BR and AC rows (Example Mapping). Module `README.md`: purpose, actors, business rules, acceptance criteria, abuse cases. `ui.md` Screen flow and Elements (UI-first) | The Ready stop passed, and the SA hand-off note records the SA self-review (`feature-design` step 6 part A). No plan exists yet, so `ARC` copies it into the plan ledger as the first `self-review SA` row when it writes the plan | Every BR has at least one AC, every AC has a negative or boundary case, every screen element names its data source |
-| `ARC` | `api.md`, `data.md`, `flow.md` (states, jobs), ADRs, the plan (`feature-plan`; the plan mini follows §Position boundary → Plan mini author), and the contract lock commit: Prisma schema and migration, `@hris/shared` schemas, DTOs, and enums, permission keys | The start bundle is approved, the `self-review ARC` ledger row exists, and the hand-off SHA exists. With contract tasks in the plan, the hand-off SHA is the contract commit with `bun run --cwd packages/shared gate` green (a contract lock on Full with a frontend track, flow §6.2). Without contract tasks, it is the commit that holds the approved plan | Every endpoint has a consumer, every field has a source, every task names its skill, rule IDs, and Verification |
-| `BE` | The `be` track tasks of the plan | Every `be` task has a ledger row, the affected tests and the API type check are green, the `backend-security-review` checklist ran as a self-review, and the track PR is open. The full gate runs once on the final commit (flow §1.8), not per track | `backend-security-review` checklist on the own diff, `self-review BE` ledger row |
+| `ARC` | `api.md`, `data.md`, `flow.md` (states, jobs), ADRs, the plan (`feature-plan`; the plan mini follows §Position boundary → Plan mini author), and the contract lock commit: the OpenAPI spec in `packages/contract/openapi/`, the permission catalog `packages/contract/permissions.yaml`, the generated files, and the goose migration | The start bundle is approved, the `self-review ARC` ledger row exists, and the hand-off SHA exists. With contract tasks in the plan, the hand-off SHA is the contract commit with `bun run --cwd packages/contract gate` green (a contract lock on Full with a frontend track, flow §6.2). Without contract tasks, it is the commit that holds the approved plan | Every endpoint has a consumer, every field has a source, every task names its skill, rule IDs, and Verification |
+| `BE` | The `be` track tasks of the plan | Every `be` task has a ledger row, the affected tests and `go build ./...` are green, the `backend-security-review` checklist ran as a self-review, and the track PR is open. The full gate runs once on the final commit (flow §1.8), not per track | `backend-security-review` checklist on the own diff, `self-review BE` ledger row |
 | `FE` | The `fe` track tasks of the plan | Every `fe` task has a ledger row, the affected tests and the web type check are green, the `frontend-security-review` checklist ran as a self-review, and the track PR is open. The full gate runs once on the final commit (flow §1.8), not per track | `frontend-security-review` checklist on the own diff, `self-review FE` ledger row |
 | `QA` | The final review of all work: the final backend and frontend security review, the CODE review by another model family (QA starts it and tracks it), black box testing, white box testing, and the QA report `docs/qa/<YYYY-MM-DD>-<topic>.md` | The QA report result is PASS, no high or medium finding is open, and the QA sign-off is in the report | Every AC row has a black box case, every BR has a white box row, every finding has a status |
 
@@ -355,20 +355,20 @@ one glob per row.
 | `docs/modules/**/ui.md` | SA, ARC |
 | `docs/modules/**` | ARC |
 | `docs/architecture/**` | ARC |
-| `apps/api/prisma/**` | ARC |
-| `apps/api/prisma.config.ts` | ARC |
+| `apps/api/migrations/**` | ARC |
+| `apps/api/internal/contract/**` | ARC |
+| `apps/api/internal/platform/rbac/permissions_gen.go` | ARC |
+| `packages/contract/**` | ARC |
 | `packages/shared/**` | ARC |
-| `apps/api/docs/postman/**` | ARC |
-| `apps/api/src/rpc.ts` | ARC |
-| `apps/api/src/test/setup.ts` | ARC |
 | `apps/api/**` | BE |
 | `apps/web/**` | FE |
 | `bun.lock` | ARC, BE, FE |
 
 `ARC` also writes the module `README.md` and `ui.md`, but only their status cells in the records
-step. The script cannot see which cell changed; the QA review checks it. `apps/api/src/rpc.ts`
-and `apps/api/src/test/setup.ts` are contract and backend data files
-(`docs/ai-development-flow.md` §6.3), so they belong to `ARC`.
+step. The script cannot see which cell changed; the QA review checks it. The goose migrations
+and the generated contract files (`apps/api/internal/contract/`, `permissions_gen.go`) are
+contract and backend data files (`docs/ai-development-flow.md` §6.3), so they belong to `ARC`.
+The spec, the catalog, and the generated TypeScript files are in `packages/contract/**`.
 
 ### Hand-offs
 
@@ -377,7 +377,7 @@ and `apps/api/src/test/setup.ts` are contract and backend data files
 | `SA` | `ARC` | Ready stop passed |
 | `ARC` | `BE`, `FE` | Start bundle approved, hand-off SHA (the contract commit, or the plan commit without contract tasks) |
 | `BE`, `FE` | `ARC` (records) | Affected tests, type check, and security gate green; on Full also the track peer CODE review `APPROVED`. `ARC` merges the track PR into `<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets the row to `built` in the same commit |
-| `ARC` (records) | `QA` | Module docs status, PRD row, and Postman committed on `<branch>`. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
+| `ARC` (records) | `QA` | Module docs status and PRD row committed on `<branch>`. The OpenAPI spec is the API record. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
 | `QA` | User | QA sign-off in the end stop |
 | User | `staging`, and the release PR into `main` | The user merges (`POLICY.md` → Manual merge rule; flow §2.0.1) |
 

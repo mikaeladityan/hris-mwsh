@@ -23,7 +23,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ParseDate } from "@/lib/utils";
-import type { ResponseUserListItemDTO } from "@hris/shared/user/act-as-grant.schema";
+import type { ResponseUserListItemDTO } from "@/lib/contract-types";
 import type { PermissionKey } from "@/shared/permissions";
 
 /** Row actions surfaced from the kebab menu, dispatched up to the list page. */

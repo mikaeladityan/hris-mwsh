@@ -3,13 +3,12 @@
 Excerpts of the real files. Read the full file before you change it. Every file here is a
 "Frontend wiring" or auth file with one writer per plan (flow §6.3).
 
-## `src/features/auth/auth.store.ts` — atoms
+## `apps/web/src/features/auth/auth.store.ts` — atoms
 
 ```ts
-export const accessTokenAtom = atom<string | null>(null);
-export const accessTokenExpiresAtAtom = atom<number | null>(null); // epoch ms
 export const currentUserAtom = atom<AuthUser | null>(null);
-export const isAuthenticatedAtom = atom((get) => !!get(accessTokenAtom));
+// The browser holds no token (ADR 0033 §11): a signed-in tab is a tab with a user.
+export const isAuthenticatedAtom = atom((get) => !!get(currentUserAtom));
 export const permissionsAtom = atom((get) => get(currentUserAtom)?.permissions ?? []);
 
 export const isSuperAdminAtom = atom((get) => {
@@ -21,96 +20,87 @@ export const isSuperAdminAtom = atom((get) => {
         SUPER_ADMIN_ROLES.includes(user.role)
     );
 });
-// setSessionAtom (after login), setTokensAtom (after refresh), clearSessionAtom (logout, failed 401)
+// act-as atoms: actAsSessionAtom, actAsOwnUserAtom, actAsEndedAtom, actAsCanStartAtom, actAsGenerationAtom
+// clearSessionAtom (logout, a dead session)
 ```
 
-- `AuthUser` (`auth.schema.ts`) is a FE-only response type: `id`, `email`, `status`, `role`,
-  optional `position` / `division`, `permissions: string[]`, optional `is_system`, `profile`.
-  The request schemas (`RequestLoginSchema`, `RequestRefreshSchema`) come from
-  `@hris/shared/auth/auth.schema`.
-- `SUPER_ADMIN_ROLES` (`["developer"]`) is a fallback for sessions cached before the API sent
-  `is_system`.
+- `AuthUser` (`auth.schema.ts`) is the user of the generated `ResponseAuthMe` type. The login form schema
+  (`RequestLoginSchema`) comes from `@hris/shared/auth/auth.schema`.
+- `SUPER_ADMIN_ROLES` (`["developer"]`) is a fallback for sessions that lack `is_system`.
+- While an act-as session is open, `currentUserAtom` holds the target and `actAsOwnUserAtom` holds the
+  own user. `<Can>`, the sidebar, and the route guards then use the target permissions.
 
-## `src/features/auth/auth.service.ts` — `/api/auth/*`
+## `apps/web/src/lib/session.server.ts` — the session
 
-`authFetch` is a small fetch for the auth endpoints. It does not use `apiFetch`, because a
-refresh must not trigger another refresh.
+- Cookie `__Host-hris_session` holds only a random 256-bit ID. Redis key
+  `hris:bff:session:<sha256 of ID>` holds the access token, the refresh token, their expiry, and the act-as state.
+  The key TTL equals the refresh expiry.
+- `createSessionStore(redis)` gives `create`, `read`, `rotate`, `destroy`. `rotate` writes the new key and lets
+  the old key live for a short grace time, so a request that was sent before the new cookie arrived still finds a session.
+- `requireSession(store, id, refresh)` returns the session, or throws `SessionError` (401: no session or the
+  refresh was rejected; 503: the refresh lock stayed busy). It refreshes when the access token has less than
+  30 s left, under a `SET NX` lock.
+- This file imports no framework. The cookie I/O is in `session-context.server.ts`.
+
+## `apps/web/src/lib/session.middleware.ts` — `requireSessionMiddleware`
+
+Runs first in every server function that needs a user. `guardSession` sets `Cache-Control: private, no-store`,
+resolves the session, clears the cookie on 401, and keeps it on 503. The context holds `{ sessionId, session, clientIp }`.
+The file is not named `*.server.*` on purpose: the client bundle reads the module that lists the middleware, and the
+compiler removes the `.server()` body.
+
+## `apps/web/src/features/auth/auth-session.server.ts` and `auth.functions.ts`
 
 ```ts
-const authBase = () => `${backendOrigin()}/api/auth`;
-
-export const login = (input: RequestLoginDTO): Promise<ResponseLoginDTO> =>
-    authFetch<ResponseLoginDTO>("/login", { method: "POST", json: input });
-/** Web: no args → the server reads the REFRESH-TOKEN cookie. Mobile: pass refreshToken. */
-export const refresh = (input?: RequestRefreshDTO): Promise<ResponseRefreshDTO> =>
-    authFetch<ResponseRefreshDTO>("/refresh", { method: "POST", json: input ?? {} });
-export const logout = (input?: RequestRefreshDTO): Promise<ResponseLogoutDTO> =>
-    authFetch<ResponseLogoutDTO>("/logout", { method: "POST", json: input ?? {} });
-export const me = (accessToken: string): Promise<ResponseMeDTO> =>
-    authFetch<ResponseMeDTO>("/me", { method: "GET", accessToken });
+export const loginFn = createServerFn({ method: "POST" })
+  .middleware([noStore]).validator(RequestLoginSchema)
+  .handler(({ data }) => signIn(authSessionDeps(), data));
+export const shellSessionFn = createServerFn({ method: "GET" })
+  .middleware([noStore]).handler(() => loadShellSession(authSessionDeps()));
 ```
 
-The API sets the cookie with `httpOnly: true`, `sameSite: "Strict"`, `path: "/api/auth"`, and
-`secure` in production (`apps/api/src/modules/auth/auth.controller.ts`). The cookie name is
-`REFRESH_COOKIE_NAME` (default `REFRESH-TOKEN`).
+- `signIn` calls `/api/auth/login`, stores the tokens in Redis under a new ID, destroys the previous key, sets the
+  cookie, and returns the user only.
+- `signOut` ends the act-as session (best effort), calls `/api/auth/logout` with the refresh token, then always
+  deletes the key and clears the cookie. A failed API logout logs a warning with the account ID and no token.
+- `loadShellSession` answers `{ status: "user" | "anonymous" | "inactive" }`. No cookie means no API call.
+- `shellSessionFn` and `loginFn` do not list `requireSessionMiddleware`: they read or create the session themselves.
+  Every other server function lists it.
 
-## `src/features/auth/auth.bridge.ts` — wire auth into `apiFetch`
+## `apps/web/src/features/auth/auth.handlers.ts` — session events in the tab
 
-`@/lib/api` never imports `features/`. The bridge injects the store instead. `getRouter()`
-calls `registerAuthBridge()` once (idempotent).
+`registerAuthHandlers()` (called once in `getRouter`) tells `unwrapBff` what the tab does:
+- `onSessionEnded`: clear the session atoms.
+- `onAccountInactive`: clear the session, then `window.location.assign("/login?notice=inactive")`.
+- `onActAsBlocked`: show `ACT_AS_BLOCKED_MESSAGE` through `errorAtom`.
+- `onActAsEnded`: end the act-as state in the tab.
 
-Read the source, not an older excerpt. The bridge passes these callbacks:
-- `getToken` reads `effectiveTokenAtom` (the act-as token during act-as).
-- `refresh` calls `dedupRefresh(run, currentRefreshSession(store))`, bound to the session that asked.
-  `assertRefreshForOwnAccount` refuses tokens of another account. A stale caller applies nothing.
-- `onActAsEnded` and `onActAsBlocked` handle the act-as 401 and the blocked message.
-- `onAuthFail` clears the session. `onAccountInactive` clears the session, then sends the tab to
-  `/login?notice=inactive`.
-
-## `src/features/auth/auth.guard.ts` — `resolveAuthToken`
-
-Rule: use `resolveAuthToken` for the route session bootstrap. Details are in its source.
-- Browser, on refresh: it checks the account (`assertRefreshForOwnAccount`), then stores the tokens.
-- Server: it returns the refreshed access token and stores nothing.
-- A 429 throws: a rate limit is not "no session". Other failures can return null.
-
-Both the shell guard and the login route use it, so both behave the same.
-
-## `src/features/auth/auth.refresh-lock.ts` — `dedupRefresh`
-
-A per-tab in-flight promise. N concurrent 401s send one `/api/auth/refresh`. On the server it
-runs each call on its own, because a shared promise would leak one user's tokens to another.
-
-## `src/app/(application)/route.tsx` — shell guard
+## `apps/web/src/app/(application)/route.tsx` — shell guard
 
 ```tsx
 export const Route = createFileRoute("/(application)")({
-    ssr: false, // the REFRESH-TOKEN cookie (path /api/auth) does not reach page requests
-    beforeLoad: async ({ context, location }) => {
-        const decision = await decideShell(context.store, context.queryClient); // token + /me bootstrap
-        const outcome = decision.settle(); // last check, in the same step as the redirect
-        if (outcome === "rate_limited") throw redirect({ to: "/login", search: { notice: "rate_limited" } });
-        if (outcome === "account_changed") throw redirect({ to: "/login", search: { notice: "account_changed" } });
-        if (outcome === "inactive") throw redirect({ to: "/login", search: { notice: "inactive" } });
-        if (outcome === "login") throw redirect({ to: "/login", search: { next: location.href } });
+    beforeLoad: async ({ context, location }): Promise<undefined> => {
+        const outcome = await resolveShell(context.store, context.queryClient);
+        if (outcome !== "ready") throw redirect(shellRedirect(outcome, location.href));
+        return undefined;
     },
+    headers: userDataHeaders, // private, no-store
     component: AppLayout,
 });
 ```
 
-`src/features/auth/auth.shell.ts` owns the bootstrap: `bootstrapShell` and `decideShell` resolve the
-token, read `/me`, and set `currentUserAtom`. A `/me` answer applies only to the session that asked;
-a newer login, sign-out, or act-as change wins. `isInactiveSessionError`: `/me` 401
-`Invalid credentials` or API 403 `Account is not active`. `ShellOutcome` is `ready`, `login`,
-`inactive`, `rate_limited`, or `account_changed`.
+`resolveShell` (`auth.shell.ts`) runs on the server for a page load and in the browser for a navigation. It reads
+`authQueries.me(actAsTargetId)` with `staleTime: "static"`. A 401 is "no session" (`login`) or "inactive account"
+(`inactive`). Another error is not a session answer: it is rethrown, so the route error page shows. Each request
+gets a number when it starts, so a late answer cannot clear a newer sign-in. `ShellOutcome` is `ready`, `login`, or `inactive`.
+A guard is UX only: each server function checks the session by itself.
 
-## `src/features/auth/require-permission.ts` — route guard
+## `apps/web/src/features/auth/require-permission.ts` — route guard
 
 ```ts
 export function requirePermission(store: Store, keys: PermissionKey | PermissionKey[], options: RequirePermissionOptions = {}): void {
-    if (isServer) return;                       // shell is ssr: false; the client re-runs the guard
     const user = store.get(currentUserAtom);
-    if (!user) return;                          // bootstrap race: /me not loaded yet
+    if (!user) return;                          // bootstrap race: the user is not loaded yet
     if (store.get(isSuperAdminAtom)) return;    // one bypass source
     const required = Array.isArray(keys) ? keys : [keys];
     if (required.some((k) => (user.permissions ?? []).includes(k))) return;
@@ -118,6 +108,8 @@ export function requirePermission(store: Store, keys: PermissionKey | Permission
 }
 ```
 
+The guard runs the same way on the server and in the browser. The shell renders on the server and the per-request
+store holds the user, so a user without the key gets the redirect before the page HTML.
 Use it in each gated route, after the shell guard:
 
 ```tsx
@@ -130,7 +122,7 @@ export const Route = createFileRoute("/(application)/activity-log/")({
 An array means any-of. A user without the key lands on `/`. That is a missing permission, not
 a broken route.
 
-## `src/features/auth/use.permissions.ts` and `src/components/auth/can.tsx`
+## `apps/web/src/features/auth/use.permissions.ts` and `apps/web/src/components/auth/can.tsx`
 
 `usePermissions()` reads `permissionsAtom` and `isSuperAdminAtom` and returns a memoized
 `{ perms, isSuperAdmin, has, hasAny, hasAll }`. A super-admin passes every check.
@@ -147,7 +139,7 @@ constraints must pass. Use `usePermissions()` directly when a value, not a subtr
 the permission (for example `canEdit` passed to a columns factory). Hide controls the user can
 never use; do not render a disabled button for a missing permission.
 
-## `src/components/layout/sidebar.config.ts` — navigation gating
+## `apps/web/src/components/layout/sidebar.config.ts` — navigation gating
 
 ```ts
 { title: "Log Aktivitas", url: "/activity-log", icon: History, perm: PERMISSIONS.activityLog.read },
@@ -159,7 +151,19 @@ never use; do not render a disabled button for a missing permission.
   labels, and drops empty groups. `sidebar-nav.tsx` passes `hasAny` from `usePermissions()`.
 - `SYSTEM_ADMIN_PERMS` (the RBAC read keys) gates the settings entry.
 
-## `src/app/(auth)/login.tsx` and `login-form.tsx`
+## `apps/web/src/app/api/files/` — file routes (ADR 0033 §10)
+
+A file never goes through a server function. One server route per file action (`avatar.ts`, `signature.ts`) calls
+`handleFileUpload` (`apps/web/src/features/me/file-route.server.ts`):
+1. Check CSRF with `isCsrfAllowed`.
+2. Resolve the session (`SessionError` → 401).
+3. Check the body limit, the file size limit, and the image type (JPEG, PNG, WebP).
+4. Call the API with only the file, through `callAsSession`.
+
+The browser side is `postFile` in `apps/web/src/features/me/file-upload.ts`. It sends the `FormData` to the route
+of this app and unwraps the `BffResult`. A new file action adds a route, an entry in `FILE_RULES`, and a test.
+
+## `apps/web/src/app/(auth)/login.tsx` and `login-form.tsx`
 
 ```ts
 const LoginSearchSchema = z.object({
@@ -168,10 +172,11 @@ const LoginSearchSchema = z.object({
 });
 ```
 
-- `ssr: false`. `beforeLoad` returns early for `notice=inactive`: no refresh and no redirect.
-- It also returns early for `notice=account_changed` or `hasAccountChanged(context.store)`: no refresh
-  and no redirect, so this tab does not become another tab's account.
-- Otherwise a 429 keeps the user on the page, and a token redirects to `/`.
+- The route renders on the server and sends `userDataHeaders`. `beforeLoad` returns early for `notice=inactive`:
+  no session read and no redirect.
+- It also returns early for `notice=account_changed` or `hasAccountChanged(context.store)`: no redirect,
+  so this tab does not become another tab's account.
+- Otherwise `resolveShell` runs: `ready` redirects to `/`, an `ApiClientError` keeps the form.
 - `LoginForm` submit: `login.mutateAsync(data)` → safe `next` check → `await router.invalidate()`
   → `navigate({ to: safeNext })`. Errors: `handleApiFormError(error, form.setError)`; a non-400
   error shows as a form-level `Alert`.
@@ -181,12 +186,11 @@ const isSafeNext = !!next && next.startsWith("/") && !next.startsWith("//") && !
 const safeNext = isSafeNext ? next : "/";
 ```
 
-## `src/features/auth/use.auth.ts` — hooks
+## `apps/web/src/features/auth/use.auth.ts` — hooks
 
-- `useAuth()` — READ `/me` (`authQueries.me(token)`: key `["auth.me", token suffix]`,
-  `enabled: !!token`, `staleTime` 60 s, `retry: false`).
-- `useFormAuth()` — WRITE `login`: `setSessionAtom`, invalidate `["auth.me"]`, remove `["me"]`
+- `useAuth()` — READ `/me` (`authQueries.me(actAsTargetId)`: key `["auth.me", actAsTargetId]`,
+  `staleTime` 60 s, `retry: false`). No token is involved.
+- `useFormAuth()` — WRITE `login`: set `currentUserAtom`, invalidate `["auth.me"]`, remove `["me"]`
   and `["me.address"]`.
-- `useActionAuth()` — ACTION `refresh` (error → clear session + `/login`) and `logout`
-  (`onSettled`: clear session, remove `auth.me` and personal caches, navigate `/login`).
+- `useActionAuth()` — ACTION `logout` (`onSettled`: clear the session, remove `auth.me` and personal caches, navigate `/login`).
 - `useAuthQuery()` — wrapper: `user`, `isAuthenticated`, `isLoading`, `isError`, `error`.

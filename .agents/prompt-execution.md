@@ -80,7 +80,7 @@ Start with:
 - the recorded execution mode
 - the executor
 - prerequisites and gates already met (for example: contract SHA recorded, Postgres and
-  Redis running, `apps/api/.env.test` points to a `_test` database and an isolated `REDIS_DB`)
+  Redis running, `apps/api/.env.test` points to a `_test` database and a `REDIS_DB` of 1 or more)
 - the first task you will do
 ```
 
@@ -90,7 +90,7 @@ Start with:
 - Missing mode: stop. Ask for the mode.
 - Failed baseline or failed test: diagnose with `bug-fix`. Never skip
   a gate, `.skip` a test, or relax a convention rule.
-- Toolchain or service missing (Bun version, Postgres, Redis, `apps/api/.env.test`): report which step cannot run
+- Toolchain or service missing (Bun or Go version, Postgres, Redis, `apps/api/.env.test`): report which step cannot run
   and why. Do not call the work done.
 - Step-by-step: never continue without approval.
 - Full execution: still stop for a blocker of flow §5 (material ambiguity, a destructive

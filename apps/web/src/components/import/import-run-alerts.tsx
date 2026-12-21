@@ -1,6 +1,6 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { ImportLoadFailedAlert } from "./import-load-failed-alert";
 import { IMPORT_RATE_LIMIT_MESSAGE } from "./import-messages";
 

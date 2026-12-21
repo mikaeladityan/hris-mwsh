@@ -33,7 +33,7 @@ const row = (slug: string) => ({
     title: "Pengajuan cuti disetujui",
     message: "Pengajuan cuti Anda sudah disetujui.",
     link: "/me",
-    created_at: new Date("2026-12-11T08:00:00.000Z"),
+    created_at: "2026-12-11T08:00:00.000Z",
     read_at: null,
 });
 
@@ -87,7 +87,7 @@ describe("notification READ hooks", () => {
 describe("useActionNotificationRead", () => {
     it("marks one row read and invalidates the count and the list", async () => {
         const { qc, wrapper } = makeWrapper();
-        vi.mocked(notificationService.markRead).mockResolvedValueOnce({ ...row("n-1"), read_at: new Date() });
+        vi.mocked(notificationService.markRead).mockResolvedValueOnce({ ...row("n-1"), read_at: new Date().toISOString() });
         const { result } = renderHook(() => useActionNotificationRead(), { wrapper });
         await act(async () => {
             await result.current.mutateAsync("n-1");

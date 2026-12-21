@@ -1,88 +1,82 @@
-# Template 03 — Data-Access Helpers (inside the service)
+# Step 3 — `queries.sql` and sqlc (no repository layer)
 
-HRIS has no repository layer: `check:arch` fails on a `*.repository.ts` file or a `repositories/`
-folder (N2b). The service is the data-access layer (A05). Keep the reusable query pieces as
-**module-private** constants and functions at the top of `<feature>.service.ts`, under a
-`// ── Private helpers` banner. Export only the service functions.
+There is no repository file (A05). The data layer is `queries.sql`, and sqlc generates `store/`. The service calls
+`store.New(pool)` or `store.New(tx)`. Copy `apps/api/internal/modules/rbac/queries.sql` and `apps/api/internal/modules/master/queries.sql`.
 
-```ts
-import prisma from "../../../config/prisma.js";
-import { Prisma, type Employee } from "@prisma/client";
-import { GetPagination } from "../../../lib/utils/pagination.js";
-import { EMPLOYEE_SORT_KEYS, type QueryEmployeeDTO, type ResponseEmployeeDTO } from "./employee.schema.js";
+## `sqlc.yaml` entry
 
-// ── Private helpers ──────────────────────────────────────────────────────────
+Add one block to `apps/api/sqlc.yaml`. Copy the `master` block and change the two paths:
 
-/** Sort whitelist (D05): built from the shared contract keys, never a local list. */
-const SORT_KEYS = new Set<string>(EMPLOYEE_SORT_KEYS);
-
-/** One `where` builder for list, export, and report, so filters never drift between them. */
-const buildListWhere = (query: QueryEmployeeDTO): Prisma.EmployeeWhereInput => ({
-    deleted_at: query.trash ? { not: null } : null,
-    ...(query.employment_type === undefined ? {} : { employment_type: query.employment_type }),
-    ...(query.search && {
-        OR: [
-            { code: { contains: query.search, mode: "insensitive" } },
-            { name: { contains: query.search, mode: "insensitive" } },
-        ],
-    }),
-});
-
-/** Stable order: the chosen column, then the unique slug (D10). */
-const buildOrderBy = (query: QueryEmployeeDTO): Prisma.EmployeeOrderByWithRelationInput[] => {
-    const sortKey = SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
-    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
-    return [{ [sortKey]: sortDir }, { slug: "asc" }];
-};
-
-/** Row → wire DTO (H04). Drops internal columns. */
-const mapResponse = (row: Employee): ResponseEmployeeDTO => ({ /* see template 02 */ });
-
-/** Shared include block for detail and list of a model with relations. */
-const standardIncludes = { contracts: { select: { slug: true, status: true } } } satisfies Prisma.EmployeeInclude;
+```yaml
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/employee/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/employee/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
 ```
 
-## Functions that join a caller's transaction
+Then run `go tool sqlc generate` in `apps/api` and commit `store/`. `bun run --cwd apps/api sqlc:diff` must print no diff.
 
-A helper that may run inside the caller's transaction takes the client as a parameter with the
-global client as the default:
+## `queries.sql`
 
-```ts
-const resolveEmployeeExportRows = async (
-    query: QueryEmployeeDTO,
-    selectedIds?: readonly string[],
-    db: Prisma.TransactionClient = prisma,
-): Promise<{ rows: EmployeeExportRow[] }> => {
-    const where = buildListWhere(query);
-    const total = await db.employee.count({ where });
-    assertReportSize(total);                                  // cap before reading rows (S18)
-    const items = await db.employee.findMany({ where, orderBy: buildOrderBy(query) });
-    return { rows: items.map(toExportRow) };
-};
+```sql
+-- name: ListEmployees :many
+SELECT * FROM employees
+WHERE ((sqlc.arg(trash)::bool AND deleted_at IS NOT NULL) OR (NOT sqlc.arg(trash)::bool AND deleted_at IS NULL))
+  AND (sqlc.narg(search)::text IS NULL OR name ILIKE '%' || sqlc.narg(search)::text || '%')
+  AND (sqlc.narg(status)::"STATUS" IS NULL OR status = sqlc.narg(status)::"STATUS")
+ORDER BY
+  CASE WHEN sqlc.arg(sort)::text = 'name_asc' THEN name END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'updated_desc' THEN updated_at END DESC,
+  id ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountEmployees :one
+SELECT count(*) FROM employees
+WHERE ((sqlc.arg(trash)::bool AND deleted_at IS NOT NULL) OR (NOT sqlc.arg(trash)::bool AND deleted_at IS NULL))
+  AND (sqlc.narg(search)::text IS NULL OR name ILIKE '%' || sqlc.narg(search)::text || '%');
+
+-- name: GetEmployeeBySlug :one
+SELECT * FROM employees WHERE slug = @slug AND deleted_at IS NULL;
+
+-- name: InsertEmployee :one
+INSERT INTO employees (id, slug, name, email, updated_at, updated_by)
+VALUES (@id, @slug, @name, sqlc.narg(email), now() AT TIME ZONE 'UTC', @updated_by)
+RETURNING *;
+
+-- name: UpdateEmployee :one
+UPDATE employees
+SET name = COALESCE(sqlc.narg(name), name), updated_at = now() AT TIME ZONE 'UTC', updated_by = @updated_by
+WHERE slug = @slug AND deleted_at IS NULL
+RETURNING *;
+
+-- name: SoftDeleteEmployee :execrows
+UPDATE employees SET deleted_at = now() AT TIME ZONE 'UTC', updated_by = @updated_by
+WHERE slug = @slug AND deleted_at IS NULL;
+
+-- name: RestoreEmployee :execrows
+UPDATE employees SET deleted_at = NULL, updated_by = @updated_by
+WHERE slug = @slug AND deleted_at IS NOT NULL;
+
+-- name: CleanEmployeeTrash :execrows
+DELETE FROM employees WHERE deleted_at IS NOT NULL;
 ```
 
-## Raw SQL helpers
+## Rules
 
-Raw fragments are built with `Prisma.sql`, never strings (D04):
-
-```ts
-const reportOrderSql = (query: QueryEmployeeDTO): Prisma.Sql => {
-    const direction = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-    let column = Prisma.sql`"row"."updated_at"`;
-    switch (query.sortBy) {
-        case "created_at": column = Prisma.sql`"row"."created_at"`; break;
-        case "name": column = Prisma.sql`"row"."name"`; break;
-        case "nationality": column = Prisma.sql`"row"."nationality"`; break;
-    }
-    return Prisma.sql`${column} ${direction}, "row"."slug" ASC`;
-};
-```
-
-## When the helpers grow
-
-- Several sub-features of one top-level feature share helpers → the owner as
-  `<topic>.service.ts` or `<topic>.utils.ts`. No `shared/` folder. Gate N1 fails a new
-  `internal/` folder. A new baseline entry in `module-folders.arch.test.ts` is a design change:
-  it needs a recorded decision in the owner module docs (A01).
-- Two top-level features need the same primitive → `src/lib/<name>.ts`, no module import (A08).
-- Bulk SQL for an import → `import/bulk/bulk.upsert.ts` (approved suffix `upsert`).
+- **Optional filters.** `sqlc.narg` with an `IS NULL` branch; the service passes a nil pointer for "no filter" and never an empty string (L049).
+- **Sort whitelist (D05).** The spec enum is the contract. The query maps each key to a fixed `CASE` branch. Add the unique `id` last (D10).
+- **Pagination (D10).** One `LIMIT/OFFSET` query plus one `count` query. The handler calls `httpx.CheckListWindow(page, take)` first.
+- **Search.** Escape `%`, `_`, and `\` in the search text before it enters an `ILIKE` pattern (`likeEscaper` in `apps/api/internal/modules/master/service.go`).
+- **No N+1 (D09).** Read many rows with `= ANY(@ids::text[])`, never in a loop.
+- **Time.** Write `now() AT TIME ZONE 'UTC'`, never bare `now()` (D04).
+- **Atomic writes (D12).** A state change is one conditional `UPDATE ... WHERE <expected state>` with `:execrows`. A count of 0 → 404 or 409.
+- **Locks.** A check-then-act reads with `FOR UPDATE` inside `db.InTx` (D14, `../../backend-database/references/queries.md` → Row locks).
+- **Bulk writes.** `unnest(...)` arrays or `:copyfrom`, one statement per chunk of 500 (L145).
+- SQL lives only in `queries.sql`. No string-built SQL and no `database/sql` (D04, BSEC003).

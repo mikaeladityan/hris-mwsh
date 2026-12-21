@@ -10,7 +10,7 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
-import { RequestDivisionSchema, type RequestDivisionDTO } from "@hris/shared/rbac/division/division.schema";
+import { RequestDivisionSchema, type RequestDivisionFormValues as RequestDivisionDTO } from "@hris/shared/rbac/division/division.schema";
 import { useFormDivision } from "../use.division";
 
 export function DivisionCreateDialog({ open, onOpenChange, parent }: {

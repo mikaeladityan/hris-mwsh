@@ -2,55 +2,45 @@
 
 > Design-time counterpart: the rule catalog in `.agents/skills/backend-dev-flow/references/rules.md` (checker codes map to rule IDs there).
 
-Structural SOPs enforced automatically. Run: `bun test src/test/arch/`.
+Structural rules for `apps/api`, checked automatically. Run: `bun run --cwd apps/api check:arch`
+(`go test -count=1 ./internal/archtest/...`).
 
 ## Split
 
-- **Structural** (this suite, ArchUnitTS): import direction, cycles, naming,
-  file location, DB-isolation. Cannot inspect function bodies.
-- **Semantic** (R002–R007, `bun run check:conventions`): see
-  `docs/conventions/check-conventions.md` and `apps/api/scripts/check-conventions.ts`.
+- **Structural** (this suite, `apps/api/internal/archtest/`): import direction and the ban on
+  HTTP frameworks. It reads the import graph from `go list -json`. It cannot inspect function bodies.
+- **Lint** (`golangci-lint`, `apps/api/.golangci.yml`): see
+  `docs/conventions/check-conventions.md`. The `depguard` rules repeat the direction rules, so
+  the editor and CI report them too.
 
 ## Rules
 
-| ID | Rule | Rule ID (`.agents/skills/backend-dev-flow/references/`) |
+| Rule name | Rule | Rule ID (`.agents/skills/backend-dev-flow/references/`) |
 |----|------|------------|
-| L1 | schema must not import service/controller/route | A04 (`rules/architecture.md`) |
-| L2 | service must not import controller/route | A04 (`rules/architecture.md`) |
-| L3 | controller must not import route | A04 (`rules/architecture.md`) |
-| D1 | controller/route/schema must not import config/prisma.ts | A04 (`rules/architecture.md`) |
-| B1 | src/lib/** must not import src/modules/** | A08 (`rules/architecture.md`; libs business-agnostic) |
-| C1 | src/modules/** acyclic | A03 (`rules/architecture.md`) |
-| C2 | src/lib/** acyclic | A03 (`rules/architecture.md`) |
-| N1 | module files use approved suffix | A01 (`rules/architecture.md`) |
-| N2 | canonical layer files only in src/modules/**; no repository layer | A05 (`rules/architecture.md`) |
-| S1 | services do not import across top-level features (share via lib) | A02 (`rules/architecture.md`) |
-| P1 | pure calculation files import no I/O module and read no clock | A09 (`rules/architecture.md`) |
+| `platform-never-imports-modules` | A package under `internal/platform/` or `internal/contract/` never imports `internal/modules/` | A08 |
+| `module-never-imports-module` | A module never imports another module; share through `internal/platform/` | A02 |
+| `store-is-lowest-layer` | A `store/` package imports no non-store package of its own module | A04 |
+| `nothing-imports-cmd` | No package under `internal/` imports `cmd/` | A04 |
+| `no-http-framework` | No package imports or depends on an HTTP framework outside `net/http` (ADR 0031 §1) | A06 |
 
 ## Implementation notes
 
-- Rules call ArchUnitTS via `.check({ allowEmptyTests: false })` (the
-  Bun-compatible path; the `toPassAsync()` matcher is not Bun-registered).
-  `allowEmptyTests: false` turns a glob that matches no files into a failure,
-  so selector typos surface instead of passing green.
-- P1 parses each file with the TypeScript compiler API, because ArchUnitTS cannot check external imports.
-- A new import or call ban uses the AST, not a regex text scan, because a regex misses comment and string syntax (L296).
-  The same holds for any other scan of TypeScript source, such as the enum-inline parity scan
-  (`scripts/parity/enum-parity.ts`). Its tests plant a comment, a string, and a `//` inside a value.
-- N2b (no `repositories/` folder) and S1 use a `Bun.Glob` filesystem scan
-  because ArchUnitTS naming asserts on filenames, not folder presence or
-  cross-feature import provenance.
+- `archtest.Check` takes the module path and the listed packages, and returns a `Violation` per
+  broken rule. `archtest_test.go` tests each rule on planted packages and runs the check on the
+  real module.
+- A package under a `testdata/` tree is a lint fixture and is skipped.
+- `depguard_test.go` runs `golangci-lint` on fixtures and proves that `depguard` rejects a
+  platform package that imports a module and a package that imports the standard `log` package.
+- The check lists test imports too. A test file in `platform/` cannot import a module either.
+- A new import or call ban reads the `go list` graph or the Go AST, not a regex text scan. A regex misses comment and string syntax (L296).
 
 ## Adding an exception
 
-Add `{ except: { inPath: "<path>" } }` to the rule's selector and a comment
-explaining the justification. Exceptions are reviewed like code.
+Do not add one for a direction rule. Move the shared code to `internal/platform/` instead. For a
+`depguard` deny list, add the package under the matching rule in `apps/api/.golangci.yml` with a
+`desc` that names the ADR or rule. Exceptions are reviewed like code.
 
-## Known limits (need ESLint/ts-morph, not archunit)
+## Known limits
 
-ArchUnitTS only checks **internal** dependencies, so these external-import
-rules are out of scope here:
-
-- "service must not import `hono` Context" — external import.
-- "only service imports `@prisma/client`" — external import; D1 covers the
-  local `config/prisma.ts` proxy instead.
+The check sees packages, not files. It cannot forbid a call inside a function body.
+`golangci-lint` linters and review cover that (`check-conventions.md`).

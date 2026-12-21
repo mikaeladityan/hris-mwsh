@@ -1,0 +1,163 @@
+# Module `activity-log`: /api/app/activity-logs (apps/api/src/modules/application/activity-log/activity-log.route.ts).
+/api/app/activity-logs:
+  get:
+    operationId: activityLogList
+    tags: [activity-log]
+    summary: List activity logs
+    x-permission: "activity_log:read"
+    parameters:
+      - name: search
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: email
+        in: query
+        schema:
+          type: string
+          maxLength: 100
+      - name: activity
+        in: query
+        schema:
+          $ref: "../components/activity-log.yaml#/LogActivity"
+      - name: date_from
+        in: query
+        description: A date (`YYYY-MM-DD`) or an ISO timestamp.
+        schema:
+          type: string
+      - name: date_to
+        in: query
+        description: A date (`YYYY-MM-DD`) or an ISO timestamp.
+        schema:
+          type: string
+      - name: page
+        in: query
+        description: Default 1. `page` times `take` is at most 10000 (list window).
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: take
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 20
+    responses:
+      "200":
+        description: A page of logs.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/activity-log.yaml#/ResponseActivityLogList"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/activity-logs/clean:
+  post:
+    operationId: activityLogClean
+    tags: [activity-log]
+    summary: Start the cleanup job of old logs
+    description: Enqueues a BullMQ job. Only one cleanup runs at a time (409 otherwise).
+    x-permission: "activity_log:clean"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/activity-log.yaml#/RequestActivityLogClean"
+    responses:
+      "202":
+        description: The job is queued.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/activity-log.yaml#/ResponseActivityLogCleanJob"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/activity-logs/clean/{jobId}:
+  get:
+    operationId: activityLogCleanStatus
+    tags: [activity-log]
+    summary: Read the state of a cleanup job
+    x-permission: "activity_log:clean"
+    parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+    responses:
+      "200":
+        description: The job state.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/activity-log.yaml#/ResponseActivityLogCleanStatus"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"

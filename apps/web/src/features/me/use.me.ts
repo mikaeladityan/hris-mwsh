@@ -3,13 +3,13 @@ import { useSetAtom } from "jotai";
 import * as meService from "./me.service";
 import { meQueries } from "./me.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import type {
     RequestMePasswordDTO as RequestChangePasswordDTO,
     RequestMeProfileDTO as RequestUpdateProfileDTO,
     ResponseMeProfileDTO,
     ResponsePhotoDTO,
-} from "@hris/shared/me/me.schema";
+} from "@/lib/contract-types";
 import { ME_KEY } from "./me.queries";
 
 export function useMe() {

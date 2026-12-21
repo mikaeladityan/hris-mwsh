@@ -1,39 +1,50 @@
 import { test, expect, describe } from "bun:test";
-import { ParamUserSchema, RequestUserSchema } from "./user.schema.ts";
+import {
+  RequestUserSchema,
+  toRequestUserCreate,
+  toRequestUserProfile,
+  toRequestUserRole,
+  toRequestUserStatus,
+  toUserQuery,
+  QueryUserSchema,
+} from "./user.schema.ts";
 
-// Regression: Postgres uuid columns accept any hex 8-4-4-4-12 (no RFC 9562
-// version check), so param validation must use guid semantics, not strict
-// uuid. A strict .uuid() here 422s rows the database legally holds.
-describe("ParamUserSchema id format (guid, not strict uuid)", () => {
-  test("accepts a non-RFC-version guid (version nibble 0)", () => {
-    const r = ParamUserSchema.safeParse({
-      id: "aaaaaaaa-0000-0000-0000-000000000002",
-    });
-    expect(r.success).toBe(true);
-  });
-
-  test("accepts a standard v4 uuid", () => {
-    const r = ParamUserSchema.safeParse({
-      id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
-    });
-    expect(r.success).toBe(true);
-  });
-
-  test("rejects a non-hex string", () => {
-    const r = ParamUserSchema.safeParse({ id: "not-a-uuid" });
-    expect(r.success).toBe(false);
-  });
-
-  test("rejects a malformed guid (wrong group lengths)", () => {
-    const r = ParamUserSchema.safeParse({
-      id: "aaaaaaaa-0000-0000-0000-00002",
-    });
-    expect(r.success).toBe(false);
-  });
-});
+const ROLE = "11111111-1111-4111-8111-111111111111";
 
 test("RequestUserSchema rejects the old position_id field as the only Role reference", () => {
   const base = { email: "a@b.co", password: "Abcdef1!", first_name: "A", status: "ACTIVE" as const };
-  expect(RequestUserSchema.safeParse({ ...base, position_id: "11111111-1111-4111-8111-111111111111" }).success).toBe(false);
-  expect(RequestUserSchema.safeParse({ ...base, role_id: "11111111-1111-4111-8111-111111111111" }).success).toBe(true);
+  expect(RequestUserSchema.safeParse({ ...base, position_id: ROLE }).success).toBe(false);
+  expect(RequestUserSchema.safeParse({ ...base, role_id: ROLE }).success).toBe(true);
+});
+
+describe("converters build the generated request of each operation", () => {
+  const values = RequestUserSchema.parse({
+    email: "A@B.co",
+    password: "Abcdef1!",
+    first_name: " Ana ",
+    last_name: "",
+    role_id: ROLE,
+    status: "ACTIVE",
+  });
+
+  test("create leaves out status and keeps the normalised fields", () => {
+    expect(toRequestUserCreate(values)).toEqual({
+      email: "a@b.co",
+      password: "Abcdef1!",
+      role_id: ROLE,
+      first_name: "Ana",
+      last_name: null,
+    });
+  });
+
+  test("profile, role, and status pick only their own fields", () => {
+    expect(toRequestUserProfile(values)).toEqual({ first_name: "Ana", last_name: null });
+    expect(toRequestUserRole(values)).toEqual({ role_id: ROLE });
+    expect(toRequestUserStatus(values)).toEqual({ status: "ACTIVE" });
+  });
+});
+
+test("toUserQuery maps the filter state to the generated query", () => {
+  const filters = QueryUserSchema.parse({ search: "ana", status: "ACTIVE", page: "2" });
+  expect(toUserQuery(filters)).toEqual({ search: "ana", role_id: undefined, status: "ACTIVE", page: 2, take: 25 });
 });

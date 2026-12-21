@@ -1,0 +1,68 @@
+# Schemas of /api/app/activity-logs (packages/shared/src/activity-log/activity-log.schema.ts).
+LogActivity:
+  type: string
+  enum: [CREATE, UPDATE, DELETE, CLEAN, LOGIN, LOGOUT]
+
+ResponseActivityLog:
+  type: object
+  required: [id, email, activity, description, created_at]
+  properties:
+    id:
+      type: integer
+    email:
+      type: string
+    activity:
+      $ref: "#/LogActivity"
+    description:
+      type: string
+    created_at:
+      type: string
+      format: date-time
+
+ResponseActivityLogList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseActivityLog"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+        total_capped:
+          type: boolean
+          description: True when more than 10000 rows match; `total` stops at 10000.
+
+RequestActivityLogClean:
+  type: object
+  required: [mode, days]
+  properties:
+    mode:
+      type: string
+      enum: [olderThan]
+    days:
+      type: integer
+      minimum: 365
+      maximum: 36500
+
+ResponseActivityLogCleanJob:
+  type: object
+  required: [jobId]
+  properties:
+    jobId:
+      type: string
+
+ResponseActivityLogCleanStatus:
+  type: object
+  required: [jobId, status]
+  properties:
+    jobId:
+      type: string
+    status:
+      type: string
+      description: BullMQ job state, for example `waiting`, `active`, `completed`, `failed`.
+    deleted:
+      type: integer
+      description: Rows deleted. Present when the job completed.

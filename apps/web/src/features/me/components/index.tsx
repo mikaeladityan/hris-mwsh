@@ -12,7 +12,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { useActionAuth } from "@/features/auth/use.auth";
 import { useMe, useFormMe } from "../use.me";
 import { SignatureCard } from "../signature/components/signature-card";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import {
@@ -20,8 +20,8 @@ import {
     RequestMePasswordSchema as RequestChangePasswordSchema,
 } from "@hris/shared/me/me.schema";
 import type {
-    RequestMeProfileDTO as RequestUpdateProfileDTO,
-    RequestMePasswordDTO as RequestChangePasswordDTO,
+    RequestMeProfileFormValues as RequestUpdateProfileDTO,
+    RequestMePasswordFormValues as RequestChangePasswordDTO,
 } from "@hris/shared/me/me.schema";
 
 export function MeProfilePage() {

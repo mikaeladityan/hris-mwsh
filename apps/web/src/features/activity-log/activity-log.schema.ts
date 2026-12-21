@@ -1,15 +1,13 @@
-import { LogActivities } from "@hris/shared";
+import { LogActivities } from "@hris/shared/enums";
 
+// The filter state and the clean form schema stay in `@hris/shared` (forms only); the answer types are generated.
 export {
     QueryActivityLogSchema,
     type QueryActivityLogDTO,
-    ResponseActivityLogSchema,
-    type ResponseActivityLogDTO,
     RequestActivityLogSchema,
     type RequestActivityLogDTO,
-    ResponseActivityLogListSchema,
-    type ResponseActivityLogListDTO,
 } from "@hris/shared/activity-log/activity-log.schema";
+export type { ResponseActivityLogDTO, ResponseActivityLogListDTO } from "@/lib/contract-types";
 
 export const LOG_ACTIVITIES = LogActivities;
 export type LogActivity = (typeof LogActivities)[number];

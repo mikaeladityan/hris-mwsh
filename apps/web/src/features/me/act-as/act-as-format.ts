@@ -5,7 +5,7 @@ const WIB_TIME = new Intl.DateTimeFormat("id-ID", {
     hourCycle: "h23",
 });
 
-/** Clock time of an act-as end, for example "17.00 WIB". */
-export function formatActAsTime(date: Date): string {
-    return `${WIB_TIME.format(date)} WIB`;
+/** Clock time of an act-as end, for example "17.00 WIB". The wire carries the time as an ISO string. */
+export function formatActAsTime(date: Date | string): string {
+    return `${WIB_TIME.format(new Date(date))} WIB`;
 }

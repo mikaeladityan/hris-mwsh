@@ -22,9 +22,8 @@ function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
 ```
 
 - A new `createStore()` per test. Never the app `jotaiStore` (state leaks between tests).
-- `requirePermission` reads `isServer`. Files that test the client path start with
-  `// @vitest-environment jsdom` (`require-permission.test.ts`). In the Node environment
-  `isServer` is true and the guard returns early.
+- Files that test a guard or a component start with `// @vitest-environment jsdom`
+  (`require-permission.test.ts`). Server-only files (`session.server.ts` and its siblings) run in Node.
 
 ## `requirePermission` — route guard (FQ04)
 
@@ -98,18 +97,26 @@ expect(visible.has("Manajemen User")).toBe(false);
 
 A new gated item adds its title to the gated list of that test, so an ungated regression fails.
 
-## Auth plumbing
+## Session plumbing (BFF)
 
-- `auth.guard.test.ts` — `vi.spyOn(authService, "refresh")`:
-  - rejects with `ApiClientError(429)` → `resolveAuthToken` rethrows 429;
-  - rejects with `ApiClientError(401, "Invalid credentials")` → resolves `null`.
-- `auth.refresh-lock.test.ts` — the Node environment is the server, so `dedupRefresh` calls
-  `run` once per call (no shared promise across requests).
-- `auth.store.test.ts` — `setSessionAtom`, `setTokensAtom`, `isSuperAdminAtom` (`is_system`
-  true, plain staff false), `clearSessionAtom`. The `*` and `developer` bypasses are covered in
-  `require-permission.test.ts`.
-- `src/test/lib/api.test.ts` — `apiFetch` refresh-once on 401, no logout on a refresh 429,
-  `onAccountInactive` only for 403 `Account is not active` (`frontend-api-client`).
+Fakes: `apps/web/src/test/lib/session.fixtures.ts` (`createFakeRedis`) stands in for the ioredis calls.
+Pass a fake API client (`{ call: vi.fn() }`) and fake cookie functions. Never start Redis for these tests.
+
+- `src/test/lib/session.server.test.ts` — store `create`, `read`, `rotate` (grace time), `destroy`;
+  `requireSession`: no cookie → 401; unknown ID → 401; refresh under the lock; a busy lock → 503.
+- `src/test/lib/session-guard.server.test.ts` — `guardSession`: `private, no-store` is set before the
+  resolve; 401 clears the cookie; 503 keeps it.
+- `src/test/lib/session-call.server.test.ts` — `callAsSession`: a 401 ends the session; a 401 for an act-as
+  token ends only the act-as state; a 403 `Account is not active` ends the session; `keepSessionOn401`.
+- `src/test/auth/auth-session.server.test.ts` — `signIn` (rotation, no token in the result), `signOut`
+  (the order of the steps, also when the API call fails), `loadShellSession` (no cookie → no API call).
+- `src/test/auth/route-guard.server.test.ts` — the shell guard decisions.
+- `src/test/auth/auth.store.test.ts` — `isSuperAdminAtom` (`is_system` true, plain staff false),
+  `clearSessionAtom`. The `*` and `developer` bypasses are covered in `require-permission.test.ts`.
+- `src/test/auth/use.auth.no-token.test.tsx` — the tab never holds a token.
+- `src/test/lib/bff-result.test.ts` — `unwrapBff` calls the right global handler per status and code.
+- `src/test/lib/csrf.test.ts`, `src/test/lib/csp.test.ts`, `src/test/lib/start.wiring.test.ts` — the
+  request middleware (`frontend-security-review`).
 
 ## Permission-hidden UI — component test (FQ02)
 

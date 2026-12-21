@@ -4,8 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useDebounce } from "@/shared/hooks";
-import type { ResponseRbacAccountDTO } from "@hris/shared/rbac/account/account.schema";
-import type { ResponseRoleDTO } from "@hris/shared/rbac/role/role.schema";
+import type { ResponseRbacAccountDTO, ResponseRoleDTO } from "@/lib/contract-types";
 import { useActionRbacAccount, useRbacAccounts } from "@/features/rbac/account/use.account";
 
 export const accountName = (account: Pick<ResponseRbacAccountDTO, "first_name" | "last_name">): string =>

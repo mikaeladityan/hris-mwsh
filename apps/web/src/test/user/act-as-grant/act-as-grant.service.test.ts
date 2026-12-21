@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+vi.mock("@/features/user/act-as-grant/act-as-grant.functions", () => ({
+    actAsGrantGetFn: vi.fn(),
+    actAsGrantSaveFn: vi.fn(),
+    actAsGrantRevokeFn: vi.fn(),
+}));
 
-import { apiFetch } from "@/lib/api";
+import * as fns from "@/features/user/act-as-grant/act-as-grant.functions";
 import * as grantService from "@/features/user/act-as-grant/act-as-grant.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
+const ok = (data: unknown) => ({ ok: true, data }) as never;
 afterEach(() => vi.clearAllMocks());
 
 const ACCOUNT_ID = "7b0b8f0e-6f43-4a53-9d0a-1f2f4a1f0c11";
@@ -19,28 +23,25 @@ const GRANT = {
 };
 
 describe("act-as grant service transport", () => {
-    it("uses the expected paths, methods, and bodies", async () => {
-        apiFetchMock
-            .mockResolvedValueOnce(GRANT)
-            .mockResolvedValueOnce(GRANT)
-            .mockResolvedValueOnce(undefined);
+    it("calls each server function with the exact arguments", async () => {
+        vi.mocked(fns.actAsGrantGetFn).mockResolvedValueOnce(ok(GRANT));
+        vi.mocked(fns.actAsGrantSaveFn).mockResolvedValueOnce(ok(GRANT));
+        vi.mocked(fns.actAsGrantRevokeFn).mockResolvedValueOnce(ok(undefined));
 
         await grantService.get(ACCOUNT_ID);
         await grantService.save(ACCOUNT_ID, { division_ids: [DIVISION_ID] });
         await grantService.revoke(ACCOUNT_ID);
 
-        expect(apiFetchMock.mock.calls).toEqual([
-            [`/users/${ACCOUNT_ID}/act-as-grant`],
-            [`/users/${ACCOUNT_ID}/act-as-grant`, { method: "PUT", json: { division_ids: [DIVISION_ID] } }],
-            [`/users/${ACCOUNT_ID}/act-as-grant`, { method: "DELETE" }],
+        expect(vi.mocked(fns.actAsGrantGetFn).mock.calls).toEqual([[{ data: { params: { id: ACCOUNT_ID } } }]]);
+        expect(vi.mocked(fns.actAsGrantSaveFn).mock.calls).toEqual([
+            [{ data: { params: { id: ACCOUNT_ID }, body: { division_ids: [DIVISION_ID] } } }],
         ]);
+        expect(vi.mocked(fns.actAsGrantRevokeFn).mock.calls).toEqual([[{ data: { params: { id: ACCOUNT_ID } } }]]);
     });
 
-    it("returns the grant date as a Date", async () => {
-        apiFetchMock.mockResolvedValueOnce(GRANT);
-
+    it("returns the grant as the API sent it, with the date as an ISO string", async () => {
+        vi.mocked(fns.actAsGrantGetFn).mockResolvedValueOnce(ok(GRANT));
         const result = await grantService.get(ACCOUNT_ID);
-
-        expect(result.created_at).toEqual(new Date(GRANT.created_at));
+        expect(result.created_at).toBe(GRANT.created_at);
     });
 });

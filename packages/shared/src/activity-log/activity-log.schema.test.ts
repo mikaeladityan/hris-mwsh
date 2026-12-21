@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { QueryActivityLogSchema, RequestActivityLogSchema, ResponseActivityLogListSchema } from "./activity-log.schema.js";
+import {
+  QueryActivityLogSchema,
+  RequestActivityLogSchema,
+  toActivityLogCleanRequest,
+  toActivityLogQuery,
+} from "./activity-log.schema.js";
 
 const parse = (value: unknown) => RequestActivityLogSchema.safeParse(value);
 
@@ -64,31 +69,23 @@ describe("QueryActivityLogSchema (S22: every filter string is bounded)", () => {
   }
 });
 
-const listResponse = (overrides: Record<string, unknown> = {}) => ({
-  items: [],
-  total: 0,
-  page: 1,
-  take: 20,
-  query: { page: 1, take: 20 },
-  ...overrides,
+describe("toActivityLogQuery (filter state → generated query)", () => {
+  test("sends dates as ISO strings and omits empty text", () => {
+    const filters = QueryActivityLogSchema.parse({ search: "", email: "a@b.co", date_from: "2026-01-02", page: "2" });
+
+    expect(toActivityLogQuery(filters)).toEqual({
+      email: "a@b.co",
+      date_from: "2026-01-02T00:00:00.000Z",
+      page: 2,
+      take: 20,
+    });
+  });
 });
 
-describe("ResponseActivityLogListSchema (BR9: total_capped marks a bounded total)", () => {
-  test("keeps total_capped true", () => {
-    const result = ResponseActivityLogListSchema.safeParse(listResponse({ total: 10000, total_capped: true }));
+describe("toActivityLogCleanRequest (form → generated request)", () => {
+  test("keeps only mode and days", () => {
+    const values = RequestActivityLogSchema.parse({ mode: "olderThan", days: 400 });
 
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.total_capped).toBe(true);
-  });
-
-  test("accepts a list without total_capped (additive optional field)", () => {
-    const result = ResponseActivityLogListSchema.safeParse(listResponse());
-
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.total_capped).toBeUndefined();
-  });
-
-  test("refuses a non-boolean total_capped", () => {
-    expect(ResponseActivityLogListSchema.safeParse(listResponse({ total_capped: "true" })).success).toBe(false);
+    expect(toActivityLogCleanRequest(values)).toEqual({ mode: "olderThan", days: 400 });
   });
 });

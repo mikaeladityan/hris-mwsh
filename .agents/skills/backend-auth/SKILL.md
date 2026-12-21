@@ -1,102 +1,102 @@
 ---
 name: backend-auth
-description: 'Backend authentication and RBAC: PASETO tokens, authenticate and requirePerm on routes, the permission registry, divisions, positions, roles, scope and IDOR checks, and 401/403 tests. Use when you add a permission key, gate an endpoint, or touch tokens; "tambah permission", "kenapa 403".'
+description: 'Backend authentication and RBAC in the Go API: PASETO tokens, Authenticate and RequirePerm on routes, the permission catalog, divisions, positions, roles, the S2-F2 subset rule, scope and IDOR checks, and 401/403 tests. Use when you add a permission key, gate an endpoint, or touch tokens; "tambah permission", "kenapa 403".'
 ---
 
 # Authentication and Authorization
 
-Rules: S01 (explicit `requirePerm` on every route, with two exceptions below), S05 (scope checks), S14 (separation of
-duties), T02 (401/403 tests). Code walk: `references/implementation.md`. Permission registry,
-roles, and known gaps: `references/rbac.md`. Test tokens: `../backend-testing/references/http-helpers.md`.
-UI gating (route guard, `<Can>`, sidebar) is `frontend-auth`. The backend is the security
-boundary; the frontend only hides what the user cannot do.
+Rules: S01 (explicit permission check on every route, with the `me/` exception below), S05 (scope
+checks), S14 (separation of duties), T02 (401/403 tests). Code walk: `references/implementation.md`.
+Permission catalog, roles, and known gaps: `references/rbac.md`. Test tokens:
+`../backend-testing/references/http-helpers.md`. The Go API is the security boundary. The web
+BFF holds the tokens and the browser never sees them (ADR 0033). UI gating is `frontend-auth`.
 
 ## How a request is authorized
 
 ```
-Authorization: Bearer <PASETO v3.local access token>
-  → app.routes.ts: authenticate      no header / bad token / expired → 401
-                                     valid → c.set("user", { id, role, perms, is_system, email })
-  → app.routes.ts: requireActive     account missing → 401; status ≠ ACTIVE → 403
-  → route: requirePerm(key)          key not in perms → 403 (is_system: true bypasses)
-  → validate(...) → controller → service: scope check (S05) → 404 when out of scope
+BFF call: Authorization: Bearer <PASETO v3.local access token>
+  → global chain (apps/api/internal/app/app.go): BFFCredential → ClientIP → Timeout → Sanitize → RateLimit → body limit
+  → per route: Guard.Authenticate    bad / expired / revoked token → 401
+                                     valid → auth.WithUser(ctx, auth.User{...})
+  → Guard.RequireActive              account missing → 401; status ≠ ACTIVE → 403
+  → middleware.RequirePerm(key)      key not held → 403 (IsSystem bypasses)
+  → d.Validate (spec request check) → handler → service: scope check (S05) → 404 when out of scope
 ```
 
-Public endpoints: `../backend-dev-flow/references/rules/security.md` → S24. HRIS has no
-server-to-server client API; a future one gets its own credential, never a user token.
+The per-route chain is built in each `apps/api/internal/modules/<module>/routes.go`. Copy the
+`route` helper of `apps/api/internal/modules/rbac/routes.go`.
 
-**S01 exceptions** (authenticated-only under `me/`, global lookup read): the rules live in
-`../backend-dev-flow/references/rules/security.md` → S01, and their tests in
-`../backend-dev-flow/references/rules/testing.md` → T02.
+**S01 exception:** a self-service route under `apps/api/internal/modules/me/` touches only the
+token's own account rows and has no `RequirePerm`. The rule lives in
+`../backend-dev-flow/references/rules/security.md` → S01; its tests in
+`../backend-dev-flow/references/rules/testing.md` → T02. HRIS has no global lookup route.
 
 ## Add a permission (checklist A)
 
-1. Add the key to `CATALOG` in `packages/shared/src/rbac/permissions.ts`:
-   `<leaf>: { key: "<module>:<feature>:<action>", description: "<Indonesian label>" }` (add
-   `group` when the module groups its keys in the UI).
+1. Add the key to `packages/contract/permissions.yaml`: `key`, `group`, Indonesian `description`,
+   `level`, and `depends_on`. Do not edit a generated file.
 2. Key format: flat, colon-namespaced, lowercase (`user:read`, `system:division:manage`).
    No wildcards, no hierarchy.
-3. The type `PermissionKey` now includes it; `requirePerm` and the frontend `PERMISSIONS` accept it.
-   `isValidPermissionKey` makes role writes reject unknown keys (422).
-4. Run the registry tests: `bun run --cwd packages/shared test` (`rbac/permissions.test.ts`).
-5. System positions bypass every check, so they need no change. Non-system roles that should
-   hold the key get it through the RBAC screens (`PUT /api/app/rbac/...`) or a seed update
-   (`SEED_TARGET_DB=<database name> bun run --cwd apps/api db:seed:rbac`).
+3. Run `bun run --cwd packages/contract generate`. It writes `packages/contract/src/permissions.gen.ts`
+   and `apps/api/internal/platform/rbac/permissions_gen.go`. The Go constant is the key in
+   PascalCase (`rbac.UserRead`).
+4. Run `bun run --cwd packages/contract gate`. The drift check and the catalog tests must pass.
+5. System positions bypass every check, so they need no change. Give a non-system role the key
+   through the RBAC screens (`PUT /api/app/rbac/roles/{id}/permissions`) or the seed
+   (`bun run --cwd apps/api seed:rbac`).
 6. Lock the key in the module docs (`docs/modules/<module>/api.md`) before the BE and FE tracks start.
-7. **Cross-track item, owned by the `fe` track.** The key MUST also match a scope in
-   `SCOPE_DEFINITIONS` of `apps/web/src/features/rbac/permission/permission-scopes.ts`
-   (a `prefixes` or `exact` entry). Otherwise it falls into the `unknown` scope.
-   Then the test "covers the static registry without falling back to unknown" fails.
-   It lives in `apps/web/src/test/rbac/permission-scopes.test.ts` and runs in `bun run --cwd apps/web gate`.
-   The contract track never writes `apps/web`. Put this item in the plan as an `fe` task that
-   depends on the contract commit. Run that test once in the contract track to see the gap.
+7. **Cross-track item, owned by the `fe` track.** The key must match a scope in `SCOPE_DEFINITIONS` of
+   `apps/web/src/features/rbac/permission/permission-scopes.ts`. Otherwise it falls into the `unknown` scope.
+   The test `apps/web/src/test/rbac/permission-scopes.test.ts` fails then. The contract track never
+   writes `apps/web`. Put this item in the plan as an `fe` task that depends on the contract commit.
 
 ## Gate an endpoint (checklist B)
 
-- [ ] `requirePerm(PERMISSIONS.<group>.<leaf>)` is the first middleware of the registration
-      (S01 exceptions: authenticated-only under `me/`, global lookup read).
-      read/list/detail/export/preview/status → read key; create → create or write key; update →
-      update or write key; delete → delete key; restore → restore key; sensitive action → its own key.
-- [ ] Sub-routes (`/import/*`, `/export`, `/report/*`, `/sheet/*`, `/:slug/<action>`) are gated
-      too. No route relies on another route or a parent router (BSEC001).
-- [ ] Mutating service functions receive the actor (`actorEmail`, or `{ id, email }` when the
-      service needs the account id) from `c.get("user")`, never from the body (S10).
-- [ ] Data with an owner (an import preview, the actor's own account, a self-service record):
-      the service checks scope and returns 404 when out of scope.
-- [ ] A response field that only some readers may see is stripped with `hasPerm(c, key)` in the controller.
-- [ ] `requireAnyPerm(...keys)` only when several roles legitimately read the same data; write the reason.
+- [ ] The route chain holds `d.Guard.Authenticate`, `d.Guard.RequireActive`, then
+      `middleware.RequirePerm(rbac.<Key>)`, then the optional body limit, then `d.Validate`.
+      Read, list, detail, and export → read key. Create → create or write key. Update → update or
+      write key. Delete → delete key. A sensitive action → its own key.
+- [ ] Every sub-route is gated too. No route relies on another route (BSEC001).
+- [ ] The service receives the actor from `auth.UserFrom(ctx)`, never from the body (S10).
+- [ ] Data with an owner: the service checks scope and returns 404 when out of scope.
+- [ ] A response field that only some readers may see is stripped in the handler with `rbac.HasPerm(user, key)`.
+- [ ] `middleware.RequireAnyPerm(keys...)` only when several roles legitimately read the same data. Write the reason.
+- [ ] A non-system actor who sets a role or keys passes the S2-F2 subset rule (below).
 - [ ] The frontend gates the page, the actions, and the sidebar entry with the same key (`frontend-auth`).
 - [ ] To list the routes or callers a guard must cover, read every write route and caller. Never use a verb grep (L181).
-  For a balance guard, also grep direct writes of the balance tables, not only the helper callers (L181).
 - [ ] Run the session-end cleanup on every path that rejects a session: timer, token expiry, and a failed guard (L184).
+
+## The S2-F2 subset rule
+
+A non-system actor manages an account only when the actor holds every key of that account. A
+non-system actor assigns a role only when the actor holds every key of the role. Both checks call
+`rbac.MissingPermissions(held, required)` (`apps/api/internal/platform/rbac/assign.go`) with
+the actor's keys read from the database in the transaction, never from token claims. Examples:
+`apps/api/internal/modules/rbac/service_account.go`, `apps/api/internal/modules/user/service.go`.
 
 ## Auth tests (checklist C)
 
-Tokens come from `encryptAccess(...)` (`src/lib/paseto.ts`) with the seeded accounts
-`TEST_SUPERADMIN_ID` / `TEST_STAFF_ID` (`src/test/setup.ts`). An arbitrary `sub` fails
-`requireActive` with 401.
+Tokens come from `auth.Tokens.EncryptAccess(...)` with a live refresh family. Copy the `token`
+helper of `apps/api/internal/modules/rbac/helpers_test.go`. An arbitrary `Sub` fails `Authenticate` with 401.
 
 - [ ] No token → 401.
-- [ ] Token **without** the key and `is_system: false` → 403. A system token bypasses
-      `requirePerm`, so it can never prove a 403. S01 exceptions test as T02 says.
-- [ ] Token with exactly the needed key (`is_system: false`) → success. Use the system token only
-      for setup and broad happy paths; it hides a wrong key choice.
+- [ ] Token **without** the key and `IsSystem: false` → 403. A system token bypasses `RequirePerm`, so it never proves a 403.
+- [ ] Token with exactly the needed key (`IsSystem: false`) → success. Use the system token only for setup.
 - [ ] A read-only token on a write route → 403.
-- [ ] Scope: another user's resource → 404; self-action blocked (`Tidak dapat mengelola akun sendiri`) → 403.
-- [ ] A sensitive action (reverse, approve, role change) has its own key, not a generic write (S14).
-- [ ] A new check that reads the actor from the database: grep the tests for fake actor emails and seed them first (L051).
+- [ ] Scope: another user's resource → 404; a blocked self-action → 403.
+- [ ] A sensitive action (role change, approval) has its own key, not a generic write (S14).
+- [ ] A new check that reads the actor from the database: seed the actor rows first (L051).
 
 ## Common mistakes
 
 | Mistake | Result | Fix |
 |---|---|---|
-| Route without `requirePerm` | Any active user can call it; `check:security` fails (BSEC001) | `requirePerm` first; a 403 test per endpoint, except a route under `me/` and a global lookup read list (S01 exceptions) |
+| Route without `RequirePerm` | Any active user can call it; `check:security` fails (BSEC001) | `RequirePerm` in the chain; a 403 test per endpoint, except a route under `me/` |
 | Read key on a write route | Read-only users can write | Map action → key (checklist B) |
-| 403 test token with `is_system: true` | The test gets 200, or passes for the wrong reason | 403 tokens are always `is_system: false` |
+| 403 test token with `IsSystem: true` | The test gets 200, or passes for the wrong reason | 403 tokens are always `IsSystem: false` |
 | Scope check returns 403 | Confirms that the id exists | Return 404 |
-| Key typed as a raw string outside the registry | Does not compile (`PermissionKey`), or users with real keys lose access | Add the key to `CATALOG` first |
-| Assuming a new key works for superadmin because the seed enumerates keys | Fine today only because of the `is_system` bypass | The bypass is the guarantee; keep it |
-| Actor taken from the request body | A user acts as someone else | `(c.get("user") as RequestUser).email` / `.id` |
-| Permission checked only in the frontend | The API is open to any client | The backend `requirePerm` is the boundary |
+| Key typed as a raw string | A typo gives 403 for real users | Use the generated `rbac.<Key>` constant |
+| Actor taken from the request body | A user acts as someone else | `auth.UserFrom(ctx)` |
+| Permission checked only in the BFF or the browser | The API is open to any caller with a token | The Go `RequirePerm` is the boundary |
 | Backend gated, no frontend layer | Read-only users see pages and buttons that always 403 | `frontend-auth` checklist |
 | A role save drops the keys of a scope that a mode hides | The keys are lost when the mode flips back | The server keeps that scope's stored keys under the role lock (L357) |

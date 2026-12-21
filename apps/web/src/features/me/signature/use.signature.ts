@@ -4,8 +4,8 @@ import { useSetAtom } from "jotai";
 import * as signatureService from "./signature.service";
 import { signatureQueries } from "./signature.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
-import type { ResponseSignatureDTO } from "@hris/shared/me/signature/signature.schema";
+import { ApiClientError } from "@/lib/api-error";
+import type { ResponseSignatureDTO } from "@/lib/contract-types";
 
 export function useSignature() {
     return useQuery(signatureQueries.detail());

@@ -20,21 +20,36 @@ export type EvidenceResult = {
     scopes: Set<SecurityScope>;
 };
 
-const BACKEND_ROOT = "apps/api/src/";
+// The Go API (ADR 0031): production code is `cmd/` and `internal/`, plus the SQL that defines the schema and the queries.
+const BACKEND_ROOT = "apps/api/";
+const BACKEND_GO_ROOTS = ["apps/api/cmd/", "apps/api/internal/"];
 const FRONTEND_ROOT = "apps/web/src/";
 const EVIDENCE_ROOT = "docs/reviews/";
-// Self-service routes: handlers scope every query to the authenticated account, never to a caller-supplied id.
-const SELF_SERVICE_ROOT = "apps/api/src/modules/application/me/";
-// Global lookup read (S01 exception): only the `GET /` list of these route files has no permission.
-// The lists hold reference data that many screens read. HRIS has no such route yet.
-// Add a file only with an owner decision in a plan.
-export const GLOBAL_LOOKUP_READ_ROUTES: ReadonlySet<string> = new Set<string>();
-const LIST_ROUTE_REGISTRATION = /^\.get\s*\(\s*["'`]\/["'`]\s*,/;
+const MODULES_ROOT = "apps/api/internal/modules/";
+// Modules whose routes have no permission key by design: `auth` is public or checks its own session,
+// and `me` is self-service (each handler scopes every query to the token account, never to a caller-supplied id).
+const NO_PERMISSION_MODULES: ReadonlySet<string> = new Set(["auth", "me"]);
+// Generated code: sqlc output and the oapi-codegen file. The generators own it; the drift checks guard it.
+const isGeneratedGo = (file: string): boolean =>
+    file.includes("/store/") || file.startsWith("apps/api/internal/contract/");
+
+const isBackendProduction = (file: string): boolean => {
+    if (!file.startsWith(BACKEND_ROOT)) return false;
+    if (file.endsWith(".go")) {
+        return BACKEND_GO_ROOTS.some((root) => file.startsWith(root)) &&
+            !file.endsWith("_test.go") &&
+            !file.includes("/testdata/") &&
+            !isGeneratedGo(file);
+    }
+    return file.startsWith("apps/api/migrations/") && file.endsWith(".sql") ||
+        file.startsWith(MODULES_ROOT) && file.endsWith("/queries.sql");
+};
 
 const isProductionSource = (file: string): boolean =>
-    (file.startsWith(BACKEND_ROOT) || file.startsWith(FRONTEND_ROOT)) &&
-    !file.includes("/test/") &&
-    !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
+    isBackendProduction(file) ||
+    (file.startsWith(FRONTEND_ROOT) &&
+        !file.includes("/test/") &&
+        !/\.(test|spec)\.[cm]?[jt]sx?$/.test(file));
 
 const isSafeRelativePath = (file: string): boolean =>
     !isAbsolute(file) && !file.split("/").includes("..") && !file.includes("\\");
@@ -54,88 +69,80 @@ export function classifyChangedFiles(files: readonly string[]): Set<SecurityScop
     const scopes = new Set<SecurityScope>();
     for (const file of files) {
         if (!isProductionSource(file)) continue;
-        if (file.startsWith(BACKEND_ROOT)) scopes.add("backend");
+        if (isBackendProduction(file)) scopes.add("backend");
         if (file.startsWith(FRONTEND_ROOT)) scopes.add("frontend");
     }
     return scopes;
 }
 
-function scanBackend(file: string, source: string, lookupRoutes: ReadonlySet<string>): SecurityFinding[] {
+function scanBackend(file: string, source: string): SecurityFinding[] {
     const findings: SecurityFinding[] = [];
     const add = (rule: string, pattern: RegExp, message: string): void => {
         const match = pattern.exec(source);
         if (match?.index !== undefined) findings.push(finding(rule, file, source, match.index, message));
     };
 
-    if (file.endsWith(".route.ts") && file.startsWith("apps/api/src/modules/application/") &&
-        !file.startsWith("apps/api/src/modules/auth/") && !file.startsWith(SELF_SERVICE_ROOT)) {
-        const routeCalls = /\.(?:get|post|put|patch|delete)\s*\(/g;
-        let routeMatch: RegExpExecArray | null;
-        let checkedRoutes = 0;
-        const isGlobalLookupRead = lookupRoutes.has(file);
-        while ((routeMatch = routeCalls.exec(source)) !== null) {
-            checkedRoutes += 1;
-            const end = source.indexOf(");", routeMatch.index);
-            const registration = source.slice(routeMatch.index, end >= 0 ? end + 2 : routeMatch.index + 600);
-            if (isGlobalLookupRead && LIST_ROUTE_REGISTRATION.test(registration)) continue;
-            if (!/require(?:Any)?Perm\s*\(/.test(registration)) {
+    if (!file.endsWith(".go")) return findings; // SQL files are in scope for the evidence rule only.
+
+    // A module route file is `internal/modules/<module>/route.go` or `routes.go`.
+    const moduleRoute = /^apps\/api\/internal\/modules\/([^/]+)\/routes?\.go$/.exec(file);
+    if (moduleRoute && !NO_PERMISSION_MODULES.has(moduleRoute[1]!)) {
+        const hasPermission = /Require(?:Any)?Perm\s*\(/;
+        // A direct `mux.Handle("METHOD /path", …)` registration holds its whole chain, so it must name the
+        // permission itself. A registration through a local helper (`route(…)`, `protected(…)`, or a helper
+        // that calls `mux.Handle(pattern, …)`) is covered by the file check below: the helper is defined in
+        // the same file and must call RequirePerm or RequireAnyPerm.
+        // The receiver may have any name and the method may be Handle or HandleFunc. A `//` comment line is
+        // blanked first (same length, so line numbers hold): a comment must not satisfy or trigger a check.
+        const code = source.replace(/^[ \t]*\/\/.*$/gm, (line) => " ".repeat(line.length));
+        const registrations = /\b\w+\.Handle(?:Func)?\s*\(\s*"/g;
+        let match: RegExpExecArray | null;
+        while ((match = registrations.exec(code)) !== null) {
+            const bodyStart = match.index + match[0].length;
+            const stop = code.slice(bodyStart).search(/\n\s*\n|\n\}|\b\w+\.Handle(?:Func)?\s*\(/);
+            const registration = code.slice(match.index, stop >= 0 ? bodyStart + stop : code.length);
+            if (!hasPermission.test(registration) && !/\b(?:protected|route)\s*\(/.test(registration)) {
                 findings.push(finding(
                     "BSEC001",
                     file,
                     source,
-                    routeMatch.index,
-                    "Protected application routes must declare explicit requirePerm or requireAnyPerm middleware on each route.",
+                    match.index,
+                    "A protected module route must name RequirePerm or RequireAnyPerm in its chain.",
                 ));
             }
         }
-        const mountsChildRoute = /\.route\s*\(/.test(source);
-        if (checkedRoutes === 0 && !mountsChildRoute && !/require(?:Any)?Perm\s*\(/.test(source)) {
+        if (!hasPermission.test(code)) {
             findings.push(finding(
                 "BSEC001",
                 file,
                 source,
                 0,
-                "Protected application routes must declare explicit requirePerm or requireAnyPerm middleware on each route.",
+                "A protected module route file must call RequirePerm or RequireAnyPerm.",
             ));
         }
-    }
-
-    if (file.endsWith(".controller.ts")) {
-        add(
-            "BSEC002",
-            /c\.req\.json\s*\(/,
-            "Controller must read validated payloads through the validation boundary, not c.req.json().",
-        );
+        if (!/\bValidate\b/.test(source)) {
+            findings.push(finding(
+                "BSEC002",
+                file,
+                source,
+                0,
+                "Module routes must run the request validator (Validate) before the handler.",
+            ));
+        }
     }
 
     add(
         "BSEC003",
-        /\.(?:\$queryRawUnsafe|\$executeRawUnsafe)\s*\(|\.(?:\$queryRaw|\$executeRaw)\s*\(\s*`/,
-        "Raw SQL must use Prisma.sql/Prisma.join parameterization; never interpolate user input into a raw template.",
+        /\bfmt\.Sprintf\s*\(\s*[`"][^`"\n]*\b(?:SELECT\b[^`"\n]*\bFROM|INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM)\b/i,
+        "SQL must be a constant in a queries.sql file or a bound parameter; never build SQL with fmt.Sprintf.",
     );
 
-    if (file.endsWith(".schema.ts") || file.endsWith(".dto.ts")) {
+    if (file.startsWith(MODULES_ROOT)) {
         add(
             "BSEC004",
-            /\b(?:password_hash|refresh_token|access_token)\s*:/,
-            "Response/schema contracts must not expose credential or token fields.",
+            /`json:"(?:password_hash|passwordHash|refresh_token|refreshToken|access_token|accessToken)\b/,
+            "A module type must not expose a credential or token field; the contract types own the token responses.",
         );
-    }
-
-    if ((file.endsWith(".worker.ts") || file.endsWith(".processor.ts")) && /\bjob\.data\b/.test(source)) {
-        const parseCall = /\.(parse|safeParse)\s*\(\s*job\.data\s*\)/.exec(source);
-        const safeParseAssignment = /\b(?:const|let)\s+(\w+)\s*=\s*[^;\n]*\.safeParse\s*\(\s*job\.data\s*\)/.exec(source);
-        const safeParseResultUsed = safeParseAssignment?.[1] !== undefined &&
-            new RegExp(`\\b${safeParseAssignment[1]}\\.(?:success|data)\\b`).test(source);
-        if (!parseCall || (parseCall[1] === "safeParse" && !safeParseResultUsed)) {
-            findings.push(finding(
-                "BSEC005",
-                file,
-                source,
-                parseCall?.index ?? source.indexOf("job.data"),
-                "Queue workers and processors must validate job.data with the worker payload schema and use the validated result.",
-            ));
-        }
     }
 
     return findings;
@@ -191,12 +198,7 @@ function scanFrontend(file: string, source: string): SecurityFinding[] {
     return findings;
 }
 
-/** `lookupRoutes` is a parameter so that tests can prove the exemption while the HRIS list is empty. */
-export function scanChangedFiles(
-    root: string,
-    files: readonly string[],
-    lookupRoutes: ReadonlySet<string> = GLOBAL_LOOKUP_READ_ROUTES,
-): SecurityFinding[] {
+export function scanChangedFiles(root: string, files: readonly string[]): SecurityFinding[] {
     const findings: SecurityFinding[] = [];
     for (const file of files) {
         if (!isProductionSource(file) || !isSafeRelativePath(file)) continue;
@@ -213,7 +215,7 @@ export function scanChangedFiles(
             });
             continue;
         }
-        findings.push(...(file.startsWith(BACKEND_ROOT) ? scanBackend(file, source, lookupRoutes) : scanFrontend(file, source)));
+        findings.push(...(file.startsWith(BACKEND_ROOT) ? scanBackend(file, source) : scanFrontend(file, source)));
     }
     return findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 }
