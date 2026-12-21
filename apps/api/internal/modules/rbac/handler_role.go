@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -47,7 +47,7 @@ func (h handler) createRole(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesCREATE, `Jabatan "`+role.Name+`" dibuat (`+role.Slug+`)`)
+	h.svc.logActivity(r.Context(), activity.Create, `Jabatan "`+role.Name+`" dibuat (`+role.Slug+`)`)
 	httpx.WriteSuccess(w, http.StatusCreated, role)
 	return nil
 }
@@ -64,7 +64,7 @@ func (h handler) updateRolePermissions(w http.ResponseWriter, r *http.Request) e
 	if err != nil {
 		return err
 	}
-	h.svc.logActivity(r.Context(), user, store.LogActivitiesUPDATE,
+	h.svc.logActivity(r.Context(), activity.Update,
 		`Hak akses jabatan "`+role.Name+`" diperbarui (`+strconv.Itoa(len(role.Permissions))+` key)`)
 	httpx.WriteSuccess(w, http.StatusOK, role)
 	return nil
@@ -75,7 +75,7 @@ func (h handler) deleteRole(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesDELETE, `Jabatan "`+deleted.Name+`" dihapus`)
+	h.svc.logActivity(r.Context(), activity.Delete, `Jabatan "`+deleted.Name+`" dihapus`)
 	httpx.WriteSuccess(w, http.StatusOK, messageDTO{Message: "Jabatan berhasil dihapus"})
 	return nil
 }

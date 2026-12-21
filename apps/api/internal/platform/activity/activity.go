@@ -99,9 +99,22 @@ func (w *Writer) Log(ctx context.Context, activity, description string) {
 		w.log.WarnContext(ctx, "activity log entry skipped: no request user", "activity", activity)
 		return
 	}
-	if err := w.write(ctx, w.db, id, activity, description); err != nil {
+	// The entry outlives the request: a client that leaves must not lose the entry of a committed write.
+	if err := w.write(context.WithoutCancel(ctx), w.db, id, activity, description); err != nil {
 		w.log.ErrorContext(ctx, "failed to write activity log", "activity", activity, "error", err.Error())
 	}
+}
+
+// LogAs writes one entry for a caller that has no request user, such as a job that carries the
+// identity it was queued with. actAsTarget is the account acted as, or "" outside an act-as session.
+// It returns the error: the caller decides whether a failure matters.
+func (w *Writer) LogAs(ctx context.Context, actorEmail, actAsTarget, activity, description string) error {
+	return w.write(ctx, w.db, identity{email: actorEmail, target: actAsTarget}, activity, description)
+}
+
+// LogAsTx is LogAs in the caller's transaction, so a rollback removes the entry.
+func (w *Writer) LogAsTx(ctx context.Context, tx store.DBTX, actorEmail, actAsTarget, activity, description string) error {
+	return w.write(ctx, tx, identity{email: actorEmail, target: actAsTarget}, activity, description)
 }
 
 // LogTx writes one entry for the request user in the caller's transaction, so a rollback removes it.

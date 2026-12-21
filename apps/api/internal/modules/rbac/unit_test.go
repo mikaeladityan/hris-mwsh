@@ -3,8 +3,6 @@ package rbac
 import (
 	"strings"
 	"testing"
-
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 )
 
 // Unit tests of the pure helpers. They port the slug, tree, and role-name rules of
@@ -93,28 +91,5 @@ func TestBuildTreeKeepsOrderAndTurnsOrphansIntoRoots(t *testing.T) {
 	}
 	if kids := roots[0].Children; len(kids) != 2 || kids[0].ID != "b" || kids[1].ID != "d" {
 		t.Fatalf("children = %+v", kids)
-	}
-}
-
-func TestAuditEntry(t *testing.T) {
-	plain := auth.User{Email: "admin@test.local"}
-	email, desc := auditEntry(plain, "Divisi dibuat")
-	if email != "admin@test.local" || desc != "Divisi dibuat" {
-		t.Fatalf("plain = %q %q", email, desc)
-	}
-	// In act-as the real actor is the identity and the target is named in the description (BR12).
-	acting := auth.User{Email: "target@test.local", Act: &auth.Actor{Email: "boss@test.local"}}
-	email, desc = auditEntry(acting, "Divisi dibuat")
-	if email != "boss@test.local" || desc != "[act-as target@test.local] Divisi dibuat" {
-		t.Fatalf("act-as = %q %q", email, desc)
-	}
-	// A long description keeps the prefix and loses its end, at 255 characters.
-	_, desc = auditEntry(acting, strings.Repeat("x", 400))
-	if n := len([]rune(desc)); n != 255 || !strings.HasPrefix(desc, "[act-as target@test.local] ") || !strings.HasSuffix(desc, "...") {
-		t.Fatalf("long description: %d runes, %q", n, desc)
-	}
-	_, desc = auditEntry(plain, strings.Repeat("é", 300))
-	if n := len([]rune(desc)); n != 255 {
-		t.Fatalf("multi-byte description: %d runes", n)
 	}
 }

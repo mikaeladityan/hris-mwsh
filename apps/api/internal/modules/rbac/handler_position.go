@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -39,7 +39,7 @@ func (h handler) createPosition(w http.ResponseWriter, r *http.Request) error {
 	if position.Rank != nil {
 		rank = strconv.Itoa(*position.Rank)
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesCREATE, `Posisi "`+position.Name+`" dibuat (rank `+rank+`)`)
+	h.svc.logActivity(r.Context(), activity.Create, `Posisi "`+position.Name+`" dibuat (rank `+rank+`)`)
 	httpx.WriteSuccess(w, http.StatusCreated, position)
 	return nil
 }
@@ -68,7 +68,7 @@ func (h handler) updatePosition(w http.ResponseWriter, r *http.Request) error {
 	if position.IsCrossDivision {
 		crossDivision = "ya"
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesUPDATE,
+	h.svc.logActivity(r.Context(), activity.Update,
 		`Posisi "`+position.Name+`" diperbarui (lintas divisi: `+crossDivision+`)`)
 	httpx.WriteSuccess(w, http.StatusOK, position)
 	return nil
@@ -89,7 +89,7 @@ func (h handler) reorderPositions(w http.ResponseWriter, r *http.Request) error 
 	for i, p := range positions {
 		names[i] = p.Name
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesUPDATE, "Urutan rank posisi diubah: "+strings.Join(names, " > "))
+	h.svc.logActivity(r.Context(), activity.Update, "Urutan rank posisi diubah: "+strings.Join(names, " > "))
 	httpx.WriteSuccess(w, http.StatusOK, positions)
 	return nil
 }
@@ -99,7 +99,7 @@ func (h handler) deletePosition(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesDELETE, `Posisi "`+deleted.Name+`" dihapus`)
+	h.svc.logActivity(r.Context(), activity.Delete, `Posisi "`+deleted.Name+`" dihapus`)
 	httpx.WriteSuccess(w, http.StatusOK, messageDTO{Message: "Posisi berhasil dihapus"})
 	return nil
 }

@@ -25,7 +25,7 @@ import (
 // Redis slot of this package (list in dbtest.go).
 const redisSlot = 9
 
-const testKeyHex ="000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+const testKeyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 
 const day = 24 * time.Hour
 

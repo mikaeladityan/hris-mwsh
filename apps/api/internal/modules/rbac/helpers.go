@@ -6,12 +6,9 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 )
 
-// Port of apps/api/src/lib/rbac/ (slug.ts, division-tree.ts, role-name.ts, locks.ts) and the
-// identity rules of lib/activity-logger.ts.
+// Port of apps/api/src/lib/rbac/ (slug.ts, division-tree.ts, role-name.ts, locks.ts).
 
 // The advisory lock keys of the RBAC changes (spec §8). They are global transaction-scoped locks.
 // Lock order: the account session lock first, then DIVISION_TREE, then POSITION_ORDER, then RBAC_GRANT.
@@ -34,8 +31,6 @@ const (
 	// slugSuffixRoom is the room that a slug lookup keeps for a "-N" suffix.
 	slugSuffixRoom = 8
 	roleSeparator  = " · "
-	// descriptionMax is the size of logging_activities.description.
-	descriptionMax = 255
 )
 
 var (
@@ -162,22 +157,6 @@ func buildTree(rows []treeRow) []*treeNode {
 		}
 	}
 	return roots
-}
-
-// auditEntry is the identity and the description of an activity log entry (BR12). In an act-as
-// session the real actor is the identity and the target is named in the description. The prefix
-// comes first, so a long description loses its end, not the prefix. The size is in characters.
-func auditEntry(user auth.User, description string) (email, text string) {
-	email = user.Email
-	text = description
-	if user.Act != nil {
-		email = user.Act.Email
-		text = "[act-as " + user.Email + "] " + description
-	}
-	if runes := []rune(text); len(runes) > descriptionMax {
-		text = string(runes[:descriptionMax-3]) + "..."
-	}
-	return email, text
 }
 
 // isoMillis is the time form of the TypeScript API (`Date.toISOString()`). The columns are `timestamp(3)` in UTC.

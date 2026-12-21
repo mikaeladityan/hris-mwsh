@@ -3,7 +3,7 @@ package rbac
 import (
 	"net/http"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -73,7 +73,7 @@ func (h handler) createDivision(w http.ResponseWriter, r *http.Request) error {
 	if division.ParentID != nil {
 		description += " di bawah " + *division.ParentID
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesCREATE, description)
+	h.svc.logActivity(r.Context(), activity.Create, description)
 	httpx.WriteSuccess(w, http.StatusCreated, division)
 	return nil
 }
@@ -102,7 +102,7 @@ func (h handler) updateDivision(w http.ResponseWriter, r *http.Request) error {
 	if division.ParentID != nil {
 		parent = *division.ParentID
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesUPDATE,
+	h.svc.logActivity(r.Context(), activity.Update,
 		`Divisi "`+division.Name+`" diperbarui (induk: `+parent+`)`)
 	httpx.WriteSuccess(w, http.StatusOK, division)
 	return nil
@@ -115,11 +115,11 @@ func (h handler) changeDivisionVisibility(w http.ResponseWriter, r *http.Request
 		return err
 	}
 	if action == "hide" {
-		h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesDELETE, `Divisi "`+division.Name+`" disembunyikan`)
+		h.svc.logActivity(r.Context(), activity.Delete, `Divisi "`+division.Name+`" disembunyikan`)
 		httpx.WriteSuccess(w, http.StatusOK, messageDTO{Message: "Divisi berhasil disembunyikan"})
 		return nil
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesUPDATE, `Divisi "`+division.Name+`" ditampilkan kembali`)
+	h.svc.logActivity(r.Context(), activity.Update, `Divisi "`+division.Name+`" ditampilkan kembali`)
 	httpx.WriteSuccess(w, http.StatusOK, messageDTO{Message: "Divisi berhasil ditampilkan kembali"})
 	return nil
 }
@@ -129,7 +129,7 @@ func (h handler) hardDeleteDivision(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	h.svc.logActivity(r.Context(), requestUser(r), store.LogActivitiesDELETE, `Divisi "`+deleted.Name+`" dihapus permanen`)
+	h.svc.logActivity(r.Context(), activity.Delete, `Divisi "`+deleted.Name+`" dihapus permanen`)
 	httpx.WriteSuccess(w, http.StatusOK, messageDTO{Message: "Divisi berhasil dihapus permanen"})
 	return nil
 }
