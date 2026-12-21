@@ -6,86 +6,75 @@ two audit levels; use the one the change needs, often both.
 
 | Level | Table | Written by | Lifetime | Use for |
 |---|---|---|---|---|
-| Activity log | `logging_activities` (`LoggingActivity`: `email`, `activity`, `description` ≤ 255, `created_at`) | Controller: `logActivity(c, …)` after the service call | Operational: `activity_log:clean` prunes it; a daily repeatable job deletes rows older than the retention days | "Who did what" for every POST/PUT/PATCH/DELETE |
-| Domain history | A `<document>_changes` table, reversal and correction rows (none in HRIS yet; a target example is `leave_request_changes`) | Service, inside the `$transaction` of the change | Permanent; no update or delete path | Before/after of documents, approvals, reversals, sensitive actions (S13, S14) |
+| Activity log | `logging_activities` (`email`, `activity`, `description` ≤ 255, `created_at`) | Handler: `activity.Writer.Log` after the service call | Operational: the cleanup River jobs prune it (a daily retention run and a manual clean) | "Who did what" for every POST/PUT/PATCH/DELETE |
+| Domain history | A `<document>_changes` table, reversal and correction rows (none in HRIS yet; a target example is `leave_request_changes`) | Service, inside the `db.InTx` of the change | Permanent; no update or delete path | Before/after of documents, approvals, reversals, sensitive actions (S13, S14) |
 
-## Activity log — `src/lib/activity-logger.ts`
+## Activity log — `apps/api/internal/platform/activity/activity.go`
 
-```ts
-// LogActivities enum (Prisma): CREATE | UPDATE | DELETE | CLEAN | LOGIN | LOGOUT
-export async function logActivity(c: Context, activity: LogActivities, description: string): Promise<void>;
-export async function logActivityFor(email: string, activity: LogActivities, description: string): Promise<void>;
-export async function logActivityForTransaction(tx: Prisma.TransactionClient, email: string, activity: LogActivities, description: string): Promise<void>;
+```go
+// activity values: Create, Update, Delete, Clean, Login, Logout
+w := activity.New(pool, logger)                                   // a Writer on a pool or a transaction
+w.Log(ctx, activity.Create, "Division: Finance [fin]")            // fail-safe; identity from the request context
+w.LogTx(ctx, tx, activity.Update, "…")                            // inside the caller's transaction
+w.LogFor(ctx, email, activity.Login, "…")                         // an explicit actor (auth, workers)
+w.LogAs(ctx, actorEmail, actAsTarget, activity.Clean, "…")        // an act-as or system actor
 ```
 
-- `logActivity` reads the email from `c.get("user")` (fallback `system@system.local`).
-- `logActivity` and `logActivityFor` are fail-safe: they catch and log a write error, so an
-  audit failure never fails a request that already committed.
-- `logActivityForTransaction(tx, …)` writes inside the caller's transaction. Use it when the
-  audit row must commit or roll back with the change. No HRIS module uses it yet. A failure then
-  fails the change.
-- Descriptions longer than 255 characters are cut with `...`.
-- Workers and auth handlers without a user context use `logActivityFor(email, …)`.
+- `Log` reads the actor from the request context (`auth.UserFrom`). It catches and logs a write error, so an audit failure never fails a request that already committed.
+- `LogTx` and `LogAsTx` write inside the caller's transaction. Use them when the audit row must commit or roll back with the change. A failure then fails the change.
+- In an act-as session (ADR 0007) the entry names the real actor, and the description starts with `[act-as <target email>] `.
+- A description over 255 characters is cut to 252 characters and `...`.
+- Workers and auth handlers without a user context use `LogFor` or `LogAs` (the `activitylog` cleanup worker uses `LogAs` with `system@system.local` for the retention run).
 
-### Use in a controller
+### Use in a handler
 
-Pattern with the target module `employee` (real HRIS use: `rbac/division/division.controller.ts`):
+Pattern with the target module `employee` (real HRIS use: `apps/api/internal/modules/rbac/handler_division.go`):
 
-```ts
-export const createHandler = async (c: Context) => {
-    const body = getValidated<RequestEmployeeDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await employeeService.create(body, actorEmail);
-    await logActivity(c, "CREATE", `Employee: ${data.name} [${data.code}]`);   // after success, before the response
-    return sendSuccess(c, data, 201);
-};
+```go
+func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
+    body, err := decodeBody[contract.RequestEmployee](r)
+    if err != nil { return err }
+    data, err := h.svc.create(r.Context(), body)
+    if err != nil { return err }
+    h.activity.Log(r.Context(), activity.Create, fmt.Sprintf("Employee: %s [%s]", data.Name, data.Code))   // after success, before the response
+    httpx.WriteSuccess(w, http.StatusCreated, data)
+    return nil
+}
 ```
 
 Description conventions: `<Entity>: <name> [<code>]` for create and update, `Soft deleted <entity> <slug>`,
-`Restored <entity> <slug>`, `Cleaned <n> trashed <entities>`, `Enqueued <entity> import <id> mode=<mode>`,
-`Report <entity>: csv, scope=<scope>, columns=<n>`. Never put a secret or a full payload in it (S03).
+`Restored <entity> <slug>`, `Cleaned <n> trashed <entities>`, `Report <entity>: csv, scope=<scope>, columns=<n>`.
+Descriptions in existing modules may be Indonesian. Never put a secret or a full payload in a description (S03).
 
-### R002 and its exemptions
+### No machine check
 
-`bun run check:conventions` (R002) finds every handler registered under POST/PUT/PATCH/DELETE
-and fails when it does not call `logActivity`/`logActivityFor`. Exemptions live in `R002_EXEMPT`
-in `apps/api/scripts/conventions/r002-log-activity.ts`, each with a reason and a date:
-`refreshHandler` (token rotation), `enqueueCleanHandler` (the worker logs), and `previewHandler`
-(writes only the Redis cache). A new exemption needs the same: a reason in the code and a review.
+The old R002 check is retired. No tool finds a mutating handler without a log call. The guard is
+the route test of T02: each mutation test asserts one `logging_activities` row with the expected `activity`.
+Known exemptions: the refresh handler (token rotation), an enqueue-only handler (the worker logs), and a preview that writes only a cache.
+Write the reason in a comment at the handler.
 
 ## Domain history — in the service transaction
 
 Pattern with the target `LeaveRequest` (not existing code):
 
-```ts
-await prisma.$transaction(async (tx) => {
-    const updated = await tx.leaveRequest.updateMany({
-        where: { id: request.id, status: "SUBMITTED", version: request.version },
-        data: { status: "APPROVED", version: { increment: 1 } },
-    });
-    if (updated.count !== 1) throw staleVersion();
-    await tx.leaveRequestChange.create({
-        data: {
-            leave_request_id: request.id,
-            type: "APPROVED",
-            reason: null,
-            before: { status: "SUBMITTED", version: request.version },
-            after: { status: "APPROVED", version: request.version + 1 },
-            created_by: actorEmail,
-        },
-    });
-});
+```go
+err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+    q := store.New(tx)
+    n, err := q.ApproveLeaveRequest(ctx, store.ApproveLeaveRequestParams{ID: id, ExpectedVersion: v})
+    if err != nil { return err }
+    if n != 1 { return errStaleVersion() }
+    return q.InsertLeaveRequestChange(ctx, store.InsertLeaveRequestChangeParams{
+        LeaveRequestID: id, Type: "APPROVED", Before: before, After: after, CreatedBy: actorEmail,
+    })
+})
 ```
 
-- The change model has a `type` enum, `reason`, `before` and `after` (`Json`), `created_by`,
-  `created_at`, and `onDelete: Restrict` to its document.
+- The change table has a `type` enum, `reason`, `before` and `after` (`jsonb`), `created_by`, `created_at`, and a foreign key to its document with `ON DELETE RESTRICT`.
 - Redact `before`/`after`: no passwords, tokens, or file contents.
-- A new document type with approvals, reversals, or corrections gets its own change table in the
-  migration that creates the document. Write it in the module's `data.md`.
+- A new document type with approvals, reversals, or corrections gets its own change table in the migration that creates the document. Write it in the module's `data.md`.
 
 ## Tests
 
-- Route test: a mutating endpoint writes one `loggingActivity` row with the expected `activity`
-  (query by `email` of the test token and `created_at` after the call).
+- Route test: a mutating endpoint writes one `logging_activities` row with the expected `activity` (query by the email of the test token and `created_at` after the call).
 - Service test: a document action writes one change row with the expected `type`, `before`, `after`, and `reason`.
 - A failed action (409, 400) writes no change row.

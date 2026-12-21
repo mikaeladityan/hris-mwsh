@@ -1,187 +1,176 @@
-# Rules G and C — TypeScript Code, Async, Dependencies
+# Rules G and C — Go Code, Concurrency, Dependencies
 
-`apps/api/tsconfig.json` sets `strict`, `noUncheckedIndexedAccess`, `useUnknownInCatchVariables`,
-`module: nodenext`, and `moduleResolution: NodeNext`. `bun run check:conventions` (`apps/api/scripts/check-conventions.ts`,
-rules in `scripts/conventions/`) enforces R001–R013; `rules.md` → Checker codes maps each to its rule. When a check rejects code, fix
-the code. Do not weaken the check. The repo has no ESLint and no Prettier: review covers the rest.
+This file keeps its old name so that links from other skills stay valid. It holds the Go rules.
 
-## G01 — No `any` (R001)
+`apps/api/go.mod` pins Go 1.27.5. `bun run --cwd apps/api gate` runs `go vet`, the `gofmt` check,
+`golangci-lint` (`apps/api/.golangci.yml`: the `standard` set plus `depguard`, `errorlint`, `gosec`,
+`bodyclose`, `noctx`, `sqlclosecheck`, `rowserrcheck`), `sqlc diff`, and the archtest. When a check
+rejects code, fix the code. Do not weaken the check. Review covers what no linter covers.
 
-`any` switches the type checker off for every value it touches. One `any` in a service spreads
-to the controller and the response.
+## G01 — No `any` for domain data
 
-```ts
+`any` switches the type checker off for every value it touches. No linter of the gate enforces
+this rule, so review does.
+
+```go
 // ❌
-const rows = await prisma.$queryRaw<any[]>`SELECT id, name FROM divisions`;
-function apply(fn: Function) {}
-const meta: Record<string, any> = {};
-const tx: any = ...;
+func apply(row any) any
+var meta map[string]any
 
-// ✅
-const rows = await prisma.$queryRaw<Array<{ id: string; name: string }>>`SELECT id, name FROM divisions`;
-function apply(fn: (row: DivisionRow) => string) {}
-const meta: Record<string, unknown> = {};
-async function write(tx: Prisma.TransactionClient) {}
+// ✅ the generated or concrete type
+func apply(row store.Division) contract.ResponseDivision
 ```
 
 | Case | Anti-pattern | Use instead |
 |---|---|---|
-| Transaction client | `tx: any` | `tx: Prisma.TransactionClient` |
-| Generic Prisma delegate | `model: any` | An explicit type literal with the method signature you call |
-| `$queryRaw` result | `$queryRaw<any[]>` | `$queryRaw<Array<{ id: number; name: string }>>`, or `Array<Record<string, unknown>>` + zod |
-| Nested relation | `(item.product_type as any)?.name` | Prisma `include` / `select`; relations are typed by the generated client |
-| Hono body | `c.get("body") as any` | `getValidated<RequestFeatureDTO>(c, "json")` |
-| Error in `catch` | `catch (e: any)` | `catch (e)` (type `unknown`), then `instanceof` or `isPrismaUniqueError(e)` |
+| Request body | `map[string]any` | The generated type of `internal/contract` |
+| Query result | `[]map[string]any` | The row struct that sqlc generates |
+| Transaction | `tx any` | `store.DBTX` or `pgx.Tx` |
+| Error detail | `any` | `AppError.Details` only (the JSON edge), or a typed slice such as `[]issue` |
 
-Last-resort order: an explicit type literal or `Record<string, unknown>` → `unknown` + narrow →
-a declaration file in `src/types/`. `any` is never on the list.
+## G02 — No lazy `any` returns
 
-## G02 — No lazy `unknown` (R008)
+An exported function returns a concrete type: `contract.ResponseDivision`, `store.Division`.
+`any` is right only where the shape is unknown: a JSON edge, a generic helper with a type parameter.
+Prefer generics (`func decodeBody[T any](r *http.Request) (T, error)`) over `any`.
 
-`unknown` is correct for values whose type nobody knows yet: `JSON.parse`, a `catch` variable,
-a raw row before a zod schema narrows it. It is wrong when the type is known and the author
-skipped writing it. An exported function returns its DTO: `Promise<ResponseDivisionDTO>`, never
-`Promise<unknown>` or `Record<string, unknown>`. R008 warns on `unknown` in an exported return type.
+## G03 — Log with `log/slog`
 
-## G03 — Log with `logger`
+`apps/api/internal/platform/logging` builds the JSON `slog.Logger`. `depguard:no-std-log` refuses
+the `log` package. Use the context forms (`slog.WarnContext(ctx, …)`) and attributes. `fmt.Print*`
+has no linter: review rejects it. Never log a request body, a token, or a password (S03).
 
-`src/lib/logger.ts` (winston) gives levels, a file transport, and structured fields.
-`console.*` gives none of them. Production source has zero `console.*` calls today; keep it so.
-
-```ts
-logger.error("Employee sheet: enqueue failed", { error: err instanceof Error ? err.message : String(err), payload });
+```go
+slog.ErrorContext(ctx, "enqueue cleanup failed", "error", err.Error(), "account_id", accountID)
 ```
 
-Never log the request body, a token, or a password (S03).
+## G04 — No `unsafe`, no unchecked assertion
 
-## G04 — No forced casts in modules
+`gosec` flags `unsafe`. Use the comma-ok form: `v, ok := x.(T)`. When a library forces a
+conversion, put it in one `platform` helper with a comment that names the limitation.
 
-`as unknown as X` tells the compiler to trust you. In `src/modules/**` it is a finding. When a
-library type is wrong, put one cast in a `src/lib/` helper with a comment that names the
-limitation. Example: `csvResponse` in `src/lib/api.response.ts` casts `Buffer` to `BodyInit`
-once, so no controller needs the cast.
+## G05 — Do not silence a check
 
-## G05 — Do not silence the type checker
+`//nolint:<linter> // <reason>` is allowed only with the linter name and a reason, as in the code
+of `apps/api/internal/platform/httpx/middleware/bff.go`. Never widen `exclusions` in `.golangci.yml` to
+hide a finding. The exclusions today are generated code (`internal/contract/api.gen.go`, `store/`)
+and `gosec`, `noctx` in test files.
 
-No `@ts-ignore`. `@ts-expect-error` only with a reason on the same line, and only for a known
-library defect. Never change `tsconfig.json` to relax `strict`, `noUncheckedIndexedAccess`, or
-`useUnknownInCatchVariables`.
+## G06 — Handle every error, own every goroutine
 
-## G06 — No floating promises
+An ignored error is invisible. `errcheck` runs in the standard set. A goroutine without an owner
+leaks, and a panic in it ends the process.
 
-A promise without `await` runs detached. Its rejection is unhandled and its error is invisible.
+```go
+// ❌ the error vanishes
+w.audit.LogAs(logCtx, actor, target, activity.Clean, desc)
 
-```ts
-// ❌ the activity log can fail silently and the order of effects is undefined
-prisma.loggingActivity.create({ data });
-
-// ✅
-await logActivity(c, "CREATE", `Employee: ${data.name} [${data.code}]`);
-
-// ✅ deliberate best effort: the callee catches and logs its own errors (C03)
-void enqueueEmployeeSheetSync({ action: "upsert", employeeId: row.id });
+// ✅ a deliberate best effort logs the error and says why it does not fail the work
+if err := w.audit.LogAs(logCtx, actor, target, activity.Clean, desc); err != nil {
+    w.log.ErrorContext(ctx, "write cleanup log", "error", err.Error())
+}
 ```
 
-## G07 — Avoid `!`
+`activity.Writer.Log` is fail-safe by design: it logs its own write error. `_ = tx.Rollback(ctx)`
+is allowed only for a rollback after a failure, with a comment.
 
-`noUncheckedIndexedAccess` makes `rows[0]` possibly `undefined`. Narrow it:
+A goroutine needs a context to stop it, a `sync.WaitGroup` or channel to wait for it, and a
+`recover` when a panic must not end the process. Work that must succeed is a River job (C03).
 
-```ts
-const [row] = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM accounts WHERE id = ${id} FOR UPDATE`;
-if (!row) throw new NotFoundError("Account tidak ditemukan");
-```
+## G07 — Check before use
 
-Use `!` only right after a check the compiler cannot follow, and say so in a comment.
+Check `err` first, then use the value. A map read, an index, and a type assertion carry an `ok`
+or a bounds check. A missing row is `pgx.ErrNoRows` mapped to `NotFound` (E03), not a zero value.
 
-## G08 — ESM imports
+## G08 — Formatting and imports
 
-`module: nodenext` resolves `./division.service.js` to the `.ts` file. A local import without
-`.js` fails at run time. Use `import type` for types only, so the import disappears at run time
-and cannot create a cycle (A03).
+`gofmt` is the format (`fmt:check` script). Group imports: standard library, third party, then
+`github.com/mikaeladityan/hris-mwsh/apps/api/...`. Use an alias only for a name clash
+(`platformauth`, `goredis`, `platformstore`).
 
-## G09 — Unions, not boolean flags
+## G09 — Named types, not boolean flags
 
-```ts
+```go
 // ❌ what does `true` mean at the call site?
-await importService.execute(id, true, actorEmail);
+execute(ctx, id, true)
 // ✅
-await importService.execute(id, "update", actorEmail);   // ImportMode = "skip" | "update"
+type Mode string
+const (ModeSkip Mode = "skip"; ModeUpdate Mode = "update")
+execute(ctx, id, ModeUpdate)
 ```
 
-## G10 — No barrels inside a module
+## G10 — Retired (ADR 0031)
 
-An `index.ts` that re-exports a module's files hides the real dependency and makes cycles easy.
-No gate checks this; review does. Import from the file that defines the symbol. The one allowed `export *` is the BE
-schema file that re-exports `@hris/shared/<path>/<feature>.schema` (H01).
+Go has no barrel file. A package is the unit, and a package never re-exports the symbols of another package.
 
 ## G11 — Small functions
 
 A long service function usually mixes validation, persistence, and side effects. Extract
-module-private helpers (`buildReportWhere`, `mapResponse`, `isUniqueConflict`). Many parameters
-→ pass an object (`{ actorId, targetAccountId, roleId, via }` in `assertRoleAssignable`).
+unexported helpers. More than four parameters after `ctx` → pass a struct.
+`context.Context` is always the first parameter of a function that does I/O.
 
 ## G12 — Make illegal states unrepresentable
 
-A status is a Prisma `enum`, the same values as an array in `packages/shared/src/enums.ts`, and
-`z.enum(Array)` in the schema. `bun scripts/check-parity.ts` fails when the Prisma enum and the
-shared array differ. Variants with different fields are a zod `discriminatedUnion`
-(`CleanJobPayloadSchema` in `src/queues/activity-log.processor.ts`). Never type a status as
-`string`.
+A status is a Postgres `enum` in a goose file, the same values as a spec `enum` in
+`packages/contract/openapi/components/`, and the typed constants that sqlc and oapi-codegen
+generate. `bun scripts/check-parity.ts --strict` fails when the spec enum and the SQL enum differ.
+Variants with different fields are separate generated types or a `oneOf` in the spec.
+Never type a status as `string` in a module.
 
-## G13 — Typecheck
+## G13 — Build and vet
 
-`bun run --cwd apps/api typecheck` must pass with no new error. A `@hris/shared` change also
-needs `bun run --cwd packages/shared typecheck` and the web typecheck (H06).
+`bun run --cwd apps/api typecheck` (`go build ./...`) and `go vet ./...` pass with no new error.
+A contract change also needs `bun run --cwd packages/contract gate` and the web gate (H06).
 
 ## G14 — Comments and docs
 
-- English. Explain **why** (constraint, business rule, trade-off, lock order). Do not narrate the code.
-- A JSDoc line on each exported service function that throws: what it does, which errors and when.
-- Name the contract section when code implements one (`// Lock order: ... (lib/rbac/locks.ts)`, as in `src/lib/account-session-lock.ts`).
+- English. Explain **why**: constraint, business rule, trade-off, lock order. Do not narrate the code.
+- Every exported identifier has a doc comment that starts with its name.
+- Name the contract section when code implements one (`// BR3: …`, `// ADR 0034 item 5`).
+- Name the lock order next to the primitive that takes the locks.
 
 ## G15 — Dependencies
 
-- `bun add <pkg>` inside the workspace that uses it (`apps/api`, `packages/shared`). Never npm,
-  yarn, or pnpm.
-- Commit `bun.lock`. CI installs with `bun install --frozen-lockfile`.
-- Run `bun run check:audit` after a dependency change (S08). Say in the PR why an existing dependency or
-  Bun itself is not enough.
-- `@hris/shared` depends only on `zod`. Never add `@prisma/client` or a server package to it,
-  because the frontend imports it.
-- Keep Prisma on `@prisma/adapter-pg` and Redis on ioredis + BullMQ (`AGENTS.md` → Monorepo orientation).
+- Add a Go module only in `apps/api` (`go get <module>`), and commit `go.mod` and `go.sum`.
+- Build tools are `tool` lines of `go.mod` (`golangci-lint`, `oapi-codegen`, `goose`, `sqlc`,
+  `govulncheck`). Run them with `go tool <name>`. No global install.
+- Run `bun run --cwd apps/api vulncheck` after a change. Say in the PR why the standard library is not enough.
+- Never add an HTTP framework, an ORM, or a second driver (`depguard`).
+- A JS package goes only in the workspace that uses it, with `bun add`; run `bun run check:audit`.
+- The list of direct dependencies is `../dependencies.md`.
 
-## C01 — Do not block the event loop
+## C01 — Bound the work of a request
 
-The API is one Bun process. A blocking call stalls every request.
+One slow request holds a goroutine, a pool connection, and memory.
 
-| Blocking | Use instead |
+| Risk | Use instead |
 |---|---|
-| `readFileSync` in a request path | `Bun.file(path).text()` or `await` file APIs |
-| Parsing a large XLSX/CSV or rendering a big workbook in the request | Preview with a row cap (`IMPORT_MAX_ROWS`), then a BullMQ job (`backend-jobs`) |
-| Image resize (`sharp`) on large input | Size check first (`assertDocumentFile`), bounded input |
+| Parse a large XLSX or CSV, or render a big file, in the request | Cap the rows in a preview, then a River job (`backend-jobs`) |
+| Decode a large image | Check size and type first (`apps/api/internal/modules/me/image.go`), bounded input |
+| Read a whole body into memory | `http.MaxBytesReader` through `middleware.BodyLimit` (S06) |
 
-## C02 — No request state in module scope
+## C02 — No request state in package variables
 
-Module-level variables live for the whole process and are shared by every request. Allowed:
-lazy singletons such as `let _queue: Queue | undefined` with a `getQueue()` getter, which also
-keeps `import app` free of Redis sockets. Not allowed: caches of request data without a bound
-and an owner.
+A package variable lives for the whole process and is shared by every request. Allowed: a
+constant, a compiled `regexp`, a read-only table, a `sync.Once` for a lazy singleton in `platform`.
+Not allowed: a cache of request data without a bound and an owner. Hold dependencies in a struct
+that `Register` builds from `deps.Deps`.
 
 ## C03 — No fire-and-forget for required work
 
-`void promise` loses the error and dies with the process. Use it only for a best-effort mirror
-that has a recovery path: sheet sync records final failures and has resync endpoints
-(`sheet-sync` skill). Work that must happen is a BullMQ job (J01).
+A detached `go func()` loses its error and dies with the process. Use it only for a best-effort
+side effect that has a recovery path. Work that must happen is a River job (J01, J02).
 
-## C04 — Timeouts on outbound calls
+## C04 — Deadlines on outbound calls
 
-Every `fetch` gets `signal: AbortSignal.timeout(ms)`. Every SDK client gets its timeout
-option. A hung dependency must not hold a request, a worker slot, or a transaction.
-Also cap the response body size. HRIS has no outbound `fetch` today.
+Every outbound call has a deadline: the request context (the `Timeout` middleware sets 60 s),
+`http.Client.Timeout`, or `context.WithTimeout`. Build each HTTP request with
+`http.NewRequestWithContext` (`noctx` checks this). Cap the response body size. HRIS has no outbound
+HTTP call today; object storage uses the `minio-go` client with the request context.
 
 ## C05 — Bound parallel work
 
-`Promise.all(items.map(...))` on user-sized input opens one query per item at once and drains
-the pool (`pg` default 10 connections). Chunk the input (`chunk(rows, 500)` from
-`src/lib/utils/chunk.ts`). Give each BullMQ `Worker` an explicit `concurrency`. A report read
-uses a fixed number of set-based statements instead (L392), not chunks of ids.
+One goroutine per row on user-sized input drains the pool. Use a fixed number of workers or a
+buffered channel as a semaphore. Set `MaxWorkers` for each River queue (`platform/jobs` sets 10 on
+the default queue). A report read uses a fixed number of set-based statements instead of
+parallel per-id queries (L392).

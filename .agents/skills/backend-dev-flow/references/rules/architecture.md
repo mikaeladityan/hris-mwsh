@@ -1,249 +1,195 @@
 # Rules A and E — Architecture and Errors
 
+ADR 0031 owns the design. The machine checks are in `apps/api/internal/archtest/archtest.go`
+and the `depguard` rules of `apps/api/.golangci.yml`.
+
 ## A01 — Module layout
 
-```
-apps/api/src/modules/application/<feature>/
-├─ <feature>.schema.ts       # export * from "@hris/shared/<path>/<feature>.schema" (+ BE-internal schemas)
-├─ <feature>.service.ts      # business rules + every Prisma call; functional exports
-├─ <feature>.controller.ts   # thin handlers: getValidated → service → logActivity → sendSuccess
-├─ <feature>.route.ts        # new Hono<{ Variables: { user: RequestUser } }>(); requirePerm → validate → handler; export default
-├─ <sub-feature>/            # same four files (rbac/division/, me/signature/)
-├─ import/                   # optional import pipeline (`import-pipeline` skill)
-│  ├─ import.{schema,service,controller,route}.ts
-│  ├─ queue/<feature>-import.{queue,worker}.ts
-│  └─ bulk/bulk.upsert.ts
-├─ sheet/                    # optional Google Sheets mirror (`sheet-sync` skill)
-└─ internal/                 # existing folders only (the baseline, empty in HRIS); a new one is a design change (ADR 0030)
+```text
+apps/api/internal/modules/<module>/
+├─ routes.go          # Register(mux *http.ServeMux, d deps.Deps): patterns and middleware chains
+├─ handler.go         # decode the request, call the service, write the envelope (handler_<topic>.go when large)
+├─ service.go         # business rules and data access through store/ (service_<topic>.go when large)
+├─ errors.go          # module-private *httpx.AppError factories
+├─ queries.sql        # sqlc input: the only place for SQL
+├─ store/             # sqlc output, generated and committed; never edit by hand
+├─ jobs.go            # only a module with a River job: Args, worker, RegisterJobs
+└─ *_test.go
 ```
 
-No `shared/` folder exists under `src/modules`. Shared code goes to its owner as
-`<topic>.service.ts` or `<topic>.utils.ts`. `module-folders.arch.test.ts` fails on a `shared/`
-folder. Gate N1 fails a new `internal/` folder: one that is not in the `internal/` baseline of
-that test. The existing `internal/` folders stay in the baseline. A new baseline entry is a
-design change. It needs a recorded decision in the owner module docs, and the entry names that
-doc. The gate also fails an entry without a folder. Review reads the recorded decision of a new
-entry.
+- A module needs its own entry in `apps/api/sqlc.yaml` (`queries`, `out: internal/modules/<module>/store`).
+- No `shared/` folder. Code that two modules need moves to `apps/api/internal/platform/<pkg>` (A02, A08).
+- The file split inside a module is free. It must not add a new layer: no `repository`, `dao`, or `usecase` package.
+- A module exposes only `Register` (and `RegisterJobs` when it owns a job). Nothing else is imported from outside.
+- Auth, me, rbac, user, master, and activitylog are the modules today. The `activitylog` module
+  still uses the file names `route.go`, `controller.go`, and `schema.go`; new code follows the names above.
+- Scaffold a new module by copying a neighbor (`backend-module`).
 
-Tests live outside the module, in `apps/api/src/test/<feature>/` (`<feature>.service.test.ts`,
-`<feature>.route.test.ts`).
+## A02 — No module imports another module
 
-Rules the checkers enforce:
-- **N1** — every file in `src/modules/**` ends in an approved suffix:
-  `schema|service|controller|route|routes|shared|utils|worker|queue|upsert|engine`.
-  A typo (`user.serivce.ts`) or a rogue layer (`user.repository.ts`) fails.
-- **N2** — `*.service.ts`, `*.controller.ts`, `*.schema.ts`, `*.route.ts` exist only under `src/modules/**`.
-- **N2b** — no `*.repository.ts` file and no `repositories/` folder (A05).
-- **R006** — every `*.route.ts` has `export default`.
+`arch:module-never-imports-module` fails an import from `internal/modules/a` to `internal/modules/b`.
+Shared domain code moves to `apps/api/internal/platform/<pkg>`. ADR 0030 and its allowed-edge list
+do not apply to Go: no module pair is allowed.
 
-A module may add files when one grows too large (`contract.lines.service.ts` style splits with an
-approved suffix). It must not add a new layer kind (`helpers.ts`, `common.ts`). Code shared by
-two or more features goes to `src/lib/` or `src/queues/` (lane L, A02, A08) or, for wire types,
-to `@hris/shared`. A declared provider edge of ADR 0030 (lane E) is the only other way.
+```go
+// ❌ the user module reaches into the rbac module
+import "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
 
-## A02 — No cross-feature service import (S1)
-
-A top-level feature is the first folder under `modules/application/`. A service does not import
-a file of another top-level feature, unless the pair is a declared provider edge of ADR 0030.
-`src/test/arch/slices.arch.test.ts` (S1) fails on any other import in a non-test file.
-
-Two lanes decide where shared domain code lives (ADR 0030):
-- **Lane L (lift).** The helper and its imports belong to one top-level feature. Move it to
-  `src/lib/<topic>`, or to `src/queues/<topic>.queue.ts` for a queue helper. Consumers import it there.
-- **Lane E (declared edge).** The closure crosses features or is large. The code stays with its
-  owner. The importer reaches it through an entry of `s1-allowed-edges.ts` with `from`, `to`,
-  `reason`, and `doc`. A stale entry fails S1. A new edge needs a new entry and a recorded decision.
-
-```ts
-// ❌ the user service reaches into the rbac feature
-import { assignRole } from "../rbac/account/account.service.js";
-
-// ✅ the shared primitive lives in lib and both features call it
-import { assertRoleAssignable } from "../../../lib/rbac/role-assignment.js";
+// ✅ the shared primitive lives in platform; both modules call it
+import "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 ```
 
-`s1-baseline.ts` holds only the lane L imports that still exist; each lift deletes its rows,
-and the file ends empty. `s1-allowed-edges.ts` is empty in HRIS.
+A foreign key to the table of another module is allowed. A query against the tables of another
+module needs a reason in review: prefer a `platform` function that owns the invariant.
 
-Inside one top-level feature, sub-features may import each other (`rbac/role` may import
-`rbac/division`). Raw SQL or Prisma calls against another feature's tables are allowed by the
-tools but need a reason in review: prefer the shared `src/lib/` primitive that owns the
-invariant (`src/lib/rbac/locks.ts` owns the RBAC lock order). Foreign keys to
-another feature's table are allowed.
+## A03 — Acyclic imports
 
-## A03 — Acyclic imports (C1, C2)
+The Go compiler refuses an import cycle. If package A needs B and B needs A, move the shared
+part to `apps/api/internal/platform/` or turn one direction into a job (`backend-jobs`).
 
-`src/test/arch/dependencies.arch.test.ts` fails on any import cycle in `src/modules/**` or
-`src/lib/**`. If A needs B and B needs A:
-- move the shared part into `src/lib/` (A08, lane L) or an existing `internal/*.shared.ts` file
-  that both import, or
-- turn one direction into a job (`backend-jobs`).
-
-Type-only imports (`import type`) do not create a run-time cycle, but archunit still counts them.
-
-## A04 — Layer responsibilities (L1–L3, D1)
+## A04 — Layer responsibilities
 
 | Layer | Does | Does not |
 |---|---|---|
-| route | `requirePerm` → `validate(...)` → handler; static paths before `/:slug`; `export default` | Business logic, Prisma |
-| controller | `getValidated<T>(c, …)`, actor email from `c.get("user")`, one service call, `logActivity`, `sendSuccess` | Business `if`s, Prisma, loops over data, transactions |
-| service | Business rules, transactions, locks, raw SQL, mapping rows to DTOs, enqueueing jobs | Import `hono` or `Context`, know HTTP status codes except through `AppError` classes |
-| schema | Re-export of `@hris/shared`; BE-internal job payload and sanitizer schemas | Import service, controller, route, or `config/prisma` |
+| `routes.go` | One `route(pattern, perm, handler, guards...)` call per endpoint; the chain `Authenticate` → `RequireActive` → `RequirePerm` → extra guards → `d.Validate` | Business logic, SQL |
+| handler | Read validated input, take the user from the context, one service call, activity log, `httpx.WriteSuccess` | Business `if`s, SQL, transactions, loops over data |
+| service | Business rules, `db.InTx`, locks, mapping store rows to contract types, job inserts | Import `net/http` types for decisions, know HTTP status codes except through `*httpx.AppError` |
+| `store/` | Generated sqlc methods | Import any other package of its module |
 
-Checker rules: L1 schema ↛ service/controller/route; L2 service ↛ controller/route;
-L3 controller ↛ route; D1 controller/route/schema ↛ `config/prisma.ts`.
-Limit: archunit sees internal imports only. "Service imports `hono`" is a review check.
+Machine checks:
+- `arch:store-is-lowest-layer`: a `store` package imports no non-store package of its own module.
+- `arch:platform-never-imports-modules`: `internal/platform/**` and `internal/contract` import no module.
+- `arch:nothing-imports-cmd`: only a binary under `cmd/` is a root.
+- "A handler runs no SQL" and "a service never decides with `http.ResponseWriter`" are review checks.
 
-```ts
+```go
 // ❌ transport leaks into the domain
-export const getDetail = async (c: Context) => prisma.division.findUnique({ where: { id: c.req.param("id") } });
+func getDivision(w http.ResponseWriter, r *http.Request) error { /* pool.QueryRow(...) in the handler */ }
 
 // ✅
-export const detail = async (id: string): Promise<ResponseDivisionDTO> => { ... };
+func (h *handler) get(w http.ResponseWriter, r *http.Request) error {
+    row, err := readDivision(r.Context(), h.pool, r.PathValue("id"))
+    if err != nil { return err }
+    httpx.WriteSuccess(w, http.StatusOK, row)
+    return nil
+}
 ```
 
 ## A05 — The service is the data-access layer
 
-HRIS has no repository layer (N2b). A service:
-- exports functions, never a static class: `export const create = async (data, actorEmail) => {…}`;
-- keeps shared query pieces as module-private helpers: `const standardIncludes = {…} as const`,
-  `buildReportWhere(query)`, `mapResponse(row)`;
-- takes `db: Prisma.TransactionClient = prisma` when a caller may pass its transaction
-  (`resolveEmployeeReportRows(query, ids, db = prisma)`, a pattern); inside a `$transaction` callback, R011
-  rejects a call that omits `tx` or passes the global `prisma`;
-- maps rows to the `Response<F>DTO` before it returns (H04); converts `Decimal` deliberately.
+HRIS has no repository layer. A service:
+- is a set of functions or one small struct on the pool; no static type with one method per query;
+- calls the generated `store.New(db)` where `db` is `store.DBTX` (a pool or a `pgx.Tx`);
+- takes `db store.DBTX` when a caller may pass its transaction; the caller opens it with `db.InTx` (D03);
+- maps store rows to generated contract types before it returns (H04).
+
+`depguard:no-database-sql` refuses `database/sql` drivers and ORMs (`lib/pq`, `sqlx`, `gorm`).
 
 ## A06 — Wiring
 
-| Singleton | File |
+| Singleton | Where |
 |---|---|
-| `prisma`, `advisoryLockPrisma` | `src/config/prisma.ts` (Prisma 7 + `@prisma/adapter-pg` on a `pg` Pool). `prisma` serves data. `advisoryLockPrisma` serves advisory-lock transactions. `new PrismaClient` appears in no other non-test file (`prisma-client.arch.test.ts`) |
-| `redisClient` | `src/config/redis.ts` (ioredis) |
-| `bullConnection`, `QUEUES` | `src/config/queue.ts` |
-| `env`, `corsConfig` | `src/config/env.ts` (envalid) |
-| `logger` | `src/lib/logger.ts` |
+| Config | `apps/api/internal/platform/config` (`caarlos0/env`, read at start; a missing value stops the process) |
+| `pgxpool.Pool` | `apps/api/internal/platform/db` (`db.NewPool`), one per process |
+| Redis client | `apps/api/internal/platform/redis` |
+| River clients | `apps/api/internal/platform/jobs` (insert-only for the API, worker client for `cmd/worker`) |
+| Object storage | `apps/api/internal/platform/storage`, behind the `deps.Storage` interface |
+| Logger | `apps/api/internal/platform/logging` (`log/slog` JSON) |
 
-Mount a new route in its parent: a sub-feature in the feature's `<feature>.route.ts`
-(`rbacRoute.route("/divisions", divisionRoute)`), a new top-level feature in
-`src/modules/application/app.routes.ts`. `app.routes.ts` applies `authenticate` and
-`requireActive` to everything under `/api/app`. Never mount application routes in `src/app.ts`.
+`apps/api/internal/app/app.go` builds one `deps.Deps` and calls each module's `Register`. A new
+module adds one `Register` line there. No package-level global holds a client. No DI container.
+`arch:no-http-framework` and `depguard:no-http-framework` refuse every HTTP framework: the router is `net/http`.
 
 ## A07 — No single-implementation abstractions
 
-An interface plus one class for every service adds indirection and buys nothing: there is one
-database and tests use the real one (T04). External IO lives in a small `src/lib/` module with
-plain functions or one client class (`src/lib/s3.ts`; a future `GoogleSheetsClient` class in
-`src/lib/`). Tests replace it with `spyOn` (`backend-testing` →
-`references/external-io.md`).
+An interface with one implementation adds indirection and buys nothing: tests use the real
+database (T04). External IO sits behind a small interface that the consumer defines
+(`deps.Storage` for object storage). Tests pass a fake that records calls.
+`docs/architecture/0005-dependency-direction.md` maps each DI term to this repo.
 
-An interface is allowed when two or more implementations exist in production code. A test double
-is not a second implementation. `docs/architecture/0005-dependency-direction.md` maps each DI and
-DIP term (port, adapter, composition root, unit of work) to the form this repo uses.
+## A08 — `platform` imports no module
 
-## A08 — `src/lib/` imports no module (B1)
+`apps/api/internal/platform/**` and `apps/api/internal/contract` never import
+`apps/api/internal/modules/**`. A `platform` helper takes plain values or the caller's
+`store.DBTX` and returns plain values. The module service applies the business rule.
+Domain code that two or more modules need (RBAC assignment checks in `platform/rbac`) belongs here.
 
-`src/lib/**` never imports `src/modules/**`. B1 checks only this. A lib helper takes plain
-values or the caller's database client and returns plain values. A feature service applies the
-business rule.
+## A09 — Pure calculation has no I/O
 
-```ts
-// ❌ lib calls a feature service
-import { detail } from "../modules/application/user/user.service.js";
-export const formatUserName = async (id: string) => `User: ${(await detail(id)).name}`;
+A pure calculation function does no I/O and reads no clock, so golden tests stay stable.
+Pass `now time.Time` and database values as arguments. The `deps.Deps.Now` field is the clock of a module.
+No machine check exists in Go: review reads imports of such a file (no `pgx`, no `net/http`, no `time.Now`).
 
-// ✅ lib is generic; the service applies it
-export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-```
+## E01 — `*httpx.AppError` with a stable code
 
-Domain code that two or more top-level features need (RBAC locks, role assignment checks,
-lane L lifts of ADR 0030) is allowed in `src/lib/`, when the caller passes the
-database client. A lib file that needs a module import goes back to lane E.
+`apps/api/internal/platform/httpx/errors.go` defines the only error type a service returns for a client-visible case:
 
-## A09 — Pure calculation files have no I/O (P1)
-
-A pure calculation file does no I/O and reads no clock. Its formulas stay deterministic, so
-golden tests stay stable. Pass dates and database values to it as arguments.
-
-The P1 test (`src/test/arch/calc-purity.arch.test.ts`) checks these files:
-- Every `src/**/*.calc.utils.ts`.
-- Each file in its `EXPLICIT_FILES` list (empty in HRIS today).
-
-Forbidden value imports: `config/{prisma,redis,queue,env}`, `hono`, `bullmq`, `ioredis`, `pg`,
-`@prisma/adapter-pg`, `googleapis`, `react`, `lib/s3`, `apps/web`, and relative `*.service`,
-`*.shared`, `*.route`, `*.controller`, `*.queue` modules. `import type` is allowed.
-Forbidden clock reads: `new Date()` without an argument and `Date.now()`. `new Date(value)` is allowed.
-`@prisma/client` is allowed, for `Prisma.Decimal`.
-
-```ts
-// ❌ the formula reads the clock and the database
-import { prisma } from "../../config/prisma.js";
-export const isLate = (due: Date) => due < new Date();
-
-// ✅ the caller passes the date; the file stays pure
-export const isLate = (due: Date, now: Date) => due < now;
-```
-
-To add a pure file, name it `*.calc.utils.ts`, or add its path to the explicit list in the P1 test.
-A file that mixes calculation with clock defaults stays out of the set.
-
-## E01 — `AppError` subclasses with a stable code
-
-`src/lib/errors.ts` defines the only error types a service throws for a client-visible case:
-
-| Class | Status | Default code |
+| Constructor | Status | Default code |
 |---|---|---|
-| `BadRequestError` | 400 | `BAD_REQUEST` |
-| `UnauthorizedError` | 401 | `UNAUTHORIZED` |
-| `ForbiddenError` | 403 | `FORBIDDEN` |
-| `NotFoundError` | 404 | `NOT_FOUND` |
-| `ConflictError` | 409 | `CONFLICT` |
-| `PayloadTooLargeError` | 413 | `PAYLOAD_TOO_LARGE` |
-| `ValidationError` | 422 (or the status passed to `validate`) | `VALIDATION_ERROR` + `details` |
-| `TooManyRequestsError` | 429 | `TOO_MANY_REQUESTS` |
-| `ImageProcessError` | 500 | `IMAGE_PROCESS_ERROR` |
-| `StorageError` | 502 | `STORAGE_ERROR` |
-| `ServiceUnavailableError` | 503 (+ `Retry-After`) | `SERVICE_UNAVAILABLE` |
+| `httpx.BadRequest` | 400 | `BAD_REQUEST` |
+| `httpx.Unauthorized` | 401 | `UNAUTHORIZED` |
+| `httpx.Forbidden` | 403 | `FORBIDDEN` |
+| `httpx.NotFound` | 404 | `NOT_FOUND` |
+| `httpx.Conflict` | 409 | `CONFLICT` |
+| `httpx.PayloadTooLarge` | 413 | `PAYLOAD_TOO_LARGE` |
+| `httpx.Validation` | 422 | `VALIDATION_ERROR` + `details` |
+| `httpx.TooManyRequests` | 429 | `TOO_MANY_REQUESTS` |
+| `httpx.Storage` | 502 | `STORAGE_ERROR` |
+| `httpx.ServiceUnavailable` | 503 (+ `Retry-After`) | `SERVICE_UNAVAILABLE` |
 
-Pass a specific `code` for every business case the frontend must tell apart:
-`new ConflictError("Versi dokumen sudah berubah, muat ulang data", "STALE_VERSION")`. The
-message is Indonesian and safe to show. Keep repeated errors in a module-private factory
-(`const staleVersion = () => new ConflictError(…, "STALE_VERSION")`).
-Codes are `UPPER_SNAKE`, prefixed by the area when shared names would clash
-(`LEAVE_REQUEST_NOT_FOUND`). Add a new subclass only for a new HTTP status that several modules
-need. A new business case is a new `code`, not a new class.
+Pass a specific `code` for every business case the frontend must tell apart. The message is
+Indonesian and safe to show. Keep repeated errors in a module-private factory in `errors.go`:
+
+```go
+func errUserNotFound() *httpx.AppError { return httpx.NotFound("User tidak ditemukan", "") }
+```
+
+Codes are `UPPER_SNAKE`, prefixed by the area when names would clash. A new business case is a
+new `code`, not a new constructor. Add a constructor only for a new HTTP status that several modules need.
 
 ## E02 — Map only what you expect
 
-```ts
-// ❌ every Prisma failure becomes "duplicate"
-catch (err) { throw new BadRequestError("Nama sudah digunakan"); }
+```go
+// ❌ every failure becomes "duplicate"
+if err != nil { return httpx.Conflict("Nama sudah digunakan", "", nil) }
 
-// ✅ map the known codes, rethrow the rest (becomes a logged 500)
-catch (err: unknown) {
-    if (isPrismaUniqueErrorOn(err, "code")) throw new BadRequestError("Kode karyawan sudah digunakan");
-    if (isPrismaNotFoundError(err)) throw new NotFoundError("Karyawan tidak ditemukan");
-    throw err;
+// ✅ map the known cases, wrap the rest (becomes a logged 500)
+switch {
+case pgCode(err) == pgUniqueViolation:
+    return httpx.Conflict("Kode sudah digunakan", "", nil)
+case errors.Is(err, pgx.ErrNoRows):
+    return errNotFound()
+default:
+    return fmt.Errorf("create division: %w", err)
 }
 ```
 
-## E03 — Constraint violations become business errors (R007)
+`pgCode` in `apps/api/internal/modules/user/errors.go` reads the SQLSTATE through `errors.As` on
+`*pgconn.PgError`. Several modules keep a private copy. A shared helper belongs in `platform` (A08).
+
+## E03 — Constraint violations become business errors
 
 Do not check with a read and then write: another request can write between the two statements
-(TOCTOU). Let the constraint decide. Catch the Prisma error. Map it with the helpers of
-`src/lib/prisma-errors.ts` (table with mappings: `../errors.md`).
+(TOCTOU). Let the constraint decide, then map the error:
 
-Project standard: a duplicate (P2002) is **400** with a business message; a lock conflict, a
-foreign-key RESTRICT with children, a state or version conflict is **409**. R007 warns on a
-single `update`/`delete`/`upsert` with no try/catch; decide per call whether the default 500 is
-acceptable.
+| Database signal | Meaning | Typical mapping |
+|---|---|---|
+| SQLSTATE `23505` | unique violation | 409 or 400 with a business message (match `ConstraintName` for several unique keys) |
+| SQLSTATE `23503` | foreign key | 409 "masih dipakai" |
+| `pgx.ErrNoRows` | no row | 404 |
+| SQLSTATE `40001`, `40P01` | serialization failure, deadlock | retry once, or 409 "coba lagi" |
+
+Project standard: a duplicate is a **409 or 400** with a business message; a lock conflict, a
+foreign-key RESTRICT with children, a state or version conflict is **409**. Wrap the rest with `%w`.
 
 ## E04 — Do not leak internals
 
-`errorHandler` (`src/middleware/error.handler.ts`) logs an unknown error once, with the stack
-outside production, and returns `500 INTERNAL_SERVER_ERROR` with a generic message. Never put a
-Prisma message, a file path, or a stack trace in an `AppError` message. Never throw a 500 by hand.
+`httpx.WriteError` logs an unknown error once with `slog`, and returns
+`500 INTERNAL_SERVER_ERROR` with the message `Internal Server Error`. Never put a database
+message, a file path, or a stack in an `AppError` message. Never build a 500 by hand.
 
-## E05 — Plain `Error` stays at the edges
+## E05 — A plain error stays at the edges
 
-A plain `Error` thrown from a service becomes a 500. Use it only where no client waits: bootstrap
-(`src/server.ts`), workers (a failed job; BullMQ retries it), and invariant breaks that mean a bug.
+A plain `error` returned from a service becomes a 500. Use it only where no client waits:
+start-up (`cmd/*`), River workers (a failed job; River retries it), and invariant breaks that mean a bug.
+Always wrap it: `fmt.Errorf("<what failed>: %w", err)`.
