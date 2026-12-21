@@ -1,9 +1,9 @@
 # Template — List Route (three loading modes)
 
-Example feature: `master/leave-type`, a target module (not existing code). The backend list endpoint is
+Example feature: `master/leave-type`, a target module (not existing code). The Go list endpoint is
 `GET /api/app/master/leave-type` with `search`, `is_active`, `sortBy`, `sortOrder`,
-`page`, and `take` (shared `QueryLeaveTypeSchema`). It returns
-`PaginatedResponse<ResponseLeaveTypeDTO, QueryLeaveTypeDTO>`. Drop the params your
+`page`, and `take` (URL-filter schema `QueryLeaveTypeSchema` in `@hris/shared`, `satisfies` the contract query). It returns
+`ResponseLeaveTypeListDTO` (`@/lib/contract-types`). Drop the params your
 endpoint does not have.
 
 Before you copy: read the screen's mode in `docs/modules/<module>/ui.md` → "List loading mode".
@@ -29,10 +29,11 @@ Owned elsewhere, used here:
 
 ## Shared — the search schema
 
-The search schema is the shared query schema. Do not write a local one (FT02, FD01).
+The search schema is the URL-filter schema of `@hris/shared`. Do not write a local one (FT02, FD01).
+The real example is `QueryUserSchema` in `packages/shared/src/user/user.schema.ts`.
 
 ```ts
-// packages/shared/src/master/leave-type/leave-type.schema.ts (contract, backend owner)
+// packages/shared/src/master/leave-type/leave-type.schema.ts (URL filters; the contract owner keeps it in step with the spec)
 export const QueryLeaveTypeSchema = z.object({
     search: z.string().trim().max(100).optional(),
     is_active: zQueryBool.optional(),
@@ -43,9 +44,9 @@ export const QueryLeaveTypeSchema = z.object({
 });
 ```
 
-- A missing filter or sort field is a contract change: the backend owner adds it first
-  (`backend-endpoint`, flow §6.2).
-- Test the schema in `packages/shared` (backend owner) and the table state hook in
+- A missing filter or sort field is a contract change: the contract owner adds it to
+  `packages/contract/openapi/` first (`backend-endpoint`, flow §6.2).
+- Test the schema in `packages/shared` (contract owner) and the table state hook in
   `src/test/<module>/` (FQ01).
 
 ## Mode 1 `paged` — route file
@@ -57,12 +58,13 @@ import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { startQuery } from "@/lib/loader-prefetch";
 import { leaveTypeQueries } from "@/features/master/leave-type/leave-type.queries";
+import { parseListSearch } from "@/lib/list-search";
 import { QueryLeaveTypeSchema } from "@hris/shared/master/leave-type/leave-type.schema";
 import { LeaveTypeList } from "@/features/master/leave-type/components";
 
 export const Route = createFileRoute("/(application)/master/leave-type/")({
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.leaveTypeRead),
-    validateSearch: (search) => QueryLeaveTypeSchema.parse(search),
+    validateSearch: (search) => parseListSearch(QueryLeaveTypeSchema, search),
     loaderDeps: ({ search }) => ({ search }),
     // The list never waits: the table shows TableSkeleton and TableLoadError (FD05).
     loader: ({ context, deps }) => {
@@ -180,7 +182,7 @@ visible rows render. Keep the same `loadMore` prop.
 
 - [ ] Mode recorded in `ui.md`; the user chose it.
 - [ ] `beforeLoad` guard, `<Can>` on the create button, sidebar `perm:` (FS01).
-- [ ] `validateSearch` with the shared query schema; `loaderDeps` returns the search.
+- [ ] `validateSearch` calls `parseListSearch` with the shared query schema; `loaderDeps` returns the search.
 - [ ] The loader and the hook use the same factory call; new loader lines use `query` /
       `infiniteQuery` (FD05).
 - [ ] Table state hook owns the URL; filter changes reset `page: 1`; search debounces (FD04).

@@ -27,7 +27,7 @@ const router = createTanStackRouter({
 
 ### No `notFound()` from the API layer
 
-`apiFetch` throws `ApiClientError` for every non-2xx, also 404 (FD03). No HRIS code calls
+`unwrapBff` throws `ApiClientError` for every non-2xx, also 404 (FD03). No HRIS code calls
 `notFound()` today. A detail route that needs a "not found" text overrides `errorComponent`
 and checks the status. HRIS has no detail route yet; the example uses the target module `employee`.
 
@@ -62,7 +62,7 @@ const retry = async () => {
 
 - Put a reusable route error component in the feature (`components/<feature>-route-boundary.tsx`),
   not in the route file, when two or more routes use it.
-- Show the backend 403 message only when it is safe (it names a permission key, not a record).
+- Show the API 403 message only when it is safe (it names a permission key, not a record).
   Show a generic Indonesian text for other errors.
 
 ### Placement

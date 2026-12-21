@@ -15,7 +15,7 @@ const ROUTE_PATH = "/master/leave-type/";               // URL path: no group
 
 export function useLeaveTypeTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = QueryLeaveTypeSchema.parse(useSearch({ from: ROUTE_ID }));
+    const search = useSearch({ from: ROUTE_ID });   // typed by the route `validateSearch`
     const patch = useCallback(
         (next: Partial<QueryLeaveTypeDTO>) =>
             navigate({ from: ROUTE_PATH, search: (prev: QueryLeaveTypeDTO) => ({ ...prev, ...next }) }),
@@ -50,8 +50,8 @@ export function useLeaveTypeTableState() {
 }
 ```
 
-- Narrow `search` with the shared schema (`QueryXSchema.parse(useSearch(...))`), not with a cast
-  (FT03). The route's `validateSearch` already parsed it, so this call does not throw.
+- `useSearch({ from: ROUTE_ID })` is already typed by the route `validateSearch` (`parseListSearch`), so
+  the hook needs no cast and no second parse (FT03).
 - `queryParams` is the input of `xQueries.list(...)`, so the cache key holds every filter (FA06).
 - Each filter setter resets `page: 1`. `setPageSize` resets `page: 1` too.
 - A reset button clears the input text and patches every filter to `undefined`.
