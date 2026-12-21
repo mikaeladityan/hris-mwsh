@@ -1,6 +1,6 @@
 # Large-data benchmark
 
-**Pattern (no HRIS implementation yet).** HRIS has no benchmark harness and no `docs/benchmarks/`
+**Pattern (no HRIS implementation yet).** HRIS has no benchmark harness and no benchmark report
 folder. This playbook sets the rules for the first one.
 
 History: the ERP-FLAMBOYAN snapshot had a benchmark harness for the TypeScript API. It was
