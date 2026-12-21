@@ -92,7 +92,7 @@ Also in O3, while the user is present:
    Check each `REDIS_DB` index first (`references/worktree-env.md` step 4, L105). The API tests flush their index.
 3. Tell the user which commands of the unattended phase are on the `ask` list of
    `.claude/settings.json`, or on no list (they prompt by default): `git worktree add` and
-   `remove`, `git merge`, `bunx prisma migrate dev` (O4 phase A), `bunx prisma migrate deploy`,
+   `remove`, `git merge`, `bun run --cwd apps/api migrate` (O4 migration phases),
    `git push`, and `gh.ts pr create`. The
    `branch-finish` checks (`bun scripts/check-*.ts`, `bun run check:*`) are allowed. The user
    approves them for this session now, or answers each prompt when it appears. A pending prompt
@@ -100,44 +100,37 @@ Also in O3, while the user is present:
 
 **O4 — contract lock.** Only on Full with a frontend track. In team mode the `ARC` holder's
 executor commits it (`docs/team.md` → Rules that change from `solo`). The main executor runs the
-`contract` tasks in the feature worktree and commits (`feature-plan` rule 2: Prisma migration when the schema changes,
-`@hris/shared` schemas and permission keys; no placeholder route, flow §6.2). Record the contract
+`contract` tasks in the feature worktree and commits (`feature-plan` rule 2: the OpenAPI files, the permission catalog,
+the regenerated files, and a goose migration when tables change; no placeholder route, flow §6.2, ADR 0032). Record the contract
 SHA in the plan.
 
 Before phase A, set up the feature worktree with the `contract` databases
-(`references/worktree-env.md`). A worker cannot run `bunx prisma migrate dev`: it is not on the
-worker allow list (`references/transports.md` §2). A migration task therefore runs in two phases:
-1. **Phase A (worker).** The contract worker edits `apps/api/prisma/schema.prisma` only. It
-   stops with `Outcome: checkpoint` and proposes the migration name.
-2. **Orchestrator.** In the main session, in the same worktree, run
-   `cd apps/api && env DATABASE_URL=<track dev db> bunx prisma migrate dev --create-only --name <name>`.
-   The command is on the `ask` list, so the user approves it (O3 step 3). `--create-only`
-   writes `prisma/migrations/<ts>_<name>/migration.sql` and applies nothing.
-   Run it once per phase: it first applies every pending migration. A second, data-only
-   migration gets a hand-made folder with a later timestamp (L072). After phase B, check each
-   new migration on the track dev database. Compare its `_prisma_migrations.checksum` with
-   `shasum -a 256` of its file.
-   A Claude Code session is non-interactive, and `migrate dev` refuses it. Then write the file with
-   `cd apps/api && env DATABASE_URL=<track dev db> bunx prisma migrate diff --from-config-datasource
-   --to-schema prisma/schema.prisma --script > prisma/migrations/<ts>_<name>/migration.sql`. The track
-   dev database must hold every earlier migration (L085).
-3. **Phase B (worker, continuation).** The worker reads the SQL and removes each statement
-   that the change did not intend, for example a `DROP` of an object outside the change
-   (`backend-database`). Then it runs these from `apps/api`, one command per call:
-   - `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`
-   - `env DATABASE_URL=<track dev db> bunx prisma migrate status`
-   - `bunx prisma generate`
-   - `env DATABASE_URL=<track test db> bunx prisma migrate deploy`
-   - `bun run test:migration`
+(`references/worktree-env.md`). Goose files are written by hand; no tool generates the SQL.
+History: the old `prisma migrate dev` step is gone (ADR 0031). A migration task runs in two phases:
+1. **Phase A (worker).** The contract worker writes the goose file
+   `apps/api/migrations/<NNNNN>_<name>.sql` with `-- +goose Up` and `-- +goose Down` sections.
+   `<NNNNN>` is the next number after the last file in `apps/api/migrations/`. The worker chooses
+   each column type by `backend-database`. A data-only migration is a separate file with a later number (L072).
+   It stops with `Outcome: checkpoint` and lists each choice in the report.
+2. **Orchestrator.** In the main session, read the SQL. Remove each statement that the change
+   did not intend, for example a `DROP` of an object outside the change (`backend-database`).
+   The track dev database must hold every earlier migration (L085).
+3. **Phase B (worker, continuation).** The worker runs these from the worktree root, one command per call:
+   - `env DATABASE_URL=<track dev db> bun run --cwd apps/api migrate`
+   - `env DATABASE_URL=<track dev db> bun run --cwd apps/api migrate status`
+   - `env DATABASE_URL=<track dev db> bun run --cwd apps/api migrate down`, then `migrate` again (checks the Down section)
+   - `bun run --cwd apps/api test:setup` (migrates the template database that `.env.test` names)
 
-   It commits the schema and the migration in one task commit. When the worker cannot run an `env` prefix, run both deploys in the main session; never substitute `test:setup` (L492).
+   Then it runs `go tool sqlc generate` in `apps/api` for each changed `queries.sql`, and the contract
+   gate when the spec changed. It commits the migration, the queries, and the generated store files in
+   one task commit. When the worker cannot run an `env` prefix, run the commands in the main session.
 
 A migration that the `be` track adds after the lock uses the same two phases in the `be`
-worktree, with the `be` databases. In team mode a schema or contract change after the lock is
+worktree, with the `be` databases. In team mode a table or contract change after the lock is
 `ARC` work. Pause `fe` and `be`. Dispatch the change to the `ARC` holder's executor in the
 feature worktree. Record the new contract SHA. Then let each track rebase on it.
 
-A new frontend feature folder has no backend `*.route.ts` until the `be` track merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
+A new frontend feature folder has no backend module in `apps/api/internal/modules/` until the `be` track merges, so the `fe` track runs `bun run check:parity` without `--strict`; O7 runs it with
 `--strict` after the merge. Never add a parity allowlist entry to get a track green.
 
 **O5 — fan-out.** Solo mode: before the first launch, set the PRD rows to `in progress`. Set

@@ -33,22 +33,22 @@ Constraints:
       <T4>: <skill-a>, <skill-b>
   - Rules to meet per task: <T4>: <rule IDs>
   - Testing: docs/conventions/testing-policy.md. Write the failing test first where it
-    requires TDD (backend, @hris/shared contracts, frontend service, hooks, and logic).
+    requires TDD (backend, contract and form schemas, frontend service, hooks, and logic).
     Presentation-only UI: visual evidence; ask the orchestrator before any browser run (FQ06).
     Record one failing run for each new logic test before the task commit (L107).
     For a test written after its code: break the behavior, run the test, restore the code.
   - Use Edit or Write for every file change; never a python, sed, or heredoc rewrite. Use `git apply -R`, not `git checkout`. Do not pipe a test command (L110, L532).
   - Do not use `git stash`: all worktrees share one stash stack. Record RED by running the new test before the code edit (L304).
   - Download nothing and install no tool. A toolchain mismatch ends the launch with Outcome: checkpoint (L281).
-    `psql` and `shasum` are not on the worker allow list: the orchestrator runs those checks. A RED run against old migration SQL uses a database that the orchestrator prepares and names here (L551).
+    `psql` is not on the worker allow list: the orchestrator runs those checks. A RED run against old migration SQL uses a database that the orchestrator prepares and names here (L551).
   - Do not launch any reviewer; the orchestrator runs every review (L166).
   - Session start facts: you hold <positions>; the start check is done. Run no ask-list
     command, such as `git config`; nobody answers a worker prompt (L486).
   - Stop only processes you started; report a busy host, and never stop another process (L219).
-  - Test slot: Postgres database <name> (contains _test), REDIS_DB <n>. API port <p>, Vite
-    port <p>. Only this worker uses this slot. apps/api/.env.test points at it. Put
-    `env DATABASE_URL=<db url> REDIS_DB=<n>` on every Prisma command; the Prisma CLI reads only
-    apps/api/.env. Stop before any migration if the resolved target differs from this slot.
+  - Test slot: Postgres template database <name> (contains _test), base REDIS_DB <n> (a package
+    adds its slot). API port <p>, Vite port <p>. Only this worker uses this slot. apps/api/.env.test
+    points at it. Put `env DATABASE_URL=<db url>` on every `migrate` command; the Go binaries read
+    only the process environment. Stop before any migration if the resolved target differs from this slot.
   - Never change a constraint or table by hand, even in the test slot; a migration is the only path (L214).
   - Do not change the plan, the module docs, or the scope. A material gap → stop with
     Outcome: failed and describe the gap.
@@ -60,8 +60,8 @@ Ownership:
   - May write: <paths from the plan's ownership row; run `ls` on each one before the launch, L039>
   - May write: docs/reviews/<date>-<topic>-<track>-security.md
     (security evidence only; `bun run check:security` reads it there)
-  - Must not write: anything else, including the other tracks' paths, apps/api/prisma/ and
-    packages/shared/ after the contract SHA (exceptions: the be track in solo mode, and in team
+  - Must not write: anything else, including the other tracks' paths, apps/api/migrations/,
+    packages/contract/, and packages/shared/ after the contract SHA (exceptions: the be track in solo mode, and in team
     mode the ARC contract dispatch for the contract paths it names; a be worker in team mode
     never writes them), the parity allowlist
     in scripts/parity/, docs/plans/, and docs/prd/README.md (the orchestrator writes the status).
@@ -103,18 +103,18 @@ The worker uses them exactly as given. State in the spec: after an `ask`, end yo
 | Docs (doc author is not the orchestrator) | Write or fix module docs or the plan | `docs/modules/<module>/`, the plan file | `succeeded` |
 | Continuation (after a security checkpoint, mode 1) | Accepted security findings by ID with their fix, then the final track checks. Never the code review gate: the CODE review loop is that gate (flow §7) | Track ownership | `succeeded` — this settles the track |
 | Next task (mode 2) | The next task only; add "Previous report: <path>" | That task's files | `succeeded` or `checkpoint` |
-| Migration phase A (contract, or a later `be` migration) | Edit `apps/api/prisma/schema.prisma` only. Choose each column type by `backend-database`; list each choice in the report (L491). Propose the migration name. Do not run `prisma migrate dev` | `apps/api/prisma/schema.prisma` | `checkpoint`; the orchestrator then runs `migrate dev --create-only` (`SKILL.md` O4) |
-| Migration phase B | Review `prisma/migrations/<ts>_<name>/migration.sql`; remove statements the change did not intend (`backend-database`); run the O4 phase B commands; commit schema and migration | `apps/api/prisma/` | `succeeded` |
+| Migration phase A (contract, or a later `be` migration) | Write the goose file `apps/api/migrations/<NNNNN>_<name>.sql` by hand, with Up and Down sections. Choose each column type by `backend-database`; list each choice in the report (L491). Apply nothing | `apps/api/migrations/` | `checkpoint`; the orchestrator then reads the SQL (`SKILL.md` O4) |
+| Migration phase B | Run the O4 phase B commands; run `go tool sqlc generate` in `apps/api` for each changed `queries.sql`; commit the migration, the queries, and the generated store files | `apps/api/migrations/`, the `queries.sql` and `store/` of the module | `succeeded` |
 | Fix (after a CODE review round) | Accepted findings by ID with the reviewer's fix text. Scope each ban check to the finding's lines; exclude imports that already exist on the base (L415). Name the rule rows of the touched layer; the worker checks the fix against them (L231). Before a fix dispatch says no document asks for a behavior, grep the module docs for it (L497) | Only the files in those findings. A frontend fix marks each shared helper outside the feature read-only; the worker asks before it changes one (L408) | `succeeded`; report the new SHA after the track checks pass. Give every fix dispatch the full check set of its track, verify-greps included, not only the tests (L185). Scope its test run to every folder with a changed test or a caller of a changed hook (L436) |
 
 ## Track checks
 
 | Track | Checks |
 |---|---|
-| contract | from `apps/api`: `env DATABASE_URL=<track dev db> bunx prisma migrate deploy`, `bunx prisma generate`, `env DATABASE_URL=<track test db> bunx prisma migrate deploy`, `bun run test:migration` (when a migration changed); then `bun run --cwd packages/shared gate`, `bun run --cwd apps/api gate`, `bun run --cwd apps/web typecheck`, `bun run check:parity`. Team mode: a type error is allowed only in a caller file the hand-off lists (flow §6.2 step 4) |
-| be | `bun run --cwd apps/api gate`, `bun run --cwd apps/api test src/test/<module>/`, `bun run --cwd packages/shared test` (when it changed), `bun run check:parity` |
+| contract | `env DATABASE_URL=<track dev db> bun run --cwd apps/api migrate`, `bun run --cwd apps/api test:setup` (when a migration changed); then `bun run --cwd packages/contract gate`, `bun run --cwd packages/shared gate`, `bun run --cwd apps/api gate`, `bun run --cwd apps/web typecheck`, `bun run check:parity`. Team mode: a type error is allowed only in a caller file the hand-off lists (flow §6.2 step 4) |
+| be | `bun run --cwd apps/api gate`, from `apps/api`: `go test -race -count=1 ./internal/modules/<module>/...`, `bun run check:parity` |
 | fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests; the layout and rbac tests live outside the feature folders, L561), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed), `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` (6d also covers tests, L089) |
-| docs | links resolve; `git diff --check`; `bun run --cwd apps/api postman:validate` |
+| docs | links resolve; `git diff --check` |
 
 Workers never run the full gates (`backend-verify`, `frontend-verify`, `bun run check:security`,
 `bun scripts/check-parity.ts --strict`). The orchestrator runs them as the O7 baseline. The

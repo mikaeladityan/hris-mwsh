@@ -55,18 +55,17 @@ on the process exit, and a `no-progress` line after 15 minutes without any of th
 A missing child process alone is not a stall; a background task with a live process is not one.
 Record a stall and its relaunch as a ledger row.
 
-**Typecheck in workers.** `tsc` for `apps/api` and `apps/web` needs a large heap and dies with
-`JavaScript heap out of memory` at the default. Workers run `bun run --cwd apps/api typecheck:heap`
-and `bun run --cwd apps/web typecheck:heap`. `backend-verify` uses `typecheck:heap` for the API and
-keeps Turbo for the web step (Turbo builds `@hris/api` first), with the 8192 heap.
-A gate that wraps the plain `typecheck` (`apps/api gate`, `apps/web check`, Turbo) runs with
+**Typecheck in workers.** `tsc` for `apps/web` needs a large heap and dies with
+`JavaScript heap out of memory` at the default. Workers run `bun run --cwd apps/web typecheck:heap`.
+A gate that wraps the plain web `typecheck` (`apps/web check`, Turbo) runs with
 `NODE_OPTIONS=--max-old-space-size=8192` in front, set by the orchestrator. The plain `typecheck`
 script stays for CI (`.github/workflows/sop-gate.yml` sets 4096). Add
-`"Bash(bun run --cwd apps/api typecheck:heap)"` and `"Bash(bun run --cwd apps/web typecheck:heap)"`
-to `CLAUDE_WORKER_TOOLS` (they also match `Bash(bun run *)`).
+`"Bash(bun run --cwd apps/web typecheck:heap)"` to `CLAUDE_WORKER_TOOLS` (it also matches `Bash(bun run *)`).
+The Go side needs no heap setting: `bun run --cwd apps/api gate` runs `go vet` and the linter.
 
-**Web typecheck needs the API declarations.** `apps/web` reads the API route types from
-`apps/api/dist/rpc.d.ts`. The build step and its timing: `worktree-env.md` step 7 (L024).
+**Web typecheck needs no API build.** `apps/web` reads the wire types from `@hris/contract`
+(`packages/contract/src/api.gen.ts`, committed). The contract gate keeps that file current:
+`bun run --cwd packages/contract gate`.
 
 ### Workers (write access)
 
@@ -76,8 +75,8 @@ trusted, and every new worktree path is one. Pass the allowlist on the command l
 ```bash
 CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(NODE_OPTIONS=--max-old-space-size=8192 bun run *)" "Bash(bun test *)" "Bash(bun scripts/*)" \
   "Bash(bun --version)" "Bash(bun audit*)" "Bash(bunx turbo *)" "Bash(bunx tsc *)" \
-  "Bash(bunx vitest *)" "Bash(bunx prisma generate*)" "Bash(bunx prisma migrate deploy*)" \
-  "Bash(bunx prisma migrate status*)" "Bash(git status *)" "Bash(git ls-files *)" \
+  "Bash(bunx vitest *)" "Bash(go test *)" "Bash(go vet *)" "Bash(go build *)" \
+  "Bash(go tool sqlc *)" "Bash(git status *)" "Bash(git ls-files *)" \
   "Bash(git diff *)" "Bash(git log *)" "Bash(git show *)" "Bash(git add *)" "Bash(git commit *)" \
   "Bash(git rev-parse *)" "Bash(git symbolic-ref *)" "Bash(git worktree list*)" \
   "Bash(pg_isready*)" "Bash(redis-cli ping*)" "Bash(redis-cli -n *)" \
@@ -89,16 +88,15 @@ CLAUDE_WORKER_TOOLS=(--allowedTools "Bash(bun run *)" "Bash(NODE_OPTIONS=--max-o
 Keep the `NODE_OPTIONS=` rule: a command with an env prefix does not match `Bash(bun run *)` (L090).
 
 For a `contract` or `be` worker, append two exact rules for each track URL (dev and test):
-`"Bash(env DATABASE_URL=<url> bunx prisma migrate deploy)"` and
-`"Bash(env DATABASE_URL=<url> bunx prisma migrate status)"`.
+`"Bash(env DATABASE_URL=<url> bun run --cwd apps/api migrate)"` and
+`"Bash(env DATABASE_URL=<url> bun run --cwd apps/api migrate status)"`.
 Claude CLI rejects a wildcard before the subcommand. Write each URL without a query string (L071).
 Postgres uses the `public` schema by default. zsh globs an unquoted `?`, and an exact rule cannot
 match a quoted URL.
 
 Keep this list equal to the toolchain, git, and codegraph entries of `permissions.allow` in
 `.claude/settings.json`; workers run only the track checks, so the skill script entries are not
-needed. `bunx prisma migrate dev` is not on the list: it can reset a database. Launch a worker that runs Prisma with its working directory in `apps/api`: from the repo root,
-`bunx prisma` resolves another Prisma version and answers `COMMAND_MOVED` (L086). Add
+needed. `migrate down` is not on the list: it reverts a migration. Add
 `--add-dir <worktree root>`: without it the worker cannot read the plan or the module docs. A migration task
 runs in the two phases of `SKILL.md` O4, for the `contract` track and for a later `be` migration.
 
@@ -317,4 +315,4 @@ to claude:sonnet (L391).
 | Problem | Fix | Owner |
 |---|---|---|
 | AGY worker cannot run shell commands headless | The AGY worker row uses `--dangerously-skip-permissions`, with the approval recorded per plan. A narrow allow list stays the safer option: AGY reads `~/.gemini/config/config.json` ("shared config permissions") and its own project grants, not the repo `.gemini/settings.json`; the format is not verified | user |
-| `apps/api/scripts/prisma-test-target.sh` accepts only `hris_test` | A track test database cannot use it. Use `env DATABASE_URL=<track test db> bunx prisma migrate deploy` in `apps/api` | user |
+| `test:setup` sources `apps/api/.env.test` | Each track keeps its own `.env.test` with its template database. Never point it at the `hris_test` of the main checkout | user |
