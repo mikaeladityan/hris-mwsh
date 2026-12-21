@@ -60,7 +60,7 @@ with steps 2–4.
    frontend does not wait for the Go service, the routes, or a running API.
 3. Read `references/rules.md` once per session. Other skills cite its rule IDs.
 4. Run `feature-context-load`, or read `docs/modules/<module>/` and the plan in `docs/plans/`.
-   Legacy module docs in the `docs/App/` folder are input only.
+   Legacy module docs from the old ERP snapshot are input only.
 5. A new list screen needs a loading mode. If `docs/modules/<module>/ui.md` does not record it,
    ask the user exactly: "Mode daftar untuk <screen>? 1 = paginasi (default), 2 = infinite
    scroll, 3 = infinite scroll + virtualisasi". Never pick one silently. Record the answer in
