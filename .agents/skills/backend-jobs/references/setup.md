@@ -1,85 +1,66 @@
-# Setup — Redis, `QUEUES`, Worker Process, Registration
+# Setup — River, Job Kinds, Worker Process, Registration
 
 ## Dependencies
 
-`bullmq` and `ioredis` in `apps/api/package.json`. ioredis is required: BullMQ needs an
-ioredis-compatible connection, and `Bun.redis` does not provide it (`src/config/redis.ts`).
+River v0.51 on `pgx` v5: `github.com/riverqueue/river`, the `riverpgxv5` driver, and `rivermigrate`
+(`apps/api/go.mod`). River needs no Redis. Redis stays for the rate limit, the act-as session keys,
+and the BFF session (ADR 0034 §5).
 
-## Redis (J08)
+## River tables
 
-Production Redis settings: `../../backend-dev-flow/references/rules/jobs.md` → J08. Local development uses
-the host Redis (no Docker) with `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB` from `apps/api/.env`.
+`apps/api/cmd/migrate` runs the goose files and then `jobs.Migrate`
+(`apps/api/internal/platform/jobs/jobs.go`), which calls River's migration API. One run sets up every table:
 
-## `src/config/queue.ts`
-
-```ts
-export const bullConnection: RedisOptions = {
-  host: env.REDIS_HOST, port: env.REDIS_PORT, password: env.REDIS_PASSWORD || undefined, db: env.REDIS_DB,
-};
-
-const prefix = env.NODE_ENV === "test" ? "test-" : "";
-
-export const QUEUES = {
-  ACTIVITY_LOG:          `${prefix}activity-log-cleanup`,
-  REFRESH_TOKEN_CLEANUP: `${prefix}refresh-token-cleanup`,
-  // ... one entry per queue
-} as const;
+```bash
+bun run --cwd apps/api migrate
 ```
 
-- `bullConnection` is a plain options object. Each `Queue` and `Worker` opens its own connection from it.
-- Every queue name goes through `QUEUES`, so tests never touch development queues.
+## `apps/api/internal/platform/jobs/jobs.go`
 
-## Architecture tests (J07)
-
-`src/test/arch/queue.arch.test.ts` runs Q1–Q4 (`../../backend-dev-flow/references/rules/jobs.md` → J07).
-
-A processor that needs Redis (a lock release) uses `redisClient` from `src/config/redis.ts`.
-
-## `src/worker.ts` — the worker process
-
-```ts
-const workers: Worker[] = [];
-
-function attachWorkerLogging(name: string, worker: Worker) {
-  worker.on("error", (err) => logger.error(`Worker error on queue '${name}'`, { error: err.message, stack: err.stack }));
-  worker.on("failed", (job, err) => logger.error(`Job failed on queue '${name}'`, { jobId: job?.id, jobName: job?.name, attemptsMade: job?.attemptsMade, error: err.message }));
-  workers.push(worker);
-}
-
-const activityLogWorker = new Worker(ACTIVITY_LOG_QUEUE, activityLogProcessor, { connection: bullConnection });
-attachWorkerLogging(ACTIVITY_LOG_QUEUE, activityLogWorker);                             // shared processor
-attachWorkerLogging(QUEUES.REFRESH_TOKEN_CLEANUP, createRefreshTokenCleanupWorker());   // feature worker factory
-// ... one line per queue
-
-bootstrapActivityLogCleanup().catch((error: unknown) => logger.error("Activity log cleanup bootstrap failed", { error: … }));
-
-const shutdown = async () => {
-  await Promise.all(workers.map((w) => w.close()));   // waits for the active job
-  process.exit(0);
-};
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
-```
-
-- A worker that is not registered here never runs. Registration is the last step of every new job.
-- Shared processors that belong to no feature live in `src/queues/` (`activity-log.processor.ts`).
-  A feature worker lives in its feature folder (`src/modules/auth/cleanup/cleanup.worker.ts`).
-
-## Running
-
-| Command | Runs |
+| Symbol | Use |
 |---|---|
-| `bun run --cwd apps/api dev` | API and worker with `--hot` (also through root `bun run dev`) |
-| `bun run --cwd apps/api worker` | Worker only (production command) |
-| `bun run --cwd apps/api worker:dev` | Worker only with `--hot` |
+| `Kind...` constants | One name per job kind. A kind is stored in `river_job`: never rename it (J07) |
+| `Migrate(ctx, pool)` | Creates River's tables; safe to run again |
+| `NewInsertOnlyClient(pool)` | The client of `cmd/api`. It has no workers and never runs a job |
+| `NewWorkerClient(pool, workers, periodic)` | The client of `cmd/worker`. The default queue runs 10 jobs at once |
 
-Deploy the API (`bun run start`) and the worker (`bun run worker`) as two processes from the same
-build. Never run processors inside the API process (J01).
+The workers of a kind live in their own module (`apps/api/internal/modules/activitylog/jobs.go`,
+`apps/api/internal/modules/auth/jobs.go`), never in `platform/jobs`.
 
-## Tests and the worker
+## `apps/api/cmd/worker` — the worker process
 
-Route and service tests import `app` and services, never `src/worker.ts`. A new queue is created
-lazily (J01). Some older queue files still create their queue at module load, so importing `app`
-can open a BullMQ connection. Processors are tested by
-calling the exported process function with a minimal job object (`backend-testing` →
-`references/integrity.md` → Jobs).
+- `main.go` loads the config, opens the pool, builds the workers, starts the River client, and stops it on
+  `SIGINT` or `SIGTERM` with a 30-second limit.
+- `jobs.go` has `buildJobs`: one `RegisterJobs` call per module that owns a job (J01).
+
+```go
+func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*river.Workers, []*river.PeriodicJob, error) {
+    workers := river.NewWorkers()
+    authPeriodic, err := auth.RegisterJobs(workers, deps.Deps{Pool: pool, Config: cfg, Logger: logger, Now: time.Now})
+    // ...
+    periodic = append(periodic, activitylog.RegisterJobs(workers, pool, logger)...)
+    return workers, periodic, nil
+}
+```
+
+A new module with a job adds its `RegisterJobs` call here. A worker that is not registered never runs.
+
+## Local run
+
+```bash
+bun run --cwd apps/api worker      # long-running: start it in the background, stop it after the check
+bun run --cwd apps/api dev         # API and worker together
+```
+
+The worker needs `DATABASE_URL` and the same environment as the API (`apps/api/internal/platform/config/config.go`).
+
+## Tests
+
+A job test calls `Work` with a fake `river.Job` against the real test database
+(`apps/api/internal/modules/activitylog/jobs_test.go`). It does not start River. Test the schedule
+with `Next(time)`. The test packages use `dbtest` (`../../backend-testing/SKILL.md`).
+
+## Production database (J08)
+
+J08 is Retired (ADR 0034): the queue lives in Postgres, so the database backup and the connection limit
+cover it. Check that the worker pool and the API pool together stay below `max_connections`.

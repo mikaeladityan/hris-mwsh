@@ -64,7 +64,7 @@ The table gives `<track>` per side:
 
 | Side | Source path | `<track>` value |
 |---|---|---|
-| Backend | `apps/api/src/` | `be` or `be-<module>` |
+| Backend | `apps/api/internal/` and `apps/api/cmd/` | `be` or `be-<module>` |
 | Frontend | `apps/web/src/` | `fe` (one record per gate) |
 
 The file holds these labels:

@@ -1,130 +1,104 @@
-# A Job Inside a Feature — `queue/<feature>-<job>.{queue,worker}.ts`
+# A Job Inside a Feature — `jobs.go` of the module
 
-Example: an employee import in the target `employee` module. It is a pattern, not existing code.
-The same shape serves any feature job. The queue file below is the template for a new queue: it
-is lazy (J01). The repo's lazy example is `getRefreshTokenCleanupQueue()` in
-`src/modules/auth/cleanup/cleanup.queue.ts`.
+Example: the manual clean of the activity log (`apps/api/internal/modules/activitylog/jobs.go`
+and `controller.go`) and the refresh token cleanup (`apps/api/internal/modules/auth/jobs.go`).
+The same shape serves any feature job. An employee import in the target `employee` module is a pattern, not existing code.
 
 ```
-employee/import/
-├─ import.schema.ts                       # re-export of @hris/shared + BE-internal sanitizers
-├─ import.service.ts                      # preview, getPreview, execute (lock + enqueue), getStatus
-├─ import.controller.ts, import.route.ts
-├─ queue/employee-import.queue.ts         # Queue + enqueueEmployeeImport()
-├─ queue/employee-import.worker.ts        # processEmployeeImportJob() + createEmployeeImportWorker()
-└─ bulk/bulk.upsert.ts                    # bulkUpsertEmployees(tx, chunk, mode), chunkArray()
+internal/modules/<module>/
+├─ jobs.go          # Args, InsertOpts, worker, RegisterJobs
+├─ jobs_test.go     # Work() with a fake job, the schedule, the uniqueness
+├─ service.go       # the idempotent work, in chunks
+└─ handler.go       # inserts the job and answers 202; the status handler
 ```
 
-## 1. Payload schema
+## 1. Args
 
-```ts
-// @hris/shared/employee/import/import.schema.ts (or BE-internal in the BE schema file)
-export const EmployeeImportJobPayloadSchema = z.object({
-  import_id: z.string().uuid(),
-  mode: z.enum(["skip", "update"]),
-  actorEmail: z.string().email(),
-});
-export type EmployeeImportJobPayloadDTO = z.infer<typeof EmployeeImportJobPayloadSchema>;
-```
-
-Ids, mode, and the actor email only (J04). The rows stay in the Redis import cache.
-
-## 2. Queue file
-
-```ts
-import { Queue } from "bullmq";
-import { bullConnection, QUEUES } from "../../../../../config/queue.js";
-
-let queue: Queue<EmployeeImportJobPayload> | undefined;
-
-// Lazy: importing app.ts must not open a BullMQ socket (J01).
-export function getEmployeeImportQueue(): Queue<EmployeeImportJobPayload> {
-    if (!queue) queue = new Queue<EmployeeImportJobPayload>(QUEUES.EMPLOYEE_IMPORT, { connection: bullConnection });
-    return queue;
+```go
+// CleanArgs is the payload. Ids, mode, and the actor email only (J04).
+type CleanArgs struct {
+    Days       int    `json:"days"`
+    ActorEmail string `json:"actorEmail,omitempty"`
 }
 
-export const enqueueEmployeeImport = async (importId: string, mode: ImportMode, actorEmail: string): Promise<void> => {
-    await getEmployeeImportQueue().add("employee-import", { import_id: importId, mode, actorEmail }, {
-        jobId: importId,                                    // a double click creates one job (J03)
-        attempts: 3, backoff: { type: "exponential", delay: 5000 },   // options and reasons: ../../backend-dev-flow/references/rules/jobs.md → J05
-        removeOnComplete: { age: 3600, count: 100 }, removeOnFail: false,
-    });
-};
+func (CleanArgs) Kind() string { return jobs.KindActivityLogCleanup }
 ```
 
-## 3. Worker file
+## 2. Insert options (J03, J05)
 
-```ts
-export async function processEmployeeImportJob(job: Job<EmployeeImportJobPayload>): Promise<EmployeeImportJobResult> {
-    const { import_id, mode, actorEmail } = EmployeeImportJobPayloadSchema.parse(job.data);   // J06, BSEC005
-    await job.updateProgress(5);
-    const cache = await ImportCacheService.get<CachedPreview>(PREFIX, import_id, actorEmail);
-    if (!cache) throw new Error("Cache tidak ditemukan — sesi import mungkin sudah kadaluarsa");
-    // ... dedupe, resolve slugs and codes in batches (no per-row query, D09)
-    for (const [i, chunk] of chunkArray(bulkRows, 500).entries()) {
-        await prisma.$transaction((tx) => bulkUpsertEmployees(tx, chunk, mode, false), { maxWait: 60_000, timeout: 120_000 });
-        await job.updateProgress(35 + Math.floor(((i + 1) / chunks.length) * 55));
+```go
+func (CleanArgs) InsertOpts() river.InsertOpts {
+    return river.InsertOpts{
+        MaxAttempts: 3,
+        UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
+            rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
+            rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+        }},
     }
-    await ImportCacheService.remove(PREFIX, import_id);
-    await redisClient.del(`${PREFIX}:lock:${import_id}`);    // release the execute lock on success
-    return { import_id, total: cache.total, ...counters };
 }
-
-export const createEmployeeImportWorker = () => {
-    const worker = new Worker<EmployeeImportJobPayload, EmployeeImportJobResult>(
-        QUEUES.EMPLOYEE_IMPORT,
-        async (job) => processEmployeeImportJob(job),
-        { connection: bullConnection, concurrency: 1, lockDuration: 60_000 },
-    );
-    worker.on("failed", async (job) => {
-        if (!job) return;
-        await redisClient.del(`${PREFIX}:lock:${job.data.import_id}`).catch((e: unknown) => logger.error("…", { error: … }));
-    });
-    return worker;
-};
 ```
 
-- Export the process function separately, so tests call it with a minimal job object.
-- `concurrency: 1` for imports: one import at a time protects the pool and keeps row order.
-- `lockDuration` above the longest step, or BullMQ treats the job as stalled and runs it again.
+River skips an insert when a unique job exists in one of the listed states. This replaces a Redis lock.
+Leave `completed` out of the list, or the next run is skipped as a duplicate (S1-F2).
+
+## 3. Worker (J06)
+
+```go
+type cleanupWorker struct {
+    river.WorkerDefaults[CleanArgs]
+    svc *service
+}
+
+func (w *cleanupWorker) Work(ctx context.Context, job *river.Job[CleanArgs]) error {
+    if job.Args.Days < RetentionDays {
+        return river.JobCancel(fmt.Errorf("refused payload"))  // a retry cannot fix it
+    }
+    res, err := w.svc.prune(ctx, job.Args.Days)   // chunks; asks ctx before each batch
+    if err != nil { return err }
+    return river.RecordOutput(ctx, map[string]int{"deleted": res.Deleted})
+}
+```
+
+- Validate the args before the first write. A bad payload returns `river.JobCancel`.
+- Check `ctx` between batches. A stopped worker leaves the rest, and River retries the job.
+- Return an error for an infrastructure failure. Row-level problems are data: put them in the output (capped).
+- A failed output record or audit write is logged and never fails a finished job.
 
 ## 4. Register
 
-```ts
-// src/worker.ts
-attachWorkerLogging(QUEUES.EMPLOYEE_IMPORT, createEmployeeImportWorker());
+```go
+func RegisterJobs(workers *river.Workers, pool *pgxpool.Pool, log *slog.Logger) []*river.PeriodicJob {
+    river.AddWorker(workers, newCleanupWorker(newService(pool, time.Now), log))
+    return []*river.PeriodicJob{ /* periodic jobs: schedules.md */ }
+}
 ```
 
-## 5. Enqueue
+Call it from `apps/api/cmd/worker/jobs.go`.
 
-From a service function, never from a controller (A04):
-- no DB change must match the job → enqueue directly (import execute, payroll run);
-- after a DB change, best effort → `void enqueue…()` after the write, with a recovery path
-  (`sheet-sync` skill);
-- after a DB change, must not be lost → open decision (J02, `backend-dev-flow/references/rules/jobs.md`).
+## 5. Insert and status
 
-Another feature that needs this job calls a function of the owning feature through a shared
-`src/lib/` primitive or its own route; it never builds the payload itself (A02, J07).
+Insert with the same transaction as the data change (J02, D03). The audit row commits with the job:
 
-## 6. Status endpoint
-
-```ts
-export const getStatus = async (importId: string, requesterEmail: string): Promise<ResponseEmployeeImportStatusDTO> => {
-    const job = await getEmployeeImportQueue().getJob(importId);
-    if (!job || job.data.actorEmail !== requesterEmail) throw new NotFoundError("Job import tidak ditemukan");   // owner check (S05)
-    const state = (await job.getState()) as ImportJobState;
-    return { import_id: importId, state, progress: Number(job.progress ?? 0), ...(job.returnvalue && { result: job.returnvalue }), ...(job.failedReason && { failedReason: job.failedReason }) };
-};
+```go
+err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+    res, err := d.Jobs.InsertTx(ctx, tx, args, nil)
+    if err != nil { return err }
+    if res.UniqueSkippedAsDuplicate { return httpx.Conflict("Pembersihan log sedang berjalan", "", nil) }
+    jobID = res.Job.ID
+    return audit.LogTx(ctx, tx, activity.Clean, "Memulai pembersihan log")
+})
+// then: httpx.WriteSuccess(w, http.StatusAccepted, map[string]any{"jobId": ...})
 ```
 
-Narrow `job.returnvalue` and `job.progress` with the result schema before you return them (G02).
+The status handler reads `Jobs.JobGet(ctx, id)`. A missing job or a job of another kind → 404. Map the River state to
+the contract word (`statusName` in `apps/api/internal/modules/activitylog/controller.go`). Read results from
+`row.Output()`. Check the owner when the job belongs to a user (S05).
 
-## 7. Tests
+## 6. Tests
 
-- The service and bulk functions get normal tests against the test database (T01, J03: running
-  the same chunk twice gives the same rows).
-- The process function gets a test with a fake job object (`{ data, updateProgress }`) and a
-  seeded cache; assert the rows, the progress calls, and the lock release.
-- Execute: lock conflict → 409, missing cache → 400, two parallel executes → one job.
-- Status: unknown id → 404, another user's job → 404.
-- Run the worker locally once (`backend-jobs` step 9).
+- `Work` with a fake job: `&river.Job[CleanArgs]{JobRow: &rivertype.JobRow{ID: 1}, Args: args}`
+  against the test database.
+- A bad payload → `*river.JobCancelError`, and no row deleted.
+- A cancelled context stops the run between batches.
+- A second insert while one waits → `UniqueSkippedAsDuplicate` → 409.
+- `Next(time)` of a schedule at fixed instants.

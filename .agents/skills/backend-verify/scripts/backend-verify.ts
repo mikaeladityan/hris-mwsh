@@ -4,15 +4,14 @@
 //
 //   bun .agents/skills/backend-verify/scripts/backend-verify.ts [--skip a,b] [--only a,b]
 //
-// Default steps: bun, prisma, migrate, conventions, arch, typecheck, shared, test, parity, web,
-// security. Optional step (runs only when named in --only): migration-test.
+// Default steps: bun, gate, contract, shared, test, parity, web, security. Optional steps (run only
+// when named in --only): vulncheck, migration-test.
 //
 // Database targets:
-// - migrate: `prisma migrate status` against the development database (an exported DATABASE_URL
-//   wins, else apps/api/.env) and the test database (apps/api/.env.test). Prisma CLI never reads
-//   .env.test by itself, so the script passes the URL explicitly.
-// - test, migration-test: an exported DATABASE_URL that is not a `_test` database is removed for
-//   the step, so Bun loads apps/api/.env.test. src/test/preload.ts still refuses a non-test target.
+// - test: an exported DATABASE_URL that is not a `_test` database is removed for the step, so
+//   dbtest (apps/api/internal/platform/db/dbtest) reads apps/api/.env.test.
+// - migration-test: applies the goose files and River's tables to the `_test` database named in
+//   apps/api/.env.test (a disposable database), then prints `migrate status`.
 
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -62,20 +61,8 @@ type Step = {
     optional?: boolean;
 };
 
-const DEFAULT_STEPS = [
-    "bun",
-    "prisma",
-    "migrate",
-    "conventions",
-    "arch",
-    "typecheck",
-    "shared",
-    "test",
-    "parity",
-    "web",
-    "security",
-] as const;
-const OPTIONAL_STEPS = ["migration-test"] as const;
+const DEFAULT_STEPS = ["bun", "gate", "contract", "shared", "test", "parity", "web", "security"] as const;
+const OPTIONAL_STEPS = ["vulncheck", "migration-test"] as const;
 const ALL_STEPS: readonly string[] = [...DEFAULT_STEPS, ...OPTIONAL_STEPS];
 
 const fail = (message: string, code: number): never => {
@@ -136,82 +123,36 @@ const databaseName = (url: string): string => {
     }
 };
 
-/**
- * The Prisma CLI must come from the workspace install. Without it, `bunx prisma` downloads the
- * newest release from the registry, which can be another major version with other commands.
- */
-const prismaMissing = (): string | null =>
-    [join(root, "node_modules", ".bin", "prisma"), join(api, "node_modules", ".bin", "prisma")].some((bin) => existsSync(bin))
-        ? null
-        : "Prisma CLI not installed in the workspace; run `bun install` first";
-
-const developmentDatabaseUrl = (): string | null =>
-    process.env.DATABASE_URL ?? envFileValue(join(api, ".env"), "DATABASE_URL");
-
 const testDatabaseUrl = (): string | null => envFileValue(join(api, ".env.test"), "DATABASE_URL");
 
-/** Removes an exported non-test DATABASE_URL, so Bun loads apps/api/.env.test for the step. */
+/** Removes an exported non-test DATABASE_URL, so dbtest reads apps/api/.env.test for the step. */
 const testEnv = (): Record<string, string | null> => {
     const exported = process.env.DATABASE_URL;
     return exported && !isTestDatabase(exported) ? { DATABASE_URL: null } : {};
 };
 
-const migrateCommands = (): Command[] | string => {
-    const missing = prismaMissing();
-    if (missing) return missing;
-    const commands: Command[] = [];
-    const development = developmentDatabaseUrl();
+/** `go run ./cmd/migrate <command>` on the `_test` database of apps/api/.env.test. */
+const migrationCommands = (): Command[] | string => {
     const test = testDatabaseUrl();
-    if (!development && !test) return "no DATABASE_URL (exported, apps/api/.env, or apps/api/.env.test)";
-    if (test && !isTestDatabase(test)) return `apps/api/.env.test DATABASE_URL must name a _test database (found ${databaseName(test)})`;
-    if (development) {
-        commands.push({
-            argv: ["bunx", "prisma", "migrate", "status"],
-            cwd: "apps/api",
-            env: { DATABASE_URL: development },
-            label: `bunx prisma migrate status   # development database ${databaseName(development)}`,
-        });
-    }
-    if (test && test !== development) {
-        commands.push({
-            argv: ["bunx", "prisma", "migrate", "status"],
-            cwd: "apps/api",
-            env: { DATABASE_URL: test },
-            label: `bunx prisma migrate status   # test database ${databaseName(test)}`,
-        });
-    }
-    return commands;
+    if (!test) return "no DATABASE_URL in apps/api/.env.test";
+    if (!isTestDatabase(test)) return `apps/api/.env.test DATABASE_URL must name a _test database (found ${databaseName(test)})`;
+    return ["up", "status"].map((command) => ({
+        argv: ["go", "run", "./cmd/migrate", command],
+        cwd: "apps/api",
+        env: { DATABASE_URL: test },
+        label: `go run ./cmd/migrate ${command}   # test database ${databaseName(test)}`,
+    }));
 };
 
 const steps: Step[] = [
     { id: "bun", rule: "AGENTS.md (Bun pin)", commands: () => [{ argv: ["bun", "scripts/check-bun-version.ts"] }] },
     {
-        id: "prisma",
-        rule: "D06",
-        // validate reads the datasource URL through prisma.config.ts; any well-formed URL works.
-        commands: () => {
-            const missing = prismaMissing();
-            if (missing) return missing;
-            const url = developmentDatabaseUrl() ?? "postgresql://user:pass@localhost:5432/db";
-            return [
-                { argv: ["bunx", "prisma", "validate"], cwd: "apps/api", env: { DATABASE_URL: url } },
-                { argv: ["bunx", "prisma", "generate"], cwd: "apps/api", env: { DATABASE_URL: url } },
-            ];
-        },
+        id: "gate",
+        rule: "go vet, gofmt, golangci-lint (depguard), sqlc diff, archtest → A01–A08, D04, G13",
+        commands: () => [{ argv: ["bun", "run", "gate"], cwd: "apps/api", env: { NODE_OPTIONS: "--max-old-space-size=8192" } }],
     },
-    { id: "migrate", rule: "D01", commands: migrateCommands },
-    {
-        id: "conventions",
-        rule: "R001–R013 → G01, G02, S02, D03, D04, D07, H01, H02, H05, A01, A05, E03, G06",
-        commands: () => [{ argv: ["bun", "run", "check:conventions"], cwd: "apps/api" }],
-    },
-    {
-        id: "arch",
-        rule: "L1–L3, D1, B1, C1, C2, N1, N2, S1, Q1–Q4 → A01–A08, J07",
-        commands: () => [{ argv: ["bun", "run", "check:arch"], cwd: "apps/api" }],
-    },
-    { id: "typecheck", rule: "G13", commands: () => [{ argv: ["bun", "run", "typecheck:heap"], cwd: "apps/api" }] },
-    { id: "shared", rule: "H01, H02 (R009)", commands: () => [{ argv: ["bun", "run", "gate"], cwd: "packages/shared" }] },
+    { id: "contract", rule: "H01, H06, H07 (bundle, generators, drift, tests)", commands: () => [{ argv: ["bun", "run", "gate"], cwd: "packages/contract" }] },
+    { id: "shared", rule: "H01 (form schemas satisfy the contract types)", commands: () => [{ argv: ["bun", "run", "gate"], cwd: "packages/shared" }] },
     {
         id: "test",
         rule: "T01–T08, T11 (T04)",
@@ -226,7 +167,7 @@ const steps: Step[] = [
     { id: "web", rule: "H06", commands: () => [{ argv: ["bunx", "turbo", "run", "typecheck", "--filter=@hris/web"], env: { NODE_OPTIONS: "--max-old-space-size=8192" } }] },
     {
         id: "security",
-        rule: "S01, H02, D04, H04, J06 (BSEC001–BSEC005)",
+        rule: "S01, H02, D04, H04 (BSEC001–BSEC004)",
         commands: () => {
             const head = spawnSync("git", ["symbolic-ref", "--short", "-q", "HEAD"], { cwd: root, encoding: "utf8" });
             const branch = head.status === 0 ? head.stdout.trim() : "";
@@ -250,12 +191,8 @@ const steps: Step[] = [
             return [{ argv: ["bun", "run", "check:security", "--", "--base", base.stdout.trim(), "--head", "HEAD"] }];
         },
     },
-    {
-        id: "migration-test",
-        rule: "D01, D13",
-        optional: true,
-        commands: () => [{ argv: ["bun", "run", "test:migration"], cwd: "apps/api", env: testEnv() }],
-    },
+    { id: "vulncheck", rule: "S08", optional: true, commands: () => [{ argv: ["bun", "run", "vulncheck"], cwd: "apps/api" }] },
+    { id: "migration-test", rule: "D01, D13", optional: true, commands: migrationCommands },
 ];
 
 const runCommand = (command: Command): boolean => {

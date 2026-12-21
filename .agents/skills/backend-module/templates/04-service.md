@@ -1,117 +1,115 @@
-# Template 04 — `<feature>.service.ts`
+# Template 04 — `service.go`
 
-The service holds the business rules and every Prisma call (A04, A05). Functional exports, no
-class. It never imports `hono`. Mutating functions take `actorEmail: string` (or an actor object
-with `id` and `email` when the module needs the account id) as the last parameter (S10).
+The service holds the business rules and every store call (A04, A05). A `Service` struct holds the pool, the logger,
+and the activity writer. It never imports `net/http` handler types. Mutating functions receive the actor as a parameter (S10).
+Copy `apps/api/internal/modules/rbac/service.go` and `service_division.go`.
 
-```ts
-import prisma from "../../../config/prisma.js";
-import { Prisma, type Employee } from "@prisma/client";
-import { GetPagination } from "../../../lib/utils/pagination.js";
-import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
-import { BadRequestError, NotFoundError } from "../../../lib/errors.js";
-import { isPrismaNotFoundError, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
-import type { PaginatedResponse } from "../../../types/index.js";
-import type { QueryEmployeeDTO, RequestEmployeeDTO, ResponseEmployeeDTO } from "./employee.schema.js";
-import { enqueueEmployeeSync } from "./queue/employee-sync.queue.js";
+```go
+package employee
 
-// ── Private helpers ── (template 03: EMPLOYEE_SORT_KEYS, buildListWhere, buildOrderBy, mapResponse)
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 
-const employeeNotFound = () => new NotFoundError("Karyawan tidak ditemukan");
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
-/** Maps a unique violation to the field the user must change (E03). */
-const mapDuplicate = (err: unknown): never => {
-    if (isPrismaUniqueErrorOn(err, "code")) throw new BadRequestError("Nomor karyawan sudah digunakan");
-    if (isPrismaUniqueErrorOn(err, "phone")) throw new BadRequestError("Nomor telepon karyawan sudah digunakan");
-    if (isPrismaUniqueErrorOn(err, "slug")) throw new BadRequestError("Nama karyawan sudah digunakan");
-    throw err;
-};
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+)
 
-// ── Exported service functions ───────────────────────────────────────────────
+// Service holds the dependencies of the module.
+type Service struct {
+	pool     *pgxpool.Pool
+	log      *slog.Logger
+	activity *activity.Writer
+}
 
-/** Lists active (or trashed) employees with filters, sort, and offset pagination. */
-export const list = async (query: QueryEmployeeDTO): Promise<PaginatedResponse<ResponseEmployeeDTO, QueryEmployeeDTO>> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
-    const where = buildListWhere(query);
-    const [items, total] = await Promise.all([
-        prisma.employee.findMany({ where, skip, take, orderBy: buildOrderBy(query) }),
-        prisma.employee.count({ where }),
-    ]);
-    return { items: items.map(mapResponse), total, page: Number(query.page ?? 1), take, query };
-};
+func NewService(pool *pgxpool.Pool, log *slog.Logger) *Service {
+	return &Service{pool: pool, log: log, activity: activity.New(pool, log)}
+}
 
-/** Returns one active employee. Throws NotFoundError when missing or trashed. */
-export const detail = async (slug: string): Promise<ResponseEmployeeDTO> => {
-    const row = await prisma.employee.findUnique({ where: { slug } });
-    if (!row || row.deleted_at !== null) throw employeeNotFound();
-    return mapResponse(row);
-};
+func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 
-/** Creates an employee. Throws BadRequestError on a duplicate code, phone, or name. */
-export const create = async (data: RequestEmployeeDTO, actorEmail: string): Promise<ResponseEmployeeDTO> => {
-    const slug = normalizeSlug(data.name);                        // server-computed identity (S10)
-    const code = data.code?.toUpperCase() ?? (await buildCode(data.name));
-    try {
-        const row = await prisma.employee.create({
-            data: { ...data, code, slug, updated_by: actorEmail },
-        });
-        void enqueueEmployeeSync({ action: "upsert", employeeId: row.id, slug: row.slug }); // best effort (C03, J02)
-        return mapResponse(row);
-    } catch (err: unknown) {
-        return mapDuplicate(err);                                 // no pre-check SELECT (TOCTOU)
-    }
-};
-
-/** Updates an employee. The slug never changes. Throws NotFoundError or BadRequestError. */
-export const update = async (slug: string, data: Partial<RequestEmployeeDTO>, actorEmail: string): Promise<ResponseEmployeeDTO> => {
-    const { code, ...rest } = data;
-    try {
-        const updated = await prisma.employee.updateMany({
-            where: { slug, deleted_at: null },                     // guard in the write (D12)
-            data: { ...rest, ...(code !== undefined && { code: code.toUpperCase() }), updated_by: actorEmail },
-        });
-        if (updated.count === 0) throw employeeNotFound();
-    } catch (err: unknown) {
-        if (err instanceof NotFoundError) throw err;
-        mapDuplicate(err);
-    }
-    return detail(slug);
-};
-
-/** Moves an employee to the trash. Throws NotFoundError, or BadRequestError when already trashed. */
-export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
-    const existing = await prisma.employee.findUnique({ where: { slug } });
-    if (!existing) throw employeeNotFound();
-    const result = await prisma.employee.updateMany({
-        where: { slug, deleted_at: null },
-        data: { deleted_at: new Date(), updated_by: actorEmail },
-    });
-    if (result.count === 0) throw new BadRequestError("Karyawan sudah ada di trash");
-    void enqueueEmployeeSync({ action: "delete", employeeId: existing.id, slug });
-    return { deleted: true };
-};
+// inTx runs fn in one transaction with the generated queries bound to it (D03).
+func (s *Service) inTx(ctx context.Context, fn func(q *store.Queries) error) error {
+	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error { return fn(store.New(tx)) })
+}
 ```
 
-Rules this template shows:
-- Name the input `data` so `prisma.x.update({ where, data })` reads naturally; Prisma skips
-  `undefined` fields and writes `null` for an explicit clear.
-- Two or more writes → one `prisma.$transaction(async (tx) => …)` (D03, R003). The example writes
-  once per function, so it needs none.
-- A state change is a conditional write with a `count` check (D12), not read-then-write.
-- No `await` inside a loop over rows (D09). No external IO inside a transaction (D03).
-- A best-effort side effect runs after the write with `void` (C03). A required side effect is a
-  BullMQ job (`backend-jobs`).
-- JSDoc line on every exported function that throws (G14).
+## Read
 
-## Document services (money, balances, status)
+```go
+// GetEmployee returns one active employee. A trashed row is missing.
+func (s *Service) GetEmployee(ctx context.Context, slug string) (employeeDTO, error) {
+	row, err := store.New(s.pool).GetEmployeeBySlug(ctx, slug)
+	if isNoRows(err) {
+		return employeeDTO{}, errEmployeeNotFound()
+	}
+	if err != nil {
+		return employeeDTO{}, fmt.Errorf("get employee: %w", err)
+	}
+	return toEmployeeDTO(row), nil
+}
+```
 
-A function that posts a document, money, or a balance change (for example a payroll run or a
-leave balance) adds these steps, in this order:
+## Create — map the unique violation (E03)
 
-1. `idempotency_key` in the Request schema; `scope = \`${OPERATION}:${actor.id}\``;
-   `requestHash = hashRequest({...})` from `src/lib/idempotency.ts` (S11).
-2. Replay check before any other check.
-3. `prisma.$transaction`: document-number or row lock (D14) → replay check again → version and
-   status checks (D12) → effect rows with the idempotency fields → change row (S02, S17).
-4. `catch` → map the unique race on (scope, key) to the winner's result.
-5. The result carries `replayed: boolean` so the controller can return 200 instead of 201 for a replay.
+```go
+func (s *Service) CreateEmployee(ctx context.Context, in createInput, actorEmail string) (employeeDTO, error) {
+	row, err := store.New(s.pool).InsertEmployee(ctx, store.InsertEmployeeParams{
+		ID: newID(), Slug: slugOf(in.Name), Name: in.Name, Email: narg(in.Email), UpdatedBy: actorEmail,
+	})
+	if pgCode(err) == pgUniqueViolation {
+		return employeeDTO{}, errEmployeeEmailTaken() // no pre-check read (E03)
+	}
+	if err != nil {
+		return employeeDTO{}, fmt.Errorf("create employee: %w", err)
+	}
+	return toEmployeeDTO(row), nil
+}
+```
+
+## Soft delete — one conditional update (D12)
+
+```go
+func (s *Service) SoftDelete(ctx context.Context, slug, actorEmail string) error {
+	n, err := store.New(s.pool).SoftDeleteEmployee(ctx, store.SoftDeleteEmployeeParams{Slug: slug, UpdatedBy: actorEmail})
+	if err != nil {
+		return fmt.Errorf("delete employee: %w", err)
+	}
+	if n == 0 {
+		return errEmployeeNotFound() // a parallel delete cannot run twice
+	}
+	return nil
+}
+```
+
+Restore mirrors it with `RestoreEmployee`. Map `23505` on restore when another active row owns the unique value.
+
+## Two or more writes — one transaction (D03)
+
+```go
+err := s.inTx(ctx, func(q *store.Queries) error {
+	if err := takeLock(ctx, q, lockEmployeeOrder); err != nil { // fixed lock order (D14)
+		return err
+	}
+	if _, err := q.InsertEmployee(ctx, params); err != nil {
+		return err
+	}
+	return q.InsertEmployeeHistory(ctx, historyParams)
+})
+```
+
+## Rules
+
+- Every write path that changes state is atomic: a conditional update or a locked check-then-act (D12, D14).
+- A function that may join a caller's transaction takes `store.DBTX` instead of the pool (A05).
+- No network call inside `db.InTx` (S3, Google, HTTP).
+- The activity log is written by the handler after success (`s.activity.Log`), or by `LogTx` in the same transaction when the entry must commit with the data.
+- A map from a store row to the generated response type is one small function (`toEmployeeDTO`). It never returns a credential field (H04).
+- Wrap an unexpected error with `fmt.Errorf("...: %w", err)`. `httpx.WriteError` logs it once and answers a generic 500 (E04).
+- A best-effort side effect (a mirror, a notification) runs after the commit and logs its own failure (G06). A side effect that must not be lost uses `InsertTx` (`../../backend-jobs/SKILL.md`).
