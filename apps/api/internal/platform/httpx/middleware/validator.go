@@ -156,6 +156,8 @@ var (
 	reasonPattern  = regexp.MustCompile(`^at '([^']*)': (.*)$`)
 	missingPattern = regexp.MustCompile(`^missing propert(?:y|ies):? '?([^',]+)'?`)
 	keywordPattern = regexp.MustCompile(`^([A-Za-z]+): `)
+	// A format validator that fails wraps its own message: `'bad' is not valid email: <message>`.
+	formatPattern = regexp.MustCompile(`^.* is not valid [A-Za-z0-9-]+: (.+)$`)
 )
 
 // schemaIssues turns one SchemaError into issues. The 2020-12 validator puts one line per failure in
@@ -188,6 +190,10 @@ func schemaIssue(e *openapi3.SchemaError, reason string, prefix []any) issue {
 		}
 	}
 	keyword := e.SchemaField
+	if m := formatPattern.FindStringSubmatch(detail); m != nil {
+		detail = m[1]
+		keyword = "format"
+	}
 	if m := missingPattern.FindStringSubmatch(detail); m != nil {
 		path = append(path, m[1])
 		keyword = "required"

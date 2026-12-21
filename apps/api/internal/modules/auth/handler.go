@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/mail"
 	"strings"
 	"time"
 
@@ -85,29 +84,13 @@ func (h *handler) refreshToken(r *http.Request, body contract.RequestRefresh) st
 	return ""
 }
 
-// loginBody is RequestLogin with a plain email: the request validator does not check `format: email`, so
-// the handler does, and answers 422 as the zod schema did.
-type loginBody struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-}
-
-func validEmail(s string) bool {
-	addr, err := mail.ParseAddress(s)
-	return err == nil && addr.Address == s
-}
-
 func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
-	var in loginBody
+	// The request validator checked `format: email` and the lengths before this handler runs.
+	var in contract.RequestLogin
 	if err := decodeJSON(r, &in); err != nil {
 		return err
 	}
-	if !validEmail(in.Email) {
-		return httpx.Validation("Validasi gagal", []map[string]any{
-			{"code": "invalid_format", "path": []any{"email"}, "message": "Invalid email address"},
-		})
-	}
-	session, err := h.svc.Login(r.Context(), strings.ToLower(in.Email), in.Password, device(r))
+	session, err := h.svc.Login(r.Context(), strings.ToLower(string(in.Email)), in.Password, device(r))
 	if err != nil {
 		return err
 	}
