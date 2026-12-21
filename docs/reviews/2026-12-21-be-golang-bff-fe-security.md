@@ -14,6 +14,23 @@ Skill: frontend-security-review
 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | conventions, arch, `tsc --noEmit` clean; logic suite: Test Files 116 passed, Tests 855 passed |
 | `bun run --cwd apps/web test:ui` | 0 | Test Files 61 passed, Tests 335 passed |
 
+Re-run after the fixes (HEAD `cedf987`, before this evidence commit):
+
+| Command | Exit code | Last output |
+| --- | --- | --- |
+| `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | conventions `0 error, 0 warn`; arch Test Files 5 passed, Tests 13 passed; `tsc --noEmit` clean; logic suite Test Files 119 passed, Tests 886 passed |
+| `bun run --cwd apps/web test:ui` | 0 | Test Files 61 passed, Tests 335 passed |
+| `bun run --cwd apps/web build` | 0 | `Generated .output/nitro.json` |
+| `bun run check:audit` | 1 | `11 vulnerabilities (2 critical, 4 high, 4 moderate, 1 low)`; see the audit note below |
+| Production smoke: `bun .output/server/index.mjs` on port 3997, `curl` of `/login`, a CSRF 403, and a real server function | n/a | each answer carries `content-security-policy` (script-src `'self' 'nonce-…'`), `x-content-type-options: nosniff`, `referrer-policy: strict-origin-when-cross-origin`; the server function answer also has `cache-control: private, no-store` |
+| Dev smoke: `vite dev` on port 3998, `curl` of `/login` | n/a | CSP with the relaxed `script-src 'self' 'unsafe-inline' 'unsafe-eval'` and `connect-src 'self' ws: wss:` |
+
+Audit note: `bun audit` lists cross-spawn, glob, minimatch, semver, unzipper, vite 8.3.5, and ws. None of them is `ioredis`.
+The same versions are in `bun.lock` at the fork SHA `f85de40` (`vite@8.3.5`, `ws@8.21.3`, `cross-spawn@7.0.6`), and the diff of this track
+adds only the two lines of `ioredis` and `@hris/contract`. The failure exists before this track. This launch may install no package,
+so it leaves the versions as they are. The orchestrator decides the dependency update (for example `vite` 8.3.7 or later).
+`bun run check:security` is not run in this launch; the orchestrator runs it after this commit.
+
 ## Method
 
 The review read every server-side file of the BFF (`start.ts`, `csrf.ts`, `session.server.ts`, `session.middleware.ts`,
@@ -116,7 +133,7 @@ Order: most severe first. Rule IDs: FS = frontend-dev-flow security rules; BR an
 
 ## Remediation
 
-Proposed fixes. Nothing is fixed in this launch (Outcome: checkpoint).
+Proposed fixes of the checkpoint launch (Outcome: checkpoint, nothing fixed then). The fix launch applied them; see Dispositions.
 
 1. Add a per-call option, for example `keepSessionOn401: true`, to `callAsSession`. `meChangePasswordFn` sets it. For that call
    `settleFailure` returns the failure and does not delete the session. A test (RED first): a 401 for `/api/app/me/password` keeps the
@@ -143,10 +160,53 @@ Proposed fixes. Nothing is fixed in this launch (Outcome: checkpoint).
 10. Deploy note in `docs/`: Redis needs a password, a private network, and no open snapshot. Owner: ARC / deploy docs.
 11. Run the "verify after merge" items in the whole-branch CODE review of O7.
 
+## Dispositions
+
+The orchestrator set these dispositions. Each fix was test-first: the new test failed before the code change and passed after it.
+
+| # | Disposition | Fix commit | What changed, and the test |
+| --- | --- | --- | --- |
+| 1 | Accepted, fixed | `f01530e` | `callAsSession` takes `keepSessionOn401`. `meChangePasswordFn` sets it. A 401 keeps the Redis key and the cookie. The failure carries `sessionKept: true`, and `unwrapBff` runs no session handler for it. Tests: `session-call.server.test.ts`, `bff-result.test.ts`. |
+| 2 | Accepted, fixed in this track | `cedf987` | One request middleware in `start.ts` sets the CSP, `X-Content-Type-Options`, and `Referrer-Policy` on every answer. Tests: `csp.test.ts`, `start.wiring.test.ts`, and the production smoke above. |
+| 3 | Accepted, fixed | `317abea` | The `isServer` return left `requirePermission` and `requireUserManagementAccess`. Test: `route-guard.server.test.ts` (with `isServer` true, a user without the key gets the redirect). |
+| 4 | Accepted, fixed | `d0345cd` | On the server without a request context the jotai store throws. The browser store stays where `window` exists. Test: `store.request-scope.test.ts`. |
+| 5 | Accepted, fixed | `a05d295` | `requireSessionMiddleware` sets `private, no-store` before it resolves the session, success included (`guardSession` in `session-guard.server.ts`). Tests: `session-guard.server.test.ts`, `start.wiring.test.ts` (`meProfileFn`), and the production smoke. |
+| 6 | Accepted, fixed | `aa6a061` | The Vite `server.proxy` and the Nitro `devProxy` are gone. `VITE_API_URL` and `VITE_API_PREFIX` left `.env.example`, `env.d.ts`, and the README. A grep found no reader. No proxy entry stays: no remaining code path needs one. Test: `start.wiring.test.ts`. |
+| 7 | Accepted, fixed | `a05d295` | `rotate` keeps the old key with its old data for 15 s (`EXPIRE`) instead of `DEL`. `destroy` and `signOut` still delete at once, and a sign-in over an existing cookie deletes the former key at once. Tests: `session.server.test.ts`, `session-call.server.test.ts`. |
+| 8 | Accepted, fixed | `a05d295` | A busy refresh lock gives `SessionError(503)`. The middleware, `loadShellSession`, and the file routes keep the cookie for 503 and clear it only for 401. Tests: `session.server.test.ts`, `session-guard.server.test.ts`, `auth-session.server.test.ts`, `file-route.server.test.ts`. |
+| 9 | Accepted, fixed | `f9fb1fc` | `APP_ORIGIN` and `API_URL` are stored as `URL.origin`; a path, a query, a fragment, or credentials fail at start. `X-Client-IP` goes out only for an address that `node:net` `isIP` accepts. `.env.example` has the `TRUSTED_PROXY=true` note. Tests: `server-env.test.ts`, `api.server.test.ts`. |
+| 10 | Accepted risk (ADR 0033 item 3) | none | No code change. The Redis deploy note (password, private network, no open snapshot) goes to the records task T26. Owner: the orchestrator. |
+| 11 | Deferred to the O7 whole-branch review | none | The Go API is not merged on this track. The "verify after merge" items stay in the O7 CODE review. |
+
+### CSP choices (finding 2)
+
+TanStack Start 1.168 supports a nonce: `router.options.ssr.nonce` marks its inline scripts, and `HeadContent` writes the
+`<meta property="csp-nonce">` that the browser reads (checked in the installed `@tanstack/router-core` source, not from memory).
+
+- `default-src 'self'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`, `object-src 'none'`.
+- Production `script-src 'self' 'nonce-<per request>'`. No `'unsafe-inline'`, no `'unsafe-eval'`. The nonce is 128 bits from the CSPRNG, new per request.
+- `style-src 'self' 'unsafe-inline'` (Radix inline styles), as the orchestrator allowed.
+- `img-src 'self' data: blob: https:`. The profile photo URL comes from the API and its storage host is a deploy setting, so the policy allows any `https:` image.
+  A deploy can narrow it to the storage origin. This is a choice the ADR did not make.
+- `font-src 'self' data:` (Poppins is bundled with `@fontsource`). `connect-src 'self'` in production.
+- Development only (`NODE_ENV !== "production"`): `script-src 'self' 'unsafe-inline' 'unsafe-eval'` and `connect-src 'self' ws: wss:`, because the React refresh preamble and Vite HMR write inline code.
+  A nonce is not sent in development, because a nonce makes the browser ignore `'unsafe-inline'`. The dev header was checked with `curl`; a browser run of HMR was not done.
+- The middleware runs first in `requestMiddleware`, so the CSRF 403 carries the headers too. It sets them with `setResponseHeader` and again on the final `Response`:
+  the 403 that the CSRF middleware builds itself did not get the `setResponseHeader` copy (found with `curl` on the production build).
+- Not done: `Strict-Transport-Security` and `Permissions-Policy`. The task did not ask for them. HSTS belongs to the TLS layer of the deploy.
+
+Other design choices that the ADR did not decide:
+
+- A sign-in over an existing cookie deletes the former key at once (finding 7). A sign-in changes the identity, so the former session gets no grace time.
+- The 503 answer uses the code `SESSION_BUSY` and the message `Sesi sedang disegarkan, coba lagi`. The browser gets a thrown `Response` with status 503, as it gets for 401.
+- `BffFailure.sessionKept` (finding 1) is a new field of the wire value of the BFF; it is not part of the API contract.
+
 ## Re-review:
 
-Not done in this launch. The launch ends at the checkpoint and fixes nothing. The scan `bun run check:security` is not run:
-the orchestrator runs it after the evidence commit and after the fixes. Verification of this review: `apps/web` gate exit 0 and
-`test:ui` exit 0 (table above). Source commit reviewed: `4077066`.
+Re-review: fix commits `f01530e`, `317abea`, `d0345cd`, `a05d295`, `f9fb1fc`, `aa6a061`, and `cedf987` (range `aca60f0..cedf987`) were checked with
+`NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` (exit 0), `bun run --cwd apps/web test:ui` (exit 0),
+`bun run --cwd apps/web build` (exit 0), and a production and a dev smoke with `curl` (headers listed above). Findings 1 to 9 are fixed. Finding 10 is an accepted risk.
+Finding 11 is deferred to O7. Open items outside the findings: `bun run check:audit` exits 1 because of advisories that exist at the fork SHA and do not involve `ioredis`
+(audit note above), and `bun run check:security` is for the orchestrator to run.
 
-Status: OPEN (11 findings, 0 fixed; PASS needs fixes of findings 1 to 9 or a recorded rejection with evidence)
+Status: PASS
