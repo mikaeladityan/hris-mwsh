@@ -85,7 +85,7 @@ Out of scope:
 | BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | implemented |
 | BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
 | BR7 | A scoped Warehouse key meets the `warehouse:read` prerequisite (BR3) and has its own delegation case (BR5). The rules and examples are `docs/modules/warehouse/access-scope/README.md` BR14, BR15, AC23–AC28. | shared resolver + FE + backend | implemented |
-| BR8 | A Division name is unique among the Divisions with the same parent, case-insensitive. A hidden Division counts. The root Divisions (no parent) are one sibling group. A duplicate answers 409 "Nama divisi sudah digunakan di induk yang sama". Source: `service_division.go:153-166`, rule D13. | backend service (under `lockDivisionTree`) + unique index | planned (docs/plans/2026-12-21-division-name-unique.md) |
+| BR8 | A Division name is unique among the Divisions with the same parent, case-insensitive. A hidden Division counts. The root Divisions (no parent) are one sibling group. A duplicate answers 409 "Nama divisi sudah digunakan di induk yang sama". Source: `service_division.go:153-166`, rule D13. | backend service (under `lockDivisionTree`) + unique index | implemented (docs/plans/2026-12-21-division-name-unique.md) |
 
 ## Acceptance criteria
 
@@ -108,7 +108,7 @@ Out of scope:
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
 | AB1 | Privilege escalation through auto-add | An admin without a prerequisite key selects a key; the editor auto-adds the prerequisite (since 2026-11-22 the PO draft bundle no longer holds `warehouse:read`) | The save is refused by delegation (403); nothing changes | BR5, S14 | existing delegation route test | implemented |
-| AB2 | Duplicate through a parallel or unchecked write | Two writes of one sibling name commit at the same time, or a new code path skips `assertSiblingNameFree` | One write succeeds; the other answers 409 (BR8); the table never holds two sibling rows with one name | BR8, D13, D14 | AC9, AC10 | planned |
+| AB2 | Duplicate through a parallel or unchecked write | Two writes of one sibling name commit at the same time, or a new code path skips `assertSiblingNameFree` | One write succeeds; the other answers 409 (BR8); the table never holds two sibling rows with one name | BR8, D13, D14 | AC9, AC10 | implemented |
 
 ## SOP decisions
 
@@ -117,7 +117,7 @@ Out of scope:
 | H01 | Level map and dependency map in `packages/shared/src/rbac/` as explicit data per key, tested against the registry | One source; deterministic for all 148 keys; a new key fails the test until it gets a level |
 | H06 | No wire contract change | The save stays `PUT /roles/:id/permissions` with the full list |
 | S14 | Delegation stays the backend authority | Auto-add is UX only |
-| D13 | BR8 has a database constraint: the unique expression index `divisions_sibling_name_key` on `(COALESCE(parent_id, ''), lower(name))`, in goose migration `00002` (planned, docs/plans/2026-12-21-division-name-unique.md). No `deleted_at` filter: a hidden Division counts | `NULLS NOT DISTINCT` needs PostgreSQL 15; the repo supports 14 or later |
+| D13 | BR8 has a database constraint: the unique expression index `divisions_sibling_name_key` on `(COALESCE(parent_id, ''), lower(name))`, in goose migration `00002` (implemented, docs/plans/2026-12-21-division-name-unique.md). No `deleted_at` filter: a hidden Division counts | `NULLS NOT DISTINCT` needs PostgreSQL 15; the repo supports 14 or later |
 | D14 | The service check stays under `lockDivisionTree`; create and update map a unique violation of `divisions_sibling_name_key` to the BR8 409 and of `divisions_slug_key` to the slug 409, by constraint name | A writer that skips the lock still gets 409, never 500 |
 | D11 | The migration refuses a database that holds duplicate sibling names: it raises an error that names them and changes nothing (Q1) | No silent rename of data |
 

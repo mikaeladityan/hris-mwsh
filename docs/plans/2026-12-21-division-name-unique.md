@@ -126,3 +126,5 @@ Format and writer: `docs/ai-development-flow.md` §7.
 | T7 | T7 | claude:sonnet | ff94687 → 7bb273d | `go test -race -count=1 -run 'SiblingName' ./internal/modules/rbac/` RED then GREEN; rbac package; `typecheck` | 0 | RED: update clash 500, slug message on create; GREEN: 5 new tests pass; orchestrator rerun at 3f0b664: SiblingName tests, rbac package, `go build ./...` exit 0 |
 | self-review BE | T8 | claude:sonnet | 7bb273d → 3f0b664 | `backend-security-review` | 0 | `docs/reviews/2026-12-21-division-name-unique-security.md`: 0 findings, Status PASS |
 | hand-off BE | T9 | claude:sonnet | 3f0b664 | – | 0 | next ARC (Mikael Aditya N) for records |
+| T10 records | T10 | claude:opus | da86b41 | edit `docs/modules/rbac/README.md`, `docs/prd/README.md` | 0 | BR8, AB2, D13 say `implemented` (D11 and D14 have no status cell); PRD row `rbac` `implemented`, `Next: -` |
+| hand-off ARC | T11 | claude:opus | records commit | – | 0 | next QA (Mikael Aditya N) |
