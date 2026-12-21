@@ -11,7 +11,20 @@ describe("start.ts (ADR 0033 §4, BR5, AC6)", () => {
 
   it("registers the CSRF middleware as a request middleware, so it covers every server function URL and server route", () => {
     expect(start).toContain("createCsrfMiddleware(csrfMiddlewareOptions(");
-    expect(start).toMatch(/requestMiddleware:\s*\[csrf\]/);
+    expect(start).toMatch(/requestMiddleware:\s*\[securityHeaders,\s*csrf\]/);
+  });
+
+  it("registers the security header middleware first, so every answer carries the CSP (T21 finding 2, X6)", () => {
+    expect(start).toMatch(/requestMiddleware:\s*\[securityHeaders,\s*csrf\]/);
+    expect(start).toContain("applySecurityHeaders(");
+    expect(start).toContain("stampSecurityHeaders(result.response");
+    expect(start).toContain("setResponseHeader");
+    expect(start).toContain("rememberCspNonce(");
+  });
+
+  it("gives the nonce to the router on the server; HeadContent writes the csp-nonce meta tag for the browser", () => {
+    expect(source("router.tsx")).toContain("nonce: requestCspNonce()");
+    expect(source("app/__root.tsx")).toContain("<HeadContent />");
   });
 
   it("takes the allowed origin from the server env, not from the request", () => {
