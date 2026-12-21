@@ -1,8 +1,10 @@
 package httpx_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -227,5 +229,28 @@ func TestChainRunsMiddlewareOutsideIn(t *testing.T) {
 
 	if strings.Join(order, ",") != "a,b,handler" {
 		t.Fatalf("order = %v", order)
+	}
+}
+
+// S1-F11: the request deadline ends a handler with context.DeadlineExceeded, often wrapped by a driver.
+// The TypeScript API answered the hono/timeout 504 HttpException, not a 500.
+func TestWriteErrorDeadlineExceededIs504WithTheHttpExceptionBody(t *testing.T) {
+	for name, err := range map[string]error{
+		"bare":    context.DeadlineExceeded,
+		"wrapped": fmt.Errorf("user: list: %w", context.DeadlineExceeded),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/x", nil)
+			httpx.WriteError(rec, req, err)
+
+			if rec.Code != 504 {
+				t.Fatalf("status = %d, want 504", rec.Code)
+			}
+			body := decode(t, rec)
+			if body["error"] != "HttpException" || body["code"] != "HTTP_EXCEPTION" || body["message"] != "Gateway Timeout" || body["success"] != false {
+				t.Fatalf("body = %v", body)
+			}
+		})
 	}
 }

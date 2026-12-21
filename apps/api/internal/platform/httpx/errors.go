@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -100,7 +101,14 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	requestID := RequestIDFrom(r.Context())
 
 	var appErr *AppError
-	if !errors.As(err, &appErr) {
+	if errors.As(err, &appErr) {
+		// An AppError keeps its own status.
+	} else if errors.Is(err, context.DeadlineExceeded) {
+		// The request deadline of the Timeout middleware passed (S1-F11). The TypeScript hono/timeout
+		// answered a 504 HttpException.
+		slog.WarnContext(r.Context(), "request deadline exceeded", "error", err.Error(), "requestId", requestID)
+		appErr = HTTPException(http.StatusGatewayTimeout, "Gateway Timeout")
+	} else {
 		slog.ErrorContext(r.Context(), "unhandled error", "error", err.Error(), "requestId", requestID)
 		appErr = &AppError{500, "InternalServerError", "INTERNAL_SERVER_ERROR", "Internal Server Error", nil, 0}
 	}
