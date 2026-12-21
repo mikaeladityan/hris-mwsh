@@ -1,6 +1,8 @@
 # L573 — Serial test runs share fixture caches and leftover rows
 
-Date: 2026-12-17 · Area: backend · Source: verify · Status: active
+Retired: the Bun `--serial` harness with one preload reset is gone; `dbtest` clones one database per Go package (2026-12-22, ADR 0031).
+
+Date: 2026-12-17 · Area: backend · Source: verify · Status: retired
 Keywords: serial, fixture, cache, leftover, size, 9961, readdir, ci, 890
 
 ## Symptom

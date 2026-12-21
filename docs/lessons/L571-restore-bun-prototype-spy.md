@@ -1,6 +1,8 @@
 # L571 — Restore a spy on a shared Bun prototype in afterAll
 
-Date: 2026-12-16 · Area: backend · Source: verify · Status: active
+Retired: `apps/api` no longer runs `bun test`; the Bun `S3Client` spy and its test files are gone (2026-12-22, ADR 0031).
+
+Date: 2026-12-16 · Area: backend · Source: verify · Status: retired
 Keywords: spyOn, prototype, S3Client, mockRestore, afterAll, leak, ci, presign
 
 ## Symptom

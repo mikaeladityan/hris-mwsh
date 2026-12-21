@@ -49,6 +49,8 @@ The `contract` task commits these before the `fe` task starts (flow §6.2, H07).
 | Permission keys | `packages/contract/permissions.yaml` | The attachment inherits the owner permission. A `me/` route has no key (S01 exception) |
 | Error codes | Go: `IMAGE_TOO_LARGE` (413), `IMAGE_PROCESS_ERROR` (500), `S3_UPLOAD_ERROR`, `S3_PRESIGN_ERROR`; a bad type is a 422 validation error. BFF: `PAYLOAD_TOO_LARGE` (413), `UNSUPPORTED_IMAGE_TYPE` (422) | A document feature adds `DOCUMENT_FILE_TOO_LARGE` (413) and `DOCUMENT_FILE_INVALID` (400) |
 
+Probe a library input limit with every character class before you write the limit as a rule (L569).
+
 Contract-lock order: goose migration → OpenAPI path and schemas → permission keys when new →
 `bun run --cwd packages/contract gate` → commit, record the SHA.
 

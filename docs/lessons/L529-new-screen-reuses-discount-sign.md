@@ -1,6 +1,8 @@
 # L529 — A screen added after the discount rule showed the discount without its sign
 
-Date: 2026-12-10 · Area: frontend · Source: user · Status: active
+Retired: HRIS has no PO module; the wizard, po-discount BR8, and `formatDeduction` are gone (2026-12-22, ADR 0031).
+
+Date: 2026-12-10 · Area: frontend · Source: user · Status: retired
 Keywords: discount, charge, treatment, formatdeduction, summary, wizard, po
 
 ## Symptom

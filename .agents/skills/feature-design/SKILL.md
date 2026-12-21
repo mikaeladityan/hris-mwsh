@@ -81,6 +81,7 @@ all modules, grouped by module, with at most 5 questions per module.
 Before a design adds a database invariant, grep its columns in `scripts/`, seeds, and test fixtures (L137).
 Before a design loosens or moves a validation rule, grep the goose files in `apps/api/migrations/` for CHECK constraints on its columns.
 Do the same before a design adds a value to a text column. The OpenAPI enum does not show CHECK constraints (L261, L546).
+Before a design moves rows into existing tables, list every CHECK and trigger of each target table (L574).
 Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table (L290).
 Before a design adds a balance kept per period (for example a leave balance per year), name what writes its balance row in each new period. Every balance read uses the rows of its exact period (L238).
 Before moving static registry keys to data, grep every helper import and key parser; name each in the design (L202).
