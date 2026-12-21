@@ -1,111 +1,148 @@
 # Example — Domain Action with a State Transition
 
-`POST /leave/requests/:slug/cancel` cancels an approved leave request and returns its days to the
+`POST /api/app/leave/requests/{slug}/cancel` cancels an approved leave request and returns its days to the
 balance. It shows every integrity rule a document action needs: replay first (S11), a row lock
 (D14), a version and status check (D12), a cancellation row instead of an edit (S13), an atomic
 balance change (D08), and an activity log only for the first success (S02).
 This is a pattern for the target leave domain (`docs/product-context.md`), not existing code.
-HRIS code with the same parts: `src/lib/idempotency.ts` (`hashRequest`, `assertSameRequest`) and
-the RBAC services (row and advisory locks).
+HRIS code with the same parts: the RBAC services take row and advisory locks
+(`apps/api/internal/modules/rbac/service_account.go`, `apps/api/internal/modules/rbac/helpers.go`).
+HRIS has no Go idempotency helper yet; the first S11 endpoint adds one to `apps/api/internal/platform/`.
 
-## Contract (`@hris/shared` base schema, derived inline in the route)
+## Contract (spec)
 
-The shared file exports only the base `RequestLeaveRequestSchema` (it holds `expected_version`,
-`idempotency_key`, `reason`, and the create fields). The route derives the action body inline,
-so no derived schema is exported (H01, Iron Law). Inline is enough here because `.required()`
-makes the lock field required again. An action body can need a field that the base schema does
-not hold. Then export a `Request<F><Action>Schema` + DTO (`backend-dev-flow/references/rules/api.md` → H01):
-
-```ts
-// leave-request.route.ts — routes pick and require fields from the shared base schema
-const CancelLeaveRequestSchema = RequestLeaveRequestSchema
-    .pick({ expected_version: true, idempotency_key: true, reason: true })
-    .required({ expected_version: true });
-```
+The request schema `RequestLeaveRequestCancel` in `packages/contract/openapi/components/leave.yaml` holds
+`expected_version` (required), `idempotency_key` (UUID, required), and `reason`. It needs its own schema because
+the lock field is required, which the create schema does not need (H01).
 
 Errors: 404 `LEAVE_REQUEST_NOT_FOUND`, 400 `LEAVE_REQUEST_STATE_INVALID` (only an approved request
 can be cancelled), 409 `STALE_VERSION`, 409 `LEAVE_REQUEST_CANCELLED`, 409 `IDEMPOTENCY_CONFLICT`.
 
-## Service
+## Queries
 
-```ts
-/** Cancels an approved leave request once. Replays an identical retry. */
-export const cancel = async (slug: string, data: CancelLeaveRequestInput, actor: LeaveActor): Promise<LeaveRequestResult> => {
-    const scope = `${CANCEL_SCOPE}:${actor.id}`;                          // key scoped per actor
-    const reason = data.reason.trim();
-    const requestHash = hashRequest({ slug, expected_version: data.expected_version, reason });
-    // Replay first: a retry after the version changed still returns the first cancellation.
-    const replay = await findReplay(prisma, scope, data.idempotency_key, requestHash);
-    if (replay) return { request: replay, replayed: true };
+```sql
+-- name: LockLeaveRequestBySlug :one
+SELECT id, status, version, balance_id, days FROM leave_requests WHERE slug = @slug FOR UPDATE;
 
-    try {
-        const outcome = await prisma.$transaction(async (tx) => {
-            // Request row lock first, then the balance row (lock order, D14).
-            const [locked] = await tx.$queryRaw<Array<{ id: string }>>`
-                SELECT id FROM leave_requests WHERE slug = ${slug} FOR UPDATE`;
-            if (!locked) throw requestNotFound();
-            // A concurrent identical cancel committed while this one waited.
-            const concurrent = await findReplay(tx, scope, data.idempotency_key, requestHash);
-            if (concurrent) return { replay: concurrent };
+-- name: FindCancelReplay :one
+SELECT * FROM leave_request_changes WHERE scope = @scope AND idempotency_key = @key;
 
-            const original = await tx.leaveRequest.findUniqueOrThrow({ where: { id: locked.id } });
-            if (original.version !== data.expected_version) throw staleVersion();
-            if (original.status === "CANCELLED") throw new ConflictError("Pengajuan cuti sudah dibatalkan", "LEAVE_REQUEST_CANCELLED");
-            if (original.status !== "APPROVED") throw new BadRequestError("Hanya cuti yang disetujui dapat dibatalkan", "LEAVE_REQUEST_STATE_INVALID");
+-- name: InsertCancellation :one
+INSERT INTO leave_request_changes (id, leave_request_id, kind, scope, idempotency_key, request_hash, reason, created_by)
+VALUES (@id, @leave_request_id, 'CANCELLED', @scope, @key, @request_hash, @reason, @created_by)
+RETURNING *;
 
-            // S13: a new cancellation row; the original is never edited except its status and version.
-            const cancellation = await tx.leaveRequestChange.create({ data: { /* CANCELLED, leave_request_id: original.id, idempotency fields, created_by: actor.email */ }, select: { id: true } });
-            // D08: one guarded atomic update returns the days.
-            await tx.leaveBalance.update({ where: { id: original.balance_id }, data: { days: { increment: original.days } } });
-            const updated = await tx.leaveRequest.updateMany({
-                where: { id: original.id, version: data.expected_version },
-                data: { status: "CANCELLED", version: { increment: 1 } },
-            });
-            if (updated.count !== 1) throw staleVersion();
-            return { changeId: cancellation.id };
-        });
-        if ("replay" in outcome) return { request: outcome.replay, replayed: true };
-        return { request: await loadRequest(prisma, { slug }), replayed: false };
-    } catch (err) {
-        // A parallel identical request won the unique (scope, key): return its result.
-        return resolveConcurrent(err, scope, data.idempotency_key, requestHash);
-    }
-};
+-- name: CreditLeaveBalance :execrows
+UPDATE leave_balances SET days = days + @days WHERE id = @id;
+
+-- name: CancelLeaveRequestIfVersion :execrows
+UPDATE leave_requests SET status = 'CANCELLED', version = version + 1, updated_at = now() AT TIME ZONE 'UTC'
+WHERE id = @id AND version = @expected_version;
 ```
 
-## Controller
+A unique index on `(scope, idempotency_key)` in the change table makes a parallel identical request fail with `23505` (D13).
 
-```ts
-export const cancelHandler = async (c: LeaveContext) => {
-    const { slug } = getValidated<ParamLeaveRequestDTO>(c, "param");
-    const body = getValidated<leaveRequestService.CancelLeaveRequestInput>(c, "json");
-    const { request, replayed } = await leaveRequestService.cancel(slug, body, actorOf(c));
-    if (replayed) return sendSuccess(c, request, 200);                     // no second activity log
-    await logActivity(c, "UPDATE", `Pembatalan cuti ${request.slug}: ${body.reason}`);
-    return sendSuccess(c, request, 201);
-};
+## Service
+
+```go
+// Cancel cancels an approved leave request once. It replays an identical retry.
+func (s *Service) Cancel(ctx context.Context, slug string, in cancelInput, actor actorRef) (result, error) {
+	scope := "cancel:" + actor.ID                                  // key scoped per actor
+	hash := hashRequest(slug, in.ExpectedVersion, strings.TrimSpace(in.Reason))
+	q := store.New(s.pool)
+
+	// Replay first: a retry after the version changed still returns the first cancellation.
+	if replay, err := findReplay(ctx, q, scope, in.IdempotencyKey, hash); err != nil || replay != nil {
+		return resultOf(replay, true), err
+	}
+
+	var out result
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		// Request row lock first, then the balance row (lock order, D14).
+		locked, err := q.LockLeaveRequestBySlug(ctx, slug)
+		if isNoRows(err) {
+			return errRequestNotFound()
+		}
+		if err != nil {
+			return err
+		}
+		// A concurrent identical cancel committed while this one waited.
+		if replay, err := findReplay(ctx, q, scope, in.IdempotencyKey, hash); err != nil || replay != nil {
+			out = resultOf(replay, true)
+			return err
+		}
+		if locked.Version != in.ExpectedVersion {
+			return errStaleVersion()
+		}
+		if locked.Status == "CANCELLED" {
+			return httpx.Conflict("Pengajuan cuti sudah dibatalkan", "LEAVE_REQUEST_CANCELLED", nil)
+		}
+		if locked.Status != "APPROVED" {
+			return httpx.BadRequest("Hanya cuti yang disetujui dapat dibatalkan", "LEAVE_REQUEST_STATE_INVALID")
+		}
+		// S13: a new cancellation row; the original changes only its status and version.
+		if _, err := q.InsertCancellation(ctx, cancellationParams(locked, scope, in, hash, actor)); err != nil {
+			return err
+		}
+		// D08: one guarded atomic update returns the days.
+		if _, err := q.CreditLeaveBalance(ctx, store.CreditLeaveBalanceParams{ID: locked.BalanceID, Days: locked.Days}); err != nil {
+			return err
+		}
+		n, err := q.CancelLeaveRequestIfVersion(ctx, store.CancelLeaveRequestIfVersionParams{ID: locked.ID, ExpectedVersion: in.ExpectedVersion})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return errStaleVersion()
+		}
+		out = result{Slug: slug}
+		return nil
+	})
+	// A parallel identical request won the unique (scope, key): return its result.
+	if pgCode(err) == pgUniqueViolation {
+		return s.resolveConcurrent(ctx, scope, in.IdempotencyKey, hash)
+	}
+	return out, err
+}
+```
+
+## Handler
+
+```go
+func (h *handler) cancel(w http.ResponseWriter, r *http.Request) error {
+	user, _ := auth.UserFrom(r.Context())
+	body, err := decodeBody[contract.RequestLeaveRequestCancel](r)
+	if err != nil {
+		return err
+	}
+	res, err := h.svc.Cancel(r.Context(), r.PathValue("slug"), toCancelInput(body), actorOf(user))
+	if err != nil {
+		return err
+	}
+	if res.Replayed { // no second activity log
+		httpx.WriteSuccess(w, http.StatusOK, res.Request)
+		return nil
+	}
+	h.svc.activity.Log(r.Context(), activity.Update, "Pembatalan cuti "+res.Request.Slug+": "+body.Reason)
+	httpx.WriteSuccess(w, http.StatusCreated, res.Request)
+	return nil
+}
 ```
 
 ## Route
 
-```ts
-leaveRequestRoute.post(
-    "/:slug/cancel",
-    requirePerm(PERMISSIONS.leave.cancel),                                 // dedicated key (S14)
-    validate("param", ParamLeaveRequestSchema),
-    validate("json", CancelLeaveRequestSchema),
-    cancelHandler,
-);
+```go
+route("POST "+basePath+"/requests/{slug}/cancel", h.cancel, middleware.RequirePerm(rbac.LeaveCancel)) // dedicated key (S14)
 ```
 
 ## Tests
 
 - Success: one cancellation row, the original `CANCELLED` with `version + 1`, the balance back.
-- Replay with the same key and body → 200, `replayed: true`, no new rows (T08).
+- Replay with the same key and body → 200, `Replayed`, no new rows (T08).
 - Same key, other reason → 409 `IDEMPOTENCY_CONFLICT`.
 - Stale `expected_version` → 409 `STALE_VERSION`; a second cancel with a new key → 409 `LEAVE_REQUEST_CANCELLED`.
-- Parallel cancels with different keys → one success (T07, held-lock race).
+- Parallel cancels with different keys → one success (T07, held-lock race: `holdLock` in `apps/api/internal/modules/rbac/helpers_test.go`).
 - 401 without a token, 403 with `leave:read` only (T02).
 
 A simpler state change without a balance or idempotency (soft delete, status toggle) only needs the
-conditional `updateMany` with a `count` check (D12) — `../backend-module/templates/04-service.md`.
+conditional update with a row-count check (D12) — `../backend-module/templates/04-service.md`.
