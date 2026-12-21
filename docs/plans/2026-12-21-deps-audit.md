@@ -30,11 +30,11 @@ Trace (`bun pm why`, `ebbeb2d`), as `backend-dev-flow/references/dependencies.md
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-21 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline
-- Main executor: PENDING
-- Code reviewer: PENDING (T2 edits `.agents/skills/backend-dev-flow/references/dependencies.md`, so another model family reviews, stage DESIGN; flow §2.0, `.agents/prompt-review.md` rule 9)
+- Main executor: claude:opus-5-5 (this session, inline)
+- Code reviewer: codex:gpt-6-luna effort medium (user choice; T2 edits `.agents/skills/backend-dev-flow/references/dependencies.md`, so another model family reviews, stage DESIGN; flow §2.0, `.agents/prompt-review.md` rule 9)
 - Review cap: 2
 - Finish: push + draft PR + CI check (as Job 1)
 - Team mode: solo
