@@ -22,7 +22,10 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-const testKeyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+// Redis slot of this package (list in dbtest.go).
+const redisSlot = 9
+
+const testKeyHex ="000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 
 const day = 24 * time.Hour
 
@@ -100,13 +103,13 @@ func newEnv(t *testing.T) *env {
 	}
 	d := deps.Deps{
 		Pool:     pool,
-		Redis:    dbtest.Redis(t, 0),
+		Redis:    dbtest.Redis(t, redisSlot),
 		Tokens:   tokens,
 		Jobs:     client,
 		Validate: validate,
 		Now:      time.Now,
 		Guard: middleware.NewGuard(middleware.GuardOptions{
-			DB: pool, Tokens: tokens, ActAs: rbac.NewActAsStore(dbtest.Redis(t, 0)),
+			DB: pool, Tokens: tokens, ActAs: rbac.NewActAsStore(dbtest.Redis(t, redisSlot)),
 		}),
 	}
 	mux := httpx.NewRouter()

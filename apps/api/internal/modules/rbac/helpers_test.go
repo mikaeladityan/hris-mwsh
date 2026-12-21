@@ -26,8 +26,8 @@ import (
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-// A sub-track worktree uses Redis slot 0 only (dbtest doc comment, plan N5).
-const redisSlot = 0
+// Redis slot of this package (list in dbtest.go).
+const redisSlot = 7
 
 const testKeyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 

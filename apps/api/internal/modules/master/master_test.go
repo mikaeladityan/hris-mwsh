@@ -25,8 +25,11 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
+// Redis slot of this package (list in dbtest.go).
+const redisSlot = 10
+
 const (
-	testKeyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+	testKeyHex ="000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 	path       = "/api/app/master/users"
 )
 
@@ -60,7 +63,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rdb := dbtest.Redis(t, 0)
+	rdb := dbtest.Redis(t, redisSlot)
 	guard := middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: tokens, ActAs: rbac.NewActAsStore(rdb)})
 	doc, err := contract.GetSpec()
 	if err != nil {

@@ -7,18 +7,22 @@
 // CREATE DATABASE … TEMPLATE and drops the clone at exit. Packages run in parallel, so each one
 // owns its database. A package that needs Redis takes its own slot: index = REDIS_DB + slot.
 //
-// Redis slots in use (keep this list current, one slot per package, 0 to 6):
+// Redis slots in use (keep this list current, one slot per package, 0 to 12):
 //
 //	0, 1, 2  platform/redis
 //	3        platform/rbac
 //	4        platform/httpx/middleware
+//	5        modules/auth
+//	6        modules/me
+//	7        modules/rbac
+//	8        modules/user
+//	9        modules/activitylog
+//	10       modules/master
+//	11       cmd/api (wiring test)
 //
-// Module packages: pick the next free slot and add it here.
-//
-// A parallel sub-track worktree (plan N5: rbac, user, activitylog) uses Redis slot 0 only. Each
-// worktree has its own Redis index base, so slot 0 never meets a slot of another worktree, and a
-// sub-track needs no edit of this list. Its packages run one at a time against that slot, or use
-// disjoint key prefixes.
+// A new package picks the next free slot and adds it here. TestRedisSlotsAreNotShared fails when
+// two packages use one slot or a slot is missing from this list. Redis has 16 indexes by default:
+// REDIS_DB (the base in .env.test) plus the highest slot must stay below 16.
 //
 // Seed helpers (seed.go) insert the rows that most tests need: ResetAccessData first, then
 // SeedDivision, SeedPosition, SeedRole, SeedAccount, SeedActAsGrant, SeedRefreshToken.
@@ -47,6 +51,9 @@ import (
 
 // maxDatabaseName is the Postgres identifier limit.
 const maxDatabaseName = 63
+
+// maxRedisSlot is the highest Redis slot (see the list above).
+const maxRedisSlot = 12
 
 var packagePattern = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 
@@ -279,8 +286,8 @@ func URL(t testing.TB) string {
 // and at the end of the test. It does not need Run.
 func Redis(t testing.TB, slot int) *goredis.Client {
 	t.Helper()
-	if slot < 0 || slot > 6 {
-		t.Fatalf("dbtest: Redis slot %d is outside 0..6", slot)
+	if slot < 0 || slot > maxRedisSlot {
+		t.Fatalf("dbtest: Redis slot %d is outside 0..%d", slot, maxRedisSlot)
 	}
 	s := cfg
 	if s.templateURL == "" {
