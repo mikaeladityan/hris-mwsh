@@ -23,7 +23,7 @@ checkout. Probes run in a scratch worktree that is never committed:
 ```bash
 git worktree add --detach /tmp/<topic>/repro HEAD
 cp apps/api/.env apps/api/.env.test /tmp/<topic>/repro/apps/api/   # gitignored files
-(cd /tmp/<topic>/repro && bun install && cd apps/api && bunx prisma generate)
+(cd /tmp/<topic>/repro && bun install)
 ```
 
 The scratch worktree uses the test database of `.env.test`. Do not run its tests while another
@@ -57,10 +57,12 @@ Pick the lowest layer that shows the bug:
 
 | Symptom in | Test |
 |---|---|
-| Query, constraint, transaction, Prisma error | Service test with a real Postgres in `apps/api/src/test/<module>/` (`backend-testing`) |
-| Status code, auth, permission, validation, response shape | Route test with `app.request(...)` in `apps/api/src/test/<module>/` |
-| Wire schema, enum, boundary helper | `bun test` next to the schema in `packages/shared/src/<module>/` |
-| Queue job, import, sheet sync | Worker or processor test in `apps/api/src/test/<module>/` with the job payload |
+| Query, constraint, transaction, database error | Service test with a real Postgres, a `*_test.go` file in `apps/api/internal/modules/<module>/` (`backend-testing`) |
+| Status code, auth, permission, validation, response shape | Handler test with `httptest` in `apps/api/internal/modules/<module>/` |
+| Wire schema, enum, permission catalog | Contract test in `packages/contract/` (`bun test`) or the spec itself |
+| Form or URL-filter schema | `bun test` next to the schema in `packages/shared/src/<module>/` |
+| River job, import, sheet sync | Worker test in `apps/api/internal/modules/<module>/` with the job args |
+| BFF server function, session, CSRF | Vitest logic test in `apps/web/src/test/<module>/` (`frontend-testing`) |
 | Service, query options, hook, form logic | Vitest logic test in `apps/web/src/test/<module>/` (`frontend-testing`) |
 | Rendering or interaction only | Written repro (steps + screenshot); a component test (`test:ui`) only for a behavior risk |
 
@@ -69,10 +71,10 @@ reproduce it, stop and report what you tried. Do not fix an unreproduced bug.
 When a money bug does not reproduce locally, read the deployment's change-history and snapshot
 rows, read-only, before you close it (L530).
 
-Run backend tests through the package script: `bun run --cwd apps/api test <path>`. It sets
-`NODE_ENV=test` and loads `apps/api/.env.test`. The guard in
-`apps/api/src/test/test-environment.ts` refuses a database without `_test` in its name and a
-`REDIS_DB` equal to the development value. That refusal is an environment problem, not the bug.
+Run the full backend suite through the package script: `bun run --cwd apps/api test`. For one
+package, run `go test -race -count=1 ./internal/modules/<module>/...` from `apps/api`. The harness
+`apps/api/internal/platform/db/dbtest/dbtest.go` reads `apps/api/.env.test`. It refuses a template
+database without `_test` in its name and a `REDIS_DB` below 1. That refusal is an environment problem, not the bug.
 
 ## 4. Trace the cause
 
@@ -87,11 +89,11 @@ hypothesis.
 
    | Area | Evidence |
    |---|---|
-   | API | `LOG_LEVEL=debug` (winston, `src/lib/logger.ts`); `bun run --cwd apps/api test <path>` output; the `AppError` subclass and its `code` (`src/lib/errors.ts`); the `errorHandler` mapping (`src/middleware/error.handler.ts`); Prisma code mapping in `src/lib/prisma-errors.ts` (P2002, P2003, P2025) |
-   | SQL | The Prisma call in the service. The repo client has no query log. For a probe, create a client with `log: ["query"]` in `/tmp/<topic>/`, or use `EXPLAIN (ANALYZE, BUFFERS)` in `psql` for a slow query. Constraint names in the error |
-   | Prisma client | "Unknown field" or a type error after a schema change → run `bunx prisma generate` in `apps/api` |
-   | Queue | The worker log of `bun run --cwd apps/api worker` (job id, `failed` events in `src/worker.ts`); the queue names in `src/config/queue.ts`; `job.data` against the worker payload schema |
-   | TanStack Start | `ApiClientError` from `apiFetch` (`apps/web/src/lib/api.ts`); TanStack Query and Router devtools; the network tab; the server log of the SSR request |
+   | API | `LOG_LEVEL=debug` (`log/slog`, `apps/api/internal/platform/logging/logging.go`); the `go test` output; the `*httpx.AppError` constructor and its `code` (`apps/api/internal/platform/httpx/errors.go`); `httpx.WriteError` logs an unhandled error with the request ID and answers a 500 without the cause |
+   | SQL | The query in `queries.sql` of the module and its generated function in `store/`. Use `EXPLAIN (ANALYZE, BUFFERS)` in `psql` for a slow query. Read the constraint name in the error and map it to `*pgconn.PgError` code (23505, 23503) in the service |
+   | sqlc | A compile error or a stale `store/` after a schema or query change → run `go tool sqlc generate` in `apps/api`, then `bun run --cwd apps/api sqlc:diff` |
+   | Job | The worker log of `bun run --cwd apps/api worker` (job id, River `failed` events from `apps/api/internal/platform/jobs/jobs.go`); the job args against the worker code |
+   | TanStack Start (BFF) | `ApiClientError` from `apps/web/src/lib/api-error.ts`; the BFF call in `apps/web/src/lib/api.server.ts`; the session in `apps/web/src/lib/session.server.ts`; TanStack Query and Router devtools; the server log of the SSR request |
    | Regression | `git log -S '<symbol>'`, `git bisect` with the failing test |
 
 3. Write one hypothesis: "X happens because Y, shown by Z." Test it with one change or one
@@ -108,7 +110,7 @@ hypothesis.
    Position boundary). Do not edit the checkout before the answer. Inside `feature-execute`, skip this step: the plan's ledger row
    holds the cause.
 
-**Service or code?** For a failure with Postgres, Redis, or BullMQ, separate the environment
+**Service or code?** For a failure with Postgres, Redis, or River, separate the environment
 from the application before you edit code:
 
 1. Read the full error. Find the service and the effective target. Never print secrets.
@@ -133,7 +135,7 @@ from the application before you edit code:
 Ask which business rule is correct before changing either screen when their values disagree (L149).
 
 Stop and change the tier when the fix needs:
-a Prisma migration, an `@hris/shared` contract change, a new permission key, an auth change,
+a goose migration, a contract change (`packages/contract/openapi/`), a new permission key, an auth change,
 cross-module behavior, a destructive data change, or a business rule decision. Then follow
 `docs/ai-development-flow.md` §2.0 rule 4 on the same branch: `start-feature` step 4,
 `feature-discovery`, `feature-design` (Full: the module docs; Standard: the docs delta), then
@@ -143,7 +145,7 @@ every plan of the branch (L521).
 
 ## 7. Review
 
-Run the affected tests and the typecheck of the touched track first. The reviewer sees a fix
+Run the affected tests and the build check of the touched track first (`go build ./...` through `bun run --cwd apps/api typecheck`, or the web `typecheck`). The reviewer sees a fix
 that passes them. Do not run the full gate here: it runs once on the final commit, in
 `branch-finish` §2 (flow §1, `docs/conventions/testing-policy.md`). Both review gates apply, in
 this order:
@@ -151,7 +153,7 @@ this order:
 1. **Security.** Run `backend-security-review` or `frontend-security-review` on the diff of the
    touched track. Write the findings and their dispositions under `Security:` in the bug report.
    No finding is a valid result; say what was checked. A fix that changes production source
-   under `apps/api/src/` or `apps/web/src/` also needs the security evidence file that
+   under `apps/api/internal/`, `apps/api/cmd/`, or `apps/web/src/` also needs the security evidence file that
    `bun run check:security` reads (`feature-execute` §4 step 1 gives the path and the
    required lines). Commit source and evidence before scanning (L158). Run `git fetch origin main staging`,
    then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`.
@@ -207,4 +209,4 @@ Lessons: <L0NN[, L0NN] | none — <reason: a one-step slip, a product decision>>
 | Three hypotheses failed | Stop; report the evidence; question the design with the user |
 | Fix needs a Standard or Full trigger | Stop; change the tier |
 | Baseline already fails for another reason | Stop; report it as a separate problem |
-| Test guard refuses the database or `REDIS_DB` | Stop; fix `apps/api/.env.test`; never weaken the guard |
+| `dbtest` refuses the database or `REDIS_DB` | Stop; fix `apps/api/.env.test`; never weaken the guard |

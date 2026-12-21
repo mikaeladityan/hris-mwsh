@@ -20,12 +20,12 @@ differs. The contract track (`ARC`) uses the BE steps.
 ## Input
 
 `<feature>` is the feature path under the module root, for example `rbac/division` or
-`me/address`. The backend scope, the `@hris/shared` folder, and the frontend feature folder use
-the same path. `<module>` is its first segment (`rbac`). An optional `<neighbor>` names the
+`me/address`. The Go module folder, the contract path file, and the frontend feature folder use
+the same module name. `<module>` is its first segment (`rbac`). An optional `<neighbor>` names the
 reference feature.
 
 Find the track from the request or the path:
-- `apps/api/src/modules/application/<feature>/` → BE
+- `apps/api/internal/modules/<module>/` → BE
 - `apps/web/src/features/<feature>/` or `apps/web/src/app/(application)/<feature>/` → FE
 
 ## Steps
@@ -43,7 +43,7 @@ Find the track from the request or the path:
    - When `docs/modules/<module>/` does not exist yet, read the legacy module docs and say so in
      the output: `apps/api/docs/application/<feature>/README.md` and its
      `frontend-integration.md` (FE prefers this file). These files
-     can be stale. When they disagree with `@hris/shared` or the code, the code wins; flag the
+     can be stale. When they disagree with the contract or the code, the code wins; flag the
      difference.
    - Read the matching plan in `docs/plans/`. Extract the tasks of this track,
      their `REQUIRED SKILL`, their `Verification`, and the `Execution Context`.
@@ -59,27 +59,28 @@ Find the track from the request or the path:
      section, stop and ask the user.
 
 2. **Extract the contract.**
-   - **BE:** Open `apps/api/prisma/schema.prisma`. Quote the model blocks of the feature (for
-     example `Division` for `rbac/division`) and the enums they use. Read the migrations in
-     `apps/api/prisma/migrations/` that create or change those tables. If the feature exists,
-     quote the exported schema and DTO names of
-     `packages/shared/src/<feature>/<leaf>.schema.ts` and the permission keys of the module in
-     `packages/shared/src/rbac/permissions.ts`.
-   - **FE:** Open `packages/shared/src/<feature>/<leaf>.schema.ts` (the `@hris/shared`
-     contract). Quote the exported request, response, query, and param schema and DTO names.
-     Quote the permission keys of the feature. List the API routes of the feature from
-     `apps/api/src/modules/application/<feature>/<leaf>.route.ts` (method, path, permission).
-     The typed client is `hc<AppType>` in `apps/web/src/lib/api-client.ts`, from
-     `@hris/api/client` (`apps/api/src/rpc.ts`). If the schema file is missing, output: "Contract
+   - **BE:** Open the goose files in `apps/api/migrations/` that create or change the tables of
+     the feature. Quote the `CREATE TABLE` and `CREATE TYPE` statements (for example `divisions`
+     for `rbac/division`). Quote the queries of `apps/api/internal/modules/<module>/queries.sql`.
+     If the feature exists, quote the operations of
+     `packages/contract/openapi/paths/<module>.yaml`, its schemas in
+     `packages/contract/openapi/components/<module>.yaml`, and the permission keys of the module in
+     `packages/contract/permissions.yaml`.
+   - **FE:** Open `packages/contract/openapi/paths/<module>.yaml` (the contract). Quote the
+     operation IDs and the request, response, query, and param schema names. Quote the aliases
+     of the feature in `apps/web/src/lib/contract-types.ts` and the form schemas in
+     `packages/shared/src/<module>/`. Quote the permission keys of the feature. List the API routes
+     from the spec (method, path, permission). The web calls them through server functions with
+     `apps/web/src/lib/api.server.ts`. If the spec has no path for the feature, output: "Contract
      not yet committed. The contract lock (ARC in team mode) comes first." Then stop. The
-     frontend has nothing to type against yet. A missing route file is expected before the `be`
+     frontend has nothing to type against yet. A missing Go module is expected before the `be`
      track merges (flow §6.2): list the planned routes from `docs/modules/<feature>/api.md` or the
-     plan, type against the `@hris/shared` DTOs, and note that the routes come from the `be` track.
+     plan, type against the generated contract types, and note that the handlers come from the `be` track.
 
 3. **Pick a neighbor reference.**
-   - List the existing features: `ls apps/api/src/modules/application/<module>/` (BE) or
+   - List the existing modules: `ls apps/api/internal/modules/` (BE) or
      `ls apps/web/src/features/<module>/` (FE). If the module has no sibling, list the whole
-     tree: `ls apps/api/src/modules/application/` or `ls apps/web/src/features/`.
+     tree: `ls apps/web/src/features/`.
    - Choose by shape, not by name: similar layers, similar lifecycle actions (CRUD, approve,
      cancel, import, export, sheet sync). A `transaction` feature takes another transaction
      feature; master data takes a `master/*` feature; an import takes an existing import.
@@ -89,10 +90,10 @@ Find the track from the request or the path:
      `backend-module` (BE) or the patterns in `frontend-dev-flow` (FE).
 
    Read from the neighbor and quote briefly (signatures and key patterns only):
-   - **BE:** `<leaf>.route.ts`, `<leaf>.controller.ts`, `<leaf>.service.ts`, and the
-     `<leaf>.schema.ts` re-export.
-   - **FE:** `<leaf>.service.ts`, `<leaf>.queries.ts`, `use.<leaf>.ts`, the form file if one
-     exists (for example `<leaf>-forms.ts`), one route under
+   - **BE:** `routes.go`, `handler*.go`, `service*.go`, `errors.go`, and `queries.sql` of the
+     neighbor module in `apps/api/internal/modules/`.
+   - **FE:** `<module>.service.ts`, `<module>.queries.ts`, the server functions
+     (`<module>.functions.ts`), the form schema file (for example `<module>.schema.ts`), one route under
      `apps/web/src/app/(application)/<feature>/`, and one representative file under
      `components/`. Note the list loading mode recorded in the module's `ui.md`.
    - **QA:** no neighbor code. Read the newest report in `docs/qa/` as the format reference.
@@ -104,7 +105,7 @@ Find the track from the request or the path:
    reuse, one line each.
 
 5. **Lessons.** Run `bun .agents/skills/lessons-learned/scripts/lessons.ts find <layer> <module> <tool>` with the words of this
-   track (for example `prisma migration`, `vitest form`). List the hits, one line each. Read the
+   track (for example `goose migration`, `vitest form`). List the hits, one line each. Read the
    ones that touch the first task.
 
 6. **Anti-patterns.** List the headings and rule IDs of
@@ -127,12 +128,12 @@ One message:
 > Positions: team mode <solo|team>; this session holds <codes>; next hand-off <position → holder>
 
 ### Contract
-[BE: Prisma model blocks and enums; migrations; `@hris/shared` schema names and permission keys if the feature exists]
-[FE: `@hris/shared` schema and DTO names; permission keys; route list (method, path, permission); Elements and Permission matrix rows]
+[BE: table and enum statements of the goose files; the `queries.sql` names; contract operation and schema names and permission keys if the feature exists]
+[FE: contract DTO aliases and form schema names; permission keys; route list (method, path, permission); Elements and Permission matrix rows]
 [QA: permission keys and the route list, for the permission and error black-box cases]
 
 ### Neighbor reference: `<neighbor>` (shape: <shape>)
-[BE] **Route:** [endpoints, requirePerm] **Controller:** [validated input, status codes, logActivity] **Service:** [signatures, transaction use] **Schema:** [re-exported names]
+[BE] **Routes:** [endpoints, `RequirePerm` key] **Handler:** [validated input, status codes, activity log call] **Service:** [signatures, `db.InTx` use] **Queries:** [sqlc query names]
 [FE] **Service:** [function signatures] **Queries:** [queryOptions keys] **Hook:** [use.<leaf> exports] **Route:** [validateSearch, loader, list mode] **Component:** [pattern]
 
 ### Lessons (from `docs/lessons/`)
@@ -152,12 +153,12 @@ Ready to invoke `<backend-dev-flow|frontend-dev-flow>`.
 |---|---|
 | Module docs, legacy docs, and plan all missing | Stop; ask for feature-design or feature-plan first |
 | Plan missing | Stop: "no plan — Standard and Full need one" (`AGENTS.md`). A Fast-tier change does not use this skill |
-| BE: no Prisma model for the feature | Note "Tables not yet defined — the migration task creates them" |
-| FE: `@hris/shared` schema missing | Stop; the contract lock comes first |
+| BE: no table for the feature in `apps/api/migrations/` | Note "Tables not yet defined — the migration task creates them" |
+| FE: no spec path for the feature | Stop; the contract lock comes first |
 | Team mode: no task of this track belongs to a position the session holds | Stop; report the Positions line and the holder that owns the track |
 | An `ACn` row has no `BRn`, or a `BRn` has no `ACn` | Flag it in the output; SA fixes the README before the track starts |
-| FE: route file missing, schema present | Continue: list the planned routes from `api.md` or the plan; the `be` track adds the routes (flow §6.2) |
-| Legacy README disagrees with schema or code | Trust the code; flag the stale line in the output |
+| FE: Go module missing, spec present | Continue: list the planned routes from `api.md` or the spec; the `be` track adds the handlers (flow §6.2) |
+| Legacy README disagrees with the contract or code | Trust the code; flag the stale line in the output |
 | Neighbor ambiguous | User session: list 2–3 candidates and ask. Worker: pick by shape, record the reason |
 | Product context `PENDING` for this domain | Stop; ask the user |
 

@@ -62,7 +62,7 @@ Two kinds of issue exist. A phase issue is the hand-off board of one position (t
 `templates/issue-phase.md` and has no task list. A track issue holds the task checklist: title
 `<plan topic> — <track>`, labels `track:<track>` and `job:<job type>`. Its body comes from
 `templates/issue-track.md`. The body holds the plan link and the module docs link. It holds one
-checkbox per task (`- [ ] T4 service — apps/api/src/modules/application/<m>/<scope>/<scope>.service.ts`)
+checkbox per task (`- [ ] T4 service — apps/api/internal/modules/<m>/service.go`)
 with the `Verification` of the task. It names the owner from the plan's ownership table. Only the
 checklist changes later.
 

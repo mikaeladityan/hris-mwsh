@@ -15,8 +15,8 @@ Script: `bun .agents/skills/lessons-learned/scripts/lessons.ts <command>` (`less
 
 Write a lesson in the same session, as soon as the cause is known, before the next task, when:
 
-- a Verification or gate fails for a reason the plan did not foresee (`prisma migrate dev`
-  proposed a `DROP INDEX` for an index only migration SQL declared);
+- a Verification or gate fails for a reason the plan did not foresee (a goose `Down` section
+  did not drop an index that its `Up` section created, so `migrate down` then `migrate` failed);
 - a command errors, is blocked, or needs a retry (`sed -i` on macOS; `codex exec` waited on stdin);
 - a reviewer of another model finds a real gap, or answers BLOCKED;
 - a security gate or a browser check finds a defect;

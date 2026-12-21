@@ -65,9 +65,9 @@ Read, in this order, and stop reading when the scope is clear:
 5. The open decisions in `AGENTS.md`. If the change depends on one, it goes in the batch.
 
 `feature-discovery` wrote the `## Codebase findings` and the research. Add only the findings
-that a design choice needs (`docs/conventions/discovery.md` §1): the closest Prisma models,
-`apps/api/src/modules/application/<module>/`, `packages/shared/src/<module>/`,
-`packages/shared/src/rbac/permissions.ts`, `apps/web/src/features/<module>/`, and
+that a design choice needs (`docs/conventions/discovery.md` §1): the closest tables in `apps/api/migrations/`,
+`apps/api/internal/modules/<module>/`, `packages/contract/openapi/paths/<module>.yaml`,
+`packages/contract/permissions.yaml`, `apps/web/src/features/<module>/`, and
 `apps/web/src/app/(application)/<module>/`. Do not ask what the findings already answer. End
 the findings with a recommendation and its reason. Lead the question batch with that
 recommendation.
@@ -79,10 +79,9 @@ scope. A `product` scope writes one module folder per module in one pass. It ask
 all modules, grouped by module, with at most 5 questions per module.
 
 Before a design adds a database invariant, grep its columns in `scripts/`, seeds, and test fixtures (L137).
-Before a design loosens or moves a validation rule, grep the migrations for CHECK constraints on its columns.
-Do the same before a design adds a value to a text column. `schema.prisma` does not show CHECK constraints (L261, L546).
+Before a design loosens or moves a validation rule, grep the goose files in `apps/api/migrations/` for CHECK constraints on its columns.
+Do the same before a design adds a value to a text column. The OpenAPI enum does not show CHECK constraints (L261, L546).
 Before a design adds a Restrict FK to an existing table, grep test and script deletes of that table (L290).
-Before a design plans a hand-written FK, validate the relation in a scratch Prisma schema first (L394).
 Before a design adds a balance kept per period (for example a leave balance per year), name what writes its balance row in each new period. Every balance read uses the rows of its exact period (L238).
 Before moving static registry keys to data, grep every helper import and key parser; name each in the design (L202).
 Before you copy a timeout or limit from a neighbor, compare its input bound with this module's bound (L380).
@@ -109,7 +108,7 @@ Ask only what changes the design. Pick from these topics, in order of impact:
 | Actors, permissions, scope (S05) | "Can a division head see employees of other divisions? Default: no." |
 | Data and delete strategy (D11) | "Restore deleted employees? Default: soft delete with `deleted_at`." |
 | States and transitions (D12) | "Can an approved leave request go back to draft? Default: no." |
-| Background work (J01–J03) | "Import as a BullMQ job? Default: queue job with progress." |
+| Background work (J01–J03) | "Import as a River job? Default: queue job with progress." |
 | List loading mode | "Mode daftar untuk <screen>? 1 = paginasi (default), 2 = infinite scroll, 3 = infinite + virtualisasi" — one line per list screen (`AGENTS.md` → Open decisions) |
 | Contract compatibility (H06) | "Can the list response change shape? Default: additive only." |
 
@@ -239,7 +238,7 @@ row; add it now only if it is missing. Then continue with `feature-plan`.
 | Ask what the code answers | Put it in `## Codebase findings` |
 | Approve section by section, or the design apart from the plan | One start bundle: design and plan together |
 | Write tasks, file lists, or code | Those belong to `feature-plan` |
-| Copy Zod fields or Prisma column types | Name them; `@hris/shared` and `schema.prisma` are the source |
+| Copy schema fields or column types | Name them; the OpenAPI spec and the goose files are the source |
 | Fill every template "for completeness" | Only the files the change needs |
 | Describe a state machine or layout choice in prose | One card per option on the `design-board` |
 | Write `data.md` or `api.md` before `ui.md` on a change with screens | Step 3: elements first, then the endpoints, then the tables |

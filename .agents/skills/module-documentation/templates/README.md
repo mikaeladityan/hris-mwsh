@@ -1,7 +1,7 @@
 # <Module name>
 
 Status: planned (<plan path>) | implemented
-Owner modules: backend `apps/api/src/modules/application/<module>/`, contract `packages/shared/src/<module>/`, frontend `apps/web/src/features/<module>/`
+Owner modules: backend `apps/api/internal/modules/<module>/`, contract `packages/contract/openapi/paths/<module>.yaml`, form schemas `packages/shared/src/<module>/`, frontend `apps/web/src/features/<module>/`
 Base path: `/api/app/<base-path>`
 Plans: [YYYY-MM-DD-<topic>](../../plans/YYYY-MM-DD-<topic>.md)
 

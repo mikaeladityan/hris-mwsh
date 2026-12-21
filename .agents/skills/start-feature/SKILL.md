@@ -144,7 +144,7 @@ If step 1 fails, or step 2 and step 3 do not apply, use Step 2B.
 Then run the worktree setup below. A rename does not make the worktree ready.
 
 **Worktree setup.** Run `orchestrator/references/worktree-env.md` in every new worktree, from
-`git worktree add` or from Orca. Never run `test:setup` there (L091). A `docs` job that runs no
+`git worktree add` or from Orca. Run `test:setup` there only after `apps/api/.env.test` names the template database of this worktree (L091). A `docs` job that runs no
 build and no tests skips it.
 
 **Step 3 — Confirm the branch to the user:**
