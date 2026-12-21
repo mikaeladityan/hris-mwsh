@@ -3,7 +3,7 @@
 - Branch: `refactor/be-golang-bff`
 - Plan: `docs/plans/2026-12-21-be-golang-bff.md`
 - Module docs: none (platform change). Requirements: the plan `## Discovery` (BR1–BR16, AC1–AC19, X1–X6); ADR 0031–0034.
-- Tested code commit: `d5182c9` — the last commit that changes code. The report commit is always later (L384).
+- Tested code commit: `532f4eb` (merge of the test fix `6d0c72c`; runtime code last changed in `d5182c9`) — the last commit that changes code. The report commit is always later (L384).
 - QA holder: Mikael Aditya N (solo mode; QA cases run by `claude:sonnet` workers and the orchestrator `claude:opus`) · Mode: solo
 - Result: PASS
 
@@ -99,6 +99,7 @@ Reviewer for every record: `codex:gpt-6-luna`, effort medium, read-only (another
 | `docs/reviews/2026-12-21-be-golang-bff-code-qaf2-r1.md` | QA-F2 delta `4a0d618..a234519` (response validator and contract) | REVISE in r1 (1 accepted, 1 rejected), APPROVED in r2 | none |
 | `docs/reviews/2026-12-21-be-golang-bff-qa-final-r1.md` | QA report at `92e5356`; skill and lesson delta | APPROVED (2 medium rejected, 1 low noted) | none |
 | `docs/reviews/2026-12-21-be-golang-bff-code-specstatus-r1.md` | global error statuses, delta `a23baae..d5182c9` | APPROVED | none |
+| `docs/reviews/2026-12-21-be-golang-bff-code-configtest-r1.md` | config test fix, delta `59e0853..532f4eb` | APPROVED | none |
 
 ## Findings
 
@@ -111,7 +112,7 @@ Reviewer for every record: `codex:gpt-6-luna`, effort medium, read-only (another
 | Q5 | low | The full `go test` run with `.env.test` `REDIS_DB=1` flushed indexes 1 to 13, which held the dev API index (8) and the BFF sessions (13) | fixed in the local env (dev 14, BFF 15); rule sharpened (L555, `af48ae7`) |
 | Q6 | low | N1: a server function answers an API refusal with HTTP 200 and `ok:false`; a client that reads only the HTTP status sees 200 | no change: by design, `apps/web/src/lib/bff-result.ts:1-3` (a thrown error loses its status on the way to the browser, so a failed call travels as a value); ADR 0033 does not state it |
 | Q7 | low | N5: a server function URL with an unknown id answers 500 (no data leak); 404 would be cleaner | open: decision for the user |
-| Q8 | low | N6: `platform/config TestLoadAppliesDefaults` fails when `PORT` is in the environment; CI does not set it | open: test hygiene |
+| Q8 | medium (was low) | N6: `platform/config TestLoadAppliesDefaults` read the process environment. The report first said CI did not set the variables; that was wrong. The CI job sets `NODE_ENV`, `REDIS_PORT`, and `REDIS_DB` (`.github/workflows/sop-gate.yml:247-253`), and the first CI run of PR #4 failed | fixed in `6d0c72c` (merge `532f4eb`); lesson L579 |
 | Q9 | low | N7: QA test data stays in the dev database `hris_gobff_be` (division `QA Division`, role `QA Division · Manager`, account `qa.noperm@hris.local`) | fixed: deleted through the API on 2026-12-21 (suspend, hard delete of the account, role delete, division hard delete; each 200; the activity log keeps the entries) |
 
 Observations without a defect: N2 (with `Sec-Fetch-Site: same-origin` the CSRF check skips `Origin`; a browser page cannot forge that header), N4 (the old session ID answers during the rotation grace of ADR 0033), WB3 (bind address proved only by its default), WB16 (server render proved at source level).

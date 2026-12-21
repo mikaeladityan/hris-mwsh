@@ -619,3 +619,4 @@ Lesson ids on staging differ from main for these lessons:
 | L576 | 2026-12-19 | process | Before a parity plan note, read the main query, each filter branch, and each caller (export, print, sibling tab). | parity, main, plan, note, filter, export, channel, rekap | active |
 | L577 | 2026-12-21 | docs | In a skill rewrite, keep every folded lesson line and run lessons.ts check in the docs track checks. | fold, folded, rewrite, skill, owner, lessons.ts check, docs worker, citation | active |
 | L578 | 2026-12-21 | process | Before the plan approval, record a probe run in the plan ledger; copy it to the probes file afterward. | probe, smoke test, agent-transport-probes, plan-gate, check:plan-gate, roster, O0, O3, discovery | active |
+| L579 | 2026-12-21 | backend | In a test of env defaults, clear every variable with a default; CI sets several of them. | TestLoadAppliesDefaults, config, envDefault, NODE_ENV, REDIS_DB, CI, sop-gate, hermetic, t.Setenv | active |
