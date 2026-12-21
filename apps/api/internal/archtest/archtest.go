@@ -63,6 +63,9 @@ var frameworkPrefixes = []string{
 	"goa.design/goa",
 }
 
+// IsFramework reports whether an import path is an HTTP framework or router outside net/http.
+func IsFramework(path string) bool { return isFramework(path) }
+
 func isFramework(path string) bool {
 	for _, p := range frameworkPrefixes {
 		if path == p || strings.HasPrefix(path, p+"/") {
