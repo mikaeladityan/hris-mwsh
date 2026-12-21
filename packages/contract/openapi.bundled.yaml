@@ -5,7 +5,7 @@ info:
   description: |-
     The one contract source of the HRIS API (BR10, ADR 0032). It copies the behavior of the TypeScript API that it replaces: method, path, status codes, envelope, error codes, and permission check (BR1, H06).
     Every success body is `{ "status": "success", "data": ... }`. Every error body is `ErrorBody`.
-    Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin`, `forbid-act-as`, `act-as-capability`, `system-only`.
+    Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin` (refuses a request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller), `forbid-act-as`, `act-as-capability`, `system-only`.
 servers:
   - url: /
     description: The API origin. Every path in this file starts with `/api`.
@@ -71,7 +71,7 @@ paths:
       tags:
         - auth
       summary: Rotate the refresh token and issue a new access token
-      description: Public. Needs an allowed `Origin` header (403 otherwise). Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
+      description: Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
       security: []
       x-permission: '-'
       x-guards:
@@ -115,7 +115,7 @@ paths:
       tags:
         - auth
       summary: Revoke the refresh token and clear the refresh cookie
-      description: Public. Needs an allowed `Origin` header (403 otherwise).
+      description: Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller.
       security: []
       x-permission: '-'
       x-guards:

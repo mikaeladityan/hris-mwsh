@@ -13,30 +13,39 @@ import (
 
 func production(c *config.Config) { c.Env = "production" }
 
+// ADR 0033: the BFF calls the API from the server and sends no Origin header; the BFF credential
+// authenticates the caller. The guard refuses only an Origin that is present and not allowed.
 func TestOriginGuardOnRefreshAndLogoutInProduction(t *testing.T) {
 	t.Setenv("CORS_ORIGINS", "https://hris.example, https://admin.example")
 	e := newEnv(t, production)
 
 	for _, path := range []string{"/api/auth/refresh", "/api/auth/logout"} {
 		t.Run(path, func(t *testing.T) {
-			wantError(t, e.post(path, map[string]string{}), 403, "ForbiddenError", "FORBIDDEN", "Origin header required")
-			wantError(t, e.post(path, map[string]string{}, withHeader("Origin", "https://evil.example")), 403, "ForbiddenError", "FORBIDDEN", "Origin not allowed")
-			// An allowed origin passes the guard; the handler then answers for the missing token.
-			rec := e.post(path, map[string]string{}, withHeader("Origin", "https://admin.example"))
+			// No Origin and a valid BFF credential: the call passes the guard.
+			rec := e.post(path, map[string]string{})
 			if path == "/api/auth/refresh" {
 				wantError(t, rec, 401, "UnauthorizedError", "", "Refresh token required")
 			} else if rec.Code != 200 {
-				t.Fatalf("logout with an allowed origin = %d", rec.Code)
+				t.Fatalf("logout without Origin = %d: %s", rec.Code, rec.Body.String())
 			}
+			// A foreign Origin is refused.
+			wantError(t, e.post(path, map[string]string{}, withHeader("Origin", "https://evil.example")), 403, "ForbiddenError", "FORBIDDEN", "Origin not allowed")
+			// An allowed Origin passes.
+			if rec := e.post(path, map[string]string{}, withHeader("Origin", "https://admin.example")); rec.Code == 403 {
+				t.Fatalf("allowed origin refused: %s", rec.Body.String())
+			}
+			// No BFF credential: the BFF credential middleware refuses first, whatever the Origin.
+			wantError(t, e.post(path, map[string]string{}, withHeader("X-BFF-Secret", "")), 401, "UnauthorizedError", "", "BFF credential required")
+			wantError(t, e.post(path, map[string]string{}, withHeader("X-BFF-Secret", ""), withHeader("Origin", "https://evil.example")), 401, "UnauthorizedError", "", "BFF credential required")
 		})
 	}
 }
 
-// The guard runs after the rate limit and before the body check, so a bad Origin never reaches the validator.
+// The guard runs before the validator, so a foreign Origin never reaches the body check.
 func TestOriginGuardRunsBeforeTheValidator(t *testing.T) {
 	t.Setenv("CORS_ORIGINS", "https://hris.example")
 	e := newEnv(t, production)
-	wantError(t, e.post("/api/auth/refresh", map[string]any{"refreshToken": ""}), 403, "ForbiddenError", "", "Origin header required")
+	wantError(t, e.post("/api/auth/refresh", map[string]any{"refreshToken": ""}, withHeader("Origin", "https://evil.example")), 403, "ForbiddenError", "", "Origin not allowed")
 }
 
 func TestLoginAndMeNeedNoOrigin(t *testing.T) {

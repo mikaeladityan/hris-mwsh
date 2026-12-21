@@ -116,12 +116,6 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// refreshAnswer is the data of a refresh: the session of the contract, and the account of the rotated token.
-type refreshAnswer struct {
-	contract.AuthSession
-	AccountID string `json:"accountId"`
-}
-
 func (h *handler) refresh(w http.ResponseWriter, r *http.Request) error {
 	var in contract.RequestRefresh
 	if err := decodeJSON(r, &in); err != nil {
@@ -132,7 +126,7 @@ func (h *handler) refresh(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	http.SetCookie(w, h.refreshCookie(res.RefreshToken, res.RefreshTokenExpiresIn))
-	httpx.WriteSuccess(w, http.StatusOK, refreshAnswer(res))
+	httpx.WriteSuccess(w, http.StatusOK, res)
 	return nil
 }
 

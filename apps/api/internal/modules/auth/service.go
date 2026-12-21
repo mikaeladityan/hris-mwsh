@@ -267,11 +267,8 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 	return session, nil
 }
 
-// RefreshResult is a refresh session and the account that it belongs to.
-type RefreshResult struct {
-	contract.AuthSession
-	AccountID string
-}
+// RefreshResult is the data of a refresh: exactly AuthSession, as the locked contract says.
+type RefreshResult = contract.AuthSession
 
 // Refresh rotates the refresh token. A token that was rotated or revoked already is reuse: the whole family
 // is revoked (OWASP refresh token rotation).
@@ -365,7 +362,7 @@ func (s *service) Refresh(ctx context.Context, raw string, dev Device) (RefreshR
 	if err != nil {
 		return RefreshResult{}, err
 	}
-	return RefreshResult{AuthSession: session, AccountID: row.ID}, nil
+	return session, nil
 }
 
 // Logout revokes the whole family of the refresh token and returns the email of the account for the

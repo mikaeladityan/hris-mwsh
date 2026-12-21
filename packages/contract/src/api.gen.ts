@@ -35,7 +35,7 @@ export interface paths {
         put?: never;
         /**
          * Rotate the refresh token and issue a new access token
-         * @description Public. Needs an allowed `Origin` header (403 otherwise). Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
+         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller. Reads the refresh token from the body or the refresh cookie. Sets the new refresh cookie. A rate limiter answers 429.
          */
         post: operations["authRefresh"];
         delete?: never;
@@ -55,7 +55,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke the refresh token and clear the refresh cookie
-         * @description Public. Needs an allowed `Origin` header (403 otherwise).
+         * @description Public. A present `Origin` header must be allowed (403 otherwise); the BFF credential authenticates the caller.
          */
         post: operations["authLogout"];
         delete?: never;

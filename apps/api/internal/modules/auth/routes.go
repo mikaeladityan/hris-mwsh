@@ -60,7 +60,10 @@ func allowedOrigins() []string {
 	return out
 }
 
-// originGuard requires an allowed Origin header, as src/middleware/origin.ts did. Development and test pass.
+// originGuard refuses a request whose Origin header is present and not allowed (x-guards: origin).
+// A missing Origin passes: the BFF calls the API from the server and sends none, and the BFF
+// credential middleware, which runs first, authenticates the caller (ADR 0033, BR3, BR5).
+// Development and test pass.
 func originGuard(env string, allowed []string) httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
@@ -69,10 +72,7 @@ func originGuard(env string, allowed []string) httpx.Middleware {
 				return nil
 			}
 			origin := r.Header.Get("Origin")
-			if origin == "" {
-				return httpx.Forbidden("Origin header required", "")
-			}
-			if !slices.Contains(allowed, origin) {
+			if origin != "" && !slices.Contains(allowed, origin) {
 				return httpx.Forbidden("Origin not allowed", "")
 			}
 			next.ServeHTTP(w, r)

@@ -164,21 +164,32 @@ func TestRefreshAnswersTheAccountIDOfTheCookieAccount(t *testing.T) {
 		if rec.Code != 200 {
 			t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
 		}
-		if got := dataOf(t, rec)["accountId"]; got != id {
-			t.Fatalf("accountId = %v, want %s", got, id)
+		if got := dataOf(t, rec)["user"].(map[string]any)["id"]; got != id {
+			t.Fatalf("user.id = %v, want %s", got, id)
 		}
 	}
 }
 
-// The contract names AuthSession as the data of a refresh, so the answer also carries the user.
-func TestRefreshAnswersTheSessionUser(t *testing.T) {
+// The locked contract wins: the data of a refresh is exactly AuthSession, with no other key.
+func TestRefreshAnswersExactlyAuthSession(t *testing.T) {
 	e := newEnv(t)
 	email := e.account("acc")
 	rt := str(t, e.login(email), "refreshToken")
 
-	user := dataOf(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": rt}))["user"].(map[string]any)
+	data := dataOf(t, e.post("/api/auth/refresh", map[string]string{"refreshToken": rt}))
 
-	if user["id"] != "acc" || user["email"] != email {
+	allowed := map[string]bool{"user": true, "accessToken": true, "refreshToken": true, "accessTokenExpiresIn": true, "refreshTokenExpiresIn": true}
+	for key := range data {
+		if !allowed[key] {
+			t.Fatalf("key %q is outside AuthSession: %v", key, data)
+		}
+	}
+	for key := range allowed {
+		if _, has := data[key]; !has {
+			t.Fatalf("AuthSession key %q is missing", key)
+		}
+	}
+	if user := data["user"].(map[string]any); user["id"] != "acc" || user["email"] != email {
 		t.Fatalf("user = %v", user)
 	}
 }

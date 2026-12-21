@@ -10,7 +10,8 @@ info:
 
     Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public
     route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys
-    opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin`,
+    opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin` (refuses a
+    request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller),
     `forbid-act-as`, `act-as-capability`, `system-only`.
 servers:
   - url: /
