@@ -11,7 +11,7 @@ HRIS has no Go idempotency helper yet; the first S11 endpoint adds one to `apps/
 
 ## Contract (spec)
 
-The request schema `RequestLeaveRequestCancel` in `packages/contract/openapi/components/leave.yaml` holds
+The request schema `RequestLeaveRequestCancel` in `packages/contract/openapi/components/<module>.yaml` holds
 `expected_version` (required), `idempotency_key` (UUID, required), and `reason`. It needs its own schema because
 the lock field is required, which the create schema does not need (H01).
 
