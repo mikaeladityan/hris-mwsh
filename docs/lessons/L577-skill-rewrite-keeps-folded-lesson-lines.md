@@ -1,4 +1,4 @@
-# L577 — A skill rewrite deleted the lines of folded lessons
+# L577 — Keep folded lesson lines
 
 Date: 2026-12-21 · Area: docs · Source: verify · Status: active
 Keywords: fold, folded, rewrite, skill, owner, lessons.ts check, docs worker, citation
