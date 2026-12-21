@@ -1,0 +1,591 @@
+{
+  "version": 1,
+  "source": "docs/DESIGN.md",
+  "tokenSource": "apps/web/src/styles.css",
+  "themes": {
+    "implemented": ["light"],
+    "target": ["dark"]
+  },
+  "rules": [
+    {
+      "id": "DS-C01",
+      "title": "No named Tailwind palettes",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "exclude": ["apps/web/src/test/**", "apps/web/src/components/ui/print-report.tsx", "apps/web/src/lib/utils/print-report.ts"],
+      "enforcement": "gated",
+      "gate": "apps/web/src/test/arch/palette.arch.test.ts",
+      "message": "Use semantic tokens (bg-card, text-muted-foreground, ...) instead of slate-*/zinc-*/gray-*/blue-*/emerald-*/amber-*/red-* palettes."
+    },
+    {
+      "id": "DS-C02",
+      "title": "No literal colors in components",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "exclude": ["apps/web/src/components/ui/print-report.tsx"],
+      "enforcement": "gated",
+      "gate": "frontend-verify step 6 (verify-greps, added lines)",
+      "message": "No hex/rgb()/rgba()/hsl() literals, style={{}} colors, or arbitrary color values; add a token to styles.css first. verify-greps 6b catches literals and bg-[#...] on added lines; a color built at runtime stays a review check."
+    },
+    {
+      "id": "DS-C03",
+      "title": "No legacy Gold/Zinc identity",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "exclude": ["apps/web/src/test/**"],
+      "enforcement": "gated",
+      "gate": "apps/web/src/test/arch/palette.arch.test.ts",
+      "message": "Do not reintroduce gold, gold-soft, or Flamboyan Gold names."
+    },
+    {
+      "id": "DS-C04",
+      "title": "Solid semantic surfaces use their own foreground",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "exclude": ["apps/web/src/test/**"],
+      "enforcement": "gated",
+      "gate": "apps/web/src/test/arch/palette.arch.test.ts",
+      "message": "Pair bg-success with text-success-foreground (and likewise for warning, info, destructive)."
+    },
+    {
+      "id": "DS-C05",
+      "title": "Status meaning over brand color",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Success stays green, warning amber, danger red via semantic tokens."
+    },
+    {
+      "id": "DS-C06",
+      "title": "Avoid white/black utilities",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "exclude": ["apps/web/src/components/ui/print-report.tsx"],
+      "enforcement": "review",
+      "message": "Use bg-card, text-primary-foreground, etc. instead of bg-white/text-white/bg-black so a future dark theme works."
+    },
+    {
+      "id": "DS-C07",
+      "title": "Transparency via token opacity modifiers",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Use bg-primary/10, border-info/25, ... instead of new colors."
+    },
+    {
+      "id": "DS-T01",
+      "title": "Poppins is the only font",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "enforcement": "gated",
+      "gate": "apps/web/src/test/arch/palette.arch.test.ts",
+      "message": "font-sans and font-mono both resolve to Poppins; do not add other font families."
+    },
+    {
+      "id": "DS-T02",
+      "title": "Tabular numbers in comparable columns",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**"],
+      "enforcement": "review",
+      "message": "Quantities, prices, and totals use tabular-nums and are right-aligned in tables."
+    },
+    {
+      "id": "DS-T03",
+      "title": "Indonesian UI copy and id date locale",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "UI text is Indonesian; dates are formatted with date-fns locale id."
+    },
+    {
+      "id": "DS-L01",
+      "title": "No centered max-width page content",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Main page content must not use max-w-* mx-auto; only dialogs, sheets, popovers, and their forms may constrain width."
+    },
+    {
+      "id": "DS-L02",
+      "title": "Mobile-first responsive styles",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Write base styles for small screens, then add sm/md/lg/xl overrides; desktop sidebar starts at lg."
+    },
+    {
+      "id": "DS-L03",
+      "title": "Mobile sidebar uses Sheet",
+      "severity": "error",
+      "scope": ["apps/web/src/components/layout/**"],
+      "enforcement": "review",
+      "message": "Render the mobile sidebar in shadcn Sheet with an sr-only SheetTitle."
+    },
+    {
+      "id": "DS-L04",
+      "title": "Hide nonessential topbar elements on small screens",
+      "severity": "warning",
+      "scope": ["apps/web/src/components/layout/**"],
+      "enforcement": "review",
+      "message": "Keep the topbar usable on small screens by hiding nonessential elements."
+    },
+    {
+      "id": "DS-L05",
+      "title": "No page-level horizontal scroll",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Wide tables scroll inside their own container, never the page."
+    },
+    {
+      "id": "DS-L06",
+      "title": "Sidebar groups follow the workflow",
+      "severity": "error",
+      "scope": ["apps/web/src/components/layout/**"],
+      "enforcement": "review",
+      "message": "Order groups by workflow (Dashboard, Data master, PPIC, Prodev, Purchasing, QC Incoming, Inventory, Outlet and Sales, Administrasi). Put a new menu in the group of its workflow step and shared reference lists in Data master. Own-account pages go in the profile menu, not in a sidebar group. Nest at most one branch level below a group label."
+    },
+    {
+      "id": "DS-E01",
+      "title": "Flat by default",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Build hierarchy with border-border and surface tokens, not decorative elevation."
+    },
+    {
+      "id": "DS-E02",
+      "title": "Token shadows only",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Use shadow-card or shadow-elevated; no shadow-[...] with literal colors (sidebar inset var(--sidebar-accent) is the only exception)."
+    },
+    {
+      "id": "DS-E03",
+      "title": "No manual z-index escalation",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Rely on shadcn/Radix overlay layering instead of raising z-index manually."
+    },
+    {
+      "id": "DS-S01",
+      "title": "Radius from --radius scale",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "gated",
+      "gate": "frontend-verify step 6 (verify-greps, added lines)",
+      "message": "Use rounded-sm/md/lg/full; no arbitrary rounded-[...] values. verify-greps 6g catches rounded-xl and larger and arbitrary rounded-[...] (except calc(var(--radius)...) and inherit) on added lines outside components/ui."
+    },
+    {
+      "id": "DS-N01",
+      "title": "No native browser UI outside components/ui",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "gated",
+      "gate": "frontend-verify step 6 (verify-greps, added lines)",
+      "message": "Raw interactive HTML elements may only appear inside apps/web/src/components/ui primitives. verify-greps 6c catches select, option, datalist, dialog, details, progress, meter, textarea, raw button, raw table, native date/time/checkbox/radio/range/color inputs, alert/confirm/prompt, and title= tooltips on added lines; a raw <input> stays a review check."
+    },
+    {
+      "id": "DS-N02",
+      "title": "Use the shadcn replacement for each native control",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "select/date/checkbox/radio/range/button/input/textarea/dialog/details/progress/title-tooltip/table/browser validation must use the shadcn replacements listed in DESIGN.md."
+    },
+    {
+      "id": "DS-N03",
+      "title": "File input must be hidden and triggered by shadcn",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "<input type=\"file\"> is allowed only when hidden and triggered by a shadcn Button/Label or shadcn-composed dropzone."
+    },
+    {
+      "id": "DS-N04",
+      "title": "Missing component: still shadcn",
+      "severity": "error",
+      "scope": ["apps/web/src/**"],
+      "enforcement": "review",
+      "message": "Reuse components/ui, else add the official shadcn registry component, else compose from shadcn primitives in components/ui; never a third-party UI kit or a native fallback."
+    },
+    {
+      "id": "DS-N05",
+      "title": "New primitives follow the token and a11y contract",
+      "severity": "error",
+      "scope": ["apps/web/src/components/ui/**"],
+      "enforcement": "review",
+      "message": "New primitives use semantic tokens only, support keyboard and focus-visible rings, forward className via cn(), and hold no business logic."
+    },
+    {
+      "id": "DS-A01",
+      "title": "Contrast",
+      "severity": "error",
+      "scope": ["apps/web/src/styles.css", "apps/web/src/components/**", "apps/web/src/features/**"],
+      "enforcement": "review",
+      "message": "Text contrast >= 4.5:1 (large text >= 3:1); input boundaries should reach >= 3:1."
+    },
+    {
+      "id": "DS-A02",
+      "title": "Keyboard operable with visible focus",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Every control is keyboard operable and shows a focus-visible ring from ring/primary tokens."
+    },
+    {
+      "id": "DS-A03",
+      "title": "Icon buttons are labelled",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Icon-only buttons need aria-label; decorative icons use aria-hidden."
+    },
+    {
+      "id": "DS-A04",
+      "title": "Dialogs and sheets have titles",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Provide DialogTitle/SheetTitle (sr-only allowed)."
+    },
+    {
+      "id": "DS-A05",
+      "title": "Status is not color-only",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Always pair status color with a text label."
+    },
+    {
+      "id": "DS-P01",
+      "title": "Print stays neutral grayscale",
+      "severity": "error",
+      "scope": ["apps/web/src/components/ui/print-report.tsx", "apps/web/src/lib/utils/print-report.ts"],
+      "enforcement": "review",
+      "message": "Print/PDF output uses grayscale only (literal black/white/slate allowed here) and never the screen palette."
+    },
+    {
+      "id": "DS-C08",
+      "title": "Semantic colors carry one meaning",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Map states: negative=destructive, critical=warning, positive=success, information=info, neutral=muted pair. One state per element; never use a status color as decoration."
+    },
+    {
+      "id": "DS-C09",
+      "title": "Highlight marks forecast group rank",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Use highlight only for top six forecast group rank emphasis, never status. Use highlight-foreground or foreground on its tints."
+    },
+    {
+      "id": "DS-L07",
+      "title": "Responsive breakpoints and form columns",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Tailwind breakpoints: base below 768px, md from 768px, lg from 1024px, xl from 1280px. Form columns 1 at base, up to 2 from md, up to 3 from lg. Form dialogs full screen below sm. Page padding belongs to the app shell. Fiori sizes are a reference only. A filter dialog may show two columns by the width of its own body (container query @md, 28rem; ERP, user decision 2026-11-30)."
+    },
+    {
+      "id": "DS-E04",
+      "title": "Elevation follows the container type",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Page content and tables are flat. A card that must lift may use shadow-card (DS-E02). Overlays take the shadow of their primitive. Feature code adds no other shadow to lift an element."
+    },
+    {
+      "id": "DS-F01",
+      "title": "One floorplan per screen",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Name one floorplan (list report, worklist, object page, wizard, overview page, initial page) in ui.md or the plan. A Fast-tier change states it in its change report."
+    },
+    {
+      "id": "DS-F02",
+      "title": "List report and worklist regions",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "List report: title, optional tabs, filter row, table. The primary action, when the user has one, sits beside the title, not in the filter row. A worklist has no filter row; it uses tabs with counts."
+    },
+    {
+      "id": "DS-F03",
+      "title": "Object page keeps one layout",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Keep one layout for display, edit, and create. The header shows the object name or code and the status. At most 5 key facts per group."
+    },
+    {
+      "id": "DS-F04",
+      "title": "Side panel or page for create and edit",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "For create and edit that is not a wizard (DS-F05), use a side panel (Sheet, from the right) for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page. A Dialog is for decisions and confirmations, not for create or edit forms (ERP, user decision 2026-11-28). A side panel may also hold one fixed list of quantity fields with no add or remove, such as one quantity per channel (ERP, user decision 2026-11-30)."
+    },
+    {
+      "id": "DS-F05",
+      "title": "Wizard has 3 to 8 steps and a summary",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "A wizard has 3 to 8 steps and ends with a read-only summary. The user submits only from the summary. A wizard that belongs to the list that opens it runs in a side panel (Sheet); a stand-alone wizard is a page."
+    },
+    {
+      "id": "DS-F06",
+      "title": "One h1 and page header visibility",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Every page has one h1. Keep the title, status, and page actions visible during scroll. A list report may scroll its header with the page when the screen design calls for it."
+    },
+    {
+      "id": "DS-G01",
+      "title": "Filters apply at once and live in the URL",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Apply a filter change at once. Keep search, filters, tab, and sort in the URL; the paged mode also keeps page and take there (FD04). Show reset only while a filter is active. A list may group its filters in a filter dialog behind one Filter button with the active count; the dialog applies its draft on Terapkan, and the search box stays live (ERP, user decision 2026-11-30)."
+    },
+    {
+      "id": "DS-G02",
+      "title": "Identifier is the first data column",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "The identifier is the first data column, in bold, after the selection column when the table has one. The user cannot hide it."
+    },
+    {
+      "id": "DS-G03",
+      "title": "Column alignment by data type",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Left-align text, codes, and status. Right-align numbers and amounts (DS-T02). Align the header like its cells."
+    },
+    {
+      "id": "DS-G04",
+      "title": "Row actions",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Keep the action column last. Default to one DropdownMenu for multiple actions on a list report row. Put the main action first in the menu. Use a direct button when the view offers one row action or the task needs one-click access. Show at most two action buttons per row. Put any remaining actions in the menu. Place destructive menu actions at the bottom with a separator when other actions are present. Confirm a row delete. Hide actions the user cannot use."
+    },
+    {
+      "id": "DS-G05",
+      "title": "Selection and bulk actions",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Never disable a row checkbox. Disable a bulk action when no selected row qualifies. Warn with the counts before a partial run."
+    },
+    {
+      "id": "DS-G06",
+      "title": "Distinct empty cases",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Give each empty case its own text: no object yet, no search or filter result, load failed, filter required. Never a generic 'Tidak ada data'."
+    },
+    {
+      "id": "DS-O01",
+      "title": "Form labels and required marks",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Put labels above fields. Let the form wrapper render the required mark. Use one column on a phone and in a side panel."
+    },
+    {
+      "id": "DS-O02",
+      "title": "Input control by option count",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Radio group up to 8 visible options, select for 2 to 12, combobox for 13 to about 200, server search above that. A switch applies at once to one setting or object. A checkbox saves with the form. For a bulk boolean change, use a select in a side panel. Show the affected count. Preselect Pertahankan Nilai for mixed values."
+    },
+    {
+      "id": "DS-O03",
+      "title": "Hidden, plain text, read-only, disabled",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Hide what the user can never use. Show a never-editable value as plain text. Disable only when the way to enable is obvious."
+    },
+    {
+      "id": "DS-O04",
+      "title": "Validate on save",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Validate the whole form on save. Put the message at the field and say how to fix it. Do not disable save for an invalid form; disable it only while required data loads or the mutation is pending."
+    },
+    {
+      "id": "DS-O05",
+      "title": "Warn before unsaved changes are lost",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "A long page form in edit or create mode warns before Batal or in-app navigation drops unsaved changes. A side-panel form with changed data asks before it closes (Batal, Esc, outside click, in-app navigation): Buang perubahan? with Buang and Batal. Skip the warning when nothing changed. Use the useBlocker recipe of frontend-forms; the first guard is features/purchase/po/use.po-unsaved-guard.ts."
+    },
+    {
+      "id": "DS-O06",
+      "title": "Confirm the delete of a saved object",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Delete a saved object through ConfirmDialog. Name the object type and code, or the count for several. Do not promise an undo."
+    },
+    {
+      "id": "DS-B01",
+      "title": "One primary action",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "At most one primary action per page, counted across header and footer, and at most one per dialog. The success-variant save action counts as that primary."
+    },
+    {
+      "id": "DS-B02",
+      "title": "Action placement",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Place finishing actions in the footer and other page actions at the right of the header. Use one toolbar above the column headings for table actions. Put the title and counts on the left. Keep result and selection counts distinct. Put actions for selected rows next to the selection count. Group reload, column settings, export, and overflow on the right of the active list, in that order. Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares the toolbar with other actions. Show CSV and Print PDF as direct buttons for all filtered rows; with selected rows the same buttons read CSV (n) and Print PDF (n) and report only the selected rows; one selection menu Aksi holds the bulk actions only; Lainnya holds the other data actions. Reports use the visible table columns; a CSV that must import again keeps its required import columns (ERP, user decision 2026-11-30). Place row actions in the row."
+    },
+    {
+      "id": "DS-B03",
+      "title": "Semantic button variants carry meaning",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Use success, destructive, and warning variants for their meaning only. A decision pair has no other primary action beside it."
+    },
+    {
+      "id": "DS-B04",
+      "title": "Overflow order",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Move secondary actions into a menu named Lainnya from the right when space runs out. Keep available create, add, delete, and main actions visible in page and table toolbars. Follow DS-B06 in Trash."
+    },
+    {
+      "id": "DS-B05",
+      "title": "Icon-only buttons",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Use an icon-only button only for an action every user knows. Give it an aria-label and a Tooltip."
+    },
+    {
+      "id": "DS-B06",
+      "title": "Actions in Trash views",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Limit Trash data actions to deleted records. Hide create, import, sync, export, print, column settings, and routine reload. Keep search, filters, view navigation, and retry on load failure. Show Kosongkan Sampah on the right with the list controls when cleanup is supported and permitted. Confirm the full cleanup scope, including records outside the filter when applicable. Show permitted Pulihkan and Hapus Permanen actions per row where supported. Enable selection only for supported and permitted bulk Trash actions. Clear selection when the user switches views. Keep Trash row actions visible regardless of saved column preferences for the active list."
+    },
+    {
+      "id": "DS-M01",
+      "title": "Message channel by situation",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Success: toast. Field problem: at the field. Page or section status: Alert. Decision or acknowledgment: dialog. A non-field error without a decision may use the errorAtom toast."
+    },
+    {
+      "id": "DS-M02",
+      "title": "No success dialog, no warning toast",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Do not confirm success with a dialog, except a dialog that shows a value the user must copy once. Do not use a toast for a warning or a decision."
+    },
+    {
+      "id": "DS-M03",
+      "title": "Confirm only destructive or lossy actions",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Confirm only an action that destroys saved data, cannot be undone, or loses unsaved work. Do not confirm a routine, reversible action."
+    },
+    {
+      "id": "DS-M04",
+      "title": "Busy state scope",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Cover only the region that waits. Show one busy state per region. Never block the app shell for a page load."
+    },
+    {
+      "id": "DS-M05",
+      "title": "Long operations show progress",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "An operation that can run longer than 10 seconds shows progress and a way to leave. Run it in a worker and poll its status."
+    },
+    {
+      "id": "DS-M06",
+      "title": "One validation state per field",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "A form field has one validation state. It returns to neutral after a valid entry. No validation state on a read-only field or in display mode. Business status and page messages keep their semantic color in every mode."
+    },
+    {
+      "id": "DS-M07",
+      "title": "Uncertain save outcome",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "A save whose answer was lost shows an uncertain outcome, never a failure: the dialog or side panel stays open and read-only, a warning Alert 'Status penyimpanan belum pasti' with 'Periksa Data', the footer primary 'Kirim Ulang', and a close confirmation 'Tutup tanpa memastikan status?'. A confirmed save whose refresh fails shows the success toast and a warning Alert '<Objek> tersimpan. Data terbaru gagal dimuat.' with 'Muat Ulang' on the screen that stays; no error toast."
+    },
+    {
+      "id": "DS-W01",
+      "title": "Standard action labels",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Keep one meaning per label: Buat (document or process object), Tambah (master-data record or item into a list), Simpan (changes to an existing object), Terapkan, Ajukan, Hapus, Keluarkan, Buang, Batal, Tutup, Kirim Ulang (send the same save again after an uncertain outcome, DS-M07). A create form finishes with the create verb of its object; an edit form finishes with Simpan."
+    },
+    {
+      "id": "DS-W02",
+      "title": "Casing and ellipsis",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Title case for titles, tabs, menu items, buttons, field labels, and column headers. Sentence case for messages, descriptions, placeholders, empty states, and confirmation questions. Ellipsis for wait text only."
+    },
+    {
+      "id": "DS-W03",
+      "title": "Error and success wording",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "An error message says what happened and what to do, with no error code or API field name. A success toast names the object and the result, without 'berhasil'."
+    },
+    {
+      "id": "DS-W04",
+      "title": "Confirmation wording",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "Ask the action as a question in the title or the description. Buttons are the action verb and Batal; a business cancellation uses 'Batalkan <objek>' and Kembali. Never Ya, Tidak, OK, or 'Apakah Anda yakin'."
+    },
+    {
+      "id": "DS-W05",
+      "title": "Empty state wording",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "A headline that names the business object, one short description, and an action when the user may act."
+    }
+  ]
+}

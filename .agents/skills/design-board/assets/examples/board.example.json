@@ -1,0 +1,70 @@
+{
+  "topic": "stock-transfer",
+  "title": "Stock transfer — design questions",
+  "lead": "Example board. Three questions, each with a default and a diagram per option.",
+  "questions": [
+    {
+      "id": "Q1",
+      "topic": "States and transitions",
+      "question": "Can a received transfer be reverted?",
+      "why": "Decides the state machine and whether stock moves are append-only.",
+      "rules": ["D12", "D14"],
+      "default": "A",
+      "options": [
+        {
+          "key": "A",
+          "title": "No revert; correct with a new transfer",
+          "summary": "Stock moves stay append-only. Simpler locks and audit.",
+          "mermaid": "stateDiagram-v2\n  [*] --> draft\n  draft --> sent: send\n  sent --> received: receive\n  received --> [*]",
+          "tradeoff": { "Cost": "low", "Risk": "wrong receipt needs a counter transfer", "Reversible": "yes" }
+        },
+        {
+          "key": "B",
+          "title": "Revert within 24 h",
+          "summary": "Adds a reverse move and a time guard.",
+          "mermaid": "stateDiagram-v2\n  [*] --> draft\n  draft --> sent: send\n  sent --> received: receive\n  received --> reverted: revert (24 h)\n  received --> [*]\n  reverted --> [*]",
+          "tradeoff": { "Cost": "medium", "Risk": "race between revert and a sale of the same unit", "Reversible": "yes" }
+        }
+      ]
+    },
+    {
+      "id": "Q2",
+      "topic": "Data and delete strategy",
+      "question": "Delete strategy for transfers?",
+      "rules": ["D11"],
+      "default": "A",
+      "options": [
+        {
+          "key": "A",
+          "title": "Soft delete for drafts only",
+          "mermaid": "erDiagram\n  STOCK_TRANSFERS ||--o{ STOCK_TRANSFER_LINES : has\n  STOCK_TRANSFERS {\n    uuid id PK\n    text status\n    timestamptz deleted_at\n  }",
+          "tradeoff": { "Cost": "low", "Risk": "none for posted records (never deleted)", "Reversible": "yes" }
+        },
+        {
+          "key": "B",
+          "title": "Archive table + 30-day purge",
+          "mermaid": "erDiagram\n  STOCK_TRANSFERS ||--o{ STOCK_TRANSFER_LINES : has\n  STOCK_TRANSFERS_DELETED ||--o{ STOCK_TRANSFER_LINES_DELETED : has",
+          "tradeoff": { "Cost": "medium (retention job)", "Risk": "two schemas to keep in sync", "Reversible": "yes" }
+        }
+      ]
+    },
+    {
+      "id": "Q3",
+      "topic": "List loading mode (FD04)",
+      "question": "List mode for /stock-transfers?",
+      "default": "A",
+      "options": [
+        {
+          "key": "A",
+          "title": "Paged (20 per page)",
+          "wireframe": "Sidebar @sidebar | Stock transfers @primary\nSearch | Status | Outlet | + New @primary\nTable @table\n< 1 2 3 > @muted"
+        },
+        {
+          "key": "B",
+          "title": "Infinite scroll",
+          "wireframe": "Sidebar @sidebar | Stock transfers @primary\nSearch | Status | Outlet | + New @primary\nTable @table\nLoading more… @muted"
+        }
+      ]
+    }
+  ]
+}

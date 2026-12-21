@@ -1,0 +1,53 @@
+# Root-level ignores. Nested apps/api & apps/web .gitignore files still apply
+# within their trees (node_modules, .env, dist, etc.).
+node_modules/
+.turbo/
+dist/
+.output/
+.DS_Store
+*.tsbuildinfo
+
+# Belt-and-suspenders: never commit env secrets from anywhere.
+**/.env
+**/.env.*
+!**/.env.example
+
+# External AI tooling not part of the monorepo source — local, vendor/editor-
+# managed config. .agents/, .claude/, .gemini/, and GEMINI.md are tracked (they
+# are the shared skill source and entry points; see docs/ai-development-flow.md).
+# Task-scratch prompt files are the exception — local one-off task input, not
+# shared governance content.
+.agents/prompt.txt
+.claude/prompt.txt
+.aider*
+.anthropic/
+.chatgpt/
+.cline/
+.codegraph/
+.codex/
+.continue/
+.copilot/
+.cursor/
+.kilo/
+.kilocode/
+.opencode/*
+!.opencode/agent/
+.qwen/
+.roo/
+.superpowers/
+.windsurf/
+
+strix_runs
+
+# Python/Playwright helper bytecode must never enter the repository.
+__pycache__/
+*.py[cod]
+
+# pm2 process config with production secrets (keep local)
+ecosystem.config.cjs
+
+# design-board render output (local only)
+.design-board/
+
+# Local SAP Fiori reference export.
+/docs/sap-fiori/

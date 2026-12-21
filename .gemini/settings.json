@@ -1,0 +1,43 @@
+{
+    "$schema": "https://antigravity.google/schema/settings.json",
+    "guidelines": [
+        "GEMINI.md",
+        "CLAUDE.md",
+        ".claude/CLAUDE.md"
+    ],
+    "skills": {
+        "paths": [
+            ".agents/skills"
+        ]
+    },
+    "agent": {
+        "name": "Antigravity",
+        "defaultModel": "Gemini 3.1 Pro (High)",
+        "defaultPackageManager": "bun",
+        "capabilities": [
+            "guidelines",
+            "skills"
+        ]
+    },
+    "permissions": {
+        "allow": [
+            "command(*)",
+            "read_file(*)",
+            "write_file(*)",
+            "edit_file(*)"
+        ],
+        "ask": [
+            "command(*bun install*)",
+            "command(*bun add*)",
+            "command(*npm install*)",
+            "command(*pnpm install*)",
+            "command(*yarn add*)",
+            "command(*git pull*)",
+            "command(*git push*)",
+            "command(*rm *)",
+            "command(*rmdir*)",
+            "command(*git rm*)"
+        ],
+        "deny": []
+    }
+}

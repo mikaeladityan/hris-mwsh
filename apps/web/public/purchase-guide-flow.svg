@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 260" role="img" aria-labelledby="title desc">
+  <title id="title">Alur Purchase</title>
+  <desc id="desc">Kandidat menuju draft, ordered, receipt, dan pembayaran</desc>
+  <defs><linearGradient id="bg" x1="0" x2="1"><stop stop-color="#eef6ff"/><stop offset="1" stop-color="#f8fbff"/></linearGradient><filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-opacity=".12"/></filter></defs>
+  <rect width="1400" height="260" rx="24" fill="url(#bg)"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <g filter="url(#shadow)"><rect x="50" y="70" width="210" height="110" rx="18" fill="#fff"/><rect x="315" y="70" width="210" height="110" rx="18" fill="#fff"/><rect x="580" y="70" width="210" height="110" rx="18" fill="#fff"/><rect x="845" y="70" width="210" height="110" rx="18" fill="#fff"/><rect x="1110" y="70" width="240" height="110" rx="18" fill="#fff"/></g>
+    <g fill="#1d4ed8" font-size="14" font-weight="700"><text x="155" y="105">01 · KANDIDAT</text><text x="420" y="105">02 · DRAFT</text><text x="685" y="105">03 · ORDERED</text><text x="950" y="105">04 · RECEIPT</text><text x="1230" y="105">05 · SELESAI</text></g>
+    <g fill="#334155" font-size="15"><text x="155" y="135">Kebutuhan RM</text><text x="155" y="157">dari Work Order</text><text x="420" y="135">Isi item &amp; biaya</text><text x="420" y="157">review draft</text><text x="685" y="135">Publish PO</text><text x="685" y="157">nomor diterbitkan</text><text x="950" y="135">Terima ke gudang</text><text x="950" y="157">catat selisih</text><text x="1230" y="135">Bayar termin</text><text x="1230" y="157">audit tersimpan</text></g>
+    <g stroke="#60a5fa" stroke-width="4" fill="none" stroke-linecap="round"><path d="M270 125h35"/><path d="M535 125h35"/><path d="M800 125h35"/><path d="M1065 125h35"/></g><g fill="#60a5fa"><path d="m300 115 14 10-14 10z"/><path d="m565 115 14 10-14 10z"/><path d="m830 115 14 10-14 10z"/><path d="m1095 115 14 10-14 10z"/></g>
+  </g>
+</svg>

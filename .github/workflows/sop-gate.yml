@@ -1,0 +1,392 @@
+name: SOP Gate
+
+# Enforces the monorepo gate on every push to main or staging and every ready PR into them
+# (branch model: docs/ai-development-flow.md §2.0.1). A draft PR runs no job; marking it ready starts the run.
+# `changes` (scripts/ci-changes.ts) decides which heavy jobs a PR needs; a push to main runs
+# all of them, and so does a push to staging. `ci-ok` is the one check to read before a merge (docs/testing/ci.md, POLICY.md).
+#   changes:             path filter, outputs gate / api / web / migration.
+#   workflow:            always: workflow check, script and skill tests, script typecheck. The
+#                         repo installs no Git hooks (docs/ai-development-flow.md §8.2).
+#   positions:           every PR: check-positions.ts and the PR-base check (only staging and
+#                         hotfix/* into main) from the BASE checkout (docs/team.md, flow §2.0.1).
+#   sop-gate:            `turbo run gate`, parity, and the canonical greps (code changes only).
+#                         turbo fans `gate` out per package:
+#                           BE (apps/api):    conventions + arch + typecheck
+#                           FE (apps/web):    conventions + arch + typecheck + logic tests
+#                           shared (packages/shared): typecheck + test
+#                         Then BE-FE parity and the frontend canonical greps on added lines.
+#   security-quality:     check:security on the changed files, plus the evidence file check.
+#   backend-integration:  apps/api's real test suite against a live Postgres + Redis,
+#                         since `gate` above does not run it and no local machine is
+#                         assumed to always have both services up for every push.
+#   frontend-ui:          existing component integration tests, separate from logic.
+#   backend-migration:    migration contracts and query plans on a disposable DB.
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main, staging]
+    # labeled/unlabeled rerun the golden fixture check when the approval label changes (ADR 0019).
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+
+# A draft run and a ready run use separate groups. An `edited` event of a draft can arrive after
+# `ready_for_review`; in one group its skipped run cancelled the ready run (PR #429, 2026-11-24).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # The jobs run on the self-hosted runner erp-ci-1; set the repository variable CI_RUNS_ON to "ubuntu-24.04" (a JSON string) to move them back to GitHub-hosted runners.
+  changes:
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    timeout-minutes: 5
+    outputs:
+      gate: ${{ steps.filter.outputs.gate }}
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+      migration: ${{ steps.filter.outputs.migration }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Decide the jobs this change needs
+        id: filter
+        run: bun scripts/ci-changes.ts
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.sha }}
+
+  workflow:
+    needs: changes
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Workflow and skill consistency
+        run: bun run check:workflow
+
+      - name: Root tooling and skill script tests
+        run: bun run test:scripts
+
+      - name: Root tooling typecheck
+        run: bun run typecheck:scripts
+
+
+  # Position guard (docs/team.md → Position guard). The checker runs from the BASE checkout:
+  # a PR cannot rewrite the code that checks it. The PR head is fetched as git objects only,
+  # and nothing from the PR is installed or run.
+  positions:
+    needs: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Fetch the PR head as data
+        run: git fetch --no-tags origin "refs/pull/$PR_NUMBER/head"
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+
+      - name: Team positions (checker from the base)
+        run: |
+          if [ ! -f scripts/check-positions.ts ]; then
+            echo "check-positions not on base yet — skipped"
+            exit 0
+          fi
+          # The checker resolves the pusher of HEAD_SHA through the GitHub API. It never uses
+          # github.actor: on `edited` or `ready_for_review` that is not the pusher.
+          bun scripts/check-positions.ts --base "$BASE_SHA" --head "$HEAD_SHA" --head-ref "$HEAD_REF" --pr-author "$PR_AUTHOR"
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+
+      # PR base (docs/ai-development-flow.md §2.0.1): only staging (release) and hotfix/* target
+      # main; a hotfix never targets staging. The refs reach the script only through env.
+      - name: PR base (checker from the base)
+        run: |
+          if ! grep -q validatePrBase scripts/check-protected-branch.ts; then
+            echo "PR-base check not on base yet — skipped"
+            exit 0
+          fi
+          bun scripts/check-protected-branch.ts --branch "$HEAD_REF" --base "$BASE_REF"
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+
+      # Golden fixtures (rule T13, ADR 0019 Decision 7): the base copy of the checker reads the
+      # PR head as git objects only. Labels, SHAs, and refs reach the script only through env:
+      # a label is data, never shell text.
+      - name: Golden fixtures (checker from the base)
+        run: |
+          if [ ! -f scripts/check-golden-fixtures.ts ]; then
+            echo "check-golden-fixtures not on base yet — skipped"
+            exit 0
+          fi
+          bun scripts/check-golden-fixtures.ts --base "$BASE_SHA" --head "$HEAD_SHA" --labels-env PR_LABELS
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+
+  sop-gate:
+    needs: changes
+    if: needs.changes.outputs.gate == 'true'
+    # The API typecheck needs more memory than the self-hosted runner can give (T6): this job stays on a
+    # GitHub-hosted runner unless the repository variable CI_RUNS_ON_SOP_GATE names another one.
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON_SOP_GATE || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: postgresql://user:pass@localhost:5432/db
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Cache bun install
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: bunx prisma generate
+        working-directory: apps/api
+
+      - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
+        # The API typecheck alone uses about 5.6 GB of heap (1.9 M types); a 7 GB runner fits it only when the
+        # packages run one at a time with a 6 GB heap (T7).
+        run: bunx turbo run gate --concurrency=1
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+
+      - name: BE-FE parity gate
+        run: bun scripts/check-parity.ts --strict
+
+      # Legacy deviations stay (docs/DESIGN.md -> Known Deviations); added lines must be clean.
+      - name: Frontend canonical greps on added lines (frontend-verify 6a-6i)
+        run: bun .agents/skills/frontend-verify/scripts/verify-greps.ts --base "${{ github.event.pull_request.base.sha || github.event.before }}"
+
+  security-quality:
+    name: SECURITY QUALITY
+    needs: changes
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Security scanner and evidence gate
+        run: bun run check:security
+        env:
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GITHUB_SHA: ${{ github.sha }}
+
+  backend-integration:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    timeout-minutes: 45
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      # Destructive tests refuse to run without REDIS_DB (test-environment.ts). Index 0 is the sentinel index.
+      REDIS_DB: "1"
+      PASETO_LOCAL_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: Flamboyan
+          POSTGRES_DB: flamboyan_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Cache bun install
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply test migrations
+        run: bun run test:setup
+        working-directory: apps/api
+
+      - name: Backend integration tests
+        run: bun run test:serial
+        working-directory: apps/api
+
+  frontend-ui:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Frontend component integration tests
+        run: bun run test:ui
+        working-directory: apps/web
+
+  backend-migration:
+    needs: changes
+    if: needs.changes.outputs.migration == 'true'
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    timeout-minutes: 45
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://hris_ci@127.0.0.1:55439/hris_ci_test
+      PASETO_LOCAL_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: hris_ci
+          POSTGRES_DB: hris_ci_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55439:5432
+        options: >-
+          --health-cmd "pg_isready -U hris_ci -d hris_ci_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: "package.json"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: bunx prisma generate
+        working-directory: apps/api
+
+      - name: Apply migrations to disposable database
+        run: bunx prisma migrate deploy
+        working-directory: apps/api
+
+  # The one check to read before a merge. Each job passed, or was skipped only because the
+  # filter said it was not needed. A draft PR has no ci-ok; mark the PR ready first.
+  ci-ok:
+    needs: [changes, workflow, positions, sop-gate, security-quality, backend-integration, frontend-ui, backend-migration]
+    if: always() && (github.event_name == 'push' || github.event.pull_request.draft == false)
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","erp-ci"]') }}
+    timeout-minutes: 5
+    steps:
+      - name: Every needed job passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          WORKFLOW: ${{ needs.workflow.result }}
+          POSITIONS: ${{ needs.positions.result }}
+          EVENT: ${{ github.event_name }}
+          SECURITY: ${{ needs.security-quality.result }}
+          GATE: ${{ needs.sop-gate.result }}
+          API: ${{ needs.backend-integration.result }}
+          WEB: ${{ needs.frontend-ui.result }}
+          MIGRATION: ${{ needs.backend-migration.result }}
+          RUN_GATE: ${{ needs.changes.outputs.gate }}
+          RUN_API: ${{ needs.changes.outputs.api }}
+          RUN_WEB: ${{ needs.changes.outputs.web }}
+          RUN_MIGRATION: ${{ needs.changes.outputs.migration }}
+        run: |
+          echo "changes=$CHANGES workflow=$WORKFLOW positions=$POSITIONS security=$SECURITY"
+          echo "sop-gate=$RUN_GATE/$GATE backend-integration=$RUN_API/$API frontend-ui=$RUN_WEB/$WEB backend-migration=$RUN_MIGRATION/$MIGRATION"
+          test "$CHANGES" = "success"
+          test "$WORKFLOW" = "success"
+          # positions runs on every non-draft PR; a push to main skips it.
+          if [ "$EVENT" = "pull_request" ]; then test "$POSITIONS" = "success"; else test "$POSITIONS" = "skipped"; fi
+          test "$SECURITY" = "success"
+          # A job passes, or is skipped only when the filter output for it is exactly "false".
+          passed_or_not_needed() { test "$1" = "success" || { test "$1" = "skipped" && test "$2" = "false"; }; }
+          passed_or_not_needed "$GATE" "$RUN_GATE"
+          passed_or_not_needed "$API" "$RUN_API"
+          passed_or_not_needed "$WEB" "$RUN_WEB"
+          passed_or_not_needed "$MIGRATION" "$RUN_MIGRATION"
