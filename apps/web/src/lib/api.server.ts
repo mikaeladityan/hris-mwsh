@@ -2,12 +2,12 @@
 // browser bundle. The caller names a key of `paths` in `@hris/contract`; a string built from user input never selects
 // the target (BR6, X3, AC7).
 import type { paths } from "@hris/contract/api.gen";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import { apiPathAllows, isApiPath, type ApiPath, type HttpMethod } from "@/lib/api-paths";
 
-/** Header names are not fixed by the contract; the Go `BFFCredential` and client-IP middleware must read the same ones. */
+/** Header names are not fixed by the contract; the Go `BFFCredential` and client-IP middleware read exactly these. */
 export const BFF_SECRET_HEADER = "X-BFF-Secret";
-export const BFF_CLIENT_IP_HEADER = "X-Forwarded-For";
+export const BFF_CLIENT_IP_HEADER = "X-Client-IP";
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const PARAM_PATTERN = /\{([A-Za-z0-9_]+)\}/g;
@@ -19,11 +19,13 @@ export class ApiPathError extends Error {
   }
 }
 
-type MethodsOf<P extends ApiPath> = {
+export type MethodsOf<P extends ApiPath> = {
   [M in HttpMethod]: [NonNullable<paths[P][M]>] extends [never] ? never : M;
 }[HttpMethod];
 
 type Operation<P extends ApiPath, M extends MethodsOf<P>> = NonNullable<paths[P][M]>;
+
+export type SuccessData<P extends ApiPath, M extends MethodsOf<P>> = SuccessOf<Operation<P, M>>;
 
 type JsonBodyOf<O> = O extends { requestBody?: { content: { "application/json": infer B } } } ? B : never;
 type QueryOf<O> = O extends { parameters: { query?: infer Q } } ? Q : never;
@@ -39,6 +41,8 @@ export type CallOptions<P extends ApiPath, M extends MethodsOf<P>> = {
   params?: PathParamsOf<Operation<P, M>> extends never ? never : PathParamsOf<Operation<P, M>>;
   query?: QueryOf<Operation<P, M>> extends never ? never : QueryOf<Operation<P, M>>;
   body?: JsonBodyOf<Operation<P, M>>;
+  /** A multipart body (a file upload). The wrapper sets no `Content-Type`: `fetch` adds the boundary. Not with `body`. */
+  formData?: FormData;
 };
 
 export type ApiClientDeps = {
@@ -110,7 +114,7 @@ export function createApiClient(deps: ApiClientDeps) {
       const response = await doFetch(url.toString(), {
         method: method.toUpperCase(),
         headers,
-        body: hasBody ? JSON.stringify(options.body) : undefined,
+        body: hasBody ? JSON.stringify(options.body) : options.formData,
         redirect: "error",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });

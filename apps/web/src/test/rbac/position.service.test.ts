@@ -1,17 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@/lib/api")>();
-    return { ...actual, apiFetch: vi.fn() };
-});
+vi.mock("@/features/rbac/position/position.functions", () => ({
+    positionListFn: vi.fn(),
+    positionCreateFn: vi.fn(),
+    positionUpdateFn: vi.fn(),
+    positionSaveOrderFn: vi.fn(),
+    positionRemoveFn: vi.fn(),
+}));
 
-import { apiFetch } from "@/lib/api";
+import * as fns from "@/features/rbac/position/position.functions";
 import * as positionService from "@/features/rbac/position/position.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
-afterEach(() => apiFetchMock.mockReset());
+const ok = (data: unknown) => ({ ok: true, data }) as never;
+afterEach(() => vi.clearAllMocks());
 
-const BASE = "/rbac/positions";
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
 const ISO = "2026-10-16T00:00:00.000Z";
@@ -21,40 +23,49 @@ const position = {
 };
 
 describe("positionService", () => {
-    it("list GETs /rbac/positions with include_system and search, and parses dates", async () => {
-        apiFetchMock.mockResolvedValueOnce([position] as never);
+    it("list calls positionListFn with include_system and search, and parses dates", async () => {
+        vi.mocked(fns.positionListFn).mockResolvedValueOnce(ok([position]));
         const items = await positionService.list({ include_system: true, search: "man" });
-        expect(apiFetchMock).toHaveBeenCalledWith(BASE, { searchParams: { include_system: true, search: "man" } });
+        expect(fns.positionListFn).toHaveBeenCalledWith({ data: { query: { include_system: true, search: "man" } } });
         expect(items[0]?.created_at).toBeInstanceOf(Date);
         expect(items[0]?.role_count).toBe(2);
     });
 
-    it("create POSTs name and is_cross_division", async () => {
-        apiFetchMock.mockResolvedValueOnce(position as never);
+    it("create calls positionCreateFn with name and is_cross_division", async () => {
+        vi.mocked(fns.positionCreateFn).mockResolvedValueOnce(ok(position));
         await positionService.create({ name: "Manager", is_cross_division: true });
-        expect(apiFetchMock).toHaveBeenCalledWith(BASE, { method: "POST", json: { name: "Manager", is_cross_division: true } });
+        expect(fns.positionCreateFn).toHaveBeenCalledWith({ data: { body: { name: "Manager", is_cross_division: true } } });
     });
 
-    it("update PATCHes /:id with the changed fields", async () => {
-        apiFetchMock.mockResolvedValueOnce({ ...position, is_cross_division: true } as never);
+    it("update calls positionUpdateFn with the id and the changed fields", async () => {
+        vi.mocked(fns.positionUpdateFn).mockResolvedValueOnce(ok({ ...position, is_cross_division: true }));
         await positionService.update(A, { is_cross_division: true });
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${A}`, { method: "PATCH", json: { is_cross_division: true } });
+        expect(fns.positionUpdateFn).toHaveBeenCalledWith({ data: { params: { id: A }, body: { is_cross_division: true } } });
     });
 
-    it("saveOrder PUTs /order with the full id list", async () => {
-        apiFetchMock.mockResolvedValueOnce(null as never);
+    it("saveOrder calls positionSaveOrderFn with the full id list", async () => {
+        vi.mocked(fns.positionSaveOrderFn).mockResolvedValueOnce(ok(null));
         await positionService.saveOrder({ ids: [B, A] });
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/order`, { method: "PUT", json: { ids: [B, A] } });
+        expect(fns.positionSaveOrderFn).toHaveBeenCalledWith({ data: { body: { ids: [B, A] } } });
     });
 
-    it("remove DELETEs /:id", async () => {
-        apiFetchMock.mockResolvedValueOnce({ message: "ok" } as never);
+    it("remove calls positionRemoveFn with the id", async () => {
+        vi.mocked(fns.positionRemoveFn).mockResolvedValueOnce(ok({ message: "ok" }));
         await positionService.remove(A);
-        expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/${A}`, { method: "DELETE" });
+        expect(fns.positionRemoveFn).toHaveBeenCalledWith({ data: { params: { id: A } } });
+    });
+
+    it("keeps the 409 code of a stale order", async () => {
+        vi.mocked(fns.positionSaveOrderFn).mockResolvedValueOnce(
+            { ok: false, status: 409, message: "stale", body: { code: "POSITION_ORDER_STALE" } } as never,
+        );
+        await expect(positionService.saveOrder({ ids: [A] })).rejects.toMatchObject({
+            status: 409, body: { code: "POSITION_ORDER_STALE" },
+        });
     });
 
     it("rejects a list item without role_count with 502", async () => {
-        apiFetchMock.mockResolvedValueOnce([{ ...position, role_count: undefined }] as never);
+        vi.mocked(fns.positionListFn).mockResolvedValueOnce(ok([{ ...position, role_count: undefined }]));
         await expect(positionService.list()).rejects.toMatchObject({ status: 502 });
     });
 });

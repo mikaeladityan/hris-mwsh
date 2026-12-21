@@ -9,9 +9,16 @@ import {
   createApiClient,
   resolveClientIp,
 } from "@/lib/api.server";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 
 const API_URL = "http://127.0.0.1:8080";
+
+describe("header names (the Go API reads exactly these)", () => {
+  it("sends the secret in X-BFF-Secret and the client IP in X-Client-IP", () => {
+    expect(BFF_SECRET_HEADER).toBe("X-BFF-Secret");
+    expect(BFF_CLIENT_IP_HEADER).toBe("X-Client-IP");
+  });
+});
 
 const envelope = (data: unknown, status = 200) =>
   new Response(JSON.stringify({ status: "success", data }), { status, headers: { "Content-Type": "application/json" } });

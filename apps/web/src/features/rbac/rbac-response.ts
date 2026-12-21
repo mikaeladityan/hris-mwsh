@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 
 const INVALID_RESPONSE = "Respons server tidak valid. Muat ulang halaman, lalu coba lagi.";
 

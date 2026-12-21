@@ -27,37 +27,11 @@ export interface ApiEnvelope<T> {
   query?: unknown
 }
 
-export class ApiClientError extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-    public readonly body?: unknown,
-  ) {
-    super(message)
-    this.name = 'ApiClientError'
-  }
-}
+import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, ApiOutcomeUnknownError } from './api-error'
 
-export type ApiOutcomeUnknownReason = 'network' | 'unreadable' | 'identity'
-
-/** An opted-in mutation cannot tell whether the server committed its command. */
-export class ApiOutcomeUnknownError extends Error {
-  constructor(
-    public readonly reason: ApiOutcomeUnknownReason,
-    cause: unknown,
-  ) {
-    super('Mutation outcome is unknown', { cause })
-    this.name = 'ApiOutcomeUnknownError'
-  }
-}
-
-/** Read the `code` field of an API error body (`{ success: false, code, message }`). */
-export function apiErrorCode(error: unknown): string | undefined {
-  if (!(error instanceof ApiClientError)) return undefined
-  const body = error.body
-  if (typeof body !== 'object' || body === null || !('code' in body)) return undefined
-  return typeof body.code === 'string' ? body.code : undefined
-}
+// Legacy until T20 removes this file: the error types live in `api-error.ts`.
+export { ACT_AS_BLOCKED_MESSAGE, ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from './api-error'
+export type { ApiOutcomeUnknownReason } from './api-error'
 
 /**
  * Jembatan ke fitur auth. Didaftarkan sekali via `setAuthBridge` di startup.
@@ -86,9 +60,6 @@ export interface AuthBridge {
    */
   captureSession?: () => () => boolean
 }
-
-/** Shown for a 403 `ACT_AS_BLOCKED`; it replaces the backend message so every error toast reads the same. */
-export const ACT_AS_BLOCKED_MESSAGE = 'Aksi ini tidak tersedia saat act-as'
 
 
 let authBridge: AuthBridge | null = null

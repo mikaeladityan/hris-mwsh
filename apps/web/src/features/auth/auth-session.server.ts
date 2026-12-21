@@ -1,7 +1,7 @@
 // Server-side auth flows of ADR 0033 §2, §7, §9. No framework import: `auth.functions.ts` builds the deps (Redis, cookie,
 // API client, client IP), so every step here is testable with fakes.
 import type { ApiClient } from "@/lib/api.server";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api-error";
 import {
   requireSession,
   SessionError,

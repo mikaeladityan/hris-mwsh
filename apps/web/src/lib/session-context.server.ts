@@ -4,7 +4,10 @@ import { createMiddleware } from "@tanstack/react-start";
 import { deleteCookie, getCookie, getRequestHeader, getRequestIP, setCookie } from "@tanstack/react-start/server";
 import { Redis } from "ioredis";
 import { readServerEnv, type ServerEnv } from "@/lib/app-env";
-import { createApiClient, resolveClientIp, type ApiClient } from "@/lib/api.server";
+import { createApiClient, resolveClientIp, type ApiClient, type MethodsOf } from "@/lib/api.server";
+import type { ApiPath } from "@/lib/api-paths";
+import type { BffResult, Json } from "@/lib/bff-result";
+import { callAsSession, type SessionCallContext, type SessionCallDeps, type SessionCallOptions } from "@/lib/session-call.server";
 import {
   createSessionStore,
   requireSession,
@@ -54,6 +57,25 @@ export const writeSessionCookie = (id: string, maxAgeSeconds: number): void =>
   setCookie(SESSION_COOKIE, id, { ...SESSION_COOKIE_OPTIONS, maxAge: maxAgeSeconds });
 
 export const clearSessionCookie = (): void => deleteCookie(SESSION_COOKIE, SESSION_COOKIE_OPTIONS);
+
+export const sessionCallDeps = (): SessionCallDeps => ({
+  api: apiClient(),
+  store: sessionStore(),
+  cookies: { write: writeSessionCookie, clear: clearSessionCookie },
+});
+
+/**
+ * One API call in the name of the session of a server function (`context` comes from `requireSessionMiddleware`).
+ * The data is typed as JSON on the wire: the service parses it with its shared schema, so the contract types stay
+ * on the server side and the transport type stays serializable.
+ */
+export const bffCall = <P extends ApiPath, M extends MethodsOf<P>>(
+  context: SessionCallContext,
+  path: P,
+  method: M,
+  options?: SessionCallOptions<P, M> & { tokenKind?: "own" | "effective" },
+): Promise<BffResult<Json>> =>
+  callAsSession(sessionCallDeps(), context, path, method, options) as Promise<BffResult<Json>>;
 
 const unauthorized = (message: string): Response =>
   new Response(JSON.stringify({ success: false, error: "UnauthorizedError", code: "UNAUTHORIZED", message }), {

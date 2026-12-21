@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { unwrapBff } from "@/lib/bff-result";
 import {
     ResponseRbacAccountListSchema,
     type QueryRbacAccountDTO,
@@ -6,16 +6,15 @@ import {
     type ResponseRbacAccountListDTO,
 } from "@hris/shared/rbac/account/account.schema";
 import { parseRbacResponse } from "../rbac-response";
-
-const BASE = "/rbac/accounts";
+import { accountAssignRoleFn, accountListFn } from "./account.functions";
 
 // Gate `system:account:assign`. The parse drops every field outside the contract (no password, token or status).
 export const list = async (params: QueryRbacAccountDTO): Promise<ResponseRbacAccountListDTO> =>
-    parseRbacResponse(ResponseRbacAccountListSchema, await apiFetch<unknown>(BASE, {
-        searchParams: { search: params.search, role_id: params.role_id, page: params.page, take: params.take },
-    }));
+    parseRbacResponse(ResponseRbacAccountListSchema, unwrapBff(await accountListFn({
+        data: { query: { search: params.search, role_id: params.role_id, page: params.page, take: params.take } },
+    })));
 
 // BE revokes the target's refresh tokens in the same transaction. The response body is not read.
 export const assignRole = async (id: string, body: RequestRbacAccountRoleDTO): Promise<void> => {
-    await apiFetch<unknown>(`${BASE}/${id}/role`, { method: "PATCH", json: body });
+    unwrapBff(await accountAssignRoleFn({ data: { params: { id }, body } }));
 };
