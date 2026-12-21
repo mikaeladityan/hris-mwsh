@@ -1,5 +1,5 @@
 // app/src/features/auth/auth.store.ts
-import { atom } from "jotai";
+import { atom, type Getter } from "jotai";
 import { SUPER_ADMIN_ROLES, WILDCARD_PERMISSION } from "@/shared/permissions";
 import type { ResponseActAsStatusDTO } from "@hris/shared/me/act-as/act-as.schema";
 import type { AuthUser } from "./auth.schema";
@@ -77,6 +77,20 @@ export const startMeRequestAtom = atom(null, (get, set): MeTicket => {
   return { seq, generation: get(actAsGenerationAtom) };
 });
 
+/** A `/me` answer, success or failure, counts only for its own session and only when no newer answer was applied (N6). */
+const isMeTicketCurrent = (get: Getter, ticket: MeTicket): boolean =>
+  ticket.generation === get(actAsGenerationAtom) && ticket.seq > get(meAppliedSeqAtom);
+
+/**
+ * Ends the session state after a `/me` 401 and returns whether it did. A late 401 of a replaced session or of an
+ * older request is dropped, like a late success: it must not clear the session of a newer sign-in.
+ */
+export const applyMeUnauthorizedAtom = atom(null, (get, set, payload: { ticket: MeTicket }): boolean => {
+  if (!isMeTicketCurrent(get, payload.ticket)) return false;
+  set(clearSessionAtom);
+  return true;
+});
+
 /**
  * Applies a `/me` answer to the current user and returns whether it was applied. The answer is dropped when its session was
  * replaced meanwhile, and when a newer answer was applied already.
@@ -86,8 +100,7 @@ export const applyMeAnswerAtom = atom(
   null,
   (get, set, payload: { ticket: MeTicket; account: AuthUser; replaceUser: boolean }): boolean => {
     const { ticket, account, replaceUser } = payload;
-    if (ticket.generation !== get(actAsGenerationAtom)) return false;
-    if (ticket.seq <= get(meAppliedSeqAtom)) return false;
+    if (!isMeTicketCurrent(get, ticket)) return false;
     set(meAppliedSeqAtom, ticket.seq);
     const current = get(currentUserAtom);
     set(currentUserAtom, replaceUser || !current ? account : { ...current, features: account.features });

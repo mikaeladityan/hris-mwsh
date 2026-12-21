@@ -3,7 +3,7 @@ import { ApiClientError } from "@/lib/api-error";
 import type { jotaiStore } from "@/lib/store";
 import { authQueries } from "./auth.queries";
 import * as authService from "./auth.service";
-import { actAsSessionAtom, applyMeAnswerAtom, clearSessionAtom, startMeRequestAtom } from "./auth.store";
+import { actAsSessionAtom, applyMeAnswerAtom, applyMeUnauthorizedAtom, startMeRequestAtom } from "./auth.store";
 
 export { USER_DATA_CACHE_CONTROL, userDataHeaders } from "./auth.cache";
 
@@ -46,7 +46,8 @@ export async function resolveShell(store: Store, queryClient: QueryClient): Prom
     return "ready";
   } catch (err) {
     if (!(err instanceof ApiClientError) || err.status !== 401) throw err;
-    store.set(clearSessionAtom);
+    // Only the request that is still current ends the session: a late 401 must not clear a newer sign-in (N6).
+    store.set(applyMeUnauthorizedAtom, { ticket });
     return isInactiveSessionError(err) ? "inactive" : "login";
   }
 }

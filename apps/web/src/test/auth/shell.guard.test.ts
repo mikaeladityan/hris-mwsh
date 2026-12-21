@@ -14,7 +14,7 @@ import {
   USER_DATA_CACHE_CONTROL,
   userDataHeaders,
 } from "@/features/auth/auth.shell";
-import { actAsGenerationAtom, clearSessionAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { actAsGenerationAtom, clearSessionAtom, currentUserAtom, setSessionAtom } from "@/features/auth/auth.store";
 import type { jotaiStore } from "@/lib/store";
 
 type Store = typeof jotaiStore;
@@ -80,6 +80,26 @@ describe("resolveShell: the SSR guard (BR4, BR16, AC18)", () => {
     expect(await resolveShell(store, queryClient)).toBe("login");
     me.mockResolvedValue(answer("acc-1"));
     expect(await resolveShell(store, queryClient)).toBe("ready");
+  });
+});
+
+describe("resolveShell: a 401 applies only for the session that asked (A2)", () => {
+  it("keeps the newer session when a late 401 of an older request arrives", async () => {
+    let fail: (error: ApiClientError) => void = () => undefined;
+    vi.spyOn(authService, "me").mockReturnValueOnce(new Promise<ResponseAuthMeDTO>((_resolve, reject) => (fail = reject)));
+    const pending = resolveShell(store, queryClient);
+    // The user signs in as B while the request of session A is still open.
+    store.set(setSessionAtom, { user: account("acc-b") as never });
+    fail(new ApiClientError(401, "Unauthorized"));
+    await pending;
+    expect(store.get(currentUserAtom)?.id).toBe("acc-b");
+  });
+
+  it("clears the session when the 401 belongs to the current request", async () => {
+    vi.spyOn(authService, "me").mockRejectedValue(new ApiClientError(401, "Unauthorized"));
+    store.set(setSessionAtom, { user: account("acc-a") as never });
+    expect(await resolveShell(store, queryClient)).toBe("login");
+    expect(store.get(currentUserAtom)).toBeNull();
   });
 });
 
