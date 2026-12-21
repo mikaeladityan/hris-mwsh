@@ -1,4 +1,325 @@
--- name: Ping :one
--- Placeholder: sqlc needs one query per package, so `sqlc diff` passes before the module has its own.
--- Delete it when the module adds its first real query.
-SELECT 1::int AS alive;
+-- Queries of the rbac module: division, position, role, and account assignment (ADR 0031 §5).
+-- Every timestamp column is `timestamp(3)` and holds the UTC wall clock, so writes use
+-- `now() AT TIME ZONE 'UTC'`. A text search is a literal substring match (`strpos`), never a LIKE pattern.
+
+-- name: TakeAdvisoryLock :exec
+-- A transaction-scoped advisory lock. Postgres releases it at commit or rollback.
+SELECT pg_advisory_xact_lock(@lock_key::bigint);
+
+-- name: LockAccountSessions :exec
+-- The per-account session lock (D14). Take it before TakeAdvisoryLock(RBAC_GRANT) and before any row write.
+SELECT pg_advisory_xact_lock(@namespace::int, hashtext(@account_id::text));
+
+-- name: InsertActivityLog :exec
+INSERT INTO logging_activities (email, activity, description)
+VALUES (@email, @activity, @description);
+
+-- Division ---------------------------------------------------------------------------------------
+
+-- name: ListDivisions :many
+-- visibility: active (deleted_at is null), hidden (deleted_at is set), all. division_id narrows to one row.
+SELECT id, name, slug, parent_id, created_at, updated_at, deleted_at
+FROM divisions
+WHERE (sqlc.arg(visibility)::text = 'all'
+        OR (sqlc.arg(visibility)::text = 'hidden' AND deleted_at IS NOT NULL)
+        OR (sqlc.arg(visibility)::text = 'active' AND deleted_at IS NULL))
+  AND (sqlc.narg(division_id)::text IS NULL OR id = sqlc.narg(division_id)::text)
+  AND (sqlc.narg(parent_id)::text IS NULL OR parent_id = sqlc.narg(parent_id)::text)
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0)
+ORDER BY name ASC, slug ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountDivisions :one
+SELECT count(*)::int AS total
+FROM divisions
+WHERE (sqlc.arg(visibility)::text = 'all'
+        OR (sqlc.arg(visibility)::text = 'hidden' AND deleted_at IS NOT NULL)
+        OR (sqlc.arg(visibility)::text = 'active' AND deleted_at IS NULL))
+  AND (sqlc.narg(parent_id)::text IS NULL OR parent_id = sqlc.narg(parent_id)::text)
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0);
+
+-- name: GetDivision :one
+-- A Division of any visibility.
+SELECT id, name, slug, parent_id, created_at, updated_at, deleted_at FROM divisions WHERE id = $1;
+
+-- name: GetDivisionWithParentState :one
+-- parent_deleted_at is null when the Division has no parent or the parent is visible.
+SELECT d.slug, d.deleted_at, d.parent_id, p.deleted_at AS parent_deleted_at
+FROM divisions d
+LEFT JOIN divisions p ON p.id = d.parent_id
+WHERE d.id = $1;
+
+-- name: DivisionIsVisible :one
+SELECT EXISTS (SELECT 1 FROM divisions WHERE id = $1 AND deleted_at IS NULL) AS visible;
+
+-- name: GetVisibleDivisionForRole :one
+SELECT id, slug FROM divisions WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: DivisionSiblingNameTaken :one
+-- Unique among siblings of one parent, case-insensitive. A hidden sibling counts.
+SELECT EXISTS (
+    SELECT 1 FROM divisions
+    WHERE parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::text
+      AND lower(name) = lower(sqlc.arg(name)::text)
+      AND (sqlc.narg(exclude_id)::text IS NULL OR id <> sqlc.narg(exclude_id)::text)
+) AS taken;
+
+-- name: ListDivisionSlugsWithPrefix :many
+SELECT slug FROM divisions WHERE starts_with(slug, sqlc.arg(prefix)::text);
+
+-- name: InsertDivision :one
+INSERT INTO divisions (id, name, slug, parent_id, created_at, updated_at)
+VALUES (gen_random_uuid()::text, @name, @slug, sqlc.narg(parent_id), now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+RETURNING id, name, slug, parent_id, created_at, updated_at, deleted_at;
+
+-- name: ListVisibleDivisionBasics :one
+SELECT id, name, slug, parent_id FROM divisions WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: ListAllDivisionParents :many
+SELECT id, parent_id FROM divisions;
+
+-- name: UpdateDivision :one
+UPDATE divisions
+SET name = @name, parent_id = sqlc.narg(parent_id), updated_at = now() AT TIME ZONE 'UTC'
+WHERE id = @id
+RETURNING id, name, slug, parent_id, created_at, updated_at, deleted_at;
+
+-- name: HideDivision :one
+UPDATE divisions
+SET deleted_at = now() AT TIME ZONE 'UTC', updated_at = now() AT TIME ZONE 'UTC'
+WHERE id = $1
+RETURNING id, name, slug, parent_id, created_at, updated_at, deleted_at;
+
+-- name: ShowDivision :one
+UPDATE divisions
+SET deleted_at = NULL, updated_at = now() AT TIME ZONE 'UTC'
+WHERE id = $1
+RETURNING id, name, slug, parent_id, created_at, updated_at, deleted_at;
+
+-- name: CountActiveChildDivisions :one
+SELECT count(*)::int AS total FROM divisions WHERE parent_id = $1 AND deleted_at IS NULL;
+
+-- name: CountChildDivisions :one
+SELECT count(*)::int AS total FROM divisions WHERE parent_id = $1;
+
+-- name: CountAccountsInDivision :one
+SELECT count(*)::int AS total
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+WHERE r.division_id = $1;
+
+-- name: CountRolesInDivision :one
+SELECT count(*)::int AS total FROM roles WHERE division_id = $1;
+
+-- name: DeleteDivision :execrows
+DELETE FROM divisions WHERE id = $1;
+
+-- name: ListActiveDivisionTreeRows :many
+SELECT id, name, slug, parent_id FROM divisions WHERE deleted_at IS NULL ORDER BY name ASC;
+
+-- name: ListTreeRoles :many
+-- The Roles of every visible Division, with the Position fields of the tree node.
+SELECT r.id, r.slug, r.division_id, d.name AS division_name,
+       p.id AS position_id, p.name AS position_name, p.slug AS position_slug,
+       p.rank AS position_rank, p.is_system AS position_is_system, p.is_cross_division AS position_is_cross_division
+FROM roles r
+JOIN divisions d ON d.id = r.division_id
+JOIN positions p ON p.id = r.position_id
+WHERE d.deleted_at IS NULL;
+
+-- name: CountAccountsPerRole :many
+SELECT role_id, count(*)::int AS account_count FROM accounts GROUP BY role_id;
+
+-- Position ---------------------------------------------------------------------------------------
+
+-- name: ListPositions :many
+-- System Positions (rank null) sort last. position_id narrows to one row.
+SELECT p.id, p.name, p.slug, p.rank, p.is_cross_division, p.is_system, p.created_at, p.updated_at,
+       (SELECT count(*) FROM roles r WHERE r.position_id = p.id)::int AS role_count
+FROM positions p
+WHERE (sqlc.arg(include_system)::boolean OR NOT p.is_system)
+  AND (sqlc.narg(position_id)::text IS NULL OR p.id = sqlc.narg(position_id)::text)
+  AND (sqlc.narg(search)::text IS NULL OR strpos(lower(p.name), lower(sqlc.narg(search)::text)) > 0)
+ORDER BY p.rank ASC NULLS LAST, p.name ASC;
+
+-- name: PositionNameTaken :one
+SELECT EXISTS (
+    SELECT 1 FROM positions
+    WHERE lower(name) = lower(sqlc.arg(name)::text)
+      AND (sqlc.narg(exclude_id)::text IS NULL OR id <> sqlc.narg(exclude_id)::text)
+) AS taken;
+
+-- name: ListPositionSlugsWithPrefix :many
+SELECT slug FROM positions WHERE starts_with(slug, sqlc.arg(prefix)::text);
+
+-- name: MaxNonSystemPositionRank :one
+SELECT COALESCE(max(rank), 0)::int AS max_rank FROM positions WHERE NOT is_system;
+
+-- name: InsertPosition :one
+INSERT INTO positions (id, name, slug, rank, is_cross_division, created_at, updated_at)
+VALUES (gen_random_uuid()::text, @name, @slug, @rank, @is_cross_division, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+RETURNING id;
+
+-- name: GetPositionBasics :one
+SELECT id, slug, is_system FROM positions WHERE id = $1;
+
+-- name: UpdatePosition :execrows
+UPDATE positions
+SET name = COALESCE(sqlc.narg(name)::text, name),
+    is_cross_division = COALESCE(sqlc.narg(is_cross_division)::boolean, is_cross_division),
+    updated_at = now() AT TIME ZONE 'UTC'
+WHERE id = @id;
+
+-- name: ListNonSystemPositionIDs :many
+SELECT id FROM positions WHERE NOT is_system ORDER BY rank ASC NULLS LAST, name ASC;
+
+-- name: WritePositionRanks :exec
+-- One statement rewrites every rank: rank is the 1-based index of the id in the list.
+UPDATE positions AS p
+SET rank = v.rank, updated_at = now() AT TIME ZONE 'UTC'
+FROM (SELECT unnest(@ids::text[]) AS id, unnest(@ranks::int[]) AS rank) AS v
+WHERE p.id = v.id;
+
+-- name: DeletePosition :execrows
+DELETE FROM positions WHERE id = $1;
+
+-- Role -------------------------------------------------------------------------------------------
+
+-- name: ListRoles :many
+-- role_id narrows to one row. The Account count is a count, never the Accounts.
+SELECT r.id, r.slug, r.permissions, r.created_at, r.updated_at,
+       d.id AS division_id, d.name AS division_name, d.slug AS division_slug,
+       p.id AS position_id, p.name AS position_name, p.slug AS position_slug,
+       p.rank AS position_rank, p.is_system AS position_is_system, p.is_cross_division AS position_is_cross_division,
+       (SELECT count(*) FROM accounts a WHERE a.role_id = r.id)::int AS account_count
+FROM roles r
+JOIN divisions d ON d.id = r.division_id
+JOIN positions p ON p.id = r.position_id
+WHERE (sqlc.narg(role_id)::text IS NULL OR r.id = sqlc.narg(role_id)::text)
+  AND (sqlc.narg(division_id)::text IS NULL OR r.division_id = sqlc.narg(division_id)::text)
+  AND (sqlc.narg(position_id)::text IS NULL OR r.position_id = sqlc.narg(position_id)::text)
+  AND (sqlc.narg(search)::text IS NULL
+        OR strpos(lower(r.slug), lower(sqlc.narg(search)::text)) > 0
+        OR strpos(lower(d.name), lower(sqlc.narg(search)::text)) > 0
+        OR strpos(lower(p.name), lower(sqlc.narg(search)::text)) > 0)
+ORDER BY d.name ASC, p.name ASC, r.id ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountRoles :one
+SELECT count(*)::int AS total
+FROM roles r
+JOIN divisions d ON d.id = r.division_id
+JOIN positions p ON p.id = r.position_id
+WHERE (sqlc.narg(division_id)::text IS NULL OR r.division_id = sqlc.narg(division_id)::text)
+  AND (sqlc.narg(position_id)::text IS NULL OR r.position_id = sqlc.narg(position_id)::text)
+  AND (sqlc.narg(search)::text IS NULL
+        OR strpos(lower(r.slug), lower(sqlc.narg(search)::text)) > 0
+        OR strpos(lower(d.name), lower(sqlc.narg(search)::text)) > 0
+        OR strpos(lower(p.name), lower(sqlc.narg(search)::text)) > 0);
+
+-- name: RoleExistsForPair :one
+SELECT EXISTS (SELECT 1 FROM roles WHERE division_id = $1 AND position_id = $2) AS found;
+
+-- name: ListRoleSlugsWithPrefix :many
+SELECT slug FROM roles WHERE starts_with(slug, sqlc.arg(prefix)::text);
+
+-- name: InsertRole :one
+INSERT INTO roles (id, slug, division_id, position_id, permissions, created_at, updated_at)
+VALUES (gen_random_uuid()::text, @slug, @division_id, @position_id, '{}', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+RETURNING id;
+
+-- name: LockRole :one
+-- Lock the Role row. Read it in a second statement: a join under FOR UPDATE re-checks the join on the
+-- old version of the other rows after a wait, and the row can vanish from the result.
+SELECT id FROM roles WHERE id = $1 FOR UPDATE;
+
+-- name: GetRoleForPermissionChange :one
+SELECT r.slug, r.permissions, p.is_system
+FROM roles r
+JOIN positions p ON p.id = r.position_id
+WHERE r.id = $1;
+
+-- name: UpdateRolePermissions :execrows
+UPDATE roles
+SET permissions = @permissions::text[], updated_at = now() AT TIME ZONE 'UTC'
+WHERE id = @id;
+
+-- name: DeleteRole :execrows
+DELETE FROM roles WHERE id = $1;
+
+-- Account assignment -----------------------------------------------------------------------------
+
+-- name: ListRbacAccounts :many
+-- account_id narrows to one row. It returns no password, token, or status (spec §8).
+SELECT a.id, a.email, u.first_name AS user_first_name, u.last_name AS user_last_name,
+       r.id AS role_id, r.slug AS role_slug,
+       d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system
+FROM accounts a
+LEFT JOIN users u ON u.account_id = a.id
+JOIN roles r ON r.id = a.role_id
+JOIN divisions d ON d.id = r.division_id
+JOIN positions p ON p.id = r.position_id
+WHERE (sqlc.narg(account_id)::text IS NULL OR a.id = sqlc.narg(account_id)::text)
+  AND (sqlc.narg(role_id)::text IS NULL OR a.role_id = sqlc.narg(role_id)::text)
+  AND (sqlc.narg(search)::text IS NULL
+        OR strpos(lower(a.email), lower(sqlc.narg(search)::text)) > 0
+        OR strpos(lower(u.first_name), lower(sqlc.narg(search)::text)) > 0
+        OR strpos(lower(u.last_name), lower(sqlc.narg(search)::text)) > 0)
+ORDER BY a.email ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountRbacAccounts :one
+SELECT count(*)::int AS total
+FROM accounts a
+LEFT JOIN users u ON u.account_id = a.id
+WHERE (sqlc.narg(role_id)::text IS NULL OR a.role_id = sqlc.narg(role_id)::text)
+  AND (sqlc.narg(search)::text IS NULL
+        OR strpos(lower(a.email), lower(sqlc.narg(search)::text)) > 0
+        OR strpos(lower(u.first_name), lower(sqlc.narg(search)::text)) > 0
+        OR strpos(lower(u.last_name), lower(sqlc.narg(search)::text)) > 0);
+
+-- name: GetAssignableRole :one
+SELECT r.id, r.slug, r.permissions,
+       d.id AS division_id, d.name AS division_name, d.slug AS division_slug, d.deleted_at AS division_deleted_at,
+       p.is_system AS position_is_system
+FROM roles r
+JOIN divisions d ON d.id = r.division_id
+JOIN positions p ON p.id = r.position_id
+WHERE r.id = $1;
+
+-- name: LockTargetAccount :one
+-- Lock the target Account row (rule 4). Read its Role in the next statement, under the lock: a join
+-- under FOR UPDATE re-checks the join on the old Role row after a wait, and the row can vanish.
+SELECT id FROM accounts WHERE id = $1 FOR UPDATE;
+
+-- name: GetTargetAccountRole :one
+SELECT r.slug AS role_slug, p.is_system AS position_is_system
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = $1;
+
+-- name: GetActorAccess :one
+-- The actor's access comes from the database in the same transaction, never from the token (spec §8).
+SELECT a.status, r.permissions, p.is_system
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = $1;
+
+-- name: UpdateAccountRole :execrows
+UPDATE accounts
+SET role_id = @role_id, updated_at = now() AT TIME ZONE 'UTC'
+WHERE id = @id;
+
+-- name: RevokeAccountRefreshTokens :exec
+UPDATE refresh_tokens
+SET revoked_at = now() AT TIME ZONE 'UTC'
+WHERE account_id = $1 AND revoked_at IS NULL;
+
+-- name: StampAccountRevocation :execrows
+-- BR3: the revocation time comes from the Postgres clock, in the transaction that holds the account lock.
+-- The trigger accounts_sessions_revoked_at_monotonic keeps it from going down.
+UPDATE accounts
+SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
+WHERE id = $1;

@@ -1,0 +1,43 @@
+package rbac
+
+import (
+	"net/http"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+)
+
+func (h handler) listAccounts(w http.ResponseWriter, r *http.Request) error {
+	values := r.URL.Query()
+	pageNo, take, err := pageParams(values)
+	if err != nil {
+		return err
+	}
+	result, err := h.svc.ListAccounts(r.Context(), accountQuery{
+		Page: pageNo, Take: take, Search: optional(values, "search"), RoleID: optional(values, "role_id"),
+		Echo: echo(values, pageNo, take, "search", "role_id"),
+	})
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, result)
+	return nil
+}
+
+func (h handler) assignAccountRole(w http.ResponseWriter, r *http.Request) error {
+	var body struct {
+		RoleID string `json:"role_id"`
+	}
+	if err := decodeBody(r, &body); err != nil {
+		return err
+	}
+	user := requestUser(r)
+	account, err := h.svc.AssignRole(r.Context(), r.PathValue("id"), body.RoleID, user.ID)
+	if err != nil {
+		return err
+	}
+	h.svc.logActivity(r.Context(), user, store.LogActivitiesUPDATE,
+		"Akun "+account.Email+` ditetapkan ke jabatan "`+account.Role.Name+`"`)
+	httpx.WriteSuccess(w, http.StatusOK, account)
+	return nil
+}
