@@ -13,8 +13,8 @@ Target: BCNF, or 3NF when BCNF costs a table that nothing reads. Fill one row pe
 Ask these questions:
 
 1. A column holds a list, an array, or `Json` of values you filter on → move them to a child
-   model, one row per value (1NF). `Role.permissions` and `IntegrationClient.scopes` are
-   existing `String[]` columns; do not copy that pattern into a new model.
+   model, one row per value (1NF). `Role.permissions` is an existing `String[]` column;
+   do not copy that pattern into a new model.
 2. A column depends on part of a composite key → move it to its own model (2NF).
 3. A column depends on a non-key column → move it (3NF). Example: a division name does not
    belong in the `Account` model; read it through the relation.
@@ -25,13 +25,13 @@ Allowed denormalization. Write the reason in a comment above the field in `schem
 in `data.md`:
 - A snapshot that must not change later: the price on a posted document, or a due date made
   from a policy that can change.
-- A counter or a stock quantity that SQL updates atomically (D08).
+- A counter or a balance (for example leave days) that SQL updates atomically (D08).
 - A reporting summary table that a job fills.
 
 Other rules:
 - Split a 1:1 model only when the two parts have a different lifecycle, a different permission,
   or a different read path. A 1:1 split is not a normal-form rule and it adds a join.
-- A list owned by code (permission keys, integration scopes) has its values in code. Store each
+- A list owned by code (permission keys) has its values in code. Store each
   value as a `String` that the shared schema validates. A new model keeps them as child rows
   (rule 1). A mirror catalog table goes stale. Add a catalog model only when the database must
   enforce the foreign key. A fixed set of states is a Prisma `enum` (D07).

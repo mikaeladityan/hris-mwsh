@@ -20,11 +20,8 @@ export const bullConnection: RedisOptions = {
 const prefix = env.NODE_ENV === "test" ? "test-" : "";
 
 export const QUEUES = {
-  FG_IMPORT:           `${prefix}fg-import`,
-  SUPPLIER_IMPORT:     `${prefix}supplier-import`,
-  SUPPLIER_SHEET_SYNC: `${prefix}supplier-sheet-sync`,
-  FORECAST_RUN:        `${prefix}forecast-run`,
-  ACTIVITY_LOG:        `${prefix}activity-log-cleanup`,
+  ACTIVITY_LOG:          `${prefix}activity-log-cleanup`,
+  REFRESH_TOKEN_CLEANUP: `${prefix}refresh-token-cleanup`,
   // ... one entry per queue
 } as const;
 ```
@@ -49,12 +46,9 @@ function attachWorkerLogging(name: string, worker: Worker) {
   workers.push(worker);
 }
 
-function registerQueue(name: string, processor: Processor) {
-  attachWorkerLogging(name, new Worker(name, processor, { connection: bullConnection }));
-}
-
-registerQueue(QUEUES.FX_RATE, exchangeRateProcessor);                       // simple processor
-attachWorkerLogging(QUEUES.SUPPLIER_IMPORT, createSupplierImportWorker());  // feature worker factory
+const activityLogWorker = new Worker(ACTIVITY_LOG_QUEUE, activityLogProcessor, { connection: bullConnection });
+attachWorkerLogging(ACTIVITY_LOG_QUEUE, activityLogWorker);                             // shared processor
+attachWorkerLogging(QUEUES.REFRESH_TOKEN_CLEANUP, createRefreshTokenCleanupWorker());   // feature worker factory
 // ... one line per queue
 
 bootstrapActivityLogCleanup().catch((error: unknown) => logger.error("Activity log cleanup bootstrap failed", { error: … }));
@@ -68,8 +62,8 @@ process.on("SIGINT", shutdown);
 ```
 
 - A worker that is not registered here never runs. Registration is the last step of every new job.
-- Shared processors that belong to no feature live in `src/queues/` (`activity-log.processor.ts`,
-  `exchange-rate.processor.ts`).
+- Shared processors that belong to no feature live in `src/queues/` (`activity-log.processor.ts`).
+  A feature worker lives in its feature folder (`src/modules/auth/cleanup/cleanup.worker.ts`).
 
 ## Running
 

@@ -82,7 +82,7 @@ suites against the same pair at the same time, even when the code ownership is d
 Every `bun test` in `apps/api` counts as a suite, a pure convention or unit test included: the
 preload (`apps/api/bunfig.toml` → `src/test/preload.ts`) resets the test database and Redis first
 (L031, 2026-10-24: a 3-file `r010.test.ts` run during the full suite failed 5 unrelated tests).
-Only `ARCH_ONLY=1` runs and runs of `src/test/migration/` files skip that reset.
+Only `ARCH_ONLY=1` runs and runs of migration test files skip that reset.
 Before you stop a runner, stop its child processes too, and confirm that they exited.
 
 ## 3. Task loop

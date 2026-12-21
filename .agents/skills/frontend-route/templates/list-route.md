@@ -1,9 +1,9 @@
 # Template — List Route (three loading modes)
 
-Example feature: `master/charge-category` (real code). The backend list endpoint is
-`GET /api/app/master/charge-category` with `search`, `is_active`, `sortBy`, `sortOrder`,
-`page`, and `take` (shared `QueryChargeCategorySchema`). It returns
-`PaginatedResponse<ResponseChargeCategoryDTO, QueryChargeCategoryDTO>`. Drop the params your
+Example feature: `master/leave-type`, a target module (not existing code). The backend list endpoint is
+`GET /api/app/master/leave-type` with `search`, `is_active`, `sortBy`, `sortOrder`,
+`page`, and `take` (shared `QueryLeaveTypeSchema`). It returns
+`PaginatedResponse<ResponseLeaveTypeDTO, QueryLeaveTypeDTO>`. Drop the params your
 endpoint does not have.
 
 Before you copy: read the screen's mode in `docs/modules/<module>/ui.md` → "List loading mode".
@@ -32,8 +32,8 @@ Owned elsewhere, used here:
 The search schema is the shared query schema. Do not write a local one (FT02, FD01).
 
 ```ts
-// packages/shared/src/master/charge-category/charge-category.schema.ts (contract, backend owner)
-export const QueryChargeCategorySchema = z.object({
+// packages/shared/src/master/leave-type/leave-type.schema.ts (contract, backend owner)
+export const QueryLeaveTypeSchema = z.object({
     search: z.string().trim().max(100).optional(),
     is_active: zQueryBool.optional(),
     sortBy: z.enum(["name", "created_at"]).optional(),
@@ -51,46 +51,47 @@ export const QueryChargeCategorySchema = z.object({
 ## Mode 1 `paged` — route file
 
 ```tsx
-// src/app/(application)/master/charge-category/index.tsx
+// src/app/(application)/master/leave-type/index.tsx
 import { createFileRoute } from "@tanstack/react-router";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { startQuery } from "@/lib/loader-prefetch";
-import { chargeCategoryQueries } from "@/features/master/charge-category/charge-category.queries";
-import { QueryChargeCategorySchema } from "@hris/shared/master/charge-category/charge-category.schema";
-import { ChargeCategoryList } from "@/features/master/charge-category/components";
+import { leaveTypeQueries } from "@/features/master/leave-type/leave-type.queries";
+import { QueryLeaveTypeSchema } from "@hris/shared/master/leave-type/leave-type.schema";
+import { LeaveTypeList } from "@/features/master/leave-type/components";
 
-export const Route = createFileRoute("/(application)/master/charge-category/")({
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.chargeCategoryRead),
-    validateSearch: (search) => QueryChargeCategorySchema.parse(search),
+export const Route = createFileRoute("/(application)/master/leave-type/")({
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.master.leaveTypeRead),
+    validateSearch: (search) => QueryLeaveTypeSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     // The list never waits: the table shows TableSkeleton and TableLoadError (FD05).
     loader: ({ context, deps }) => {
-        startQuery(context.queryClient, chargeCategoryQueries.list(deps.search));
+        startQuery(context.queryClient, leaveTypeQueries.list(deps.search));
     },
-    component: ChargeCategoryListPage,
+    component: LeaveTypeListPage,
 });
 
-function ChargeCategoryListPage() {
-    return <ChargeCategoryList />;
+function LeaveTypeListPage() {
+    return <LeaveTypeList />;
 }
 ```
 
-The real file `master/charge-category/index.tsx` uses this form (FD05).
+The real HRIS list route `src/app/(application)/user/index.tsx` keeps the same order: guard,
+`validateSearch`, `loaderDeps`, and a loader that does not block (FD05).
 
 ## Mode 1 `paged` — list component (excerpt)
 
 ```tsx
-// src/features/master/charge-category/components/index.tsx
-export function ChargeCategoryList() {
-    usePageTitle("Jenis Biaya PO");
-    const table = useChargeCategoryTableState();
+// src/features/master/leave-type/components/index.tsx
+export function LeaveTypeList() {
+    usePageTitle("Jenis Cuti");
+    const table = useLeaveTypeTableState();
     const [formOpen, setFormOpen] = useState(false);
     const [editId, setEditId] = useState<number | null>(null);
-    const { data, meta, isLoading } = useChargeCategoryQuery(table.queryParams);
-    const { remove } = useActionChargeCategory();
+    const { data, meta, isLoading } = useLeaveTypeQuery(table.queryParams);
+    const { remove } = useActionLeaveType();
 
-    const columns = useMemo(() => ChargeCategoryColumns({
+    const columns = useMemo(() => LeaveTypeColumns({
         sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort,
         onEdit: (id) => { setEditId(id); setFormOpen(true); },
         onDelete: (id) => remove.mutateAsync(id),
@@ -98,20 +99,20 @@ export function ChargeCategoryList() {
 
     return (
         <div className="flex w-full flex-col gap-5">
-            {/* header: h1 + description + <Can perm={PERMISSIONS.master.chargeCategoryCreate}> create Button */}
+            {/* header: h1 + description + <Can perm={PERMISSIONS.master.leaveTypeCreate}> create Button */}
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:p-6">
                     <InputGroup className="w-full bg-card md:w-72">
                         <InputGroupAddon><Search className="size-4 text-muted-foreground" /></InputGroupAddon>
-                        <InputGroupInput placeholder="Cari nama jenis biaya..." value={table.search}
-                            onChange={(event) => table.setSearch(event.target.value)} aria-label="Cari jenis biaya" />
+                        <InputGroupInput placeholder="Cari nama jenis cuti..." value={table.search}
+                            onChange={(event) => table.setSearch(event.target.value)} aria-label="Cari jenis cuti" />
                     </InputGroup>
                     {/* filter buttons: table.setActiveOnly(...) */}
                 </CardHeader>
                 <CardContent className="border-t border-border p-6">
                     {isLoading ? <TableSkeleton /> : (   // initial load only; keep the table during a refetch (DS-M04)
                         <DataTable
-                            tableId="charge-category-table"
+                            tableId="leave-type-table"
                             columns={columns}
                             data={data}
                             page={table.queryParams.page || 1}
@@ -119,12 +120,12 @@ export function ChargeCategoryList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            getRowId={(row: ResponseChargeCategoryDTO) => String(row.id)}
+                            getRowId={(row: ResponseLeaveTypeDTO) => String(row.id)}
                         />
                     )}
                 </CardContent>
             </Card>
-            <ChargeCategoryFormDialog id={editId} open={formOpen}
+            <LeaveTypeFormDialog id={editId} open={formOpen}
                 onOpenChange={(open) => { setFormOpen(open); if (!open) setEditId(null); }} />
         </div>
     );
@@ -142,31 +143,31 @@ export function ChargeCategoryList() {
 ```tsx
 import { createFileRoute, stripSearchParams } from "@tanstack/react-router";
 import { startInfiniteQuery } from "@/lib/loader-prefetch";
-// route: strip stale page and take from the URL (FD04), as purchase/po/index.tsx does
+// route: strip stale page and take from the URL (FD04)
 search: { middlewares: [stripSearchParams(["page", "take"] as never)] },
 // loader: first page only; page and take never come from the URL
 loader: ({ context, deps }) => {
     const { page: _page, take: _take, ...filters } = deps.search;
-    startInfiniteQuery(context.queryClient, chargeCategoryQueries.feed(filters));
+    startInfiniteQuery(context.queryClient, leaveTypeQueries.feed(filters));
 },
 ```
 
 ```tsx
 // feature component (excerpt)
 const { page: _page, take: _take, ...filters } = table.queryParams;
-const feed = useInfiniteQuery(chargeCategoryQueries.feed(filters));
+const feed = useInfiniteQuery(leaveTypeQueries.feed(filters));
 const rows = useMemo(() => feed.data?.pages.flatMap((p) => p.items) ?? [], [feed.data]);   // derived, not state (FT05)
 const total = feed.data?.pages[0]?.total ?? 0;
 
-<DataTable tableId="charge-category-feed" columns={columns} data={rows}
+<DataTable tableId="leave-type-feed" columns={columns} data={rows}
     page={1} pageSize={rows.length || 1} total={rows.length} showPagination={false}
     onPageChange={() => {}} onPageSizeChange={() => {}} virtualize={false}
     loadMore={{ total, hasNextPage: feed.hasNextPage, isFetchingNextPage: feed.isFetchingNextPage,
                 onLoadMore: () => void feed.fetchNextPage() }} />
 ```
 
-- `chargeCategoryQueries.feed` is the `infiniteQueryOptions` of `frontend-api-client/references/client.md`
-  → Infinite query; it does not exist in this feature yet. Real mode 3 screens: the purchase PO lists.
+- `leaveTypeQueries.feed` is the `infiniteQueryOptions` of `frontend-api-client/references/client.md`
+  → Infinite query. No HRIS list screen uses mode 2 or 3 yet.
 - `loadMore` renders the live count "Menampilkan N dari total" and a "Muat lagi" fallback button (FU04).
 - A sentinel in the last row loads the next page (`frontend-ui` `data-table.md`).
 

@@ -22,9 +22,8 @@ Authorization: Bearer <PASETO v3.local access token>
   → validate(...) → controller → service: scope check (S05) → 404 when out of scope
 ```
 
-Public endpoints: `../backend-dev-flow/references/rules/security.md` → S24. Integration
-clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, and
-`requireScope(scope)`, never a user token.
+Public endpoints: `../backend-dev-flow/references/rules/security.md` → S24. HRIS has no
+server-to-server client API; a future one gets its own credential, never a user token.
 
 **S01 exceptions** (authenticated-only under `me/`, global lookup read): the rules live in
 `../backend-dev-flow/references/rules/security.md` → S01, and their tests in
@@ -35,7 +34,7 @@ clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, 
 1. Add the key to `CATALOG` in `packages/shared/src/rbac/permissions.ts`:
    `<leaf>: { key: "<module>:<feature>:<action>", description: "<Indonesian label>" }` (add
    `group` when the module groups its keys in the UI).
-2. Key format: flat, colon-namespaced, lowercase (`supplier:read`, `inventory:fg-stock:reverse-reject`).
+2. Key format: flat, colon-namespaced, lowercase (`user:read`, `system:division:manage`).
    No wildcards, no hierarchy.
 3. The type `PermissionKey` now includes it; `requirePerm` and the frontend `PERMISSIONS` accept it.
    `isValidPermissionKey` makes role writes reject unknown keys (422).
@@ -68,7 +67,7 @@ clients use `/api/integration/v1/*` with an API key, `authenticateIntegration`, 
 - [ ] `requireAnyPerm(...keys)` only when several roles legitimately read the same data; write the reason.
 - [ ] The frontend gates the page, the actions, and the sidebar entry with the same key (`frontend-auth`).
 - [ ] To list the routes or callers a guard must cover, read every write route and caller. Never use a verb grep (L181).
-  For a stock guard, also grep direct writes of the balance tables (`fg_stocks`, `rm_stocks`), not only the helper callers (L181).
+  For a balance guard, also grep direct writes of the balance tables, not only the helper callers (L181).
 - [ ] Run the session-end cleanup on every path that rejects a session: timer, token expiry, and a failed guard (L184).
 
 ## Auth tests (checklist C)

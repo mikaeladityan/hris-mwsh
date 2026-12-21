@@ -6,7 +6,7 @@ description: 'The data layer of apps/web: DTOs from @hris/shared, apiFetch servi
 # Frontend — Contract, Services, Query Factory, and Hooks
 
 The contract lives in `@hris/shared`. The frontend imports it; it never writes a copy (FT02, FD01).
-ERP has no BFF: the browser calls the Hono API through `apiFetch` with a Bearer token. In dev the
+HRIS has no BFF: the browser calls the Hono API through `apiFetch` with a Bearer token. In dev the
 Vite proxy forwards `/api` to `:3000`.
 
 ```
@@ -24,7 +24,7 @@ Full source patterns of every file above: `references/client.md`.
 ## 1. Check the contract first
 
 1. Find the shared schema: `packages/shared/src/<path>/<feature>.schema.ts`. `<path>` mirrors
-   the backend module tree (`master/charge-category/charge-category.schema`).
+   the backend module tree (`rbac/division/division.schema`).
 2. Find the route in `apps/api/src/modules/application/<module>/<feature>.route.ts`: method,
    path, `validate(...)` schema, `requirePerm(...)` key. Before the `be` track merges, the route
    may not exist yet (flow §6.2): take method, path, and permission key from
@@ -60,14 +60,15 @@ transport (flow §6.2).
 ## 3. Services — `<feature>.service.ts`
 
 Exported functions, not a static class. Callers import the namespace:
-`import * as chargeCategoryService from "./charge-category.service"`.
+`import * as leaveTypeService from "./leave-type.service"`. The examples use the target module
+`master/leave-type`; it is not existing code.
 
 ```ts
-const BASE = "/master/charge-category";
+const BASE = "/master/leave-type";
 
-export const list = (params: QueryChargeCategoryDTO = {}): Promise<PaginatedResponse<ResponseChargeCategoryDTO, QueryChargeCategoryDTO>> =>
-    apiFetch<PaginatedResponse<ResponseChargeCategoryDTO, QueryChargeCategoryDTO>>(BASE, { searchParams: params });
-export const detail = (id: number): Promise<ResponseChargeCategoryDTO> => apiFetch<ResponseChargeCategoryDTO>(`${BASE}/${id}`);
+export const list = (params: QueryLeaveTypeDTO = {}): Promise<PaginatedResponse<ResponseLeaveTypeDTO, QueryLeaveTypeDTO>> =>
+    apiFetch<PaginatedResponse<ResponseLeaveTypeDTO, QueryLeaveTypeDTO>>(BASE, { searchParams: params });
+export const detail = (id: number): Promise<ResponseLeaveTypeDTO> => apiFetch<ResponseLeaveTypeDTO>(`${BASE}/${id}`);
 ```
 
 Rules:
@@ -86,15 +87,15 @@ Rules:
 The only place for `queryKey` and `queryFn` (FA06). The route loader and the READ hook both use it.
 
 ```ts
-export const CHARGE_CATEGORY_KEY = "master.charge-category";
-export const chargeCategoryQueries = {
-    list: (params: QueryChargeCategoryDTO) => queryOptions({ queryKey: [CHARGE_CATEGORY_KEY, params], queryFn: () => service.list(params) }),
-    detail: (id: number) => queryOptions({ queryKey: [CHARGE_CATEGORY_KEY, id], queryFn: () => service.detail(id) }),
+export const LEAVE_TYPE_KEY = "master.leave-type";
+export const leaveTypeQueries = {
+    list: (params: QueryLeaveTypeDTO) => queryOptions({ queryKey: [LEAVE_TYPE_KEY, params], queryFn: () => service.list(params) }),
+    detail: (id: number) => queryOptions({ queryKey: [LEAVE_TYPE_KEY, id], queryFn: () => service.detail(id) }),
 };
 ```
 
-- Key root: one exported constant. A sub-module uses a dot prefix (`"master.charge-category"`,
-  `"inventory.fg.issuance.channel"`). List key `[ROOT, params]`; detail key `[ROOT, id]`.
+- Key root: one exported constant. A sub-module uses a dot prefix (`"master.leave-type"`,
+  `"me.notification"`). List key `[ROOT, params]`; detail key `[ROOT, id]`.
 - Mutations do not go in the factory. They live in `useForm*` / `useAction*` hooks.
 - An infinite list uses `infiniteQueryOptions` with a page number param (`references/client.md`).
 - Global defaults (`@/lib/query`): `staleTime` 15 min, `gcTime` 5 min, no refetch on focus, no
@@ -129,7 +130,7 @@ Strict split (FD10). A hook that calls `useMutation` is named `useForm*` or `use
   only automatic fetches. A manual `.refetch()` always runs. Details: `references/client.md`.
 - **`refetch` calls only the active query.** A `refetch()` on a `skipToken` query sets its
   `error` state (`Missing queryFn`). Never `Promise.all([list.refetch(), detail.refetch()])`
-  in a combined hook; `use.charge-category.ts` shows the fix (`references/client.md`).
+  in a combined hook; `references/client.md` → Feature hooks shows the fix.
 - Debounce the search input with `useDebouncedUrlInput` from `@/shared/hooks`. Never
   `useState(search.search)` + `useDebounce` + an effect: the input does not follow back and
   forward navigation (`frontend-route/references/search-state.md`).
@@ -178,7 +179,7 @@ A call per row in a loop is an HTTP N+1. Ask the backend for a batch endpoint (`
 - [ ] A new endpoint has a service function with an explicit return type and a service test (FQ01, FQ07).
 - [ ] A changed list query keeps the params in the key, so cached pages do not mix (FD05).
 - [ ] Every mutation invalidates the root key with `type: "all"`.
-- [ ] A list endpoint split per permission key (for example `supplier:read` vs `supplier:fragrance:read`): grep every reader of its `queryKey` and gate each with `skipToken` by the key, in every feature (L073).
+- [ ] A list endpoint split per permission key (for example `employee:read` vs `employee:salary:read`): grep every reader of its `queryKey` and gate each with `skipToken` by the key, in every feature (L073).
 
 ## References
 

@@ -117,7 +117,7 @@ Do not create a new branch.
 
   ```bash
   git fetch origin <base>
-  git worktree add ../ERP-FLAMBOYAN-<short-name> -b <prefix>/<short-name> origin/<base>
+  git worktree add ../hris-<short-name> -b <prefix>/<short-name> origin/<base>
   ```
 
 - Otherwise, update `<base>` and branch from it:
@@ -130,7 +130,7 @@ Do not create a new branch.
 
 - If `git status` shows uncommitted changes that are not yours, stop and ask the user.
 
-Orca creates its own worktrees under `~/orca/workspaces/ERP-FLAMBOYAN/` with branches named
+Orca creates its own worktrees under `~/orca/workspaces/<repo>/` with branches named
 `<user>/<name>`. That name has no §2.0 prefix. For a job branch, create the worktree with
 `git worktree add` as above. Orca starts its branch from `main`, so move it to `<base>` before
 any other read (L454):

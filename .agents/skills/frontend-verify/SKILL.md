@@ -165,7 +165,7 @@ Frontend verification:
 - build ✅
 - route tree ✅ tracked, regenerated, staged with the route change
 - greps 6a–6i ✅ no hit (37 added lines)
-- check:security ✅ PASS (evidence docs/reviews/2026-10-19-charge-category-fe-security.md)
+- check:security ✅ PASS (evidence docs/reviews/2026-12-21-leave-type-fe-security.md)
 - bun audit ⏭️ skipped — no dependency change
 - browser ⏭️ skipped — not requested
 Lessons: L033 written (lessons.ts check ✅)

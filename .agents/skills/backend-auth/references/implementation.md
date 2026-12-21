@@ -12,9 +12,9 @@ apps/api/src/
 ├─ middleware/permission.ts   # requirePerm, requireAnyPerm
 ├─ middleware/system.ts       # requireSystem
 ├─ middleware/origin.ts       # originGuard (cookie-based refresh and logout)
-├─ middleware/integration-auth.ts, integration-scope.ts   # API-key clients
+├─ middleware/act-as.ts       # forbidActAs, requireActAsCapability
 ├─ modules/auth/              # login, refresh, logout, me
-└─ types/index.ts             # RequestUser, IntegrationClientContext
+└─ types/index.ts             # RequestUser
 ```
 
 ## Tokens — `src/lib/paseto.ts`
@@ -98,21 +98,21 @@ await service.reverse(slug, body, { id: user.id, email: user.email });   // when
 
 ## Field gating — `hasPerm(c, key)`
 
+No HRIS controller gates a field yet. Pattern for the target `employee` module (not existing code):
+
 ```ts
-// src/modules/application/inventory/fg/fg.controller.ts
-const canSeeForecast = hasPerm(c, PERMISSIONS.inventory.fgForecastRead);
-return sendSuccess(c, { ...data, items: data.items.map((i) => (canSeeForecast ? i : stripForecast(i))) }, 200);
+// src/modules/application/<module>/<feature>.controller.ts
+const canSeeSalary = hasPerm(c, PERMISSIONS.employee.salaryRead);
+return sendSuccess(c, { ...data, items: data.items.map((i) => (canSeeSalary ? i : stripSalary(i))) }, 200);
 ```
 
 It mirrors `requirePerm` (is_system → true) and reads `user.perms`, never `user.permissions`.
 
-## Integration clients — `/api/integration/v1`
+## Server-to-server clients
 
-`authenticateIntegration` verifies the API key from the Bearer header and sets
-`c.get("integrationClient")` (`{ id, code, scopes, keyId }`). `requireScope(scope)` returns 403
-`INTEGRATION_FORBIDDEN_SCOPE` when the client lacks the scope. A per-client rate limiter follows
-the authentication. Clients and keys are managed under `/api/app/integration-clients` with
-`system:integration:read|manage`.
+HRIS has no server-to-server client API. A future one authenticates with its own credential
+(never a user token), checks a scope per route, and has its own rate limiter. Design it with the
+user first.
 
 ## Rate limits (S15)
 

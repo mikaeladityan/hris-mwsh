@@ -39,7 +39,7 @@ React patterns (component skeleton, effects, keys, context, hydration):
 - Display only. Business rules stay in the backend. Data shaping stays in services, query
   factories, feature hooks, or pure helpers (FA01, FA04).
 - Components take typed props and render. They call feature hooks, never a service (FA02).
-- Format money with `formatCurrencyAmount`; Intl currency style adds `,00` to IDR (L136).
+- Format money with `formatCurrency`; a raw Intl currency style adds `,00` to IDR (L136).
 
 ## Native control ban (FU01)
 
@@ -72,8 +72,7 @@ Token values and the utility map: `references/design-tokens.md`. Short form:
 - Never call `toLocaleString()` or `Intl.NumberFormat()` without a locale (L017, verify-greps 6h).
 - For a Radix size variable, use `style={{ width: "var(--radix-...)" }}`, not `w-[--x]` (Tailwind 4, L047, verify-greps 6i).
 - Format values with `@/lib/utils` (`formatWib`, `formatNumber`, `formatQuantity`,
-  `formatCurrency`) and `@/lib/utils/currency` (`formatCurrencyAmount`, `formatIdr`,
-  `formatUnitPrice`) (FD08).
+  `formatCurrency`, `formatPercent`) (FD08).
 - Format a decimal quantity with `formatQuantity`; `formatNumber` drops every fraction digit (L340).
 - Never use a domain code as a select sentinel; prefix real option values so no code equals it (L335).
 
@@ -83,7 +82,7 @@ Token values and the utility map: `references/design-tokens.md`. Short form:
 belongs to `frontend-route` and `frontend-auth`.
 
 - Desktop: `Sidebar` in an `aside` from `lg`, `w-64`, collapsible to a `w-16` icon rail with
-  ⌘B / Ctrl+B (state in `localStorage` key `flamboyan.sidebar.collapsed`).
+  ⌘B / Ctrl+B (state in `localStorage` key `hris.sidebar.collapsed`).
 - Mobile: the same `Sidebar` inside a `Sheet` with an `sr-only` `SheetTitle` (DS-L03).
 - `Topbar` shows the menu trigger and the page title from `usePageTitle("...")`
   (`@/components/providers/page-title`). Call it once in each page component.
@@ -173,7 +172,7 @@ or two `useEffect`.
 3. Replace long `if` / ternary chains with lookup tables (`Record<StatusDTO, ...>` in
    `<feature>.labels.ts`) and early returns.
 4. Move column definitions into `components/table/columns.tsx` as a function that takes
-   callbacks (`ChargeCategoryColumns({ sortBy, sortOrder, onSort, onEdit, onDelete })`).
+   callbacks (`UserColumns({ onAction, can, isSystem })` in `src/features/user/components/table/columns.tsx`).
 5. Move non-trivial derived values into pure functions in the feature folder, so they get a
    logic test (FQ01). No `useEffect` to derive state (FT05).
 6. Extract one piece at a time. Run `bun run --cwd apps/web typecheck` and the affected tests

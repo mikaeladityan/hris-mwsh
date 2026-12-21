@@ -11,21 +11,21 @@ apps/api/
 ├─ prisma/
 │  ├─ schema.prisma            # generator (partialIndexes preview), datasource, enums, models
 │  ├─ migrations/              # <timestamp>_<name>/migration.sql, migration_lock.toml
-│  ├─ seed.ts, seed-rbac.ts, seed-charge-categories.ts, seed-data/
+│  ├─ seed.ts, seed-rbac.ts, seed-data/
 ├─ prisma.config.ts            # schema + migrations path, seed command, DATABASE_URL via dotenv/config
 ├─ bunfig.toml                 # [test] preload = ["./src/test/preload.ts"]
-├─ scripts/                    # check-conventions.ts + conventions/, gen-feature.ts (stub), integration and Postman scripts
+├─ scripts/                    # check-conventions.ts + conventions/, gen-feature.ts (stub), test-parallel.ts, prisma-test-target.sh
 └─ src/
    ├─ server.ts                # Bun.serve(app.fetch) + init + graceful shutdown
    ├─ worker.ts                # BullMQ worker registry + repeatable-job bootstrap + shutdown
    ├─ app.ts, rpc.ts           # app-and-state.md
    ├─ config/                  # env.ts, prisma.ts, redis.ts, queue.ts
-   ├─ middleware/              # auth, active, permission, system, rate.limit, error.handler, request, request.logger, sanitizer, origin, integration-*
+   ├─ middleware/              # auth, active, act-as, permission, system, rate.limit, report-rate-limit, error.handler, request, request.logger, sanitizer, origin
    ├─ lib/                     # helpers that import no module (A08)
-   ├─ queues/                  # shared processors: activity-log, exchange-rate, example
-   ├─ types/index.ts           # RequestUser, PaginatedResponse re-export, IntegrationClientContext
-   ├─ modules/{auth,application,integration}/
-   └─ test/                    # preload.ts, setup.ts, test-environment.ts, arch/, conventions/, migration/, <feature>/
+   ├─ queues/                  # shared processors: activity-log
+   ├─ types/index.ts           # RequestUser, PaginatedResponse re-export, IntegrationClientContext (unused leftover)
+   ├─ modules/{auth,application}/
+   └─ test/                    # preload.ts, setup.ts, test-environment.ts, arch/, conventions/, fixtures/, <feature>/
 ```
 
 ## `src/server.ts`
@@ -41,9 +41,9 @@ apps/api/
 
 - `attachWorkerLogging(name, worker)` logs `error` and every `failed` job, and keeps the worker
   for shutdown.
-- `registerQueue(name, processor)` for simple processors; feature workers come from their
-  `create<X>Worker()` factory.
-- Bootstrap functions add repeatable jobs at start (`bootstrapExchangeRate`,
+- A shared processor gets `new Worker(name, processor, { connection: bullConnection })`; feature
+  workers come from their `create<X>Worker()` factory (`createRefreshTokenCleanupWorker`).
+- Bootstrap functions add repeatable jobs at start (`bootstrapRefreshTokenCleanup`,
   `bootstrapActivityLogCleanup`); their errors are logged, not fatal.
 - `SIGTERM`/`SIGINT` → `worker.close()` on every worker (waits for the active job), then exit.
 - Never import ioredis here (Q3). Details: `backend-jobs` → `references/setup.md`.
@@ -82,10 +82,10 @@ add it to `apps/api/.env.example` with a placeholder, and add it to the CI `env:
 | `build` | `prisma generate && tsc -p tsconfig.build.json` | Emits `dist/` (RPC declarations for `@hris/api/client`) |
 | `test` | `bun ../../scripts/check-bun-version.ts && bun scripts/test-parallel.ts` | Regular suite in parallel workers (ADR 0011); with a path, a scoped serial run |
 | `test:serial` | `bun ../../scripts/check-bun-version.ts && NODE_ENV=test bun test --serial --timeout 60000 --path-ignore-patterns '**/migration/**'` | Regular suite in one process |
-| `test:migration` | `NODE_ENV=test bun test --serial src/test/migration/` | Migration contracts on a disposable database |
-| `test:setup` | `prisma generate` + `prisma migrate deploy` against `flamboyan_test` | Prepare the test database |
+| `test:migration` | Not in `package.json` yet. The first migration contract test adds `NODE_ENV=test bun test --serial src/test/migration/` | Migration contracts on a disposable database |
+| `test:setup` | `prisma generate` + `prisma migrate deploy` against `hris_test` | Prepare the test database |
 | `check:conventions` | `bun scripts/check-conventions.ts` | R001–R013 (`--rule R002` for one rule) |
 | `check:arch` | `NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/` | Structural rules, no database |
 | `check` / `gate` | conventions + arch (+ typecheck in `gate`) | Package gate used by `turbo run gate` |
-| `seed`, `db:seed:rbac`, `db:seed:charge-categories` | `bun prisma/seed*.ts` | Seed data; the RBAC seed upserts system positions with every key. `seed` and `db:seed:rbac` refuse to run unless `SEED_TARGET_DB` equals the `DATABASE_URL` database name |
+| `seed`, `db:seed`, `db:seed:rbac` | `bun prisma/seed*.ts` | Seed data; the RBAC seed upserts system positions with every key. `seed` and `db:seed:rbac` refuse to run unless `SEED_TARGET_DB` equals the `DATABASE_URL` database name |
 | `gen:feature` | `bun scripts/gen-feature.ts` | Stub: prints "not implemented yet". Scaffold by copying a module (`backend-module`) |

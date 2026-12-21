@@ -110,11 +110,11 @@ the merge base when the PR base may have advanced. On uncommitted work, read the
 
 ### 8. Fraud and integrity (S10–S19, D12–D14)
 
-Stock, money, and document status are fraud targets. Apply every check that fits the change.
+Balances, money, and document status are fraud targets. Apply every check that fits the change.
 
 - [ ] Request schemas carry ids, quantities, and user text only. The server computes prices,
       totals, status, document numbers, actor fields, and timestamps (S10).
-- [ ] Every request that posts stock, money, or a document carries `idempotency_key`; the service
+- [ ] Every request that posts a balance, money, or a document carries `idempotency_key`; the service
       stores scope (operation + actor) + key + `request_hash` on the effect row with a unique
       constraint, in the same transaction (S11).
 - [ ] Replay returns the first result (200, no second activity log); another payload → 409
@@ -123,14 +123,14 @@ Stock, money, and document status are fraud targets. Apply every check that fits
 - [ ] Quantities and amounts are positive unless zero is valid; `CHECK` constraints exist;
       `Decimal` arithmetic, no float (S12, D13).
       Judge a float risk by the spacing of doubles at the maximum amount, not by 2^53 (L108).
-- [ ] No update or delete path on posted movements, condition documents, receipts, approvals,
-      or QC events; corrections are reversal or correction rows; period windows hold (S13).
+- [ ] No update or delete path on posted balance changes, approved documents, approvals, or
+      audit events; corrections are reversal or correction rows; period windows hold (S13).
 - [ ] Sensitive actions (reverse, approve, cancel, role or permission change) have a dedicated
       key and a required reason, and write a change row with before and after (S14).
 - [ ] An actor cannot decide their own document, manage their own account, or grant keys they do
       not hold; access for these checks is read from the database in the transaction (S14).
 - [ ] Domain history tables gain no update or delete path (S17).
-- [ ] Login, refresh, integration, export, and message endpoints are rate limited; responses do
+- [ ] Login, refresh, export, and message endpoints are rate limited; responses do
       not reveal whether an account exists (S15).
 - [ ] An inbound callback (none exist today) verifies signature, timestamp, event id, and
       re-reads the provider (S16).
@@ -141,15 +141,15 @@ Stock, money, and document status are fraud targets. Apply every check that fits
 - [ ] State transitions are conditional writes with a `count` check or a locked check-then-act;
       wrong state → 409; stale `expected_version` → 409 `STALE_VERSION` (D12, D14).
 - [ ] Every invariant has a database constraint as well as the service check (D13).
-- [ ] Locks follow the documented order (stock ledger, RBAC locks) (D14).
-- [ ] Race tests exist for stock, money, and status changes (T07).
+- [ ] Locks follow the documented order (account session lock, RBAC locks) (D14).
+- [ ] Race tests exist for balance, money, and status changes (T07).
 - [ ] Each row of the module's Abuse cases table has a test (T11).
 - [ ] When a rule relies on a revocation, serialise every path that creates those rows under one lock (L168).
 
 ### 9. Identity, outbound calls, cost, surface (S20–S26)
 
-- [ ] `/api/app/*` accepts only a PASETO access token, `/api/integration/v1/*` only an
-      integration API key. A credential of the other kind is 401, with a test per group (S20).
+- [ ] `/api/app/*` accepts only a PASETO access token, `/api/auth/refresh` only a refresh token.
+      A new route group has its own credential. Another credential kind is 401, with a test per group (S20).
       No identity or role is read from a path, header, or body field.
 - [ ] No request goes to a URL from a user, a setting, or a job payload without the host and
       scheme allowlist and the private-address block after DNS resolution (S21).
@@ -158,13 +158,13 @@ Stock, money, and document status are fraud targets. Apply every check that fits
       the 60 s Hono `timeout` in `src/app.ts` stays on. No transaction `timeout` longer than the
       request on a request path. The database has no `statement_timeout` today: report a new
       slow or unbounded query as a finding (S22).
-- [ ] Third-party responses (BI exchange-rate, Google Sheets) are parsed, validated,
+- [ ] Third-party responses (for example a future Google Sheets client) are parsed, validated,
       size-capped, and timed out, and re-checked before they change money or status (S23, C04).
-- [ ] No debug, test, or documentation route is served; public routes stay `/health`,
-      `modules/auth/`, and `/api/oidc`. A new integration route is in `docs/integration/openapi.v1.json` (S24).
-- [ ] Passwords go through `src/lib/password.ts` (argon2id). Integration keys are stored as a
-      hash. A password reset, a password change, or a role change revokes the account's refresh
-      tokens (S25). A revoked integration key fails with 401.
+- [ ] No debug, test, or documentation route is served; public routes stay `/health` and
+      `modules/auth/` (S24).
+- [ ] Passwords go through `src/lib/password.ts` (argon2id). A future API key is stored as a
+      hash, and a revoked key fails with 401. A password reset, a password change, or a role
+      change revokes the account's refresh tokens (S25).
 - [ ] Write a revocation time in the revoking transaction, and take it and every compared time from the Postgres clock (S25, ADR 0010, L276).
 - [ ] User values reach logs as winston metadata, not in the message string. Header values carry
       no raw user text. A redirect goes to a fixed or allowlisted target (S26).

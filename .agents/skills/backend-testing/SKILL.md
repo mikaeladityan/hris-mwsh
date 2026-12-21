@@ -42,13 +42,13 @@ tests on in-memory ts-morph projects).
 | Soft-delete model | Hidden from detail and list, trash list, restore, delete twice → 400 (`backend-database` → soft-delete.md) |
 | Bug fix | A test that fails for the bug **first**, then the fix (T03) |
 | Refactor with a characterization test | Literal output captured from the old code, never a second output of the same mapper (L422) |
-| Stock, money, or status change | Parallel calls or a held-lock race; the invariant from the database (T07) |
+| Balance, money, or status change | Parallel calls or a held-lock race; the invariant from the database (T07) |
 | Request with `idempotency_key` (S11) | Replay, other payload → 409, parallel identical → one effect, key per actor (T08) |
 | Owner-scoped data | Another user → 404; self-action → 403 (T10 → S05) |
 | Module with an abuse-case table | One test per row (T11) |
 | Import / export / queue | `docs/testing/import-export-queue.md` matrix; worker process function with a fake job |
-| Migration with a data contract | `src/test/migration/` + `bun run test:migration` |
-| Critical calculation with approved examples | A golden fixture set in `src/test/golden/` (T13 below) |
+| Migration with a data contract | A test in the `migration/` folder of `src/test/` + `bun run test:migration`. HRIS has neither yet: the first contract test adds the folder and the script (`bootstrap.md` in `backend-dev-flow`) |
+| Critical calculation with approved examples | A golden fixture set in the `golden/` folder of `src/test/` (T13 below; HRIS has no set yet) |
 
 - Keep the anonymous 401 test. Prove that a new handler fails first with an authenticated request (L370).
 - Check the server version and the observed SQLSTATE before you assert a restricted-delete error (L369).
@@ -76,13 +76,13 @@ tests on in-memory ts-morph projects).
     Or restore it in `finally`. Say which one in a comment.
   - A test file that writes a singleton row saves the row first (L361). It restores the row after its tests.
 - `ARCH_ONLY=1` skips all of it (architecture tests only).
-- Migration tests (`src/test/migration/`) skip the reset and manage their own disposable schema.
+- Migration tests (the `migration/` folder of `src/test/`) skip the reset and manage their own disposable schema.
 - Validate rewritten transaction boundaries before executing migration SQL inside a rollback test (L154).
   Run each refused statement of an SQL probe in a savepoint; fail the probe on SQLSTATE 25P02 (L480).
 
 | Var | `.env` (dev) | `.env.test` | Why |
 |---|---|---|---|
-| `DATABASE_URL` | development database | `flamboyan_test` | `resetDatabase()` issues real deletes |
+| `DATABASE_URL` | development database | `hris_test` | `resetDatabase()` issues real deletes |
 | `REDIS_DB` | `0` or `1` | another index (for example `2`) | `flushRedis()` runs `flushdb()` |
 | `*_SHEET_SYNC_ENABLED` | per environment | `false` | No live Google API calls |
 
@@ -94,12 +94,12 @@ Rules:
   Give it safe values for unrelated required variables.
   Without the flag, Bun loads a deleted variable back from `.env` (L171, L417).
 - Prisma CLI does not read `.env.test`: `bun run test:setup` migrates the test database with an
-  inline URL. Never run it from a worktree: it targets `flamboyan_test` of the main checkout (L091,
+  inline URL. Never run it from a worktree: it targets `hris_test` of the main checkout (L091,
   `backend-verify`). In a worktree, run from `apps/api`:
   `env DATABASE_URL=<DATABASE_URL of this worktree's apps/api/.env.test> bunx prisma migrate deploy`.
 - One runner per test database and Redis index at a time (`docs/ai-development-flow.md` §6.4).
   Record the owner before you start; release it after the process exits.
-- When a new table restricts its RM, delete its child rows in every RM fixture cleanup, revisions first (L133).
+- When a new table restricts its parent row (`ON DELETE RESTRICT`), delete its child rows in every fixture cleanup of that parent, revisions first (L133).
 - Do not use `mock.module` in `apps/api` tests. It leaks into later files of the run (L362).
 
 ## Run
@@ -107,10 +107,10 @@ Rules:
 ```bash
 cd apps/api
 bun run test                                                     # full suite: scripts/test-parallel.ts, 4 parallel workers (ADR 0011), 60 s timeout, migration tests excluded
-bun run test src/test/suppliers/                                 # scoped serial run of those paths (same script)
+bun run test src/test/rbac/                                      # scoped serial run of those paths (same script)
 bun run test:serial                                              # full suite in one serial process
-bun run test src/test/suppliers/supplier.service.test.ts        # one file
-bun run test --test-name-pattern=IDEMPOTENCY src/test/inventory/fg/stock/   # flags pass through
+bun run test src/test/rbac/division.service.test.ts             # one file
+bun run test --test-name-pattern=IDEMPOTENCY src/test/me/        # flags pass through
 bun run test:migration                                           # migration contracts, own result
 NODE_ENV=test bun test --serial ./src/test/migration/<file>      # one migration file; test ignores that folder (L537)
 bun run check:arch                                               # architecture tests (no database)
@@ -144,7 +144,7 @@ Never `.skip`, `.only`, `.todo`, or weaken a test to get green (T05).
 
 ## Style (T06)
 
-- Name = behavior sentence: `"rejects a second delete of the same supplier"`.
+- Name = behavior sentence: `"rejects a second delete of the same division"`.
 - Arrange / act / assert, separated by blank lines.
 - Assert the specific error: `rejects.toMatchObject({ statusCode: 409, code: "STALE_VERSION" })`.
 - Unique fixture prefix and scoped cleanup in `beforeEach`/`afterEach`; no blanket `deleteMany()`

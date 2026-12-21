@@ -125,8 +125,7 @@ values; stub them with `vi.stubEnv` (`frontend-testing`).
 | `lib/ssr.ts` | `isServer`, `backendOrigin()`, `forwardedCookieHeader` (isomorphic) |
 | `lib/api-client.ts` | `api = hc<AppType>("/")` typed Hono client; unused by features today |
 | `lib/query.ts`, `lib/store.ts` | `MakeQueryClient`, `jotaiStore` |
-| `lib/utils/index.ts` | `cn`, `ParseDate`, `formatWib`, `formatCurrency`, `formatNumber`, `formatQuantity`, `downloadBlob` (FD08) |
-| `lib/utils/currency.ts` | `formatCurrencyAmount`, `formatIdr`, `formatUnitPrice` |
+| `lib/utils/index.ts` | `cn`, `ParseDate`, `formatWib`, `formatCurrency`, `formatNumber`, `formatQuantity`, `formatPercent`, `downloadBlob` (FD08) |
 | `lib/utils/error.ts` | `handleApiFormError` (FF06); `FetchError` (legacy shape, kept for old callers) |
 | `lib/utils/print-report.ts` | Print HTML builders (DS-P01) |
 | `shared/hooks.ts` | `useDebounce`, `useDebouncedUrlInput`, `useQueryParams` |

@@ -4,8 +4,8 @@ File: `.design-board/<topic>.json`. Example: `../assets/examples/board.example.j
 
 ```jsonc
 {
-  "topic": "stock-transfer",               // used in the title and the output file name
-  "title": "Stock transfer — design questions",   // optional
+  "topic": "leave-request",                // used in the title and the output file name
+  "title": "Leave request — design questions",    // optional
   "lead": "One line under the title",              // optional
   "questions": [
     {

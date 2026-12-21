@@ -66,8 +66,8 @@ Pick the lowest layer that shows the bug:
 
 Run it and keep the failing output. The failure must match the symptom. If you cannot
 reproduce it, stop and report what you tried. Do not fix an unreproduced bug.
-When a PO money bug does not reproduce locally, read the deployment's `purchase_order_changes`
-and charge snapshots, read-only, before you close it (L530).
+When a money bug does not reproduce locally, read the deployment's change-history and snapshot
+rows, read-only, before you close it (L530).
 
 Run backend tests through the package script: `bun run --cwd apps/api test <path>`. It sets
 `NODE_ENV=test` and loads `apps/api/.env.test`. The guard in

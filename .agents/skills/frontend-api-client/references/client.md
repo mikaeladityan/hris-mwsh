@@ -1,7 +1,8 @@
 # Data Layer — Source
 
-Code shapes for the shared transport and one example feature (`master/charge-category`). Every
-example is taken from the real files. Read those files before you copy a pattern.
+Code shapes for the shared transport and one example feature. The example is the target module
+`master/leave-type` (Jenis Cuti); it is not existing code. The real HRIS feature with the same
+shape is `src/features/user/`. Read it before you copy a pattern.
 
 | File | Owns |
 |---|---|
@@ -11,18 +12,18 @@ example is taken from the real files. Read those files before you copy a pattern
 | `src/lib/api-client.ts` | `api = hc<AppType>("/")` typed Hono client (available; no feature uses it yet) |
 | `src/lib/utils/error.ts` | `handleApiFormError`, legacy `FetchError` / `ResponseError` |
 | `src/shared/store.ts` | `errorAtom`, `notificationAtom`, `authErrorAtom` |
-| `src/features/master/charge-category/*` | Example service, queries, hooks, labels, picker |
+| `src/features/user/` | Real service, queries, hooks, and table state of a list feature |
 
 Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders and URL state
 (`frontend-route`), form schemas and converters (`frontend-forms`).
 
 ## Contents
 
-- [Contract imports (`@hris/shared`)](#contract-imports-erpshared)
+- [Contract imports (`@hris/shared`)](#contract-imports-hrisshared)
 - [`src/lib/api.ts`](#srclibapits)
-- [Service — `charge-category.service.ts`](#service--charge-categoryservicets)
-- [Query factory — `charge-category.queries.ts`](#query-factory--charge-categoryqueriests)
-- [Feature hooks — `use.charge-category.ts`](#feature-hooks--usecharge-categoryts)
+- [Service — `leave-type.service.ts`](#service--leave-typeservicets)
+- [Query factory — `leave-type.queries.ts`](#query-factory--leave-typequeriests)
+- [Feature hooks — `use.leave-type.ts`](#feature-hooks--useleave-typets)
 - [Option lists and pickers](#option-lists-and-pickers)
 - [Infinite query](#infinite-query)
 - [Idempotency key (FS10)](#idempotency-key-fs10)
@@ -35,13 +36,13 @@ Owned elsewhere: the auth bridge and session (`frontend-auth`), route loaders an
 
 ```ts
 import type { PaginatedResponse } from "@hris/shared";
-import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO } from "@hris/shared";
+import type { LeavePayDTO } from "@hris/shared";
 import {
-    QueryChargeCategorySchema,
-    type QueryChargeCategoryDTO,
-    type RequestChargeCategoryDTO,
-    type ResponseChargeCategoryDTO,
-} from "@hris/shared/master/charge-category/charge-category.schema";
+    QueryLeaveTypeSchema,
+    type QueryLeaveTypeDTO,
+    type RequestLeaveTypeDTO,
+    type ResponseLeaveTypeDTO,
+} from "@hris/shared/master/leave-type/leave-type.schema";
 ```
 
 - `@hris/shared` exports `.` (`src/index.ts`) and `./*` (`src/*.ts`). The path mirrors the
@@ -111,20 +112,20 @@ Behavior (`requestWithAuth`):
 The backend error body is `{ message, details?: [{ path, message }] }`. Check `res.ok`, never a
 discriminator field.
 
-## Service — `charge-category.service.ts`
+## Service — `leave-type.service.ts`
 
 ```ts
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@hris/shared";
-import type { QueryChargeCategoryDTO, RequestChargeCategoryDTO, ResponseChargeCategoryDTO } from "@hris/shared/master/charge-category/charge-category.schema";
+import type { QueryLeaveTypeDTO, RequestLeaveTypeDTO, ResponseLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
 
-const BASE = "/master/charge-category";
+const BASE = "/master/leave-type";
 
-export const list = (params: QueryChargeCategoryDTO = {}): Promise<PaginatedResponse<ResponseChargeCategoryDTO, QueryChargeCategoryDTO>> =>
-    apiFetch<PaginatedResponse<ResponseChargeCategoryDTO, QueryChargeCategoryDTO>>(BASE, { searchParams: params });
-export const detail = (id: number): Promise<ResponseChargeCategoryDTO> => apiFetch<ResponseChargeCategoryDTO>(`${BASE}/${id}`);
-export const create = (body: RequestChargeCategoryDTO): Promise<ResponseChargeCategoryDTO> => apiFetch<ResponseChargeCategoryDTO>(BASE, { method: "POST", json: body });
-export const update = (id: number, body: Partial<RequestChargeCategoryDTO>): Promise<ResponseChargeCategoryDTO> => apiFetch<ResponseChargeCategoryDTO>(`${BASE}/${id}`, { method: "PUT", json: body });
+export const list = (params: QueryLeaveTypeDTO = {}): Promise<PaginatedResponse<ResponseLeaveTypeDTO, QueryLeaveTypeDTO>> =>
+    apiFetch<PaginatedResponse<ResponseLeaveTypeDTO, QueryLeaveTypeDTO>>(BASE, { searchParams: params });
+export const detail = (id: number): Promise<ResponseLeaveTypeDTO> => apiFetch<ResponseLeaveTypeDTO>(`${BASE}/${id}`);
+export const create = (body: RequestLeaveTypeDTO): Promise<ResponseLeaveTypeDTO> => apiFetch<ResponseLeaveTypeDTO>(BASE, { method: "POST", json: body });
+export const update = (id: number, body: Partial<RequestLeaveTypeDTO>): Promise<ResponseLeaveTypeDTO> => apiFetch<ResponseLeaveTypeDTO>(`${BASE}/${id}`, { method: "PUT", json: body });
 export const remove = (id: number): Promise<{ deleted: number }> => apiFetch<{ deleted: number }>(`${BASE}/${id}`, { method: "DELETE" });
 ```
 
@@ -135,17 +136,17 @@ export const remove = (id: number): Promise<{ deleted: number }> => apiFetch<{ d
 - Always go through a service, never `apiFetch` in a component (FA02). The service is also the
   mock point for hook tests (FQ03).
 
-## Query factory — `charge-category.queries.ts`
+## Query factory — `leave-type.queries.ts`
 
 ```ts
 import { queryOptions } from "@tanstack/react-query";
-import * as service from "./charge-category.service";
-import type { QueryChargeCategoryDTO } from "@hris/shared/master/charge-category/charge-category.schema";
+import * as service from "./leave-type.service";
+import type { QueryLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
 
-export const CHARGE_CATEGORY_KEY = "master.charge-category";
-export const chargeCategoryQueries = {
-    list: (params: QueryChargeCategoryDTO) => queryOptions({ queryKey: [CHARGE_CATEGORY_KEY, params], queryFn: () => service.list(params) }),
-    detail: (id: number) => queryOptions({ queryKey: [CHARGE_CATEGORY_KEY, id], queryFn: () => service.detail(id) }),
+export const LEAVE_TYPE_KEY = "master.leave-type";
+export const leaveTypeQueries = {
+    list: (params: QueryLeaveTypeDTO) => queryOptions({ queryKey: [LEAVE_TYPE_KEY, params], queryFn: () => service.list(params) }),
+    detail: (id: number) => queryOptions({ queryKey: [LEAVE_TYPE_KEY, id], queryFn: () => service.detail(id) }),
 };
 ```
 
@@ -154,26 +155,26 @@ that the loader filled. `setupRouterSsrQueryIntegration` handles hydration. A co
 single query spreads the factory: `useQuery({ ...xQueries.detail(id), enabled: !!id })` is
 fine only when nothing calls `.refetch()` on it (next section).
 
-## Feature hooks — `use.charge-category.ts`
+## Feature hooks — `use.leave-type.ts`
 
 READ — list and detail in one hook, gated with `skipToken`. `refetch` calls only the active
 query:
 
 ```ts
-export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) {
+export function useLeaveType(params?: QueryLeaveTypeDTO, id?: number) {
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
     const listActive = params !== undefined && !validId;
     const detailActive = validId && params === undefined;
     const list = useQuery({
-        queryKey: chargeCategoryQueries.list(params ?? {}).queryKey,
-        queryFn: listActive ? chargeCategoryQueries.list(params).queryFn : skipToken,
+        queryKey: leaveTypeQueries.list(params ?? {}).queryKey,
+        queryFn: listActive ? leaveTypeQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        queryKey: chargeCategoryQueries.detail(validId ? id : 0).queryKey,
-        queryFn: detailActive ? chargeCategoryQueries.detail(id).queryFn : skipToken,
+        queryKey: leaveTypeQueries.detail(validId ? id : 0).queryKey,
+        queryFn: detailActive ? leaveTypeQueries.detail(id).queryFn : skipToken,
     });
     return {
-        chargeCategories: list.data, chargeCategory: detail.data,
+        leaveTypes: list.data, leaveType: detail.data,
         isLoading: list.isLoading || detail.isLoading, isError: list.isError || detail.isError,
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => {
@@ -184,11 +185,11 @@ export function useChargeCategory(params?: QueryChargeCategoryDTO, id?: number) 
 }
 ```
 
-**Combined hook `refetch`.** At most one of the two queries is active (`isListActive`,
-`isDetailActive` in `use.charge-category.ts`). A `refetch()` on a `skipToken` query sends no request.
+**Combined hook `refetch`.** At most one of the two queries is active (`listActive`,
+`detailActive` above). A `refetch()` on a `skipToken` query sends no request.
 The query then goes to the `error` state with `Missing queryFn` (`ensureQueryFn`). The combined
 `isError` turns true. Refetch only the active query:
-`refetch: async () => { if (isListActive) await list.refetch(); if (isDetailActive) await detail.refetch(); }`.
+`refetch: async () => { if (listActive) await list.refetch(); if (detailActive) await detail.refetch(); }`.
 
 **Gotcha — `enabled: false` does not stop a manual `.refetch()`.** In TanStack Query v5,
 `enabled` blocks only automatic fetches (mount, focus, interval). A combined hook exposes
@@ -196,33 +197,30 @@ The query then goes to the `error` state with `Missing queryFn` (`ensureQueryFn`
 `detail.refetch()` with an empty id (`detail(slug ?? "")`). That sends a stray `GET /<feature>/`
 that returns 404, once per click. `skipToken` as `queryFn` blocks the request, but a manual
 refetch of that query still sets its `error` state (bug above). So gate the query with
-`skipToken` and gate the `refetch` call with the same condition. This happened in
-`inventory/rm/use.rm.ts` and five mirror modules (`fg`, `suppliers`, `suppliers/fragrance`,
-`outlet`, `warehouse`). Copy the gating of `queryFn` from `master/unit/use.unit.ts` and
-`use.charge-category.ts`, and the `refetch` from the example above, not from those files.
+`skipToken` and gate the `refetch` call with the same condition. This bug happened in six
+earlier list modules. Copy the gating of `queryFn` and the `refetch` from the example above.
+HRIS code that gates with `skipToken`: `src/features/rbac/account/use.account.ts`.
 
-WRITE — create and update:
-
-Adapted from `use.charge-category.ts`: the toast text follows DS-W03, the source still says "berhasil".
+WRITE — create and update. The toast text follows DS-W03:
 
 ```ts
-export function useFormChargeCategory() {
+export function useFormLeaveType() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: [CHARGE_CATEGORY_KEY], type: "all" });
+    const invalidate = () => qc.invalidateQueries({ queryKey: [LEAVE_TYPE_KEY], type: "all" });
 
-    const create = useMutation<ResponseChargeCategoryDTO, ApiClientError, RequestChargeCategoryDTO>({
-        mutationKey: [CHARGE_CATEGORY_KEY, "create"],
-        mutationFn: (body) => chargeCategoryService.create(body),
+    const create = useMutation<ResponseLeaveTypeDTO, ApiClientError, RequestLeaveTypeDTO>({
+        mutationKey: [LEAVE_TYPE_KEY, "create"],
+        mutationFn: (body) => leaveTypeService.create(body),
         onSuccess: () => {
-            setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya ditambahkan" });
+            setNotif({ title: "Jenis Cuti", message: "Jenis cuti ditambahkan" });
             void invalidate();
         },
     });
-    const update = useMutation<ResponseChargeCategoryDTO, ApiClientError, { id: number; body: Partial<RequestChargeCategoryDTO> }>({
-        mutationKey: [CHARGE_CATEGORY_KEY, "update"],
-        mutationFn: ({ id, body }) => chargeCategoryService.update(id, body),
-        onSuccess: () => { setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya diperbarui" }); void invalidate(); },
+    const update = useMutation<ResponseLeaveTypeDTO, ApiClientError, { id: number; body: Partial<RequestLeaveTypeDTO> }>({
+        mutationKey: [LEAVE_TYPE_KEY, "update"],
+        mutationFn: ({ id, body }) => leaveTypeService.update(id, body),
+        onSuccess: () => { setNotif({ title: "Jenis Cuti", message: "Jenis cuti diperbarui" }); void invalidate(); },
     });
     return { create, update };
 }
@@ -233,28 +231,29 @@ ACTION — non-CRUD verbs (delete, status, bulk, restore). An action hook may se
 
 ```ts
 const remove = useMutation<{ deleted: number }, ApiClientError, number>({
-    mutationFn: (id) => chargeCategoryService.remove(id),
+    mutationFn: (id) => leaveTypeService.remove(id),
     onSuccess: () => {
-        setNotif({ title: "Jenis Biaya PO", message: "Jenis biaya dihapus" });
-        void qc.invalidateQueries({ queryKey: [CHARGE_CATEGORY_KEY], type: "all" });
+        setNotif({ title: "Jenis Cuti", message: "Jenis cuti dihapus" });
+        void qc.invalidateQueries({ queryKey: [LEAVE_TYPE_KEY], type: "all" });
     },
-    onError: (err) => setError({ message: err.message || "Gagal menghapus jenis biaya" }),
+    onError: (err) => setError({ message: err.message || "Gagal menghapus jenis cuti" }),
 });
 ```
 
 TABLE STATE and QUERY wrapper (full URL-state rules: `frontend-route`
-`references/search-state.md`):
+`references/search-state.md`; HRIS code: `useUserTableState`, `useUserQuery` in
+`src/features/user/use.user.ts`):
 
 ```ts
-const ROUTE_ID = "/(application)/master/charge-category/";
-const ROUTE_PATH = "/master/charge-category/";
+const ROUTE_ID = "/(application)/master/leave-type/";
+const ROUTE_PATH = "/master/leave-type/";
 
-export function useChargeCategoryTableState() {
+export function useLeaveTypeTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = QueryChargeCategorySchema.parse(useSearch({ from: ROUTE_ID }));
+    const search = QueryLeaveTypeSchema.parse(useSearch({ from: ROUTE_ID }));
     const patch = useCallback(
-        (next: Partial<QueryChargeCategoryDTO>) =>
-            navigate({ from: ROUTE_PATH, search: (prev: QueryChargeCategoryDTO) => ({ ...prev, ...next }) }),
+        (next: Partial<QueryLeaveTypeDTO>) =>
+            navigate({ from: ROUTE_PATH, search: (prev: QueryLeaveTypeDTO) => ({ ...prev, ...next }) }),
         [navigate],
     );
     const commitSearch = useCallback((value: string) => {
@@ -265,9 +264,9 @@ export function useChargeCategoryTableState() {
     // Never `useState(search.search)` + `useDebounce` + effect: see frontend-route search-state.md
 }
 
-export function useChargeCategoryQuery(params: QueryChargeCategoryDTO) {
-    const q = useChargeCategory(params);
-    return { data: q.chargeCategories?.items ?? [], meta: q.chargeCategories, ...q };
+export function useLeaveTypeQuery(params: QueryLeaveTypeDTO) {
+    const q = useLeaveType(params);
+    return { data: q.leaveTypes?.items ?? [], meta: q.leaveTypes, ...q };
 }
 ```
 
@@ -283,55 +282,56 @@ A picker hook in its own file (`use.<feature>-picker.ts`, kebab-case leaf) loads
 options with a longer `staleTime`, then maps to `{ value, label, description }`:
 
 ```ts
-const query = useQuery({ ...chargeCategoryQueries.list({ is_active: true, sortBy: "name", sortOrder: "asc", take: 500 }), staleTime: 5 * 60_000 });
+const query = useQuery({ ...leaveTypeQueries.list({ is_active: true, sortBy: "name", sortOrder: "asc", take: 500 }), staleTime: 5 * 60_000 });
 ```
 
-- Explain in a comment why one page is complete (here: the server caps active categories at 200).
+- Explain in a comment why one page is complete (here: the server caps active leave types at 200).
 - Merge the options the record already carries, so a retired option never blocks an edit.
-- `useActiveChannels` (`inventory/issuance/fg/use.issuance.ts`) is the existing small-catalog case. It loads
-  active channels through the `channelQueries.all` infinite query of § Infinite query. `nextListPage` still bounds its pages.
-  A screen may use it for a filter.
-- A picker over a large list searches on the server and shows the first page (`rm-picker.tsx`).
+- A small catalog may load all pages through an infinite query (§ Infinite query). `nextListPage`
+  still bounds its pages. A screen may use it for a filter.
+- A picker over a large list searches on the server and shows the first page
+  (`useMasterUserSelect` in `src/features/master/user/use.user.ts`, `account-assign-picker.tsx`).
 - For list pagination, see `frontend-ui/references/data-table.md` → One core, three modes.
 - A deliberate projection (selector fields only) uses the shared `ResponseXOptionDTO`. Parse
   `ResponseXOptionSchema.array()` at the service or query boundary.
 
 ## Infinite query
 
-ERP pagination is `page` / `take` with a `total`. An infinite list derives the next page with `nextListPage`
-(`inventory/issuance/channel/channel.queries.ts`):
+HRIS pagination is `page` / `take` with a `total`. An infinite list derives the next page with
+`nextListPage` (`src/features/me/notification/notification.queries.ts`):
 
 ```ts
-all: (params: Omit<QueryIssuanceChannelDTO, "page"> = {}) =>
+list: () =>
     infiniteQueryOptions({
-        queryKey: ["inventory.fg.issuance.channel", "all", params],
+        queryKey: [NOTIFICATION_KEY, "list"],
         initialPageParam: 1,
-        queryFn: ({ pageParam }) => channelService.list({ ...params, page: pageParam, take: 100 }),
-        getNextPageParam: (lastPage) => nextListPage(lastPage),   // @hris/shared/lib/boundary (ADR 0013)
+        queryFn: ({ pageParam }) => notificationService.list({ page: pageParam, take: NOTIFICATION_LIST_TAKE_DEFAULT }),
+        getNextPageParam: (last) => nextListPage(last),   // @hris/shared/lib/boundary (ADR 0013)
+        staleTime: LIST_STALE_TIME,
     }),
 ```
 
 A list screen `feed` takes the query without `page` and `take`, and sets `take` itself
-(`purchase/po/po.queries.ts`):
+(example of a target module):
 
 ```ts
-feed: (query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) =>
+feed: (query: Omit<QueryLeaveRequestDTO, "page" | "take"> = {}) =>
     infiniteQueryOptions({
-        queryKey: purchasePoKeys.feed(query),   // nests under the feature root key (FD05)
+        queryKey: leaveRequestKeys.feed(query),   // nests under the feature root key (FD05)
         initialPageParam: 1,
-        queryFn: ({ pageParam }) => poService.list({ ...query, page: pageParam as number, take: 25 }),
+        queryFn: ({ pageParam }) => leaveRequestService.list({ ...query, page: pageParam as number, take: 25 }),
         getNextPageParam: (lastPage) => nextListPage(lastPage),
     }),
 ```
 
 Read pages with `q.data?.pages.flatMap((page) => page.items)`. A table in mode 2 or 3
-loads the next page through the `DataTable` `loadMore` prop. A card list (PO lists on mobile) uses
+loads the next page through the `DataTable` `loadMore` prop. A card list (a list on mobile) uses
 `LoadMoreStatus` and `useLoadMoreSentinel` (`frontend-ui` `references/data-table.md`).
 
 ## Idempotency key (FS10)
 
-When the shared request schema has `idempotency_key`, the WRITE hook owns the key
-(`useFormFGStockAdjust` in `features/inventory/fg/stock/use.stock.ts`):
+When the shared request schema has `idempotency_key`, the WRITE hook owns the key. No HRIS
+feature has one yet:
 
 1. `useState(() => crypto.randomUUID())` per hook instance.
 2. A new key when the dialog opens (`open` goes from false to true).
@@ -345,8 +345,8 @@ When the shared request schema has `idempotency_key`, the WRITE hook owns the ke
 
 ## Mutation outcome states (FS12)
 
-A write can commit while the answer is lost. Treat that answer as uncertain, never as a failure (ADR 0015). Reference
-implementation: `useFormTrackingShipment` and the tracking shipment sheet.
+A write can commit while the answer is lost. Treat that answer as uncertain, never as a failure (ADR 0015). No HRIS
+screen uses the layer yet. Its tests: `src/test/hooks/use.command-outcome.test.tsx`, `src/test/hooks/use.command-key.test.tsx`.
 
 | Piece | Where | Rule |
 |---|---|---|
@@ -362,7 +362,7 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   before it. Only those unlock the form (L305). These keep the outcome uncertain: a 429, a 401/403/404, a 409 `IDEMPOTENCY_CONFLICT`, and a 5xx.
   The generic 422 `VALIDATION_ERROR` also keeps it uncertain, because the route validator raises it too.
   So does a 400 outside the post-replay list. Prove each listed code by its
-  throw sites, not by a module-wide grep (review r3 F10 of the reference plan).
+  throw sites, not by a module-wide grep.
 - **Refresh after the commit.** Never return or await a refresh in `onSuccess`: a rejected `onSuccess` promise turns
   the committed mutation into `error`. Refresh after `mutateAsync` resolves. A refresh is fresh only when each target
   query ends in `success` with new data from a fetch this refresh started (L306). `refetchQueries` resolves for a
@@ -377,7 +377,7 @@ implementation: `useFormTrackingShipment` and the tracking shipment sheet.
   send starts (an in-flight lock), not only after a failure, so an unmount during the send cannot reopen a new
   command. Claim the slot with the key before the mutation is queued; every slot transition names the attempt key and
   applies only when the slot still holds it (L307). While an attempt exists, the write forms that share the slot are
-  read-only (pilot: the other shipment sheets of the PO).
+  read-only.
 - **Multi-read recovery.** Model a recovery that waits on several reads as one state machine; test its
   response orders as one table (L541).
 - Tests: FQ08 (`frontend-testing/references/patterns.md` → Mutation outcome).
@@ -397,14 +397,14 @@ Use this pattern when a loaded list must show a confirmed change immediately.
 ## Cross-feature invalidation
 
 A mutation that changes data of other features invalidates their roots. Put a shared helper in
-`src/lib/` when two features need the same set (`src/lib/recipe-bom-cache.ts`):
+`src/lib/` when two features need the same set. No HRIS helper exists yet; an example for the
+target leave domain:
 
 ```ts
-export const invalidateRecipeBom = async (client: QueryClient): Promise<void> => {
+export const invalidateLeaveBalance = async (client: QueryClient): Promise<void> => {
     await Promise.all([
-        client.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" }),
-        client.invalidateQueries({ queryKey: ["forecast.recipe.bom"], type: "all" }),
-        client.invalidateQueries({ predicate: (query) => query.queryKey[0] === "forecast-rm" && query.queryKey[1] !== "run", type: "all" }),
+        client.invalidateQueries({ queryKey: ["leave.request"], type: "all" }),
+        client.invalidateQueries({ queryKey: ["leave.balance"], type: "all" }),
     ]);
 };
 ```
@@ -414,7 +414,7 @@ export const invalidateRecipeBom = async (client: QueryClient): Promise<void> =>
 Recipes: `frontend-testing` `references/patterns.md`. Per feature, in `src/test/<module>/`:
 
 - `<feature>.service.test.ts` — `vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }))`. Assert the
-  exact calls: `expect(apiFetchMock.mock.calls).toEqual([["/master/unit", { searchParams: {...} }], ...])` (FQ07).
+  exact calls: `expect(apiFetchMock.mock.calls).toEqual([["/master/leave-type", { searchParams: {...} }], ...])` (FQ07).
 - `use.<feature>.test.tsx` — `/** @vitest-environment jsdom */`, `vi.mock` the service module,
   `renderHook` with a fresh `QueryClient` (`retry: false`) and a `JotaiProvider` around it.
   Assert the service call and `invalidateQueries` with `{ queryKey: [ROOT], type: "all" }`.

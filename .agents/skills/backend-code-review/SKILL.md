@@ -57,10 +57,10 @@ Gate position, reviewer, modes, severity, and report rules:
 | D04 | Tagged-template raw SQL only | `$queryRawUnsafe`, string concat, `Prisma.raw` with input (BSEC003) |
 | D05 | Sort columns from an enum | `orderBy` from a free string |
 | D09 | No `await` inside a loop over rows; bulk upsert per chunk | Present |
-| D08 | Atomic counters | Read-modify-write of stock or counters |
+| D08 | Atomic counters | Read-modify-write of balances or counters |
 | D10 | `GetPagination`, `take` max, stable tie-break | Manual `skip`, no max, or no unique last `orderBy` |
 | D11 | Delete strategy per model; soft-delete reads filter `deleted_at`; a new soft-delete table meets D11 (partial index, archive, retention job) | Missing filter, missing restore or clean-trash gate; a new soft-delete table without the partial index, archive, or retention job; a retention `NOT EXISTS` list that misses an inbound FK |
-| D01 | Every `migration.sql` drops only what the change intends | An unintended `DROP INDEX`/`DROP CONSTRAINT`, for example `supplier_materials_one_preferred_per_rm` or `units_name_trgm_idx` (raw-SQL indexes that `schema.prisma` does not declare) |
+| D01 | Every `migration.sql` drops only what the change intends | An unintended `DROP INDEX`/`DROP CONSTRAINT`, for example of a raw-SQL index that `schema.prisma` does not declare |
 | D02 | Index for every new `where`/`orderBy`/FK column | Missing `@@index` |
 | D06 | Prisma enums equal `@hris/shared/enums` | Parity error |
 | H04 | Mapped DTOs; no credential fields | Raw Prisma row returned, or a token field in a schema (BSEC004) |
@@ -70,7 +70,7 @@ Gate position, reviewer, modes, severity, and report rules:
 | C03/G06 | No floating promises; `void` only for best-effort mirrors | Required work fired and forgotten |
 | C04 | Timeouts on outbound calls | `fetch` without a signal |
 | S10 | Server computes status, prices, actor, numbers | A Request schema carries `status`, a price, `created_by`, or a document number |
-| S11 | `idempotency_key` + scope + hash + unique, in the effect's transaction | Missing on a stock, money, or document POST, or stored outside the transaction |
+| S11 | `idempotency_key` + scope + hash + unique, in the effect's transaction | Missing on a balance, money, or document POST, or stored outside the transaction |
 | S12 | Positive quantities, `CHECK` constraints, `Decimal` math | Float money, no range, no constraint |
 | S13 | Posted records immutable | An update or delete path on a posted record |
 | S14 | Dedicated key, reason, change row; no self-decision | Generic key, no reason, or self-approval possible |
@@ -82,7 +82,7 @@ Gate position, reviewer, modes, severity, and report rules:
 | D14 | Check-then-act in one transaction with `FOR UPDATE` or an advisory lock; fixed lock order | Read and write in separate transactions, or a new lock outside the documented order |
 | T01/T02 | Tests per function, and per endpoint as `../backend-dev-flow/references/rules/testing.md` → T02 lists (S01 exception cases included) | Missing |
 | T04 | Real test database; `spyOn` only for external IO | Prisma mocked, or `mock.module` on a shared module |
-| T07 | Race test for stock, money, status | Missing |
+| T07 | Race test for balance, money, status | Missing |
 | T08 | Idempotency tests: replay, conflict, parallel, per actor | Missing for an S11 endpoint |
 | T09 | N+1 reviewed by hand (no helper) | A list or detail change with no N+1 review noted |
 | T11 | One test per Abuse cases row | A row without a test |

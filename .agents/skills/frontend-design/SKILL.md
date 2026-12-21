@@ -9,7 +9,7 @@ This skill decides **which pattern** a screen uses. `frontend-ui` decides **how 
 components and tokens. Load this skill first, then `frontend-ui`.
 
 The conventions come from the SAP Fiori for Web design guidelines (v1.154), rewritten for this
-stack. Apply the ERP rules in this skill for implementation.
+stack. Apply the HRIS rules in this skill for implementation.
 
 **Authority.** `docs/DESIGN.md` holds the binding rules (`DS-xxx`); `docs/design.rules.json` is
 their machine-readable form. This skill explains how to apply them. When the two differ,
@@ -19,9 +19,9 @@ their machine-readable form. This skill explains how to apply them. When the two
 new screens and to screens a change touches. An old screen that differs goes to
 `docs/DESIGN.md` → Known Deviations; fix it when its file is touched.
 
-## What stays ERP
+## What stays HRIS
 
-Fiori gives the patterns. The ERP keeps its identity. Never change these to match Fiori:
+Fiori gives the patterns. HRIS keeps its identity. Never change these to match Fiori:
 
 - Poppins is the only font (DS-T01). The operational blue palette stays (DS-C01–C07).
 - shadcn/ui primitives in `src/components/ui/` are the only component layer (DS-N01–N05).
@@ -29,7 +29,7 @@ Fiori gives the patterns. The ERP keeps its identity. Never change these to matc
 - Light theme only. Full-width, mobile-first pages (DS-L01, DS-L02).
 - UI text is Indonesian (FU08).
 
-A reference row marked **ERP** is a project decision that replaces the Fiori rule. Follow it.
+A reference row marked **HRIS** is a project decision that replaces the Fiori rule. Follow it.
 
 ## Design a screen — steps
 
@@ -48,7 +48,7 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
    (DS-M01–M07). For an existing screen, grep `docs/DESIGN.md` → Known Deviations for its file;
    plan the listed adoption (L456).
 7. **Write the UI text** with `references/ux-writing.md` (DS-W01–W05).
-8. **Map each part to an ERP block** (`references/component-map.md`). A missing block follows
+8. **Map each part to an HRIS block** (`references/component-map.md`). A missing block follows
    DS-N04.
 9. **Record it.** Write the screen in `docs/modules/<module>/ui.md` with a `wireframe` block
    (`module-documentation`). Render options with `design-board` when the user must compare.
@@ -99,7 +99,7 @@ examples. Choose the floorplan with the decision table in `references/floorplans
       uncertain outcome (DS-M01–M03, DS-M07).
 - [ ] Required marks from the wrapper; controls chosen by option count (DS-O01, DS-O02).
 - [ ] UI text uses the standard action labels and message patterns (DS-W01–W05).
-- [ ] Every part maps to an ERP block; no UI5 control and no new UI kit (DS-N04).
+- [ ] Every part maps to an HRIS block; no UI5 control and no new UI kit (DS-N04).
 - [ ] No visual target applied in a feature file.
 - [ ] The decisions are recorded in `ui.md` or the plan; a Fast-tier change states them in its
       change report.
@@ -114,5 +114,5 @@ examples. Choose the floorplan with the decision table in `references/floorplans
 | `references/object-and-form.md` | Deciding side panel or page; form structure; control choice; validation; save, cancel, delete |
 | `references/actions-and-messages.md` | Placing actions; button emphasis; choosing a message channel; busy states; confirmations |
 | `references/ux-writing.md` | Writing any Indonesian UI text: labels, buttons, titles, messages, empty states |
-| `references/visual-alignment.md` | Mapping a Fiori visual concept to ERP tokens; checking what is binding and what is a target |
-| `references/component-map.md` | A design names a Fiori concept and you need the ERP building block |
+| `references/visual-alignment.md` | Mapping a Fiori visual concept to HRIS tokens; checking what is binding and what is a target |
+| `references/component-map.md` | A design names a Fiori concept and you need the HRIS building block |

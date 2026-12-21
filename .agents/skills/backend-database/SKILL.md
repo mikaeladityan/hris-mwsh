@@ -27,7 +27,7 @@ pg_isready                                         # host Postgres; no Docker (A
 cd apps/api
 bunx prisma migrate deploy && bunx prisma generate # development database from apps/api/.env
 SEED_TARGET_DB=<dev database name> bun run seed    # seed data, RBAC positions; name must match DATABASE_URL
-bun run test:setup                                 # migrate flamboyan_test
+bun run test:setup                                 # migrate hris_test
 ```
 
 Run Prisma commands from `apps/api`. `prisma.config.ts` loads `DATABASE_URL` from
@@ -40,8 +40,8 @@ Run Prisma commands from `apps/api`. `prisma.config.ts` loads `DATABASE_URL` fro
 ```bash
 cd apps/api
 # 1. edit prisma/schema.prisma
-bunx prisma migrate dev --create-only --name add_supplier_country_index   # write only, never apply first
-# 2. read prisma/migrations/<timestamp>_add_supplier_country_index/migration.sql:
+bunx prisma migrate dev --create-only --name add_user_last_name_index   # write only, never apply first
+# 2. read prisma/migrations/<timestamp>_add_user_last_name_index/migration.sql:
 #    delete every unintended DROP (see the MUST below); add SQL the schema cannot express
 #    (CHECK, backfill, special index) in the same file
 # 3. apply it
@@ -56,9 +56,10 @@ Never ask a worker to run prisma format; it realigns unrelated models. Run prism
 
 **MUST: read every generated `migration.sql` before you apply or commit it (L014).** Delete every
 `DROP INDEX`, `DROP CONSTRAINT`, or other drop that your change did not intend. Prefer
-`--create-only`, so you can read the file before it runs. The two raw indexes that once caused
-such drops are now declared in `schema.prisma`: `units_name_trgm_idx` on `Unit` and
-`supplier_materials_one_preferred_per_rm` on `SupplierMaterial`. Declare a new raw or partial index
+`--create-only`, so you can read the file before it runs. Raw and partial indexes are the usual
+cause of such drops. HRIS declares them in `schema.prisma`, for example
+`logging_activities_description_trgm_idx` on `LoggingActivity` and
+`user_signatures_one_active_per_user` on `UserSignature`. Declare a new raw or partial index
 in `schema.prisma` when Prisma can express it. `partialIndexes` is on, so copy a neighbor partial index (L476).
 Use raw SQL only when Prisma cannot express it (CHECK, expression index).
 
@@ -74,7 +75,7 @@ Every new model:
    (follow the neighbors); a public `slug String @unique` when users or URLs address the record.
 3. `created_at DateTime @default(now())`, `updated_at DateTime @updatedAt`; `updated_by String?`
    for master data (the actor's email, S10).
-4. Money, rates, and fractional quantities `Decimal @db.Decimal(p, s)` (FG piece counts are `Int`); status as a Prisma `enum` with the
+4. Money, rates, and fractional quantities `Decimal @db.Decimal(p, s)` (whole counts are `Int`); status as a Prisma `enum` with the
    same values in `packages/shared/src/enums.ts` (D07, G12, D06).
 5. Relations with `onDelete: Restrict` for history and posted records; an `@@index` on every FK column (D02).
    Give a per-item configuration row `onDelete: Cascade` to its item (L514).
@@ -96,7 +97,7 @@ Never edit a migration that ran anywhere outside your machine. Add a new one.
 - Large tables: build an index with `CREATE INDEX CONCURRENTLY` in its own `--create-only`
   migration; Prisma runs each migration in a transaction, so check the migration notes before you
   rely on `CONCURRENTLY`.
-- Data migrations with a contract get a test in `src/test/migration/` (`bun run test:migration`,
+- Data migrations with a contract get a test in the `migration/` folder of `src/test/` (`bun run test:migration`,
   disposable `_test` database, CI job `backend-migration`).
 - Run that test on the real migrated tables (one transaction, rolled back), never on a table the
   test creates itself: a fake table hides a wrong column (L021).
@@ -105,14 +106,16 @@ Never edit a migration that ran anywhere outside your machine. Add a new one.
 
 ## Transactions and locks (D03, D12–D14)
 
+Pattern for the target `EmploymentContract` document (not existing code):
+
 ```ts
 const result = await prisma.$transaction(async (tx) => {
     const [locked] = await tx.$queryRaw<Array<{ id: string; version: number }>>`
-        SELECT id, version FROM stock_condition_documents WHERE slug = ${slug} FOR UPDATE`;
-    if (!locked) throw documentNotFound();
+        SELECT id, version FROM employment_contracts WHERE slug = ${slug} FOR UPDATE`;
+    if (!locked) throw contractNotFound();
     if (locked.version !== input.expected_version) throw staleVersion();
-    const created = await tx.stockDocumentAttachment.create({ data: { /* ... */ } });
-    await tx.stockConditionDocument.update({ where: { id: locked.id }, data: { version: { increment: 1 } } });
+    const created = await tx.contractAttachment.create({ data: { /* ... */ } });
+    await tx.employmentContract.update({ where: { id: locked.id }, data: { version: { increment: 1 } } });
     return created;
 }, { maxWait: 10_000, timeout: 30_000 });
 ```
@@ -126,19 +129,19 @@ const result = await prisma.$transaction(async (tx) => {
   When it reads another row's status, lock that row first. Also guard the status transition itself (L457).
   Enforce the trigger's isolation level. Never wait while a row lock is held: use `NOWAIT` (L460).
   Allow a missing parent only for a delete; an insert or update needs a visible parent (L468).
-- Counters and stock: `{ increment }`/`{ decrement }` with a `where` guard and a `count` check, or
-  `postStockEntries` for stock (D08).
+- Counters and balances: `{ increment }`/`{ decrement }` with a `where` guard and a `count` check, or
+  one shared posting function per balance ledger (D08).
 - No S3, Google, HTTP, or BullMQ calls inside the callback.
 - Bulk work: chunks of 500 rows, one transaction per chunk, explicit `{ maxWait, timeout }`.
 - Run a read of several statements over rows that writers change in one REPEATABLE READ read-only transaction (L389).
-  Pass `isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead`; run `SET TRANSACTION READ ONLY` first (`ITEM_STOCK_READ_TX`, `beginItemStockRead`).
+  Pass `isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead`; run `SET TRANSACTION READ ONLY` first. Share the options in one named constant per read.
 
 ## Done checklist
 
 - [ ] Add each new RESTRICT child table to `src/test/setup.ts` cleanup before its parent (L144).
 
 - [ ] Migration created with `prisma migrate dev`; one logical change; no edit of an applied migration (D01).
-- [ ] Every generated `migration.sql` read; no unintended `DROP INDEX` or `DROP CONSTRAINT` (for example `supplier_materials_one_preferred_per_rm`, `units_name_trgm_idx`) (D01).
+- [ ] Every generated `migration.sql` read; no unintended `DROP INDEX` or `DROP CONSTRAINT` (for example `user_signatures_one_active_per_user`, `logging_activities_description_trgm_idx`) (D01).
 - [ ] `prisma validate` and `prisma generate` ran; `migrate status` shows nothing pending on the development and test databases (D06).
 - [ ] Delete strategy written in `data.md`; soft delete has `deleted_at` indexes, restore, and clean trash (D11).
 - [ ] NEW soft-delete table meets D11 rules 5–7 (partial index, `<table>_archive`, retention job).

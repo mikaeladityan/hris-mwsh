@@ -43,8 +43,8 @@ mock.
 - `spyOn` is for external IO only (S3 `putObject`, `GoogleSheetsClient.prototype.*`), scoped to
   the file that needs it (`backend-testing` → `references/external-io.md`).
 - Import-pipeline service tests may `spyOn` the queue and Redis boundary in the test file
-  (`supplierImportQueue.add`, `redisClient.set`, `ImportCacheService.get`; see
-  `src/test/suppliers/import/import.service.test.ts`) when the test is about the pipeline logic.
+  (`<x>ImportQueue.add`, `redisClient.set`, `ImportCacheService.get`) when the test is about the
+  pipeline logic.
   Never Prisma.
 
 ## T05 — Never game the gate
@@ -59,7 +59,7 @@ fix the test and explain why in the commit message.
 - Arrange / act / assert, separated by blank lines.
 - Assert the specific error: `rejects.toMatchObject({ statusCode: 404 })` or
   `rejects.toThrow(BadRequestError)`, not only `rejects.toThrow()`.
-- Create the data a test needs inside the test, with a unique prefix (`STK-TEST-COND`), and clean
+- Create the data a test needs inside the test, with a unique prefix (`EMP-TEST-LEAVE`), and clean
   up by that prefix in `beforeEach`/`afterEach`. Never a blanket `deleteMany()` on a shared table
   in a new test.
 - No dependence on file order, wall-clock time, or row order without `orderBy`.
@@ -68,7 +68,8 @@ fix the test and explain why in the commit message.
   - `bun run test <path>`: a scoped serial run of those paths.
 
 `bun run test:serial` runs the regular suite in one process. Both scripts skip
-`src/test/migration/`; `bun run test:migration` runs it. Do not rely on file order or on rows
+the `migration/` folder of `src/test/`; `bun run test:migration` runs it. HRIS has no migration
+test or `test:migration` script yet; the first contract test adds them. Do not rely on file order or on rows
 of another file.
 
 ## Integrity tests (T07–T12)
@@ -78,25 +79,27 @@ repeated request, and the parallel request cannot cheat.
 
 ## T07 — Concurrency tests
 
-**Why.** A race is invisible in a sequential test. Two users who issue the last unit at the same
-moment pass every single-request test and still oversell.
+The examples use the target `LeaveBalance` pattern of `data.md`; they are not existing code.
+
+**Why.** A race is invisible in a sequential test. Two requests that take the last leave day at
+the same moment pass every single-request test and still overdraw the balance.
 
 **Pattern A — parallel calls.**
 
 ```ts
-test("race condition: 2 parallel IN adjusts don't lose an update", async () => {
-    await stockService.adjust({ ...base, qty: 10, idempotency_key: crypto.randomUUID() }, ACTOR_USER);
+test("race condition: 2 parallel leave grants don't lose an update", async () => {
+    await leaveBalanceService.adjust({ ...base, days: 10, idempotency_key: crypto.randomUUID() }, ACTOR_USER);
 
     await Promise.all([
-        stockService.adjust({ ...base, qty: 5, idempotency_key: crypto.randomUUID() }, ACTOR_USER),
-        stockService.adjust({ ...base, qty: 5, idempotency_key: crypto.randomUUID() }, ACTOR_USER),
+        leaveBalanceService.adjust({ ...base, days: 5, idempotency_key: crypto.randomUUID() }, ACTOR_USER),
+        leaveBalanceService.adjust({ ...base, days: 5, idempotency_key: crypto.randomUUID() }, ACTOR_USER),
     ]);
 
-    expect(await stockOf(ids.wh, "GOOD")).toBe(20);
+    expect(await balanceOf(ids.employee, ids.year)).toBe(20);
 });
 ```
 
-Use N ≥ 10 calls for money and stock paths when the pool allows it (the `pg` pool defaults to
+Use N ≥ 10 calls for money and balance paths when the pool allows it (the `pg` pool defaults to
 10 connections; a call that holds one connection and waits for a second deadlocks at high N).
 Assert the invariant from the database: final balance, row counts, change rows. Assert the error
 of every failed call (`Promise.allSettled` + `toMatchObject`).
@@ -105,15 +108,16 @@ of every failed call (`Promise.allSettled` + `toMatchObject`).
 in a test transaction, start the calls, wait until they block, then release:
 
 ```ts
-const holder = await holdFinishGoodLock(fgId);                 // tx: SELECT … FOR UPDATE, then wait
+const holder = await holdLock((tx) => lockBalanceRow(tx, balanceId));   // tx: SELECT … FOR UPDATE, then wait
 const calls = Promise.allSettled([callA(), callB()]);
-await waitUntil(async () => (await lockWaiters()) >= 2);       // pg_stat_activity wait_event_type = 'Lock'
+await waitForLockWaiters(2);                                   // pg_stat_activity wait_event_type = 'Lock'
 await holder.release();
 const results = await calls;
 ```
 
-Source: `src/test/inventory/fg/stock/stock.service.test.ts`. Typical cases: last unit of stock,
-reverse or approve twice, two documents that get the same number, a role change and a posting.
+Helpers: `src/test/fixtures/race.ts` (`holdLock`, `waitForLockWaiters`). HRIS example:
+`src/test/rbac/lock-wait.service.test.ts`. Typical cases: last leave day, reverse or approve
+twice, two documents that get the same number, a role change and a posting.
 
 ## T08 — Idempotency tests
 
@@ -122,24 +126,24 @@ reverse or approve twice, two documents that get the same number, a role change 
 ```ts
 test("the same key with a different payload returns 409 IDEMPOTENCY_CONFLICT", async () => {
     const request = payload();
-    await stockService.adjust(request, IDEM_ACTOR);
+    await leaveBalanceService.adjust(request, IDEM_ACTOR);
 
-    await expect(stockService.adjust({ ...request, qty: 6 }, IDEM_ACTOR))
+    await expect(leaveBalanceService.adjust({ ...request, days: 6 }, IDEM_ACTOR))
         .rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
-    expect(await stockOf(ids.wh, "GOOD")).toBe(5);
+    expect(await balanceOf(ids.employee, ids.year)).toBe(5);
 });
 
 test("concurrent identical requests post once; keys are scoped per actor", async () => {
     const request = payload();
-    const results = await Promise.all([stockService.adjust(request, IDEM_ACTOR), stockService.adjust({ ...request }, IDEM_ACTOR)]);
+    const results = await Promise.all([leaveBalanceService.adjust(request, IDEM_ACTOR), leaveBalanceService.adjust({ ...request }, IDEM_ACTOR)]);
 
     expect(results.filter((r) => !r.replayed)).toHaveLength(1);
-    expect((await stockService.adjust(request, OTHER_ACTOR)).replayed).toBe(false);
+    expect((await leaveBalanceService.adjust(request, OTHER_ACTOR)).replayed).toBe(false);
 });
 ```
 
 Also write the plain replay: same key and payload twice → equal response, `replayed: true`, one
-movement row. Count every side effect: the document, movements, balances, attachments.
+change row. Count every side effect: the document, change rows, balances, attachments.
 
 ## T09 — Statement count (N+1 guard)
 
@@ -149,7 +153,7 @@ movement row. Count every side effect: the document, movements, balances, attach
 Prove no N+1 with the driver statement count: equal for a small and a large input. Count with
 `spyOn(pg.Client.prototype, "query")`, as in `src/test/rbac/act-as-scope.test.ts`. Give both
 inputs the same kinds of rows and branches; vary every loop source in the large input. Assert the
-row count of each kind in each answer before you compare the statement counts. ERP has no shared
+row count of each kind in each answer before you compare the statement counts. HRIS has no shared
 helper: also check each list and detail function for `await` inside a loop (D09). Run
 `EXPLAIN ANALYZE` on new queries, and record "T09 helper missing" as a gap in the plan (L473).
 
@@ -159,7 +163,7 @@ Use that number as evidence for a measured flow. It does not replace a test-time
 
 ## T10 — Tenant isolation: not applicable
 
-ERP has no tenant (S09). Test scope rules instead: another user's import preview → 404, a
+HRIS has no tenant (S09). Test scope rules instead: another user's import preview → 404, a
 self-service route ignores a foreign id, an actor cannot manage their own account (S05, S14).
 
 ## T11 — Abuse-case tests
@@ -173,10 +177,10 @@ says the abuse and the expected refusal.
 | Abuse case (README row) | Test name |
 |---|---|
 | Client sends `status` or `created_by` | `"create ignores a client status and stores DRAFT"` (S10) |
-| Quantity `0` or `-5` | `"rejects a zero or negative quantity with 422"` (S12) |
-| Issue above the balance | `"issue above the balance returns STOCK_INSUFFICIENT and leaves stock unchanged"` (S12) |
-| Edit or delete a posted document | `"a posted reject document cannot be changed; reversal is the only path"` (S13) |
-| Creator approves own document | `"the QC decision maker cannot pick the follow-up of their own REJECT"` (S14) |
+| Leave days `0` or `-5` | `"rejects a zero or negative day count with 422"` (S12) |
+| Leave above the balance | `"leave above the balance returns LEAVE_BALANCE_INSUFFICIENT and leaves the balance unchanged"` (S12) |
+| Edit or delete a posted document | `"an approved leave request cannot be changed; cancellation is the only path"` (S13) |
+| Creator approves own document | `"an employee cannot approve their own leave request"` (S14) |
 | Retry with the same key and another payload | `"the same key with a different payload returns 409 IDEMPOTENCY_CONFLICT"` (S11) |
 | CSV cell `=HYPERLINK(...)` | `"report CSV prefixes formula cells with a quote"` (S18) |
 
@@ -194,7 +198,7 @@ data-safety boundary. Never target production. Otherwise record `K6: skipped —
 
 A golden fixture set proves a critical calculation with expected values from the business rule.
 A golden master records the current output, so it cannot prove that the output is correct.
-ADR 0019 owns the design; the first set is the Forecast FG MODEL safety stock.
+ADR 0019 owns the design. HRIS has no set yet; a payroll or leave accrual calculation is a likely first set.
 
 - One JSON set per calculation in `apps/api/src/test/golden/<calculation>.json`, and its runner
   `<calculation>.golden.test.ts`. The folder holds no other file.
@@ -207,6 +211,7 @@ ADR 0019 owns the design; the first set is the Forecast FG MODEL safety stock.
 - Cover at least one `boundary`, `missing_data`, `rounding`, and `large_value` case.
 - A stored value (`stored`) needs a database test of the write path.
 
-Gates: `src/test/arch/golden-fixtures.arch.test.ts` checks the shape in `gate`.
+Gates: an arch test checks the shape in `gate`. HRIS has no fixture set yet; the first set adds
+`golden-fixtures.arch.test.ts` to `src/test/arch/`.
 `bun run check:golden` checks changed cases against the merge base. In CI, the `positions` job of
 `sop-gate.yml` also requires the label `golden-fixture-approved` for a change of the folder.

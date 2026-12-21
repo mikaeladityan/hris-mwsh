@@ -12,16 +12,16 @@ differs. The contract track (`ARC`) uses the BE steps.
 
 ## Triggers
 
-- Explicit request: "load context for feature `qc/incoming`" (BE) or "load context for frontend
-  feature `purchase/po`" (FE).
+- Explicit request: "load context for feature `rbac/division`" (BE) or "load context for frontend
+  feature `me/signature`" (FE).
 - Start of a feature track, before `backend-dev-flow` or `frontend-dev-flow`.
 - A fresh agent or subagent receives a plan task.
 
 ## Input
 
-`<feature>` is the feature path under the module root, for example `qc/incoming` or
-`inventory/rm`. The backend scope, the `@hris/shared` folder, and the frontend feature folder use
-the same path. `<module>` is its first segment (`qc`). An optional `<neighbor>` names the
+`<feature>` is the feature path under the module root, for example `rbac/division` or
+`me/address`. The backend scope, the `@hris/shared` folder, and the frontend feature folder use
+the same path. `<module>` is its first segment (`rbac`). An optional `<neighbor>` names the
 reference feature.
 
 Find the track from the request or the path:
@@ -55,14 +55,12 @@ Find the track from the request or the path:
      `Per position` section. A `PENDING` holder blocks the task: stop and report it.
    - If the plan is missing, output: "No plan for this feature. Run feature-plan first
      (feature-design first on Full). A Fast-tier change does not use this skill." Then stop.
-     A plan in `docs/superpowers/plans/` is history from the earlier flow: use it as context,
-     not as the plan of this track.
    - For domain work, read `docs/product-context.md`. If the work depends on a `PENDING`
      section, stop and ask the user.
 
 2. **Extract the contract.**
    - **BE:** Open `apps/api/prisma/schema.prisma`. Quote the model blocks of the feature (for
-     example the `Qc*` models for `qc`) and the enums they use. Read the migrations in
+     example `Division` for `rbac/division`) and the enums they use. Read the migrations in
      `apps/api/prisma/migrations/` that create or change those tables. If the feature exists,
      quote the exported schema and DTO names of
      `packages/shared/src/<feature>/<leaf>.schema.ts` and the permission keys of the module in

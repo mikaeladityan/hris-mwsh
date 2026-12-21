@@ -193,7 +193,7 @@ Owner (`docs/team.md`): `ARC` writes the plan of Standard and Full. The plan min
    `implemented`. Team mode: it sets the PRD row to `qa` with `Next: QA`. Solo mode: it sets the PRD row
    to `implemented` with `Next: -`. The status edits land before the last CODE review (flow §7,
    `feature-execute` §4 step 3); `branch-finish` §3 checks them. When endpoints change, it also
-   updates the Postman collection (`module-documentation` → ERP records). It runs after the tracks merge and before the CODE
+   updates the Postman collection (`module-documentation` → Project records). It runs after the tracks merge and before the CODE
    branch review. UI scope gets black box cases in the QA report (`QA` group), not a new UIT
    document; a running scope whose plan already names a UIT document keeps it.
 6. **Gates are not tasks.** The security gate runs per track after its last task. The code review
@@ -275,4 +275,4 @@ One row per track. A worker writes only its `May write` paths.
 | Shared files in two tracks | One owner; merge the tasks |
 | Ask for the mode while planning | Ask it in the start bundle, with the plan approval |
 | Let one session run tasks of a position its holder does not hold | Stop at the hand-off; the next holder starts its own session |
-| Save the plan in `docs/superpowers/plans/` | That folder is history; new plans go in `docs/plans/` |
+| Save the plan outside `docs/plans/` | Every plan goes in `docs/plans/` |

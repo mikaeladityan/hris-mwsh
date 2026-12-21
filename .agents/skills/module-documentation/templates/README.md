@@ -24,7 +24,7 @@ practice with sources, recommendation. Evidence as `path:line`.>
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
-| <role> | <action> | `<module>:<feature>:<action>` | own warehouse / all | planned |
+| <role> | <action> | `<module>:<feature>:<action>` | own division / all | planned |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden
 control.
@@ -61,15 +61,15 @@ QA scope: <report needed: black box AC1–ACn, white box BR1–BRn | `QA report:
 
 ## Abuse cases
 
-Required when the module touches money, stock, permissions, imports, exports, or scoped data
+Required when the module touches money, balances, permissions, imports, exports, or scoped data
 (AB4 is then mandatory). Delete this section otherwise. Each row becomes one test (T11).
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Tampered price | Client sends `price` or `total` in the body | 422 `VALIDATION_ERROR`; server computes the total | S10 | <test name> | planned |
+| AB1 | Tampered amount | Client sends `days` used or a `total` salary in the body | 422 `VALIDATION_ERROR`; server computes the value | S10 | <test name> | planned |
 | AB2 | Double submit | The same create request sent twice, or in parallel | One effect; the second gets 409 `CONFLICT` or the same record | S11 | <test name> | planned |
-| AB3 | Oversell race | 20 parallel issues of the last unit | One success, others 409; stock never negative | D12–D14 | <test name> | planned |
-| AB4 | Cross-scope read | An actor without the warehouse or outlet scope requests a record id | 404 `NOT_FOUND`; not in the list | S09 | <test name> | planned |
+| AB3 | Overdraw race | 20 parallel requests for the last leave day | One success, others 409; balance never negative | D12–D14 | <test name> | planned |
+| AB4 | Cross-scope read | An actor without the division scope requests a record id | 404 `NOT_FOUND`; not in the list | S09 | <test name> | planned |
 
 ## SOP decisions
 

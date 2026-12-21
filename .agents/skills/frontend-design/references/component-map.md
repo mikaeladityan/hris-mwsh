@@ -1,12 +1,12 @@
-# Component map — Fiori concept to ERP building block
+# Component map — Fiori concept to HRIS building block
 
-Use this map when a design, a ticket, or a user names a Fiori concept. Build the ERP block, never
+Use this map when a design, a ticket, or a user names a Fiori concept. Build the HRIS block, never
 a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 `references/components.md` shows how to use each block.
 
 ## Page and layout
 
-| Fiori concept | ERP building block | Note |
+| Fiori concept | HRIS building block | Note |
 |---|---|---|
 | Shell bar, side navigation | `Sidebar` + `Topbar` (`components/layout/`, `sidebar.config.ts`) | DS-L06 orders the groups |
 | Launchpad home | The dashboard route | No tiles |
@@ -22,7 +22,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 
 ## Lists and tables
 
-| Fiori concept | ERP building block | Note |
+| Fiori concept | HRIS building block | Note |
 |---|---|---|
 | Filter bar | Filter row: `Input`, `SelectFilter`, `DateRangePickerFilter` | `docs/DESIGN.md` → Layout |
 | Search field | `Input` with `useDebouncedUrlInput` (`shared/hooks.ts`) | |
@@ -40,7 +40,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 
 ## Forms and input
 
-| Fiori concept | ERP building block | Note |
+| Fiori concept | HRIS building block | Note |
 |---|---|---|
 | Form, form group | `Form` (`components/ui/form/main.tsx`) + titled groups | `frontend-forms` |
 | Label | Rendered by the `*Form` wrappers; `Label` for a raw input | |
@@ -60,7 +60,7 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 
 ## Actions and messages
 
-| Fiori concept | ERP building block | Note |
+| Fiori concept | HRIS building block | Note |
 |---|---|---|
 | Button types | `Button` variants | `actions-and-messages.md` → Emphasis |
 | Menu button, overflow | `DropdownMenu` | |

@@ -126,7 +126,7 @@ planned route in `docs/modules/<module>/api.md` or the plan, and mark the route-
       value the user may not change is not in the request body.
 - [ ] Every mutation whose shared request schema has `idempotency_key` sends one: a new key per
       dialog open, a new key when the payload changes, a reset after success
-      (`useFormFGStockAdjust`); while an outcome is uncertain the key stays (FS12). A key per click or per
+      (`frontend-api-client/references/client.md` → Idempotency key); while an outcome is uncertain the key stays (FS12). A key per click or per
       `mutate` call is a finding. Build the
       body from user input and fixed values only, never `new Date()` per render (L035).
 - [ ] A disabled submit button is not double-submit protection. The backend check is.

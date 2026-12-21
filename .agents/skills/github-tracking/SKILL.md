@@ -25,7 +25,7 @@ bun .agents/skills/github-tracking/scripts/gh.ts <group> <action> [--option valu
 ```
 
 Token: `GH_TOKEN`, else the git credential helper. Repo: the `origin` remote. Run from the
-repo root (origin: `mandalikaitdeveloper/erp-mwsh`). `help` (or no arguments) prints the command list.
+repo root. `help` (or no arguments) prints the command list.
 Tests: `bun test ./.agents/skills/github-tracking/scripts/`. They need no `node_modules`.
 Root `bun run test:scripts` runs them too: it covers `scripts/__tests__` and `./.agents/skills`.
 `create` commands print one value (a

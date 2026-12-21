@@ -16,8 +16,8 @@ database in a rolled-back transaction (L484).
 Before you bound a Prisma count with `take`, EXPLAIN it with each indexed text filter of that list (L302).
 Prisma adds `ORDER BY id`, which can turn a trigram scan into a primary key scan.
 
-Plan checks that must not regress live in `src/test/migration/` (`purchase-index-plans.test.ts`
-asserts that list queries use their indexes). Add one for a hot query you index.
+Plan checks that must not regress live in the `migration/` folder of `src/test/`. Each one asserts
+that a list query uses its index. Add one for a hot query you index.
 
 To see how a query behaves at 1,000,000 rows or more, run the manual benchmark
 (`docs/testing/large-data-benchmark.md`). In its report, compare `Rows processed` with

@@ -45,8 +45,7 @@ with steps 2–4.
 
 1. Read `docs/product-context.md` for domain work and `docs/DESIGN.md` for UI work. Read the
    closest existing feature in `src/features/` and its routes. Copy its patterns. A recent,
-   clean reference: `features/master/charge-category/` and
-   `app/(application)/master/charge-category/index.tsx`.
+   clean reference: `src/features/user/` and `src/app/(application)/user/index.tsx`.
 2. Read the contract you consume in `packages/shared/src/<module>/` (request, response, query
    schemas, enums) and the backend route in `apps/api/src/modules/application/<module>/`
    (path, method, `requirePerm` key). Before the `be` track merges, the route may not exist yet:
@@ -61,7 +60,7 @@ with steps 2–4.
    scroll, 3 = infinite scroll + virtualisasi". Never pick one silently. Record the answer in
    `ui.md`.
 6. State the plan in a few lines, each with a verify step:
-   `1. Add unit.service.ts → verify: bun run --cwd apps/web test:logic src/test/master-unit`.
+   `1. Add leave-type.service.ts → verify: bun run --cwd apps/web test:logic src/test/master/leave-type`.
 
 ## 3. Layer → skill map
 
