@@ -15,10 +15,7 @@ import (
 var trimSpace = strings.TrimSpace
 
 const (
-	// maxListWindow is the end row `page × take` of one list page (ADR 0013, MAX_LIST_WINDOW).
-	maxListWindow = 10_000
-	listWindowMsg = "Halaman melebihi batas data"
-	defaultTake   = 20
+	defaultTake = 20
 	// RetentionDays: every row older than this many days is deleted (BR1, BR2). A manual clean may not go below it (BR5).
 	RetentionDays = 365
 	// maxCleanDays is the ceiling of a manual clean: a larger window overflows the cutoff time.
@@ -116,8 +113,9 @@ func parseListQuery(get func(string) (string, bool)) (listQuery, []issue) {
 	if v, ok := get("take"); ok {
 		q.Take = atoiOr(v, defaultTake)
 	}
-	if len(issues) == 0 && q.Page*q.Take > maxListWindow {
-		issues = append(issues, issue{Code: "custom", Path: []any{"page"}, Message: listWindowMsg})
+	// CheckListWindow fails only on the window; this module lists its issues itself, so it keeps the issue.
+	if len(issues) == 0 && httpx.CheckListWindow(q.Page, q.Take) != nil {
+		issues = append(issues, issue{Code: "custom", Path: []any{"page"}, Message: httpx.ListWindowMessage})
 	}
 	return q, issues
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
 // pruneBatch is the number of rows per delete batch (D11), the size the neighbor cleanup jobs use.
@@ -71,7 +72,7 @@ func (s *service) list(ctx context.Context, q listQuery) (listResult, error) {
 		})
 	} else {
 		counted, err = queries.CountActivityLogsCapped(ctx, store.CountActivityLogsCappedParams{
-			Activity: activity, DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo), Cap: maxListWindow + 1,
+			Activity: activity, DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo), Cap: httpx.MaxListWindow + 1,
 		})
 	}
 	if err != nil {
@@ -79,8 +80,8 @@ func (s *service) list(ctx context.Context, q listQuery) (listResult, error) {
 	}
 	return listResult{
 		Items:       items,
-		Total:       int(min(counted, maxListWindow)),
-		TotalCapped: counted > maxListWindow,
+		Total:       int(min(counted, httpx.MaxListWindow)),
+		TotalCapped: counted > httpx.MaxListWindow,
 		Page:        q.Page,
 		Take:        q.Take,
 	}, nil

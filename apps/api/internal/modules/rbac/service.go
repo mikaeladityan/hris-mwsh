@@ -67,8 +67,5 @@ func conflict(message string) *httpx.AppError { return httpx.Conflict(message, "
 
 func conflictCode(message, code string) *httpx.AppError { return httpx.Conflict(message, code, nil) }
 
-// listWindowMax is MAX_LIST_WINDOW of @hris/shared: page × take stays at or under this value (ADR 0013).
-const listWindowMax = 10_000
-
-// offsetOf is the row offset of a page. The list window check keeps page × take at or under 10 000.
+// offsetOf is the row offset of a page. httpx.CheckListWindow keeps page × take at or under 10 000.
 func offsetOf(pageNo, take int32) int32 { return (pageNo - 1) * take }

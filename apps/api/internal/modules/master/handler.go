@@ -11,12 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
-const (
-	defaultTake = 20
-	// maxListWindow is the largest end row `page × take` of a list query (ADR 0013, BR1).
-	maxListWindow = 10_000
-	windowMessage = "Halaman melebihi batas data"
-)
+const defaultTake = 20
 
 type handler struct{ pool *pgxpool.Pool }
 
@@ -46,10 +41,7 @@ func parseListQuery(r *http.Request) (listQuery, error) {
 		}
 		q.take = n
 	}
-	if q.page*q.take > maxListWindow {
-		return q, httpx.Validation("Validasi gagal", []map[string]any{{"code": "custom", "path": []any{"page"}, "message": windowMessage}})
-	}
-	return q, nil
+	return q, httpx.CheckListWindow(q.page, q.take)
 }
 
 func (q listQuery) echo(present bool) contract.QueryEcho {

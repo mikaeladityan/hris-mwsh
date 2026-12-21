@@ -82,14 +82,6 @@ func (n *nullableString) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// listWindow is MAX_LIST_WINDOW (ADR 0013): page × take over the maximum is a validation error on `page`.
-func listWindow(pageNo, take int32) error {
-	if int64(pageNo)*int64(take) > listWindowMax {
-		return invalid("custom", "Halaman melebihi batas data", "page")
-	}
-	return nil
-}
-
 // pageParams reads page and take. The contract checked the type and the bounds; the defaults are 1 and 20.
 func pageParams(values url.Values) (pageNo, take int32, err error) {
 	pageNo, take = 1, defaultTake
@@ -99,7 +91,7 @@ func pageParams(values url.Values) (pageNo, take int32, err error) {
 	if n, parseErr := strconv.ParseInt(values.Get("take"), 10, 32); parseErr == nil {
 		take = int32(n)
 	}
-	return pageNo, take, listWindow(pageNo, take)
+	return pageNo, take, httpx.CheckListWindow(int(pageNo), int(take))
 }
 
 // optional returns the value of a query parameter that is present, else nil.

@@ -17,9 +17,6 @@ import (
 
 const (
 	defaultTake = 25
-	// maxListWindow is the largest end row `page × take` of a list query (ADR 0013, BR1).
-	maxListWindow = 10_000
-	windowMessage = "Halaman melebihi batas data"
 )
 
 type handler struct {
@@ -56,10 +53,7 @@ func parseListQuery(r *http.Request) (listQuery, error) {
 	if q.take, err = intParam("take", values.Get("take"), defaultTake); err != nil {
 		return q, err
 	}
-	if q.page*q.take > maxListWindow {
-		return q, errValidation("custom", windowMessage, "page")
-	}
-	return q, nil
+	return q, httpx.CheckListWindow(q.page, q.take)
 }
 
 // echo is the validated query that the response returns, so the web restores the filter state.

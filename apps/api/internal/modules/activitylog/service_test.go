@@ -7,7 +7,12 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
+
+// maxListWindow is the end row of one list page (ADR 0013).
+const maxListWindow = httpx.MaxListWindow
 
 // Port of apps/api/src/test/activity-log/service.test.ts.
 
