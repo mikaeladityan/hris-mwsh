@@ -9,9 +9,14 @@ import { currentBaseRef } from "./base-branch";
 
 export const GOLDEN_ROOT = "apps/api/internal";
 export const GOLDEN_FOLDER = "testdata/golden";
-/** True for a path inside a `testdata/golden/` folder of a Go package under `apps/api/internal/`. */
+/**
+ * True for a path inside a `testdata/golden/` folder under `apps/api/internal/`, or for a
+ * `*_golden_test.go` runner there. The runner lives in the owning package, not in `testdata`:
+ * Go ignores a `testdata` folder.
+ */
 export function isGoldenPath(path: string): boolean {
-    return path.startsWith(`${GOLDEN_ROOT}/`) && path.includes(`/${GOLDEN_FOLDER}/`);
+    if (!path.startsWith(`${GOLDEN_ROOT}/`)) return false;
+    return path.includes(`/${GOLDEN_FOLDER}/`) || path.endsWith("_golden_test.go");
 }
 export const APPROVAL_LABEL = "golden-fixture-approved";
 /** A golden set above this size fails before parsing, so a PR cannot exhaust the CI runner. */
@@ -82,7 +87,7 @@ export function checkGoldenChanges(
         }
     }
     if (changed && labels !== null && !labels.includes(APPROVAL_LABEL)) {
-        errors.push(`a golden fixture folder (${GOLDEN_ROOT}/**/${GOLDEN_FOLDER}/) changed: the PR needs the label ${APPROVAL_LABEL} (BR15)`);
+        errors.push(`golden fixture files (${GOLDEN_FOLDER}/ folders and *_golden_test.go runners under ${GOLDEN_ROOT}/) changed: the PR needs the label ${APPROVAL_LABEL} (BR15)`);
     }
     return errors;
 }

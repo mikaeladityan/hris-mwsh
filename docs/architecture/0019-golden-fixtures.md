@@ -131,7 +131,10 @@ flowchart LR
 The Go API (ADR 0031) replaced the TypeScript API, so Decisions 1, 5, and 6 change as follows.
 
 - Decision 1: each set lives in a `testdata/golden/` folder of the package that owns the calculation, under
-  `apps/api/internal/`. The runner is a Go test in that folder's package. The `model-safety-stock` set left with the old API.
+  `apps/api/internal/`. The runner is a Go test `<calculation>_golden_test.go` in the owning
+  package. It reads the set from `testdata/golden/`; Go ignores a `testdata` folder, so the runner
+  cannot live there. The `model-safety-stock` set left with the old API.
 - Decision 5: the TypeScript arch test is gone. No Go shape check exists yet; this stays open.
-- Decision 6: `scripts/check-golden-fixtures.ts` reads every `testdata/golden/` folder under `apps/api/internal/`.
+- Decision 6: `scripts/check-golden-fixtures.ts` reads every `testdata/golden/` folder and every `*_golden_test.go`
+  runner under `apps/api/internal/`.
   The rest of Decision 6 and Decision 7 stay the same.

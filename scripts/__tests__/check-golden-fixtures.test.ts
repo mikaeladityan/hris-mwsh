@@ -17,7 +17,7 @@ import {
 
 const GOLDEN = "apps/api/internal/modules/leave/testdata/golden";
 const SET = `${GOLDEN}/leave-balance.json`;
-const RUNNER = `${GOLDEN}/leave_balance_golden_test.go`;
+const RUNNER = "apps/api/internal/modules/leave/leave_balance_golden_test.go";
 const SET_2 = "apps/api/internal/modules/payroll/testdata/golden/net-pay.json";
 const OUTSIDE = "apps/api/internal/modules/leave/leave.json";
 
@@ -143,6 +143,7 @@ describe("isGoldenPath", () => {
 
     test("is false outside a golden folder or outside apps/api/internal", () => {
         expect(isGoldenPath(OUTSIDE)).toBe(false);
+        expect(isGoldenPath("apps/api/internal/modules/leave/service_test.go")).toBe(false);
         expect(isGoldenPath("apps/web/testdata/golden/x.json")).toBe(false);
     });
 });
@@ -181,7 +182,7 @@ describe("git integration", () => {
     git("commit", "-q", "-m", "base");
     const base = git("rev-parse", "HEAD");
     write(SET, JSON.stringify({ cases: [goldenCase("MSS-AC5")] }));
-    write(RUNNER, "package golden\n");
+    write(RUNNER, "package leave\n");
     git("add", ".");
     git("commit", "-q", "-m", "add golden");
     const head = git("rev-parse", "HEAD");
@@ -191,7 +192,7 @@ describe("git integration", () => {
 
         expect(sets.base).toEqual({});
         expect(Object.keys(sets.head)).toEqual([SET]);
-        expect(sets.changedPaths.sort()).toEqual([SET, RUNNER]);
+        expect(sets.changedPaths.sort()).toEqual([RUNNER, SET]);
     });
 
     test("reads a set of another package and ignores JSON outside a golden folder", () => {
