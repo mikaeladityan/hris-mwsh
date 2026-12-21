@@ -23,9 +23,7 @@ Copy `.env.example` to `.env`. Only `VITE_*` values reach the browser. Never put
 
 | Variable | Purpose |
 |---|---|
-| `VITE_API_URL` | Backend base URL. Empty in dev: the Vite proxy forwards `/api` |
-| `VITE_API_PREFIX` | Prefix of the application API routes (`/api/app`) |
-| `API_URL` | Backend origin for server-side fetch (SSR, loaders). Not exposed to the browser |
+| `API_URL` | Origin of the Go API for the BFF (server only, no path). Not exposed to the browser. The dev server has no `/api` proxy |
 | `VITE_GOOGLE_FG_SHEET_URL`, `VITE_GOOGLE_RM_SHEET_URL` | Google Sheets links on the FG and RM lists. Empty disables the button |
 | `VITE_BRAND_NAME` | Brand name of this deployment in the shell, the tab title, and print headers. Empty → `ERP` |
 

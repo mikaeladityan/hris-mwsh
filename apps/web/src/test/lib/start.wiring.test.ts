@@ -19,6 +19,20 @@ describe("start.ts (ADR 0033 §4, BR5, AC6)", () => {
   });
 });
 
+describe("dev config (T21 finding 6, X2, BR6)", () => {
+  it("has no /api proxy to the Go API in Vite or Nitro: the browser calls only the BFF", () => {
+    const vite = source("../vite.config.ts");
+    expect(vite).not.toMatch(/proxy/i);
+    expect(vite).not.toContain("devProxy");
+    expect(vite).not.toContain("localhost:3000");
+  });
+
+  it("keeps VITE_API_URL and VITE_API_PREFIX out of .env.example, the env types, and the source", () => {
+    expect(source("../.env.example")).not.toMatch(/VITE_API_(URL|PREFIX)=/);
+    expect(source("types/env.d.ts")).not.toMatch(/VITE_API_(URL|PREFIX)/);
+  });
+});
+
 describe("data server functions (ADR 0033 §9, BR16, AC19; T21 finding 5)", () => {
   it("send Cache-Control private, no-store through requireSessionMiddleware, also on success", () => {
     const middleware = source("lib/session.middleware.ts");
