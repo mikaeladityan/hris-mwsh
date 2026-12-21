@@ -76,6 +76,7 @@ its hand-off.
 | self-review ARC | – | claude:opus | 096630e | `lessons-learned` → Fold step 4 checks | 0 | each new line stands alone, keeps the conditions of its rule, and has at most 20 words per instruction sentence |
 | review DESIGN r1 | – | codex:gpt-6-luna high | d93fb94 | `codex exec -s read-only` (`/tmp/hris-fold/fold-r1.txt`) | 0 | REVISE: F1 medium accepted (L579 line 21 words); no lesson, a one-step slip that Fold step 4 already covers; `docs/reviews/2026-12-22-lessons-fold-design-r1.md` |
 | fix F1 | T1 | claude:sonnet (send, `ctx_87c57c287580`) | d93fb94 → 37f905f | `lessons.ts check`; `bun run check:skills`; `git diff --check` | 0 | L579 line split into two sentences of 10 and 9 words |
+| review DESIGN r2 | – | codex:gpt-6-luna high | b2845ce | delta review (`/tmp/hris-fold/fold-r2.txt`) | 0 | APPROVED, no finding; `docs/reviews/2026-12-22-lessons-fold-design-r2.md` |
 
 ## Record
 
@@ -83,4 +84,6 @@ QA report: n/a — a docs change with no endpoint, screen, or form
 
 Verify: `lessons.ts check` exit 0 (0 active, 548 folded, 32 retired, no fold warning); `bun run check:skills` exit 0; `git diff --check` clean. A docs-only change runs no build or tests (testing policy).
 
-Lessons: none — no failed command, retry, or accepted finding in this job
+Review: DESIGN r1 REVISE (F1 accepted, fixed in 37f905f), r2 APPROVED at b2845ce.
+
+Lessons: none — the one accepted finding (F1) is a one-step slip that Fold step 4 already covers
