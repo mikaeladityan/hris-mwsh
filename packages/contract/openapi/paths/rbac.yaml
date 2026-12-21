@@ -46,12 +46,20 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseDivisionList"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   post:
     operationId: rbacCreateDivision
     tags: [rbac]
@@ -86,8 +94,18 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/divisions/tree:
   get:
@@ -110,10 +128,18 @@
                       type: array
                       items:
                         $ref: "../components/rbac.yaml#/ResponseDivisionTreeNode"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/divisions/{id}:
   get:
@@ -136,6 +162,8 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseDivision"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -144,6 +172,12 @@
         $ref: "../components/responses.yaml#/NotFound"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   patch:
     operationId: rbacUpdateDivision
     tags: [rbac]
@@ -170,6 +204,8 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseDivision"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -178,8 +214,18 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/divisions/{id}/visibility:
   patch:
@@ -208,6 +254,8 @@
                   properties:
                     data:
                       $ref: "../components/common.yaml#/MessageResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -216,8 +264,18 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/divisions/{id}/hard:
   delete:
@@ -241,6 +299,8 @@
                   properties:
                     data:
                       $ref: "../components/common.yaml#/MessageResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -249,8 +309,16 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/positions:
   get:
@@ -283,12 +351,20 @@
                       type: array
                       items:
                         $ref: "../components/rbac.yaml#/ResponsePosition"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   post:
     operationId: rbacCreatePosition
     tags: [rbac]
@@ -314,14 +390,26 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponsePosition"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/positions/order:
   put:
@@ -352,6 +440,8 @@
                       type: array
                       items:
                         $ref: "../components/rbac.yaml#/ResponsePosition"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -360,8 +450,16 @@
         $ref: "../components/responses.yaml#/Conflict"
       "413":
         $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/positions/{id}:
   patch:
@@ -391,6 +489,8 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponsePosition"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -399,8 +499,18 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   delete:
     operationId: rbacDeletePosition
     tags: [rbac]
@@ -422,6 +532,8 @@
                   properties:
                     data:
                       $ref: "../components/common.yaml#/MessageResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -430,8 +542,16 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/roles:
   get:
@@ -479,12 +599,20 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseRoleList"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   post:
     operationId: rbacCreateRole
     tags: [rbac]
@@ -510,6 +638,8 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseRole"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -518,8 +648,18 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/roles/{id}:
   get:
@@ -542,6 +682,8 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseRole"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -550,6 +692,12 @@
         $ref: "../components/responses.yaml#/NotFound"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   delete:
     operationId: rbacDeleteRole
     tags: [rbac]
@@ -571,6 +719,8 @@
                   properties:
                     data:
                       $ref: "../components/common.yaml#/MessageResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -579,8 +729,16 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/roles/{id}/permissions:
   put:
@@ -612,6 +770,8 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseRole"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -620,8 +780,16 @@
         $ref: "../components/responses.yaml#/NotFound"
       "413":
         $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/permissions:
   get:
@@ -644,10 +812,18 @@
                       type: array
                       items:
                         $ref: "../components/rbac.yaml#/ResponsePermissionItem"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/accounts:
   get:
@@ -692,12 +868,20 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseRbacAccountList"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/rbac/accounts/{id}/role:
   patch:
@@ -729,6 +913,8 @@
                   properties:
                     data:
                       $ref: "../components/rbac.yaml#/ResponseRbacAccount"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -737,5 +923,15 @@
         $ref: "../components/responses.yaml#/NotFound"
       "409":
         $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"

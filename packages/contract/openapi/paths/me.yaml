@@ -19,12 +19,20 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseMeProfile"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
       "502":
         $ref: "../components/responses.yaml#/BadGateway"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   patch:
     operationId: meUpdateProfile
     tags: [me]
@@ -50,12 +58,24 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseMeProfile"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/photo:
   post:
@@ -86,18 +106,26 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponsePhoto"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "413":
         $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
       "500":
         $ref: "../components/responses.yaml#/InternalError"
       "502":
         $ref: "../components/responses.yaml#/BadGateway"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   delete:
     operationId: meDeletePhoto
     tags: [me]
@@ -117,10 +145,20 @@
                   properties:
                     data:
                       $ref: "../components/common.yaml#/OkResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/password:
   patch:
@@ -149,12 +187,24 @@
                   properties:
                     data:
                       $ref: "../components/common.yaml#/OkResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/act-as:
   get:
@@ -176,8 +226,16 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseActAsStatus"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/act-as/targets:
   get:
@@ -219,12 +277,20 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseActAsTargetList"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/act-as/session:
   post:
@@ -253,14 +319,26 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseActAsSession"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "404":
         $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   delete:
     operationId: meActAsEndSession
     tags: [me]
@@ -280,8 +358,18 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseActAsSessionEnd"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/act-as/session/resume:
   post:
@@ -306,12 +394,24 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseActAsSession"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "404":
         $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/addresses:
   get:
@@ -334,8 +434,16 @@
                       type: array
                       items:
                         $ref: "../components/me.yaml#/ResponseAddress"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   post:
     operationId: meCreateAddress
     tags: [me]
@@ -361,12 +469,24 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseAddress"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/addresses/{id}:
   patch:
@@ -397,14 +517,26 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseAddress"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "404":
         $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   delete:
     operationId: meDeleteAddress
     tags: [me]
@@ -426,14 +558,24 @@
                   properties:
                     data:
                       $ref: "../components/common.yaml#/OkResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "404":
         $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/addresses/{id}/default:
   patch:
@@ -457,14 +599,26 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseAddress"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "404":
         $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/notifications:
   get:
@@ -501,10 +655,18 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseNotificationList"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/notifications/unread-count:
   get:
@@ -525,8 +687,16 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseNotificationUnreadCount"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/notifications/{slug}/read:
   post:
@@ -557,14 +727,26 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseNotification"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "404":
         $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
 
 /api/app/me/signature:
   get:
@@ -587,8 +769,16 @@
                       oneOf:
                         - $ref: "../components/me.yaml#/ResponseSignature"
                         - type: "null"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   post:
     operationId: meUploadSignature
     tags: [me]
@@ -617,6 +807,8 @@
                   properties:
                     data:
                       $ref: "../components/me.yaml#/ResponseSignature"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
@@ -625,12 +817,18 @@
         $ref: "../components/responses.yaml#/Conflict"
       "413":
         $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
       "500":
         $ref: "../components/responses.yaml#/InternalError"
       "502":
         $ref: "../components/responses.yaml#/BadGateway"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
   delete:
     operationId: meDeleteSignature
     tags: [me]
@@ -650,9 +848,19 @@
                   properties:
                     data:
                       $ref: "../components/common.yaml#/OkResult"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
       "403":
         $ref: "../components/responses.yaml#/Forbidden"
       "404":
         $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
