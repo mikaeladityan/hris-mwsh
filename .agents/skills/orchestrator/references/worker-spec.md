@@ -7,7 +7,7 @@ shorten the block (L533).
 Run merges and fast-forwards in the orchestrator before the launch. A spec never asks a worker
 for `git merge`: it is not in `CLAUDE_WORKER_TOOLS` (L056).
 After a forward that brings a `main` merge into a track worktree, run `bun install --frozen-lockfile` there first (L273).
-Write a spec with a quoted heredoc. Fill the variables in a separate Python step (L119). Quote every heredoc that holds command text, a JSON config, or an argument. On 2026-11-29 an unquoted JSON heredoc ran the API test suite.
+Write a spec with the Write tool, which expands nothing, or with a quoted heredoc. Fill the variables in a separate Python step (L119). A QA spec is a worker spec too: on 2026-12-21 an unquoted QA spec ran `git apply -R` and `go test`. Quote every heredoc that holds command text, a JSON config, or an argument. On 2026-11-29 an unquoted JSON heredoc ran the API test suite.
 Quote verbatim under `Change:` each BR and AC row that a task touches; never restate one (L206, L235).
 In every fe spec with UI work, quote the whole `frontend-design` Checklist (L390).
 Name the path and the section of each `frontend-design` reference that its screens use (L390).
@@ -114,7 +114,7 @@ The worker uses them exactly as given. State in the spec: after an `ask`, end yo
 | contract | `env DATABASE_URL=<track dev db> bun run --cwd apps/api migrate`, `bun run --cwd apps/api test:setup` (when a migration changed); then `bun run --cwd packages/contract gate`, `bun run --cwd packages/shared gate`, `bun run --cwd apps/api gate`, `bun run --cwd apps/web typecheck`, `bun run check:parity`. Team mode: a type error is allowed only in a caller file the hand-off lists (flow §6.2 step 4) |
 | be | `bun run --cwd apps/api gate`, from `apps/api`: `go test -race -count=1 ./internal/modules/<module>/...`, `bun run check:parity` |
 | fe | `bun run --cwd apps/web gate` (conventions, arch, typecheck, logic tests; the layout and rbac tests live outside the feature folders, L561), `bun run --cwd apps/web test:ui src/test/<module>` (when component tests changed), `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui` (6d also covers tests, L089) |
-| docs | links resolve; `git diff --check` |
+| docs | links resolve; `git diff --check`; when the change touches `.agents/` or the agent docs: `bun run check:skills` and `bun .agents/skills/lessons-learned/scripts/lessons.ts check` (a rewrite must keep each `(L0NN)` line of a folded lesson, L577) |
 
 Workers never run the full gates (`backend-verify`, `frontend-verify`, `bun run check:security`,
 `bun scripts/check-parity.ts --strict`). The orchestrator runs them as the O7 baseline. The

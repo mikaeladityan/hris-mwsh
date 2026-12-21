@@ -617,3 +617,4 @@ Lesson ids on staging differ from main for these lessons:
 | L574 | 2026-12-17 | backend | List every CHECK and trigger of each target table before a design moves rows into existing tables. | migration, script, check, owner, identity, lead_time, item_id, adr-0029, s12 | active |
 | L575 | 2026-12-19 | tooling | Start every API and worker on a production clone with empty Google credentials, sheet sync off, and dummy S3 values. | clone, production, dump, worker, google, sheet, sync, credentials, s3, gate, rehearsal | active |
 | L576 | 2026-12-19 | process | Before a parity plan note, read the main query, each filter branch, and each caller (export, print, sibling tab). | parity, main, plan, note, filter, export, channel, rekap | active |
+| L577 | 2026-12-21 | docs | In a skill rewrite, keep every folded lesson line and run lessons.ts check in the docs track checks. | fold, folded, rewrite, skill, owner, lessons.ts check, docs worker, citation | active |
