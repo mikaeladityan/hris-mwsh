@@ -182,7 +182,7 @@ two tiers, choose the higher one and say why.
 | Tier | Use when | Discovery and design | Plan (`feature-plan`) | Doc review | Gates |
 |---|---|---|---|---|---|
 | **Fast** | Small, reversible change in one module or feature folder, with none of the triggers in `AGENTS.md` → Fast path | The `## Design` section of the plan mini, at most 10 lines, with its `Coverage:` line | Plan mini (`templates/plan-mini.md`): brief, design, 1–3 tasks | None | Fast security check when production source changes (§2.1); `backend-verify` / `frontend-verify`; the job's reviewer (§2.0) |
-| **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: Prisma migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | `feature-discovery` to Ready, then the delta in the touched files of `docs/modules/<module>/` | Full plan (`templates/plan.md`) | One combined DESIGN+PLAN review | Security review of the track, one whole-branch CODE review (cap 2), then verify |
+| **Standard** | One track (backend only or frontend only) and one module. Allowed triggers: goose migration, new endpoint, new route, form, or action, new permission key, a transaction or data-integrity change inside the module | `feature-discovery` to Ready, then the delta in the touched files of `docs/modules/<module>/` | Full plan (`templates/plan.md`) | One combined DESIGN+PLAN review | Security review of the track, one whole-branch CODE review (cap 2), then verify |
 | **Full** | Both tracks, a new module, a new or changed `@hris/shared` contract used by both apps, cross-module behavior, a destructive data operation, an unclear business rule, a breaking contract change, or an open decision from `AGENTS.md` | `feature-discovery` to Ready, then the complete `docs/modules/<module>/` | Full plan | DESIGN review, then PLAN review | Contract lock when the plan has a frontend track and contract tasks (§3 phase 4), then security and code review per track, then verify |
 | **Bug** | Unexpected behavior | The bug report in the plan mini: symptom, repro, expected result with its source (the user confirms it when no doc or test states it), root cause, fix | Plan mini with the failing test as T1 | None | Security and code review (`bug-fix` §7); escalate to Standard or Full when the fix hits their triggers |
 
@@ -202,7 +202,7 @@ A Fast change has a plan mini; its `## Ledger` holds the self-review rows. Commi
 the checks that `branch-finish` §1 lists as Fast exceptions. A Fast job with a reviewer still needs an `APPROVED`
 review record that holds for HEAD (`branch-finish` §1).
 
-A Fast change that edits production source under `apps/api/src/` or `apps/web/src/` still needs
+A Fast change that edits production source under `apps/api/internal/` or `apps/web/src/` still needs
 the security evidence file that CI checks (§7, `bun run check:security`). The **Fast security
 check** produces it:
 
@@ -220,7 +220,7 @@ The Fast tier has no code review gate.
 This flow has no §2.2. Other documents cite §2.3, so the number stays.
 
 Not applicable. The ERP platform existed before this flow: `apps/api`, `apps/web`,
-`packages/shared`, the root workspace, and CI (`.github/workflows/sop-gate.yml`) are in place.
+`packages/contract`, `packages/shared`, the root workspace, and CI (`.github/workflows/sop-gate.yml`) are in place.
 The first plan under this flow starts at phase 0 (§3). The earlier plans, specs, and reviews
 stay in `docs/superpowers/` as read-only history.
 
@@ -233,7 +233,7 @@ stay in `docs/superpowers/` as read-only history.
 | 1 | Design (every tier, depth per §2) | Standard, Full: `feature-design` + `module-documentation`. Fast, Bug: `feature-plan` → plan mini (`bug-fix` §2–§4 first for Bug) | Standard, Full: `docs/modules/<module>/`; with screens, `ui.md` first, then `api.md`, `data.md`, `flow.md`. Fast, Bug: the plan mini's `## Design` | Design written; doc review done (Standard, Full) |
 | 2 | Plan (every tier) | `feature-plan` | `docs/plans/YYYY-MM-DD-<topic>.md` (plan mini for Fast and Bug) | Standard, Full: the user approves the start bundle (§5). Fast, Bug: the user answers the Plan stop (§5) |
 | 3 | Context | `feature-context-load` | Context message per track | Contract found |
-| 4 | Contract lock (Full with a frontend track and contract tasks; without contract tasks the plan commit is the Fork SHA, §6.1) | `backend-dev-flow` → layer skills | Contract commit SHA | Prisma migration applied when the schema changes (else the inspected model is recorded, §6.2 step 1), `@hris/shared` gate and the API and web type checks pass |
+| 4 | Contract lock (Full with a frontend track and contract tasks; without contract tasks the plan commit is the Fork SHA, §6.1) | `backend-dev-flow` → layer skills | Contract commit SHA | goose migration applied when the data model changes (else the inspected tables are recorded, §6.2 step 3), `packages/contract` gate and the web type check pass |
 | 5 | Build | `feature-execute` → `backend-dev-flow` / `frontend-dev-flow` | One commit per task | Each task's `Verification` passes |
 | 6 | Gates | `backend-security-review`, `backend-code-review`, `frontend-security-review`, `frontend-code-review` | Findings with dispositions | Every finding has a disposition; CODE review `APPROVED` (§5: no user stop unless a blocker) |
 | 6.5 | QA final review (team mode; solo when `docs/qa/README.md` requires it) | `QA` position, `docs/qa/README.md`; `orchestrator` O7b | `docs/qa/<YYYY-MM-DD>-<topic>.md`: black box and white box rows, findings, sign-off | Result PASS, no high or medium finding open. Solo: `PENDING (user black box sign-off)` is allowed until the end stop (`docs/qa/README.md`) |
@@ -256,7 +256,7 @@ Documents:
 | `docs/reviews/YYYY-MM-DD-<topic>-<track>-security.md` | One per security gate; CI reads it (§7) | `backend-security-review`, `frontend-security-review` |
 
 The first plan creates `docs/plans/`, and the first review creates `docs/reviews/`. Legacy
-module docs stay in `docs/App/<module>/` and `apps/api/docs/application/<module>/`
+module docs stay in `apps/api/docs/application/<module>/`
 (`docs/modules/README.md`). Legacy plans, specs, and reviews stay in `docs/superpowers/`.
 
 Prompt templates: `.agents/prompt-brainstorming.md` (phases 0.5–2),
@@ -389,39 +389,43 @@ The mode question: `Execution mode? 1 = Full execution, 2 = Step-by-step.`
 
 ### 6.2 Contract lock
 
-The frontend track types against the `@hris/shared` schemas and DTOs, and calls the API with
-`apiFetch` (`apps/web/src/lib/api.ts`), the standard transport. A new endpoint is not in
-`AppType` until the `be` track registers its route, so the typed Hono client
-(`apps/web/src/lib/api-client.ts`, `hc<AppType>` from `@hris/api/client`) can call it only after
-that route merges. The frontend track starts only after the contract exists. The frontend
-does not need a running API or a finished backend service to start.
+The wire contract is the OpenAPI spec in `packages/contract/openapi/` (ADR 0032). The frontend
+track types against `@hris/contract` (`apps/web/src/lib/contract-types.ts`). The BFF server
+functions of a feature call the API through `apps/web/src/lib/api.server.ts` (ADR 0033). The
+frontend track starts only after the contract exists. It needs no running API and no finished
+Go handler to start.
 
 The contract owner is the `ARC` position in team mode and the `Main executor` in solo mode.
 
-1. The contract owner changes `apps/api/prisma/schema.prisma`, creates the migration in
-   `apps/api/prisma/migrations/`, and applies it to the owner's own database
-   (`backend-database`). Run `bunx prisma generate` from `apps/api`. If the schema already covers
-   the need, record the inspected model and the reason. Do not create an empty migration.
-   A pipeline worker cannot run `bunx prisma migrate dev`: its migration task has two phases
-   (`orchestrator` O4).
-2. The same owner writes the wire contract in `packages/shared/src/<module>/` (Zod schemas, DTO
-   types, enums in `packages/shared/src/enums.ts`) and its tests. New permission keys go into
-   `packages/shared/src/rbac/permissions.ts`. The lock writes nothing under `apps/api/src/`:
-   the `be` track adds the backend re-export of the shared schemas after the lock. The backend
-   never declares its own wire schema.
-3. Do not register a placeholder route. A route registered in
-   `apps/api/src/modules/application/app.routes.ts` must have a real handler, `validate(...)`,
-   and `requirePerm(...)`. The route types reach the web app through `apps/api/src/rpc.ts`
-   when the route is registered.
-4. Run, from the repo root: `bun run --cwd packages/shared gate`, `bun run check:parity`, and
-   `bunx turbo run typecheck --filter=@hris/api --filter=@hris/web`. Solo mode: all green. Team
-   mode: `ARC` cannot fix callers in BE- or FE-owned paths. A type error is allowed only in a
-   caller file that the hand-off lists, with its error. The owning track fixes it first.
-5. Commit. The commit SHA is the contract SHA. Record it in the plan.
+1. The contract owner changes the spec: the path file under `packages/contract/openapi/paths/`
+   and the schemas under `packages/contract/openapi/components/`. A new endpoint, a new field,
+   and a new enum start here, never in a Go type or a TypeScript type.
+2. A new permission key goes into `packages/contract/permissions.yaml` with its group, level,
+   and prerequisites. Do not edit a `*.gen.*` file.
+3. If the data model changes, the same owner writes the goose migration in
+   `apps/api/migrations/` and applies it to the owner's own database (`backend-database`).
+   If the schema already covers the need, record the inspected tables and the reason. Do not
+   create an empty migration. A pipeline worker cannot apply a migration to a shared database:
+   its migration task has two phases (`orchestrator` O4). After the migration, run
+   `go tool sqlc generate` from `apps/api`.
+4. Run `bun run --cwd packages/contract gate`. It lints the spec, bundles it, runs the
+   generators, and fails on a diff in the generated files. The generated files are
+   `packages/contract/openapi.bundled.yaml`, `packages/contract/src/api.gen.ts`,
+   `packages/contract/src/permissions.gen.ts`, `apps/api/internal/contract/api.gen.go`, and
+   `apps/api/internal/platform/rbac/permissions_gen.go`. Commit them with the spec.
+5. Register no placeholder route. The lock writes no handler: the `be` track adds the handler,
+   `queries.sql`, and the route after the lock. A handler that does not match the generated
+   interface fails to compile (ADR 0032 §2).
+6. Run, from the repo root: `bun run check:parity`, `bun run --cwd packages/shared gate`
+   (form schemas `satisfies` the contract types), `bun run --cwd apps/api typecheck`, and
+   `bun run --cwd apps/web typecheck`. Solo mode: all green. Team mode: `ARC`
+   cannot fix callers in BE- or FE-owned paths. A type error is allowed only in a caller file
+   that the hand-off lists, with its error. The owning track fixes it first.
+7. Commit. The commit SHA is the contract SHA. Record it in the plan.
 
 After the lock, a contract change goes through the contract owner only. The owner changes the
-shared schema or the migration and records a new contract SHA. The frontend track pauses until
-it rebases on the new SHA and its type check passes again.
+spec, the catalog, or the migration and records a new contract SHA. The frontend track pauses
+until it rebases on the new SHA and its type check passes again.
 
 ### 6.3 Files with one writer
 
@@ -430,32 +434,35 @@ names the owner.
 
 | Area | Files |
 |---|---|
-| JS workspace | root `package.json`, `bun.lock`, `turbo.json`, `tsconfig.base.json`, `apps/api/package.json`, `apps/web/package.json`, `packages/shared/package.json` |
-| Backend wiring | `apps/api/src/app.ts`, `apps/api/src/modules/application/app.routes.ts`, `apps/api/src/modules/integration/integration.routes.ts`, `apps/api/src/worker.ts`, `apps/api/src/config/` (`env.ts`, `queue.ts` → `QUEUES`), `apps/api/src/middleware/`, `apps/api/src/lib/`, `apps/api/.env.example` |
-| Backend data | `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/` (contract lock owner), `apps/api/prisma/seed-data/rbac.ts` (permission seed), `apps/api/src/test/setup.ts` (`resetDatabase()` delete order) |
-| Contract | `packages/shared/src/index.ts`, `packages/shared/src/enums.ts`, `packages/shared/src/rbac/permissions.ts` (permission registry), `packages/shared/src/<module>/` of the module in the plan, `apps/api/src/rpc.ts` |
-| Gates | `scripts/parity/allowlist.ts` (BE ↔ FE module parity), `apps/api/scripts/check-conventions.ts`, `apps/web/scripts/check-conventions.ts`, `packages/shared/scripts/` |
-| Frontend wiring | `apps/web/src/router.tsx`, `apps/web/src/app/__root.tsx`, `apps/web/src/app/(application)/route.tsx`, `apps/web/src/lib/`, `apps/web/src/styles.css`, `apps/web/src/components/ui/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/shared/permissions.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts` (permission editor scopes), `apps/web/vite.config.ts`, `apps/web/src/routeTree.gen.ts` (generated) |
+| Workspace | root `package.json`, `bun.lock`, `turbo.json`, `tsconfig.base.json`, `apps/api/package.json`, `apps/api/go.mod`, `apps/api/go.sum`, `apps/web/package.json`, `packages/contract/package.json`, `packages/shared/package.json` |
+| Backend wiring | `apps/api/internal/app/app.go` (module mounting and the global middleware chain), `apps/api/cmd/` (`api`, `worker`, `migrate`, `seed`), `apps/api/internal/platform/` (config, jobs, httpx, db, rbac), `apps/api/.env.example` |
+| Backend data | `apps/api/migrations/` (contract lock owner), `apps/api/sqlc.yaml` (a new module entry, `be` track), `apps/api/internal/seed/` (permission and RBAC seed), the Redis slot list in the package comment of `apps/api/internal/platform/db/dbtest/dbtest.go` (`be` track) |
+| Contract | `packages/contract/openapi/openapi.yaml`, `packages/contract/openapi/components/`, `packages/contract/permissions.yaml`, `packages/contract/openapi/paths/` of the module in the plan, and every generated file of §6.2 step 4 |
+| Gates | `scripts/parity/allowlist.ts` (spec ↔ Go ↔ web parity), `apps/api/.golangci.yml`, `apps/api/internal/archtest/`, `apps/web/scripts/check-conventions.ts`, `packages/shared/scripts/` |
+| Frontend wiring | `apps/web/src/router.tsx`, `apps/web/src/start.ts`, `apps/web/src/app/__root.tsx`, `apps/web/src/app/(application)/route.tsx`, `apps/web/src/lib/`, `apps/web/src/styles.css`, `apps/web/src/components/ui/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/shared/permissions.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts` (permission editor scopes), `apps/web/vite.config.ts`, `apps/web/src/routeTree.gen.ts` (generated) |
 | Agent docs | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents/` |
 | Product status | `docs/prd/README.md` (the inline session or the orchestrator only) |
 
-Within one feature, the backend module folder (`apps/api/src/modules/application/<module>/`)
+Within one feature, the backend module folder (`apps/api/internal/modules/<module>/`)
 and the frontend feature folder (`apps/web/src/features/<module>/` and
 `apps/web/src/app/(application)/<module>/`) each have one owner.
 
 ### 6.4 Environment isolation
 
-The API reads `apps/api/.env`. Under `NODE_ENV=test`, `bun test` also loads `apps/api/.env.test`
-(gitignored) on top of it. `src/config/env.ts` validates both.
+The API reads its settings from the process environment (`apps/api/internal/platform/config`).
+The Go binaries load no env file: a shell sources `apps/api/.env` before a dev script runs. The test harness `dbtest`
+(`apps/api/internal/platform/db/dbtest`) reads `apps/api/.env.test` (gitignored), found from the
+test package directory up to `go.mod`. When the file is missing, `dbtest` reads the process
+environment.
 
 | Resource | Rule |
 |---|---|
-| Postgres | One development database (`.env`) and one test database (`.env.test`) per worktree, and the two `DATABASE_URL` values differ. A track worktree never points `.env` at the developer's own development database (`orchestrator` O5). Migrations run only against these databases. The test database name must contain `_test`: `assertCurrentTestEnvironment()` (`apps/api/src/test/test-environment.ts`) refuses any other name and the development database. The main checkout tests use `flamboyan_test`; a track worktree uses its own, for example `flamboyan_test_be`. Before any data step, name the target database (dev, test, or production) and confirm it (L023) |
-| Prisma CLI | `prisma.config.ts` loads only `.env`, not `.env.test`. Pass the test `DATABASE_URL` inline to every Prisma CLI command for a test database. `bun run test:setup` always migrates `flamboyan_test`; a track worktree runs `DATABASE_URL=<its test url> bunx prisma migrate deploy` from `apps/api` instead |
-| Redis | One database index per worktree in `REDIS_DB` (`REDIS_HOST`, `REDIS_PORT` stay the same). The test guard refuses a test `REDIS_DB` equal to the development `REDIS_DB` in `apps/api/.env`, because `flushRedis()` clears it. The main checkout uses its `.env` value for development and 2 for tests; track worktrees use 3 and up, one each. Under `NODE_ENV=test`, BullMQ queue names get the `test-` prefix (`src/config/queue.ts`). The parallel `test` run uses the shared test Redis on 6380 (index = worker id) and refuses while another parallel run holds it; a track runs `test:serial` then, with its own database and `REDIS_DB` (ADR 0011, L563) |
-| One runner per pair | One test runner at a time per Postgres database and Redis index pair. `src/test/setup.ts` resets both before and after the run. Record the owner and the command in the plan ledger before the run starts. Stop the runner and its child processes before you start a new one |
-| Ports | API `PORT` in `apps/api/.env` (default 3000). Web `vite dev --port 3001` (`apps/web/package.json`). Each worktree runs a browser check on its own API and Vite ports (L205). Follow `frontend-testing` → Browser and E2E gate step 4. The Vite proxy in `apps/web/vite.config.ts` always targets `http://localhost:3000`, so a worktree on another API port sets `VITE_API_URL` |
-| Heavy gates | Run memory-heavy gates (full `bun run test`, `bunx turbo run gate`, `typecheck`) one at a time on one machine. Continue edits or read-only reviews while a gate runs |
+| Postgres | One development database (`.env`) and one test template database (`.env.test`) per worktree, and the two `DATABASE_URL` values differ. A track worktree never points `.env` at the developer's own development database (`orchestrator` O5). Migrations run only against these databases. The template name must contain `_test`: `dbtest.CloneName` refuses any other name. `dbtest` clones the template into `<template>_<package>` for each test package and drops the clone at exit. The main checkout uses `hris_test`; a track worktree uses its own, for example `hris_test_be`. Run `bun run --cwd apps/api test:setup` to migrate the template. Before any data step, name the target database (dev, test, or production) and confirm it (L023) |
+| Migrations | `bun run --cwd apps/api migrate` uses the `DATABASE_URL` of the process, so it can hit the wrong database. `test:setup` sources `.env.test` first and then runs `cmd/migrate`. Check the target with `new URL()` (§8.1) before a migration |
+| Redis | Each test package takes one slot: index `REDIS_DB` + slot, flushed at the start and the end of the test. The slot list is in the package comment of `dbtest` (0 to 12). `.env.test` must set `REDIS_DB` of 1 or more, so index 0 stays the development default, and `REDIS_DB` + 12 must stay below 16. Two runners that share one Redis server use the same 13 indexes and flush each other. A second worktree runs its tests against its own Redis server (its own `REDIS_PORT`). River keeps its queue in Postgres, so a job test needs no Redis queue (ADR 0034) |
+| One runner per pair | One test runner at a time per template database and Redis server. Record the owner and the command in the plan ledger before the run starts. Stop the runner and its child processes before you start a new one |
+| Ports | API `PORT` in `apps/api/.env` (default 3000, bound to `LISTEN_HOST` 127.0.0.1). Web `vite dev --port 3001` (`apps/web/package.json`). The web server reaches the API through `API_URL` in `apps/web/.env` and shares `BFF_SECRET` with it. Each worktree runs a browser check on its own API and Vite ports (L205). Follow `frontend-testing` → Browser and E2E gate step 4. A worktree on another API port sets `API_URL`, and sets `APP_ORIGIN` for its web port (the CSRF check compares `Origin`) |
+| Heavy gates | Run memory-heavy gates (`go test -race ./...`, `bunx turbo run gate`, `typecheck`) one at a time on one machine. Continue edits or read-only reviews while a gate runs |
 
 ### 6.5 Dispatch prompt
 
@@ -502,7 +509,7 @@ reply does not mean that a worker failed: check its status before you launch it 
 - The security gate writes its record to
   `docs/reviews/YYYY-MM-DD-<topic>-<track>-security.md`. The CI job
   `SECURITY QUALITY` (`bun run check:security`) fails a change to production source under
-  `apps/api/src/` or `apps/web/src/` when no such file names `backend-security-review` or
+  `apps/api/internal/` or `apps/web/src/` when no such file names `backend-security-review` or
   `frontend-security-review` for the changed scope.
 - That CODE review is mandatory for every job with a code reviewer in §2.0: Standard, Full,
   and Bug. A Bug fix skips it only when its bug report records `Review: none (user decision)`.
@@ -569,7 +576,7 @@ family reads them.
 
 Never create a probe, a fixture for a script test, or a temporary file under `apps/`,
 `packages/`, `docs/`, or `.agents/`. Permanent test fixtures (for example
-`apps/api/src/test/fixtures/`) follow the project test layout and are not scratch. Put
+`apps/api/internal/platform/auth/testdata/`) follow the project test layout and are not scratch. Put
 scratch in `/tmp/<topic>/` or `.design-board/`, and point the tool at it. Never run a recursive delete, a `git reset --hard`, a `git clean -f`, or
 a whole-tree `git restore` on a product path. This rule applies to every CLI, also where no
 permission rule refuses the command. A cleanup that needs a product-path delete is a sign the
@@ -583,7 +590,7 @@ probe was in the wrong place. Verify the target before any delete.
 - Never send a tool call as a placeholder or an example: it runs.
 - Wait for a file or a process with one background `until` loop; never chain `sleep` calls (L011).
 - Never pipe a check that guards a commit: a pipe returns its last exit code (L297). Chain the commit to each edit script or check with `&&`; zsh `set -e` misses a failed heredoc (L435).
-- A script that imports a service closes Redis and Prisma before exit; run it with a time limit (L043).
+- A script that imports a service closes its Redis client and database pool before exit; run it with a time limit (L043).
 - Never print a line of an env file, also not through a mask regex. Print an env URL only through `new URL()`: host, port, and database. Print any other value as a fixed text or a hash (L372, L498).
 - In a shell loop, run git only after `cd <dir>` succeeds and `pwd` equals the target (L386).
 - Record the PID of each server you start (`echo $!`); stop only that PID, never a `pkill` pattern (L506).

@@ -18,47 +18,43 @@ same tools to trace a cause.
 
 Answer these with evidence (`path:line`) before you ask the user anything:
 
-1. What exists for this domain now: modules (`apps/api/src/modules/application/<module>/`),
-   Prisma models (`apps/api/prisma/schema.prisma`), migrations (`apps/api/prisma/migrations/`),
-   endpoints (`<leaf>.route.ts`), screens (`apps/web/src/features/<module>/`,
-   `apps/web/src/app/(application)/<module>/`), and jobs (`apps/api/src/config/queue.ts`,
-   `apps/api/src/worker.ts`).
+1. What exists for this domain now: modules (`apps/api/internal/modules/<module>/`), tables
+   and migrations (`apps/api/migrations/`), queries (`queries.sql` of the module), endpoints
+   (`packages/contract/openapi/paths/` and `routes.go` of the module), screens
+   (`apps/web/src/features/<module>/`, `apps/web/src/app/(application)/<module>/`), BFF server
+   functions (`apps/web/src/features/<module>/<feature>.functions.ts`), and jobs
+   (`apps/api/internal/platform/jobs/`, `apps/api/cmd/worker/`).
 2. Which shared primitives the change can reuse instead of writing new code:
-   - backend `apps/api/src/lib/`: `errors.ts` (`AppError` subclasses), `api.response.ts`
-     (`sendSuccess`, `csvResponse`), `prisma-errors.ts` (P2002, P2003, P2025 checks),
-     `validator.ts` (`validate`, `getValidated`, `hasPerm`), `activity-logger.ts`
-     (`logActivity`, `logActivityFor`, `logActivityForTransaction`), `table-report.ts`,
-     `csv.ts`, `s3.ts` (`generateKey`, `putObject`, `presignUrl`), `document-file.ts`
-     (`assertDocumentFile`), `get-or-create.ts`, `stock-ledger.ts` (`postStockEntries`,
-     row locks), `google-sheets.ts`, `image.ts`, `logger.ts`, `permissions.ts` (re-export of
-     `@hris/shared/rbac/permissions`), `rbac/` (division tree, advisory lock keys, role
-     assignment), and `utils/` (`GetPagination`, `normalizeSlug`, `ImportCacheService`);
-   - backend `apps/api/src/middleware/`: `authenticate`, `requireActive`, `requirePerm`,
-     `requireAnyPerm`, `requireSystem`, `rateLimiter`, `sanitizer`, `originGuard`,
-     `errorHandler`, and for the integration API `authenticateIntegration`, `requireScope`;
+   - backend `apps/api/internal/platform/`: `httpx` (`Handler`, `WriteSuccess`, `AppError`
+     constructors, `WriteError`, `CheckListWindow`), `httpx/middleware` (`Guard` with
+     `Authenticate` and `RequireActive`, `RequirePerm`, `RequireAnyPerm`, `NewRequestValidator`,
+     `RateLimit`, `Sanitize`, `BFFCredential`, `ClientIP`), `db` (`NewPool`, `InTx`),
+     `activity` (`Writer`: `Log`, `LogTx`, `LogFor`), `auth` (`Tokens`, `HashPassword`,
+     `VerifyPassword`), `rbac` (`HasPerm`, `HasAnyPerm`, act-as store), `jobs` (River clients),
+     `storage` (`GenerateKey`, S3 client), `redis`, `jsontime`, `logging`, and `config`;
+   - backend tests: `platform/db/dbtest` (clone, Redis slot, seed helpers);
    - contract `packages/shared/src/lib/`: `boundary.ts` (`zDate`, `zQueryNumber`,
-     `zQueryBool`), `sanitize-number.ts`, `unit-price.ts`;
+     `zQueryBool`) for form and URL-filter schemas;
    - frontend: `apps/web/src/components/ui/` (shadcn primitives, `form/`, `table/`,
-     `dialog/`, `print-report.tsx`), `apps/web/src/lib/` (`apiFetch`, `apiFetchBlob`,
-     `MakeQueryClient`, `utils/` formatters, `handleApiFormError`, print HTML builders),
-     `apps/web/src/hooks/` (table report actions and selection), and `apps/web/src/shared/`
-     (`useDebounce`, `useQueryParams`, `errorAtom`, `notificationAtom`);
+     `dialog/`), `apps/web/src/lib/` (`api.server.ts`, `session*.server.ts`, `contract-types.ts`,
+     `bff-result.ts`, `api-error.ts`, `query.ts`, `utils/` formatters), `apps/web/src/hooks/`,
+     and `apps/web/src/shared/` (`permissions.ts`, `hooks.ts`, `store.ts`);
    - cross-track skills for a repeated feature shape: `import-pipeline`, `export-csv`,
-     `print-report`, `sheet-sync`, `file-upload`.
-3. Which permission keys (`packages/shared/src/rbac/permissions.ts`), error codes
-   (`apps/api/src/lib/errors.ts`), and `@hris/shared` schemas and DTOs
-   (`packages/shared/src/<module>/`) exist that the change must follow.
-   For access, read `docs/modules/rbac/README.md`, `permission-levels.ts`, and
-   `permission-dependencies.ts`, and the latest approval rule. Before an access question, propose registry keys with their RBAC levels (L243).
+     `print-report`, `sheet-sync` (patterns with no HRIS implementation yet) and `file-upload`.
+3. Which permission keys (`packages/contract/permissions.yaml`), error codes
+   (`apps/api/internal/platform/httpx/errors.go`), and spec schemas
+   (`packages/contract/openapi/components/`) exist that the change must follow.
+   For access, read `docs/modules/rbac/README.md`, the `level` and `depends_on` fields of
+   `permissions.yaml`, and the latest approval rule. Before an access question, propose catalog keys with their RBAC levels (L243).
    A write that posts stock, money, or a document gets the S11 stored key, not a status guard (L245).
    A write that bumps a version has no same-version replay; claim idempotency only with a stored key (L363).
-4. Which other modules call the code you will change (blast radius). For a Prisma compound key,
-   check the model of each call: models share key names. Also search the table name for raw SQL (L082).
+4. Which other modules call the code you will change (blast radius). For a compound key,
+   check each `queries.sql` that names the table. Search the table name in every module (L082).
    Before a design changes a shared function, list every caller of it: `codegraph callers <symbol>` (L104).
    Before a design reuses a shared function, read its input guards and design each refused case (L244).
 5. What is missing: write "not found" for each item you searched for and did not find.
 6. What the development data shows, read only, with `psql` (counts, statuses, volumes). Remove
-   the Prisma `schema` query parameter from `DATABASE_URL` first; `psql` refuses it (L242).
+   any query parameter that `psql` refuses from `DATABASE_URL` first (L242).
    `psql` is on no allow list. Only the session that talks to the user runs it, after the user approves
    the prompt. A worker, or a session with a denied prompt, writes "development data: not read".
 
@@ -119,13 +115,12 @@ agents cannot read it.
 Reuse has one limit: code that knows a business feature stays in its feature folder. This holds
 even when two features have the same lines.
 
-- Backend: feature code stays in `apps/api/src/modules/<area>/<module>/`. Code that
-  two or more features need moves to `apps/api/src/lib/` (lane L). `src/lib/**` never imports
-  `src/modules/**` (A08, checked by arch rule B1). A service never imports another feature
-  (A02, arch S1) unless the pair is a lane E edge in `s1-allowed-edges.ts` (ADR 0030); share
-  through `src/lib/`, `src/queues/`, or `@hris/shared`.
-- Contract: a schema shared by the API and the web app goes in `packages/shared`. A helper that
-  only one side uses stays on that side.
+- Backend: feature code stays in `apps/api/internal/modules/<module>/`. Code that two or more
+  modules need moves to `apps/api/internal/platform/`. `platform/` never imports `modules/`
+  (A08, archtest rule `platform-never-imports-modules`). A module never imports another module
+  (A02, archtest rule `module-never-imports-module`); share through `platform/`.
+- Contract: a schema shared by the API and the web app goes in `packages/contract/openapi/components/`.
+  A form helper used only by the web app stays in `packages/shared` or in the web app.
 - Frontend: feature code stays in `apps/web/src/features/<module>/`. Only business-agnostic
   code moves to `apps/web/src/components/ui/`, `apps/web/src/lib/`, or `apps/web/src/hooks/`.
   Those folders never import `@/features/*`. Gap: no arch test enforces this on the web side

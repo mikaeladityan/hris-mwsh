@@ -9,14 +9,15 @@ is needed for the presentation workflow below.
 
 | Scope | Required approach |
 | --- | --- |
-| Backend services, routes, bug fixes | RED → GREEN → REFACTOR. `bun test` against a real Postgres and Redis (`apps/api/src/test/`); route tests through `app.request` with success, 401, 403 (only where a permission is checked), and the main 4xx |
-| Backend jobs | Enqueue, idempotent `jobId`, lock acquire and release, progress, retry, and failure recovery (`backend-jobs`) |
-| Stock, money, or status changes | Concurrency test with parallel calls that asserts the invariant; conflict paths (P2002, guarded `update`) return the documented status |
+| Backend services, routes, bug fixes | RED → GREEN → REFACTOR. `go test` against a real Postgres and Redis through `dbtest` (`*_test.go` next to the code in `apps/api/internal/`); route tests through the real handler with success, 401, 403 (only where a permission is checked), and the main 4xx |
+| Backend jobs | Insert (also with `InsertTx`), unique job, idempotent worker, retry, and failure recovery (`backend-jobs`) |
+| Stock, money, or status changes | Concurrency test with parallel calls that asserts the invariant; conflict paths (unique violation, guarded `UPDATE`) return the documented status |
 | List and detail queries | No query per row (N+1): assert the query count or the batch shape for 1 and many rows |
 | Modules with an `Abuse cases` table | One test per row (T11). The table is in `docs/modules/<module>/README.md` |
-| Prisma migrations | `bun run --cwd apps/api test:migration` on a disposable `_test` database: migration contracts and query plans |
-| Shared Zod contracts | RED → GREEN at the canonical `packages/shared` source: parse, reject, boundary values, normalization, and serialization. Do not repeat schema tests in the frontend only to test imports |
-| Frontend services | RED → GREEN: request mapping, response unwrap, `ApiClientError`, SSR behavior, and the auth boundary (401 refresh, 403) |
+| goose migrations | Apply the migrations to a disposable `_test` database (`go run ./cmd/migrate up`, CI job `backend-migration`); test constraints and query plans in a Go test |
+| Contract (OpenAPI spec, permission catalog) | `bun run --cwd packages/contract gate` (lint, bundle, generate, diff) and `bun test` of the generators. A request that the spec refuses gets a Go test of the validator |
+| Form schemas (`packages/shared`) | RED → GREEN at the canonical source: parse, reject, boundary values, normalization. Do not repeat schema tests in the frontend only to test imports |
+| Frontend services and BFF server functions | RED → GREEN: request mapping, response unwrap, `ApiClientError`, session and CSRF boundary, and the auth boundary (401, 403) |
 | Frontend query options, hooks, and state | RED → GREEN: query keys, `enabled` conditions, cache invalidation, mutations, races, and real state transitions |
 | Frontend form schemas and pure helpers | RED → GREEN: valid input, limits, form-boundary conversion (no `z.coerce`), formatter edge cases |
 | Frontend presentation components | No mandatory TDD or component unit tests for colors, layout, typography, markup, labels, prop forwarding, or standard dialog and button wiring. Use visual or browser review |
@@ -34,7 +35,7 @@ permission gating, submit and error states, keyboard flows. State that risk. No 
 no coverage quotas.
 
 Planning and review: classify each task by layer first. Require RED → GREEN evidence for the
-backend, the shared contract, and frontend logic. For a presentation task, record visual or
+backend, the contract, and frontend logic. For a presentation task, record visual or
 browser evidence instead; do not write a placeholder failing render test. For mixed work, apply
 each rule to its own part.
 
@@ -97,17 +98,17 @@ delivery gates.
   layer skills, and references. Do not repeat completed workflow phases or ask again for a
   decision the user already gave in this session.
 - Before you run a command, confirm its working directory, script, runtime flags, and
-  environment. Backend tests need `NODE_ENV=test`, a `_test` database, and an isolated
-  `REDIS_DB` (`apps/api/.env.test`; `docs/ai-development-flow.md` §6.4). Verify the target
-  before any write. The full `test` run clones the `.env.test` database per worker and uses the
-  test Redis on 6380 (ADR 0011); one such run at a time per machine. `test:serial` needs neither.
-- Pass the test `DATABASE_URL` inline to every Prisma CLI command for a test database.
-  `NODE_ENV=test` alone does not stop `prisma.config.ts` from loading the development `.env`.
-  If the resolved target is not the authorized one, stop before the migration.
+  environment. Backend tests need a `_test` template database and a `REDIS_DB` of 1 or more
+  (`apps/api/.env.test`; `docs/ai-development-flow.md` §6.4). Verify the target before any
+  write. The full `test` run clones the template per test package and gives each package its
+  own Redis slot (`dbtest`, ADR 0031 §10); one such run at a time per template and Redis server.
+- Before a migration, check which `DATABASE_URL` the process holds. `test:setup` sources
+  `.env.test`; `migrate` uses the process environment. If the resolved target is not the
+  authorized one, stop before the migration.
 - Use the execution context that is known to reach Postgres and Redis. Do not retry first in a
   sandbox that is known to block them.
 - Run the affected tests first. Run the full gate (`backend-verify`, `frontend-verify`) once,
-  after the code and the reviews are stable. While fixing, run affected tests and tsc only; never run
+  after the code and the reviews are stable. While fixing, run affected tests and the type check only; never run
   the full gate between review rounds (L033). A pipeline also runs one integration baseline before
   the CODE review (`orchestrator` O7). Do not run root monorepo tests, checks, or builds
   for a fix in one package without a reason.
@@ -120,7 +121,7 @@ delivery gates.
 - Documentation-only and skill-only changes run `bun run check:workflow`, link checks, and
   `git diff --check` only. No application test, type check, or build unless tooling,
   configuration, or an application contract also changed.
-- Keep one runner per Postgres database and Redis index pair. Before you replace a runner,
+- Keep one runner per template database and Redis server. Before you replace a runner,
   confirm that it and its children have exited. Use a separate log per attempt. Never mix
   failed or interrupted output into a passing result.
 - Before a long gate, state what it verifies and why its scope is necessary. When the

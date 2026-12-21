@@ -16,14 +16,14 @@ Goal:
 
 Initial scope:
 - Backend (apps/api): [yes / no / unknown]
-- Shared contract (packages/shared, Prisma schema): [yes / no / unknown]
+- Contract (packages/contract, goose migration): [yes / no / unknown]
 - Frontend (apps/web): [yes / no / unknown]
 - Data, API contract, jobs, integrations: [describe or "unknown"]
 - Non-goals: [what is out of scope]
 
 References:
 - Existing module docs: [docs/modules/<module>/ or empty]
-- Legacy module docs: [docs/App/<module>/, apps/api/docs/application/<module>/, or empty]
+- Legacy module docs: [apps/api/docs/application/<module>/, or empty]
 - Domain notes, PRD, or tickets: [path or empty]
 - Existing code: [path or empty]
 

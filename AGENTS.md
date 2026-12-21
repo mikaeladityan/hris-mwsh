@@ -28,13 +28,13 @@ product identity, an authorization scope, or data to hard-code. The codebase sta
 ERP-FLAMBOYAN `staging` snapshot that keeps only auth, RBAC, user management, the profile,
 notifications, and the activity log.
 
-Bun + Turborepo monorepo with a **Hono backend** (`apps/api`, Bun + Hono 4 + Prisma 7 +
-PostgreSQL + Redis/BullMQ) and a **TanStack Start frontend** (`apps/web`, React 19 + TanStack
-Router + Query). The backend is a **modular monolith organized by feature**. The wire contract
-lives in one place and both apps import it:
-Prisma model → `@hris/shared` Zod schemas, DTOs, and enums (`packages/shared`) → backend
-re-export and `validate(...)` → Hono route types (`apps/api/src/rpc.ts`, `@hris/api/client`) →
-React. The frontend never declares a local copy of a wire schema.
+Bun + Turborepo monorepo with a **Go API** (`apps/api`, `net/http` + PostgreSQL + Redis + River)
+and a **TanStack Start frontend** (`apps/web`, React 19 + TanStack Router + Query) that is a
+**BFF**: the browser never calls the API. The API is a **modular monolith organized by feature**.
+The wire contract lives in one place, the OpenAPI spec in `packages/contract/openapi/`
+(`@hris/contract`): spec → generated Go types (`apps/api/internal/contract/`) and generated
+TypeScript types → handlers and BFF server functions. The frontend never declares a local copy
+of a wire type. Zod is for forms only (`packages/shared`).
 
 ## Communication rules
 
@@ -76,11 +76,11 @@ For Explain or Question to me, docs, specs, plans, skills, code comments, API de
 2. **Discover first.** Before a design or plan, read the real code and known practice
    (`docs/conventions/discovery.md`): CodeGraph for the codebase, sourced research for business
    rules and libraries, memory as a hint only. Lead with a recommendation the findings support.
-3. **Reuse before you write (DRY).** Use an existing primitive from `apps/api/src/lib/`,
-   `apps/api/src/middleware/`, `packages/shared/src/lib/`, `apps/web/src/components/ui/`, or
+3. **Reuse before you write (DRY).** Use an existing primitive from `apps/api/internal/platform/`,
+   `packages/shared/src/lib/`, `apps/web/src/components/ui/`, or
    `apps/web/src/lib/` when one fits. A pattern that appears a second time moves into the
-   shared place; one use stays local. Feature code stays in its feature folder; `src/lib/`
-   never imports `src/modules/` (A08, `docs/conventions/discovery.md` §4).
+   shared place; one use stays local. Feature code stays in its feature folder; `platform/`
+   never imports `modules/` (A08, `docs/conventions/discovery.md` §4).
 4. **Readable code.** Names say what a thing is in the domain terms of `docs/product-context.md`.
    One responsibility per function and file. Follow the official guidance of each library at the
    version in Stack; the rule catalogs below hold the binding details.
@@ -101,65 +101,62 @@ For Explain or Question to me, docs, specs, plans, skills, code comments, API de
 - **Bun** is the package manager and runtime: `bun install`, `bun run`, `bunx`. Never npm,
   yarn, pnpm, or node. The version is pinned in root `package.json` → `packageManager`
   (`bun run check:bun`).
-- Use `bun test` for `apps/api` and `packages/shared`. `apps/web` uses Vitest through its
-  `package.json` scripts.
-- Postgres access goes through Prisma 7 with `@prisma/adapter-pg`. Do not replace it with
-  `Bun.sql`. Redis and queues use ioredis + BullMQ. Do not replace them with `Bun.redis`.
-- `apps/api` — Hono API (`src/server.ts`) and a separate BullMQ worker process (`src/worker.ts`).
-- `apps/web` — TanStack Start app on Vite 8 (`vite dev --port 3001`). File routes in
-  `src/app/`, feature logic in `src/features/<module>/`, named like the backend module.
-- `packages/shared` (`@hris/shared`) — canonical Zod schemas, DTOs, enums, and the permission
-  registry. The backend re-exports them; the frontend imports them directly.
+- Use `go test` for `apps/api` (`bun run --cwd apps/api test`) and `bun test` for `packages/shared`
+  and `packages/contract`. `apps/web` uses Vitest through its `package.json` scripts.
+- Postgres access goes through `pgx` v5 and `sqlc`; jobs use River. Add no ORM, HTTP framework, or Redis queue.
+- `apps/api` — one Go module: the API (`cmd/api`), the River worker (`cmd/worker`), `cmd/migrate`,
+  and `cmd/seed`. Its `package.json` scripts run `go` commands.
+- `apps/web` — TanStack Start BFF on Vite 8 (`vite dev --port 3001`). File routes in
+  `src/app/`, feature logic in `src/features/<module>/`, named like the API module.
+- `packages/contract` (`@hris/contract`) — OpenAPI spec, permission catalog, generated types.
+- `packages/shared` (`@hris/shared`) — form and URL-filter Zod schemas that `satisfies` the
+  contract types.
 
 ```
 .
 ├─ apps/api/
-│  ├─ src/{app,server,worker,rpc}.ts
-│  ├─ src/config/ # env.ts (envalid), prisma.ts, redis.ts, queue.ts (QUEUES)
-│  ├─ src/middleware/ # auth (authenticate), active, permission (requirePerm), rate.limit, error.handler, ...
-│  ├─ src/lib/ # module-free helpers (A08): paseto, errors, api.response, prisma-errors, s3, logger, rbac/, ...
-│  ├─ src/modules/auth/ # login, refresh, logout
-│  ├─ src/modules/application/<module>/ # <feature>.{schema,service,controller,route}.ts (+ queue/, import/, sheet/)
-│  ├─ src/modules/integration/ # server-to-server integration API
-│  ├─ src/queues/ # shared BullMQ processors (activity log, exchange rate)
-│  ├─ src/test/ # bun test suites, arch/ (archunit), conventions/, migration/
-│  ├─ prisma/ # schema.prisma, migrations/, seed.ts, seed-data/
-│  ├─ scripts/                # check-conventions.ts, gen-feature.ts, integration and Postman scripts
-│  └─ docs/                   # legacy API docs per module (application/<module>/)
+│  ├─ cmd/{api,worker,migrate,seed}/
+│  ├─ internal/platform/ # module-free (A08): config, db (+dbtest), httpx, auth, rbac, activity, jobs, ...
+│  ├─ internal/modules/<module>/ # routes, handlers, services, queries.sql, store/ (sqlc), tests
+│  ├─ internal/{app,contract,archtest}/ # wiring, api.gen.go (generated), layer rules
+│  ├─ migrations/ # goose SQL files, embedded
+│  ├─ sqlc.yaml  .golangci.yml
+│  └─ docs/ # legacy API docs per module
 ├─ apps/web/
-│  ├─ vite.config.ts          # tanstackStart (routesDirectory: app), nitro, tailwind, /api proxy → :3000
+│  ├─ vite.config.ts  src/start.ts  # tanstackStart (routesDirectory: app); request middleware (CSRF)
 │  ├─ src/router.tsx  src/routeTree.gen.ts (generated)
 │  ├─ src/app/(application)/<module>/   # thin file routes
-│  ├─ src/features/<module>/  # schema (form-only), service, queries, hooks, components
+│  ├─ src/features/<module>/  # schema (form-only), functions (server), service, queries, hooks, components
 │  ├─ src/components/         # ui/ (shadcn), layout/ (sidebar.config.ts), auth/ (<Can>)
-│  ├─ src/lib/                # api.ts (apiFetch), api-client.ts (hc<AppType>), query.ts, ssr.ts
+│  ├─ src/lib/                # api.server.ts, session*.server.ts, contract-types.ts, query.ts
 │  └─ src/test/               # vitest: logic, ui, arch/, conventions/
-├─ packages/shared/src/       # <module>/ schemas, enums.ts, rbac/permissions.ts, lib/boundary (zQuery*, zDate)
+├─ packages/contract/         # openapi/, permissions.yaml, generated bundle and types
+├─ packages/shared/src/       # <module>/ form schemas, enums.ts, lib/boundary (zQuery*, zDate)
 ├─ scripts/                   # check-parity, check-workflow, check-security-quality, check-protected-branch, check-commit-msg, check-bun-version
-├─ docs/                      # product context, DESIGN.md, conventions, testing, modules/, plans/, reviews/, App/ (legacy)
+├─ docs/                      # product context, DESIGN.md, conventions, testing, modules/, plans/, reviews/
 ├─ package.json  turbo.json  tsconfig.base.json
 └─ .agents/skills/            # canonical skills (.claude/skills is a symlink)
 ```
 
-## Stack (checked 2026-10-19; Bun pin 2026-11-24)
+## Stack (checked 2026-12-21)
 
 | Part | Choice |
 | --- | --- |
-| Runtime and tooling | Bun 1.4.5 (pinned), Turborepo 2.x, TypeScript 6 |
-| HTTP | Hono 4 on Bun (CORS, secure headers, compression, and timeout middleware from `hono/*`); `src/lib/validator.ts` → `validate("json"\|"query"\|"param", schema)` |
-| DB | PostgreSQL + Prisma 7 (`@prisma/adapter-pg`), migrations in `apps/api/prisma/migrations/` |
-| Contract | `@hris/shared` Zod 4 schemas and DTOs; Hono RPC types through `@hris/api/client` (`src/rpc.ts`) |
-| Auth | PASETO v3.local access and refresh tokens (`src/lib/paseto.ts`), refresh cookie, table-driven RBAC (divisions, positions, roles, permission keys) |
-| Errors | `AppError` subclasses (`src/lib/errors.ts`), `errorHandler`, `sendSuccess` envelope (`src/lib/api.response.ts`) |
-| Config | `envalid` in `src/config/env.ts` |
-| Background jobs | Redis (ioredis) + BullMQ workers in `src/worker.ts`; repeatable jobs for cron work |
-| Storage and integrations | S3-compatible storage through `Bun.S3Client` (`src/lib/s3.ts`); Google Sheets sync (`googleapis`); local outlet JSON storage directory |
-| Logging | winston (`src/lib/logger.ts`) |
+| Runtime and tooling | Bun 1.4.5 (pinned), Turborepo 2.x, TypeScript 6; Go 1.27.5 (`apps/api/go.mod`) |
+| HTTP | Go `net/http` router, no framework (ADR 0031); `internal/platform/httpx` and `httpx/middleware/` |
+| DB | PostgreSQL, `pgx` v5, `sqlc` (`queries.sql` → `store/`), goose migrations in `apps/api/migrations/` |
+| Contract | OpenAPI spec in `packages/contract/openapi/` (ADR 0032): `oapi-codegen` (Go), `openapi-typescript` (web), `permissions.yaml` |
+| Auth | PASETO v3.local and argon2id (`internal/platform/auth`), table-driven RBAC (divisions, positions, roles, permission keys) |
+| Config | `caarlos0/env` in `internal/platform/config`; the process environment is the source |
+| Background jobs | River on Postgres (ADR 0034): `cmd/worker`, `internal/platform/jobs`. Redis: rate limit, act-as keys, BFF session |
+| Storage | S3-compatible storage through `minio-go` (`internal/platform/storage`) |
+| Logging | `log/slog` JSON (`internal/platform/logging`) |
 | Frontend | TanStack Start 1.168 + React 19, TanStack Router 1.170, Vite 8, Nitro (nightly) |
-| FE data | TanStack Query 5.104 (`@tanstack/react-router-ssr-query`); `apiFetch` with refresh-on-401 |
-| FE forms | react-hook-form 7 + `@hookform/resolvers` + Zod 4 |
+| BFF | Server functions call the API; session in Redis behind cookie `__Host-hris_session`; CSRF in `src/start.ts` (ADR 0033) |
+| FE data | TanStack Query 5.104 (`@tanstack/react-router-ssr-query`) |
+| FE forms | react-hook-form 7 + `@hookform/resolvers` + Zod 4 (form schemas only) |
 | FE UI | shadcn/ui on Radix + Tailwind 4, TanStack Table 8, TanStack Virtual 3, sonner, jotai |
-| Tests | `bun test` (API serial, shared), Vitest 4 (web: logic, ui, arch), archunit, ts-morph convention scripts |
+| Tests | `go test -race` + `dbtest` (API), `bun test` (shared, contract), Vitest 4 (web), archtest, `golangci-lint` |
 
 ## Workflow
 
@@ -193,14 +190,14 @@ own roster at its phase start (`docs/team.md` → Position boundary).
 ### Fast path
 
 A small, reversible change inside one module. These triggers rule it out:
-- Prisma schema or migration; `@hris/shared` contract change; new endpoint.
+- goose migration; contract change in `packages/contract/`; new endpoint.
 - New permission key, RBAC, auth, or other security change.
-- Transaction or data-integrity change; new BullMQ queue; cross-module behavior.
+- Transaction or data-integrity change; new River job; cross-module behavior.
 - Destructive operation; unclear business rule; a bug with an unknown root cause.
 → Write the plan mini (`feature-plan`, 1–3 tasks), get the Plan stop, change the code, add or
 adjust its test, run `backend-verify` (or `frontend-verify` for `apps/web`). The frontend
 triggers are listed in `frontend-dev-flow`. A Fast change to production source under
-`apps/api/src/` or `apps/web/src/` still needs the Fast security check (flow §2.1); it stops
+`apps/api/internal/` or `apps/web/src/` still needs the Fast security check (flow §2.1); it stops
 only for a high or medium finding.
 
 ### Standard and Full path
@@ -241,33 +238,28 @@ those phases. `feature-execute` and `feature-context-load` need a plan.
 ## Backend rules (summary)
 
 The binding catalog is `.agents/skills/backend-dev-flow/references/rules.md`. The machine gates
-are `apps/api/scripts/check-conventions.ts` (R-rules), `packages/shared/scripts/`, and the
-archunit tests in `apps/api/src/test/arch/`. The most important:
+are `golangci-lint` (`apps/api/.golangci.yml`, depguard), the archtest rules in
+`apps/api/internal/archtest/`, `sqlc diff`, and `bun run --cwd packages/contract gate`. The most important:
 
-- One feature = one folder in `src/modules/application/<module>/`, with
-  `<feature>.{schema,service,controller,route}.ts`. Approved suffixes only; no repository layer.
-- Layer direction: route → controller → service → schema. Lower layers never import upper
-  layers. `src/lib/` never imports `src/modules/`. No cross-feature service import. No import cycles.
-- Wire schemas live only in `packages/shared/src/<module>/`. The backend schema file re-exports
-  them; it adds only internal schemas (job payloads, CSV sanitizers). No `z.coerce.*`: use
-  `zQueryNumber`, `zQueryBool`, and `zDate` from `@hris/shared`.
-- Controllers, routes, and schemas never import `config/prisma`; services do (arch D1, rule A04).
-  Two or more writes in one function use `prisma.$transaction`. A single write maps P2002/P2025 through `src/lib/prisma-errors.ts`.
-- No N+1 (no `await` in a loop over rows), no check-then-act race: catch P2002 or use an atomic
-  `update` with a `where` guard. Raw SQL uses tagged templates only, never `$queryRawUnsafe`
-  with interpolation.
-- Controllers are thin. Every POST/PUT/PATCH/DELETE handler writes the activity log
-  (`logActivity`). Responses go through `sendSuccess`, never raw `c.json`.
-- Routes `export default` the Hono instance and put `validate(...)` and `requirePerm(...)`
-  before each handler. Exception: a self-service route under `modules/application/me/` touches
-  only the token's account rows and has no `requirePerm` (S01, S05). Exception: the `GET /` list
-  of a global master lookup on the BSEC001 allowlist has no `requirePerm` (S01, global lookup read). Permission keys come from `packages/shared/src/rbac/permissions.ts`.
-- No explicit `any`, `as any`, `Record<string, any>`, or bare `Function`.
-- Long work (imports, exports, scheduled jobs) runs in a BullMQ worker registered in
-  `src/worker.ts`, with a Redis `SET NX` lock released in `finally`.
-- Tests use a real Postgres and Redis (`bun test --parallel`, one database clone and Redis index per worker; ADR 0011); each endpoint tests 401, and 403
-  when it checks a permission, and its main error paths. That self-service route tests own-row scope
-  instead of 403. A global lookup read tests 200 for a token without a permission instead of 403.
+- One feature = one folder in `apps/api/internal/modules/<module>/`: `routes.go`, handlers,
+  services, `queries.sql`, `store/` (sqlc output), tests. No repository layer (A01, A05).
+- Layer direction: routes → handler → service → store. `platform/` never imports `modules/`.
+  A module never imports another module. Nothing imports `cmd/` (A02–A04, A08).
+- The wire contract is `packages/contract/openapi/`. Change the spec first, then run the
+  generators. Never edit a `*.gen.*` file. Permission keys: `packages/contract/permissions.yaml`.
+- Two or more writes in one function use `db.InTx`. A service takes `store.DBTX`. No query in a
+  loop over rows (N+1). No check-then-act race: map a unique violation or use an atomic `UPDATE` (D03).
+- SQL lives only in `queries.sql`. No string-built SQL.
+- Handlers are thin. Every mutating handler writes the activity log (`activity.Writer`, S02).
+  Use `httpx.WriteSuccess` and `*httpx.AppError`.
+- Every route chains Authenticate → RequireActive → RequirePerm → Validate (S01). Exception: a
+  self-service route in `internal/modules/me/` touches only the token's account rows and has no
+  `RequirePerm` (S01, S05).
+- Long work runs in a River worker in `cmd/worker`. A job that must commit with its data uses
+  `InsertTx` (ADR 0034).
+- Tests use a real Postgres and Redis through `internal/platform/db/dbtest` (one cloned database
+  and one Redis slot per package). Each endpoint tests 401, 403 when it checks a permission,
+  and its main error paths. A self-service route tests own-row scope instead of 403.
 
 ## Frontend rules (summary)
 
@@ -276,12 +268,14 @@ are `apps/web/scripts/check-conventions.ts` (F-rules) and `apps/web/src/test/arc
 important:
 
 - Feature logic in `src/features/<module>/`; routes in `src/app/(application)/<module>/` are thin.
-  Layer direction: schema → service → queries → hooks → components.
-- Wire schemas, DTOs, and enums come from `@hris/shared`. No local mirror. Form-only fields use
-  `.extend()` in the feature schema file (`<feature>.schema.ts` or `<feature>-form.schema.ts`). No `z.coerce.*`: convert form values before
-  `apiFetch`.
-- API calls go through `apiFetch` (`src/lib/api.ts`) in `*.service.ts`. Errors are
-  `ApiClientError`. No cross-feature `.service.ts` import.
+  Layer direction: schema → functions (server) → service → queries → hooks → components.
+- Wire types come from `@hris/contract` through `apps/web/src/lib/contract-types.ts`. No local
+  mirror. Zod is for forms only. No `z.coerce.*`: convert form values before the call.
+- The browser never calls the Go API and holds no token. A `*.service.ts` calls the
+  `createServerFn` of its feature; the server function calls the API through
+  `src/lib/api.server.ts`. Errors are `ApiClientError`. No cross-feature `.service.ts` import.
+- A state-changing server function uses `method: 'POST'` and `requireSession`. CSRF runs in
+  `src/start.ts` for every request.
 - TanStack Query is the only server-state cache. Hooks that call `useMutation` are named
   `useForm*` or `useAction*` and declare `<ResponseDTO, ApiClientError, RequestDTO>`.
 - No explicit `any`, `as any`, `Record<string, any>`, or bare `Function`. Keep components at
@@ -293,7 +287,7 @@ important:
   DS-W): one floorplan per screen, at most one primary action, the message channel by situation, the
   standard Indonesian wording. Load `frontend-design` before `frontend-ui` for a new or changed
   screen. HRIS keeps Poppins, its palette, and shadcn/ui; no SAPUI5 control or theme.
-- `<Can>` and route guards are UX only. The backend `requirePerm` is the authority.
+- `<Can>` and route guards are UX only. The API `RequirePerm` is the authority.
 
 ## Docs
 
@@ -311,7 +305,7 @@ important:
 | `docs/conventions/discovery.md` | Discovery before design and plan: CodeGraph, sourced research, memory as a hint, the "Codebase findings" format |
 | `docs/testing/` | Verification playbooks: index, API integration, browser/UI, import/export/queue, CI (`ci.md`) |
 | `docs/modules/<module>/` | Permanent module docs, backend and frontend: PRD-lite, ERD, flows, API, UI (`module-documentation`) |
-| `docs/App/<module>/`, `apps/api/docs/` | Legacy module and API docs; read them as input, write new docs in `docs/modules/<module>/` |
+| `apps/api/docs/` | Legacy API docs; read them as input, write new docs in `docs/modules/<module>/` |
 | `docs/plans/` | One plan per change: tasks, ownership, Execution Context, ledger (`feature-plan`) |
 | `docs/reviews/` | Cross-agent review records and the security evidence files that CI reads (`*-security.md`, flow §7) |
 | `docs/lessons/` | Lessons learned: one rule per mistake or incident, with its guard (`lessons-learned`) |
@@ -328,8 +322,7 @@ important:
   Use one pair per affected layout (desktop or mobile). Keep the files outside the repository; never commit them or link repository files as images.
 - Documentation-only or skill-only changes run no build or tests.
 - Never skip, `.skip`, `.only`, or weaken a test or a gate to get green.
-- Destructive backend tests run only against a `_test` database and an isolated `REDIS_DB`
-  (flow §6.4).
+- Destructive backend tests run only against a `_test` database and an isolated Redis slot (flow §6.4).
 
 ## Definition of done (backend)
 
@@ -337,11 +330,12 @@ All green, run from the repo root, with output seen in this session:
 
 ```bash
 bun run check:bun                                   # Bun matches the pin
-NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate   # conventions + arch + typecheck (L067)
-bun run --cwd packages/shared gate                  # when the contract changed
-bun run --cwd apps/api test                         # parallel workers (ADR 0011); needs .env.test and test Redis 6380
-bun run --cwd apps/api test:migration               # when a migration changed (disposable _test DB)
-bun scripts/check-parity.ts --strict                # Prisma enums ↔ @hris/shared, BE ↔ FE modules (as CI)
+bun run --cwd apps/api gate                         # go vet, gofmt, golangci-lint, sqlc diff, archtest
+bun run --cwd packages/contract gate                # when the contract or a permission key changed
+bun run --cwd packages/shared gate                  # when a form schema changed
+bun run --cwd apps/api test                         # go test -race; needs .env.test and Redis
+bun run --cwd apps/api vulncheck                    # govulncheck
+bun scripts/check-parity.ts --strict                # spec ↔ Go ↔ web parity (as CI)
 git fetch origin main staging
 bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD  # security scan + evidence file
 bun run check:audit                                 # when dependencies changed (bun audit + recorded ignores)
@@ -355,6 +349,7 @@ call the work done.
 All green, with output seen in this session (details in `frontend-verify`):
 
 ```bash
+bun run --cwd packages/contract gate                                  # when the contract changed
 NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate   # conventions + arch + typecheck + logic tests (L067)
 bun run --cwd apps/web test:ui     # component tests (CI job frontend-ui)
 bun run --cwd apps/web build       # when routes, config, or dependencies changed
@@ -365,23 +360,23 @@ bun run check:audit                # when dependencies changed (bun audit + reco
 
 ## Local setup
 
-PostgreSQL (14 or later) and Redis (7 or later) run on the host. The repo has no Docker
-setup for local work.
+PostgreSQL (14 or later), Redis (7 or later), and Go 1.27.x run on the host. The repo has no
+Docker setup. Go tools (`sqlc`, `goose`, `golangci-lint`, `govulncheck`, `oapi-codegen`) run through `go tool`.
 
 | Service | Local value |
 | --- | --- |
-| Postgres | Development database in `apps/api/.env` → `DATABASE_URL`. Test database `hris_test` in `apps/api/.env.test` (the name must contain `_test`) |
-| Redis | `REDIS_HOST`, `REDIS_PORT`, `REDIS_DB` in `apps/api/.env`. `.env.test` uses a different `REDIS_DB` (for example 2) for `test:serial` |
-| Test Redis | Port 6380 without persistence for `bun run --cwd apps/api test`; worker K uses index K. Start: `redis-server --port 6380 --save '' --appendonly no --daemonize yes` |
+| Postgres | Development database in `apps/api/.env` → `DATABASE_URL`. Test template `hris_test` in `apps/api/.env.test` (the name must contain `_test`). `dbtest` clones it per test package |
+| Redis | `REDIS_*` in `apps/api/.env` (index 0). `.env.test` sets `REDIS_DB` 1 to 3; a test package uses index `REDIS_DB` + its slot |
+| BFF | `apps/web/.env`: `BFF_SECRET` equal to the API value, and `REDIS_URL` for the session store (ADR 0033) |
 
 ```bash
 bun run check:bun
 bun install
-cp apps/api/.env.example apps/api/.env          # fill DATABASE_URL, REDIS_*, PASETO_LOCAL_KEY (64 hex chars)
-# create apps/api/.env.test: NODE_ENV=test, DATABASE_URL=.../hris_test, REDIS_DB=2 (gitignored)
-(cd apps/api && bunx prisma migrate deploy && bunx prisma generate)   # also after every pull that changes the schema
+cp apps/api/.env.example apps/api/.env          # fill it; Go loads no env file: set -a; . apps/api/.env; set +a
+# create apps/api/.env.test: DATABASE_URL=.../hris_test, REDIS_DB=1 (gitignored)
+bun run --cwd apps/api migrate                  # goose migrations and River tables; also after a pull that adds one
 SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed   # must match DATABASE_URL
-bun run --cwd apps/api test:setup               # migrate hris_test
+bun run --cwd apps/api test:setup               # migrate the hris_test template
 cp apps/web/.env.example apps/web/.env
 bun run dev                                     # turbo: API + worker (apps/api) and web on :3001
 ```
@@ -419,31 +414,31 @@ launch them after the commit (L013).
 | `orchestrator` | Multi-agent run: roster, Orca or CLI transport, worktree per track, review loops, report |
 | `feature-context-load` | Context primer per track: module docs, plan tasks, contract, neighbor module, anti-patterns |
 | `backend-dev-flow` | Entry point for all backend work: fast/full path, preflight, layer → skill map, rule catalog |
-| `backend-module` | New feature module (templates per layer; copy a neighbor module, `gen:feature` is a stub) |
+| `backend-module` | New feature module (copy a neighbor module under `apps/api/internal/modules/`) |
 | `backend-endpoint` | New or changed endpoint in an existing module |
-| `backend-database` | Prisma schema, migrations, queries, transactions, indexes, performance |
-| `backend-auth` | Permission keys, `requirePerm`, PASETO, RBAC, scope checks, 401/403 tests |
-| `backend-jobs` | Redis + BullMQ queues, worker, locks, retries, repeatable jobs, long-running runs |
-| `backend-testing` | `bun test` service and route tests, real Postgres and Redis, fakes for external IO |
+| `backend-database` | goose migrations, `sqlc` queries, transactions, indexes, performance |
+| `backend-auth` | Permission keys, `RequirePerm`, PASETO, RBAC, scope checks, 401/403 tests |
+| `backend-jobs` | River jobs, `cmd/worker`, unique jobs, retries, periodic jobs, long-running runs |
+| `backend-testing` | `go test` with `dbtest`, real Postgres and Redis, fakes for external IO |
 | `backend-security-review` | Backend security gate |
 | `backend-code-review` | Review against the backend rule IDs |
 | `backend-verify` | Quality gate before "done" |
 | `frontend-dev-flow` | Entry point for all frontend work: path choice, layer → skill map, architecture, rule catalog |
-| `frontend-api-client` | `@hris/shared` DTOs, `apiFetch` services, `ApiClientError`, query options and hooks |
+| `frontend-api-client` | `@hris/contract` types, BFF server functions, `ApiClientError`, query options and hooks |
 | `frontend-route` | File routes under `src/app/`, search params, loaders, invalidation |
 | `frontend-forms` | react-hook-form + Zod 4, mutations, server validation, error mapping, dialogs |
 | `frontend-design` | Screen design before `frontend-ui`: floorplan, dialog or page, actions, messages, UI wording |
 | `frontend-ui` | shadcn/ui on Radix, design tokens, layout, TanStack Table/Virtual, a11y, splitting |
-| `frontend-auth` | Session, refresh, `<Can>`, permission gating, navigation gating, 401/403 tests |
+| `frontend-auth` | BFF session, CSRF, `<Can>`, permission gating, navigation gating, 401/403 tests |
 | `frontend-testing` | Vitest logic and UI projects, fakes, browser checks |
 | `frontend-security-review` | Frontend security gate |
 | `frontend-code-review` | Review against `F*` rule IDs |
 | `frontend-verify` | Frontend quality gate before "done" |
-| `import-pipeline` | Cross-track: file import (upload, preview, worker execute, status) |
-| `export-csv` | Cross-track: CSV export of lists and report datasets |
-| `print-report` | Cross-track: table report and document print output |
-| `sheet-sync` | Cross-track: Google Sheets link and mirror sync |
-| `file-upload` | Cross-track: file and document upload, storage, download |
+| `import-pipeline` | Pattern: file import (upload, preview, River job, status) |
+| `export-csv` | Pattern: CSV export of lists and report datasets |
+| `print-report` | Pattern: table report and document print output |
+| `sheet-sync` | Pattern: Google Sheets link and mirror sync |
+| `file-upload` | Cross-track: file and document upload, storage, download (avatar, signature) |
 
 ## Open decisions
 
@@ -455,11 +450,9 @@ These block the parts that depend on them. Ask the user; do not choose silently.
 | List loading mode per screen | Every new list screen | Ask the user for each screen (paged or infinite); record it in the module's `ui.md` |
 | Dark mode | Any dark-mode UI work | A documented target in `docs/DESIGN.md`, not implemented. The UI stays light-only until an approved task updates `styles.css` and `frontend-ui` |
 
-Decided: the wire contract is `@hris/shared` Zod schemas imported by both apps; the frontend
-keeps no local wire mirror (`docs/architecture/0001-stack.md`).
-
-Decided: background jobs use **Redis + BullMQ** in a separate worker process
-(`docs/architecture/0003-jobs.md`).
+Decided: Go API on `net/http` (ADR 0031); OpenAPI spec as the wire contract, no local wire mirror
+(ADR 0032); web app as a BFF with a Redis session (ADR 0033); **River** jobs in a separate worker
+process (ADR 0034). The ADRs are in `docs/architecture/`.
 
 Decided: two long-lived branches, `staging` (staging server) and `main` (production). Job
 branches target `staging`; only the release PR and `hotfix/*` target `main`

@@ -12,8 +12,9 @@ services. The GitHub runner uses service containers, because it has no host serv
 ## Rules
 
 - The Bun version comes from root `package.json` → `packageManager`
-  (`oven-sh/setup-bun` with `bun-version-file`). Every job installs with
-  `bun install --frozen-lockfile`.
+  (`oven-sh/setup-bun` with `bun-version-file`). Every Bun job installs with
+  `bun install --frozen-lockfile`. The Go version comes from `apps/api/go.mod`
+  (`actions/setup-go` with `go-version-file`).
 - Tests use a real Postgres and a real Redis. Never skip them in CI.
 - A local check reads a policy file at the same revision as the CI check of the same PR (`policyRef`, L349).
 - Before you route CI jobs to a runner, compare their peak memory with its RAM. Cap the runner memory (L385).
@@ -42,15 +43,15 @@ only. A new path anywhere else runs the jobs, so no change skips CI by mistake.
 | `docs/**/*.md`, `.agents/**`, `.claude/**`, `.gemini/**`, root `*.md` | skip | skip | skip | skip |
 | `apps/web/**` | run | skip | run | skip |
 | `apps/api/**` | run | run | skip | run |
-| Any other path (for example `scripts/**` or a new root config) | run | run | run | skip |
+| Any other path (for example `packages/contract/**`, `scripts/**`, or a new root config) | run | run | run | skip |
 
-Only Markdown under `docs/` is exempt: code and tests read other `docs/` files (for example
-`docs/integration/openapi.v1.json`), so they fall to "Any other path". Markdown under `apps/` or
+Only Markdown under `docs/` is exempt: code and tests read other `docs/` files, so they fall to
+"Any other path". Markdown under `apps/` or
 `packages/` follows its app row. `scripts/ci-changes.ts` lists files with `--no-renames -z`. A
 rename counts both the old and the new path. A path with special characters stays unquoted.
 
-Every `apps/api/**` change runs `backend-migration`: the migration tests also read and import
-service source, for example the query-plan tests of the purchase services.
+Every `apps/api/**` change runs `backend-migration`, because the migrations, the `sqlc` queries,
+and the service code change together.
 
 The workflow listens to `edited`, so a retarget from a feature branch to `staging` starts a run.
 An `edited` run is a full run: no job reads the event action, and `ci-ok` checks the real
@@ -76,11 +77,11 @@ To add a job:
 | `changes` | none | `bun scripts/ci-changes.ts` with `CI_BASE_SHA` (PR base) and `CI_HEAD_SHA`; writes `gate`, `api`, `web`, `migration` | `GITHUB_EVENT_NAME=pull_request CI_BASE_SHA=$(git merge-base "$(bun scripts/base-branch.ts)" HEAD) bun scripts/ci-changes.ts` |
 | `workflow` | none | `bun run check:workflow` → `bun run test:scripts` → `bun run typecheck:scripts` | the same three commands |
 | `positions` (PR only) | none | Checks out the PR **base** (full history), fetches `refs/pull/<n>/head` as data, runs the base `scripts/check-positions.ts --base --head --head-ref --pr-author` with a read-only `GITHUB_TOKEN`. The checker reads the pusher of the head SHA from the GitHub activity API, never `github.actor`. Installs nothing from the PR. Skips once with a note when the base has no checker (`docs/team.md` → Position guard). Then runs the base `scripts/check-protected-branch.ts --branch <head ref> --base <base ref>`: only `staging` and `hotfix/*` target `main`, a `hotfix/*` never targets `staging`, and the head needs a job-type prefix (flow §2.0.1). It skips with a note when the base has no `validatePrBase` | `bun run check:positions -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` (advisory, by commit email); `bun scripts/check-protected-branch.ts --branch <branch> --base <pr-base>` |
-| `sop-gate` (if `gate`) | none (`DATABASE_URL` is a placeholder for Prisma generate) | `bunx prisma generate` (apps/api) → `bunx turbo run gate --concurrency=1` (`NODE_OPTIONS=--max-old-space-size=6144`; parallel gates exceed the hosted runner memory, L425) → `bun scripts/check-parity.ts --strict` → `verify-greps.ts --base <PR base or push before>` (frontend canonical greps 6a–6i on added lines only) | `bunx turbo run gate` per package: API conventions + arch + typecheck; web conventions + arch + typecheck + `test:logic`; shared conventions + typecheck + tests; `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` (default base: the PR base, flow §2.0.1) |
-| `SECURITY QUALITY` (`security-quality`) | none | `bun run check:security` with `GITHUB_BASE_SHA` and `GITHUB_SHA`: changed-file scans of `apps/api/src/` and `apps/web/src/`, plus the security evidence file check (`docs/ai-development-flow.md` §7) | `bun run check:security` |
-| `backend-integration` (if `api`) | `postgres:16` (`hris_test`, user `hris`, trust auth), `redis:7` | `bun run test:setup` (migrate `hris_test`; without `apps/api/.env.test` it uses the CI URL, with the file it uses `scripts/prisma-test-target.sh` and the file's local URL) → `bun run test` in `apps/api` with `NODE_ENV=test`, `REDIS_DB: "1"`, and a CI-only `PASETO_LOCAL_KEY`. The destructive test guard refuses a run without `REDIS_DB` (L431) | `bun run --cwd apps/api test:setup && bun run --cwd apps/api test` |
+| `sop-gate` (if `gate`) | none | Setup Bun and Go → `bun install` → `bunx turbo run gate --concurrency=1` (`NODE_OPTIONS=--max-old-space-size=6144`; parallel gates exceed the hosted runner memory, L425) → `bun run vulncheck` in `apps/api` (`govulncheck`) → `bun scripts/check-parity.ts --strict` (spec ↔ Go ↔ web) → `verify-greps.ts --base <PR base or push before>` (frontend canonical greps 6a–6i on added lines only) | `bunx turbo run gate` per package: API vet + gofmt + golangci-lint + `sqlc diff` + archtest; contract lint + bundle + generate + diff; web conventions + arch + typecheck + `test:logic`; shared conventions + typecheck + tests; `bun run --cwd apps/api vulncheck`; `bun .agents/skills/frontend-verify/scripts/verify-greps.ts` (default base: the PR base, flow §2.0.1) |
+| `SECURITY QUALITY` (`security-quality`) | none | `bun run check:security` with `GITHUB_BASE_SHA` and `GITHUB_SHA`: changed-file scans of the Go code and the spec (BSEC001–BSEC004), plus the security evidence file check (`docs/ai-development-flow.md` §7) | `bun run check:security` |
+| `backend-integration` (if `api`) | `postgres:16` (`hris_test`, user `hris`, trust auth), `redis:7` | `go run ./cmd/migrate` (migrate the `hris_test` template) → `go test -race -count=1 ./...`, both in `apps/api`, with `NODE_ENV=test`, `REDIS_DB: "1"`, and a CI-only `PASETO_LOCAL_KEY`. `dbtest` clones the template per test package; a package uses Redis index `REDIS_DB` + its slot | `bun run --cwd apps/api test:setup && bun run --cwd apps/api test` |
 | `frontend-ui` (if `web`) | none | `bun run test:ui` in `apps/web` | `bun run --cwd apps/web test:ui` |
-| `backend-migration` (if `migration`) | `postgres:16` on port 55439 (`hris_ci_test`) | `bunx prisma generate` → `bunx prisma migrate deploy` in `apps/api` | `bunx prisma migrate deploy` on a disposable `_test` database |
+| `backend-migration` (if `migration`) | `postgres:16` on port 55439 (`hris_ci_test`) | `go run ./cmd/migrate up` → `go run ./cmd/migrate status` in `apps/api` (goose files, then the River tables) | `bun run --cwd apps/api migrate` on a disposable `_test` database |
 
 What CI does not run:
 
