@@ -58,7 +58,7 @@ and pages (FU06).
 
 | Mode | URL state | Query | Table |
 |---|---|---|---|
-| 1 `paged` (default; every HRIS list uses it today) | `page`, `take`, filters, sort | `queryOptions` list → `PaginatedResponse` | `DataTable` with paging props |
+| 1 `paged` (default; every HRIS list uses it today) | `page`, `take`, filters, sort | `queryOptions` list → `ResponseXListDTO` | `DataTable` with paging props |
 | 2 `infinite` | filters, sort | `infiniteQueryOptions` with `initialPageParam: 1`, `getNextPageParam: (last) => nextListPage(last)` from `@hris/shared/lib/boundary` (stops at the end of the data and at the list window, ADR 0013; `notification.queries.ts`) | `DataTable virtualize={false}` + the `loadMore` prop |
 | 3 `infinite-virtual` | filters, sort | same as mode 2 | `DataTable` (virtualize on) + the `loadMore` prop |
 
@@ -115,7 +115,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { ResponseLeaveTypeDTO } from "@hris/shared/master/leave-type/leave-type.schema";
+import type { ResponseLeaveTypeDTO } from "@/lib/contract-types";
 import { LEAVE_PAY_LABELS } from "../../leave-type.labels";
 
 interface Props {
@@ -174,7 +174,7 @@ export const LeaveTypeColumns = ({ sortBy, sortOrder, onSort, onEdit, onDelete }
 ## Labels — `<feature>.labels.ts`
 
 ```ts
-import type { LeavePayDTO } from "@hris/shared";
+import type { LeavePayDTO } from "@/lib/contract-types";
 
 export const LEAVE_PAY_LABELS: Record<LeavePayDTO, { label: string; description: string }> = {
     PAID: { label: "Dibayar", description: "Gaji tetap dibayar selama cuti" },
@@ -182,7 +182,7 @@ export const LEAVE_PAY_LABELS: Record<LeavePayDTO, { label: string; description:
 };
 ```
 
-A new enum value in `@hris/shared` fails `typecheck` here (FU07). Select options come from
+A new enum value in the contract fails `typecheck` here (FU07). Select options come from
 `Object.entries(LABELS)`.
 
 ## List component wiring
@@ -212,10 +212,12 @@ const reportSelection = useTableReportSelection({ actor: user?.id ?? null, datas
 - `useTableReportSelection` (`@/hooks/use-table-report-selection`) resets the selection when
   the fingerprint (`@/lib/table-report-selection`: actor, dataset, query without
   `page` / `take` / `sortBy` / `sortOrder` / `columns`) changes.
-- `useActionTableReport` (`@/hooks/use-table-report-actions`) runs the backend CSV
-  (`apiFetchBlob`) and report endpoints, guards double clicks with a ref, and renders print HTML
-  through `@/lib/utils/table-report` → `print-report`.
-- Prefer the backend report endpoints: they apply the export permission and the full filter
+- `useActionTableReport` (`@/hooks/use-table-report-actions`) takes a `csv` callback that returns a `Blob`
+  and a `report` callback that returns the report data. It guards double clicks with a ref and renders print HTML
+  through `@/lib/utils/table-report` → `print-report`. A server function result must be serializable, so a `Blob`
+  cannot come from a server function. The ADRs do not decide a BFF path for a CSV download.
+  Design a server route for it with `export-csv` before you use the `csv` callback.
+- Prefer the API report endpoints: they apply the export permission and the full filter
   set. `exportToCSV` in `export.ts` exports only loaded rows.
 - No HRIS screen uses table reports yet. Hook tests: `src/test/hooks/use.table-report-selection.test.tsx`,
   `src/test/hooks/use-table-report-actions.test.tsx`.

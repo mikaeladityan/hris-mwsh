@@ -36,7 +36,7 @@ React patterns (component skeleton, effects, keys, context, hydration):
 - Light theme only. No `.dark` class, no theme toggle, no `next-themes` until the dark-mode task
   in `docs/DESIGN.md` → Theming is approved.
 - Keep the `dark` custom variant on the `.dark` class in `styles.css`, so OS dark mode never styles a light UI (L253).
-- Display only. Business rules stay in the backend. Data shaping stays in services, query
+- Display only. Business rules stay in the Go API. Data shaping stays in services, query
   factories, feature hooks, or pure helpers (FA01, FA04).
 - Components take typed props and render. They call feature hooks, never a service (FA02).
 - Format money with `formatCurrency`; a raw Intl currency style adds `,00` to IDR (L136).
