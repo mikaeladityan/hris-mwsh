@@ -73,6 +73,7 @@ the module root. Without the file it reads the process environment (`DATABASE_UR
 - A singleton row outlives the reset. Set the row up in each test that writes it, or restore it in `t.Cleanup`.
   Say which one in a comment (L279, L361).
 - Run each refused statement of an SQL probe in a savepoint; fail the probe on SQLSTATE 25P02 (L480).
+- Before a test runs migration SQL in a rolled-back transaction, check the rewritten SQL for `COMMIT` and CRLF line ends (L154).
 
 | Var | `.env` (dev) | `.env.test` | Why |
 |---|---|---|---|
@@ -109,7 +110,7 @@ Match the 6380 server to the managed test Redis: a `PONG` alone does not show wh
 Before a full API run in a worktree, check that the template database holds no rows left by a scoped run. Every clone copies its rows (L500).
 Run the affected packages while you work. Plan rows use `bun run --cwd apps/api test`. Run the full suite once in `backend-verify`.
 While the full suite runs, start no other `go test` on the same template database and Redis range (L063).
-Never edit a test file while a suite runs; wait for its exit. Go compiles the package at the start of the run.
+Never edit a test file while a suite runs; wait for its exit, or edit a copy elsewhere. Go compiles the package at the start of the run (L198).
 After a test seeds a large fixture or runs a bulk INSERT, run `ANALYZE` on those tables.
 Finish `ANALYZE` before the test runs `EXPLAIN`, a timed query, or a timeout check (L336).
 Never `t.Skip`, comment out, or weaken a test to get green (T05).
@@ -130,6 +131,7 @@ Never `t.Skip`, comment out, or weaken a test to get green (T05).
 - Assert the specific error: the `*httpx.AppError` status and code (`errors.As`). Use `errors.Is` for sentinels.
 - Unique fixture values and scoped cleanup (`t.Cleanup`); no blanket `DELETE` on a shared table in a new test. Truncate tables only in
   the access reset; a scoped fixture cleanup removes only its own rows (L462).
+- A test removes each row that it commits. The package clone resets once per package, not per test (L494).
 - Restore every fixture field that the cleanup uses to find its rows. A changed field hides the row from cleanup (L081).
 - Before you change the contract of a shared test helper, check every caller and keep its meaning.
   Use a new helper for new semantics (L412).
@@ -139,6 +141,7 @@ Never `t.Skip`, comment out, or weaken a test to get green (T05).
 - Assert only the rows and calls that the test made: scope each export or list assertion to them.
   Subtract the rows of other tests from a total count (L204, L411, L432).
 - Writes in quick succession tie on `now()`. A test that asserts their order gives each write its own explicit timestamp.
+- When a test freezes the clock, order rows by a value that encodes the order, not by `created_at` (L293).
 - Inject the clock (`Now func() time.Time` in `deps.Deps`) instead of sleeping.
 
 ## Golden fixtures (T13)
