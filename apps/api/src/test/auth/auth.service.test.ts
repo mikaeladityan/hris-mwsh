@@ -220,7 +220,7 @@ describe("me", () => {
 // ── me: no feature flags ──────────────────────────────────────────────
 describe("me features", () => {
     test("the response carries no ERP feature flag", async () => {
-        const acc = await createAccount("me-features@example.com");
+        const acc = await createAccount("me-features-service@example.com");
         const result = await me(acc.id);
         expect(result.account.features).toBeUndefined();
     });

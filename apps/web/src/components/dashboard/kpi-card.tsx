@@ -48,7 +48,7 @@ export function KpiCard({
       <div className="absolute inset-x-0 top-0 h-px accent-rule opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
       <CardHeader className="flex flex-row items-start justify-between pb-2">
-        <div className={cn("grid size-11 place-items-center rounded-xl ring-1", ACCENT[accent])}>
+        <div className={cn("grid size-11 place-items-center rounded-lg ring-1", ACCENT[accent])}>
           <Icon className="size-5" />
         </div>
         {placeholder ? (

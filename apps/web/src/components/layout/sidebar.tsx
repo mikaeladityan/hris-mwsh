@@ -71,7 +71,7 @@ export function Sidebar({ onNavigate, collapsed = false, onSearch }: SidebarProp
       <SidebarNav onNavigate={onNavigate} collapsed={collapsed} />
 
       {/* User chip */}
-      <div className="shrink-0 border-t border-white/[0.06] p-3">
+      <div className="shrink-0 border-t border-sidebar-foreground/[0.06] p-3">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button

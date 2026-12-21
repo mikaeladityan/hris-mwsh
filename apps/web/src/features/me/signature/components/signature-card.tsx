@@ -73,7 +73,7 @@ export function SignatureCard() {
                     </div>
                 ) : signature ? (
                     // White "paper" background on purpose: dark ink must stay visible in dark mode.
-                    <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-border bg-white p-3">
+                    <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-border bg-card p-3">
                         <img
                             src={signature.url}
                             alt="Tanda tangan"

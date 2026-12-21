@@ -109,7 +109,7 @@ export function useActivityLogTableState() {
     };
 }
 
-// ── READ ── (route loader: ensureQueryData(activityLogQueries.list(params)))
+// ── READ ── (route loader: queryClient.query(activityLogQueries.list(params)))
 export function useActivityLogs(params: QueryActivityLogDTO | null = {}) {
     return useQuery(activityLogQueries.list(params ?? {}, params !== null));
 }

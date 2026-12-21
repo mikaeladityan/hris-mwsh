@@ -155,7 +155,7 @@ function BranchItem({
                 />
             </CollapsibleTrigger>
             <CollapsibleContent>
-                <div className="ml-3 mt-1 space-y-0.5 border-l border-white/10 pl-2">
+                <div className="ml-3 mt-1 space-y-0.5 border-l border-sidebar-foreground/10 pl-2">
                     <NavItems items={item.items ?? []} pathname={pathname} depth={depth + 1} onNavigate={onNavigate} />
                 </div>
             </CollapsibleContent>

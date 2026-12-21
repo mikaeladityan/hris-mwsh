@@ -136,7 +136,7 @@ export function usePermissionEditor({
         if (!role || sourceId === role.id || initializedKey.current !== role.id) return;
         setIsCopying(true);
         try {
-            const source = await qc.fetchQuery(roleQueries.detail(sourceId));
+            const source = await qc.query(roleQueries.detail(sourceId));
             if (source.position.is_system) {
                 setError({ message: "Jabatan sistem memakai akses penuh otomatis dan tidak bisa disalin." });
                 return;

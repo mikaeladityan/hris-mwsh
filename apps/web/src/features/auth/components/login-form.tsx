@@ -89,17 +89,18 @@ export function LoginForm({ next }: LoginFormProps) {
       </div>
 
       <div className="flex items-center justify-end mt-2">
-        <button
+        <Button
           type="button"
-          className="text-[11px] font-bold text-primary hover:text-primary/80 transition-colors"
+          variant="link"
+          className="h-auto p-0 text-[11px] font-bold"
         >
           Lupa Kata Sandi?
-        </button>
+        </Button>
       </div>
 
       <Button
         type="submit"
-        className="mt-8 w-full font-bold bg-primary hover:bg-primary/90 text-white h-11 transition-all active:scale-[0.98]"
+        className="mt-8 w-full font-bold bg-primary hover:bg-primary/90 text-primary-foreground h-11 transition-all active:scale-[0.98]"
         disabled={login.isPending}
       >
         {login.isPending ? (
