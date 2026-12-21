@@ -146,6 +146,60 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Procurement | Shipment arrival in one form: the PO Tracking shipment form holds the items, quantities, and documents; a save with a document creates the QC incoming; `Tandai Tiba` and QC `Batal` removed; ATA from `Terima Fisik`; ETA, ATA, and delay alert on the PO Tracking and QC lists; one editable PO remark `Keterangan` in PO Tracking | `purchase/tracking`, `qc/incoming` | qa | QA | [`docs/modules/purchase/shipment-arrival/`](../modules/purchase/shipment-arrival/README.md), [Plan](../plans/2026-12-11-qc-arrival-single-form.md) |
 | Procurement | QC Berita Acara (BA) for a QC mistake after `Terima Fisik`, with a Purchasing approval. Input: user 2026-12-11 in `docs/modules/purchase/shipment-arrival/README.md` → Non-goals | `qc` | idea | SA | — |
 | Procurement | Payment by amount and PO production and delivery tracking: payment ledger with ordered allocation over the terms, `Bayar Lunas`, cancel with a note; `Estimasi Selesai` in the PO list tab `Terbuka` from the RM lead time; PO Tracking (Production) per PO item with the OUTSTANDING columns and production days; PO Delivery per shipment with transit days; automatic production start at the first payment; banner, badge, and a minimal notification bell | `purchase/po`, `purchase/tracking`, `me/notification` | implemented; S1 (PR #905), S2 (PR #919), S3 (PR #920), S4 (PR #918) | QA | [`docs/modules/purchase/termin-tracking/`](../modules/purchase/termin-tracking/README.md), [`docs/modules/notification/`](../modules/notification/README.md) · S1 [plan](../plans/2026-12-11-termin-tracking-s1.md) · S2+S3 [plan](../plans/2026-12-11-termin-tracking-s2-s3.md) · S4 [plan](../plans/2026-12-11-termin-tracking-s4.md) |
+| Platform | Settings module: versioned business parameters with scoped values (company, location, division, position, employee type, employee), master data, approval flows, templates, and maker–checker; no hardcoded business values. Input: issue #11 (closed draft). | `settings` | idea | SA | — |
+| Platform | Sensitive data protection: one data class per field, field encryption at rest, masking with an audited reveal, access audit, log redaction, export control, and private file access audit. Input: issue #63 (closed draft), file access audit from #10. | `data-protection` | idea | SA | — |
+| Platform | Web Push as a supplement to in-app notifications. Input: issue #10 (closed draft). | `notification` | idea | SA | — |
+| HR core | Employee record separate from Account: employee number, employment states, minimum data before activation. Input: issue #12 (closed draft). | `employee` | idea | SA | — |
+| HR core | Work locations, contracts, employee types, and versioned assignments; divisions and positions already exist. Input: issue #13 (closed draft). | `organization` | idea | SA | — |
+| HR core | Simplified RBAC: reference data through `/lookups/*` without a permission key, data scope, data classes, delegation; remove `master:user:read` and the manage-key read of divisions and positions. Input: issue #14 (closed draft). | `rbac` | idea | SA | — |
+| HR core | MFA, step-up authentication, and MFA recovery approved by two people. Input: issue #15 (closed draft). | `auth` | idea | SA | — |
+| HR core | Account activation without a company email: in-person verification and a one-time code. Input: issue #16 (closed draft). | `auth` | idea | SA | — |
+| HR core | Break-glass access: time-bound grant with a reason, notification, and a review by another person. Input: issue #17 (closed draft). | `rbac` | idea | SA | — |
+| HR core | Employee import from Excel: staging, validation, duplicate match, HR review, approval. Input: issue #18 (closed draft). | `employee` | idea | SA | — |
+| Attendance | Privacy notice versions and employee acknowledgement before normal attendance. Input: issue #19 (closed draft). | `privacy-notice` | idea | SA | — |
+| Attendance | Work locations with versioned geofences and GPS accuracy limits. Input: issue #20 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Work schedules per location, division, position, and employee: fixed, flexible, and shift patterns. Input: issue #21 (closed draft). | `schedule` | idea | SA | — |
+| Attendance | One primary attendance device per employee. Input: issue #22 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Online Clock In/Out with a live selfie, GPS, server time, idempotent submit, and an evidence checksum. Input: issue #23 (closed draft), checksum from #10. | `attendance` | idea | SA | — |
+| Attendance | Daily attendance status: late, missing Clock In, missing Clock Out, rebuildable projection. Input: issue #24 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Anomaly review queue for managers and HR. Input: issue #25 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Attendance exceptions and corrections with maker–checker. Input: issue #26 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Attendance appeal with an independent reviewer. Input: issue #27 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Case-bound access to selfie and raw GPS evidence. Input: issue #28 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Data holds and a retention dry-run for selfie and GPS. Input: issue #29 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Daily reconciliation with the legacy attendance system and pilot monitoring. Input: issue #30 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Schedule and attendance rules for production employees. Input: issue #31 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Store shift schedules with conflict checks. Input: issue #32 (closed draft). | `schedule` | idea | SA | — |
+| Attendance | Holiday calendar, collective leave, substitute workdays, and mall calendar. Input: issue #33 (closed draft). | `calendar` | idea | SA | — |
+| Attendance | WIB, WITA, and WIT time zones and cross-midnight shifts. Input: issue #34 (closed draft). | `attendance` | idea | SA | — |
+| Attendance | Offline attendance packages with mandatory review. Input: issue #54 (closed draft). | `attendance` | idea | SA | — |
+| Time off | Leave balance ledger for annual and compensatory leave. Input: issue #35 (closed draft). | `leave` | idea | SA | — |
+| Time off | Leave, permission, and sick leave requests with documents. Input: issue #37 (closed draft). | `leave` | idea | SA | — |
+| Time off | Late arrival and early leave permission requests. Input: issue #38 (closed draft). | `leave` | idea | SA | — |
+| Time off | Overtime orders and verified overtime. Input: issue #39 (closed draft). | `overtime` | idea | SA | — |
+| Time off | Store holiday work and compensatory leave. Input: issue #36 (closed draft). | `overtime` | idea | SA | — |
+| Time off | Business travel orders and attendance during travel. Input: issue #40 (closed draft). | `travel` | idea | SA | — |
+| Payroll | Payroll period, blocker reconciliation, and snapshot freeze. Input: issue #41 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Payroll export to XLSX and PDF. Input: issue #42 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Payroll adjustment after payment. Input: issue #43 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Versioned employee salary data in the highly restricted data class. Input: issue #55 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Payroll components and formulas from Settings. Input: issue #56 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Work-hour and attendance summary for payroll. Input: issue #57 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Payroll calculation run per period. Input: issue #58 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Pay conditions for overtime, lateness, absence, and holiday work. Input: issue #59 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | PPh 21 income tax and BPJS social security. Input: issue #60 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Employee payslip. Input: issue #61 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Payment export and payroll reports. Input: issue #62 (closed draft). | `payroll` | idea | SA | — |
+| Service desk | IT ticket core: submission, approval, and workflow. Input: issue #44 (closed draft). | `ticket` | idea | SA | — |
+| Service desk | Ticket priority and first-response SLA. Input: issue #45 (closed draft). | `ticket` | idea | SA | — |
+| Service desk | Ticket ETA, milestones, and internal workload dashboard. Input: issue #46 (closed draft). | `ticket` | idea | SA | — |
+| Service desk | Ticket comments and attachments. Input: issue #47 (closed draft). | `ticket` | idea | SA | — |
+| Service desk | Anonymous ticket queue dashboard. Input: issue #48 (closed draft). | `ticket` | idea | SA | — |
+| Employee lifecycle | Cross-functional onboarding. Input: issue #49 (closed draft). | `lifecycle` | idea | SA | — |
+| Employee lifecycle | Offboarding and immediate termination. Input: issue #51 (closed draft). | `lifecycle` | idea | SA | — |
+| Employee lifecycle | Light asset register. Input: issue #50 (closed draft). | `asset` | idea | SA | — |
+| Employee lifecycle | Announcements with read acknowledgement. Input: issue #52 (closed draft). | `announcement` | idea | SA | — |
+| Employee lifecycle | Light disciplinary case management. Input: issue #53 (closed draft). | `discipline` | idea | SA | — |
 
 Add a row before the design session starts. Rename nothing after a module folder exists: the
 module name is the key.
