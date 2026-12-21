@@ -101,15 +101,16 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Plan approved: user, 2026-12-21 (start bundle, flow §5)
+- Execution mode: 1 (Full execution)
 - Transport: `orca`
 - Orchestrator: this session (`claude:opus-5-5`)
 - Doc author: this session (`claude:opus-5-5`)
 - Doc reviewer: `codex:gpt-6-luna` effort medium (`cli` reviewer row)
-- Main executor (contract): `PENDING`
-- Parallel executors: `be = PENDING; fe = PENDING`
-- Code reviewer: `PENDING`
-- Review cap: `PENDING` (Full default 5)
+- Main executor (contract): `claude:sonnet` (Orca worker; smoke test in O3)
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet` (Orca workers)
+- Code reviewer: `codex:gpt-6-luna` effort medium (user choice; L557 proposes high)
+- Review cap: 5
 - Finish: push + draft PR + CI check
 - GitHub tracking: no
 - Team mode: solo
