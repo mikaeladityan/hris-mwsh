@@ -85,7 +85,7 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: 1 (user, 2026-12-21, start bundle: design delta and plan approved)
 - Transport: orca
 - Orchestrator: claude:opus (this session)
 - Doc author: claude:opus (this session)
@@ -101,8 +101,8 @@ Notes:
 - Positions: SA=Mikael Aditya N; ARC=Mikael Aditya N; BE=Mikael Aditya N; FE=n/a; QA=Mikael Aditya N
 - QA report: n/a — no new endpoint, screen, or form; the change adds a constraint and maps its 409; AC8–AC11 are automated tests
 - Contract SHA: n/a (no OpenAPI change; the migration commit is the T4 hand-off SHA)
-- Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Fork SHA (track worktrees start here): the approval commit (one worktree, `fix-divname`)
+- Base commit: 6845a55 (origin/staging)
 - Environment per track: development database `hris_divname`; test template `hris_divname_test`; Redis port 6382 with base `REDIS_DB` 1 (test), development `REDIS_DB` 14 on port 6379; no BFF session index; no API or Vite port
 
 ## Ledger
