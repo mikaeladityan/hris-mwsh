@@ -73,7 +73,7 @@ sequenceDiagram
     FE->>BE: peer CODE review of PR <branch>-fe
     BE-->>ARC: hand-off (track checks green, track PR merged into <branch>)
     FE-->>ARC: hand-off (track checks green, track PR merged into <branch>)
-    ARC->>ARC: records: module docs status, PRD row, Postman
+    ARC->>ARC: records: module docs status, PRD row
     ARC-->>QA: hand-off (records commit)
     QA->>QA: full verify once, CODE branch review, final security review, black box, white box, QA report
     QA->>U: end stop with QA sign-off
@@ -360,7 +360,6 @@ one glob per row.
 | `apps/api/internal/platform/rbac/permissions_gen.go` | ARC |
 | `packages/contract/**` | ARC |
 | `packages/shared/**` | ARC |
-| `apps/api/docs/postman/**` | ARC |
 | `apps/api/**` | BE |
 | `apps/web/**` | FE |
 | `bun.lock` | ARC, BE, FE |
@@ -378,7 +377,7 @@ The spec, the catalog, and the generated TypeScript files are in `packages/contr
 | `SA` | `ARC` | Ready stop passed |
 | `ARC` | `BE`, `FE` | Start bundle approved, hand-off SHA (the contract commit, or the plan commit without contract tasks) |
 | `BE`, `FE` | `ARC` (records) | Affected tests, type check, and security gate green; on Full also the track peer CODE review `APPROVED`. `ARC` merges the track PR into `<branch>` and writes the `hand-off <track>` ledger row there. After the last track, `ARC` sets the row to `built` in the same commit |
-| `ARC` (records) | `QA` | Module docs status, PRD row, and Postman committed on `<branch>`. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
+| `ARC` (records) | `QA` | Module docs status and PRD row committed on `<branch>`. The OpenAPI spec is the API record. Then `QA` runs the full gate once (`orchestrator` O7 baseline) and coordinates the CODE branch review, then the QA report. No other position runs the full gate |
 | `QA` | User | QA sign-off in the end stop |
 | User | `staging`, and the release PR into `main` | The user merges (`POLICY.md` → Manual merge rule; flow §2.0.1) |
 

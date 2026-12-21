@@ -251,7 +251,7 @@ are `golangci-lint` (`apps/api/.golangci.yml`, depguard), the archtest rules in
   loop over rows (N+1). No check-then-act race: map a unique violation or use an atomic `UPDATE` (D03).
 - SQL lives only in `queries.sql`. No string-built SQL.
 - Handlers are thin. Every mutating handler writes the activity log (`activity.Writer`, S02).
-  Responses: `httpx.WriteSuccess`; errors: `*httpx.AppError`.
+  Use `httpx.WriteSuccess` and `*httpx.AppError`.
 - Every route chains Authenticate → RequireActive → RequirePerm → Validate (S01). Exception: a
   self-service route in `internal/modules/me/` touches only the token's account rows and has no
   `RequirePerm` (S01, S05).
@@ -372,7 +372,7 @@ Docker setup. Go tools (`sqlc`, `goose`, `golangci-lint`, `govulncheck`, `oapi-c
 ```bash
 bun run check:bun
 bun install
-cp apps/api/.env.example apps/api/.env          # fill DATABASE_URL, REDIS_*, BFF_SECRET, PASETO_LOCAL_KEY
+cp apps/api/.env.example apps/api/.env          # fill it; Go loads no env file: set -a; . apps/api/.env; set +a
 # create apps/api/.env.test: DATABASE_URL=.../hris_test, REDIS_DB=1 (gitignored)
 bun run --cwd apps/api migrate                  # goose migrations and River tables; also after a pull that adds one
 SEED_TARGET_DB=<dev database name> bun run --cwd apps/api seed   # must match DATABASE_URL

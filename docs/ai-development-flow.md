@@ -406,7 +406,8 @@ The contract owner is the `ARC` position in team mode and the `Main executor` in
    `apps/api/migrations/` and applies it to the owner's own database (`backend-database`).
    If the schema already covers the need, record the inspected tables and the reason. Do not
    create an empty migration. A pipeline worker cannot apply a migration to a shared database:
-   its migration task has two phases (`orchestrator` O4).
+   its migration task has two phases (`orchestrator` O4). After the migration, run
+   `go tool sqlc generate` from `apps/api`.
 4. Run `bun run --cwd packages/contract gate`. It lints the spec, bundles it, runs the
    generators, and fails on a diff in the generated files. The generated files are
    `packages/contract/openapi.bundled.yaml`, `packages/contract/src/api.gen.ts`,
@@ -415,8 +416,9 @@ The contract owner is the `ARC` position in team mode and the `Main executor` in
 5. Register no placeholder route. The lock writes no handler: the `be` track adds the handler,
    `queries.sql`, and the route after the lock. A handler that does not match the generated
    interface fails to compile (ADR 0032 §2).
-6. Run, from the repo root: `bun run check:parity` and `bun run --cwd packages/shared gate`
-   (form schemas `satisfies` the contract types). Solo mode: all green. Team mode: `ARC`
+6. Run, from the repo root: `bun run check:parity`, `bun run --cwd packages/shared gate`
+   (form schemas `satisfies` the contract types), `bun run --cwd apps/api typecheck`, and
+   `bun run --cwd apps/web typecheck`. Solo mode: all green. Team mode: `ARC`
    cannot fix callers in BE- or FE-owned paths. A type error is allowed only in a caller file
    that the hand-off lists, with its error. The owning track fixes it first.
 7. Commit. The commit SHA is the contract SHA. Record it in the plan.
@@ -433,8 +435,8 @@ names the owner.
 | Area | Files |
 |---|---|
 | Workspace | root `package.json`, `bun.lock`, `turbo.json`, `tsconfig.base.json`, `apps/api/package.json`, `apps/api/go.mod`, `apps/api/go.sum`, `apps/web/package.json`, `packages/contract/package.json`, `packages/shared/package.json` |
-| Backend wiring | `apps/api/internal/app/` (module mounting and the global middleware chain), `apps/api/cmd/` (`api`, `worker`, `migrate`, `seed`), `apps/api/internal/platform/` (config, jobs, httpx, db, rbac), `apps/api/.env.example` |
-| Backend data | `apps/api/migrations/` (contract lock owner), `apps/api/sqlc.yaml`, `apps/api/internal/seed/` (permission and RBAC seed), `apps/api/internal/platform/db/dbtest/` (Redis slot list) |
+| Backend wiring | `apps/api/internal/app/app.go` (module mounting and the global middleware chain), `apps/api/cmd/` (`api`, `worker`, `migrate`, `seed`), `apps/api/internal/platform/` (config, jobs, httpx, db, rbac), `apps/api/.env.example` |
+| Backend data | `apps/api/migrations/` (contract lock owner), `apps/api/sqlc.yaml` (a new module entry, `be` track), `apps/api/internal/seed/` (permission and RBAC seed), the Redis slot list in the package comment of `apps/api/internal/platform/db/dbtest/dbtest.go` (`be` track) |
 | Contract | `packages/contract/openapi/openapi.yaml`, `packages/contract/openapi/components/`, `packages/contract/permissions.yaml`, `packages/contract/openapi/paths/` of the module in the plan, and every generated file of §6.2 step 4 |
 | Gates | `scripts/parity/allowlist.ts` (spec ↔ Go ↔ web parity), `apps/api/.golangci.yml`, `apps/api/internal/archtest/`, `apps/web/scripts/check-conventions.ts`, `packages/shared/scripts/` |
 | Frontend wiring | `apps/web/src/router.tsx`, `apps/web/src/start.ts`, `apps/web/src/app/__root.tsx`, `apps/web/src/app/(application)/route.tsx`, `apps/web/src/lib/`, `apps/web/src/styles.css`, `apps/web/src/components/ui/`, `apps/web/src/components/layout/sidebar.config.ts`, `apps/web/src/shared/permissions.ts`, `apps/web/src/features/rbac/permission/permission-scopes.ts` (permission editor scopes), `apps/web/vite.config.ts`, `apps/web/src/routeTree.gen.ts` (generated) |
@@ -448,7 +450,7 @@ and the frontend feature folder (`apps/web/src/features/<module>/` and
 ### 6.4 Environment isolation
 
 The API reads its settings from the process environment (`apps/api/internal/platform/config`).
-The settings of `apps/api/.env` must be in the process environment when a dev script runs. The test harness `dbtest`
+The Go binaries load no env file: a shell sources `apps/api/.env` before a dev script runs. The test harness `dbtest`
 (`apps/api/internal/platform/db/dbtest`) reads `apps/api/.env.test` (gitignored), found from the
 test package directory up to `go.mod`. When the file is missing, `dbtest` reads the process
 environment.
