@@ -114,7 +114,7 @@ func newEnv(t *testing.T) *env {
 	}
 	mux := httpx.NewRouter()
 	Register(mux, d)
-	return &env{pool: pool, deps: d, handler: httpx.Base(mux), tokens: tokens}
+	return &env{pool: pool, deps: d, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tokens}
 }
 
 // token issues an access token for one of the users, with the permissions of its role.

@@ -198,7 +198,7 @@ func newEnv(t *testing.T, pool ...*pgxpool.Pool) *env {
 	}
 	mux := httpx.NewRouter()
 	Register(mux, d)
-	h := httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP()))
+	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
 	return &env{t: t, h: h, pool: p, rdb: rdb, tokens: tokens, d: d, store: store}
 }
 

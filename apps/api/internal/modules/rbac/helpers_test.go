@@ -84,7 +84,7 @@ func newEnv(t *testing.T) *env {
 		Pool: pool, Tokens: tk, Guard: guard, Validate: validate,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now,
 	})
-	e := &env{t: t, pool: pool, handler: httpx.Base(mux), tokens: tk, seq: new(atomic.Int64)}
+	e := &env{t: t, pool: pool, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, seq: new(atomic.Int64)}
 
 	system := e.division("System", "system", "", false)
 	superPos := e.position("Super Admin", "superadmin", nil, true)

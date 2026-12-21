@@ -122,7 +122,7 @@ func newEnv(t *testing.T, tune ...func(*config.Config)) *env {
 	}
 	mux := httpx.NewRouter()
 	auth.Register(mux, d)
-	h := httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP()))
+	h := dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
 	return &env{t: t, h: h, pool: pool, rdb: rdb, tokens: tokens, cfg: cfg, d: d}
 }
 

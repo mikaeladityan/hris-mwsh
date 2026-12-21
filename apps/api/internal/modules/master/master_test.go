@@ -79,7 +79,7 @@ func newEnv(t *testing.T) *env {
 		Pool: pool, Redis: rdb, Logger: slog.New(slog.DiscardHandler),
 		Tokens: tokens, Guard: guard, Validate: validate, Now: time.Now,
 	})
-	e := &env{t: t, pool: pool, tokens: tokens, handler: httpx.Base(mux)}
+	e := &env{t: t, pool: pool, tokens: tokens, handler: dbtest.ValidateResponses(t, httpx.Base(mux))}
 	e.seed()
 	return e
 }

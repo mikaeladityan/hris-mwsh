@@ -54,6 +54,25 @@ func TestWrapFailsAStatusThatTheSpecDoesNotList(t *testing.T) {
 	}
 }
 
+// The spec allows `data: null` on GET /api/app/me/signature (`oneOf` with `type: "null"`).
+func TestWrapAcceptsANullThatTheSpecAllows(t *testing.T) {
+	doc, err := contract.GetSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reported []error
+	h, err := respcheck.Wrap(doc, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		httpx.WriteSuccess(w, http.StatusOK, nil)
+	}), func(err error) { reported = append(reported, err) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/app/me/signature", nil))
+	if len(reported) != 0 {
+		t.Fatalf("a null that the spec allows was reported: %v", reported)
+	}
+}
+
 func TestWrapAcceptsTheResponseThatTheSpecDefines(t *testing.T) {
 	_, reported := serve(t, func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteSuccess(w, http.StatusOK, contract.ResponseSuccessFlag{Success: true})

@@ -75,7 +75,7 @@ func newEnvOn(t *testing.T, pool *pgxpool.Pool) *env {
 		Pool: pool, Redis: rdb, Logger: slog.New(slog.DiscardHandler),
 		Tokens: tokens, Guard: guard, Validate: validate, Now: time.Now,
 	})
-	return &env{t: t, pool: pool, tokens: tokens, handler: httpx.Base(mux)}
+	return &env{t: t, pool: pool, tokens: tokens, handler: dbtest.ValidateResponses(t, httpx.Base(mux))}
 }
 
 // token issues an access token for an existing account. The permission keys come from the token.
