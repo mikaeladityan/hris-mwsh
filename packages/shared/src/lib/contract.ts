@@ -1,8 +1,8 @@
 // Type-only bridge to the generated wire types of `@hris/contract` (ADR 0032 §5).
 // A form schema declares the request it builds with `satisfies ContractSchema<"RequestX">`, so a change in
-// `openapi.yaml` breaks the form at type check. The import is relative and type-only: `@hris/contract` already lists
-// `@hris/shared` as a dev dependency, and a second package link would make a workspace cycle.
-import type { components, paths } from "../../../contract/src/api.gen.ts";
+// `openapi.yaml` breaks the form at type check. The import is type-only and goes through the package link
+// (`@hris/shared` depends on `@hris/contract`; the contract package has no dependency on shared).
+import type { components, paths } from "@hris/contract/api.gen";
 
 export type ContractSchema<K extends keyof components["schemas"]> = components["schemas"][K];
 

@@ -7,7 +7,6 @@
     "./*": "./src/*.ts"
   },
   "devDependencies": {
-    "@hris/shared": "workspace:*",
     "@redocly/cli": "2.97.0",
     "@types/bun": "1.4.3",
     "openapi-typescript": "7.13.0",
