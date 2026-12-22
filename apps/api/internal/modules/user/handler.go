@@ -186,14 +186,17 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
 	if err := checkPassword(body.Password); err != nil {
 		return err
 	}
-	created, err := createUser(r.Context(), h.pool, createInput{
+	var companyIDs []string
+	if body.CompanyIds != nil {
+		companyIDs = *body.CompanyIds
+	}
+	created, err := createUser(r.Context(), h.pool, h.activity, createInput{
 		email: strings.ToLower(string(body.Email)), password: body.Password, roleID: body.RoleId,
-		firstName: firstName, lastName: trimmedLastName(body.LastName),
-	}, actor.ID)
+		firstName: firstName, lastName: trimmedLastName(body.LastName), companyIDs: companyIDs,
+	}, actor)
 	if err != nil {
 		return err
 	}
-	h.activity.Log(r.Context(), activity.Create, "User created: "+created.Email+" ("+created.Role.Name+")")
 	httpx.WriteSuccess(w, http.StatusCreated, created)
 	return nil
 }
@@ -235,11 +238,10 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	updated, err := updateProfile(r.Context(), h.pool, id, in, actor)
+	updated, err := updateProfile(r.Context(), h.pool, h.activity, id, in, actor)
 	if err != nil {
 		return err
 	}
-	h.activity.Log(r.Context(), activity.Update, "User profile updated: "+updated.Id)
 	httpx.WriteSuccess(w, http.StatusOK, updated)
 	return nil
 }
@@ -257,11 +259,10 @@ func (h *handler) changeRole(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	updated, err := changeRole(r.Context(), h.pool, id, body.RoleId, actor)
+	updated, err := changeRole(r.Context(), h.pool, h.activity, id, body.RoleId, actor)
 	if err != nil {
 		return err
 	}
-	h.activity.Log(r.Context(), activity.Update, "User role changed: "+id+" → "+updated.Role.Name)
 	httpx.WriteSuccess(w, http.StatusOK, updated)
 	return nil
 }
@@ -279,11 +280,10 @@ func (h *handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	updated, err := changeStatus(r.Context(), h.pool, id, body.Status, actor)
+	updated, err := changeStatus(r.Context(), h.pool, h.activity, id, body.Status, actor)
 	if err != nil {
 		return err
 	}
-	h.activity.Log(r.Context(), activity.Update, "User status changed: "+id+" → "+string(updated.Status))
 	httpx.WriteSuccess(w, http.StatusOK, updated)
 	return nil
 }
@@ -304,11 +304,9 @@ func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	if err := resetPassword(r.Context(), h.pool, id, body.Password, actor); err != nil {
+	if err := resetPassword(r.Context(), h.pool, h.activity, id, body.Password, actor); err != nil {
 		return err
 	}
-	// The activity log never holds the password.
-	h.activity.Log(r.Context(), activity.Update, "User password reset: "+id)
 	httpx.WriteSuccess(w, http.StatusOK, contract.ResponseSuccessFlag{Success: true})
 	return nil
 }
@@ -322,10 +320,9 @@ func (h *handler) hardDelete(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	if err := hardDelete(r.Context(), h.pool, id, actor); err != nil {
+	if err := hardDelete(r.Context(), h.pool, h.activity, id, actor); err != nil {
 		return err
 	}
-	h.activity.Log(r.Context(), activity.Clean, "User hard-deleted: "+id)
 	httpx.WriteSuccess(w, http.StatusOK, contract.MessageResult{Message: "User permanently deleted"})
 	return nil
 }
@@ -366,9 +363,8 @@ func (h *handler) setGrant(w http.ResponseWriter, r *http.Request) error {
 		after[i] = division.Name
 	}
 	const heading = "Act-as grant diatur:"
-	for _, line := range append(grantLogLines(heading, change.targetEmail, "sebelum", change.before), grantLogLines(heading, change.targetEmail, "sesudah", after)...) {
-		h.activity.Log(r.Context(), activity.Update, line)
-	}
+	lines := append(grantLogLines(heading, change.targetEmail, "sebelum", change.before), grantLogLines(heading, change.targetEmail, "sesudah", after)...)
+	logGrantLines(r.Context(), h.pool, h.activity, r.PathValue("id"), lines)
 	httpx.WriteSuccess(w, http.StatusOK, change.grant)
 	return nil
 }
@@ -382,9 +378,7 @@ func (h *handler) revokeGrant(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	for _, line := range grantLogLines("Act-as grant dicabut:", change.targetEmail, "sebelum", change.before) {
-		h.activity.Log(r.Context(), activity.Update, line)
-	}
+	logGrantLines(r.Context(), h.pool, h.activity, r.PathValue("id"), grantLogLines("Act-as grant dicabut:", change.targetEmail, "sebelum", change.before))
 	httpx.WriteSuccess(w, http.StatusOK, contract.MessageResult{Message: "Act-as grant dicabut"})
 	return nil
 }

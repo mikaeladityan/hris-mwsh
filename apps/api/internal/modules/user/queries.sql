@@ -180,6 +180,11 @@ JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
 WHERE a.id = sqlc.arg(id)::text;
 
+-- name: ListAccountCompanyIds :many
+-- The companies on the access list of one account, for the activity log rows of a write (activity-log BR-L1):
+-- one row per company. It reads every company of the account, not only those in the actor scope.
+SELECT company_id FROM account_companies WHERE account_id = sqlc.arg(account_id)::text ORDER BY company_id;
+
 -- name: AccountBelongsToEmployee :one
 -- BR13: an account that an employee owns is managed from the employee, not from the User menu.
 SELECT EXISTS (SELECT 1 FROM employees WHERE account_id = sqlc.arg(account_id)::text);

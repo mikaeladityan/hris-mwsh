@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -13,6 +14,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	platformstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
@@ -334,23 +336,64 @@ func notFound(err error) error {
 
 // ── writes ────────────────────────────────────────────────────────────────────
 
+// logAccountTx writes the activity log rows of a change to one account in the caller's transaction: one row per
+// company on the access list of the account, or one untagged row when the list is empty (activity-log BR-L1, BR-L8).
+// The list is the one of write time. A failure fails the transaction, so no change commits without its entry (S02).
+func logAccountTx(ctx context.Context, tx store.DBTX, w *activity.Writer, accountID, kind, description string) error {
+	companies, err := store.New(tx).ListAccountCompanyIds(ctx, accountID)
+	if err != nil {
+		return fmt.Errorf("user: read account companies: %w", err)
+	}
+	return w.LogTxCompanies(ctx, tx, companies, kind, description)
+}
+
+// logGrantLines writes the act-as grant log lines after the grant commit, one row per company of the target account.
+// Gap: it is not in the grant transaction (grant.go is outside T13); the log stays fail-safe as before.
+func logGrantLines(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, targetID string, lines []string) {
+	companies, err := store.New(pool).ListAccountCompanyIds(ctx, targetID)
+	if err != nil {
+		companies = nil
+	}
+	for _, line := range lines {
+		w.LogCompanies(ctx, companies, activity.Update, line)
+	}
+}
+
 type createInput struct {
 	email, password, roleID, firstName string
 	lastName                           *string
+	// companyIDs is the company access list of the new account (BR3). nil and empty both mean no company.
+	companyIDs []string
 }
 
-func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID string) (contract.ResponseUser, error) {
+// createUser creates an account, its profile, its company list, and its log rows in one transaction (BR3, AC9).
+// The order of the failures is the one of flow.md: a company outside the scope of the actor answers 404, then an
+// empty list of a non-all actor answers 422, then an unknown or inactive company answers 422, then S2-F2, then the
+// taken email (409). The scope is read under RBAC_GRANT, in the transaction.
+func createUser(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, in createInput, actor auth.User) (contract.ResponseUser, error) {
 	hash, err := auth.HashPassword(in.password)
 	if err != nil {
 		return contract.ResponseUser{}, err
 	}
+	companyIDs := slices.Compact(slices.Sorted(slices.Values(in.companyIDs)))
 	var out contract.ResponseUser
 	err = db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
 		if err := accountadmin.LockRbacGrant(ctx, tx); err != nil {
 			return err
 		}
-		if err := accountadmin.AssertRoleAssignable(ctx, tx, actorID, "", in.roleID); err != nil {
+		scope, err := requestScope(ctx, tx, actor)
+		if err != nil {
+			return err
+		}
+		// The shared check answers 404 for an id outside the scope first, then 422 for an unknown or inactive one.
+		if err := accountadmin.AssertCompaniesAssignable(ctx, tx, scope, companyIDs, nil); err != nil {
+			return err
+		}
+		if !scope.All && len(companyIDs) == 0 {
+			return errValidation("too_small", "Pilih minimal satu perusahaan", "company_ids")
+		}
+		if err := accountadmin.AssertRoleAssignable(ctx, tx, actor.ID, "", in.roleID); err != nil {
 			return err
 		}
 		id, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
@@ -362,10 +405,15 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 		if err := queries.InsertUserProfile(ctx, store.InsertUserProfileParams{AccountID: id, FirstName: in.firstName, LastName: db.TextFromPtr(in.lastName)}); err != nil {
 			return fmt.Errorf("user: insert profile: %w", err)
 		}
-		// The creator has just written the account, so the answer reads it back whole. The company list of
-		// a create belongs to the create task (user BR3), not to this read scope.
-		out, err = readUser(ctx, queries, id, rbac.Scope{All: true})
-		return err
+		if err := accountadmin.InsertCompanies(ctx, tx, id, companyIDs); err != nil {
+			return err
+		}
+		// Every id of the list is inside the scope of the actor, so the answer reads the new account in that scope.
+		out, err = readUser(ctx, queries, id, scope)
+		if err != nil {
+			return err
+		}
+		return w.LogTxCompanies(ctx, tx, companyIDs, activity.Create, "User created: "+out.Email+" ("+out.Role.Name+")")
 	})
 	return out, err
 }
@@ -377,7 +425,7 @@ type profileInput struct {
 	lastName    *string
 }
 
-func updateProfile(ctx context.Context, pool *pgxpool.Pool, id string, in profileInput, actor auth.User) (contract.ResponseUser, error) {
+func updateProfile(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id string, in profileInput, actor auth.User) (contract.ResponseUser, error) {
 	if err := precheckManageable(ctx, pool, actor, id); err != nil {
 		return contract.ResponseUser{}, err
 	}
@@ -408,12 +456,15 @@ func updateProfile(ctx context.Context, pool *pgxpool.Pool, id string, in profil
 			return errUserNotFound()
 		}
 		out, err = readUser(ctx, queries, id, scope)
-		return err
+		if err != nil {
+			return err
+		}
+		return logAccountTx(ctx, tx, w, id, activity.Update, "User profile updated: "+id)
 	})
 	return out, err
 }
 
-func changeRole(ctx context.Context, pool *pgxpool.Pool, id, roleID string, actor auth.User) (contract.ResponseUser, error) {
+func changeRole(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id, roleID string, actor auth.User) (contract.ResponseUser, error) {
 	if err := precheckManageable(ctx, pool, actor, id); err != nil {
 		return contract.ResponseUser{}, err
 	}
@@ -449,12 +500,15 @@ func changeRole(ctx context.Context, pool *pgxpool.Pool, id, roleID string, acto
 			return err
 		}
 		out, err = readUser(ctx, queries, id, scope)
-		return err
+		if err != nil {
+			return err
+		}
+		return logAccountTx(ctx, tx, w, id, activity.Update, "User role changed: "+id+" → "+out.Role.Name)
 	})
 	return out, err
 }
 
-func changeStatus(ctx context.Context, pool *pgxpool.Pool, id string, status contract.Status, actor auth.User) (contract.ResponseUser, error) {
+func changeStatus(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id string, status contract.Status, actor auth.User) (contract.ResponseUser, error) {
 	if err := precheckManageable(ctx, pool, actor, id); err != nil {
 		return contract.ResponseUser{}, err
 	}
@@ -484,12 +538,15 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, id string, status con
 			}
 		}
 		out, err = readUser(ctx, queries, id, scope)
-		return err
+		if err != nil {
+			return err
+		}
+		return logAccountTx(ctx, tx, w, id, activity.Update, "User status changed: "+id+" → "+string(out.Status))
 	})
 	return out, err
 }
 
-func resetPassword(ctx context.Context, pool *pgxpool.Pool, id, newPassword string, actor auth.User) error {
+func resetPassword(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id, newPassword string, actor auth.User) error {
 	if err := precheckManageable(ctx, pool, actor, id); err != nil {
 		return err
 	}
@@ -515,7 +572,11 @@ func resetPassword(ctx context.Context, pool *pgxpool.Pool, id, newPassword stri
 		if n == 0 {
 			return errUserNotFound()
 		}
-		return notFound(accountadmin.RevokeSessions(ctx, tx, id))
+		if err := notFound(accountadmin.RevokeSessions(ctx, tx, id)); err != nil {
+			return err
+		}
+		// The activity log never holds the password.
+		return logAccountTx(ctx, tx, w, id, activity.Update, "User password reset: "+id)
 	})
 }
 
@@ -524,7 +585,7 @@ func resetPassword(ctx context.Context, pool *pgxpool.Pool, id, newPassword stri
 // The scope check comes right after the own-account rule and before every other read of the target (BR2): an
 // account outside the scope answers 404 and nothing is deleted. It runs again inside the transaction, before
 // the delete.
-func hardDelete(ctx context.Context, pool *pgxpool.Pool, id string, actor auth.User) error {
+func hardDelete(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id string, actor auth.User) error {
 	if actor.ID != "" && id == actor.ID {
 		return errSelfManage()
 	}
@@ -557,6 +618,11 @@ func hardDelete(ctx context.Context, pool *pgxpool.Pool, id string, actor auth.U
 			return err
 		}
 		if err := assertNotEmployeeAccount(ctx, store.New(tx), id); err != nil {
+			return err
+		}
+		// The row is written before the delete, in the same transaction, with the companies that the account
+		// holds now: the delete removes the list (activity-log flow, writers).
+		if err := logAccountTx(ctx, tx, w, id, activity.Clean, "User hard-deleted: "+id); err != nil {
 			return err
 		}
 		// The status is checked again in the statement: a parallel unsuspend between the guard above and

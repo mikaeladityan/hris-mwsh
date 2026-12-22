@@ -245,6 +245,32 @@ func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfilePa
 	return err
 }
 
+const listAccountCompanyIds = `-- name: ListAccountCompanyIds :many
+SELECT company_id FROM account_companies WHERE account_id = $1::text ORDER BY company_id
+`
+
+// The companies on the access list of one account, for the activity log rows of a write (activity-log BR-L1):
+// one row per company. It reads every company of the account, not only those in the actor scope.
+func (q *Queries) ListAccountCompanyIds(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountCompanyIds, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var company_id string
+		if err := rows.Scan(&company_id); err != nil {
+			return nil, err
+		}
+		items = append(items, company_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActAsEligibleIDs = `-- name: ListActAsEligibleIDs :many
 
 SELECT a.id
