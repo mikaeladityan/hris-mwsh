@@ -14,7 +14,7 @@ import { Route as EmployeeNewRoute } from "@/app/(application)/employee/new";
 import { Route as EmployeeDetailRoute } from "@/app/(application)/employee/$id/index";
 import { Route as AssignmentNewRoute } from "@/app/(application)/employee/$id/assignments/new";
 import { Route as ExpiringRoute } from "@/app/(application)/organization/contracts/expiring";
-import { Route as ChangePasswordRoute } from "@/app/(application)/me/change-password/index";
+import { Route as ChangePasswordRoute } from "@/app/(employee)/me/change-password";
 import { Route as ContractTypesRoute } from "@/app/(application)/master-data/contract-types";
 
 type Guarded = { options: { beforeLoad?: (context: never) => unknown } };
@@ -77,8 +77,11 @@ describe("hr-core route guards (E-AC24, E-AC35, O-AC22; UX only, the API Require
         expect(redirects(EmployeeNewRoute, [PERMISSIONS.employee.manage])).toBe(false);
     });
 
-    it("/me/change-password is authenticated-only: no permission guard (BR23)", () => {
-        expect(ChangePasswordRoute.options.beforeLoad).toBeUndefined();
+    it("/me/change-password is authenticated-only: an account with no key and an employee_id passes (BR23, BR30)", () => {
+        const store = createStore();
+        store.set(currentUserAtom, { ...makeUser([]), employee_id: "0198f0c2-7a1e-7c3b-9d1e-2f6a8b4c5d70" });
+        const beforeLoad = ChangePasswordRoute.options.beforeLoad as unknown as (args: { context: { store: typeof store } }) => unknown;
+        expect(() => beforeLoad({ context: { store } })).not.toThrow();
     });
 });
 
