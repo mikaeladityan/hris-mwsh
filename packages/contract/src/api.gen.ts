@@ -2274,7 +2274,7 @@ export interface paths {
         get?: never;
         /**
          * Replace all entries of a DRAFT roster
-         * @description Idempotent by `idempotency_key` (BR32). A WARN finding never refuses the save. There is no PATCH or DELETE of a single entry. Errors: 404; 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE`, `STALE_SCOPE`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.
+         * @description Idempotent by `idempotency_key` (BR32). A WARN finding never refuses the save. There is no PATCH or DELETE of a single entry. Errors: 404; 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE`, `STALE_SCOPE`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`, `PERIOD_OVERLAP` (two periods of one employee and date overlap, BR62), `VALIDATION_ERROR`.
          */
         put: operations["scheduleSaveRosterEntries"];
         post?: never;
@@ -3730,6 +3730,11 @@ export interface components {
         SchedulePlanReason: "NO_ASSIGNMENT" | "NO_ROSTER_ENTRY" | "NO_PATTERN_VERSION" | "OUTSIDE_EMPLOYMENT" | "HALF_DAY_NO_OVERLAP" | "NO_HOURS_FOR_MODE";
         /** @description A local time, `HH:MM` (24 hours), with no zone. */
         ScheduleTime: string;
+        /**
+         * @description The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+         * @default 1
+         */
+        SchedulePeriodNo: number;
         /** @enum {string} */
         SchedulePatternType: "FIXED" | "FLEXIBLE" | "SHIFT";
         /**
@@ -3746,7 +3751,7 @@ export interface components {
             id: components["schemas"]["Guid"];
             name: string;
         };
-        /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence for the work date (A12). */
+        /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence of the work date (BR62): a date with split shifts has one answer for each period, in time order, numbered by `occurrence_no`. */
         SchedulePlannedWork: {
             work_date: components["schemas"]["ScheduleDate"];
             status: components["schemas"]["SchedulePlanStatus"];
@@ -3760,6 +3765,7 @@ export interface components {
             break_minutes: number | null;
             break_paid: boolean | null;
             holiday_work: boolean;
+            occurrence_no?: components["schemas"]["SchedulePeriodNo"];
             /** @description The type of the pattern that gave the hours (S4). Null when no pattern day answered. Attendance reads it to pick the reference times of a day (BR13 of attendance). */
             pattern_type?: components["schemas"]["SchedulePatternType"] | null;
             /** @description FLEXIBLE only (S4): the earliest start of the day. Null for FIXED, SHIFT, and a day that no FLEXIBLE row answered. */
@@ -3798,8 +3804,10 @@ export interface components {
             work_from: components["schemas"]["ScheduleTime"] | null;
             work_until: components["schemas"]["ScheduleTime"] | null;
         };
+        /** @description `planned` is the first occurrence of the day. `occurrences` lists every occurrence in time order, one for each period of the date (BR62); it holds one item for a day without split shifts. */
         ResponseMeScheduleDay: {
             planned: components["schemas"]["SchedulePlannedWork"];
+            occurrences?: components["schemas"]["SchedulePlannedWork"][];
             /** @description The state of the roster that gave the entry of the day, or null when the pattern answered. */
             roster_status: components["schemas"]["ScheduleRosterStatus"] | null;
             calendar_days: components["schemas"]["ScheduleCalendarDay"][];
@@ -3828,6 +3836,7 @@ export interface components {
             weekday: number;
             /** @description The week of the cycle that this row belongs to (BR61). Absent means 1. It never exceeds the `cycle_weeks` of the version (422 `VALIDATION_ERROR`). */
             week_no?: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
             is_day_off: boolean;
             start_time: components["schemas"]["ScheduleTime"] | null;
             end_time: components["schemas"]["ScheduleTime"] | null;
@@ -3862,7 +3871,7 @@ export interface components {
             company_id: components["schemas"]["Guid"];
             pattern_type: components["schemas"]["SchedulePatternType"];
             valid_from: components["schemas"]["ScheduleDate"];
-            /** @description Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
             days?: components["schemas"]["ScheduleDay"][];
             cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
             cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
@@ -3928,7 +3937,7 @@ export interface components {
         /** @description It adds a version and closes the open version at `valid_from` (BR2). `valid_from` is after today in the zone of every active location of the company and after the start of the previous live version. */
         RequestScheduleVersionCreate: {
             valid_from: components["schemas"]["ScheduleDate"];
-            /** @description Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
             days?: components["schemas"]["ScheduleDay"][];
             cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
             cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
@@ -3941,7 +3950,7 @@ export interface components {
         RequestScheduleVersionUpdate: {
             row_version: components["schemas"]["ScheduleRowVersion"];
             valid_from: components["schemas"]["ScheduleDate"];
-            /** @description Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
+            /** @description At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
             days?: components["schemas"]["ScheduleDay"][];
             cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
             cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
@@ -4067,10 +4076,11 @@ export interface components {
         ScheduleEmployeeVersions: {
             [key: string]: components["schemas"]["ScheduleScopeVersion"];
         };
-        /** @description `work_mode` and `wfa_area_id` are absent or null for a shift and a day off. `wfa_area_name` names the area (BR49). */
+        /** @description `work_mode` and `wfa_area_id` are absent or null for a shift and a day off. `wfa_area_name` names the area (BR49). `period_no` is the period of the date (BR62; absent means 1); a date with split shifts has one entry for each period. */
         ScheduleEntry: {
             employee_id: components["schemas"]["Guid"];
             work_date: components["schemas"]["ScheduleDate"];
+            period_no?: components["schemas"]["SchedulePeriodNo"];
             shift_id: components["schemas"]["Guid"] | null;
             shift_code: string | null;
             is_day_off: boolean;
@@ -4194,10 +4204,11 @@ export interface components {
             query: components["schemas"]["QueryEcho"];
         };
         ScheduleCycleName: string;
-        /** @description One cell of a Siklus. `day_no` counts from 1 over the days of the weeks of the Siklus; a day with no cell means "Ikut Pola Kerja". Exactly one of `shift_code`, `is_day_off` true, and `work_mode` is set (422 `VALIDATION_ERROR` otherwise). `wfa_area_id` is allowed only with WFA (BR49). A shift cell holds the code, not the id, because a Siklus outlives pattern versions. */
+        /** @description One cell of a Siklus. `day_no` counts from 1 over the days of the weeks of the Siklus; a day with no cell means "Ikut Pola Kerja". A day number holds up to 3 cells, one for each period (`period_no`, BR62; a day off is one cell). Exactly one of `shift_code`, `is_day_off` true, and `work_mode` is set (422 `VALIDATION_ERROR` otherwise). `wfa_area_id` is allowed only with WFA (BR49). A shift cell holds the code, not the id, because a Siklus outlives pattern versions. */
         ScheduleCycleCell: {
             employee_id: components["schemas"]["Guid"];
             day_no: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
             shift_code: string | null;
             is_day_off: boolean;
             work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
@@ -4221,6 +4232,7 @@ export interface components {
         ResponseScheduleCycleCell: {
             employee_id: components["schemas"]["Guid"];
             day_no: number;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
             shift_code: string | null;
             is_day_off: boolean;
             work_mode: components["schemas"]["ScheduleWorkMode"] | null;
@@ -4258,12 +4270,13 @@ export interface components {
          * @enum {string}
          */
         ScheduleCellKind: "SHIFT" | "DAY_OFF" | "FOLLOW_PATTERN" | "WORK_MODE";
-        /** @description The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE. WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds neither (422 `VALIDATION_ERROR`). */
+        /** @description The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE. WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds neither (422 `VALIDATION_ERROR`). A SHIFT or WORK_MODE value writes the period `period_no` (BR62; absent means 1) and the other periods of the date stay. DAY_OFF and FOLLOW_PATTERN clear every period of the date and take no `period_no` above 1. */
         ScheduleCellValue: {
             kind: components["schemas"]["ScheduleCellKind"];
             shift_code: string | null;
             work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
             wfa_area_id?: components["schemas"]["Guid"] | null;
+            period_no?: components["schemas"]["SchedulePeriodNo"];
         };
         /** @description The version of one `(period, employee)` pair that a bulk fill reads, changes, or removes (BR60). A period with no roster, or an employee with no entry, has the hash of the empty string. */
         ScheduleScopePeriodVersion: {
@@ -4316,10 +4329,11 @@ export interface components {
             /** @description Only for a dry run (BR60): the version of every `(period_start, employee_id)` pair that the fill reads, changes, or removes. The real request sends them back. */
             scope_versions?: components["schemas"]["ScheduleScopePeriodVersion"][];
         };
-        /** @description One cell of the roster. `shift_code` null with no `work_mode` is an explicit day off. `shift_code` null with a `work_mode` is a Tempat Kerja entry (BR46); `wfa_area_id` is allowed only with WFA (BR49). A shift code together with a mode answers 422 `VALIDATION_ERROR`. A cell "Ikut pola" has no entry (BR37). */
+        /** @description One cell of the roster. `shift_code` null with no `work_mode` is an explicit day off. `shift_code` null with a `work_mode` is a Tempat Kerja entry (BR46); `wfa_area_id` is allowed only with WFA (BR49). A shift code together with a mode answers 422 `VALIDATION_ERROR`. A cell "Ikut pola" has no entry (BR37). Split shifts (BR62): a date may hold up to 3 entries of one employee, one for each period (`period_no`, absent means 1), numbered in time order with no overlap (422 `PERIOD_OVERLAP`). A day off is one entry with period 1 and no other entry on that date. */
         ScheduleEntryInput: {
             employee_id: components["schemas"]["Guid"];
             work_date: components["schemas"]["ScheduleDate"];
+            period_no?: components["schemas"]["SchedulePeriodNo"];
             shift_code: string | null;
             work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
             wfa_area_id?: components["schemas"]["Guid"] | null;

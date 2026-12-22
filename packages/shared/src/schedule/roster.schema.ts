@@ -4,6 +4,7 @@ import {
   ScheduleDateSchema,
   ScheduleGuidSchema,
   ScheduleIdempotencyKeySchema,
+  SchedulePeriodNoSchema,
   ScheduleReasonSchema,
   ScheduleRowVersionSchema,
 } from "./common.schema.js";
@@ -87,9 +88,14 @@ export const ScheduleCellValueBaseSchema = z
     shift_code: z.union([z.literal(""), ShiftCodeSchema]).optional(),
     work_mode: z.union([z.literal(""), WorkModeSchema]).optional(),
     wfa_area_id: z.union([z.literal(""), ScheduleGuidSchema]).optional(),
+    // BR62: the period that a SHIFT or WORK_MODE value writes. Absent means 1.
+    period_no: SchedulePeriodNoSchema.optional(),
   })
   .strict();
 export const ScheduleCellValueSchema = ScheduleCellValueBaseSchema.superRefine((value, ctx) => {
+  if ((value.kind === "DAY_OFF" || value.kind === "FOLLOW_PATTERN") && (value.period_no ?? 1) > 1) {
+    ctx.addIssue({ code: "custom", path: ["period_no"], message: "Libur dan Ikut pola berlaku untuk seluruh hari" });
+  }
   const hasCode = (value.shift_code ?? "") !== "";
   const hasMode = (value.work_mode ?? "") !== "";
   const hasArea = (value.wfa_area_id ?? "") !== "";
@@ -108,6 +114,7 @@ export const toScheduleCellValue = (values: z.output<typeof ScheduleCellValueSch
     ...(values.kind === "WORK_MODE" && values.work_mode
       ? { work_mode: values.work_mode, wfa_area_id: values.work_mode === "WFA" && values.wfa_area_id ? values.wfa_area_id : null }
       : {}),
+    ...((values.kind === "SHIFT" || values.kind === "WORK_MODE") && values.period_no && values.period_no > 1 ? { period_no: values.period_no } : {}),
   }) satisfies ContractSchema<"ScheduleCellValue">;
 
 // ----- Entry save (PUT) -----
@@ -116,12 +123,18 @@ export const ScheduleEntryInputBaseSchema = z
   .object({
     employee_id: ScheduleGuidSchema,
     work_date: ScheduleDateSchema,
+    // BR62: the period of the date (split shifts). Absent means 1.
+    period_no: SchedulePeriodNoSchema.optional(),
     shift_code: ShiftCodeSchema.nullable(),
     work_mode: WorkModeSchema.nullable().optional(),
     wfa_area_id: ScheduleGuidSchema.nullable().optional(),
   })
   .strict();
 export const ScheduleEntryInputSchema = ScheduleEntryInputBaseSchema.superRefine((value, ctx) => {
+  // A day off (null code, no mode) is the one entry of its date: it takes no period above 1.
+  if (value.shift_code === null && !value.work_mode && (value.period_no ?? 1) > 1) {
+    ctx.addIssue({ code: "custom", path: ["period_no"], message: "Libur berlaku untuk seluruh hari" });
+  }
   if (value.work_mode && value.shift_code !== null) ctx.addIssue({ code: "custom", path: ["work_mode"], message: "Sel shift tidak boleh punya Tempat Kerja" });
   if (value.wfa_area_id && value.work_mode !== "WFA") ctx.addIssue({ code: "custom", path: ["wfa_area_id"], message: "Area WFA hanya untuk Tempat Kerja WFA" });
 });
@@ -131,6 +144,7 @@ export const toScheduleEntryInput = (values: z.output<typeof ScheduleEntryInputS
     employee_id: values.employee_id,
     work_date: values.work_date,
     shift_code: values.shift_code,
+    ...(values.period_no && values.period_no > 1 ? { period_no: values.period_no } : {}),
     ...(values.work_mode ? { work_mode: values.work_mode, wfa_area_id: values.work_mode === "WFA" ? (values.wfa_area_id ?? null) : null } : {}),
   }) satisfies ContractSchema<"ScheduleEntryInput">;
 
@@ -143,15 +157,32 @@ export const RequestScheduleEntriesSaveBaseSchema = z
     scope_versions: z.array(ScheduleScopeEmployeeVersionSchema).max(500).optional(),
   })
   .strict();
-// BR12, AC62: one employee has one entry per date in a save body.
+// BR12, AC62, BR62: one employee has one entry per date and period in a save body. The periods of one date are 1 to k
+// with no gap, and a day off is the only entry of its date.
 // BR60: a scoped save has one version per scoped employee and no entry outside the scope.
 export const RequestScheduleEntriesSaveSchema = RequestScheduleEntriesSaveBaseSchema.superRefine((value, ctx) => {
   const seen = new Set<string>();
+  const periodsByDate = new Map<string, { periods: number[]; dayOff: number | null; first: number }>();
   value.entries.forEach((entry, index) => {
-    const key = `${entry.employee_id}|${entry.work_date}`;
-    if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["entries", index], message: "Satu pegawai hanya boleh punya satu entri per tanggal" });
+    const period = entry.period_no ?? 1;
+    const key = `${entry.employee_id}|${entry.work_date}|${period}`;
+    if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["entries", index], message: "Satu pegawai hanya boleh punya satu entri per tanggal dan periode" });
     seen.add(key);
+    const dateKey = `${entry.employee_id}|${entry.work_date}`;
+    const current = periodsByDate.get(dateKey) ?? { periods: [], dayOff: null, first: index };
+    current.periods.push(period);
+    if (entry.shift_code === null && !entry.work_mode) current.dayOff = index;
+    periodsByDate.set(dateKey, current);
   });
+  for (const { periods, dayOff, first } of periodsByDate.values()) {
+    const sorted = [...periods].sort((a, b) => a - b);
+    if (!sorted.every((period, position) => period === position + 1)) {
+      ctx.addIssue({ code: "custom", path: ["entries", first], message: "Periode dalam satu hari harus berurutan mulai dari 1" });
+    }
+    if (dayOff !== null && periods.length > 1) {
+      ctx.addIssue({ code: "custom", path: ["entries", dayOff], message: "Libur tidak boleh bersama periode kerja" });
+    }
+  }
   scopeIssues(value, ctx);
 });
 export type RequestScheduleEntriesSaveFormValues = z.input<typeof RequestScheduleEntriesSaveSchema>;
