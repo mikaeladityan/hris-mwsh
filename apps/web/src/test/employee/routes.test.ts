@@ -145,13 +145,13 @@ const sourceOf = (file: string): string => {
 };
 
 describe("shells link to each other and stay thin (FA01)", () => {
+    // `employees/index.tsx` (T38) and `change-password/index.tsx` (T37) hold their real components now: their links
+    // are tested in `employee-list.test.tsx` and `me/change-password.test.tsx`. The thin check below still covers them.
     it.each([
-        ["employees/index.tsx", ["/employees/new"]],
         ["employees/new.tsx", ["/employees"]],
         ["employees/$id/index.tsx", ["/employees", "/employees/$id/assignments/new"]],
         ["employees/$id/assignments/new.tsx", ["/employees/$id"]],
         ["contracts/expiring.tsx", ["/employees"]],
-        ["change-password/index.tsx", ["/"]],
         ["system-settings/master-data/contract-types.tsx", ["/system-settings"]],
     ])("%s links to %j", (file, targets) => {
         for (const target of targets) expect(sourceOf(file)).toContain(`to="${target}"`);
