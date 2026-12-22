@@ -117,19 +117,6 @@ func (q *Queries) CountLookupDivisions(ctx context.Context, search pgtype.Text) 
 	return total, err
 }
 
-const countLookupPositions = `-- name: CountLookupPositions :one
-SELECT count(*)::int AS total
-FROM positions
-WHERE $1::text IS NULL OR strpos(lower(name), lower($1::text)) > 0
-`
-
-func (q *Queries) CountLookupPositions(ctx context.Context, search pgtype.Text) (int32, error) {
-	row := q.db.QueryRow(ctx, countLookupPositions, search)
-	var total int32
-	err := row.Scan(&total)
-	return total, err
-}
-
 const deleteContractType = `-- name: DeleteContractType :one
 DELETE FROM contract_types WHERE id = $1::text RETURNING name
 `
@@ -513,38 +500,40 @@ func (q *Queries) LookupDivisions(ctx context.Context, arg LookupDivisionsParams
 	return items, nil
 }
 
-const lookupPositions = `-- name: LookupPositions :many
-SELECT id, name, true::boolean AS active
-FROM positions
-WHERE $1::text IS NULL OR strpos(lower(name), lower($1::text)) > 0
-ORDER BY lower(name) ASC, id ASC
-LIMIT $3::int OFFSET $2::int
+const lookupPositionRoles = `-- name: LookupPositionRoles :many
+SELECT p.id, p.name, p.is_system, r.slug AS role_slug
+FROM positions p
+LEFT JOIN roles r ON r.position_id = p.id
+WHERE $1::text IS NULL OR strpos(lower(p.name), lower($1::text)) > 0
+ORDER BY lower(p.name) ASC, p.id ASC, r.slug ASC
 `
 
-type LookupPositionsParams struct {
-	Search    pgtype.Text
-	RowOffset int32
-	RowLimit  int32
+type LookupPositionRolesRow struct {
+	ID       string
+	Name     string
+	IsSystem bool
+	RoleSlug pgtype.Text
 }
 
-type LookupPositionsRow struct {
-	ID     string
-	Name   string
-	Active bool
-}
-
-// Every position. Only id, name, and active leave the query: no rank, no flags (BR24, AB7).
-// A position has no soft delete, so it is always active.
-func (q *Queries) LookupPositions(ctx context.Context, arg LookupPositionsParams) ([]LookupPositionsRow, error) {
-	rows, err := q.db.Query(ctx, lookupPositions, arg.Search, arg.RowOffset, arg.RowLimit)
+// One row per position and Role (a position with no Role gives one row with no slug). The service keeps a
+// position unless every Role of it is protected (rbac.IsProtectedRole, BR13), then pages the result. The flags
+// and slugs never leave the service (BR24, AB7). A position has no soft delete, so it is always active.
+// The table holds a few dozen rows, so the query has no limit.
+func (q *Queries) LookupPositionRoles(ctx context.Context, search pgtype.Text) ([]LookupPositionRolesRow, error) {
+	rows, err := q.db.Query(ctx, lookupPositionRoles, search)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []LookupPositionsRow{}
+	items := []LookupPositionRolesRow{}
 	for rows.Next() {
-		var i LookupPositionsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Active); err != nil {
+		var i LookupPositionRolesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.IsSystem,
+			&i.RoleSlug,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

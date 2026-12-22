@@ -103,19 +103,16 @@ SELECT count(*)::int AS total
 FROM divisions
 WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0;
 
--- name: LookupPositions :many
--- Every position. Only id, name, and active leave the query: no rank, no flags (BR24, AB7).
--- A position has no soft delete, so it is always active.
-SELECT id, name, true::boolean AS active
-FROM positions
-WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0
-ORDER BY lower(name) ASC, id ASC
-LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
-
--- name: CountLookupPositions :one
-SELECT count(*)::int AS total
-FROM positions
-WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0;
+-- name: LookupPositionRoles :many
+-- One row per position and Role (a position with no Role gives one row with no slug). The service keeps a
+-- position unless every Role of it is protected (rbac.IsProtectedRole, BR13), then pages the result. The flags
+-- and slugs never leave the service (BR24, AB7). A position has no soft delete, so it is always active.
+-- The table holds a few dozen rows, so the query has no limit.
+SELECT p.id, p.name, p.is_system, r.slug AS role_slug
+FROM positions p
+LEFT JOIN roles r ON r.position_id = p.id
+WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(p.name), lower(sqlc.narg(search)::text)) > 0
+ORDER BY lower(p.name) ASC, p.id ASC, r.slug ASC;
 
 -- ── contract types (BR16, BR24) ───────────────────────────────────────────────
 

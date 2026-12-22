@@ -163,6 +163,38 @@ func TestTheLookupsFilterBySearchAndPage(t *testing.T) {
 	}
 }
 
+// BR13 and BR24: the position lookup leaves out a position that an assignment write can never save. That is a system
+// position, and a position whose every Role is protected (the developer Role, or a Role on a system position), the
+// predicate rbac.IsProtectedRole. A position with no Role and a position with a normal Role stay in the list
+// (positive controls). The developer Role has one slug, so only its position is hidden.
+func TestThePositionLookupLeavesOutSystemAndDeveloperPositions(t *testing.T) {
+	e := newHTTPEnv(t)
+	system := e.namedPosition(1, "Posisi Sistem", nil)
+	mustExec(t, e.pool, `UPDATE positions SET is_system = true WHERE id = $1`, system)
+	developer := e.namedPosition(2, "Posisi Developer", nil)
+	normal := e.namedPosition(3, "Posisi Biasa", nil)
+	e.namedPosition(4, "Posisi Kosong", nil)
+	mustExec(t, e.pool, `INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at)
+		VALUES ('role-system', 'role-system', $1, $2, '{}', now()),
+		       ('developer', 'developer', $1, $3, '{}', now()),
+		       ('normal', 'normal', $1, $4, '{}', now())`,
+		divID, system, developer, normal)
+
+	list := data[contract.ResponseOrganizationLookupList](t, e.do(http.MethodGet, positionLookupPath+"?search=posisi", e.token("hr2"), nil), http.StatusOK)
+	var names []string
+	for _, item := range list.Items {
+		names = append(names, item.Name)
+	}
+	if got := strings.Join(names, ","); got != "Posisi Biasa,Posisi Kosong" || list.Total != 2 {
+		t.Fatalf("positions = %s (total %d), want Posisi Biasa,Posisi Kosong (2)", got, list.Total)
+	}
+	// The positions of the account fixtures stay: a system or developer position is the only one hidden.
+	all := data[contract.ResponseOrganizationLookupList](t, e.do(http.MethodGet, positionLookupPath, e.token("hr2"), nil), http.StatusOK)
+	if all.Total != len(all.Items) || all.Total < 3 {
+		t.Fatalf("total = %d with %d items", all.Total, len(all.Items))
+	}
+}
+
 // A suspended account fails RequireActive with 403, so a lookup is not open to every token (S01).
 func TestTheLookupsAnswer403ToAnAccountThatIsNotActive(t *testing.T) {
 	e := newHTTPEnv(t)
