@@ -116,7 +116,7 @@ describe("ImportStepUpload (T26)", () => {
         expect(rules.textContent).toContain("5 MiB");
         expect(rules.textContent).toContain("1.000 baris");
         expect(rules.textContent).toContain("#");
-        expect(rules.textContent).toContain("Ekspor Talenta");
+        expect(rules.textContent).toContain("ekspor Talenta");
     });
 
     it("AC109 UI: required columns carry a mark and optional columns do not", () => {
@@ -208,7 +208,7 @@ describe("ImportStepUpload (T26)", () => {
         render(<ImportStepUpload onUploaded={vi.fn()} />);
         const alert = screen.getByTestId("import-upload-error");
         expect(alert.textContent).toContain("Kolom tidak dikenal: password");
-        expect(alert.textContent).toContain("Unggah ulang");
+        expect(alert.textContent).toContain("unggah ulang");
     });
 
     it("a 413 refusal shows its message in step 1", () => {
