@@ -1,5 +1,6 @@
-import { useForm, type Resolver } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { Form } from "@/components/ui/form/main";
@@ -13,26 +14,19 @@ import {
     RequestContractTypeCreateSchema,
     toRequestContractTypeCreate,
     toRequestContractTypeUpdate,
-    type RequestContractTypeCreateFormValues,
 } from "@hris/shared/organization/contract-type.schema";
 import { useFormContractType } from "../use.organization";
 import { CATEGORY_LABELS } from "./contract-type-columns";
 
-type Values = Omit<RequestContractTypeCreateFormValues, "default_months"> & { default_months: number | null; active: boolean };
-
 const CATEGORY_OPTIONS = Object.entries(CATEGORY_LABELS).map(([value, label]) => ({ value, label }));
 
-/** The fields of the shared schema. An empty months box is `null` in the form; the schema reads it as no value. */
-const schemaInput = (values: Values) => ({ name: values.name, category: values.category, default_months: values.default_months ?? undefined });
-
-// The schema has no `active` and would drop it from the result: the edit flag goes back in.
-const resolver: Resolver<Values> = async (values, context, options) => {
-    const schemaResolver = zodResolver(RequestContractTypeCreateSchema) as unknown as Resolver<ReturnType<typeof schemaInput>>;
-    const result = await schemaResolver(schemaInput(values), context, options as unknown as Parameters<typeof schemaResolver>[2]);
-    return Object.keys(result.errors).length > 0
-        ? ({ values: {}, errors: result.errors } as Awaited<ReturnType<Resolver<Values>>>)
-        : ({ values: { ...values, ...result.values, default_months: result.values.default_months ?? null }, errors: {} } as Awaited<ReturnType<Resolver<Values>>>);
-};
+// The form schema is the shared create schema with two form-only changes: the edit flag `active`, and an empty months
+// box that is `null` (the box has no "no value"). The months rule itself stays the shared one.
+const ContractTypeFormSchema = RequestContractTypeCreateSchema.extend({
+    default_months: RequestContractTypeCreateSchema.shape.default_months.unwrap().nullable(),
+    active: z.boolean(),
+});
+type Values = z.infer<typeof ContractTypeFormSchema>;
 
 /** What changed from the stored row. A PATCH body has at least one field (BR16). */
 function changes(values: Values, row: ResponseContractTypeDTO) {
@@ -69,8 +63,9 @@ export function ContractTypePanel({ target, onClose }: Props) {
 function ContractTypePanelBody({ row, onClose }: { row?: ResponseContractTypeDTO; onClose: () => void }) {
     const { create, update } = useFormContractType();
     const form = useForm<Values>({
-        resolver,
-        defaultValues: { name: row?.name ?? "", category: row?.category ?? ("" as Values["category"]), default_months: row?.default_months ?? null, active: row?.active ?? true },
+        resolver: zodResolver(ContractTypeFormSchema),
+        // A new type has no category until HR picks one.
+        defaultValues: { name: row?.name ?? "", category: row?.category, default_months: row?.default_months ?? null, active: row?.active ?? true },
     });
     const errors = form.formState.errors;
     const saving = create.isPending || update.isPending;
@@ -78,7 +73,7 @@ function ContractTypePanelBody({ row, onClose }: { row?: ResponseContractTypeDTO
     const onSubmit = form.handleSubmit(async (values) => {
         try {
             if (!row) {
-                await create.mutateAsync(toRequestContractTypeCreate(RequestContractTypeCreateSchema.parse(schemaInput(values))));
+                await create.mutateAsync(toRequestContractTypeCreate({ name: values.name, category: values.category, default_months: values.default_months ?? undefined }));
             } else {
                 const body = changes(values, row);
                 if (Object.keys(body).length === 0) return onClose();
