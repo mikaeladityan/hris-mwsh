@@ -114,6 +114,13 @@ Commands run in this worktree on `10c555c`, all exit 0:
 
 Expected scan error: the diff from the merge base includes the contract lock `b0dc136` (an `apps/api` migration). The scan then asks for `backend-security-review` evidence. That file belongs to the `be` and `ARC` tracks and does not exist yet. The fe track writes no backend evidence. The error disappears when the `be` evidence exists.
 
-Re-review: scan output follows in the next commit.
+Re-review: `bun run check:security -- --base 2d47231 --head HEAD` on `49f2fce` (after `git fetch origin main staging`) printed:
+
+```
+EVIDENCE Evidence is missing backend-security-review
+security-quality: FAIL (0 finding(s), 1 evidence error(s))
+```
+
+The scan has 0 source findings (FSEC rules) and no fe evidence error. The one error is the expected missing backend evidence (see "Expected scan error" above); it is not written here. The fe evidence file passes its own checks: Scope names `apps/web`, the skill name is present, and the last `Status:` line is `Status: PASS`.
 
 Status: PASS
