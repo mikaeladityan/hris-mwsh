@@ -21,11 +21,11 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	svc := newServiceFromDeps(d)
 	h := handler{svc: svc}
 
-	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
+	route := routeFunc(func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm}, extra...)
 		chain = append(chain, d.Validate)
 		mux.Handle(pattern, httpx.Chain(httpx.Handler(fn), chain...))
-	}
+	})
 
 	read := middleware.RequirePerm(rbac.EmployeeRead)
 	manage := middleware.RequirePerm(rbac.EmployeeManage)
@@ -50,4 +50,6 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/employees/{id}/sensitive", h.getSensitive, middleware.RequirePerm(rbac.EmployeeSensitiveRead))
 	route("POST "+basePath+"/employees/{id}/account/email", h.setAccountEmail, noActAs(manage),
 		middleware.BodyLimit(editBodyLimit, "Account email body exceeds 64 KiB"))
+
+	registerImportRoutes(route, h)
 }
