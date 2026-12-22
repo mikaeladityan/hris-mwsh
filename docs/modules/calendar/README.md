@@ -230,10 +230,10 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | # | Category | Status | Source |
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | `Problem and impact`; issue #33 |
-| C2 | Actors, permissions, scope | Clear | `Actors and permissions`; ADR 0035. Key names are a proposal (ASSUMPTION A5) |
+| C2 | Actors, permissions, scope | Clear | `Actors and permissions`; ADR 0035. Key names are a proposal that `feature-design` confirms (Decision A5) |
 | C3 | Scope and non-goals | Clear | `Scope`; Q3 default |
 | C4 | Rules and examples | Clear | BR1–BR22, AC1–AC33 |
-| C5 | Data, lifecycle, delete strategy | Clear | BR1, BR2, BR9 (nothing is deleted; D11); retention is ASSUMPTION A4 |
+| C5 | Data, lifecycle, delete strategy | Clear | BR1, BR2, BR9 (nothing is deleted; D11); retention: Decision A4 |
 | C6 | States and transitions | Clear | Request: pending → approved, rejected, expired, cancelled (BR7, BR8). Entry: live, cancelled |
 | C7 | UX flow and list mode | Partial | Screens go to `ui.md` in `feature-design`. List mode per screen: ask in design (`AGENTS.md` → Open decisions) |
 | C8 | Edge, failure, abuse cases | Clear | AB1–AB7; time zone edge AC13 |
@@ -247,20 +247,18 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 
 ### Session 2026-12-22
 
-The coordinator stopped before it relayed the user's answers (agent mail, 2026-12-22). The agent decided each
-round-1 question itself and took the recommended default. The user's earlier instruction is "follow the
-documents, discovery, and standard best practice" (task brief). Each row below is open for the user at the Ready stop.
+Round 1 was answered by the user on 2026-12-22: option 1 for Q1, Q2, and Q3. Round 2 (Ready stop, the same day): the user answered "ya" and confirmed the other defaults as decisions. Rows A1–A7 are user decisions, no longer ASSUMPTION.
 
-- Q1 (model: target per group and location) → A: named calendar per company; each location links to one calendar by a dated assignment; a location without a link uses the company default calendar; an entry may limit itself to employee types. A mall calendar is a calendar that the mall's stores link to. (default, agent; source: Oracle schedule resolution; `locations` and employee type exist)
-- Q2 (approval engine) → A: the step definitions stay in Settings workflow (process `calendar.change_approval`); the step instances are in `calendar`, run by a small shared platform package; Settings code is not refactored. (default, agent; source: `docs/modules/settings/data.md:76-78`, A02, A08)
-- Q3 (content of the mall calendar) → A: day status per date and a name only. Mall opening hours belong to `schedule` (#32). (default, agent; source: PRD rows `schedule`)
-- ASSUMPTION A1: the issue lists "handling of a holiday that falls on a specific workday" as a Settings parameter. The only handling that the issue and the analysis allow is "no automatic move" (BR5). It is an invariant, so no parameter exists for it. A different handling is a new decision. → BR5 applies; the start bundle shows it.
-- ASSUMPTION A2: a calendar of company A is not shared with company B; HR enters national holidays once per company. A copy tool is a non-goal. → the start bundle shows it.
-- ASSUMPTION A3: a step approver does not enter the password again (Settings BR16 does, for sensitive values). A calendar change is not a sensitive parameter. [Guessing]
-- ASSUMPTION A4: entries, requests, and assignments are kept with no deletion job, because they are history. Final retention is OD-011 (open decision of the business analysis). → no cleanup job.
-- ASSUMPTION A5: the permission keys `calendar:read`, `calendar:manage`, `calendar:approve` are a proposal; `feature-design` confirms them with the levels in `permissions.yaml`.
-- ASSUMPTION A6: the cap of 100 items per request (BR22) and the rule that a date "has begun" at any active location of the company are copied from the Settings pattern. [Guessing for 100]
-- ASSUMPTION A7: no employee-facing view of the calendar in this job; schedule and attendance screens will show holidays.
+- Q1 (model: target per group and location) → A: named calendar per company; each location links to one calendar by a dated assignment; a location without a link uses the company default calendar; an entry may limit itself to employee types. A mall calendar is a calendar that the mall's stores link to. (user decision 2026-12-22; source: Oracle schedule resolution; `locations` and employee type exist)
+- Q2 (approval engine) → A: the step definitions stay in Settings workflow (process `calendar.change_approval`); the step instances are in `calendar`, run by a small shared platform package; Settings code is not refactored. (user decision 2026-12-22; source: `docs/modules/settings/data.md:76-78`, A02, A08)
+- Q3 (content of the mall calendar) → A: day status per date and a name only. Mall opening hours belong to `schedule` (#32). (user decision 2026-12-22; source: PRD rows `schedule`)
+- Decision A1 (user decision 2026-12-22, round 2): the issue lists "handling of a holiday that falls on a specific workday" as a Settings parameter. The only handling that the issue and the analysis allow is "no automatic move" (BR5). It is an invariant, so no parameter exists for it. A different handling is a new decision. → BR5 applies; the start bundle shows it.
+- Decision A2 (user decision 2026-12-22, round 2): a calendar of company A is not shared with company B; HR enters national holidays once per company. A copy tool is a non-goal. → the start bundle shows it.
+- Decision A3 (user decision 2026-12-22, round 2): a step approver does not enter the password again (Settings BR16 does, for sensitive values). A calendar change is not a sensitive parameter. [Guessing]
+- Decision A4 (user decision 2026-12-22, round 2): entries, requests, and assignments are kept with no deletion job, because they are history. Final retention is OD-011 (open decision of the business analysis). → no cleanup job.
+- Decision A5 (user decision 2026-12-22, round 2): the permission keys `calendar:read`, `calendar:manage`, `calendar:approve` are a proposal; `feature-design` confirms them with the levels in `permissions.yaml`.
+- Decision A6 (user decision 2026-12-22, round 2): the cap of 100 items per request (BR22) and the rule that a date "has begun" at any active location of the company are copied from the Settings pattern. [Guessing for 100]
+- Decision A7 (user decision 2026-12-22, round 2): no employee-facing view of the calendar in this job; schedule and attendance screens will show holidays.
 
 Dependencies on the parallel pipelines (not designed here):
 - `feature/company-access-scope` (user, rbac, activity-log): the activity log lines of calendar hold no personal data, so no blocker. Company filtering of log rows lands there.
@@ -269,9 +267,14 @@ Dependencies on the parallel pipelines (not designed here):
 
 ## Ready
 
-Ready: pending. The Ready stop is not confirmed by the user: no answer reached this session (see Clarifications).
+Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7). 22 rules, 33 examples, 0 ASSUMPTION (A1–A7 are user decisions), 7 abuse cases.
+
+SA hand-off (2026-12-22, solo mode):
+- The module has screens: `SA` still writes the `ui.md` requirements (`feature-design` step 6 part A). PRD row: `ready`, Next `SA`.
+- Self-review SA: every BR has an AC; each rejecting rule has a negative AC; the time zone edge has a number check (AC13: 2026-12-24 23:30 WIB is 2026-12-25 00:30 WITA); coverage C7 and C12 stay Partial by design (screens and terms are written in design).
+- Open items for `ARC`: the place and shape of the shared approval-step package (one design for `calendar` and `privacy-notice`); the permission key names and levels (Decision A5); the exclusion that enforces BR10 for employee-type targets.
+- SA executor: claude:sonnet (this session).
 
 ## Open questions
 
-- Confirm or change the defaults of Q1–Q3 and ASSUMPTION A1–A7 — owner: user, blocks: Ready.
 - Place and shape of the shared approval-step package — owner: ARC (feature-design), blocks: plan.

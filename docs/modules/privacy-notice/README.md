@@ -143,7 +143,7 @@ A "business date" is passed by the caller (as in Settings).
 | BR8 | The audience has at least one company, and optionally employee types. Every company of the audience must be in the access list of the actor; otherwise 404. | ADR 0035; S05 | service | planned |
 | BR9 | On a business date, the required version of an employee is the published material version whose audience holds the company of the employee and the employee type of its effective assignment on that date, with the latest published time (a tie goes to the higher number). When none exists, nothing is required. An account without an employee is never required. | Issue #19; Q4 | reader | planned |
 | BR10 | An employee is compliant when it has an acknowledgement of a version published at or after the required version. An acknowledgement of a later minor version counts. | Issue #19 ("a minor change does not block") | reader | planned |
-| BR11 | The grace period D (days) is the Settings parameter `privacy_notice.ack_grace_days`, seed 0, read on the business date. For an employee that has at least one earlier acknowledgement, the requirement starts when the business date reaches the published date plus D days. An employee with no acknowledgement has no grace. The published date is the local date by `BUSINESS_TIME_ZONE`. | Q5 (default, agent) | reader | planned |
+| BR11 | The grace period D (days) is the Settings parameter `privacy_notice.ack_grace_days`, seed 0, read on the business date. For an employee that has at least one earlier acknowledgement, the requirement starts when the business date reaches the published date plus D days. An employee with no acknowledgement has no grace. The published date is the local date by `BUSINESS_TIME_ZONE`. | Q5 (user decision 2026-12-22) | reader | planned |
 | BR12 | Only the employee of the signed-in account acknowledges, for itself. The request has no employee id. An act-as session is refused (403). No permission key allows an acknowledgement for another employee; HR cannot do it. An account without an employee gets 404. | Issue #19 ("HR must not acknowledge on behalf of an employee"); Settings BR37 | service | planned |
 | BR13 | An acknowledgement names the version id and the content hash. It is accepted only for the latest published version of the audience of the employee. An older version, or a hash that does not match, answers 409 `VERSION_NOT_CURRENT`, and the body names the current version. | Issue #19 ("the exact version"); UU 27/2022 proof | service | planned |
 | BR14 | An acknowledgement row holds: employee, version, content hash, account, and server time. It is unique per employee and version. A repeat returns the existing row and creates no second one. No endpoint changes or deletes a row. | Issue #19; NIST AU-9 | DB unique + trigger | planned |
@@ -236,20 +236,19 @@ Required: the module touches personal-data consent, permissions, and scoped data
 
 ### Session 2026-12-22
 
-The coordinator stopped before it relayed the user's answers (agent mail, 2026-12-22). The agent decided each
-round-1 question itself and took the recommended default. Each row is open for the user at the Ready stop.
+Round 1 was answered by the user on 2026-12-22: option 1 for Q2, Q4, and Q5. Round 2 (Ready stop, the same day): the user answered "ya" and confirmed the other defaults as decisions. Rows A1–A8 are user decisions, no longer ASSUMPTION.
 
-- Q2 (approval engine) → A: the step definitions stay in Settings workflow (process `privacy_notice.publication`); the step instances are in `privacy-notice`, run by the platform package that `calendar` also uses. (default, agent; source: `docs/modules/settings/data.md:76-78`, A02, A08)
-- Q4 (who decides "material") → A: the author selects categories from a Settings list; a Settings parameter names the material categories; a version with one material category is material. The seed categories are `NEW_DATA_CATEGORY`, `NEW_PURPOSE`, `NEW_RECIPIENT`, `LONGER_RETENTION`, `NEW_COLLECTION_METHOD`, `WORDING_ONLY`, `CONTACT_UPDATE`; the first five are material. (default, agent; seeds are [Guessing])
-- Q5 (grace period) → A: parameter `privacy_notice.ack_grace_days`, seed 0, range 0 to 90 [Guessing], so the first behavior is the one of issue #19 (block at once). An employee with no acknowledgement has no grace. (default, agent)
-- ASSUMPTION A1: the audience is the set of companies and optional employee types chosen by the author; the default in the form is every ACTIVE employee of the chosen companies. → BR8.
-- ASSUMPTION A2: the notice text is plain text, Indonesian only, at most 20,000 characters. [Guessing for the limit] → BR20.
-- ASSUMPTION A3: a submit is refused while a step has no holder, to show OD-012 at once instead of a version that waits for ever. [Guessing] → BR5.
-- ASSUMPTION A4: acknowledgement rows and versions are kept with no deletion job. Final retention is OD-011 and the data-protection row. → no cleanup job.
-- ASSUMPTION A5: the permission keys are a proposal; the self-service routes live in `me` or get an archtest exception (S01 names `modules/me` only). ARC decides in design.
-- ASSUMPTION A6: when no version is published, nothing is required (reader answers required = no). Otherwise a new deployment would block all attendance. [Guessing] → BR15.
-- ASSUMPTION A7: one workflow version for all companies; a per-company workflow version is not used for notices. → BR3.
-- ASSUMPTION A8: the published date for the grace period uses `BUSINESS_TIME_ZONE`, not the time zone of the location. → BR11.
+- Q2 (approval engine) → A: the step definitions stay in Settings workflow (process `privacy_notice.publication`); the step instances are in `privacy-notice`, run by the platform package that `calendar` also uses. (user decision 2026-12-22; source: `docs/modules/settings/data.md:76-78`, A02, A08)
+- Q4 (who decides "material") → A: the author selects categories from a Settings list; a Settings parameter names the material categories; a version with one material category is material. The seed categories are `NEW_DATA_CATEGORY`, `NEW_PURPOSE`, `NEW_RECIPIENT`, `LONGER_RETENTION`, `NEW_COLLECTION_METHOD`, `WORDING_ONLY`, `CONTACT_UPDATE`; the first five are material. (user decision 2026-12-22; the seed category names are [Guessing])
+- Q5 (grace period) → A: parameter `privacy_notice.ack_grace_days`, seed 0, range 0 to 90 [Guessing], so the first behavior is the one of issue #19 (block at once). An employee with no acknowledgement has no grace. (user decision 2026-12-22; the range 0 to 90 is [Guessing])
+- Decision A1 (user decision 2026-12-22, round 2): the audience is the set of companies and optional employee types chosen by the author; the default in the form is every ACTIVE employee of the chosen companies. → BR8.
+- Decision A2 (user decision 2026-12-22, round 2): the notice text is plain text, Indonesian only, at most 20,000 characters. [Guessing for the limit] → BR20.
+- Decision A3 (user decision 2026-12-22, round 2): a submit is refused while a step has no holder, to show OD-012 at once instead of a version that waits for ever. [Guessing] → BR5.
+- Decision A4 (user decision 2026-12-22, round 2): acknowledgement rows and versions are kept with no deletion job. Final retention is OD-011 and the data-protection row. → no cleanup job.
+- Decision A5 (user decision 2026-12-22, round 2): the permission keys are a proposal; the self-service routes live in `me` or get an archtest exception (S01 names `modules/me` only). ARC decides in design.
+- Decision A6 (user decision 2026-12-22, round 2): when no version is published, nothing is required (reader answers required = no). Otherwise a new deployment would block all attendance. [Guessing] → BR15.
+- Decision A7 (user decision 2026-12-22, round 2): one workflow version for all companies; a per-company workflow version is not used for notices. → BR3.
+- Decision A8 (user decision 2026-12-22, round 2): the published date for the grace period uses `BUSINESS_TIME_ZONE`, not the time zone of the location. → BR11.
 
 Dependencies on the parallel pipelines (not designed here):
 - `feature/company-access-scope` (user, rbac, activity-log): activity log lines hold the employee number and the version number only (BR19). Company filtering of log rows lands there.
@@ -259,10 +258,15 @@ Dependencies on the parallel pipelines (not designed here):
 
 ## Ready
 
-Ready: pending. The Ready stop is not confirmed by the user: no answer reached this session (see Clarifications).
+Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7). 23 rules, 34 examples, 0 ASSUMPTION (A1–A8 are user decisions), 9 abuse cases.
+
+SA hand-off (2026-12-22, solo mode):
+- The module has screens: `SA` still writes the `ui.md` requirements (`feature-design` step 6 part A). PRD row: `ready`, Next `SA`.
+- Self-review SA: every BR has an AC; each rejecting rule has a negative AC; the grace example is computed (AC16: published 2027-03-01, D = 7, compliant on 2027-03-07, not compliant on 2027-03-08); coverage C7, C10, and C12 stay Partial by design (screens, retention, and terms are written in design or by the business).
+- Open items for `ARC`: the shared approval-step package (one design with `calendar`); the place of the self-service routes (Decision A5); the permission key names and levels; the trigger or constraint that keeps acknowledgement rows append-only (BR14).
+- SA executor: claude:sonnet (this session).
 
 ## Open questions
 
-- Confirm or change the defaults of Q2, Q4, Q5 and ASSUMPTION A1–A8 — owner: user, blocks: Ready.
 - The place of the self-service routes (`me` or a new archtest exception) — owner: ARC (feature-design), blocks: plan.
 - The owner of Legal/Compliance (OD-012) — owner: the board (business), blocks: production publish, not the design.
