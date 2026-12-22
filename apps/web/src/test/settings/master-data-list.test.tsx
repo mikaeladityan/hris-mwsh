@@ -28,6 +28,7 @@ const hooks = vi.hoisted(() => ({
     useCompanyList: vi.fn(),
     useLocationList: vi.fn(),
     useReferenceItemList: vi.fn(),
+    useLookupCompanies: vi.fn(),
     form: {} as Record<string, { mutateAsync: ReturnType<typeof vi.fn>; isPending: boolean }>,
     action: {} as Record<string, { mutateAsync: ReturnType<typeof vi.fn>; isPending: boolean }>,
     lookupCompanies: undefined as unknown,
@@ -46,7 +47,7 @@ vi.mock("@/features/settings/master-data/use.master-data", () => ({
     useActionMasterData: () => hooks.action,
 }));
 vi.mock("@/features/settings/lookup/use.lookup", () => ({
-    useLookupCompanies: () => hooks.lookupCompanies,
+    useLookupCompanies: (...args: unknown[]) => { hooks.useLookupCompanies(...args); return hooks.lookupCompanies; },
     useLookupReferenceItems: () => hooks.lookupItems,
     useLookupLocations: () => hooks.lookupCompanies,
 }));
@@ -252,6 +253,41 @@ describe("Master data panel: reference list item (AC36)", () => {
         await waitFor(() =>
             expect(hooks.form.updateItem!.mutateAsync).toHaveBeenCalledWith({ kind: "employee_type", id: ID, body: { name: "Kontrak Baru", sort_order: 10 } }),
         );
+    });
+});
+
+describe("Locations list: Perusahaan filter (security review F2)", () => {
+    it("is a searchable combobox that asks the lookup with the typed term", async () => {
+        renderList("locations", ADMIN);
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Perusahaan" }));
+        fireEvent.change(await screen.findByPlaceholderText("Cari perusahaan..."), { target: { value: "satu" } });
+
+        await waitFor(() => expect(hooks.useLookupCompanies).toHaveBeenCalledWith({ search: "satu" }));
+    });
+
+    it("picks a company into the URL filter", async () => {
+        renderList("locations", ADMIN);
+
+        fireEvent.click(screen.getByRole("combobox", { name: "Perusahaan" }));
+        fireEvent.click(await screen.findByRole("option", { name: /Perusahaan Satu/ }));
+
+        expect(onSearchChange).toHaveBeenCalledWith({ company_id: ID });
+    });
+
+    it("shows the name of a company id from the URL", () => {
+        renderList("locations", ADMIN, { company_id: ID });
+
+        expect(within(screen.getByRole("combobox", { name: "Perusahaan" })).getByText("Perusahaan Satu")).toBeTruthy();
+    });
+
+    it("loads the next lookup page while the id of the URL is not yet found", () => {
+        const next = vi.fn();
+        hooks.lookupCompanies = { ...feed([{ id: TYPE_ID, code: "C02", name: "Perusahaan Dua", active: true }]), hasNextPage: true, fetchNextPage: next };
+
+        renderList("locations", ADMIN, { company_id: ID });
+
+        expect(next).toHaveBeenCalled();
     });
 });
 

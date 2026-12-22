@@ -6,40 +6,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useDebouncedUrlInput } from "@/shared/hooks";
-import { useLookupCompanies } from "@/features/settings/lookup/use.lookup";
 import { MASTER_DATA_LISTS, type MasterDataList as MasterDataListKey } from "@/features/settings/settings-access";
 import { MASTER_DATA_CONFIG } from "../master-data.labels";
+import { CompanyFilter } from "./company-filter";
 import { MasterDataPanel, type PanelTarget } from "./master-data-panel";
 import { CompaniesView, LocationsView, ReferenceItemsView } from "./master-data-views";
-
-const ALL = "all";
 
 interface Props {
     list: MasterDataListKey;
     search: QuerySettingsMasterDataSearchDTO;
     onSearchChange: (patch: Partial<QuerySettingsMasterDataSearchDTO>) => void;
     onListChange: (list: MasterDataListKey) => void;
-}
-
-/** The "Perusahaan" filter of the locations list: the first page of the company lookup (no key needed, ADR 0036). */
-function CompanyFilter({ value, onChange }: { value: string | undefined; onChange: (id: string | undefined) => void }) {
-    const companies = useLookupCompanies({});
-    const items = (companies.data?.pages ?? []).flatMap((page) => page.items);
-    return (
-        <Select value={value ?? ALL} onValueChange={(next) => onChange(next === ALL ? undefined : next)}>
-            <SelectTrigger aria-label="Perusahaan" className="h-9 w-full sm:w-56">
-                <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-                <SelectItem value={ALL}>Semua Perusahaan</SelectItem>
-                {items.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                        {item.name}
-                    </SelectItem>
-                ))}
-            </SelectContent>
-        </Select>
-    );
 }
 
 /**
