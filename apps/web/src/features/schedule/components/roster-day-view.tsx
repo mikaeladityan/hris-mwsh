@@ -1,10 +1,10 @@
 import { useRef, useState, type TouchEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { ScheduleBoardEmployeeDTO, ScheduleShiftDTO } from "@/lib/contract-types";
 import { cn } from "@/lib/utils";
 import { cellKey, cellLabels, countsByDay, type Cell, type Cells } from "../roster-board.cells";
+import { RosterDaySheet } from "./roster-day-sheet";
 
 const WEEKDAYS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"] as const;
 const SWIPE_MIN_PX = 48;
@@ -108,37 +108,15 @@ export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly
                 })}
             </ul>
             <p className="text-xs tabular-nums text-muted-foreground" data-testid="day-footer">{`WFO ${counts?.wfo ?? 0} · WFA ${counts?.wfa ?? 0}`}</p>
-            <Sheet open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
-                <SheetContent side="bottom">
-                    <SheetHeader>
-                        <SheetTitle>{editedEmployee ? editedEmployee.name : "Isi sel"}</SheetTitle>
-                        <SheetDescription>{`Pilih jadwal untuk ${label(date).weekday} ${label(date).dayMonth}.`}</SheetDescription>
-                    </SheetHeader>
-                    <div className="flex flex-wrap gap-2 p-4">
-                        {shifts.map((shift) => (
-                            <Button key={shift.code} type="button" variant="outline" onClick={() => choose([{ kind: "SHIFT", code: shift.code }])}>
-                                {shift.code}
-                            </Button>
-                        ))}
-                        {editedEmployee?.pattern_type !== "SHIFT" && (
-                            <>
-                                <Button type="button" variant="outline" onClick={() => choose([{ kind: "MODE", mode: "WFO", areaId: null }])}>
-                                    WFO
-                                </Button>
-                                <Button type="button" variant="outline" onClick={() => choose([{ kind: "MODE", mode: "WFA", areaId: null }])}>
-                                    WFA
-                                </Button>
-                            </>
-                        )}
-                        <Button type="button" variant="outline" onClick={() => choose([{ kind: "OFF" }])}>
-                            Libur
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={() => choose([])}>
-                            Ikut Pola Kerja
-                        </Button>
-                    </div>
-                </SheetContent>
-            </Sheet>
+            <RosterDaySheet
+                employee={editedEmployee ?? null}
+                dayText={`${label(date).weekday} ${label(date).dayMonth}`}
+                periods={cells.get(editedKey) ?? []}
+                shifts={shifts}
+                areaName={areaName}
+                onChoose={choose}
+                onClose={() => setEditing(null)}
+            />
         </div>
     );
 }
