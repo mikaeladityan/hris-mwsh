@@ -284,7 +284,7 @@ func URL(t testing.TB) string {
 	return cloneURL
 }
 
-// Redis returns a client on index REDIS_DB + slot (slot 0 to 6). It flushes that index at start
+// Redis returns a client on index REDIS_DB + slot (slot 0 to 13). It flushes that index at start
 // and at the end of the test. It does not need Run.
 func Redis(t testing.TB, slot int) *goredis.Client {
 	t.Helper()

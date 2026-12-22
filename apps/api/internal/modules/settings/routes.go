@@ -66,6 +66,12 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/history", h.listHistory, read)
 	route("GET "+basePath+"/scope-targets", h.listScopeTargets, read)
 
+	// noActAs runs ForbidActAs before the permission check. An act-as token carries the permissions of the
+	// target account, which may lack the key; the guard must answer ACT_AS_BLOCKED first (BR37, x-guards).
+	noActAs := func(perm httpx.Middleware) httpx.Middleware {
+		return func(next http.Handler) http.Handler { return middleware.ForbidActAs(perm(next)) }
+	}
+
 	// Pending changes (BR14 to BR18). The worklist and the detail need `settings:read`; the filters that
 	// name the actor check `settings:approve` or `settings:manage` in the service. A decision needs
 	// `settings:approve`, refuses act-as (BR37), and the approval has its own limiter (AB9). The limiter
@@ -74,21 +80,21 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	approveLimit := middleware.RateLimit(approveLimiter(d))
 	route("GET "+basePath+"/changes", h.listChanges, read)
 	route("GET "+basePath+"/changes/{changeId}", h.getChange, read)
-	route("POST "+basePath+"/changes/{changeId}/approve", h.approveChange, approve, middleware.ForbidActAs, approveLimit)
-	route("POST "+basePath+"/changes/{changeId}/reject", h.rejectChange, approve, middleware.ForbidActAs)
+	route("POST "+basePath+"/changes/{changeId}/approve", h.approveChange, noActAs(approve), approveLimit)
+	route("POST "+basePath+"/changes/{changeId}/reject", h.rejectChange, noActAs(approve))
 
 	// Workflows (BR21, BR22). A version is always a pending change and refuses act-as.
 	route("GET "+basePath+"/workflows", h.listWorkflows, read)
 	route("GET "+basePath+"/workflows/{key}", h.getWorkflow, read)
 	route("GET "+basePath+"/workflows/{key}/versions", h.listWorkflowVersions, read)
 	route("GET "+basePath+"/workflows/{key}/versions/{versionId}", h.getWorkflowVersion, read)
-	route("POST "+basePath+"/workflows/{key}/versions", h.createWorkflowVersion, manage, middleware.ForbidActAs)
+	route("POST "+basePath+"/workflows/{key}/versions", h.createWorkflowVersion, noActAs(manage))
 
 	// Templates (BR24, BR25). A version is always a pending change and refuses act-as.
 	route("GET "+basePath+"/templates", h.listTemplates, read)
 	route("GET "+basePath+"/templates/{key}", h.getTemplate, read)
 	route("GET "+basePath+"/templates/{key}/versions", h.listTemplateVersions, read)
-	route("POST "+basePath+"/templates/{key}/versions", h.createTemplateVersion, manage, middleware.ForbidActAs)
+	route("POST "+basePath+"/templates/{key}/versions", h.createTemplateVersion, noActAs(manage))
 
 	// Master data. Company-bound rows follow the company scope of the actor in the service (ADR 0035).
 	// Creating or deleting a company also needs `company:access:all`, which the service checks (BR27).
