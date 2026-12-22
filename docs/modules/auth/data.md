@@ -85,7 +85,9 @@ Data rules:
 # Device sessions (change 2026-12-23, proposed)
 
 Source of truth after the migration: `apps/api/migrations/`. Flow: [flow.md](flow.md) → Session persistence. This
-change adds **one table** and **no column** to `refresh_tokens`. The grace rule reads `revoked_at` and `replaced_by_id` of existing rows.
+change adds **one table** and **one nullable column** to `refresh_tokens`: `rotation_attempt_hash text` (64 hexadecimal characters, CHECK on the length when
+not null). A rotation writes `sha256(attemptId)` there, on the **replacement** row. The grace rule (SP-BR6) compares it with the hash of the retry. A login row has null. The
+grace rule also reads `revoked_at` and `replaced_by_id`. The column is no secret: it is a hash of a one-time 128-bit value, and the cleanup job deletes it with its row.
 
 ## Model
 
@@ -138,7 +140,7 @@ erDiagram
 
 ## Migration
 
-One goose file, additive: `CREATE TABLE auth_sessions`, its indexes, and a backfill that inserts one row per existing live family from
+One goose file, additive: `CREATE TABLE auth_sessions`, `ALTER TABLE refresh_tokens ADD COLUMN rotation_attempt_hash` (nullable, no default; rollback `DROP COLUMN`), its indexes, and a backfill that inserts one row per existing live family from
 `refresh_tokens` (`started_at` = the earliest row of the family, `absolute_expires_at` = `started_at` + the absolute limit of the day, `last_seen_at` = the
 latest row, `device_label` from the stored `user_agent`). A family with no live row gets no row. The migration changes no existing table, so the previous
 deployment still works against the new schema, and rollback is `DROP TABLE auth_sessions`. Production runs only `migrate deploy`.
@@ -150,8 +152,8 @@ after the deploy window. The backfill makes this case empty for live families.
 
 | Key | Type, unit | Default | Limits (code) | Scope | Sensitive |
 |---|---|---|---|---|---|
-| `auth.session_idle_days` | integer, days | 7 (user answer Q2) | 1–90; at most `auth.session_absolute_days` | global only | yes (maker–checker) |
-| `auth.session_absolute_days` | integer, days | 90 | 7–180 | global only | yes (maker–checker) |
+| `auth.session_idle_days` | integer, days | 7 (user answer Q2) | 1 up to the **current** `auth.session_absolute_days`; the save of either key validates against the other key's current value (a pending change is checked again at approval) | global only | yes (maker–checker) |
+| `auth.session_absolute_days` | integer, days | 90 | 7–90 (90 is the user's maximum, Q1; a higher value needs a code change and an ADR) | global only | yes (maker–checker) |
 
 Code invariants with no key: access token 15 min (`ACCESS_TOKEN_TTL_SEC`, as built), grace 60 s, step-up window 5 min, refresh and login limits,
 cookie flags, 30-day retention. Reason: each is a security control. A business user must not be able to lengthen them in a screen. The two keys are

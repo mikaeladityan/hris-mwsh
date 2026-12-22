@@ -160,40 +160,48 @@ A role change does **not** end a session (SP-BR12, user answer Q3). The `ROLE_CH
 | sign-in → live | account | password, active status, rate limit (today) | row in `auth_sessions`, first refresh row, activity `LOGIN` |
 | refresh | BFF for the session | token live, not idle, not past absolute, account active | rotate, `last_seen_at`, `last_ip`, new access token with `exp` ≤ absolute end |
 | IDLE, ABSOLUTE | API on a refresh; cleanup job for sessions nobody touches | time rules SP-BR1, SP-BR2 | `ended_at`, `end_reason`, family revoked |
-| REUSE | API on a refresh | token rotated, older than 60 s, or not the previous token | family revoked, activity, one notification to the account |
+| REUSE | API on a refresh | token rotated and any grace condition fails: older than 60 s, not the previous token, replacement already rotated, or no matching `attemptId` | family revoked, activity, one notification to the account |
 | REMOTE | the account | step-up in the last 5 minutes; own session; not act-as | family revoked, `end_reason REMOTE`, activity |
 
 ## Refresh with a grace time
 
 Today a replayed rotated token revokes the family at once (`service.go` → `Refresh`). The new rule keeps that,
-but forgives one retry of the **previous** token within 60 s. The first retry is the honest case: the API
-rotated, but the BFF did not store the answer (L2).
+but forgives one retry of the **previous** token within 60 s, and only a retry that proves it is the same BFF attempt.
+The honest case: the API rotated, but the BFF did not store the answer (L2).
+
+**Attempt binding (review dq1-F1).** Before each refresh call the BFF writes a random `attemptId` (128 bits) into the Redis session record, under the
+per-session lock. It sends the `attemptId` in the refresh body. The API stores `sha256(attemptId)` on the **replacement** row
+(`refresh_tokens.rotation_attempt_hash`). A retry after a crash, a timeout, or a lost answer reads the same `attemptId` from Redis and resends it with the same
+old refresh token. A holder of only the old refresh token (a log line, a memory dump, a copied header) has no `attemptId`, so he gets no grace. After a successful
+answer the BFF stores the new tokens and clears `attemptId`.
 
 ```mermaid
 sequenceDiagram
     participant F as BFF
     participant A as API (Refresh)
     participant D as Postgres
-    F->>A: refresh token T1
+    F->>F: write attemptId X to the Redis session record
+    F->>A: refresh token T1 + attemptId X
     A->>D: lock account sessions
     A->>D: load row of T1 and its session
     alt session ended, absolute passed, or row expired
         A-->>F: 401 with a reason code (IDLE, ABSOLUTE, ended)
     else T1 live
-        A->>D: rotate: revoke T1, insert T2 (expiry = min(now + idle, absolute end))
+        A->>D: rotate: revoke T1, insert T2 with sha256(X) (expiry = min(now + idle, absolute end))
         A->>D: set last_seen_at, last_ip
         A-->>F: access token, T2
-    else T1 rotated: revoked_at within 60 s, replaced_by is live and unused
+    else T1 rotated: now - revoked_at <= 60 s, T2 live and unused, sha256(X) equals the hash on T2
         A-->>F: new access token, T2 again (re-encrypted from the row; no rotation)
-    else T1 rotated, older than 60 s, or T2 already rotated
+    else T1 rotated, older than 60 s, or T2 already rotated, or the attemptId does not match
         A->>D: revoke the family, end_reason REUSE
         A-->>F: 401 SESSION_REUSE
     end
 ```
 
-- "Previous token" means: `revoked_at` is set, `replaced_by_id` is set, `revoked_at` is at most 60 s old, and the row named by
-  `replaced_by_id` has `revoked_at` null and `expires_at` in the future. If T2 was rotated to T3 already, T1 is the
-  second-to-last token: reuse (AC SP-AC8).
+- "Previous token" means: `revoked_at` is set, `replaced_by_id` is set, `now - revoked_at <= 60 s` (one rule, **inclusive** at exactly 60.000 s, both times from the
+  Postgres clock; a test at 60.000 s and one at 60.001 s, SP-AC7a and SP-AC7), and the row named by `replaced_by_id` has `revoked_at` null, `expires_at` in the future,
+  and `rotation_attempt_hash` equal to `sha256(attemptId)` of the request. If T2 was rotated to T3 already, T1 is the second-to-last token: reuse (SP-AC8). A request without
+  `attemptId` never gets grace (SP-AC26).
 - The grace answer reissues T2 by encrypting its stored `jti`, family, and `expires_at` again. `EncryptRefresh` takes the expiry as a
   parameter for this (`platform/auth/tokens.go`). The answer opens no new row, so two parallel retries cannot fork the family (SP-AB12).
 - The whole decision runs in the transaction under `LockAccountSessions` (D14).
@@ -231,7 +239,12 @@ sequenceDiagram
 ```
 
 - The 401-then-refresh-once step is new (SP-BR12). Today `settleFailure` ends the session on any 401. A second 401 after a fresh
-  refresh ends it. This step also covers the role change (soft) and a clock skew.
+  refresh ends it. This step also covers the role change and a clock skew.
+- **One refresher per session (SP-BR24, review dq1-F2).** The timed refresh and the refresh after a 401 use the same per-session Redis lock (`SET NX`, 10 s TTL). After
+  it takes the lock the caller re-reads the session. If the stored access token differs from the token that got 401 (or the stored access token is fresh), another call
+  refreshed already: skip the refresh and retry the call with the stored token. A waiter polls at most 10 s, then answers 503 `SESSION_BUSY`. When the first refresher gets
+  401, it destroys the key; the waiters read no session and answer 401 with the reason. When it fails on a transient error, the lock is released and the next waiter
+  refreshes with the stored `attemptId` and refresh token (the grace rule makes this safe). A refresh never runs without the lock.
 - The cookie `Max-Age` equals the time to the absolute end at sign-in (`sessionExpiresIn` of the login answer). The BFF never rewrites it on refresh.
   A session cookie older than the absolute end is dead on the server anyway.
 - The BFF refresh call uses a short timeout (5 s) and one retry with the **same** token. The grace rule makes that retry safe.
@@ -240,7 +253,7 @@ sequenceDiagram
 
 | Event | Writes in one transaction (under the account lock) | After commit |
 |---|---|---|
-| Password change by the user (`me`) | new hash; every **other** session ended (`PASSWORD_CHANGED`); a new family and session row for this device; `sessions_revoked_at` stamped | the answer carries the new session; the BFF stores it and rotates the cookie ID; activity |
+| Password change by the user (`me`) | new hash; **every** session row ended, this device's included (`PASSWORD_CHANGED`); every refresh row revoked (the old family of this device too); `sessions_revoked_at` stamped; then one **new** session row and a new `family_id` for this device, with `iat` after the stamp. The old and the new row are different rows, so `family_id` stays unique. The caller's absolute end restarts (reauthentication). Result: exactly one live session (SP-AC10) | the answer carries the new session; the BFF stores it and rotates the cookie ID; activity |
 | Admin password reset, suspend, delete, deactivate | all sessions ended (`ADMIN_RESET`, `ACCOUNT_INACTIVE`); `sessions_revoked_at` | notification none; activity (existing) |
 | Role change or assignment | `sessions_revoked_at` only (SP-BR12). The refresh rows stay live | the next call: 401, BFF refreshes once, the new token has the new role |
 | Remote end | the family revoked; `end_reason REMOTE` | activity |
@@ -301,15 +314,15 @@ The grace rule changes one case only. These cases still revoke the whole session
 | Presented token | Result | Why it is safe |
 |---|---|---|
 | The current token (live) | rotate | normal path |
-| The previous token, at most 60 s after its rotation, replacement unused | the same replacement again, no new row | The honest client lost the answer. A thief who holds the old token gains only the replacement that the honest client was about to hold. He gains no new lifetime and opens no second branch |
+| The previous token, `now - revoked_at <= 60 s`, replacement unused, **and the `attemptId` matches** | the same replacement again, no new row | Only the BFF attempt that lost the answer knows the `attemptId`. No new lifetime, no second branch |
+| The previous token with no or another `attemptId`, at any time | revoke the session, `REUSE` | a holder of only the old token is not the BFF that rotated it |
 | The previous token after 60 s | revoke the session, `REUSE` | the honest client has refreshed by now; a late replay is a copy |
 | The previous token, but the replacement was already rotated | revoke the session, `REUSE` | two live holders exist: one of them is not the owner |
 | Any older token (two or more rotations back) | revoke the session, `REUSE` | same |
 | Any token of an ended session | 401 with the end reason | nothing is forgiven after an end |
 
-A thief and the owner can hold the same replacement for at most 60 s after a rotation. The two cannot stay unnoticed beyond that: the first rotation by either
-side leaves the other side with a token that is more than 60 s old, or already rotated, so its next use is reuse and ends the session. Accepted risk R1 covers the
-60 s window itself.
+Residual risk R1: an attacker who reads the Redis session record sees the `attemptId` and the tokens. He already holds the live tokens, so the grace gives him nothing more.
+A stolen refresh token alone (the common leak) gets no grace and ends the session at its first use after the owner's rotation.
 
 ## Redis durability and fail closed (SP-BR18, SP-BR23)
 
