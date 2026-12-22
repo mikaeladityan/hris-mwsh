@@ -93,6 +93,15 @@ describe("schedule UX delta contract (T56)", async () => {
     expect(Object.keys(defaults.properties ?? {})).toEqual(["default_break_minutes", "default_break_paid"]);
   });
 
+  test("the start-date lookup also answers the own primary location, with no new key (BR55)", () => {
+    const route = schedule.find((op) => op.method === "GET" && op.path === "/api/app/schedule/lookups/start-date");
+    expect(route!.permission).toBe("-");
+    const answer = schemas.ResponseScheduleStartDate!;
+    expect(answer.required).toEqual(expect.arrayContaining(["earliest_valid_from", "own_location_id", "own_location_name"]));
+    const raw = (spec.paths["/api/app/schedule/lookups/start-date"] as { get: { parameters: Array<{ name: string; required?: boolean }> } }).get;
+    expect(raw.parameters.find((parameter) => parameter.name === "company_id")?.required).toBeFalsy();
+  });
+
   test("a Siklus has no DELETE route (AC129, BR52)", () => {
     const cycleRoutes = schedule.filter((op) => op.path.includes("/cycles"));
     expect(cycleRoutes.length).toBe(5);
