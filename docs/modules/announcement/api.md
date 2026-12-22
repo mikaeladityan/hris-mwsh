@@ -26,7 +26,7 @@ A request key that the validator does not know answers 422 (the validator reject
 |---|---|---|---|---|---|---|
 | 1 | GET | `/announcements` | List, `status`, `company_id`, `page`, `take`, `sortBy`, `sortOrder` (HR list) | `announcement:read` | 200 | 401, 403, 422 |
 | 2 | POST | `/announcements` | Create an announcement with its audience and its first version as a DRAFT (create form) | `announcement:manage`; `forbid-act-as` | 201 | 401, 403, 404, 422 |
-| 3 | GET | `/announcements/{id}` | Detail: the announcement, its audience, the current version, and the version history (detail page) | `announcement:read` | 200 | 401, 403, 404 |
+| 3 | GET | `/announcements/{id}` | Detail: the announcement, its audience, the current version (the latest PUBLISHED one, or the first version while it is a DRAFT or SCHEDULED), an open DRAFT or SCHEDULED correction, and the version history (detail page) | `announcement:read` | 200 | 401, 403, 404 |
 | 4 | GET | `/announcements/{id}/versions/{number}` | One version with its counts (`recipient_count`, `ack_count`, `pending_count`) (detail page, version select) | `announcement:read` | 200 | 401, 403, 404 |
 | 5 | PATCH | `/announcements/{id}/versions/{number}` | Edit a DRAFT version; the audience changes only before the first publish (edit form) | `announcement:manage`; `forbid-act-as` | 200 | 401, 403, 404, 409 `NOT_DRAFT`, 409 `AUDIENCE_LOCKED`, 422 |
 | 6 | DELETE | `/announcements/{id}/versions/{number}` | Delete a DRAFT version; the first version removes the announcement too (detail action) | `announcement:manage`; `forbid-act-as` | 204 | 401, 403, 404, 409 `NOT_DRAFT` |
@@ -52,7 +52,7 @@ a row (BR2).
 
 | # | Method | Path | Purpose (consumer) | Permission | Success | Errors |
 |---|---|---|---|---|---|---|
-| 17 | GET | `/` | Own announcements: versions PUBLISHED or EXPIRED of the own recipient rows, pending acknowledgement first, then newest; `page`, `take` (own list, infinite scroll) | none: self-service (S01); own rows (BR20) | 200 | 401, 422 |
+| 17 | GET | `/` | Own announcements: versions PUBLISHED or EXPIRED of the own recipient rows, pending acknowledgement first, then `published_at` descending, then id descending; `cursor`, `take` (own list, infinite scroll; see "Own list query") | none: self-service (S01); own rows (BR20) | 200 | 401, 422 |
 | 18 | GET | `/{id}` | One own announcement with its current version and the own acknowledgement (own page) | same | 200 | 401, 404 |
 | 19 | POST | `/{id}/acknowledgements` | Acknowledge the exact version; body `version_id`, `content_hash` (button Saya Sudah Membaca) | same; `forbid-act-as`; `RateLimit` per account (S15) | 201 first, 200 repeat | 401, 403 `ACT_AS_BLOCKED`, 404, 409 `VERSION_NOT_CURRENT`, 422 |
 
@@ -73,6 +73,19 @@ all answer 404 (AC32).
 The tie-break is the announcement id. The response row holds the title, the shown version number and status, the audience summary, the counts, and the
 publish time. `ack_count` is `null` for a version that does not require acknowledgement (A5).
 
+## Own list query (#17)
+
+| Param | Values | Default |
+|---|---|---|
+| `cursor` | An opaque string from the previous answer (`next_cursor`). It encodes the order key of the last row: the pending flag, `published_at`, and the id. A client never builds it. A missing value starts at the first row | none |
+| `take` | 1–20 | 10 |
+
+The answer holds `items[]` and `next_cursor` (`null` at the end). The order key is `(pending DESC, published_at DESC, id DESC)`, and the next fetch is a keyset predicate on that key
+inside the own recipient rows (S05). The route has no `page` and no window check: a keyset has no offset (design review a2-F1; this list is the one exception to the paged list shape of D10,
+recorded in README → SOP decisions). A malformed or foreign cursor answers 422 `VALIDATION_ERROR`; a cursor of another account only changes the start position inside the token account's own rows and
+reveals nothing. The cursor holds no personal data. Because an acknowledgement changes the `pending` part of a row, the client refetches from the first fetch after each acknowledgement and never reuses an
+older cursor (`ui.md` → List loading mode; AC50).
+
 ## Recipient list query (#13)
 
 | Param | Values | Default |
@@ -82,6 +95,9 @@ publish time. `ack_count` is `null` for a version that does not require acknowle
 
 Row: employee number, full name, employee state, `acknowledged_at` (`null` when pending), and `overdue` (the due date has passed and the row is pending). Sorted
 by employee number (a stable tie-break). The route never returns the body of the announcement or a hash.
+
+`take` up to 500 follows ADR 0026. The plan must run `EXPLAIN (ANALYZE, BUFFERS)` for this query and for the count query at `take = 500` on a version with the recipient safety limit of rows,
+and attach the output, before the route is called done (data.md → Required plan checks). The indexes that serve it are named there.
 
 ## Error cases
 

@@ -57,7 +57,7 @@ A correction of a published announcement is a new version, never an edit.
 5. [Kemungkinan Besar] The employee shell does not exist (ADR 0037). The page `/me/announcements` is in the backoffice shell until
    then. An account with no sidebar item for it needs a bell link as the entry (BR20).
 6. [Pasti] The acknowledgement is proof of "who saw which text", not a legal consent. The module does not claim a legal basis (see the privacy-notice finding).
-7. [Pasti] The self-service routes need no `RequirePerm`. S01 allows this only in `apps/api/internal/modules/me/`. The place is an open item for `ARC`, shared with `privacy-notice` (Q5).
+7. [Pasti] The self-service routes need no `RequirePerm`. S01 allows this only in `apps/api/internal/modules/me/`. The routes live there (design DD1), with their logic in `platform/announcementread`.
 8. No cheaper path found: a chat broadcast leaves no record of the version and no acknowledgement.
 
 ## Codebase findings
@@ -119,7 +119,7 @@ Overlap decisions:
 | Parameters (display days, default acknowledgement, reminder days) | `settings` catalog | New entries, owner module `announcement`. |
 | Approval steps | none | Not used (Q1). The Settings workflow and the shared approval-step package of `calendar` and `privacy-notice` are not used. |
 | Versions, audience, recipients, acknowledgements | `announcement` | New. |
-| Privacy notice | `privacy-notice` | Separate module. No shared table. Shares only the pattern and the open item "place of self-service routes". |
+| Privacy notice | `privacy-notice` | Separate module. No shared table. Shares only the pattern (self-service routes in `modules/me`, logic in `platform/`). |
 
 ### Tier
 
@@ -134,8 +134,8 @@ Keys follow `docs/modules/rbac/README.md` levels (L243). The names are a user de
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Announcement viewer (HR) | List and read announcements, versions, recipients, and acknowledgement status | `announcement:read` (view) | Announcements whose audience companies are all in the access list; others 404 | planned |
-| Announcement author (HR) | Create and edit a draft, create a draft version of a published announcement, delete its own draft | `announcement:manage` (manage; depends on `announcement:read`) | Same | planned |
-| Announcement publisher (HR) | Publish, schedule, expire now, and archive | `announcement:publish` (full; depends on `announcement:manage`) | Same; an audience of every company needs `company:access:all` (BR7) | planned |
+| Announcement author (HR) | Create and edit a draft, create a correction draft of a published announcement, delete a draft | `announcement:manage` (manage; depends on `announcement:read`) | Same | planned |
+| Announcement publisher (HR) | Publish, schedule, cancel a schedule, expire now, and archive | `announcement:publish` (full; depends on `announcement:manage`) | Same; an audience of every company needs `company:access:all` (BR7) | planned |
 | Employee (any active account of an employee in the snapshot) | Read the announcements it received and acknowledge | none (self-service; own recipient row only) | Own employee | planned |
 | Settings maker, checker | Change the announcement parameters | `settings:manage`, `settings:approve` (existing) | Global scope only (BR23) | planned |
 | Worker (system) | Publish a scheduled version, expire, remind, fan out notifications | none: no request, no actor | All announcements | planned |
@@ -157,7 +157,7 @@ Out of scope: see Problem and impact → Non-goals.
 ## Business rules
 
 Terms: an "announcement" has one or more "versions". A "version" is one title and one body with a number. The "current version" is the
-newest PUBLISHED or SCHEDULED one. A "recipient" is one employee in the snapshot of an announcement. An "acknowledgement" is the recorded
+latest PUBLISHED one; a DRAFT or SCHEDULED version is never current until it publishes. A "recipient" is one employee in the snapshot of an announcement. An "acknowledgement" is the recorded
 confirmation of one recipient for one version.
 
 | ID | Rule | Source | Enforced in | Status |
@@ -165,23 +165,23 @@ confirmation of one recipient for one version.
 | BR1 | A version holds a number that starts at 1 and grows by 1 per announcement, a title of at most 200 characters, a plain-text body of at most 20,000 characters, a status, the flag "acknowledgement required", an optional due date, an optional display end date, and, after the publish, the SHA-256 hash of its title and body. | Issue #52; privacy-notice BR1, BR20; A1 | DB + service | planned |
 | BR2 | The version statuses are DRAFT, SCHEDULED, PUBLISHED, SUPERSEDED, EXPIRED, and ARCHIVED. The allowed transitions are: DRAFT → PUBLISHED (publish now), DRAFT → SCHEDULED (publish later), SCHEDULED → PUBLISHED (the worker at the publish time), SCHEDULED → DRAFT (cancel the schedule), PUBLISHED → SUPERSEDED (a newer version publishes), PUBLISHED → EXPIRED (the display end passes, or "expire now"), and EXPIRED → ARCHIVED. The server refuses every other transition with 409. A DRAFT can also be deleted. | Issue #52 states (review and approved dropped by Q1); A2 | service (atomic conditional update) | planned |
 | BR3 | Title, body, flags, and dates change only in DRAFT. A version that is SCHEDULED, PUBLISHED, SUPERSEDED, EXPIRED, or ARCHIVED is never edited. | Issue #52 ("Published content is not edited") | service + DB guard | planned |
-| BR4 | A correction of a published announcement creates a new DRAFT version of it. An announcement holds at most one DRAFT or SCHEDULED version beyond its current published version. When the new version publishes, the previous PUBLISHED version becomes SUPERSEDED in the same transaction. | Issue #52; Q4 | service (`db.InTx`) | planned |
+| BR4 | A correction of a published announcement creates a new DRAFT version of it. An announcement holds at most one DRAFT or SCHEDULED version beyond its current published version. When the new version publishes, the previous PUBLISHED version becomes SUPERSEDED in the same transaction. A SCHEDULED correction does not replace the PUBLISHED version: until it publishes, the PUBLISHED version stays current, employees read it, and recipients acknowledge it. | Issue #52; Q4 | service (`db.InTx`) | planned |
 | BR5 | No approval step exists. A holder of `announcement:publish` publishes directly, also its own draft. Every state change writes an activity log line. | Q1 (user, 2026-12-23) | service | planned |
 | BR6 | The audience of an announcement is chosen at the first draft and holds: a set of companies (at least one) and, optionally, filters by employee type, division, position, and location, or a list of specific employees. Between dimensions the filters combine with AND. Inside one dimension they combine with OR. A division filter includes the child divisions. A list of specific employees is an alternative to the filters; the two are not mixed. | Issue #52 (combinations, specific employees); Q2; A3 | service | planned |
 | BR7 | Every company of the audience, and the company of every specific employee, must be in the access list of the actor. Otherwise the answer is 404. An audience of every company (no company filter) needs `company:access:all`. | ADR 0035 decisions 3–5; S05, S09 | service | planned |
-| BR8 | At the publish, the server fixes the recipients once: each employee in ACTIVE state on the publish date whose company and effective placement on that date match the audience (company, employee type, division, position, location). It stores one recipient row per employee in the same transaction as the status change. A publish with zero recipients answers 422. | Q2 (user, 2026-12-23); issue #52 | service (one set-based statement, no loop) | planned |
+| BR8 | At the first publish of an announcement (the one that finds `recipients_fixed_at` empty), the server fixes the recipients once: each employee in ACTIVE state on the publish date whose company and effective placement on that date match the audience (company, employee type, division, position, location). It stores one recipient row per employee in the same transaction as the status change, and it sets `recipients_fixed_at` in that transaction with a conditional update (`WHERE recipients_fixed_at IS NULL`), so only one request makes the snapshot. A later publish (a correction) finds it set and never resolves or inserts recipients. A first publish with zero recipients answers 422 and leaves nothing set. | Q2 (user, 2026-12-23); issue #52 | service (one set-based statement, no loop) | planned |
 | BR9 | The recipient list never changes after the publish. An employee who joins, moves, or changes type later is not added or removed. HR reaches a new employee with a new announcement. | Q2 | service | planned |
-| BR10 | The new version of BR4 keeps the audience and the recipients of the announcement. A change of audience is not allowed in a new version. | A3 | service | planned |
+| BR10 | The new version of BR4 keeps the audience and the recipient snapshot of the first publish. The server never computes the recipients again for a later version: an employee who matched only after the first publish is not a recipient of any version. A change of audience is not allowed in a new version. | A3 | service | planned |
 | BR11 | A scheduled publish stores the publish time. A River job publishes the version at that time, runs BR8 with the publish date, and writes the activity line with no actor in the text of the request. A job that runs for a version that is no longer SCHEDULED does nothing. | Issue #52 (scheduled); ADR 0034 | River job | planned |
 | BR12 | The display end of a version defaults to the publish time plus the Settings parameter "default display days". A job moves a PUBLISHED version to EXPIRED when the display end has passed. A holder of `announcement:publish` can expire a PUBLISHED version at once. | Issue #52 (default display period, expired); A2 | River job + service | planned |
 | BR13 | A holder of `announcement:publish` archives an EXPIRED version. An archived version leaves the lists of the employee. HR still reads it, with its acknowledgement history. Nothing is deleted. | Issue #52 (archived); D11 | service | planned |
 | BR14 | A publish, a schedule, an expire, and an archive take an idempotency key. The same key and body make one transition. A parallel request for the same transition gives one effect and 409 for the other. | S11; D12–D14 | DB unique + atomic update | planned |
-| BR15 | A recipient acknowledges only a version that is PUBLISHED, has the flag "acknowledgement required", and is the current version of the announcement. The request names the version id and the content hash. An older version, an expired one, or a hash that does not match answers 409 `VERSION_NOT_CURRENT`, and the body names the current version. | Issue #52 ("exact version"); Q4; privacy-notice BR13 | service | planned |
+| BR15 | A recipient acknowledges only a version that is PUBLISHED, has the flag "acknowledgement required", and is the current version of the announcement (the latest PUBLISHED one, never a SCHEDULED or DRAFT version). The request names the version id and the content hash. An older version, an expired one, or a hash that does not match answers 409 `VERSION_NOT_CURRENT`, and the body names the current version. | Issue #52 ("exact version"); Q4; privacy-notice BR13 | service | planned |
 | BR16 | An acknowledgement row holds the recipient, the version, the content hash, the account, and the server time. It is unique per recipient and version. A repeat returns the existing row and creates no second one. No endpoint changes or deletes a row. | Issue #52 AC; NIST AU-9; privacy-notice BR14 | DB unique + trigger | planned |
 | BR17 | Only the employee of the signed-in account acknowledges, for itself. The request has no employee id. An act-as session is refused with 403. No permission key allows an acknowledgement for another employee; HR cannot do it. An account without an employee, or an employee who is not a recipient, gets 404. | Issue #52 ("HR cannot acknowledge on behalf"); Settings BR37; A4 | service | planned |
 | BR18 | A new version with the flag "acknowledgement required" asks the same recipients again. The acknowledgement of an earlier version never counts for the new one. The old acknowledgements stay as records. | Q4 (user, 2026-12-23) | service | planned |
 | BR19 | A holder of `announcement:read` sees for each version: the number of recipients, the number acknowledged, and the list of recipients with their status (acknowledged with time, or pending), their employee state, and whether the due date has passed. HR sees no body of acknowledgement text beyond this. The list pages and never loads every recipient at once. | Q3 (user, 2026-12-23) | service | planned |
-| BR20 | A recipient reads the announcements it received on `/me/announcements`: the versions PUBLISHED or EXPIRED of its snapshot rows, newest first, with the pending acknowledgements first. The routes use only the token account; the request has no employee id. The notification link opens the announcement. | Q5 (user, 2026-12-23); ADR 0037 §4 | `me`-style service + web | planned |
+| BR20 | A recipient reads the announcements it received on `/me/announcements`: the versions PUBLISHED or EXPIRED of its snapshot rows, newest first, with the pending acknowledgements first. The list continues with an opaque cursor from the API (the order key is pending first, then `published_at` descending, then id descending), never with page numbers, because an acknowledgement moves a row to another group. The routes use only the token account; the request has no employee id. The notification link opens the announcement. | Q5 (user, 2026-12-23); ADR 0037 §4 | `me`-style service + web | planned |
 | BR21 | A publish notifies the accounts of the recipients once through `platform/notify`, with the link of BR20. A new published version notifies them again. The notification work is created in the transaction of the publish (`InsertTx`) and runs in chunks. A notification failure never changes the publish or the acknowledgement. | Notification BR33, BR34; ADR 0034 | `platform/notify` + River job | planned |
 | BR22 | When a version requires acknowledgement and has a due date, a daily River job reminds each recipient that has not acknowledged, on each day offset that the Settings parameter lists (days before the due date). It sends at most one reminder per recipient, version, and offset. It sends none after the version is EXPIRED or for an employee who is not ACTIVE. There is no escalation and no block of another feature. | Q3 (user, 2026-12-23); issue #52 | River job | planned |
 | BR23 | The business values are Settings parameters of the owner module `announcement`, global scope only: the default of the flag "acknowledgement required", the default display days, and the reminder day offsets. The code holds no such number or default. A publish stores the id of the parameter version it used. | Issue #52 ("no hardcode", versions stored); `docs/modules/settings/README.md` BR7 | catalog seed + archtest | planned |
@@ -227,7 +227,7 @@ confirmation of one recipient for one version.
 | AC31 | BR17 | Given an act-as session of an account with an employee, when it acknowledges, then 403 and no row. | - | route test |
 | AC32 | BR17 | Given an account of a system administrator with no employee, or an employee who is not a recipient, when it acknowledges or reads the announcement, then 404. | - | route test |
 | AC33 | BR17 | Given no token, when a request reads or acknowledges, then 401. A self-service route has no 403 test; it tests the own-row scope (AC32, AC37). | - | route test |
-| AC34 | BR18 | Given version 1 acknowledged by 300 recipients, when version 2 publishes with the flag set, then all 340 recipients are pending for version 2 and the 300 old rows stay. | - | service test |
+| AC34 | BR18 | Given version 1 acknowledged by 300 recipients, when version 2 publishes with the flag set, then the 340 recipients of the snapshot of version 1 are pending for version 2, no recipient is added or removed, and the 300 old rows stay. | - | service test |
 | AC35 | BR18 | Given version 2 publishes with the flag not set, then no acknowledgement is asked and the list of HR shows no pending rows for version 2. | - | service test |
 | AC36 | BR19 | Given a version with 340 recipients and 300 acknowledgements, when HR reads it, then the counts are 340 and 300 and the pending list has 40 rows with employee state and due status; the list pages. | `/announcement/[id]` | route test |
 | AC37 | BR20 | Given announcements for two employees, when one lists its own, then it sees only its own recipient rows, pending first, newest first; ARCHIVED, DRAFT, and SCHEDULED versions are not shown. | `/me/announcements` | route test |
@@ -240,8 +240,13 @@ confirmation of one recipient for one version.
 | AC44 | BR25 | Given any mutation, when it commits, then one activity line holds the action, the announcement id, and the version number, and no body text; an acknowledgement line holds the employee number and version number only. | - | service test |
 | AC45 | BR26 | Given a body with `<script>alert(1)</script>`, when the screen shows it, then the text is escaped. | `/me/announcements`, `/announcement/[id]` | UI test |
 | AC46 | BR27 | Given a list of specific employees that holds an id of company B outside the scope, and one unknown id, when HR saves, then 404 for both with the same body; a list over the cap answers 422. | - | route test |
+| AC47 | BR4, BR15 | Given version 1 is PUBLISHED and requires acknowledgement and version 2 is SCHEDULED for a later time, when a recipient acknowledges version 1, then one row exists for version 1; the own list and page show version 1. When version 2 publishes and the recipient acknowledges version 1 again, then 409 `VERSION_NOT_CURRENT` that names version 2. | `/me/announcements` | route test |
+| AC48 | BR8, BR10 | Given announcement N was first published with 340 recipients, and a matching employee joined after that, when version 2 publishes, then the recipient list still has 340 rows, the new employee has no row, and the publish resolves no audience. | - | service test |
+| AC49 | BR8 | Given two first publishes of the same announcement run in parallel with different keys, when both finish, then one made the 340 recipient rows, the other answers 409 `INVALID_TRANSITION`, and no row is repeated or hidden by a conflict clause. | - | concurrency test |
+| AC50 | BR20 | Given a feed with 25 rows, 3 of them pending, and the client has the first fetch of 10, when the employee acknowledges a pending row and the screen refetches from the first cursor, then the row moves to the acknowledged group, no row appears twice, and no row is skipped. | `/me/announcements` | route test, UI test |
+| AC51 | BR3, BR16 | Given a version that moves from DRAFT to PUBLISHED, when the same update also changes the body, or sets a content hash that is not the hash of the stored title and body, or an acknowledgement is inserted with an account that is not the account of the recipient employee, then the database refuses it. | - | DB test |
 
-QA scope: report needed: black box AC1–AC46, white box BR1–BR27. `feature-plan` copies this line into `Execution Context`.
+QA scope: report needed: black box AC1–AC51, white box BR1–BR27. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -275,7 +280,7 @@ Only the rules where the design makes a choice.
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D10 | HR list and recipient list are paged (25, take up to 500, window of ADR 0013); the own list is infinite scroll with a server `take` of 10 per fetch | User decision Q1–Q3 (2026-12-23) |
+| D10 | HR list and recipient list are paged (25, take up to 500, window of ADR 0013); the own list is infinite scroll with a server `take` of 10 per fetch and an opaque keyset cursor instead of `page` (an acknowledgement changes the order key of a row, so offset paging would repeat or skip rows; ADR 0013's window does not apply to a cursor) | User decision Q1–Q3 (2026-12-23); design review a2-F1 |
 | D11 | Hard delete only for a DRAFT; every later status is kept; recipients, acknowledgements, and reminders are never deleted | BR13, BR16; final retention is the PRD row `data-protection` (A8) |
 | D12 | Each transition is one conditional `UPDATE … WHERE status = <from>`; a database trigger allows only the pairs of BR2 | BR2, BR14 |
 | D13 | Constraints: two partial unique indexes (one PUBLISHED, one open version), composite FKs on the acknowledgement, append-only triggers, a guard trigger on a published text, a deferred company rule | data.md → Data rules |
@@ -348,7 +353,7 @@ Design decisions of `ARC` (solo mode, no rule or example changed; each one adds 
 - DD7: `settings_versions` stores the Settings versions that the publish read (the display days only when the default was used). The reminder job reads `announcement.reminder_offsets` on each run, because the reader has no read by version id; a later Settings change applies to the reminders that follow (BR22, BR23).
 
 Dependencies on the parallel pipelines (not designed here):
-- `feature/calendar-privacy` (`privacy-notice`): the same open item "place of the self-service routes" (S01 names `modules/me`). `ARC` decides once for both modules. This module does not use their shared approval-step package. No shared table.
+- `feature/calendar-privacy` (`privacy-notice`): the same pattern for the self-service routes (S01 names `modules/me`). This module does not use their shared approval-step package. No shared table.
 - `feature/company-access-scope` (user, rbac, activity-log): company filtering of the activity log lines of this module lands there. This module uses `rbac.CompanyScope` as it is.
 - `feature/image-webp` (`me`): a conflict risk only if the self-service routes are put in `modules/me`; `ARC` checks the files of that branch when it decides.
 - `feature/employee-import` (`employee`): an imported ACTIVE employee is a recipient only of announcements published after its import (BR9). No other dependency.
@@ -362,7 +367,7 @@ Ready: 2026-12-23, user — the Definition of Ready holds (`feature-discovery` s
 SA hand-off (2026-12-23, solo mode):
 - The module has screens: `SA` still writes the `ui.md` requirements (`feature-design` step 6 part A). PRD row: `ready`, Next `SA`.
 - Self-review SA: every BR has an AC; each rejecting rule has a negative AC; the numbers are computed (AC21: 2027-03-01 plus 14 days is 2027-03-15; AC40: due 2027-03-15 with offsets 3 and 1 gives 2027-03-12 and 2027-03-14); coverage C2, C6, C7, C10, and C12 stay Partial by design (key names, states, screens, limits, and terms are fixed in design or by the plan).
-- Open items for `ARC`: the place of the self-service routes (`modules/me` or an archtest exception, with `privacy-notice`); the permission key names and levels (A7); the trigger or constraint that keeps acknowledgement rows append-only (BR16) and published versions immutable (BR3); the set-based audience resolver (BR8).
+- Decided in design: the place of the self-service routes (DD1) and the permission keys (A7). The design also fixes the triggers and constraints (data.md).
 - SA executor: claude:sonnet (this session).
 
 ## Open questions

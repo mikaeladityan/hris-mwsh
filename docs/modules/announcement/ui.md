@@ -37,12 +37,18 @@ Decisions without a question (accepted by the user, 2026-12-23):
 |---|---|---|---|---|---|
 | Announcements `/announcement` | paged | 25 (ADR 0026) | – | 30 s | 2026-12-23, user (Q1) |
 | Recipient list in the detail (section Konfirmasi) | paged | 25 | – | 30 s | 2026-12-23, user (Q2) |
-| My announcements `/me/announcements` | infinite | 10 per fetch; the server enforces `take` and the list window (ADR 0013) | – | 30 s | 2026-12-23, user (Q3) |
+| My announcements `/me/announcements` | infinite, with an opaque cursor | 10 per fetch (`take`, at most 20); no `page` | – | 30 s | 2026-12-23, user (Q3); cursor by design review a2-F1 |
 | Version history in the detail | full, no paging (a few rows) | – | – | 30 s | 2026-12-23, design (an announcement has few versions) |
 
 Reason for the infinite list of the employee: a phone reads a feed by scrolling, and the page is moved into the employee shell later (ADR 0037).
-The order is pending acknowledgement first, then newest first (BR20). After an acknowledgement the screen refetches the list, so a row that
-changed group is not shown twice (the order key changes when a row is acknowledged).
+The order is pending acknowledgement first, then `published_at` descending, then id descending (BR20).
+
+Continuation (design review a2-F1):
+- The API answers each fetch with a `next_cursor` (an opaque string, `null` at the end). The cursor encodes the order key of the last row (pending flag, `published_at`, id). The screen never reads it and never builds one (`api.md` #17).
+- An empty sentinel element sits after the last row. When it comes into view, an `IntersectionObserver` calls `fetchNextPage` with `next_cursor`. There is no "Muat lagi" button in the normal path, so the label never conflicts with the sentinel. At the end (`next_cursor` is `null`) the screen shows no sentinel.
+- A failed fetch shows the standard "Muat lagi" retry state (FU04) in place of the sentinel. The retry sends the same cursor.
+- After an acknowledgement (201 or 200 repeat), the screen invalidates the feed query and resets it to the first fetch (no reuse of the old cursors). The row moves from the pending group to the acknowledged group, appears once, and no row is skipped. The `/me/announcements/$id` page and the unread badge refetch too.
+- The cursor is not a page number, so a row that changes group between two fetches can never make the next fetch repeat or skip it (AC50).
 
 ## Screen flow
 
@@ -165,6 +171,9 @@ Header action rules (DS-B01): a DRAFT shows "Terbitkan" as the one primary actio
 "Buat Koreksi" (secondary) and "Akhiri Sekarang" (secondary). An EXPIRED version shows "Arsipkan". A SCHEDULED version shows "Batalkan Jadwal". A
 SUPERSEDED or ARCHIVED version shows no action. The section "Konfirmasi" shows only when the version requires acknowledgement (A5).
 
+The header shows the current version: the latest PUBLISHED one. An open correction (a DRAFT or a SCHEDULED version) appears in "Riwayat Versi" with its status and in a notice above the header
+("Koreksi versi 2 dijadwalkan terbit pada ..."). Until the correction publishes, employees read and acknowledge the PUBLISHED version (BR4, BR15, AC47).
+
 ### Publish dialog
 
 Floorplan: dialog, confirmation with two choices. Title "Terbitkan Pengumuman?".
@@ -191,12 +200,12 @@ Floorplan: list report, infinite scroll.
 Sidebar @sidebar | Pengumuman Saya @primary
 Belum Dikonfirmasi (badge) | Judul | Diterbitkan | Tenggat
 Judul pengumuman | Perlu konfirmasi | 15 Mar 2027 @table
-Muat lagi @muted
+(sentinel: memuat saat terlihat) @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Row | `title`, `published_at`, `ack_required`, `acknowledged` (badge "Perlu Konfirmasi" or "Sudah Dikonfirmasi"), `due_date`, `overdue`, `status` (a PUBLISHED or an EXPIRED version) | `GET /api/app/me/announcements?page&take`; the row opens `/me/announcements/$id` | none: self-service | AC37 |
+| Row | `title`, `published_at`, `ack_required`, `acknowledged` (badge "Perlu Konfirmasi" or "Sudah Dikonfirmasi"), `due_date`, `overdue`, `status` (a PUBLISHED or an EXPIRED version) | `GET /api/app/me/announcements?cursor&take`; the row opens `/me/announcements/$id` | none: self-service | AC37, AC50 |
 
 The list shows the pending acknowledgements first, then the rest newest first. It shows no draft, scheduled, or archived version.
 
@@ -221,19 +230,20 @@ no button (BR17).
 
 ## Permission matrix
 
-Roles come from `README.md` → Actors and permissions. A system position passes every check; it is not listed.
+Roles come from `README.md` → Actors and permissions. The three keys are decided (A7, user, 2026-12-23): `announcement:read`, `announcement:manage`, and `announcement:publish`. The action rows below match the permission column of `api.md`. A system position passes every check; it is not listed.
 
 | Action (permission) | Viewer (`announcement:read`) | Author (`announcement:manage`) | Publisher (`announcement:publish`) | Employee (self-service) |
 |---|---|---|---|---|
-| list and read the detail, counts, and the recipient list (`announcement:read`) | allow | allow | allow | deny |
-| create, edit, delete a draft, create a correction (`announcement:manage`) | deny | allow | allow | deny |
-| publish, schedule, cancel the schedule, expire, archive (`announcement:publish`) | deny | deny | allow | deny |
+| list and read the detail, counts, and the recipient list (`announcement:read`; `api.md` #1, #3, #4, #13) | allow | allow | allow | deny |
+| create, edit, delete a draft, create a correction draft, audience count, employee lookup, form defaults (`announcement:manage`; `api.md` #2, #5, #6, #7, #14, #15, #16) | deny | allow | allow | deny |
+| publish, schedule, cancel the schedule, expire, archive (`announcement:publish`; `api.md` #8 to #12) | deny | deny | allow | deny |
 | read an own announcement (none, own row) | allow | allow | allow | allow |
 | acknowledge an own announcement (none, own row, not in act-as) | allow | allow | allow | allow |
 | acknowledge for another employee | deny | deny | deny | deny |
 
-A role holds the keys by the `depends_on` chain (`announcement:publish` depends on `announcement:manage`, which depends on `announcement:read`). The two
-last rows apply only to an account that has an employee and is a recipient (BR17). The "deny" cells of the Employee column mean that the account has no HR key.
+A role holds the keys by the `depends_on` chain (`announcement:publish` depends on `announcement:manage`, which depends on `announcement:read`). The rows
+about an own announcement apply only to an account that has an employee and is a recipient (BR17). The "deny" cells of the Employee column mean that the account has no HR key; an
+employee who also holds an HR key gets the cells of that key column too.
 
 ## List state in the URL (FD04)
 
@@ -241,7 +251,7 @@ last rows apply only to an account that has an employee and is a recipient (BR17
 |---|---|---|---|
 | `/announcement` | `status`, `company_id`, `page`, `take`, `sortBy`, `sortOrder` | selects, paging | all, 1, 25, `updated_at`, `desc` |
 | `/announcement/$id` | `version`, `ack_status`, `ack_page`, `ack_take` | version select, the filter "Belum konfirmasi", paging | current, all, 1, 25 |
-| `/me/announcements` | none (infinite: filters and sort only) | – | – |
+| `/me/announcements` | none (infinite: no filter, no sort; the cursor is never in the URL) | – | – |
 
 No personal data is in a URL (FS11): the params hold ids, filters, and paging only.
 

@@ -45,8 +45,8 @@ sequenceDiagram
     H->>W: Terbitkan (idempotency_key)
     W->>A: POST /announcements/{id}/versions/{n}/publish
     A->>A: db.InTx: lock request key, lock announcement row
-    A->>A: replay check, state check, resolve the audience (first publish)
-    A->>A: insert recipients, supersede the old version, set PUBLISHED, store hash and Settings versions
+    A->>A: replay check, state check, claim the recipient snapshot (first publish only)
+    A->>A: resolve and insert recipients (only after a claim), supersede the old version, set PUBLISHED, store hash and Settings versions
     A->>A: write the activity log, insert job announcement_notify (InsertTx)
     A-->>W: 200
     Q->>Q: after commit: write notifications in chunks, push jobs follow
@@ -64,14 +64,20 @@ The acknowledge route takes `FOR SHARE` on the version row inside its transactio
 
 ### Audience resolution
 
-`ResolveAudienceEmployeeIDs` (platform/placement, data.md) runs once, at the first publish, in the publish transaction. It takes the business date of the request (the publish date, `BUSINESS_TIME_ZONE`). Rules:
+Order in the publish transaction, after the replay check and the state check (design review a4-F2): (1) `ClaimRecipientSnapshot`, a conditional `UPDATE … WHERE recipients_fixed_at IS NULL`, under the announcement row lock. (2) Only when it changed one row: `ResolveAudienceEmployeeIDs` (platform/placement, data.md) and then `InsertRecipients` with no conflict clause. When the claim changes no row, the snapshot exists and the service skips both steps (a correction, BR10). A failure in step 2 (zero recipients, too many, or a database error) rolls back the transaction, so the claim is undone and nothing is half set. The resolver takes the business date of the request (the publish date, `BUSINESS_TIME_ZONE`). Rules:
 
 - Mode `filters`: ACTIVE employees whose company is in the audience companies (or any company when `all_companies`), whose effective assignment on the date matches every filled dimension (AND between dimensions, OR inside one; a division filter includes the child divisions).
 - Mode `employees`: the listed employees that are ACTIVE on the date.
 - An employee with no effective assignment on the date matches a filter on a dimension only if the dimension is empty (the assignment columns are empty strings in `GetEffectivePlacement`).
 - More rows than the safety limit answers 422 `AUDIENCE_TOO_LARGE`; zero rows answers 422 `NO_RECIPIENTS`. The safety limit is a protection of the system (S22), not a business value. It lives in code as one named constant (proposal 5,000 [Menebak]; `ARC` fixes it in the plan after the volume check). The recipients are inserted with one `INSERT … SELECT unnest` statement (D09).
 
-A correction does not resolve again: it keeps the recipients (BR10).
+A correction does not resolve again and never changes the recipient list: it keeps the snapshot of the first publish, even when employees matched the audience later (BR10, AC48).
+
+### Current version and a scheduled correction (design review a1-F1)
+
+The current version of an announcement is its latest PUBLISHED version. A SCHEDULED or DRAFT correction is never current. Until the correction publishes, the own list and page show the PUBLISHED version,
+and the acknowledge route accepts that version (AC47). At the publish, `SupersedeCurrent` and the transition DRAFT or SCHEDULED → PUBLISHED run in one transaction, so there is no moment without a current
+version and no moment with two. A late acknowledgement of the old version then answers 409 `VERSION_NOT_CURRENT`, and the body names the new version.
 
 ### Settings reads in the publish
 
@@ -86,7 +92,7 @@ sequenceDiagram
     participant A as apps/api
     E->>W: Saya Sudah Membaca
     W->>A: POST /me/announcements/{id}/acknowledgements (version_id, content_hash)
-    A->>A: db.InTx: employee of the token account, own recipient row, lock version FOR SHARE
+    A->>A: db.InTx: employee of the token account, own recipient row, lock the latest PUBLISHED version FOR SHARE
     A->>A: PUBLISHED, requires acknowledgement, hash equals the stored hash
     A->>A: insert the acknowledgement (ON CONFLICT returns the existing row), activity log
     A-->>W: 201 first, 200 repeat
