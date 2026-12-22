@@ -16,6 +16,7 @@ import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationCalendarIndexRouteImport } from './app/(application)/calendar/index'
 import { Route as applicationCalendarIdRouteImport } from './app/(application)/calendar/$id'
+import { Route as applicationCalendarSourceRouteImport } from './app/(application)/calendar/source'
 import { Route as applicationEmployeeIndexRouteImport } from './app/(application)/employee/index'
 import { Route as applicationEmployeeNewRouteImport } from './app/(application)/employee/new'
 import { Route as applicationMasterDataListRouteImport } from './app/(application)/master-data/$list'
@@ -24,6 +25,7 @@ import { Route as applicationMeIndexRouteImport } from './app/(application)/me/i
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
+import { Route as ApiCalendarSourceCsvRouteImport } from './app/api/calendar/source-csv'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationCalendarChangesIndexRouteImport } from './app/(application)/calendar/changes/index'
@@ -83,6 +85,12 @@ const applicationCalendarIdRoute = applicationCalendarIdRouteImport.update({
   path: '/calendar/$id',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const applicationCalendarSourceRoute =
+  applicationCalendarSourceRouteImport.update({
+    id: '/calendar/source',
+    path: '/calendar/source',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationEmployeeIndexRoute =
   applicationEmployeeIndexRouteImport.update({
     id: '/employee/',
@@ -127,6 +135,11 @@ const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
   id: '/user/',
   path: '/user/',
   getParentRoute: () => applicationRouteRoute,
+} as any)
+const ApiCalendarSourceCsvRoute = ApiCalendarSourceCsvRouteImport.update({
+  id: '/api/calendar/source-csv',
+  path: '/api/calendar/source-csv',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   id: '/api/files/avatar',
@@ -260,9 +273,11 @@ export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/calendar/$id': typeof applicationCalendarIdRoute
+  '/calendar/source': typeof applicationCalendarSourceRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
@@ -296,9 +311,11 @@ export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/calendar/$id': typeof applicationCalendarIdRoute
+  '/calendar/source': typeof applicationCalendarSourceRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
@@ -335,9 +352,11 @@ export interface FileRoutesById {
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/calendar/$id': typeof applicationCalendarIdRoute
+  '/(application)/calendar/source': typeof applicationCalendarSourceRoute
   '/(application)/employee/new': typeof applicationEmployeeNewRoute
   '/(application)/master-data/$list': typeof applicationMasterDataListRoute
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
@@ -374,9 +393,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/calendar/$id'
+    | '/calendar/source'
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
+    | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/activity-log/'
@@ -410,9 +431,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/calendar/$id'
+    | '/calendar/source'
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
+    | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/activity-log'
@@ -448,9 +471,11 @@ export interface FileRouteTypes {
     | '/(auth)/login'
     | '/(application)/'
     | '/(application)/calendar/$id'
+    | '/(application)/calendar/source'
     | '/(application)/employee/new'
     | '/(application)/master-data/$list'
     | '/(application)/master-data/contract-types'
+    | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/(application)/activity-log/'
@@ -484,6 +509,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
+  ApiCalendarSourceCsvRoute: typeof ApiCalendarSourceCsvRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
@@ -537,6 +563,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar/$id'
       fullPath: '/calendar/$id'
       preLoaderRoute: typeof applicationCalendarIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/calendar/source': {
+      id: '/(application)/calendar/source'
+      path: '/calendar/source'
+      fullPath: '/calendar/source'
+      preLoaderRoute: typeof applicationCalendarSourceRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/': {
@@ -594,6 +627,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/user/'
       preLoaderRoute: typeof applicationUserIndexRouteImport
       parentRoute: typeof applicationRouteRoute
+    }
+    '/api/calendar/source-csv': {
+      id: '/api/calendar/source-csv'
+      path: '/api/calendar/source-csv'
+      fullPath: '/api/calendar/source-csv'
+      preLoaderRoute: typeof ApiCalendarSourceCsvRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/files/avatar': {
       id: '/api/files/avatar'
@@ -796,6 +836,7 @@ interface applicationRouteRouteChildren {
   applicationSystemSettingsRouteRoute: typeof applicationSystemSettingsRouteRouteWithChildren
   applicationIndexRoute: typeof applicationIndexRoute
   applicationCalendarIdRoute: typeof applicationCalendarIdRoute
+  applicationCalendarSourceRoute: typeof applicationCalendarSourceRoute
   applicationEmployeeNewRoute: typeof applicationEmployeeNewRoute
   applicationMasterDataListRoute: typeof applicationMasterDataListRoute
   applicationMasterDataContractTypesRoute: typeof applicationMasterDataContractTypesRoute
@@ -820,6 +861,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationSystemSettingsRouteRouteWithChildren,
   applicationIndexRoute: applicationIndexRoute,
   applicationCalendarIdRoute: applicationCalendarIdRoute,
+  applicationCalendarSourceRoute: applicationCalendarSourceRoute,
   applicationEmployeeNewRoute: applicationEmployeeNewRoute,
   applicationMasterDataListRoute: applicationMasterDataListRoute,
   applicationMasterDataContractTypesRoute:
@@ -848,6 +890,7 @@ const applicationRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
+  ApiCalendarSourceCsvRoute: ApiCalendarSourceCsvRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }

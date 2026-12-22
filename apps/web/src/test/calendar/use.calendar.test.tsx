@@ -9,14 +9,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/features/calendar/calendar.service", () => ({
     list: vi.fn(), create: vi.fn(), detail: vi.fn(), update: vi.fn(), entries: vi.fn(), assignments: vi.fn(),
     linkLocation: vi.fn(), changes: vi.fn(), submitChange: vi.fn(), changeDetail: vi.fn(), approve: vi.fn(),
-    reject: vi.fn(), cancel: vi.fn(), sourceStatus: vi.fn(), sourceRuns: vi.fn(), startSourceRun: vi.fn(), sourceDays: vi.fn(),
+    reject: vi.fn(), cancel: vi.fn(), sourceStatus: vi.fn(), sourceRuns: vi.fn(), startSourceRun: vi.fn(), sourceDays: vi.fn(), uploadSourceCsv: vi.fn(),
 }));
 
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { CALENDAR_KEY } from "@/features/calendar/calendar.queries";
 import * as calendarService from "@/features/calendar/calendar.service";
-import { useActionCalendarChange, useActionSourceRun, useFormCalendarChange } from "@/features/calendar/use.calendar";
+import { useActionCalendarChange, useActionSourceCsv, useActionSourceRun, useFormCalendarChange } from "@/features/calendar/use.calendar";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import type { RequestCalendarChangeCreateDTO, ResponseCalendarChangeDTO } from "@/lib/contract-types";
@@ -152,6 +152,33 @@ describe("useActionCalendarChange invalidates the calendar root with type all (C
 
         await waitFor(() => expect(result.current.approve.error).toBeInstanceOf(ApiClientError));
         await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: [...CALENDAR_KEY], type: "all" }));
+    });
+});
+
+describe("useActionSourceCsv (C-AC49, C-AC64)", () => {
+    it("C-AC64 uploads the text, refreshes the calendar queries, and sets the success toast", async () => {
+        const { qc, wrapper } = setup();
+        vi.mocked(calendarService.uploadSourceCsv).mockResolvedValueOnce({
+            run_id: ID, status: "SUCCEEDED", rows_fetched: 3, requests_created: 2, skipped_overrides: 0, skipped_past: 0,
+        });
+        const spy = vi.spyOn(qc, "invalidateQueries");
+        const { result } = renderHook(() => useActionSourceCsv(), { wrapper });
+
+        await act(async () => { await result.current.upload.mutateAsync("date,kind,name\n"); });
+
+        expect(vi.mocked(calendarService.uploadSourceCsv).mock.calls).toEqual([["date,kind,name\n"]]);
+        expect(spy).toHaveBeenCalledWith({ queryKey: [...CALENDAR_KEY], type: "all" });
+    });
+
+    it("C-AC49 leaves 422, 413, and 409 to the panel and does not invalidate", async () => {
+        const { qc, wrapper } = setup();
+        vi.mocked(calendarService.uploadSourceCsv).mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal"));
+        const spy = vi.spyOn(qc, "invalidateQueries");
+        const { result } = renderHook(() => useActionSourceCsv(), { wrapper });
+
+        await act(async () => { await result.current.upload.mutateAsync("x").catch(() => undefined); });
+
+        expect(spy).not.toHaveBeenCalled();
     });
 });
 

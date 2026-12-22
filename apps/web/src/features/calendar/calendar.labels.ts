@@ -118,3 +118,49 @@ export const CHANGE_DECISION_ERRORS: Record<string, string> = {
     CONFLICT: "Perubahan bertabrakan dengan isi kalender saat ini. Tidak ada yang diterapkan.",
     NOT_CANCELLABLE: "Permintaan sinkronisasi tidak punya pengaju, jadi tidak bisa dibatalkan.",
 };
+
+// ── Holiday source (T37) ──────────────────────────────────────────────────────
+export const SOURCE_RUN_STATUS_LABELS: Record<Schema<"CalendarRunStatus">, string> = {
+    QUEUED: "Antre",
+    RUNNING: "Berjalan",
+    SUCCEEDED: "Berhasil",
+    FAILED: "Gagal",
+    SKIPPED: "Dilewati",
+};
+
+export const SOURCE_RUN_STATUS_STYLES: Record<Schema<"CalendarRunStatus">, string> = {
+    QUEUED: "border-info/25 bg-info/10 text-info",
+    RUNNING: "border-info/25 bg-info/10 text-info",
+    SUCCEEDED: "border-success/25 bg-success/10 text-success",
+    FAILED: "border-destructive/25 bg-destructive/10 text-destructive",
+    SKIPPED: "border-border bg-muted text-muted-foreground",
+};
+
+export const SOURCE_KIND_LABELS: Record<Schema<"CalendarSourceKind">, string> = { API: "API", CSV: "CSV" };
+
+export const SOURCE_TRIGGER_LABELS: Record<Schema<"CalendarSourceTrigger">, string> = {
+    SCHEDULE: "Terjadwal",
+    MANUAL: "Manual",
+    UPLOAD: "Unggah",
+};
+
+/** The `Alert` texts of `/calendar/source` (C-AC45, C-AC52). */
+export const SOURCE_DISABLED_ALERT = "Sinkronisasi dimatikan di Pengaturan.";
+export const SOURCE_NOT_CONFIGURED_ALERT = "Alamat sumber belum diatur. Hubungi administrator sistem.";
+export const SOURCE_FAILED_ALERT = "Sinkron terakhir gagal. Data lama tetap dipakai.";
+
+/** The reason on the disabled "Sinkronkan" button (DS-B03). */
+export const SOURCE_SYNC_DISABLED_REASON = "Sinkronisasi dimatikan atau alamat sumber belum diatur.";
+
+/** The text of a refused "Sinkronkan", by the 409 code of endpoint 16 (C-AC45, C-AC51). */
+export const SOURCE_RUN_ERRORS: Record<string, string> = {
+    SYNC_DISABLED: SOURCE_DISABLED_ALERT,
+    SYNC_RUNNING: "Sinkronisasi sedang berjalan. Tunggu sampai selesai.",
+};
+
+/** The text of a refused CSV upload, by the 409 code of endpoint 18 (C-AC49). */
+export const SOURCE_CSV_ERRORS: Record<string, string> = {
+    SYNC_RUNNING: "Sinkronisasi sedang berjalan. Unggah lagi setelah selesai.",
+};
+
+export const SOURCE_CSV_TOO_LARGE_MESSAGE = "Berkas CSV maksimal 64 KB.";
