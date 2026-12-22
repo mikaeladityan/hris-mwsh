@@ -107,8 +107,8 @@ No path appears in two tracks. The shared §6.3 files (`jobs.go`, `cmd/worker/jo
 - Team mode: `solo` (`docs/team.md`)
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `n/a — the platform has no route or screen; the first adopting module covers AC4, AC9, and AC15 as black box cases`
-- Contract SHA: `c1a6d42` (`c1a6d425ed2beab5cfb0963ecc93a0a7a2adc2a8`): migration 00029, `components/import.yaml`, regenerated files, and `skip-prune: true` in `apps/api/internal/contract/oapi-codegen.yaml`
-- Fork SHA: `c1a6d42` (the be and fe tracks fork from the contract commit; the commit after it changes this file only)
+- Contract SHA: `e677c37` (`e677c374e4668df9a08f2a5729b8a0e4e4a71e11`): migration 00029 (owner is `owner_account_id`, SQL review fix), `components/import.yaml`, regenerated files, and `skip-prune: true` in `apps/api/internal/contract/oapi-codegen.yaml`. It replaces `c1a6d42`.
+- Fork SHA: `e677c37` (the be and fe tracks fork from the contract commit; the commit after it changes this file only)
 - Base commit: `f5f372d` (staging at branch creation)
 - Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `contract: hris_imppf_contract / hris_imppf_contract_test; be: hris_imppf_be / hris_imppf_be_test; Redis port 6400 with 64 databases; the other values PENDING`
 
@@ -120,3 +120,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | start bundle | – | Claude Sonnet 5.5 (Orca worker) | `153b04d` → this commit | merge `origin/staging` (conflict in `docs/prd/README.md` resolved: stale idea row dropped); record bundle and mode 1 | 0 | Execution Context filled; PRD row `planned` |
 | contract | T5 | Claude Sonnet 5.5 (Orca worker) | `68b7031` → `c1a6d42` | `migrate`; `migrate status`; `migrate down`; `migrate`; `test:setup`; `go build ./...`; `packages/contract gate`; `packages/shared gate` | 0 each | Migration 00029 Up and Down ran; contract gate 15 pass; shared gate 168 pass; generated types hold `ImportRunStatus`, `ImportPreview`, optional `params` of `ImportRowIssue` (TS and Go) |
+| contract | T5 (SQL review fix) | Claude Sonnet 5.5 (Orca worker) | `42f95a5` → `e677c37` | `migrate down`; `migrate`; `.env.test` `migrate down`; `test:setup`; `generate`; `go build ./...`; `packages/contract gate`; grep of `contract.Active`, `All`, `Hidden` on staging and the feature branches | 0 each | Owner is `owner_account_id TEXT` (FK to `accounts(id)`, cascade) with index `(owner_account_id, created_at DESC)`; the old constants have no use in code |
