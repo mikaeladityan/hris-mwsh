@@ -1,13 +1,13 @@
 # Organization — UI
 
-All screens are backoffice screens (ADR 0037). Every item is `planned`. Rules: [README](README.md). Employee screens that host these tabs: [`employee/ui.md`](../employee/ui.md).
+All screens are backoffice screens (ADR 0037). Every item is `implemented`. The web paths follow the module name (user decision 2026-12-22, parity rule): `/employee/...` for the employee page and `/organization/contracts/expiring` for the worklist. API paths under `/api/app` are unchanged. Rules: [README](README.md). Employee screens that host these tabs: [`employee/ui.md`](../employee/ui.md).
 
 ## Screen design decisions
 
 | Decision | Choice | Reason |
 |---|---|---|
-| Where assignments and contracts live | Tabs `Penempatan` and `Kontrak` on the employee object page `/employees/$id` | The user works on one employee at a time; no separate menu |
-| Add an assignment | Page `/employees/$id/assignments/new` | Seven required fields and a preview; too big for a dialog (DS-F) |
+| Where assignments and contracts live | Tabs `Penempatan` and `Kontrak` on the employee object page `/employee/$id` | The user works on one employee at a time; no separate menu |
+| Add an assignment | Page `/employee/$id/assignments/new` | Seven required fields and a preview; too big for a dialog (DS-F) |
 | Add a contract | Side panel on the `Kontrak` tab | Six fields; HR keeps the history in view |
 | Cancel a row | Confirm dialog with a required reason | Destructive-like action needs a reason (BR10) |
 | Change in place | None. Rows have no edit action (BR8) | Rows are history |
@@ -30,17 +30,17 @@ flowchart LR
     DM[Jenis Kontrak] -->|Tambah / Ubah| TYP[Type panel]
 ```
 
-Entry point: HR opens `/employees/$id` or `/contracts/expiring`. An administrator opens `Jenis Kontrak`.
+Entry point: HR opens `/employee/$id` or `/organization/contracts/expiring`. An administrator opens `Jenis Kontrak`.
 
 ## Screens
 
 | Route | Screen | Status |
 |---|---|---|
-| `/employees/$id` (tab `Penempatan`) | Assignment history | planned |
-| `/employees/$id/assignments/new` | Add assignment page | planned |
-| `/employees/$id` (tab `Kontrak`) | Contract history and panel | planned |
-| `/contracts/expiring` | Worklist `Kontrak Segera Habis` | planned |
-| `/system-settings/master-data/contract-types` | Data Master `Jenis Kontrak` | planned |
+| `/employee/$id` (tab `Penempatan`) | Assignment history | implemented |
+| `/employee/$id/assignments/new` | Add assignment page | implemented |
+| `/employee/$id` (tab `Kontrak`) | Contract history and panel | implemented |
+| `/organization/contracts/expiring` | Worklist `Kontrak Segera Habis` | implemented |
+| `/system-settings/master-data/contract-types` | Data Master `Jenis Kontrak` | implemented |
 
 ## Elements
 
@@ -48,7 +48,7 @@ Entry point: HR opens `/employees/$id` or `/contracts/expiring`. An administrato
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| Table | Type, division, position, location, employee type, work arrangement, manager, period, status (live, cancelled) | – | `GET /api/app/organization/employees/{id}/assignments` | `employee:read` | AC1, AC4, AC14 |
+| Table | Type, division, position, location, employee type, work arrangement, manager, period, status label from the dates of the API only: Berlaku, Ditutup, Dibatalkan | – | `GET /api/app/organization/employees/{id}/assignments` | `employee:read` | AC1, AC4, AC14 |
 | Date filter `Per tanggal` | `as_of` (empty by default: the table shows the full history, newest start first, including closed and cancelled rows) | With a date: show only the non-cancelled rows that apply on that date | same, `as_of` | `employee:read` | AC14, AC44 |
 | Button `Tambah Penempatan` (primary) | – | Open the page | – | `employee:manage` | AC1 |
 | Row action `Batalkan` | Reason | Open the cancel dialog | `POST /api/app/organization/assignments/{id}/cancel` | `employee:manage` | AC13 |
@@ -68,7 +68,7 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| Table | Contract number, type, category, start, last day, status | – | `GET /api/app/organization/employees/{id}/contracts` | `employee:read` | AC24, AC25 |
+| Table | Contract number, type, category, start, last day, status label from the dates of the API only: Berlaku, Ditutup, Dibatalkan | – | `GET /api/app/organization/employees/{id}/contracts` | `employee:read` | AC24, AC25 |
 | Button `Tambah Kontrak` (primary) | – | Open the panel | – | `employee:manage` | AC24 |
 | Panel | Type (options from `GET /api/app/organization/lookups/contract-types`, active only), number, start date, end date (autofilled, BR18) | `Simpan` | `POST /api/app/organization/employees/{id}/contracts` | `employee:manage` | AC24–AC29, AC40 |
 | Row action `Batalkan` | Reason | Open the cancel dialog | `POST /api/app/organization/contracts/{id}/cancel` | `employee:manage` | AC13 |
@@ -77,7 +77,7 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 
 | Element | Data shown | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| Table | Employee number, name, contract type, last day, days left | Open the employee | `GET /api/app/organization/contracts/expiring` | `employee:read` | AC30–AC32 |
+| Table | Employee number, name, contract type, last day, days left | Open the employee | `GET /api/app/organization/organization/contracts/expiring` | `employee:read` | AC30–AC32 |
 | Filters | Window in days (default W), company | Filter | same | `employee:read` | AC32 |
 
 ### Data Master `Jenis Kontrak`
@@ -105,10 +105,10 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 
 | Screen | Param | Type | Default |
 |---|---|---|---|
-| `/contracts/expiring` | `page` | number | 1 |
-| `/contracts/expiring` | `within_days` | number | W from Settings |
-| `/contracts/expiring` | `company_id` | id | all in scope |
-| `/employees/$id` | `tab`, `as_of` | text, date | `summary`, today |
+| `/organization/contracts/expiring` | `page` | number | 1 |
+| `/organization/contracts/expiring` | `within_days` | number | W from Settings |
+| `/organization/contracts/expiring` | `company_id` | id | all in scope |
+| `/employee/$id` | `tab`, `as_of` | text, date | `summary`, today |
 
 No personal data goes into a URL (FS11).
 

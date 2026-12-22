@@ -1,8 +1,8 @@
 # Organization — API
 
-Base `/api/app/organization`. The spec is the source after the contract lock: `packages/contract/openapi/paths/organization.yaml`. Every item is `planned`. Rules: [README](README.md).
+Base `/api/app/organization`. The spec is the source after the contract lock: `packages/contract/openapi/paths/organization.yaml`. Every item is `implemented`. Rules: [README](README.md).
 
-All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01). Exception: the two lookups need no key. A mutating route writes the activity log (S02). A row of an employee outside the company access list answers 404 (S05, BR23).
+All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01). Exception: the three lookups (`/lookups/*`, BR24) chain Authenticate and RequireActive and need no key. A mutating route writes the activity log (S02). A row of an employee outside the company access list answers 404 (S05, BR23).
 
 ## Endpoints
 
@@ -19,14 +19,14 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 | POST | `/contract-types` | `master-data:manage` | `Jenis Kontrak` panel | 201; 409 on duplicate name. There is no `GET /contract-types`: reads use the lookup above | AC22 |
 | PATCH | `/contract-types/{id}` | `master-data:manage` | `Jenis Kontrak` panel | 409 when the category changes and the type is used | AC22 |
 | DELETE | `/contract-types/{id}` | `master-data:manage` | `Jenis Kontrak` | 409 when used | AC23 |
-| GET | `/lookups/divisions` | none (active account) | Assignment page, `employee/ui.md` form | Fields: `id`, `name`, `active` only | AC35 |
+| GET | `/lookups/divisions` | none (active account) | Assignment page, `employee/ui.md` form | Fields: `id`, `name`, `active` only. Protected positions (`rbac.IsProtectedRole`: a developer Role or a system position) are left out (BR24) | AC35 |
 | GET | `/lookups/positions` | none (active account) | same | Same fields; no `rank`, no permission data | AC35 |
 
 There is no edit endpoint for an assignment or a contract (BR8, AC10).
 
 ## Permission keys
 
-No new key. This module uses `employee:read`, `employee:manage` (owned by `employee`), and `master-data:manage` (owned by `settings`). Settings gets three new `$list` values (`work-arrangements`, `assignment-types`, `status-change-reasons`) under its existing keys.
+No new key. This module uses `employee:read`, `employee:manage` (owned by `employee`), and `master-data:manage` (owned by `settings`). Settings gets three new `$list` URL values (`work-arrangements`, `assignment-types`, `status-change-reasons`) under its existing keys. The reference list kinds use underscores: `work_arrangement`, `assignment_type`, `status_change_reason`.
 
 ## Error cases
 
@@ -52,6 +52,6 @@ No new key. This module uses `employee:read`, `employee:manage` (owned by `emplo
 
 | Item | Change | Status |
 |---|---|---|
-| `paths/organization.yaml` | New file with the paths above | planned |
-| `components/organization.yaml` | `Assignment`, `Contract`, `ContractType`, `ExpiringContract`, lookups | planned |
+| `paths/organization.yaml` | New file with the paths above | implemented |
+| `components/organization.yaml` | `Assignment`, `Contract`, `ContractType`, `ExpiringContract`, lookups | implemented |
 | `permissions.yaml` | No change | – |

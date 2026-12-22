@@ -1,28 +1,28 @@
 # Employee — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/employee/`. Routes:
-`apps/web/src/app/(application)/employees/`. All screens are backoffice screens (ADR 0037). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-hr-core.md`.
+`apps/web/src/app/(application)/employee/`. The web paths follow the module name (user decision 2026-12-22, parity rule): `/employee`, not `/employees`. API paths under `/api/app` are unchanged. All screens are backoffice screens (ADR 0037). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-hr-core.md`.
 
 This file comes first (`feature-design` step 3). `api.md` lists the endpoints that the `Elements`
 tables name; `data.md` holds the fields they show. The tabs "Penempatan" and "Kontrak" belong to
-[`organization`](../organization/ui.md); this file holds the page that frames them. Every item is `planned`.
+[`organization`](../organization/ui.md); this file holds the page that frames them. Every item is `implemented`.
 
 ## Screen design decisions
 
 | Screen | Task (who, what, how often) | Floorplan | Create or edit | Primary action | Rule |
 |---|---|---|---|---|---|
-| Employees `/employees` | HR finds one employee or checks a group; daily | List report, paged (Q13) | – | + Tambah Karyawan | DS-F02 |
-| Create `/employees/new` | HR registers a new hire with the account and the first placement; weekly | Object page, create mode | Page: three groups (data pribadi, penempatan, akun), so it fails the one-group test | Simpan (footer) | DS-F04 |
-| Detail `/employees/$id` | HR reads one employee, changes data or state, and reads the history; daily | Object page, display, with tabs Ringkasan, Penempatan, Kontrak, Riwayat Status | Edit data: side panel, 5 fields, one group | Ubah Status (header) | DS-F03, DS-F04 |
+| Employees `/employee` | HR finds one employee or checks a group; daily | List report, paged (Q13) | – | + Tambah Karyawan | DS-F02 |
+| Create `/employee/new` | HR registers a new hire with the account and the first placement; weekly | Object page, create mode | Page: three groups (data pribadi, penempatan, akun), so it fails the one-group test | Simpan (footer) | DS-F04 |
+| Detail `/employee/$id` | HR reads one employee, changes data or state, and reads the history; daily | Object page, display, with tabs Ringkasan, Penempatan, Kontrak, Riwayat Status | Edit data: side panel, 5 fields, one group | none; Ubah Status (header) is an outline (secondary) button on every tab | DS-F03, DS-F04, DS-B01 |
 | Change state dialog | A state owner moves the employee to another state with a reason; weekly | Dialog (one select, one select, one text) | Dialog: a confirmation with a reason (DS-M) | Ubah Status | DS-B02, DS-M |
-| Change password `/change-password` | An account with the flag sets its own password before anything else; once per account | Single form page without the shell | Page | Simpan | DS-F04, DS-L |
+| Change password `/me/change-password` | An account with the flag sets its own password before anything else; once per account | Single form page without the shell | Page | Simpan | DS-F04, DS-L |
 | Users `/users` (module `user`, touched) | An administrator sees that an account belongs to an employee; rare | Existing list report | – | unchanged | DS-F02 |
 
 Recommendation: the create form is one page, not a wizard and not a panel. The reason: it holds three
 groups of 6 to 14 fields, and one submit must save all of them or none (BR8). A panel would stack on
 the tabs of the detail page.
 
-List mode (user decision Q13, 2026-12-22): the list `/employees` is paged. Histories inside the detail
+List mode (user decision Q13, 2026-12-22): the list `/employee` is paged. Histories inside the detail
 show in full with no paging.
 
 | Screen | Mode | Page size | `maxPages` | `staleTime` | Decided |
@@ -32,20 +32,20 @@ show in full with no paging.
 
 ## Screen flow
 
-Entry point: sidebar group "Karyawan" → "Daftar Karyawan" (`/employees`) and "Kontrak Segera Habis" (module `organization`).
+Entry point: sidebar group "Karyawan" → "Daftar Karyawan" (`/employee`) and "Kontrak Segera Habis" (module `organization`).
 
 ```mermaid
 flowchart LR
-  sidebar(["Sidebar: Karyawan"]) --> list["/employees"]
-  list -->|"+ Tambah Karyawan"| create["/employees/new"]
-  create -->|"Simpan"| detail["/employees/$id"]
+  sidebar(["Sidebar: Karyawan"]) --> list["/employee"]
+  list -->|"+ Tambah Karyawan"| create["/employee/new"]
+  create -->|"Simpan"| detail["/employee/$id"]
   list -->|"row"| detail
   detail -->|"Ubah Data"| edit[["Edit data panel"]]
   edit -->|"Simpan"| detail
   detail -->|"Ubah Status"| state{{"Change state dialog"}}
   state -->|"Ubah Status"| detail
   detail -->|"tab Penempatan, Kontrak"| tabs["organization tabs"]
-  login(["Login with the flag"]) --> pw["/change-password"]
+  login(["Login with the flag"]) --> pw["/me/change-password"]
   pw -->|"Simpan"| home(["Home"])
 ```
 
@@ -53,18 +53,18 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/employees` (`app/(application)/employees/index.tsx`) | Employee list | `employee:read` | + Tambah Karyawan (`employee:manage`) | planned |
-| `/employees/new` | Create form | `employee:manage` | Simpan (`employee:manage`) | planned |
-| `/employees/$id` | Detail with tabs | `employee:read` | Ubah Data (`employee:manage`), Ubah Status (`employee:status:change`) | planned |
-| `/change-password` (module `me`, touched) | First-login password form | any signed-in account | Simpan (own account) | planned |
-| `/users` (module `user`, touched) | Row note and disabled actions for an employee account | `user:read` | unchanged for other accounts | planned |
+| `/employee` (`app/(application)/employee/index.tsx`) | Employee list | `employee:read` | + Tambah Karyawan (`employee:manage`) | implemented |
+| `/employee/new` | Create form | `employee:manage` | Simpan (`employee:manage`) | implemented |
+| `/employee/$id` | Detail with tabs | `employee:read` | Ubah Data (`employee:manage`), Ubah Status (`employee:status:change`) | implemented |
+| `/me/change-password` (module `me`, touched) | First-login password form | any signed-in account | Simpan (own account) | implemented |
+| `/users` (module `user`, touched) | Row note and disabled actions for an employee account | `user:read` | unchanged for other accounts | implemented |
 
 The sidebar group "Karyawan" shows when the account holds `employee:read`. `<Can>`, the sidebar, and the route
 guards are UX only; the API `RequirePerm` is the authority.
 
 ## Elements
 
-### List `/employees`
+### List `/employee`
 
 Floorplan: list report, paged.
 
@@ -79,12 +79,12 @@ Table: Nomor | Nama | Perusahaan | Divisi | Posisi | Lokasi | Status @table
 |---|---|---|---|---|
 | Table row | `employee_number`, `full_name`, `company.name`, `division.name`, `position.name`, `location.name`, `status` (badge) | `GET /api/app/employee/employees?search&company_id&status&division_id&location_id&page&take&sortBy&sortOrder`; row opens the detail | `employee:read` | AC24, AC25, AC34 |
 | Search, Perusahaan, Status, Divisi, Lokasi | Options from the lookups (companies, divisions, locations) | filter → same endpoint; values in the URL | `employee:read` | AC34 |
-| + Tambah Karyawan | – | → `/employees/new` | `employee:manage` | AC11 |
+| + Tambah Karyawan | – | → `/employee/new` | `employee:manage` | AC11 |
 
 The division, position, and location columns show the effective primary assignment (`organization`). Search holds a name
 fragment or a number; the URL holds it as the `search` filter, as the other lists do (FD04, FS11).
 
-### Create `/employees/new`
+### Create `/employee/new`
 
 Floorplan: object page, create mode. Title "Karyawan Baru". Three groups.
 
@@ -114,12 +114,12 @@ The button is disabled while the request runs; a lost answer shows the uncertain
 the same `idempotency_key` makes the retry safe (BR8): the API replays the first result with status 201, and the form treats it as a success (AC43).
 `employee:manage` depends on `employee:read` (Q9), so every holder of `employee:manage` also loads the Atasan options.
 
-### Detail `/employees/$id`
+### Detail `/employee/$id`
 
 Floorplan: object page, display mode. Header: number, name, status badge, company. Tabs: Ringkasan, Penempatan, Kontrak, Riwayat Status.
 
 ```wireframe
-‹ Daftar Karyawan | MDL202612220042 · Budi · Aktif @primary | Ubah Data @muted | Ubah Status @primary
+‹ Daftar Karyawan | MDL202612220042 · Budi · Aktif @primary | Ubah Data @muted | Ubah Status @muted
 Perusahaan | Bergabung | Status Akun
 Ringkasan | Penempatan | Kontrak | Riwayat Status
 Data Pribadi: Nama | Panggilan | Lahir | Jenis Kelamin | Telepon @table
@@ -130,9 +130,9 @@ Akun: Email | Status Akun @table
 |---|---|---|---|---|
 | Header, Ringkasan | `employee_number`, `full_name`, `preferred_name`, `status`, `company.name`, `join_date`, `birth_date`, `gender`, `phone`, `account.email`, `account.status` | `GET /api/app/employee/employees/:id` | `employee:read` | AC1, AC24 |
 | Ubah Data | – | → Edit data panel | `employee:manage` | AC33 |
-| Ubah Status (hidden for a final state and for the own employee) | – | → Change state dialog | `employee:status:change` | AC7, AC9, AC27 |
+| Ubah Status (hidden for a final state and for the own employee) | – | → Change state dialog. The button is an outline (secondary) button on every tab (DS-B01: the page has no primary action) | `employee:status:change` | AC7, AC9, AC27 |
 | Tab Riwayat Status | `from_status`, `to_status`, `reason.name`, `note`, `actor.name` (or "Sistem"), `created_at` | `GET /api/app/employee/employees/:id/status-history` | `employee:read` | AC9 |
-| Tab Penempatan, Kontrak | see `organization/ui.md` | see `organization/api.md` | `employee:read` | – |
+| Tab Penempatan, Kontrak | see `organization/ui.md`. The row status labels use the dates of the API only: Berlaku, Ditutup, Dibatalkan (no date computed in the browser) | see `organization/api.md` | `employee:read` | – |
 
 A final employee shows no Ubah Data and no Ubah Status. A 404 shows the standard not-found page (BR14).
 
@@ -169,7 +169,7 @@ Batal @muted | Ubah Status @primary
 The dialog text for SUSPENDED, OFFBOARDING, and INACTIVE says "Akun login karyawan akan dinonaktifkan dan sesi dicabut." and for
 CANCELLED "Akun login karyawan akan dihapus." (DS-M confirmation where data is lost).
 
-### Change password `/change-password`
+### Change password `/me/change-password`
 
 Floorplan: single form page without the sidebar shell. Shown to every account with the flag; the BFF redirects there.
 
@@ -222,10 +222,10 @@ A role that holds several keys sees the union. The HR operator also needs the ke
 
 | Form | Fields (form schema in `packages/shared/src/employee/`) | Server errors mapped | Status |
 |---|---|---|---|
-| create | `company_id`, `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `personal_email`, `join_date`, `email`, `division_id`, `position_id`, `location_id`, `employee_type_id`, `work_arrangement_id`, `manager_id`, `idempotency_key` | 409 `CONFLICT` email → `email`; 422 → fields; 403 → form message; 404 company → `company_id` | planned |
-| edit data | `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `personal_email` | 422 → fields; 409 final state → message | planned |
-| change state | `to_status`, `reason_id`, `note` | 422 → fields; 409 → message and reload | planned |
-| change password | `current_password`, `new_password` | 422 → fields | planned |
+| create | `company_id`, `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `personal_email`, `join_date`, `email`, `division_id`, `position_id`, `location_id`, `employee_type_id`, `work_arrangement_id`, `manager_id`, `idempotency_key` | 409 `CONFLICT` email → `email`; 422 → fields; 403 → form message; 404 company → `company_id` | implemented |
+| edit data | `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `personal_email` | 422 → fields; 409 final state → message | implemented |
+| change state | `to_status`, `reason_id`, `note` | 422 → fields; 409 → message and reload | implemented |
+| change password | `current_password`, `new_password` | 422 → fields | implemented |
 
 ## States
 

@@ -1,6 +1,6 @@
 # Organization — Data
 
-Source of truth after migration: `apps/api/migrations/` and `apps/api/internal/modules/organization/queries.sql`. Every item is `planned`. Employee tables: [`employee/data.md`](../employee/data.md).
+Source of truth after migration: `apps/api/migrations/` and `apps/api/internal/modules/organization/queries.sql`. Every item is `implemented`. The tables are in `00007_organization.sql`. The seeds of the lists and the Settings first values are in `00009_hr_core_seed.sql` and the catalog code (`apps/api/internal/platform/hrsettings/hrsettings.go`). Employee tables: [`employee/data.md`](../employee/data.md).
 
 ## Model
 
@@ -28,11 +28,11 @@ erDiagram
 
 | Table | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `contract_types` | Contract type master data (BR16) | `UNIQUE (lower(name))`; `CHECK (category IN ('PERMANENT','FIXED_TERM','OTHER'))`; `CHECK (default_months IS NULL OR default_months > 0)`; `UNIQUE (id, category)`; the composite FK `employee_contracts (contract_type_id, category) → contract_types (id, category) ON UPDATE RESTRICT` refuses a category change of a used type (no trigger); the service maps SQLSTATE 23503 of that constraint to 409 `CONTRACT_TYPE_IN_USE` | – | planned |
-| `employee_assignments` | Assignment rows (BR1–BR10) | FK `employee_id`, `manager_id` (employees), `division_id`, `position_id`, `location_id`, `employee_type_id`, `work_arrangement_id`, `assignment_type_id` all RESTRICT; `CHECK (manager_id IS DISTINCT FROM employee_id)`; `EXCLUDE USING gist (employee_id WITH =, priority WITH =, period WITH &&) WHERE (cancelled_at IS NULL)`; `CHECK (cancelled_at IS NULL OR cancel_reason IS NOT NULL)`; column `decided_by_account_id` NOT NULL (the deciding actor, BR13) | `(employee_id, lower(period))`; `(manager_id)` | planned |
-| `employee_contracts` | Contract rows (BR17–BR20) | FK `employee_id`, `contract_type_id` RESTRICT; `category` snapshot; `EXCLUDE USING gist (employee_id WITH =, period WITH &&) WHERE (cancelled_at IS NULL)` with inclusive `'[]'` range; `CHECK` end date present when `category = 'FIXED_TERM'`; `UNIQUE (employee_id, contract_number)` | `(upper(period))` partial `WHERE cancelled_at IS NULL` for the job | planned |
-| `contract_expiry_notices` | Notification dedupe (BR22) | `UNIQUE (contract_id, last_day, recipient_account_id)` | the unique key | planned |
-| `organization_requests` | Idempotency of the two POSTs (S11) | `UNIQUE (actor_account_id, idempotency_key)`; `request_hash`; result id | the unique key | planned |
+| `contract_types` | Contract type master data (BR16) | `UNIQUE (lower(name))`; `CHECK (category IN ('PERMANENT','FIXED_TERM','OTHER'))`; `CHECK (default_months IS NULL OR default_months > 0)`; `UNIQUE (id, category)`; the composite FK `employee_contracts (contract_type_id, category) → contract_types (id, category) ON UPDATE RESTRICT` refuses a category change of a used type (no trigger); the service maps SQLSTATE 23503 of that constraint to 409 `CONTRACT_TYPE_IN_USE` | – | implemented |
+| `employee_assignments` | Assignment rows (BR1–BR10) | FK `employee_id`, `manager_id` (employees), `division_id`, `position_id`, `location_id`, `employee_type_id`, `work_arrangement_id`, `assignment_type_id` all RESTRICT; `CHECK (manager_id IS DISTINCT FROM employee_id)`; `EXCLUDE USING gist (employee_id WITH =, priority WITH =, period WITH &&) WHERE (cancelled_at IS NULL)`; `CHECK (cancelled_at IS NULL OR cancel_reason IS NOT NULL)`; column `decided_by_account_id` NOT NULL (the deciding actor, BR13) | `(employee_id, lower(period))`; `(manager_id)` | implemented |
+| `employee_contracts` | Contract rows (BR17–BR20) | FK `employee_id`, `contract_type_id` RESTRICT; `category` snapshot; `EXCLUDE USING gist (employee_id WITH =, period WITH &&) WHERE (cancelled_at IS NULL)` with inclusive `'[]'` range; `CHECK` end date present when `category = 'FIXED_TERM'`; `UNIQUE (employee_id, contract_number)` | `(upper(period))` partial `WHERE cancelled_at IS NULL` for the job | implemented |
+| `contract_expiry_notices` | Notification dedupe (BR22) | `UNIQUE (contract_id, last_day, recipient_account_id)` | the unique key | implemented |
+| `organization_requests` | Idempotency of the two POSTs (S11) | `UNIQUE (actor_account_id, idempotency_key)`; `request_hash`; result id | the unique key | implemented |
 
 Requires the `btree_gist` extension (Settings already uses it for `settings_parameter_versions`). Contract `period` is stored inclusive of the last day. Assignment `period` is half-open. The two conventions are on purpose (BR8, BR17).
 
@@ -40,26 +40,26 @@ Requires the `btree_gist` extension (Settings already uses it for `settings_para
 
 | Query | Used by | Notes | Status |
 |---|---|---|---|
-| `ListAssignments`, `ListAssignmentsAsOf` | Tab | One query, `period @> @as_of::date` | planned |
-| `InsertAssignment` | create | Unique violation of the exclusion → 409 | planned |
-| `CloseLiveAssignment` | create | `UPDATE … SET period = daterange(lower(period), @d) WHERE id = @id AND cancelled_at IS NULL AND upper_inf(period)` (D12) | planned |
-| `CancelAssignment`, `CancelContract` | cancel | Conditional on `cancelled_at IS NULL` | planned |
-| `SumFixedTermDays` | contract create | Sums days of live FIXED_TERM rows of one employee; runs after the employee row lock | planned |
-| `ManagerChainCycle` | assignment create | `WITH RECURSIVE` up the manager chain on the start date; per-company advisory lock first | planned |
-| `ListExpiringContracts`, `ListContractsExpiringIn` | worklist, job | `ANY(@company_ids)`; stable order by `last_day, id` | planned |
-| `ListJabatanSyncCandidates` | sync job | Employees whose effective primary pair differs from the account Jabatan | planned |
-| `LookupDivisions`, `LookupPositions` | lookups | Selects `id, name, active` only | planned |
+| `ListAssignments`, `ListAssignmentsAsOf` | Tab | One query, `period @> @as_of::date` | implemented |
+| `InsertAssignment` | create | Unique violation of the exclusion → 409 | implemented |
+| `CloseLiveAssignment` | create | `UPDATE … SET period = daterange(lower(period), @d) WHERE id = @id AND cancelled_at IS NULL AND upper_inf(period)` (D12) | implemented |
+| `CancelAssignment`, `CancelContract` | cancel | Conditional on `cancelled_at IS NULL` | implemented |
+| `SumFixedTermDays` | contract create | Sums days of live FIXED_TERM rows of one employee; runs after the employee row lock | implemented |
+| `ManagerChainCycle` | assignment create | `WITH RECURSIVE` up the manager chain on the start date; per-company advisory lock first | implemented |
+| `ListExpiringContracts`, `ListContractsExpiringIn` | worklist, job | `ANY(@company_ids)`; stable order by `last_day, id` | implemented |
+| `ListJabatanSyncCandidates` | sync job | Employees whose effective primary pair differs from the account Jabatan | implemented |
+| `LookupDivisions`, `LookupPositions` | lookups | Selects `id, name, active` only; the service leaves out protected positions (`rbac.IsProtectedRole`, BR24) | implemented |
 
 ## Reference list kinds and Settings keys
 
 | Item | Value | Status |
 |---|---|---|
-| Kind `assignment_type` | Seeds: Primary, Temporary | planned |
-| Kind `work_arrangement` | Seeds: Full WFO, Hybrid | planned |
-| Key `organization.assignment.priority` | One value per type | planned |
-| Key `organization.contract.expiry_window_days` | Seed 30 | planned |
-| Key `organization.assignment.backdate_max_days` | Seed 90 | planned |
-| Key `organization.contract.fixed_term_max_years` | Seed 5 | planned |
+| Kind `assignment_type` | Seeds: Primary, Temporary | implemented |
+| Kind `work_arrangement` | Seeds: Full WFO, Hybrid | implemented |
+| Key `organization.assignment.priority` | One value per type | implemented |
+| Key `organization.contract.expiry_window_days` | Seed 30 | implemented |
+| Key `organization.assignment.backdate_max_days` | Seed 90 | implemented |
+| Key `organization.contract.fixed_term_max_years` | Seed 5 | implemented |
 
 ## Normalization
 
@@ -75,7 +75,7 @@ Requires the `btree_gist` extension (Settings already uses it for `settings_para
 |---|---|---|
 | `employee_assignments`, `employee_contracts` | never delete; cancel with `cancelled_at` | History (BR8, BR10) |
 | `contract_types` | hard delete when unused; else deactivate | BR16 |
-| `contract_expiry_notices`, `organization_requests` | hard delete after 90 days (plan task) | Dedupe only needs recent rows |
+| `contract_expiry_notices`, `organization_requests` | hard delete after 90 days (target; no task deletes the rows yet, see the open items in the README) | Dedupe only needs recent rows |
 
 ## Data rules
 

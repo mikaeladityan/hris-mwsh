@@ -3,7 +3,7 @@
 Source of truth after migration: the goose files in `apps/api/migrations/` and the sqlc queries in
 `apps/api/internal/modules/employee/queries.sql`. This file shows the tables and the decisions,
 not every column type. Global ERD: `apps/api/docs/DATABASE.md`. Tables of the assignments and contracts are in
-[`organization/data.md`](../organization/data.md). Every item is `planned`.
+[`organization/data.md`](../organization/data.md). Every item is `implemented`.
 
 ## Model
 
@@ -36,11 +36,11 @@ erDiagram
 
 | Table | Purpose | Key constraints | Indexes | Migration file | Status |
 |---|---|---|---|---|---|
-| `employees` | The employee record (BR1–BR5, BR20) | PK `id`; `UNIQUE (employee_number)`; `UNIQUE (account_id)`; FK `company_id` RESTRICT; FK `account_id` RESTRICT; `CHECK (status = 'CANCELLED' OR account_id IS NOT NULL)`; no column for NIK, bank, tax, health, or salary | `(company_id, status)`; trigram GIN on `full_name`; `(join_date)` partial `WHERE status = 'PRE_ONBOARDING'` for the start job | `apps/api/migrations/<NNNNN>_employee.sql` | planned |
-| `employee_status_history` | Append-only status history (BR6) | FK `employee_id` RESTRICT; composite FK (`reason_kind`, `reason_id`) to `reference_list_items` with `CHECK (reason_kind = 'status_change_reason')`; trigger refuses UPDATE and DELETE (as `settings_history`); `actor_account_id` has no FK, with the actor name stored | `(employee_id, created_at DESC)` | same file | planned |
-| `employee_create_requests` | Idempotency of the create (S11, BR8) | `UNIQUE (actor_account_id, idempotency_key)`; `request_hash`; FK `employee_id` RESTRICT | the unique key | same file | planned |
-| `accounts` (existing, `user`) | Adds the flag `must_change_password boolean NOT NULL DEFAULT false` (BR10, BR23) | – | – | `apps/api/migrations/<NNNNN>_accounts_must_change_password.sql` | planned |
-| `employee_number_counters` | One counter per company for the number sequence (BR3) | PK `company_id` (FK to `companies`, RESTRICT); `last_value integer NOT NULL CHECK (last_value >= 0)` | the PK | same file as `employees` | planned |
+| `employees` | The employee record (BR1–BR5, BR20) | PK `id`; `UNIQUE (employee_number)`; `UNIQUE (account_id)`; FK `company_id` RESTRICT; FK `account_id` RESTRICT; `CHECK (status = 'CANCELLED' OR account_id IS NOT NULL)`; no column for NIK, bank, tax, health, or salary | `(company_id, status)`; trigram GIN on `full_name`; `(join_date)` partial `WHERE status = 'PRE_ONBOARDING'` for the start job | `apps/api/migrations/00006_employee.sql` | implemented |
+| `employee_status_history` | Append-only status history (BR6) | FK `employee_id` RESTRICT; composite FK (`reason_kind`, `reason_id`) to `reference_list_items` with `CHECK (reason_kind = 'status_change_reason')`; trigger refuses UPDATE and DELETE (as `settings_history`); `actor_account_id` has no FK, with the actor name stored | `(employee_id, created_at DESC)` | same file | implemented |
+| `employee_create_requests` | Idempotency of the create (S11, BR8) | `UNIQUE (actor_account_id, idempotency_key)`; `request_hash`; FK `employee_id` RESTRICT | the unique key | same file | implemented |
+| `accounts` (existing, `user`) | Adds the flag `must_change_password boolean NOT NULL DEFAULT false` (BR10, BR23) | – | – | `apps/api/migrations/00006_employee.sql` (same file) | implemented |
+| `employee_number_counters` | One counter per company for the number sequence (BR3) | PK `company_id` (FK to `companies`, RESTRICT); `last_value integer NOT NULL CHECK (last_value >= 0)` | the PK | same file as `employees` | implemented |
 
 An account created by the User menu keeps the flag false. A password reset of the User menu does not set it.
 
@@ -48,16 +48,16 @@ An account created by the User menu keeps the flag false. A password reset of th
 
 | Query (sqlc name) | Used by | Notes (lock, join, page) | Status |
 |---|---|---|---|
-| `ListEmployees`, `CountEmployees` | list | Joins the effective primary assignment as of today (organization table, read-only); `ANY(@company_ids)` for the scope; stable order tie-break by `id` (D10) | planned |
-| `GetEmployee` | detail, state change | Joins the account (email, status) | planned |
-| `LockEmployee` | state change | `FOR UPDATE` at step 3, before the account session lock (lock order in `flow.md`) | planned |
-| `LockCreateRequest`, `GetCreateRequest` | create | `pg_advisory_xact_lock` on a hash of (actor, key), then read the row; step 1 of the lock order in `flow.md` | planned |
-| `InsertEmployee`, `InsertCreateRequest` | create | The request row is inserted last, in the same transaction as every create record. A rollback leaves no row | planned |
-| `TransitionEmployee` | state change, start job | `UPDATE … SET status = @to WHERE id = @id AND status = @from` and a row count check (D12) | planned |
-| `InsertStatusHistory` | state change, start job | – | planned |
-| `ListStatusHistory` | tab Riwayat Status | One query, no loop (D09) | planned |
-| `ListEmployeesToStart` | start job | `WHERE status = 'PRE_ONBOARDING' AND join_date <= @today` | planned |
-| `NextEmployeeNumber` | create | One atomic statement: `INSERT INTO employee_number_counters (company_id, last_value) VALUES (@company_id, 1) ON CONFLICT (company_id) DO UPDATE SET last_value = employee_number_counters.last_value + 1 RETURNING last_value` (D03: no read-then-write). The service formats the result as company code + join date `YYYYMMDD` + the value zero-padded to the width. A value above `10^width - 1` rolls the transaction back and answers 422 `EMPLOYEE_NUMBER_EXHAUSTED`, so the counter does not move | planned |
+| `ListEmployees`, `CountEmployees` | list | Joins the effective primary assignment as of today (organization table, read-only); `ANY(@company_ids)` for the scope; stable order tie-break by `id` (D10) | implemented |
+| `GetEmployee` | detail, state change | Joins the account (email, status) | implemented |
+| `LockEmployee` | state change | `FOR UPDATE` at step 3, before the account session lock (lock order in `flow.md`) | implemented |
+| `LockCreateRequest`, `GetCreateRequest` | create | `pg_advisory_xact_lock` on a hash of (actor, key), then read the row; step 1 of the lock order in `flow.md` | implemented |
+| `InsertEmployee`, `InsertCreateRequest` | create | The request row is inserted last, in the same transaction as every create record. A rollback leaves no row | implemented |
+| `TransitionEmployee` | state change, start job | `UPDATE … SET status = @to WHERE id = @id AND status = @from` and a row count check (D12) | implemented |
+| `InsertStatusHistory` | state change, start job | – | implemented |
+| `ListStatusHistory` | tab Riwayat Status | One query, no loop (D09) | implemented |
+| `ListEmployeesToStart` | start job | `WHERE status = 'PRE_ONBOARDING' AND join_date <= @today` | implemented |
+| `NextEmployeeNumber` | create | One atomic statement: `INSERT INTO employee_number_counters (company_id, last_value) VALUES (@company_id, 1) ON CONFLICT (company_id) DO UPDATE SET last_value = employee_number_counters.last_value + 1 RETURNING last_value` (D03: no read-then-write). The service formats the result as company code + join date `YYYYMMDD` + the value zero-padded to the width. A value above `10^width - 1` rolls the transaction back and answers 422 `EMPLOYEE_NUMBER_EXHAUSTED`, so the counter does not move | implemented |
 
 Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": <integer 1..9>}` with seed `{"width": 4}`. It holds no company code, no prefix, and no date, so nothing in it names a company. The `ValueSchema` rejects any other key. The company code comes from the `code` column of the Settings table `companies`. `employees.employee_number` stays `UNIQUE`. The number stores the company code of the create moment, so a later code change does not change it (BR3, AC45).
 
@@ -65,8 +65,8 @@ Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": 
 
 | Database enum | Spec enum (`packages/contract/openapi/components/employee.yaml`) | Values | Status |
 |---|---|---|---|
-| `employee_status` | `EmployeeStatus` | `DRAFT`, `PRE_ONBOARDING`, `ACTIVE`, `SUSPENDED`, `OFFBOARDING`, `INACTIVE`, `CANCELLED` | planned |
-| `gender` | `Gender` | `MALE`, `FEMALE` | planned |
+| `employee_status` | `EmployeeStatus` | `DRAFT`, `PRE_ONBOARDING`, `ACTIVE`, `SUSPENDED`, `OFFBOARDING`, `INACTIVE`, `CANCELLED` | implemented |
+| `gender` | `Gender` | `MALE`, `FEMALE` | implemented |
 
 `bun run check:parity` fails when the two lists differ. The gender values are ASSUMPTION A7 of the README.
 
@@ -74,7 +74,7 @@ Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": 
 
 | Kind | Seeds | Managed in | Status |
 |---|---|---|---|
-| `status_change_reason` | none by the product; the deployment adds its reasons. One technical item `START_DATE` ("Tanggal bergabung tiba") for the start job | Settings master data screen `status-change-reasons` | planned |
+| `status_change_reason` | none by the product; the deployment adds its reasons. Two technical items: `START_DATE` ("Tanggal bergabung tiba", migration `00009_hr_core_seed.sql`) for the start job, and `EMPLOYEE_CREATED` ("Karyawan dibuat", migration `00010_employee_created_reason.sql`) for the first history row of a create (DRAFT to the first state) | Settings master data screen `status-change-reasons` (URL value; the kind name is `status_change_reason`) | implemented |
 
 ## Normalization
 
@@ -90,7 +90,7 @@ Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": 
 |---|---|---|---|
 | `employees` | never hard delete; status `INACTIVE` or `CANCELLED` | kept; the retention window waits for OD-011 (HR, Legal) | Audit and later modules refer to the id |
 | `employee_status_history` | never (append-only, S17) | follows `employees` | Audit |
-| `employee_create_requests` | hard delete after 90 days by the existing retention pattern (plan task) | 90 days | A key older than a day is never replayed; the row only needs to outlive client retries |
+| `employee_create_requests` | hard delete after 90 days by the existing retention pattern | 90 days (target; no task deletes the rows yet: see the open items in the README) | A key older than a day is never replayed; the row only needs to outlive client retries |
 | `accounts` of a CANCELLED employee | hard delete in the state change transaction | – | The account never worked (BR12) |
 
 ## Data rules

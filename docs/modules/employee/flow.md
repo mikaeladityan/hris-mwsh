@@ -1,6 +1,6 @@
 # Employee — Flow
 
-Every item is `planned`. Rules: [README](README.md) (BR, AC). Endpoints: [api.md](api.md). Tables: [data.md](data.md).
+Every item is `implemented`. Rules: [README](README.md) (BR, AC). Endpoints: [api.md](api.md). Tables: [data.md](data.md).
 
 ## State machine (BR5, BR12)
 
@@ -32,7 +32,11 @@ The form never leaves a record in DRAFT. The create function writes the first hi
 | SUSPENDED → OFFBOARDING | HR | Account stays suspended | none |
 | OFFBOARDING → INACTIVE | HR | Account stays suspended | none |
 
-The two job-owned moves use the reason item `START_DATE`. An HR move needs a reason (BR6). A self state change gives 403 (BR16).
+The two job-owned moves use the reason item `START_DATE`. The first history row of a create (`DRAFT` to the first state) uses the reason item `EMPLOYEE_CREATED` (migration `00010`, `data.md`). An HR move needs a reason (BR6). A self state change gives 403 (BR16).
+
+## Business date
+
+The business date is "today" in the zone `BUSINESS_TIME_ZONE` (process configuration, default `Asia/Jakarta`). The list, the detail, the edit, `GET /api/app/employee/form-config`, and the daily jobs read it in that zone. A create reads it in the time zone of the chosen first location: this decides ACTIVE or PRE_ONBOARDING and the date part of the number. Settings values that a write reads (priority, backdate limit, fixed-term cap) use the business date of the write, not the start date of the assignment.
 
 ## Create sequence (BR8, BR10, BR11)
 
@@ -90,7 +94,7 @@ The User menu takes only steps 4 and 5 in that same relative order, so it cannot
 
 1. The account logs in with the default password. The login answer holds `must_change_password: true`.
 2. `RequireActive` reads the flag with the account status. A true flag gives 403 `PASSWORD_CHANGE_REQUIRED` on every route except an allowlist: change password, own profile, refresh, logout.
-3. The BFF sends the browser to `/change-password`.
+3. The BFF sends the browser to `/me/change-password`.
 4. `PATCH /api/app/me/password` clears the flag, revokes the other sessions, and writes the log line "password changed at first login".
 
 A missing allowlist entry fails closed. A new route is blocked until someone adds it on purpose.
@@ -99,7 +103,7 @@ A missing allowlist entry fails closed. A new route is blocked until someone add
 
 | Job | Schedule | Work | Idempotency |
 |---|---|---|---|
-| `employee-start` | daily, `Asia/Jakarta`, fixed periodic ID | Select `PRE_ONBOARDING` rows with `join_date <= today`. For each, one transaction: conditional UPDATE, account `ACTIVE`, history row `START_DATE`. A row that fails the BR9 check stays and gets a log line | The conditional UPDATE (D12) makes a rerun safe |
+| `employee-start` | daily, `BUSINESS_TIME_ZONE` (default `Asia/Jakarta`), fixed periodic ID | Select `PRE_ONBOARDING` rows with `join_date <= today`. For each, one transaction: conditional UPDATE, account `ACTIVE`, history row `START_DATE`. A row that fails the BR9 check stays and gets a log line | The conditional UPDATE (D12) makes a rerun safe |
 
 ## Cross-module calls
 

@@ -5,7 +5,7 @@ After the contract lock, the source of truth is the OpenAPI path file
 `apps/api/internal/modules/employee/routes.go`. This file lists endpoints, permissions, and error
 cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
-Every item is `planned`.
+Every item is `implemented`.
 
 Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. The state-change route also has
 `ForbidActAs` (a state change during act-as is refused, as the approve routes of `settings`).
@@ -69,13 +69,13 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 403 | `FORBIDDEN` | The chosen Jabatan holds keys that the actor lacks, or is a system Jabatan; own-employee state change | planned |
-| 403 | `PASSWORD_CHANGE_REQUIRED` | The flag is true and the route is not exempt | planned |
-| 404 | `NOT_FOUND` | Employee or company outside the scope, or unknown | planned |
-| 409 | `CONFLICT` | Email taken; state changed by another request; final employee edited; same `idempotency_key` with another payload | planned |
-| 409 | `ACCOUNT_MANAGED_BY_EMPLOYEE` | A User menu write on an employee account | planned |
-| 422 | `EMPLOYEE_NUMBER_EXHAUSTED` | The sequence of the company passed the width of `employee.number.format` (BR3, AC44). Nothing is saved. HR widens the width in Settings and retries | planned |
-| 422 | `VALIDATION_ERROR` | Missing required field (names in `details`), unknown key, invalid transition, inactive reason, company mismatch, no Jabatan for the pair | planned |
+| 403 | `FORBIDDEN` | The chosen Jabatan holds keys that the actor lacks, or is a system Jabatan; own-employee state change | implemented |
+| 403 | `PASSWORD_CHANGE_REQUIRED` | The flag is true and the route is not exempt | implemented |
+| 404 | `NOT_FOUND` | Employee or company outside the scope, or unknown | implemented |
+| 409 | `CONFLICT` | Email taken; state changed by another request; final employee edited; same `idempotency_key` with another payload | implemented |
+| 409 | `ACCOUNT_MANAGED_BY_EMPLOYEE` | A User menu write on an employee account | implemented |
+| 422 | `EMPLOYEE_NUMBER_EXHAUSTED` | The sequence of the company passed the width of `employee.number.format` (BR3, AC44). Nothing is saved. HR widens the width in Settings and retries | implemented |
+| 422 | `VALIDATION_ERROR` | Missing required field (names in `details`), unknown key, invalid transition, inactive reason, company mismatch, no Jabatan for the pair | implemented |
 
 Idempotency (S11): the create stores `(actor account id, idempotency_key, request hash, employee id)` with a unique key
 in the same transaction as every create record (`data.md`). A failed create leaves no key row. The same key and the same
@@ -99,4 +99,4 @@ One list. `RequireActive` answers 403 `PASSWORD_CHANGE_REQUIRED` for every other
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-22 | New paths `employee.yaml`; new keys; `must_change_password`; 409 on the User menu writes | no (flag: intended 403 for a flagged account) | `docs/plans/<date>-hr-core.md` (not written yet) |
+| 2026-12-22 | New paths `employee.yaml`; new keys; `must_change_password`; 409 on the User menu writes | no (flag: intended 403 for a flagged account) | [`2026-12-22-hr-core`](../../plans/2026-12-22-hr-core.md) |

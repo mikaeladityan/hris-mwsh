@@ -383,9 +383,9 @@ SA hand-off (2026-12-22, solo mode, one holder for all positions):
 - SA executor: claude:opus (this session).
 - GitHub: milestone #10; phase issues SA #67, ARC #68, BE #69, FE #70, QA #71.
 
-## Planned delta: employee scope (hr-core)
+## Delta: employee scope (hr-core)
 
-Status: `planned`. Source: [`employee`](../employee/README.md) BR18–BR19 and [`organization`](../organization/README.md) BR25–BR26. No code exists yet. This delta does not change a BR or AC above until the plan of `hr-core` approves it.
+Status: `implemented`. Source: [`employee`](../employee/README.md) BR18–BR19 and [`organization`](../organization/README.md) BR25–BR26. The plan is [`2026-12-22-hr-core`](../../plans/2026-12-22-hr-core.md).
 
 | Item | Delta |
 |---|---|
@@ -395,9 +395,20 @@ Status: `planned`. Source: [`employee`](../employee/README.md) BR18–BR19 and [
 | Reader subject | The reader subject is the set of scope targets (company, location, division, position, employee type) that the caller passes with the business date to the reader (`Subject` in `apps/api/internal/platform/settings/reader.go:23`). It gains `employee_id`. Division, position, location, company, and employee type come from the effective assignment on the business date (organization BR26) |
 | Impact preview | The note "Jumlah karyawan tersedia setelah modul Data Karyawan dibuat" becomes `employee_count` for company, location, and employee type scopes |
 | Level select | "Karyawan" appears in the level options and the scope target search |
-| Master data `$list` | Three new values: `work-arrangements`, `assignment-types`, `status-change-reasons`, under the existing keys |
-| Parameter catalog | New keys: `employee.number.format`, `employee.required_fields`, `organization.assignment.priority`, `organization.contract.expiry_window_days`, `organization.assignment.backdate_max_days`, `organization.contract.fixed_term_max_years` |
-| `ui.md` | The lines that hide "Karyawan" (level filter, level select, impact note) change in the same plan |
+| Master data `$list` | Three new URL values: `work-arrangements`, `assignment-types`, `status-change-reasons`. Their kind names use underscores: `work_arrangement`, `assignment_type`, `status_change_reason` |
+| Parameter catalog | Six new keys, listed in the table below |
+| `ui.md` | The level "Karyawan" is shown in the level filter and the level select (company-bound level) |
+
+The `hr-core` job registers these six parameters (`apps/api/internal/platform/hrsettings/hrsettings.go`). Each has the global scope level only, is not sensitive, and has no approval flow. The value of a key is read on the business date of the caller.
+
+| Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|---|
+| `employee.number.format` | `employee` | object | `{"width": integer 1 to 9}` | global | no | `{"width":4}` | implemented |
+| `employee.required_fields` | `employee` | object | `{"fields": [enum birth_date, gender, phone, personal_email], unique}` | global | no | `{"fields":["birth_date","phone","personal_email"]}` | implemented |
+| `organization.assignment.priority` | `organization` | object | one integer 1 to 1000 per assignment type code | global | no | `{"PRIMARY":1,"TEMPORARY":2,"BUSINESS_TRAVEL":3}` | implemented |
+| `organization.contract.expiry_window_days` | `organization` | integer, unit days | 1 to 365 | global | no | 30 | implemented |
+| `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
+| `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
 
 ## Open questions
 
