@@ -109,7 +109,7 @@ sequenceDiagram
 
 The web server makes the two calls in order. A lost answer repeats with the same keys. Opening a period never creates a row.
 
-With a filter (Divisi or Siklus, BR60) the save is scoped: `PUT .../entries` carries `scope_employee_ids` and replaces only those employees' entries. Two team leads who save different teams in turn both succeed without a version clash; `Ajukan` needs the current `row_version`, so it answers 409 after any later save and the page reloads (the submit covers the whole location roster).
+With a filter (Divisi or Siklus, BR60) the save is scoped: `PUT .../entries` carries `scope_employee_ids` and replaces only those employees' entries. The guard of a scoped save is a version per employee row: the board read returns `employee_versions`, the save sends `scope_versions`, and the service compares them under the company and chain locks. Two team leads who save different teams both succeed. A save that touches an employee whose row another lead changed since the board was read answers 409 `STALE_SCOPE` and saves nothing; the page reloads, keeps the local cells of the rows that did not clash, and shows the clashing rows with the saved values. `Ajukan` needs the current `row_version`, so it answers 409 after any later save and the page reloads (the submit covers the whole location roster).
 
 ## Siklus generation (BR52, BR53)
 
