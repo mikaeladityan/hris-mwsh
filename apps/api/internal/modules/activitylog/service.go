@@ -11,6 +11,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 // pruneBatch is the number of rows per delete batch (D11), the size the neighbor cleanup jobs use.
@@ -32,8 +33,19 @@ func timestamp(t *time.Time) pgtype.Timestamp {
 	return pgtype.Timestamp{Time: t.UTC(), Valid: true}
 }
 
-// list returns one page, newest first. The order ends with the unique id, so a page boundary never
-// repeats or skips a row with an equal created_at (BR7). One extra row in the count tells a capped
+// listFor returns the page that a reader may see. scope is the company scope of the reader (BR-L2, BR-L3). The all
+// scope keeps the query of before; any other scope reads the scoped queries, so an untagged row and a row of
+// another company never show, and no count reads one (BR-L4). A scope with no company returns an empty page
+// without a query.
+func (s *service) listFor(ctx context.Context, q listQuery, scope rbac.Scope) (listResult, error) {
+	if scope.All {
+		return s.list(ctx, q)
+	}
+	return s.listScoped(ctx, q, scope.IDs)
+}
+
+// list returns one page for the all-companies reader, newest first. The order ends with the unique id, so a page
+// boundary never repeats or skips a row with an equal created_at (BR7). One extra row in the count tells a capped
 // total from an exact one (BR8, BR9). An unfiltered count reads at most 10,001 rows; a `search` or
 // `email` filter counts every match, so the trigram index serves it (N5). The list and the count share
 // the filters, so a filter applies to both (BR12).
@@ -54,7 +66,10 @@ func (s *service) list(ctx context.Context, q listQuery) (listResult, error) {
 	}
 	items := make([]logItem, len(rows))
 	for i, r := range rows {
-		items[i] = logItem{ID: r.ID, Email: r.Email, Activity: string(r.Activity), Description: r.Description, CreatedAt: r.CreatedAt.Time}
+		items[i] = logItem{
+			ID: r.ID, Email: r.Email, Activity: string(r.Activity), Description: r.Description,
+			CreatedAt: r.CreatedAt.Time, CompanyCode: companyCode(r.CompanyCode),
+		}
 	}
 
 	var counted int64
@@ -71,13 +86,77 @@ func (s *service) list(ctx context.Context, q listQuery) (listResult, error) {
 	if err != nil {
 		return listResult{}, fmt.Errorf("activitylog: count: %w", err)
 	}
+	return pageOf(q, items, counted), nil
+}
+
+// listScoped is the read of a reader without the all-companies scope. The row window of each company branch is
+// skip + take, which the list window keeps at 10,000 or less.
+func (s *service) listScoped(ctx context.Context, q listQuery, companyIDs []string) (listResult, error) {
+	if len(companyIDs) == 0 {
+		return pageOf(q, []logItem{}, 0), nil
+	}
+	queries := store.New(s.pool)
+	activity := store.NullLogActivities{LogActivities: store.LogActivities(q.Activity), Valid: q.Activity != ""}
+	skip := int32((q.Page - 1) * q.Take) //nolint:gosec // page × take is at most 10,000 (list window)
+	take := int32(q.Take)                //nolint:gosec // take is at most 500
+	rows, err := queries.ListActivityLogsScoped(ctx, store.ListActivityLogsScopedParams{
+		CompanyIds: companyIDs,
+		Activity:   activity,
+		Email:      db.SubstringSearchText(q.Email),
+		Search:     db.SubstringSearchText(q.Search),
+		DateFrom:   timestamp(q.DateFrom),
+		DateTo:     timestamp(q.DateTo),
+		RowWindow:  skip + take,
+		Skip:       skip,
+		Take:       take,
+	})
+	if err != nil {
+		return listResult{}, fmt.Errorf("activitylog: list scoped: %w", err)
+	}
+	items := make([]logItem, len(rows))
+	for i, r := range rows {
+		items[i] = logItem{
+			ID: r.ID, Email: r.Email, Activity: string(r.Activity), Description: r.Description,
+			CreatedAt: r.CreatedAt.Time, CompanyCode: companyCode(r.CompanyCode),
+		}
+	}
+
+	var counted int64
+	if q.Search != "" || q.Email != "" {
+		counted, err = queries.CountActivityLogsScoped(ctx, store.CountActivityLogsScopedParams{
+			CompanyIds: companyIDs, Activity: activity,
+			Email: db.SubstringSearchText(q.Email), Search: db.SubstringSearchText(q.Search),
+			DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo),
+		})
+	} else {
+		counted, err = queries.CountActivityLogsCappedScoped(ctx, store.CountActivityLogsCappedScopedParams{
+			CompanyIds: companyIDs, Activity: activity,
+			DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo), Cap: httpx.MaxListWindow + 1,
+		})
+	}
+	if err != nil {
+		return listResult{}, fmt.Errorf("activitylog: count scoped: %w", err)
+	}
+	return pageOf(q, items, counted), nil
+}
+
+// pageOf builds the page: `total` is the count, capped at the list window; `total_capped` says that it was cut.
+func pageOf(q listQuery, items []logItem, counted int64) listResult {
 	return listResult{
 		Items:       items,
 		Total:       int(min(counted, httpx.MaxListWindow)),
 		TotalCapped: counted > httpx.MaxListWindow,
 		Page:        q.Page,
 		Take:        q.Take,
-	}, nil
+	}
+}
+
+// companyCode is the code of the company of a row, or nil for an untagged row or a company that no longer exists.
+func companyCode(code pgtype.Text) *string {
+	if !code.Valid {
+		return nil
+	}
+	return &code.String
 }
 
 // lockGate is the ownership gate of a run, asked before every batch. A false answer or an error
