@@ -195,7 +195,8 @@ func csvFailure(issues []CSVIssue) error {
 
 // UploadSourceCSV checks the whole file, then runs the same promotion as the worker in one transaction (BR31, BR33,
 // C-AC49, C-AC64). A bad file stores nothing and answers 422 with the lines. A run that is QUEUED or RUNNING answers
-// 409 SYNC_RUNNING before any write. A failed transaction stores nothing and answers 500. It applies no entry.
+// 409 SYNC_RUNNING before any write. A company with no approval flow answers 422 NO_APPROVAL_FLOW. A failed
+// transaction stores nothing and answers 500. It applies no entry.
 func (s *Service) UploadSourceCSV(ctx context.Context, text string) (PromoteResult, error) {
 	if _, err := requestUser(ctx); err != nil {
 		return PromoteResult{}, err
@@ -207,6 +208,13 @@ func (s *Service) UploadSourceCSV(ctx context.Context, text string) (PromoteResu
 	res, err := s.PromoteSnapshot(ctx, PromoteInput{Years: years, Days: days})
 	if err != nil {
 		var appErr *httpx.AppError
+		if SyncErrorCode(err) == SyncCodeNoApprovalFlow {
+			// A company with no approval flow is a business state the user can fix, not a server fault.
+			return PromoteResult{}, &httpx.AppError{
+				Status: 422, Class: "ValidationError", Code: codeNoApprovalFlow,
+				Message: "Alur persetujuan perubahan kalender belum diatur untuk salah satu perusahaan",
+			}
+		}
 		if !errors.As(err, &appErr) {
 			s.log.WarnContext(ctx, "calendar csv upload failed", "error_code", SyncErrorCode(err), "error", err.Error())
 		}

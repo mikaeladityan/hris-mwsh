@@ -211,9 +211,10 @@ func TestAnUploadWhileARunIsActiveAnswers409(t *testing.T) {
 	}
 }
 
-// C-AC67, D03: a failure inside the transaction stores no run, no day, no year, and no request, and answers 500. Here
-// the company has no approval flow. A later upload with the flow back works, so the failure left nothing behind.
-func TestAFailedTransactionStoresNothingAndAnswers500(t *testing.T) {
+// C-AC67, D03: a failure inside the transaction stores no run, no day, no year, and no request. Here the company has
+// no approval flow, which is a business state: it answers 422 NO_APPROVAL_FLOW, not 500. A later upload with the flow
+// back works, so the failure left nothing behind.
+func TestAnUploadForACompanyWithNoApprovalFlowAnswers422AndStoresNothing(t *testing.T) {
 	e := newSourceHTTPEnv(t, nil)
 	f := e.fx
 	body := csvOf("2027-03-11,NATIONAL_HOLIDAY,Hari Raya Nyepi")
@@ -221,7 +222,7 @@ func TestAFailedTransactionStoresNothingAndAnswers500(t *testing.T) {
 
 	rec := e.doCSV(e.hrToken(), "text/csv", body)
 
-	wantError(t, rec, http.StatusInternalServerError, "")
+	wantError(t, rec, http.StatusUnprocessableEntity, "NO_APPROVAL_FLOW")
 	e.nothingStored()
 
 	mustExec(t, e.pool, `UPDATE workflow_versions SET cancelled_at = NULL WHERE process_key = 'calendar.change_approval'`)
