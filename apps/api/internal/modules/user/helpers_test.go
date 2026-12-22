@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -78,8 +79,16 @@ func newEnvOn(t *testing.T, pool *pgxpool.Pool) *env {
 	return &env{t: t, pool: pool, tokens: tokens, handler: dbtest.ValidateResponses(t, httpx.Base(mux))}
 }
 
-// token issues an access token for an existing account. The permission keys come from the token.
+// token issues an access token for an existing account. The permission keys come from the token. A token of a
+// plain actor also holds company:access:all, so the tests written before the company scope keep their all-rows view
+// (T12); a test of the scope uses scopedToken.
 func (e *env) token(accountID string, system bool, perms ...string) string {
+	e.t.Helper()
+	return e.scopedToken(accountID, system, append(slices.Clone(perms), rbac.CompanyAccessAll)...)
+}
+
+// scopedToken issues an access token with exactly the keys given: no company:access:all unless the caller passes it.
+func (e *env) scopedToken(accountID string, system bool, perms ...string) string {
 	e.t.Helper()
 	tok, err := e.tokens.EncryptAccess(auth.AccessClaims{
 		Sub: accountID, Role: "r", Email: email(accountID), Perms: perms, IsSystem: system,

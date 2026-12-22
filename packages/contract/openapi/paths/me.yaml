@@ -937,6 +937,110 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
+# Privacy notice self-service (docs/modules/privacy-notice/api.md endpoints 9 and 10). The logic lives in
+# `platform/privacynotice`; the handler only calls it (A02, A08). Own employee only (S01, S05).
+/api/app/me/privacy-notice:
+  get:
+    operationId: meGetPrivacyNotice
+    tags: [me]
+    summary: Read the privacy notice status of the token account
+    description: >-
+      `applicable` is false for an account with no employee. The route answers 200 with `applicable: false`, and 401
+      only for no session, so the shell banner can always call it. The data comes from `platform/privacynotice`
+      `Status` on the business date.
+    x-permission: "-"
+    responses:
+      "200":
+        description: The status and the current version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/privacy-notice.yaml#/ResponseMePrivacyNotice"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/privacy-notice/acknowledgements:
+  post:
+    operationId: meAcknowledgePrivacyNotice
+    tags: [me]
+    summary: Acknowledge the current privacy notice version
+    description: >-
+      The body has no employee id; an unknown field answers 422 (BR12). The service finds the employee of the token
+      account, refuses an act-as session with 403 `ACT_AS_BLOCKED`, and answers 404 without an employee. Order of
+      the checks: (1) a row exists for this employee, this `version_id`, and this `content_hash` answers 200 with
+      that row, even when a newer version exists; (2) a `version_id` or hash that is not the current version answers
+      409 `VERSION_NOT_CURRENT` and the body names the current version; (3) an insert with `ON CONFLICT DO NOTHING`
+      answers 201 for a new row, or 200 with the existing row if a parallel request won (D14).
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/privacy-notice.yaml#/RequestMePrivacyNoticeAcknowledgement"
+    responses:
+      "200":
+        description: The acknowledgement already exists.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/privacy-notice.yaml#/ResponseMePrivacyNoticeAcknowledgement"
+      "201":
+        description: The new acknowledgement.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/privacy-notice.yaml#/ResponseMePrivacyNoticeAcknowledgement"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
 /api/app/me/signature:
   get:
     operationId: meGetSignature

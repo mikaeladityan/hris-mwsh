@@ -10,7 +10,9 @@ info:
 
     Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public
     route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys
-    opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin` (refuses a
+    opens the route (`requireAnyPerm`). `x-permission-also` names one more key that the route also needs,
+    checked after `x-permission` (a second `RequirePerm`; ADR 0035). Today it is `company:access:all`.
+    `x-guards` lists extra guards of the route: `origin` (refuses a
     request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller),
     `forbid-act-as`, `act-as-capability`, `system-only`.
 servers:
@@ -35,6 +37,10 @@ tags:
     description: Employee records, account creation, and the employment state.
   - name: organization
     description: Assignments, contracts, contract types, and the division and position lookups.
+  - name: calendar
+    description: Calendars, entries, location assignments, change requests, and the holiday source.
+  - name: privacy-notice
+    description: Privacy notice versions, their review steps, and the publication.
 security:
   - bearerAuth: []
 paths:
@@ -88,6 +94,10 @@ paths:
     $ref: "./paths/me.yaml#/~1api~1app~1me~1push~1subscriptions~1{endpoint_hash}"
   "/api/app/me/signature":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1signature"
+  "/api/app/me/privacy-notice":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1privacy-notice"
+  "/api/app/me/privacy-notice/acknowledgements":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1privacy-notice~1acknowledgements"
   "/api/app/users":
     $ref: "./paths/user.yaml#/~1api~1app~1users"
   "/api/app/users/role-options":
@@ -222,7 +232,62 @@ paths:
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1divisions"
   "/api/app/organization/lookups/positions":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1positions"
+  "/api/app/calendar/calendars":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1calendars"
+  "/api/app/calendar/calendars/{id}":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1calendars~1{id}"
+  "/api/app/calendar/calendars/{id}/entries":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1calendars~1{id}~1entries"
+  "/api/app/calendar/calendars/{id}/assignments":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1calendars~1{id}~1assignments"
+  "/api/app/calendar/location-assignments":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1location-assignments"
+  "/api/app/calendar/changes":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1changes"
+  "/api/app/calendar/changes/{id}":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1changes~1{id}"
+  "/api/app/calendar/changes/{id}/approve":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1changes~1{id}~1approve"
+  "/api/app/calendar/changes/{id}/reject":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1changes~1{id}~1reject"
+  "/api/app/calendar/changes/{id}/cancel":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1changes~1{id}~1cancel"
+  "/api/app/calendar/source/status":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1status"
+  "/api/app/calendar/source/runs":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1runs"
+  "/api/app/calendar/source/days":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1days"
+  "/api/app/calendar/source/csv":
+    $ref: "./paths/calendar.yaml#/~1api~1app~1calendar~1source~1csv"
+  "/api/app/privacy-notice/versions":
+    $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions"
+  "/api/app/privacy-notice/versions/{id}":
+    $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions~1{id}"
+  "/api/app/privacy-notice/versions/{id}/submit":
+    $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions~1{id}~1submit"
+  "/api/app/privacy-notice/versions/{id}/steps/approve":
+    $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions~1{id}~1steps~1approve"
+  "/api/app/privacy-notice/versions/{id}/steps/reject":
+    $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions~1{id}~1steps~1reject"
 components:
+  schemas:
+    ImportIssueSeverity:
+      $ref: "./components/import.yaml#/ImportIssueSeverity"
+    ImportRowIssue:
+      $ref: "./components/import.yaml#/ImportRowIssue"
+    ImportRunState:
+      $ref: "./components/import.yaml#/ImportRunState"
+    ImportSampleRow:
+      $ref: "./components/import.yaml#/ImportSampleRow"
+    ImportPreview:
+      $ref: "./components/import.yaml#/ImportPreview"
+    ImportEnqueued:
+      $ref: "./components/import.yaml#/ImportEnqueued"
+    ImportRunResult:
+      $ref: "./components/import.yaml#/ImportRunResult"
+    ImportRunStatus:
+      $ref: "./components/import.yaml#/ImportRunStatus"
   securitySchemes:
     bearerAuth:
       type: http

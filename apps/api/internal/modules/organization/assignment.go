@@ -99,7 +99,7 @@ func (s *Service) AddAssignment(ctx context.Context, employeeID string, in Assig
 		}
 		desc := fmt.Sprintf("Penugasan %s karyawan %s dibuat (kolom: tipe, divisi, posisi, lokasi, tipe karyawan, mode kerja, atasan, tanggal mulai, tanggal selesai)",
 			added.ID, emp.EmployeeNumber)
-		if err := s.activity.LogTx(ctx, tx, activity.Create, desc); err != nil {
+		if err := s.activity.LogTxCompanies(ctx, tx, []string{emp.CompanyID}, activity.Create, desc); err != nil {
 			return err
 		}
 		out, err = readAssignment(ctx, q, added.ID)
@@ -148,7 +148,7 @@ func (s *Service) CancelAssignment(ctx context.Context, id, reason string) (cont
 			return httpx.Conflict("Penugasan sudah dibatalkan", "", nil)
 		}
 		desc := fmt.Sprintf("Penugasan %s karyawan %s dibatalkan (kolom: status, alasan)", id, owner.EmployeeNumber)
-		if err := s.activity.LogTx(ctx, tx, activity.Update, desc); err != nil {
+		if err := s.activity.LogTxCompanies(ctx, tx, []string{owner.CompanyID}, activity.Update, desc); err != nil {
 			return err
 		}
 		out, err = readAssignment(ctx, q, id)

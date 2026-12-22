@@ -183,3 +183,64 @@ Abuse cases: AB3 | Jabatan by import | A file or column that tries to create a J
 
 - Import (2026-12-23): none. MQ1–MQ5 are answered (see the [`settings` README](../settings/README.md) → Clarifications).
 - None open. BR4 decided by the user on 2026-10-26: clear the dependents after a confirm.
+
+## Delta: company access scope (discovery 2026-12-22, branch `feature/company-access-scope`, tier Full)
+
+Shared discovery (problem, weak points, findings, coverage, Clarifications Q1–Q5, ASSUMPTION A1–A4):
+[`user`](../user/README.md). This section holds the rules and examples of `rbac`. ADR:
+[0035](../../architecture/0035-company-access-scope.md). Prefix `BR-R` and `AC-R` so the three modules do not collide.
+Design (2026-12-22): [api.md](api.md) and [ui.md](ui.md) (each has a "Delta: company access scope" section). No new table, so
+`rbac` has no `data.md` change; the queries that change are listed in [`user` data](../user/data.md). Status of every item: implemented (docs/plans/2026-12-22-company-access-scope.md).
+Setup names: companies A and B; `hr-a` scope {A}; `group` holds `company:access:all`; accounts `u-a`, `u-b`, `u-none`, `dev`.
+
+### Business rules (company access scope)
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR-R1 | The company access list of an account stays managed by `PUT /rbac/accounts/{id}/companies` with `system:account:assign`. A non-all actor changes only links inside its scope. The S2-F2 rule, the protected-target rule, and the idempotency key stay. This job adds no new manager. | ADR 0035 point 2; `service_account_companies.go:99-210` | service (exists) | implemented |
+| BR-R2 | `GET /rbac/accounts` applies the account rule of `user` BR1: a non-all actor sees only accounts whose list touches its scope, never an account with an empty list, the all-companies key, a system or developer position. `total` counts visible rows. A hidden id answers 404 on the company routes. `company_count` counts only companies inside the scope of the actor (design D-1); for an actor with the all-companies scope it counts every company of the account. | Q1; `user` BR1, BR2; ADR 0035 point 5 | query + service | implemented |
+| BR-R3 | Division, position, and role lists and details stay global. The `account_count` of a role, the account counts of the division tree, and the count in a delete message show only accounts inside the scope of a non-all actor. | Q3; ADR 0035 point 6 | query | implemented |
+| BR-R4 | A create, change, visibility change, order change, or delete of a division, position, or role, and a change of the permission keys of a role, needs `company:access:all` on top of the `system:*:manage` key. A holder of the manage key without the all-companies key answers 403. `PATCH /rbac/accounts/{id}/role` keeps `system:account:assign` and the account scope of BR-R2, because it changes one account. | Q3; Settings BR27 (global value needs the all-companies key) | service | implemented |
+| BR-R5 | A guard that blocks a delete because accounts use a Jabatan counts every account, not only the visible ones. BR-R4 means the deleting actor holds the all-companies scope, so the count and the guard agree. | D13 | service | implemented |
+| BR-R6 | The company options in `GET /rbac/accounts/{id}/companies` and the list stay limited to the scope of the actor (exists). The read of a divisions, positions, or roles list for a holder of any RBAC read key is unchanged. | ADR 0035 point 5; `service_account_companies.go:81-110` | service (exists) | implemented |
+
+### Acceptance criteria (company access scope)
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC-R1 | BR-R1 | Given `hr-a`, when it replaces the list of `u-a` with {A, B}, then 404 and the list stays; with {A}, then 200 | `/settings` → Jabatan → Akun | route test (exists; keep) |
+| AC-R2 | BR-R2 | Given `hr-a`, when it calls `GET /rbac/accounts`, then `u-a` appears; `u-b`, `u-none`, `dev` are absent and `total` counts only the visible rows | `/settings` → Jabatan → Akun | service test |
+| AC-R10 | BR-R2 | Given an account `u-ab` with list {A, B}, when `hr-a` (scope {A}) calls `GET /rbac/accounts`, then the row of `u-ab` has `company_count` 1; when `group` (all-companies scope) calls it, then the row has `company_count` 2 | `/settings` → Jabatan → Akun | service test |
+| AC-R3 | BR-R2 | Given `hr-a`, when it calls `GET /rbac/accounts/{u-b}/companies` and `PUT` for `u-b`, then each answers 404, equal to an unknown id | - | route test |
+| AC-R4 | BR-R3 | Given a role with 3 accounts: `u-a`, `u-b`, `u-none`, when `hr-a` lists roles, then `account_count` is 1; when `group` lists, then 3 | `/settings` → Jabatan | service test |
+| AC-R5 | BR-R4 | Given `hr-a` holds `system:role:manage` and not the all-companies key, when it sends `PUT /rbac/roles/{id}/permissions`, then 403 and the keys stay; given `group`, then 200 | `/settings` → Jabatan | route test |
+| AC-R6 | BR-R4 | Given `hr-a` holds `system:position:manage` and `system:division:manage` without the all-key, when it creates, renames, or deletes a position and a division, then each answers 403 | - | route test (one case per route) |
+| AC-R7 | BR-R4 | Given `hr-a` holds `system:account:assign`, when it assigns an assignable Jabatan to `u-a`, then 200 as today | `/settings` → Jabatan → Akun | route test |
+| AC-R8 | BR-R5 | Given a Jabatan used by `u-b` only, when `group` deletes it, then the answer is the "in use" conflict; the count in the message is 1 | - | service test |
+| AC-R9 | BR-R2 | Given no token, the account routes answer 401; given a token without `system:account:assign`, 403 | - | route test |
+
+QA scope: black box AC-R1–AC-R10; white box BR-R1–BR-R6. `feature-plan` copies this line into `Execution Context`.
+
+### Abuse cases (company access scope)
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB-R1 | Count oracle | `hr-a` reads `account_count` to learn how many accounts company B has | The count holds in-scope accounts only | BR-R3 | AC-R4 | implemented |
+| AB-R2 | Global role edit | A company administrator adds a key to a Jabatan that company B uses | 403 without the all-companies key | BR-R4 | AC-R5 | implemented |
+| AB-R3 | Developer listing | A holder of `system:account:assign` lists developer accounts | Absent for a non-system actor | BR-R2 | AC-R2 | implemented |
+| AB-R4 | Self grant | `hr-a` adds company B to its own list | 404 (outside the scope), as today | BR-R1 | AC-R1 | implemented |
+
+### Clarifications and Ready
+
+Q3 → A: see [`user` → Clarifications](../user/README.md#clarifications) (user, 2026-12-22).
+Ready: 2026-12-22, user (see [`user` → Ready](../user/README.md#ready)).
+
+### SOP decisions (company access scope)
+
+| Rule | Decision | Reason |
+|---|---|---|
+| S05 | A Jabatan is global data: reads stay open to the RBAC read keys, counts narrow to the scope, writes need `company:access:all` too | Q3; ADR 0035 point 6 |
+| S01 | The second guard reuses `middleware.RequirePerm` after the manage key; no new middleware | `api.md` |
+| H06 | No schema change; a behavior change for a manage-key holder without the all-key | `api.md` → Contract changes |
+| DS-O03 | The write controls are hidden from an actor that can never use them | `ui.md` |
+| D13 | The in-use check of a Jabatan counts every account (BR-R5) | BR-R5 |

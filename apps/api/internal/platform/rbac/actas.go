@@ -157,13 +157,26 @@ type ActAsActor struct {
 	GrantedDivisionIDs []string
 	// CoveredDivisionIDs are the granted Divisions and every sub-Division of them (BR3).
 	CoveredDivisionIDs []string
+	// ScopeAll is true for a system actor and for an actor whose Role holds company:access:all (ADR 0035 §3).
+	ScopeAll bool
+	// CompanyIDs is the company access list of an actor without ScopeAll. It is never nil then.
+	CompanyIDs []string
+}
+
+// CompanyParams returns the company scope arguments (scope_all, company_ids) of the act-as queries. The list is
+// never nil: a nil slice binds as NULL and the predicate would then refuse every target for the wrong reason.
+func (a ActAsActor) CompanyParams() (scopeAll bool, companyIDs []string) {
+	if a.CompanyIDs == nil {
+		return a.ScopeAll, []string{}
+	}
+	return a.ScopeAll, a.CompanyIDs
 }
 
 // CanStart is BR4, BR5: the actor is a system account, or holds a grant with a Division.
 func (a ActAsActor) CanStart() bool { return a.IsSystem || len(a.GrantedDivisionIDs) > 0 }
 
-// ReadActAsActor reads the actor in at most three queries: the account with its Position, then the
-// grant and the Division tree when a grant exists. It returns nil for a missing or inactive account.
+// ReadActAsActor reads the actor in at most four queries: the account with its Position, the company list
+// of an actor without the all-companies scope, then the grant and the Division tree when a grant exists. It returns nil for a missing or inactive account.
 // Eligibility comes from the database on every call, never from a token claim (S05).
 func ReadActAsActor(ctx context.Context, q *store.Queries, accountID string) (*ActAsActor, error) {
 	row, err := q.ReadActAsActor(ctx, accountID)
@@ -176,7 +189,14 @@ func ReadActAsActor(ctx context.Context, q *store.Queries, accountID string) (*A
 	if row.Status != store.STATUSACTIVE {
 		return nil, nil
 	}
-	actor := &ActAsActor{ID: accountID, IsSystem: row.IsSystem, Rank: rankOf(row.Rank)}
+	actor := &ActAsActor{ID: accountID, IsSystem: row.IsSystem, Rank: rankOf(row.Rank), ScopeAll: row.CompanyAll}
+	// The actor own scope, read on every call and never from a token: the guard re-checks an act-as session on
+	// each request, so a change of this list applies on the next request (user BR6).
+	if !actor.ScopeAll {
+		if actor.CompanyIDs, err = q.ReadCompanyScope(ctx, accountID); err != nil {
+			return nil, fmt.Errorf("act-as: read company scope: %w", err)
+		}
+	}
 	if row.IsSystem {
 		return actor, nil
 	}
@@ -221,17 +241,36 @@ type ActAsTarget struct {
 	Perms    []string
 }
 
+// TargetInCompanyScope reports whether the company list of the target is inside the scope of the actor (user BR5):
+// the actor has the all-companies scope, or the target list is not empty, lies inside the actor list, and the
+// target Role holds no all-companies key. It does not check rank or Division. A caller that FindActAsTarget
+// refused uses it to answer 404 for a company refusal and 403 for any other refusal. An unknown target is false.
+func TargetInCompanyScope(ctx context.Context, q *store.Queries, actor ActAsActor, targetID string) (bool, error) {
+	scopeAll, companyIDs := actor.CompanyParams()
+	ok, err := q.TargetInCompanyScope(ctx, store.TargetInCompanyScopeParams{TargetID: targetID, ScopeAll: scopeAll, CompanyIds: companyIDs})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("act-as: check target company scope: %w", err)
+	}
+	return ok, nil
+}
+
 // FindActAsTarget returns the target when the actor may act as it (BR4, BR5), else nil. One query.
 func FindActAsTarget(ctx context.Context, q *store.Queries, actor ActAsActor, targetID string) (*ActAsTarget, error) {
 	// A non-system actor with no rank or no covered Division may act as nobody.
 	if !actor.IsSystem && (actor.Rank == nil || len(actor.CoveredDivisionIDs) == 0) {
 		return nil, nil
 	}
+	scopeAll, companyIDs := actor.CompanyParams()
 	params := store.FindActAsTargetParams{
 		TargetID:      targetID,
 		ActorID:       actor.ID,
 		ActorIsSystem: actor.IsSystem,
 		DivisionIds:   actor.CoveredDivisionIDs,
+		ScopeAll:      scopeAll,
+		CompanyIds:    companyIDs,
 	}
 	if actor.Rank != nil {
 		params.ActorRank = pgtype.Int4{Int32: *actor.Rank, Valid: true}

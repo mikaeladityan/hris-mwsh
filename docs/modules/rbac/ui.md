@@ -44,3 +44,37 @@ Impor Posisi
 | Template, upload, review, confirm, loader, result | as `settings/ui.md` with the columns above | the routes of `api.md` → Import of divisions and positions | the key of the list | AC12, AC13, AC14, AC15, AC16 |
 
 Permission matrix rows: "Import divisions (`system:division:manage`)": RBAC admin `allow`; "Import positions (`system:position:manage`)": position admin `allow`; an account with only the other key, `deny` for that list; settings maker and other accounts `deny`.
+
+## Delta: company access scope (implemented, 2026-12-22)
+
+Screen: `/settings` (Struktur Organisasi). No new screen and no new element type. Feature code:
+`apps/web/src/features/rbac/` (`rbac-access.ts` and the components that read it). The wording below is final UI text.
+
+| Screen | Route | Change | Status |
+|---|---|---|---|
+| Chart, Jabatan, Posisi & Rank, permission editor | `/settings` | Every write control of a division, position, or Jabatan, and "Atur Izin", needs `company:access:all` on top of its `system:*:manage` key. Without it the control is hidden, and the chart is read-only (`chartReadOnly`). The reason: a Jabatan is global and a change affects every company (BR-R4, DS-O03: hide a control the user can never use) | implemented |
+| Jabatan side panel, Akun section | `/settings` → Jabatan | The account list follows user BR1; the account count of the Jabatan counts accounts inside the scope. "Akses Perusahaan" and the company options stay inside the scope (exists) | implemented |
+| Read-only note | `/settings` | A holder of a manage key without the all-key sees one line at the top of the chart: "Perubahan struktur dan hak akses berlaku untuk semua perusahaan. Hubungi administrator grup." (DS-M: a notice, not a toast) | implemented |
+
+Elements changed (all on `/settings`):
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tambah, Ubah, Sembunyikan, Hapus Divisi | – | `POST/PATCH/DELETE /api/app/rbac/divisions…` | `system:division:manage` and `company:access:all` | AC-R6 |
+| Tambah, Ubah, Urutkan, Hapus Posisi | – | `POST/PUT/PATCH/DELETE /api/app/rbac/positions…` | `system:position:manage` (create also `system:role:manage`) and `company:access:all` | AC-R6 |
+| Tambah Jabatan, Hapus Jabatan, Atur Izin | – | `POST/DELETE /api/app/rbac/roles…`, `PUT /api/app/rbac/roles/{id}/permissions` | `system:role:manage` and `company:access:all` | AC-R5 |
+| Akun section rows | `email`, `company_all`, `company_count` | `GET /api/app/rbac/accounts` | `system:account:assign` | AC-R2 |
+| Account count in a Jabatan row | `account_count` | `GET /api/app/rbac/roles` | any RBAC read key | AC-R4 |
+| Assign Jabatan to an account (exists) | `role_id` | `PATCH /api/app/rbac/accounts/{id}/role` | `system:account:assign` | AC-R7 |
+
+### Permission matrix (company access scope)
+
+| Action (permission) | Company administrator with the manage keys | Group administrator |
+|---|---|---|
+| read chart, Jabatan, positions (any RBAC read key) | allow | allow |
+| write division, position, Jabatan, permissions (`system:*:manage` and `company:access:all`) | deny (hidden) | allow |
+| assign a Jabatan to an account in scope (`system:account:assign`) | allow | allow |
+| set the company list of an account in scope (`system:account:assign`) | allow | allow |
+
+States: an account list with no visible account shows "Belum ada akun pada perusahaan Anda." (DS-G06). Other states unchanged.
+`<Can>` and the route guards are UX only. The API chain is the authority (FA, S01).

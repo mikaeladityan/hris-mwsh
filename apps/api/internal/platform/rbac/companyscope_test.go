@@ -69,6 +69,29 @@ func TestCompanyScopeAllKeyCoversALaterCompany(t *testing.T) {
 	}
 }
 
+// AC7, AC-R1 (helper part): OutsideScope names the ids the actor scope does not allow.
+func TestScopeOutsideNamesTheIdsTheScopeDoesNotAllow(t *testing.T) {
+	cases := []struct {
+		name  string
+		scope rbac.Scope
+		ids   []string
+		want  []string
+	}{
+		{"list holds all ids", rbac.Scope{IDs: []string{"C1", "C2"}}, []string{"C1", "C2"}, nil},
+		{"one id outside", rbac.Scope{IDs: []string{"C1"}}, []string{"C1", "C2"}, []string{"C2"}},
+		{"empty list allows nothing", rbac.Scope{IDs: []string{}}, []string{"C1"}, []string{"C1"}},
+		{"all scope allows every id", rbac.Scope{All: true}, []string{"C1", "C9"}, nil},
+		{"no ids", rbac.Scope{IDs: []string{"C1"}}, nil, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.scope.Outside(c.ids); !slices.Equal(got, c.want) {
+				t.Fatalf("Outside(%v) = %v, want %v", c.ids, got, c.want)
+			}
+		})
+	}
+}
+
 // ADR 0035 §3: a system account passes the key check, so it holds the all scope.
 func TestCompanyScopeSystemAccountIsAll(t *testing.T) {
 	seedCompanyAccounts(t, "sys")

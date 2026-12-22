@@ -180,7 +180,7 @@ func (s *JabatanSync) syncOne(ctx context.Context, employeeID string, day time.T
 		}
 		description := fmt.Sprintf("Jabatan akun karyawan %s (%s) diubah ke jabatan %s karena penugasan utama %s mulai berlaku",
 			emp.EmployeeNumber, employeeID, roleID, target.AssignmentID)
-		if err := s.activity.LogAsTx(ctx, tx, syncActorEmail, "", activity.Update, description); err != nil {
+		if err := s.activity.LogAsTxCompanies(ctx, tx, syncActorEmail, "", []string{emp.CompanyID}, activity.Update, description); err != nil {
 			return fmt.Errorf("write activity log: %w", err)
 		}
 		outcome = syncApplied
@@ -224,7 +224,7 @@ func (s *JabatanSync) reject(ctx context.Context, tx pgx.Tx, emp store.LockEmplo
 	if !repeat {
 		description := fmt.Sprintf("Perubahan jabatan karyawan %s (%s) tidak diterapkan, penugasan %s tetap berlaku: %s",
 			emp.EmployeeNumber, emp.ID, rowID, reason)
-		if err := s.activity.LogAsTx(ctx, tx, syncActorEmail, "", activity.Update, description); err != nil {
+		if err := s.activity.LogAsTxCompanies(ctx, tx, syncActorEmail, "", []string{emp.CompanyID}, activity.Update, description); err != nil {
 			return fmt.Errorf("write activity log: %w", err)
 		}
 		s.log.WarnContext(ctx, "organization jabatan sync: the recheck failed, the account keeps its Jabatan",

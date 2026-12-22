@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ResponseRbacAccountDTO, ResponseRoleDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { useCompanyAccessSlot, useRbacAccounts } from "@/features/rbac/account/use.account";
 import { AccountAssignPicker, accountName } from "./account-assign-picker";
 import { CompanyAccessDialog } from "./company-access-dialog";
@@ -22,6 +23,8 @@ function companyAccessLabel({ all, count }: NonNullable<ResponseRbacAccountDTO["
 
 /** Render inside `<Can perm={PERMISSIONS.system.accountAssign}>`. */
 export function RoleAccountSection({ role }: { role: ResponseRoleDTO }) {
+    // Without the all-key the list holds only accounts inside the company scope (AC-R2): an empty list names that cause.
+    const canSeeAll = usePermissions().has(PERMISSIONS.company.accessAll);
     const [accessAccount, setAccessAccount] = useState<{ id: string; name: string } | null>(null);
     // The attempt lives here: the dialog unmounts when it closes, this section stays mounted (FS12).
     const accessSlot = useCompanyAccessSlot();
@@ -49,7 +52,9 @@ export function RoleAccountSection({ role }: { role: ResponseRoleDTO }) {
                     <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => void accounts.refetch()}>Coba lagi</Button>
                 </div>
             ) : items.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Belum ada akun di jabatan ini.</p>
+                <p className="text-xs text-muted-foreground">
+                    {canSeeAll ? "Belum ada akun di jabatan ini." : "Belum ada akun pada perusahaan Anda."}
+                </p>
             ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
                     {items.map((account) => (

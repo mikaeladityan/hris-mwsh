@@ -5,7 +5,7 @@ info:
   description: |-
     The one contract source of the HRIS API (BR10, ADR 0032). It copies the behavior of the TypeScript API that it replaces: method, path, status codes, envelope, error codes, and permission check (BR1, H06).
     Every success body is `{ "status": "success", "data": ... }`. Every error body is `ErrorBody`.
-    Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin` (refuses a request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller), `forbid-act-as`, `act-as-capability`, `system-only`.
+    Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys opens the route (`requireAnyPerm`). `x-permission-also` names one more key that the route also needs, checked after `x-permission` (a second `RequirePerm`; ADR 0035). Today it is `company:access:all`. `x-guards` lists extra guards of the route: `origin` (refuses a request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller), `forbid-act-as`, `act-as-capability`, `system-only`.
 servers:
   - url: /
     description: The API origin. Every path in this file starts with `/api`.
@@ -30,6 +30,10 @@ tags:
     description: Employee records, account creation, and the employment state.
   - name: organization
     description: Assignments, contracts, contract types, and the division and position lookups.
+  - name: calendar
+    description: Calendars, entries, location assignments, change requests, and the holiday source.
+  - name: privacy-notice
+    description: Privacy notice versions, their review steps, and the publication.
 paths:
   /api/auth/login:
     post:
@@ -305,6 +309,7 @@ paths:
       summary: Start the cleanup job of old logs
       description: Enqueues a BullMQ job. Only one cleanup runs at a time (409 otherwise).
       x-permission: activity_log:clean
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -352,6 +357,7 @@ paths:
         - activity-log
       summary: Read the state of a cleanup job
       x-permission: activity_log:clean
+      x-permission-also: company:access:all
       parameters:
         - name: jobId
           in: path
@@ -1529,6 +1535,103 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/privacy-notice:
+    get:
+      operationId: meGetPrivacyNotice
+      tags:
+        - me
+      summary: Read the privacy notice status of the token account
+      description: '`applicable` is false for an account with no employee. The route answers 200 with `applicable: false`, and 401 only for no session, so the shell banner can always call it. The data comes from `platform/privacynotice` `Status` on the business date.'
+      x-permission: '-'
+      responses:
+        '200':
+          description: The status and the current version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseMePrivacyNotice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/privacy-notice/acknowledgements:
+    post:
+      operationId: meAcknowledgePrivacyNotice
+      tags:
+        - me
+      summary: Acknowledge the current privacy notice version
+      description: 'The body has no employee id; an unknown field answers 422 (BR12). The service finds the employee of the token account, refuses an act-as session with 403 `ACT_AS_BLOCKED`, and answers 404 without an employee. Order of the checks: (1) a row exists for this employee, this `version_id`, and this `content_hash` answers 200 with that row, even when a newer version exists; (2) a `version_id` or hash that is not the current version answers 409 `VERSION_NOT_CURRENT` and the body names the current version; (3) an insert with `ON CONFLICT DO NOTHING` answers 201 for a new row, or 200 with the existing row if a parallel request won (D14).'
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestMePrivacyNoticeAcknowledgement'
+      responses:
+        '200':
+          description: The acknowledgement already exists.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseMePrivacyNoticeAcknowledgement'
+        '201':
+          description: The new acknowledgement.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseMePrivacyNoticeAcknowledgement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/users:
     get:
       operationId: userList
@@ -1550,6 +1653,11 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/Status'
+        - name: without_company
+          in: query
+          description: When true, only accounts with an empty company list. A caller without the all-companies scope gets an empty page, because it never sees such an account.
+          schema:
+            type: boolean
         - name: page
           in: query
           schema:
@@ -1565,7 +1673,7 @@ paths:
             default: 25
       responses:
         '200':
-          description: A page of users.
+          description: A page of users inside the company access scope of the caller. An account is visible to a caller without the all-companies scope when its company list touches the caller scope.
           content:
             application/json:
               schema:
@@ -2173,6 +2281,7 @@ paths:
         - rbac
       summary: Create a Division
       x-permission: system:division:manage
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -2303,6 +2412,7 @@ paths:
         - rbac
       summary: Update a Division
       x-permission: system:division:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
@@ -2355,6 +2465,7 @@ paths:
       summary: Hide or show a Division
       description: The action is in the query, not in the body.
       x-permission: system:division:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
         - name: action
@@ -2406,6 +2517,7 @@ paths:
       summary: Delete a Division for good
       description: A Division with sub-divisions or Roles answers 409. The System Division answers 409.
       x-permission: system:division:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       responses:
@@ -2502,6 +2614,7 @@ paths:
       x-permission:
         - system:position:manage
         - system:role:manage
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -2550,6 +2663,7 @@ paths:
       summary: Set the rank order of the Positions
       description: The body limit is 64 KiB (413). A stale list answers 409 `POSITION_ORDER_STALE`.
       x-permission: system:position:manage
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -2600,6 +2714,7 @@ paths:
       summary: Update a Position
       description: A system Position answers 403.
       x-permission: system:position:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
@@ -2651,6 +2766,7 @@ paths:
       summary: Delete a Position
       description: A system Position answers 403. A Position used by a Role answers 409.
       x-permission: system:position:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       responses:
@@ -2760,6 +2876,7 @@ paths:
       summary: Create a Role
       description: A system Position answers 403. A duplicate Division and Position pair answers 409.
       x-permission: system:role:manage
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -2852,6 +2969,7 @@ paths:
       summary: Delete a Role
       description: A system Role answers 403. A Role with accounts answers 409.
       x-permission: system:role:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       responses:
@@ -2896,6 +3014,7 @@ paths:
       summary: Replace the permission keys of a Role
       description: The body limit is 64 KiB (413). An unknown key answers 422. A system Role answers 422 (it has full access without keys).
       x-permission: system:role:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
@@ -6282,13 +6401,1410 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/calendars:
+    get:
+      operationId: calendarListCalendars
+      tags:
+        - calendar
+      summary: List the calendars
+      description: 'Filters: `search` (name), `company_id`, `active`. A company out of the account scope is left out. The list takes `page` and `take`.'
+      x-permission: calendar:read
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: active
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 25
+      responses:
+        '200':
+          description: The calendars.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: calendarCreateCalendar
+      tags:
+        - calendar
+      summary: Create a calendar
+      description: 'A second default calendar of a company answers 409 `DEFAULT_EXISTS` (database: partial unique index). A name that exists in the company answers 409 `NAME_TAKEN`.'
+      x-permission: calendar:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestCalendarCreate'
+      responses:
+        '201':
+          description: The new calendar.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendar'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/calendars/{id}:
+    get:
+      operationId: calendarGetCalendar
+      tags:
+        - calendar
+      summary: Get a calendar with its approval flow
+      description: The flow and its `NO_ACTIVE_HOLDER` warnings come from `platform/approval` (ADR 0038).
+      x-permission: calendar:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The calendar.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendar'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    patch:
+      operationId: calendarUpdateCalendar
+      tags:
+        - calendar
+      summary: Update a calendar
+      description: '`company_id` cannot change. Deactivating a calendar that is default or linked to a location answers 409 `CALENDAR_IN_USE` (BR19); the check runs under the calendar lock.'
+      x-permission: calendar:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestCalendarUpdate'
+      responses:
+        '200':
+          description: The updated calendar.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendar'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/calendars/{id}/entries:
+    get:
+      operationId: calendarListEntries
+      tags:
+        - calendar
+      summary: List the entries of a calendar in a date range
+      description: '`from` and `to` are required and span at most 366 days (422 otherwise). A cancelled entry shows only with `include_cancelled`. The row has no source value, proposer, decider, or time (BR26).'
+      x-permission: calendar:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: from
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/CalendarDate'
+        - name: to
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/CalendarDate'
+        - name: include_cancelled
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarEntryList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/calendars/{id}/assignments:
+    get:
+      operationId: calendarListAssignments
+      tags:
+        - calendar
+      summary: List the location assignments of a calendar
+      x-permission: calendar:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The assignments.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarAssignmentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/location-assignments:
+    post:
+      operationId: calendarCreateLocationAssignment
+      tags:
+        - calendar
+      summary: Link a location to a calendar from a date
+      description: 'The location and the calendar need the same company. `start_date` must be after the most advanced local date of the company (BR20): a past date answers 422. A new assignment closes the open one of the location at `start_date` in the same transaction. An overlap answers 409 `ASSIGNMENT_OVERLAP`.'
+      x-permission: calendar:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLocationAssignmentCreate'
+      responses:
+        '201':
+          description: The new assignment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/changes:
+    get:
+      operationId: calendarListChanges
+      tags:
+        - calendar
+      summary: List the change requests
+      description: '`scope`: `waiting_me` lists the pending requests whose current step key the account holds, inside the company scope, excluding its own requests (BR11); `mine`; `decided`. The data adds `counts` for the three tabs.'
+      x-permission: calendar:read
+      parameters:
+        - name: scope
+          in: query
+          schema:
+            $ref: '#/components/schemas/CalendarChangeScope'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 25
+      responses:
+        '200':
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarChangeList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: calendarCreateChange
+      tags:
+        - calendar
+      summary: Submit a change request
+      description: One to 100 items (BR38 has the required and forbidden fields per action). The same `idempotency_key` with the same body answers 201 with the first request; another body answers 409 `IDEMPOTENCY_KEY_REUSED` (S11). A flow with no step answers 422 `NO_APPROVAL_FLOW`. The service freezes the effective workflow version and copies its steps.
+      x-permission: calendar:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestCalendarChangeCreate'
+      responses:
+        '201':
+          description: The new request.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/changes/{id}:
+    get:
+      operationId: calendarGetChange
+      tags:
+        - calendar
+      summary: Get a change request
+      description: The detail holds the items with the current entry and its source value, the steps, and `can_decide` (true for the holder of the current step who is not the maker).
+      x-permission: calendar:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The request.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/changes/{id}/approve:
+    post:
+      operationId: calendarApproveChange
+      tags:
+        - calendar
+      summary: Approve the current step of a request
+      description: No body. One conditional update decides the current step (D12). The last step applies every item under the calendar lock and checks BR8 and BR10 again. A failed check answers 409 `CONFLICT`; a date that has begun answers 409 `CHANGE_EXPIRED`; a replaced request answers 409 `CHANGE_SUPERSEDED`; a step that is not the current one answers 409 `STEP_NOT_CURRENT`; a request that is not pending answers 409 `NOT_PENDING`. The maker never decides its own request (BR7); a SYNC request has no maker (BR36).
+      x-permission: calendar:approve
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The request after the decision.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/changes/{id}/reject:
+    post:
+      operationId: calendarRejectChange
+      tags:
+        - calendar
+      summary: Reject a request
+      description: The decision of any step rejects the request. The calendar lock is not taken.
+      x-permission: calendar:approve
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestCalendarChangeReject'
+      responses:
+        '200':
+          description: The rejected request.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/changes/{id}/cancel:
+    post:
+      operationId: calendarCancelChange
+      tags:
+        - calendar
+      summary: Cancel a request
+      description: No body. Only the maker, only while `PENDING`. A request that is not pending answers 409 `NOT_PENDING`. A request with the origin SYNC has no maker and answers 409 `NOT_CANCELLABLE` (BR36).
+      x-permission: calendar:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The cancelled request.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/source/status:
+    get:
+      operationId: calendarGetSourceStatus
+      tags:
+        - calendar
+      summary: Get the status of the holiday source
+      description: '`enabled` is the Settings parameter `calendar.sync.enabled`. `configured` is true when the source host is set. `source_host` is the host name only.'
+      x-permission: calendar:read
+      responses:
+        '200':
+          description: The status.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarSourceStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/source/runs:
+    get:
+      operationId: calendarListSourceRuns
+      tags:
+        - calendar
+      summary: List the last 20 source runs
+      x-permission: calendar:read
+      responses:
+        '200':
+          description: The runs, newest first. There is no paging.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarSourceRunList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: calendarStartSourceRun
+      tags:
+        - calendar
+      summary: Start a source run now
+      description: 'No body and no idempotency key: the unique index of one active run is the guard. The service inserts the run (`QUEUED`) and the River job in one transaction. The handler makes no outbound call (BR24). A run that is queued or running answers 409 `SYNC_RUNNING`; the kill switch off answers 409 `SYNC_DISABLED`. The route is rate limited (S15).'
+      x-permission: calendar:manage
+      responses:
+        '202':
+          description: The queued run.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarSourceRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/source/days:
+    get:
+      operationId: calendarListSourceDays
+      tags:
+        - calendar
+      summary: List the source days of a year
+      description: The rows come from the latest `SUCCEEDED` run that covers the year.
+      x-permission: calendar:read
+      parameters:
+        - name: year
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 2000
+            maximum: 2100
+      responses:
+        '200':
+          description: The source days.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarSourceDayList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/calendar/source/csv:
+    post:
+      operationId: calendarUploadSourceCsv
+      tags:
+        - calendar
+      summary: Upload a holiday CSV
+      description: 'Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction stores nothing and answers 500.'
+      x-permission: calendar:manage
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              $ref: '#/components/schemas/RequestCalendarSourceCsv'
+      responses:
+        '201':
+          description: The run and its counts.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseCalendarSourceCsv'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/privacy-notice/versions:
+    get:
+      operationId: privacyNoticeListVersions
+      tags:
+        - privacy-notice
+      summary: List the privacy notice versions
+      description: '`scope`: `all` or `waiting_me` (the versions whose current step key the account holds). `search` matches the title. The data adds `counts.waiting_me`.'
+      x-permission: privacy-notice:read
+      parameters:
+        - name: scope
+          in: query
+          schema:
+            $ref: '#/components/schemas/PrivacyNoticeScope'
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/PrivacyNoticeStatus'
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 25
+      responses:
+        '200':
+          description: The versions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePrivacyNoticeVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: privacyNoticeCreateVersion
+      tags:
+        - privacy-notice
+      summary: Create a draft version
+      description: The version has the status `DRAFT` and `version_no` null. The body must not contain a NUL byte.
+      x-permission: privacy-notice:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPrivacyNoticeVersionCreate'
+      responses:
+        '201':
+          description: The new draft.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePrivacyNoticeVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/privacy-notice/versions/{id}:
+    get:
+      operationId: privacyNoticeGetVersion
+      tags:
+        - privacy-notice
+      summary: Get a version
+      description: The detail holds the body, the author, the steps of the current round, the history of every round, the approval flow preview for a draft, the acknowledgement counts for a published version, and `can_decide`.
+      x-permission: privacy-notice:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePrivacyNoticeVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    patch:
+      operationId: privacyNoticeUpdateVersion
+      tags:
+        - privacy-notice
+      summary: Update a draft version
+      description: A status other than `DRAFT` answers 409 `NOT_DRAFT`. The update is a conditional `UPDATE ... WHERE status = 'DRAFT'` (D12).
+      x-permission: privacy-notice:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPrivacyNoticeVersionUpdate'
+      responses:
+        '200':
+          description: The updated draft.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePrivacyNoticeVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: privacyNoticeDeleteVersion
+      tags:
+        - privacy-notice
+      summary: Delete a draft that was never submitted
+      description: Only a draft with `version_no` null and no step history. A version that is not a draft answers 409 `NOT_DRAFT`; a submitted one answers 409 `ALREADY_SUBMITTED`. This is the only delete of the module and it removes no evidence (D11).
+      x-permission: privacy-notice:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '204':
+          description: The draft is gone.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/privacy-notice/versions/{id}/submit:
+    post:
+      operationId: privacyNoticeSubmitVersion
+      tags:
+        - privacy-notice
+      summary: Submit a draft for review
+      description: In one transaction the service checks the idempotency key (409 `IDEMPOTENCY_KEY_REUSED` for another body), checks the draft (at least one category and one company), resolves the workflow version of `privacy_notice.publication` and checks every step for an active holder (422 `WORKFLOW_STEP_NO_APPROVER` with `step_order`), assigns `version_no` at the first submit (BR1), computes `material` (BR6) and `content_hash`, sets `IN_REVIEW`, copies the steps for the round, and inserts the notification job. A version that is not a draft answers 409 `NOT_DRAFT`.
+      x-permission: privacy-notice:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPrivacyNoticeSubmit'
+      responses:
+        '200':
+          description: The version in review.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePrivacyNoticeVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/privacy-notice/versions/{id}/steps/approve:
+    post:
+      operationId: privacyNoticeApproveStep
+      tags:
+        - privacy-notice
+      summary: Approve the current step of a version
+      description: No body. Any one of the three review keys opens the route; the service checks that the account holds the key of the current step (or its escalation key after `due_at`). The author answers 403 `SELF_APPROVAL`. A step that is not current, or a version that is not in review, answers 409 `STEP_NOT_CURRENT`. At the last step the same transaction sets `PUBLISHED` and inserts the publish job (BR7, BR16).
+      x-permission:
+        - privacy-notice:review:security
+        - privacy-notice:review:legal
+        - privacy-notice:approve
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The version after the decision.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePrivacyNoticeVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/privacy-notice/versions/{id}/steps/reject:
+    post:
+      operationId: privacyNoticeRejectStep
+      tags:
+        - privacy-notice
+      summary: Reject the current step of a version
+      description: The version returns to `DRAFT`. The decision row stores the step, the actor, the reason, and the time. The next submit starts a new round at step 1 (AC3). The same keys and checks as the approve route apply.
+      x-permission:
+        - privacy-notice:review:security
+        - privacy-notice:review:legal
+        - privacy-notice:approve
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPrivacyNoticeReject'
+      responses:
+        '200':
+          description: The version after the decision.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePrivacyNoticeVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      description: PASETO v3.local access token.
   schemas:
+    ImportIssueSeverity:
+      type: string
+      enum:
+        - ERROR
+        - WARNING
+    ImportRowIssue:
+      type: object
+      description: One problem of one row. `params` holds limits, counts, or column names for the message. It never holds cell text.
+      required:
+        - row_number
+        - column
+        - code
+        - severity
+      properties:
+        row_number:
+          type: integer
+          minimum: 2
+          description: The source line of the row. Line 1 is the header.
+        column:
+          type:
+            - string
+            - 'null'
+          description: The canonical header name, or null for a row-level issue.
+        code:
+          type: string
+        severity:
+          $ref: '#/components/schemas/ImportIssueSeverity'
+        params:
+          type: object
+          description: Values for the placeholders of the message text, such as `{max}`.
+          maxProperties: 4
+          additionalProperties:
+            type: string
+            maxLength: 64
+    ImportRunState:
+      type: string
+      enum:
+        - queued
+        - active
+        - completed
+        - failed
+    ImportSampleRow:
+      type: object
+      required:
+        - row_number
+        - cells
+      properties:
+        row_number:
+          type: integer
+          minimum: 2
+        cells:
+          type: object
+          description: The cell values by canonical header name.
+          additionalProperties:
+            type: string
+    ImportPreview:
+      type: object
+      required:
+        - import_id
+        - total_rows
+        - valid_rows
+        - error_rows
+        - warning_rows
+        - issues
+        - issues_total
+        - headers
+        - sample_rows
+        - expires_at
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        total_rows:
+          type: integer
+          minimum: 0
+        valid_rows:
+          type: integer
+          minimum: 0
+        error_rows:
+          type: integer
+          minimum: 0
+        warning_rows:
+          type: integer
+          minimum: 0
+        issues:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ImportRowIssue'
+        issues_total:
+          type: integer
+          minimum: 0
+          description: The exact count of issues. It is never less than the number of `issues` sent.
+        headers:
+          type: array
+          items:
+            type: string
+        sample_rows:
+          type: array
+          maxItems: 10
+          description: The first valid rows in file order.
+          items:
+            $ref: '#/components/schemas/ImportSampleRow'
+        expires_at:
+          type: string
+          format: date-time
+    ImportEnqueued:
+      type: object
+      required:
+        - import_id
+        - state
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        state:
+          $ref: '#/components/schemas/ImportRunState'
+    ImportRunResult:
+      type: object
+      required:
+        - created
+        - updated
+        - skipped
+        - failed
+        - issues
+        - issues_total
+      properties:
+        created:
+          type: integer
+          minimum: 0
+        updated:
+          type: integer
+          minimum: 0
+        skipped:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        issues:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ImportRowIssue'
+        issues_total:
+          type: integer
+          minimum: 0
+          description: The exact count of issues. It is never less than the number of `issues` sent.
+    ImportRunStatus:
+      type: object
+      required:
+        - import_id
+        - state
+        - progress
+        - total_rows
+        - failed_code
+        - result
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        state:
+          $ref: '#/components/schemas/ImportRunState'
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        total_rows:
+          type: integer
+          minimum: 0
+        failed_code:
+          type:
+            - string
+            - 'null'
+          description: A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`.
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ImportRunResult'
+            - type: 'null'
+          description: The result of a finished run. It is null while the run is queued or active.
     RequestLogin:
       type: object
       required:
@@ -6530,6 +8046,11 @@ components:
           $ref: '#/components/schemas/LogActivity'
         description:
           type: string
+        company_code:
+          type:
+            - string
+            - 'null'
+          description: The code of the company of the action. Null for an untagged row (a login, an old row, a global change) and for a row whose company no longer exists.
         created_at:
           type: string
           format: date-time
@@ -7102,6 +8623,93 @@ components:
         created_at:
           type: string
           format: date-time
+    PrivacyNoticeContentHash:
+      type: string
+      pattern: ^[0-9a-f]{64}$
+      description: The SHA-256 of the title and the body, 64 lower-case hexadecimal characters.
+    PrivacyNoticeCurrentVersion:
+      type: object
+      required:
+        - id
+        - version_no
+        - title
+        - body
+        - published_at
+        - content_hash
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        version_no:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        body:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+        content_hash:
+          $ref: '#/components/schemas/PrivacyNoticeContentHash'
+    ResponseMePrivacyNotice:
+      type: object
+      description: '`applicable` is false for an account with no employee. The button is allowed only when `required` is true and `compliant` is false (BR15).'
+      required:
+        - applicable
+        - required
+        - compliant
+        - required_version_id
+        - version
+        - acknowledged_at
+      properties:
+        applicable:
+          type: boolean
+        required:
+          type: boolean
+        compliant:
+          type: boolean
+        required_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        version:
+          oneOf:
+            - $ref: '#/components/schemas/PrivacyNoticeCurrentVersion'
+            - type: 'null'
+        acknowledged_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    RequestMePrivacyNoticeAcknowledgement:
+      type: object
+      description: The body has no employee id. An unknown field answers 422 (BR12).
+      required:
+        - version_id
+        - content_hash
+      additionalProperties: false
+      properties:
+        version_id:
+          $ref: '#/components/schemas/Guid'
+        content_hash:
+          $ref: '#/components/schemas/PrivacyNoticeContentHash'
+    ResponseMePrivacyNoticeAcknowledgement:
+      type: object
+      required:
+        - id
+        - version_id
+        - content_hash
+        - acknowledged_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        version_id:
+          $ref: '#/components/schemas/Guid'
+        content_hash:
+          $ref: '#/components/schemas/PrivacyNoticeContentHash'
+        acknowledged_at:
+          type: string
+          format: date-time
     ResponseUser:
       type: object
       required:
@@ -7170,6 +8778,13 @@ components:
             - $ref: '#/components/schemas/Guid'
             - type: 'null'
           description: The employee that owns the account. It is absent or null for other accounts.
+        company_all:
+          type: boolean
+          description: True for an account whose Jabatan holds `company:access:all` or whose Position is a system one. Absent on a response that does not read the company access list.
+        company_count:
+          type: integer
+          minimum: 0
+          description: The companies of the account inside the scope of the caller. A caller with the all-companies scope gets every company. With `company_all` false, 0 means an empty list; a caller without the all-companies scope never receives such an account.
         employee_number:
           type:
             - string
@@ -7243,6 +8858,13 @@ components:
             - 'null'
           maxLength: 100
           description: The API trims it and stores an empty string as null.
+        company_ids:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Guid'
+          description: The company access list of the new account. A caller without the all-companies scope must send at least one id (422 on `company_ids` when empty); an id outside its scope answers 404 before 422. A caller with the all-companies scope may omit it or send an empty list.
     ResponseRoleOption:
       type: object
       required:
@@ -7673,7 +9295,7 @@ components:
       properties:
         permissions:
           type: array
-          maxItems: 19
+          maxItems: 27
           items:
             type: string
             maxLength: 255
@@ -9864,6 +11486,1291 @@ components:
                 $ref: '#/components/schemas/ResponseOrganizationLookupItem'
             query:
               $ref: '#/components/schemas/QueryEcho'
+    CalendarNamedRef:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+    ResponseCalendarListItem:
+      type: object
+      required:
+        - id
+        - company
+        - name
+        - is_default
+        - follows_source
+        - active
+        - location_count
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        company:
+          $ref: '#/components/schemas/CalendarNamedRef'
+        name:
+          type: string
+        is_default:
+          type: boolean
+        follows_source:
+          type: boolean
+        active:
+          type: boolean
+        location_count:
+          type: integer
+          minimum: 0
+    ResponseCalendarList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseCalendarListItem'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestCalendarCreate:
+      type: object
+      required:
+        - company_id
+        - name
+      additionalProperties: false
+      properties:
+        company_id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        is_default:
+          type: boolean
+        follows_source:
+          type: boolean
+    CalendarApprovalStep:
+      type: object
+      required:
+        - step_order
+        - approver_permission
+        - escalation_permission
+        - time_limit_hours
+      properties:
+        step_order:
+          type: integer
+          minimum: 1
+        approver_permission:
+          type: string
+        escalation_permission:
+          type:
+            - string
+            - 'null'
+        time_limit_hours:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+    CalendarApprovalWarning:
+      type: object
+      required:
+        - code
+        - step_order
+      properties:
+        code:
+          type: string
+          enum:
+            - NO_ACTIVE_HOLDER
+        step_order:
+          type: integer
+          minimum: 1
+    CalendarApprovalFlow:
+      type: object
+      description: The effective workflow of `calendar.change`, read from `platform/approval` (ADR 0038).
+      required:
+        - workflow_version_id
+        - steps
+        - warnings
+      properties:
+        workflow_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarApprovalStep'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarApprovalWarning'
+    ResponseCalendar:
+      allOf:
+        - $ref: '#/components/schemas/ResponseCalendarListItem'
+        - type: object
+          required:
+            - last_sync_at
+            - approval_flow
+          properties:
+            last_sync_at:
+              type:
+                - string
+                - 'null'
+              format: date-time
+            approval_flow:
+              $ref: '#/components/schemas/CalendarApprovalFlow'
+    RequestCalendarUpdate:
+      type: object
+      description: Any field. `company_id` cannot change.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        is_default:
+          type: boolean
+        follows_source:
+          type: boolean
+        active:
+          type: boolean
+    CalendarDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
+    CalendarEffect:
+      type: string
+      enum:
+        - 'OFF'
+        - WORK
+        - HALF
+    CalendarTime:
+      type: string
+      pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+      description: A local time, `HH:MM`.
+    CalendarDayTypeRef:
+      type: object
+      description: An item of the reference list `day_type`.
+      required:
+        - id
+        - code
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          type: string
+        name:
+          type: string
+    CalendarEntryStatus:
+      type: string
+      enum:
+        - LIVE
+        - CANCELLED
+    CalendarEntryOrigin:
+      type: string
+      enum:
+        - SOURCE
+        - MANUAL
+    ResponseCalendarEntry:
+      type: object
+      description: 'An effective entry. It has no source value, proposer, decider, or time: the request detail holds them (BR26). An empty `employee_types` list means all employee types.'
+      required:
+        - id
+        - entry_date
+        - effect
+        - work_from
+        - work_until
+        - day_type
+        - name
+        - employee_types
+        - status
+        - origin
+        - moved_from_entry_id
+        - replaces_entry_id
+        - created_by_change_id
+        - cancelled_by_change_id
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        entry_date:
+          $ref: '#/components/schemas/CalendarDate'
+        effect:
+          $ref: '#/components/schemas/CalendarEffect'
+        work_from:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarTime'
+            - type: 'null'
+        work_until:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarTime'
+            - type: 'null'
+        day_type:
+          $ref: '#/components/schemas/CalendarDayTypeRef'
+        name:
+          type: string
+        employee_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/CalendarNamedRef'
+        status:
+          $ref: '#/components/schemas/CalendarEntryStatus'
+        origin:
+          $ref: '#/components/schemas/CalendarEntryOrigin'
+        moved_from_entry_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        replaces_entry_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        created_by_change_id:
+          $ref: '#/components/schemas/Guid'
+        cancelled_by_change_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+    ResponseCalendarEntryList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseCalendarEntry'
+    CalendarAssignmentLocation:
+      type: object
+      required:
+        - id
+        - name
+        - time_zone
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+        time_zone:
+          type: string
+    CalendarAssignmentStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - UPCOMING
+        - CLOSED
+    ResponseCalendarAssignment:
+      type: object
+      description: '`end_date` is the first day that the link no longer applies; null means open.'
+      required:
+        - id
+        - calendar_id
+        - location
+        - start_date
+        - end_date
+        - status
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        calendar_id:
+          $ref: '#/components/schemas/Guid'
+        location:
+          $ref: '#/components/schemas/CalendarAssignmentLocation'
+        start_date:
+          $ref: '#/components/schemas/CalendarDate'
+        end_date:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarDate'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/CalendarAssignmentStatus'
+    ResponseCalendarAssignmentList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseCalendarAssignment'
+    RequestLocationAssignmentCreate:
+      type: object
+      description: The location and the calendar need the same company. `start_date` must be after the most advanced local date of the company (BR20).
+      required:
+        - calendar_id
+        - location_id
+        - start_date
+      additionalProperties: false
+      properties:
+        calendar_id:
+          $ref: '#/components/schemas/Guid'
+        location_id:
+          $ref: '#/components/schemas/Guid'
+        start_date:
+          $ref: '#/components/schemas/CalendarDate'
+    CalendarChangeScope:
+      type: string
+      enum:
+        - waiting_me
+        - mine
+        - decided
+    CalendarChangeOrigin:
+      type: string
+      enum:
+        - MANUAL
+        - SYNC
+    CalendarChangeStatus:
+      type: string
+      enum:
+        - PENDING
+        - APPROVED
+        - REJECTED
+        - EXPIRED
+        - CANCELLED
+        - SUPERSEDED
+    ResponseCalendarChangeListItem:
+      type: object
+      required:
+        - id
+        - calendar
+        - maker
+        - origin
+        - submitted_at
+        - item_count
+        - current_step
+        - status
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        calendar:
+          $ref: '#/components/schemas/CalendarNamedRef'
+        maker:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarNamedRef'
+            - type: 'null'
+        origin:
+          $ref: '#/components/schemas/CalendarChangeOrigin'
+        submitted_at:
+          type: string
+          format: date-time
+        item_count:
+          type: integer
+          minimum: 0
+        current_step:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/CalendarChangeStatus'
+    CalendarChangeCounts:
+      type: object
+      required:
+        - waiting_me
+        - mine
+        - decided
+      properties:
+        waiting_me:
+          type: integer
+          minimum: 0
+        mine:
+          type: integer
+          minimum: 0
+        decided:
+          type: integer
+          minimum: 0
+    ResponseCalendarChangeList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - counts
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseCalendarChangeListItem'
+            counts:
+              $ref: '#/components/schemas/CalendarChangeCounts'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    CalendarReason:
+      type: string
+      minLength: 1
+      maxLength: 500
+    CalendarChangeAction:
+      type: string
+      enum:
+        - ADD
+        - MOVE
+        - REMOVE
+        - CHANGE
+    CalendarEntryName:
+      type: string
+      minLength: 1
+      maxLength: 100
+    RequestCalendarChangeItem:
+      type: object
+      description: The required and forbidden fields per action are in BR38 and `api.md` endpoint 9. The server answers 422 for a forbidden or a missing field. `work_from` and `work_until` follow BR28.
+      required:
+        - action
+      additionalProperties: false
+      properties:
+        action:
+          $ref: '#/components/schemas/CalendarChangeAction'
+        entry_id:
+          $ref: '#/components/schemas/Guid'
+        entry_date:
+          $ref: '#/components/schemas/CalendarDate'
+        effect:
+          $ref: '#/components/schemas/CalendarEffect'
+        day_type_id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          $ref: '#/components/schemas/CalendarEntryName'
+        work_from:
+          $ref: '#/components/schemas/CalendarTime'
+        work_until:
+          $ref: '#/components/schemas/CalendarTime'
+        employee_type_ids:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/Guid'
+    RequestCalendarChangeCreate:
+      type: object
+      required:
+        - calendar_id
+        - reason
+        - idempotency_key
+        - items
+      additionalProperties: false
+      properties:
+        calendar_id:
+          $ref: '#/components/schemas/Guid'
+        reason:
+          $ref: '#/components/schemas/CalendarReason'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/RequestCalendarChangeItem'
+    CalendarChangeSourceRun:
+      type: object
+      required:
+        - id
+        - finished_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        finished_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    CalendarSourceDayKind:
+      type: string
+      enum:
+        - NATIONAL_HOLIDAY
+        - COLLECTIVE_LEAVE
+    CalendarSourceValue:
+      type: object
+      description: The value that the holiday source gave for the entry (BR26).
+      required:
+        - date
+        - name
+        - day_kind
+      properties:
+        date:
+          $ref: '#/components/schemas/CalendarDate'
+        name:
+          type: string
+        day_kind:
+          $ref: '#/components/schemas/CalendarSourceDayKind'
+    CalendarChangeItemEntry:
+      type: object
+      description: The current state of the entry that an item touches.
+      required:
+        - id
+        - entry_date
+        - effect
+        - work_from
+        - work_until
+        - day_type
+        - name
+        - status
+        - origin
+        - source
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        entry_date:
+          $ref: '#/components/schemas/CalendarDate'
+        effect:
+          $ref: '#/components/schemas/CalendarEffect'
+        work_from:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarTime'
+            - type: 'null'
+        work_until:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarTime'
+            - type: 'null'
+        day_type:
+          $ref: '#/components/schemas/CalendarDayTypeRef'
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/CalendarEntryStatus'
+        origin:
+          $ref: '#/components/schemas/CalendarEntryOrigin'
+        source:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarSourceValue'
+            - type: 'null'
+    ResponseCalendarChangeItem:
+      type: object
+      required:
+        - seq
+        - action
+        - entry_id
+        - entry_date
+        - effect
+        - work_from
+        - work_until
+        - day_type
+        - name
+        - employee_type_ids
+        - result
+        - entry
+      properties:
+        seq:
+          type: integer
+          minimum: 1
+          maximum: 100
+        action:
+          $ref: '#/components/schemas/CalendarChangeAction'
+        entry_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        entry_date:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarDate'
+            - type: 'null'
+        effect:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarEffect'
+            - type: 'null'
+        work_from:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarTime'
+            - type: 'null'
+        work_until:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarTime'
+            - type: 'null'
+        day_type:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarDayTypeRef'
+            - type: 'null'
+        name:
+          type:
+            - string
+            - 'null'
+        employee_type_ids:
+          type: array
+          items:
+            $ref: '#/components/schemas/Guid'
+        result:
+          type:
+            - string
+            - 'null'
+          description: The outcome of the item after a decision, as a short text. The null value means no decision yet. The set of values is not locked; the backend track defines it [Guessing].
+        entry:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarChangeItemEntry'
+            - type: 'null'
+    CalendarStepStatus:
+      type: string
+      enum:
+        - WAITING
+        - APPROVED
+        - REJECTED
+        - SKIPPED
+        - EXPIRED
+    ResponseCalendarChangeStep:
+      type: object
+      required:
+        - step_order
+        - approver_permission
+        - status
+        - due_at
+        - decided_by
+        - decided_at
+        - reason
+      properties:
+        step_order:
+          type: integer
+          minimum: 1
+        approver_permission:
+          type: string
+        status:
+          $ref: '#/components/schemas/CalendarStepStatus'
+        due_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        decided_by:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarNamedRef'
+            - type: 'null'
+        decided_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        reason:
+          type:
+            - string
+            - 'null'
+    ResponseCalendarChange:
+      allOf:
+        - $ref: '#/components/schemas/ResponseCalendarChangeListItem'
+        - type: object
+          required:
+            - reason
+            - proposer
+            - decider
+            - decided_at
+            - source_run
+            - items
+            - steps
+            - can_decide
+          properties:
+            reason:
+              type: string
+            proposer:
+              oneOf:
+                - $ref: '#/components/schemas/CalendarNamedRef'
+                - type: 'null'
+            decider:
+              oneOf:
+                - $ref: '#/components/schemas/CalendarNamedRef'
+                - type: 'null'
+            decided_at:
+              type:
+                - string
+                - 'null'
+              format: date-time
+            source_run:
+              oneOf:
+                - $ref: '#/components/schemas/CalendarChangeSourceRun'
+                - type: 'null'
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseCalendarChangeItem'
+            steps:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseCalendarChangeStep'
+            can_decide:
+              type: boolean
+    RequestCalendarChangeReject:
+      type: object
+      description: The reason may be empty (0 to 500).
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+    CalendarSourceFailure:
+      type: object
+      required:
+        - at
+        - error_code
+        - message
+      properties:
+        at:
+          type: string
+          format: date-time
+        error_code:
+          type: string
+        message:
+          type: string
+    ResponseCalendarSourceStatus:
+      type: object
+      required:
+        - enabled
+        - configured
+        - source_host
+        - last_success_at
+        - last_failure
+        - next_run_at
+      properties:
+        enabled:
+          type: boolean
+        configured:
+          type: boolean
+        source_host:
+          type:
+            - string
+            - 'null'
+        last_success_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        last_failure:
+          oneOf:
+            - $ref: '#/components/schemas/CalendarSourceFailure'
+            - type: 'null'
+        next_run_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    CalendarSourceKind:
+      type: string
+      enum:
+        - API
+        - CSV
+    CalendarSourceTrigger:
+      type: string
+      enum:
+        - SCHEDULE
+        - MANUAL
+        - UPLOAD
+    CalendarRunStatus:
+      type: string
+      enum:
+        - QUEUED
+        - RUNNING
+        - SUCCEEDED
+        - FAILED
+        - SKIPPED
+    ResponseCalendarSourceRun:
+      type: object
+      required:
+        - id
+        - kind
+        - trigger
+        - status
+        - started_at
+        - finished_at
+        - rows_fetched
+        - requests_created
+        - skipped_overrides
+        - skipped_past
+        - error_code
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        kind:
+          $ref: '#/components/schemas/CalendarSourceKind'
+        trigger:
+          $ref: '#/components/schemas/CalendarSourceTrigger'
+        status:
+          $ref: '#/components/schemas/CalendarRunStatus'
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        rows_fetched:
+          type: integer
+          minimum: 0
+        requests_created:
+          type: integer
+          minimum: 0
+        skipped_overrides:
+          type: integer
+          minimum: 0
+        skipped_past:
+          type: integer
+          minimum: 0
+        error_code:
+          type:
+            - string
+            - 'null'
+    ResponseCalendarSourceRunList:
+      type: object
+      description: The last 20 runs. There is no paging.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseCalendarSourceRun'
+    ResponseCalendarSourceDay:
+      type: object
+      required:
+        - source_date
+        - day_kind
+        - name
+        - run_finished_at
+      properties:
+        source_date:
+          $ref: '#/components/schemas/CalendarDate'
+        day_kind:
+          $ref: '#/components/schemas/CalendarSourceDayKind'
+        name:
+          type: string
+        run_finished_at:
+          type: string
+          format: date-time
+    ResponseCalendarSourceDayList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseCalendarSourceDay'
+    RequestCalendarSourceCsv:
+      type: string
+      maxLength: 65536
+      description: 'A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31).'
+    ResponseCalendarSourceCsv:
+      type: object
+      required:
+        - run_id
+        - status
+        - rows_fetched
+        - requests_created
+        - skipped_overrides
+        - skipped_past
+      properties:
+        run_id:
+          $ref: '#/components/schemas/Guid'
+        status:
+          type: string
+          enum:
+            - SUCCEEDED
+        rows_fetched:
+          type: integer
+          minimum: 0
+        requests_created:
+          type: integer
+          minimum: 0
+        skipped_overrides:
+          type: integer
+          minimum: 0
+        skipped_past:
+          type: integer
+          minimum: 0
+    PrivacyNoticeScope:
+      type: string
+      enum:
+        - all
+        - waiting_me
+    PrivacyNoticeStatus:
+      type: string
+      enum:
+        - DRAFT
+        - IN_REVIEW
+        - PUBLISHED
+    PrivacyNoticeNamedRef:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+    ResponsePrivacyNoticeVersionListItem:
+      type: object
+      required:
+        - id
+        - version_no
+        - title
+        - status
+        - material
+        - companies
+        - current_step
+        - published_at
+        - ack_count
+        - audience_count
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        version_no:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: Null for a draft that was never submitted.
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/PrivacyNoticeStatus'
+        material:
+          type:
+            - boolean
+            - 'null'
+          description: Null until the first submit.
+        companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivacyNoticeNamedRef'
+        current_step:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+        published_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        ack_count:
+          type: integer
+          minimum: 0
+        audience_count:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          description: Set for a published version only.
+    PrivacyNoticeCounts:
+      type: object
+      required:
+        - waiting_me
+      properties:
+        waiting_me:
+          type: integer
+          minimum: 0
+    ResponsePrivacyNoticeVersionList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - counts
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponsePrivacyNoticeVersionListItem'
+            counts:
+              $ref: '#/components/schemas/PrivacyNoticeCounts'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    PrivacyNoticeTitle:
+      type: string
+      minLength: 1
+      maxLength: 200
+    PrivacyNoticeBody:
+      type: string
+      minLength: 1
+      maxLength: 20000
+      description: Plain text. The service refuses a NUL byte (BR20); the spec has no pattern because Go RE2 has no `\u` escape.
+    RequestPrivacyNoticeVersionCreate:
+      type: object
+      required:
+        - title
+        - body
+        - company_ids
+        - employee_type_ids
+        - category_ids
+      additionalProperties: false
+      properties:
+        title:
+          $ref: '#/components/schemas/PrivacyNoticeTitle'
+        body:
+          $ref: '#/components/schemas/PrivacyNoticeBody'
+        company_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Guid'
+        employee_type_ids:
+          type: array
+          maxItems: 50
+          description: An empty list means all employee types.
+          items:
+            $ref: '#/components/schemas/Guid'
+        category_ids:
+          type: array
+          maxItems: 20
+          description: At least one category is needed at submit (api.md endpoint 6), not at save.
+          items:
+            $ref: '#/components/schemas/Guid'
+    PrivacyNoticeStepStatus:
+      type: string
+      enum:
+        - WAITING
+        - APPROVED
+        - REJECTED
+        - SKIPPED
+    ResponsePrivacyNoticeStep:
+      type: object
+      description: A step of the current round.
+      required:
+        - round
+        - step_order
+        - approver_permission
+        - status
+        - due_at
+        - decided_by
+        - decided_at
+      properties:
+        round:
+          type: integer
+          minimum: 1
+        step_order:
+          type: integer
+          minimum: 1
+        approver_permission:
+          type: string
+        status:
+          $ref: '#/components/schemas/PrivacyNoticeStepStatus'
+        due_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        decided_by:
+          oneOf:
+            - $ref: '#/components/schemas/PrivacyNoticeNamedRef'
+            - type: 'null'
+        decided_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    PrivacyNoticeDecisionKind:
+      type: string
+      enum:
+        - APPROVED
+        - REJECTED
+    ResponsePrivacyNoticeHistory:
+      type: object
+      description: A decision of any round (BR22).
+      required:
+        - round
+        - step_order
+        - actor
+        - decision
+        - reason
+        - decided_at
+      properties:
+        round:
+          type: integer
+          minimum: 1
+        step_order:
+          type: integer
+          minimum: 1
+        actor:
+          oneOf:
+            - $ref: '#/components/schemas/PrivacyNoticeNamedRef'
+            - type: 'null'
+        decision:
+          $ref: '#/components/schemas/PrivacyNoticeDecisionKind'
+        reason:
+          type:
+            - string
+            - 'null'
+        decided_at:
+          type: string
+          format: date-time
+    PrivacyNoticeApprovalStep:
+      type: object
+      required:
+        - step_order
+        - approver_permission
+        - escalation_permission
+        - time_limit_hours
+      properties:
+        step_order:
+          type: integer
+          minimum: 1
+        approver_permission:
+          type: string
+        escalation_permission:
+          type:
+            - string
+            - 'null'
+        time_limit_hours:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+    PrivacyNoticeApprovalWarning:
+      type: object
+      required:
+        - code
+        - step_order
+      properties:
+        code:
+          type: string
+          enum:
+            - NO_ACTIVE_HOLDER
+        step_order:
+          type: integer
+          minimum: 1
+    PrivacyNoticeApprovalFlow:
+      type: object
+      description: The preview of the effective `privacy_notice.publication` workflow for a draft (ADR 0038).
+      required:
+        - steps
+        - warnings
+      properties:
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivacyNoticeApprovalStep'
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrivacyNoticeApprovalWarning'
+    PrivacyNoticeAckSummary:
+      type: object
+      required:
+        - ack_count
+        - audience_count
+        - not_acknowledged_count
+      properties:
+        ack_count:
+          type: integer
+          minimum: 0
+        audience_count:
+          type: integer
+          minimum: 0
+        not_acknowledged_count:
+          type: integer
+          minimum: 0
+    ResponsePrivacyNoticeVersion:
+      allOf:
+        - $ref: '#/components/schemas/ResponsePrivacyNoticeVersionListItem'
+        - type: object
+          required:
+            - body
+            - author
+            - submitted_at
+            - content_hash
+            - employee_types
+            - categories
+            - steps
+            - history
+            - approval_flow
+            - ack
+            - can_decide
+          properties:
+            body:
+              type: string
+            author:
+              oneOf:
+                - $ref: '#/components/schemas/PrivacyNoticeNamedRef'
+                - type: 'null'
+            submitted_at:
+              type:
+                - string
+                - 'null'
+              format: date-time
+            content_hash:
+              oneOf:
+                - $ref: '#/components/schemas/PrivacyNoticeContentHash'
+                - type: 'null'
+            employee_types:
+              type: array
+              description: An empty list means all employee types.
+              items:
+                $ref: '#/components/schemas/PrivacyNoticeNamedRef'
+            categories:
+              type: array
+              items:
+                $ref: '#/components/schemas/PrivacyNoticeNamedRef'
+            steps:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponsePrivacyNoticeStep'
+            history:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponsePrivacyNoticeHistory'
+            approval_flow:
+              oneOf:
+                - $ref: '#/components/schemas/PrivacyNoticeApprovalFlow'
+                - type: 'null'
+              description: The preview for a draft; null for a version that is not a draft.
+            ack:
+              oneOf:
+                - $ref: '#/components/schemas/PrivacyNoticeAckSummary'
+                - type: 'null'
+              description: Set for a published version only.
+            can_decide:
+              type: boolean
+    RequestPrivacyNoticeVersionUpdate:
+      type: object
+      description: Any field of the create body. Only a draft can change (409 `NOT_DRAFT`).
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title:
+          $ref: '#/components/schemas/PrivacyNoticeTitle'
+        body:
+          $ref: '#/components/schemas/PrivacyNoticeBody'
+        company_ids:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Guid'
+        employee_type_ids:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/Guid'
+        category_ids:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/Guid'
+    RequestPrivacyNoticeSubmit:
+      type: object
+      required:
+        - idempotency_key
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    RequestPrivacyNoticeReject:
+      type: object
+      required:
+        - reason
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: PASETO v3.local access token.
   responses:
     BadRequest:
       description: A guard refused the request before the handler ran. A malformed JSON body answers `HTTP_EXCEPTION`. A query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters) answers `INVALID_INPUT`.

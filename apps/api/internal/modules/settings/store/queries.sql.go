@@ -2774,7 +2774,7 @@ WITH v AS (
       AND ($10::settings_scope_level IS NULL OR ver.scope_level = $10::settings_scope_level)
 )
 SELECT id, parameter_key, scope_level, value, effective_from, effective_to, created_at, updated_at,
-       scope_id, scope_name, company_name, status, maker_id, maker_name, pending_change_id
+       scope_id, scope_name, company_name, status, maker_id, maker_name, pending_change_id, row_company_id
 FROM v
 WHERE ($1::text IS NULL OR scope_id = $1::text)
   AND ($2::text IS NULL OR status = $2::text)
@@ -2813,6 +2813,7 @@ type ListVersionsRow struct {
 	MakerID         string
 	MakerName       string
 	PendingChangeID string
+	RowCompanyID    string
 }
 
 // One query for the version list and for one version by id (`version_id`). `status` is derived from
@@ -2854,6 +2855,7 @@ func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]L
 			&i.MakerID,
 			&i.MakerName,
 			&i.PendingChangeID,
+			&i.RowCompanyID,
 		); err != nil {
 			return nil, err
 		}
