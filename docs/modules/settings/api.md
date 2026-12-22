@@ -1,0 +1,136 @@
+# Settings — API
+
+After the contract lock, the source of truth is the OpenAPI path file
+`packages/contract/openapi/paths/settings.yaml` and the route file
+`apps/api/internal/modules/settings/routes.go`. This file lists endpoints, permissions, and error
+cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
+The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
+Every item is `planned (plan pending)`.
+
+Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. Every write
+also has `ForbidActAs` (act-as BR7: a Settings write can start an approval flow; see `flow.md`). The
+lookup routes have no `RequirePerm` (ADR 0036 decision 8).
+
+Company scope (ADR 0035): a company-bound row outside the actor's scope answers 404 and is left out of
+lists. Company-bound scopes are `company`, `location`, and later `employee`.
+
+Empty values: an open end date is `"effective_to": null`. A global scope is `"scope_id": null`. A missing
+optional `note` is a missing key.
+
+## Endpoints
+
+### Catalog and versions
+
+| Method | Path | Purpose | Permission | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/settings/parameters` | Catalog list; `search`, `owner_module`, `sensitive`, `page`, `take` | `settings:read` | 200 | 401, 403, 422 |
+| GET | `/api/app/settings/parameters/{key}` | Catalog entry with `value_schema`, `limits`, `earliest_effective_from` | `settings:read` | 200 | 401, 403, 404 |
+| GET | `/api/app/settings/parameters/{key}/versions` | Versions; `scope_level`, `scope_id`, `status`, `page`, `take` | `settings:read` | 200 | 401, 403, 404, 422 |
+| GET | `/api/app/settings/parameters/{key}/impact` | Impact preview; `scope_level`, `scope_id`, `effective_from`, optional `version_id` (BR33) | `settings:manage` | 200 | 401, 403, 404, 422 |
+| POST | `/api/app/settings/parameters/{key}/versions` | New version (not sensitive: 201 version) or pending change (sensitive: 202 change) | `settings:manage` | 201, 202 | 401, 403, 404, 409, 422 |
+| PUT | `/api/app/settings/parameters/{key}/versions/{versionId}` | Correct a future version (BR12) | `settings:manage` | 200, 202 | 401, 403, 404, 409, 422 |
+| POST | `/api/app/settings/parameters/{key}/versions/{versionId}/cancel` | Cancel a future version (BR12) | `settings:manage` | 200, 202 | 401, 403, 404, 409, 422 |
+| GET | `/api/app/settings/history` | Change history; `target_type`, `target_key`, `page`, `take` | `settings:read` | 200 | 401, 403, 422 |
+
+No route writes `/parameters` or `/parameters/{key}` (BR2, AC2): the router answers 405. No route
+changes `/history` (BR20, AC27).
+
+### Pending changes
+
+| Method | Path | Purpose | Permission | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/settings/changes` | Worklist; `status` (`pending`, `decided`), `assigned_to_me`, `made_by_me`, `page`, `take` | `settings:read`; `assigned_to_me` needs `settings:approve`, `made_by_me` needs `settings:manage` | 200 | 401, 403, 422 |
+| GET | `/api/app/settings/changes/{changeId}` | Detail with steps, impact snapshot, and `can_decide` | `settings:read` | 200 | 401, 403, 404 |
+| POST | `/api/app/settings/changes/{changeId}/approve` | Approve the current step; body `password`, optional `note`, `idempotency_key` (BR16) | `settings:approve` | 200 | 401, 403, 404, 409, 422, 429 |
+| POST | `/api/app/settings/changes/{changeId}/reject` | Reject; body `note`, `idempotency_key` | `settings:approve` | 200 | 401, 403, 404, 409, 422 |
+
+The approve route has its own rate limiter (`RateLimitOptions`, namespace `settings-approve`, identity
+the account id; AB9). Its numbers come from the process environment with the other limiter values.
+
+### Workflows and templates
+
+| Method | Path | Purpose | Permission | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/settings/workflows` | Workflow processes | `settings:read` | 200 | 401, 403, 422 |
+| GET | `/api/app/settings/workflows/{key}` | Process with `approver_permissions`, `conditions`, `earliest_effective_from` | `settings:read` | 200 | 401, 403, 404 |
+| GET | `/api/app/settings/workflows/{key}/versions` | Versions | `settings:read` | 200 | 401, 403, 404, 422 |
+| GET | `/api/app/settings/workflows/{key}/versions/{versionId}` | One version with its steps | `settings:read` | 200 | 401, 403, 404 |
+| POST | `/api/app/settings/workflows/{key}/versions` | Submit a new version: always a pending change (Q28) | `settings:manage` | 202 | 401, 403, 404, 409, 422 |
+| GET | `/api/app/settings/templates` | Templates; `search`, `kind` | `settings:read` | 200 | 401, 403, 422 |
+| GET | `/api/app/settings/templates/{key}` | Template with `allowed_placeholders` | `settings:read` | 200 | 401, 403, 404 |
+| GET | `/api/app/settings/templates/{key}/versions` | Versions with title and body | `settings:read` | 200 | 401, 403, 404, 422 |
+| POST | `/api/app/settings/templates/{key}/versions` | Submit a new version: always a pending change (Q28) | `settings:manage` | 202 | 401, 403, 404, 409, 422 |
+
+### Master data
+
+| Method | Path | Purpose | Permission | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/settings/companies` | Companies in scope; `search`, `active` | `master-data:manage` | 200 | 401, 403, 422 |
+| POST | `/api/app/settings/companies` | Create a company (BR27) | `master-data:manage` + `company:access:all` (service check) | 201 | 401, 403, 409, 422 |
+| PATCH | `/api/app/settings/companies/{id}` | Edit `legal_name` or `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
+| DELETE | `/api/app/settings/companies/{id}` | Delete an unused company (BR31) | `master-data:manage` + `company:access:all` | 204 | 401, 403, 404, 409 |
+| GET | `/api/app/settings/locations` | Locations in scope; `search`, `company_id`, `active` | `master-data:manage` | 200 | 401, 403, 422 |
+| POST | `/api/app/settings/locations` | Create a location (BR29) | `master-data:manage` | 201 | 401, 403, 404, 409, 422 |
+| PATCH | `/api/app/settings/locations/{id}` | Edit `name`, `location_type_id`, `time_zone`, `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
+| DELETE | `/api/app/settings/locations/{id}` | Delete an unused location (BR31) | `master-data:manage` | 204 | 401, 403, 404, 409 |
+| GET | `/api/app/settings/reference-lists/{kind}/items` | Items of one kind; `search`, `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
+| POST | `/api/app/settings/reference-lists/{kind}/items` | Create an item (BR30) | `master-data:manage` | 201 | 401, 403, 404, 409, 422 |
+| PATCH | `/api/app/settings/reference-lists/{kind}/items/{id}` | Edit `name`, `sort_order`, `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
+| DELETE | `/api/app/settings/reference-lists/{kind}/items/{id}` | Delete an unused item (BR31) | `master-data:manage` | 204 | 401, 403, 404, 409 |
+
+A `code` is not editable after create: a version, a location, or an import may name it.
+
+### Scope targets and lookups
+
+| Method | Path | Purpose | Permission | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/settings/scope-targets` | Targets for one `level`: companies and locations in scope; divisions (not deleted); positions; employee types. `search`, `page`, `take` | `settings:read` | 200 | 401, 403, 422 |
+| GET | `/api/app/settings/lookups/companies` | Active companies in scope: `id`, `code`, `name`, `active` (BR32) | none (active session) | 200 | 401, 422 |
+| GET | `/api/app/settings/lookups/locations` | Active locations in scope; optional `company_id` | none (active session) | 200 | 401, 422 |
+| GET | `/api/app/settings/lookups/reference-lists/{kind}` | Active items of one kind | none (active session) | 200 | 401, 404, 422 |
+
+### Module `rbac` (company access, ADR 0035)
+
+| Method | Path | Purpose | Permission | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/rbac/accounts` (existing) | Adds the optional field `company_access` (`all`, or a count) | `system:account:assign` | 200 | unchanged |
+| GET | `/api/app/rbac/accounts/{id}/companies` | Company ids of the account, `has_all_companies`, and the active company list | `system:account:assign` | 200 | 401, 403, 404 |
+| PUT | `/api/app/rbac/accounts/{id}/companies` | Replace the list; body `company_ids` (0–100 ids) | `system:account:assign` | 200 | 401, 403, 404, 422 |
+
+## Writes and idempotency
+
+Every `POST` and `PUT` of this module carries `idempotency_key` (UUID) in its body: version create,
+correct, and cancel; workflow and template versions; approve and reject; master data create; the rbac
+`PUT …/companies` (S11, AB7, DS-M07). The server stores the actor, the key, the request hash,
+and the result in `settings_requests` in the same transaction. A replay returns the first result. The
+same key with another body answers 409 `IDEMPOTENCY_KEY_REUSED`.
+
+A sensitive write answers 202 with the pending change. A write that is not sensitive answers 201 with the
+version. The client reads the status code, not a flag, to choose the next screen.
+
+## List query
+
+| Param | Values | Default |
+|---|---|---|
+| `page`, `take` | page ≥ 1; take 1–100; `page × take` ≤ 10,000 (D10) | 1, 50 |
+| order | fixed per list: catalog by `key`; versions by `effective_from DESC, id`; changes by `submitted_at DESC, id`; master data by `code` | – |
+
+## Error cases
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | Approve with a wrong password (BR16, AC22); the session stays |
+| 403 | `FORBIDDEN` | Missing key; a global, division, position, or employee type write without `company:access:all` (BR27, AC33; see `flow.md` → Scope write rule); maker decides own change (BR15, AC21); create or delete a company without `company:access:all` |
+| 403 | `ACT_AS_BLOCKED` | Any Settings write during act-as |
+| 404 | `NOT_FOUND` | Unknown key or id; a company-bound row or scope target outside the actor's scope (BR26, AC32) |
+| 409 | `CONFLICT` | Change to a version whose start date began (BR11, AC17); a second decision (BR17, AC24); a pending change already open for the same target and scope; a delete of an item in use (BR31, AC37); a duplicate code (BR30, AC36) |
+| 409 | `CHANGE_EXPIRED` | Approve after the start date began; the change becomes `expired` (BR18, AC25) |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | Same key, other body (S11) |
+| 422 | `VALIDATION_ERROR` | Value outside its schema (BR3, AC3, AC4); scope level not allowed (BR4, AC5); start date already begun at an active location (BR9, AC14); no reason (BR19, AC26); unknown placeholder (BR24, AC30); location without time zone or with an unknown zone (BR29, AC35) |
+| 429 | `TOO_MANY_REQUESTS` | Approval password limiter (AB9) |
+
+## Contract changes
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-12-22 | New path file `settings.yaml`; new rbac paths `/accounts/{id}/companies`; optional `company_access` on the account list; keys `settings:read`, `settings:manage`, `settings:approve`, `master-data:manage`, `company:access:all`; key `system:settings:manage` removed | yes for the removed key: the web route guard of `/system-settings` and the sidebar change in the same plan | plan pending |

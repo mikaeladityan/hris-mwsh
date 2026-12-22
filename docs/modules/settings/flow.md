@@ -1,0 +1,140 @@
+# Settings — Flows
+
+Every item is `planned (plan pending)`. Platform placement: ADR 0036. Company scope: ADR 0035.
+
+## Business dates and time zones
+
+- The reader gets the business date from its caller: the local date of the transaction (Q12).
+- `max_local_today` is the latest local date over the active locations, each in its own IANA zone.
+  With no active location, the zone of the environment variable `BUSINESS_TIME_ZONE` applies
+  (default `Asia/Jakarta`, `platform/config`; J09).
+- BR9 check: `effective_from > max_local_today`. So the earliest start is the day after the latest local
+  date. The screens show it as `earliest_effective_from`.
+- BR11 and BR18 use the same test: a start date "has begun" when `effective_from <= max_local_today`.
+- The service takes a clock, so tests fix the time (AC14, AC15, AC25).
+
+## Scope write rule
+
+| Scope level | Bound to one company | Read | Write |
+|---|---|---|---|
+| `company` | yes | `settings:read` + the company in scope | `settings:manage` + the company in scope |
+| `location` | yes (its company) | same, by the company of the location | same |
+| `employee` (later) | yes (the employee's company) | same | same |
+| `global`, `division`, `position`, `employee_type` | no: one version applies to every company | `settings:read` | `settings:manage` + `company:access:all` |
+
+The last row extends BR27 from `global` to every scope that is not bound to one company. A division can
+serve several companies (Q9), so a division value changes every company that uses the division. See the
+open question in `README.md` → Clarifications (design session).
+
+## Version lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> scheduled: create (not sensitive) or approve (sensitive)
+    scheduled --> scheduled: correct before start
+    scheduled --> cancelled: cancel before start
+    scheduled --> effective: start date begins (derived)
+    effective --> ended: effective_to passes (derived)
+    cancelled --> [*]
+    ended --> [*]
+```
+
+| Transition | Who | Guard | Side effects |
+|---|---|---|---|
+| → scheduled (create) | maker | BR3, BR4, BR9, scope write rule, idempotency key; advisory lock on `(key, scope_key)` | close the open-ended version (BR10); history row (BR19); activity log |
+| scheduled → scheduled (correct) | maker | still future (BR11, BR12); no open pending change | history row `correct` with old and new value |
+| scheduled → cancelled | maker | still future; no open pending change | `cancelled_at`; give the previous version back its earlier end date (BR12, AC18); history row `cancel` |
+| scheduled → effective → ended | – | dates only | none (status is derived) |
+
+For a sensitive entry, each of the three writes creates a pending change instead (BR14). The approval
+then runs the same transaction as the direct write.
+
+## Pending change lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: submit (settings:manage)
+    pending --> pending: approve a step that is not the last
+    pending --> approved: approve the last step
+    pending --> rejected: reject any step
+    pending --> expired: start date begins first (job or decide)
+    approved --> [*]
+    rejected --> [*]
+    expired --> [*]
+```
+
+| Transition | Who | Guard | Side effects |
+|---|---|---|---|
+| → pending | maker | the same checks as the direct write; one open change per target and scope | copy the steps of the workflow version effective on the submit date (BR22); `impact` snapshot; set step 1 `due_at`; insert escalation job with `InsertTx`; notify the holders of step 1 (BR25); activity log |
+| pending → pending | checker of the current step | not the maker (BR15); password (BR16); `DecideChangeStep` updates one row (BR17); still future (BR18) | next step `due_at`; escalation job for it; notify its holders |
+| pending → approved | checker of the last step | same | apply the change in the same transaction (version create, correct, or cancel; workflow or template version); history row with maker and checker; notify the maker |
+| pending → rejected | checker of the current step | not the maker; `note` required | history row; notify the maker |
+| pending → expired | job, or a decide call | `effective_from <= max_local_today` | 409 `CHANGE_EXPIRED` to the decide call; notify the maker |
+
+A step with a `condition` that is false for the change gets `skipped` at submit. A change keeps at least
+one step: when every step is skipped, the submit answers 422.
+
+The approver of a step is an account that holds the step's permission key and has the change's company
+in scope. For a change at a scope not bound to one company, the approver also needs `company:access:all`.
+A system position passes.
+
+## Main flow: sensitive value
+
+```mermaid
+sequenceDiagram
+    actor M as Maker
+    actor C as Checker
+    participant W as apps/web (BFF)
+    participant A as apps/api settings
+    participant Q as worker (River)
+    M->>W: Ajukan (value, start date, reason)
+    W->>A: POST /parameters/{key}/versions (idempotency_key)
+    A->>A: validate (BR3, BR4, BR9, scope); db.InTx: change, steps, impact, notifications, InsertTx escalation job, settings_requests
+    A-->>W: 202 pending change
+    A->>Q: escalation job at step due_at
+    C->>W: Setujui (password)
+    W->>A: POST /changes/{id}/approve
+    A->>A: verify password; db.InTx: DecideChangeStep, apply version (lock, BR10), history, notify maker
+    A-->>W: 200
+    Q->>A: job runs: step still waiting? notify escalation holders once (escalated_at)
+```
+
+## Reader
+
+```mermaid
+sequenceDiagram
+    participant F as modules/<feature>
+    participant R as platform/settings Reader
+    participant P as Postgres
+    F->>R: Resolve(tx, Key, Subject{company, location, division, position, employee_type}, business date)
+    R->>P: ResolveSettingValue (one statement, division ancestors by recursive CTE)
+    P-->>R: value, version id, or no row
+    R-->>F: value + version id, or ErrNoValue
+```
+
+A feature record that uses a value stores the version id next to it, so the record keeps the value it
+used (success signal of README).
+
+## Catalog sync
+
+`cmd/migrate` runs goose, then the catalog sync of ADR 0036. The sync upserts `settings_parameters`,
+`reference_list_kinds`, `workflow_processes`, and `templates` from the module registries. It inserts
+the first version of a seeded workflow or template once, when the key has no version. The first
+workflow version of `settings.change_approval` has one step: approver `settings:approve`, escalation
+`company:access:all`. Its time limit and the template texts are seed data that an administrator then
+changes through a pending change. Without this seed no sensitive change could be approved.
+
+## Jobs and cross-module calls
+
+| Name | Job kind (`apps/api/internal/platform/jobs/jobs.go`) | Trigger | Unique rule / idempotency | Retry |
+|---|---|---|---|---|
+| Step escalation | `settings.step_escalation` | `InsertTx` at each step start, `ScheduledAt` = `due_at` | unique args `(change_id, step_order)`; the worker exits when the step is no longer `waiting` or `escalated_at` is set (J03) | River default |
+| Expire pending changes | `settings.expire_changes` (periodic, fixed `ID`) | every hour | conditional `UPDATE … WHERE status = 'pending' AND effective_from <= max_local_today` | River default |
+
+| Caller | Callee | Call | Reason |
+|---|---|---|---|
+| `modules/settings` | `platform/rbac` | `CompanyScope(ctx, user)` | ADR 0035 |
+| `modules/settings` | `platform/notify` | `Insert(ctx, tx, accountIDs, title, message, link)` | BR25 |
+| `modules/settings` | `platform/activity` | `LogTx` | S02 |
+| `modules/rbac` | `platform/rbac` | `CompanyScope` and the account company write | ADR 0035, D2 |
+| future feature modules | `platform/settings` | `Reader.Resolve` | BR5–BR7 |

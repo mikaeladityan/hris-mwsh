@@ -176,8 +176,9 @@ Table: Cakupan | Nilai | Berlaku Mulai | Berlaku Sampai | Status | Diubah Oleh |
 | Badge "Menunggu persetujuan" | `pending_change_id` | open → Approval detail | `settings:read` | AC20 |
 | Riwayat Perubahan row | `action` (Buat, Koreksi, Batalkan), `scope`, `old_value`, `new_value`, `effective_from`, `effective_to`, `reason`, `maker.name`, `checker.name` (empty when not sensitive), `created_at`, `decided_at` | `GET /api/app/settings/history?target_type=parameter&target_key=:key&page&take` | `settings:read` | AC19, AC23 |
 
-A row with status Berlaku or Berakhir has no row menu (BR11). A global scope row shows its menu only
-when the account holds `company:access:all` (BR27); the API refuses otherwise (AC33).
+A row with status Berlaku or Berakhir has no row menu (BR11). A row at a scope that is not bound to one
+company (global, division, position, employee type) shows its menu only when the account holds
+`company:access:all` (`flow.md` → Scope write rule); the API refuses otherwise (AC33).
 
 ### Version form `/system-settings/parameters/$key/versions/new` and `…/$versionId/edit`
 
@@ -194,13 +195,13 @@ Batal @muted | Simpan or Ajukan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Level (select) | the entry's `scope_levels`; "Global" only with `company:access:all`; "Karyawan" hidden until the Employee record module exists | – | `settings:manage` | AC5, AC33 |
+| Level (select) | the entry's `scope_levels`; "Global", "Divisi", "Posisi", and "Tipe Karyawan" only with `company:access:all` (`flow.md` → Scope write rule); "Karyawan" hidden until the Employee record module exists | – | `settings:manage` | AC5, AC33 |
 | Target (combobox, server search) | `id`, `name`, `company_name` of the scope targets in the actor's access list | `GET /api/app/settings/scope-targets?level&search&page&take` | `settings:read` | AC32 |
 | Nilai (fields from the JSON Schema of the entry) | `value_schema`, `unit`; one control per type: number input, text input, switch, select for `enum`, a field group for an object | – | `settings:manage` | AC3, AC4 |
 | Berlaku Mulai (date picker) | earliest allowed date `earliest_effective_from` (the latest local "today" over the active locations) | – | `settings:manage` | AC14, AC15 |
 | Alasan (textarea, required) | – | – | `settings:manage` | AC26 |
 | Dampak (read-only section) | `account_count` (division and position scopes), or the note "Jumlah karyawan tersedia setelah modul Data Karyawan dibuat" (company, location, employee type scopes); `affected_versions[]` (`effective_from`, `effective_to`, `value`, `change`: Diakhiri or Diganti) | `GET /api/app/settings/parameters/:key/impact?scope_level&scope_id&effective_from&version_id` | `settings:manage` | AC39, AC40 |
-| Simpan (entry not sensitive) | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | new: `POST /api/app/settings/parameters/:key/versions`; edit: `PUT /api/app/settings/parameters/:key/versions/:versionId`; header `Idempotency-Key` | `settings:manage` | AC16, AC19 |
+| Simpan (entry not sensitive) | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | new: `POST /api/app/settings/parameters/:key/versions`; edit: `PUT /api/app/settings/parameters/:key/versions/:versionId`; body `idempotency_key` | `settings:manage` | AC16, AC19 |
 | Ajukan (entry sensitive) | same body | same endpoints; the reply is a pending change, and the screen opens its Approval detail | `settings:manage` | AC20 |
 | Batal | – | leave; "Buang perubahan?" when the form changed (DS-O05) | – | – |
 
@@ -216,7 +217,7 @@ entry: "Pembatalan menunggu persetujuan."
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Alasan (required) | – | – | `settings:manage` | AC26 |
-| Batalkan Versi (not sensitive) or Ajukan Pembatalan (sensitive) | `reason` | `POST /api/app/settings/parameters/:key/versions/:versionId/cancel`; header `Idempotency-Key` | `settings:manage` | AC18 |
+| Batalkan Versi (not sensitive) or Ajukan Pembatalan (sensitive) | `reason` | `POST /api/app/settings/parameters/:key/versions/:versionId/cancel`; body `idempotency_key` | `settings:manage` | AC18 |
 | Kembali | – | close | – | – |
 
 ### Worklist `/system-settings/approvals`
@@ -339,7 +340,7 @@ Batal @muted | Ajukan @primary
 | Kondisi (select, optional) | the conditions the process registers | same endpoint | `settings:read` | AC28 |
 | Berlaku Mulai, Alasan | `earliest_effective_from` | – | `settings:manage` | AC14, AC26 |
 | + Tambah Langkah, Keluarkan, order arrows | – | change the unsaved step list | `settings:manage` | – |
-| Ajukan | `effective_from`, `reason`, `steps[]` | `POST /api/app/settings/workflows/:key/versions`; header `Idempotency-Key`; the reply is a pending change | `settings:manage` | AB5 |
+| Ajukan | `effective_from`, `reason`, `steps[]` | `POST /api/app/settings/workflows/:key/versions`; body `idempotency_key`; the reply is a pending change | `settings:manage` | AB5 |
 
 ### List `/system-settings/templates`
 
@@ -370,7 +371,7 @@ Isi versi terpilih (teks biasa)
 |---|---|---|---|---|
 | Versi row | `effective_from`, `effective_to`, `status`, `title`, `body`, `created_by.name`, `pending_change_id` | `GET /api/app/settings/templates/:key/versions?page&take` | `settings:read` | AC30 |
 | Panel fields: Judul, Isi, Berlaku Mulai, Alasan | `allowed_placeholders` shown under Isi as read-only help | `GET /api/app/settings/templates/:key` | `settings:manage` | AC30 |
-| Panel "Ajukan" | `title`, `body`, `effective_from`, `reason` | `POST /api/app/settings/templates/:key/versions`; header `Idempotency-Key`; the reply is a pending change | `settings:manage` | AC30 |
+| Panel "Ajukan" | `title`, `body`, `effective_from`, `reason` | `POST /api/app/settings/templates/:key/versions`; body `idempotency_key`; the reply is a pending change | `settings:manage` | AC30 |
 
 The screen renders the title and the body as plain text, never as HTML (AB10).
 
@@ -402,7 +403,7 @@ memuat lagi saat gulir @muted
 | Company fields | `code`, `legal_name` | create `POST /api/app/settings/companies`; edit `PATCH /api/app/settings/companies/:id` | `master-data:manage` + `company:access:all` to create | AC33, AC34 |
 | Location fields | `company_id` (combobox), `code`, `name`, `location_type_id` (select), `time_zone` (combobox of IANA zones, Indonesian zones first) | `POST /api/app/settings/locations`; `PATCH /api/app/settings/locations/:id`; company options from `GET /api/app/settings/lookups/companies`; type options from `GET /api/app/settings/lookups/reference-lists/location_type` | `master-data:manage` | AC35 |
 | Reference list item fields | `code`, `name`, `sort_order` | `POST /api/app/settings/reference-lists/:kind/items`; `PATCH /api/app/settings/reference-lists/:kind/items/:id` | `master-data:manage` | AC36 |
-| Tambah (create) or Simpan (edit) | the fields above; header `Idempotency-Key` on create | as above | `master-data:manage` | AC36 |
+| Tambah (create) or Simpan (edit) | the fields above; body `idempotency_key` on create | as above | `master-data:manage` | AC36 |
 
 409 on a duplicate code shows "Kode sudah dipakai. Gunakan kode lain." at the Kode field (AC36). 409 on
 "Hapus" of an item in use shows the toast "<Objek> masih dipakai. Nonaktifkan saja." (AC37).
@@ -440,8 +441,8 @@ keys. A system position passes every check; it is not listed.
 | Open Parameter, Workflow, Template tabs (`settings:read`) | allow | allow | allow | deny | allow | deny | deny |
 | Read values of own companies (`settings:read`) | allow | allow | allow | deny | allow | deny | deny |
 | Read values of other companies | deny | deny | deny | deny | allow | deny | deny |
-| Add, correct, cancel a version in own companies (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
-| Add, correct, cancel a global version (`settings:manage` + `company:access:all`) | deny | deny | deny | deny | allow | deny | deny |
+| Add, correct, cancel a version at a company or location scope of own companies (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
+| Add, correct, cancel a global, division, position, or employee type version (`settings:manage` + `company:access:all`) | deny | deny | deny | deny | allow | deny | deny |
 | Submit a workflow or template version (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
 | Open Persetujuan, tabs "Semua Menunggu" and "Selesai" (`settings:read`) | allow | allow | allow | deny | allow | deny | deny |
 | Tab "Diajukan Saya" (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
@@ -488,7 +489,7 @@ Modes 2 and 3 strip `page` and `take` from the URL (`frontend-route/references/l
 
 | Form | Fields (from `packages/shared/src/settings/`) | Server errors mapped | Status |
 |---|---|---|---|
-| Version form | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | 422 → fields (`value`, `effective_from`, `scope_level`, `reason`); 403 global → `scope_level`; 404 → toast "Target tidak ditemukan atau di luar akses Anda."; 409 → toast and reload | planned (plan pending) |
+| Version form | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | 422 → fields (`value`, `effective_from`, `scope_level`, `reason`); 403 scope not bound to one company → `scope_level`; 404 → toast "Target tidak ditemukan atau di luar akses Anda."; 409 → toast and reload | planned (plan pending) |
 | Cancel version | `reason` | 422 → field; 409 → toast and reload | planned (plan pending) |
 | Approve | `password`, `note` | 401 → `password`; 429 → `password`; 409 → toast, close, reload | planned (plan pending) |
 | Reject | `note` | 422 → field; 409 → toast, close, reload | planned (plan pending) |
@@ -501,7 +502,7 @@ Modes 2 and 3 strip `page` and `take` from the URL (`frontend-route/references/l
 
 The value field of the version form comes from the JSON Schema of the entry (D4). The browser checks
 only types and required fields for a fast answer; the server validates the full schema (BR3). A save
-whose answer was lost follows DS-M07 with "Kirim Ulang" and the same `Idempotency-Key` (AB7).
+whose answer was lost follows DS-M07 with "Kirim Ulang" and the same `idempotency_key` (AB7).
 
 ## States
 

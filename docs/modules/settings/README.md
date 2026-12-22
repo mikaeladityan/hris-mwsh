@@ -333,6 +333,13 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
 - ASSUMPTION: D2 names "the account assignment dialog". Struktur Organisasi has no such dialog: an account joins a Jabatan through a picker in the Jabatan side panel (`apps/web/src/features/rbac/role/components/account-assign-picker.tsx`). The company access dialog opens from the account row of that panel → `ui.md` → Company access dialog; the start bundle shows it.
 - ASSUMPTION: C10 volume limits (catalog size, versions per scope, page size of the infinite lists) → design sets them from the list rules of `frontend-ui`.
 
+### Design session 2026-12-22
+
+- D5 (open, asked 2026-12-22): Write rule for scopes not bound to one company → proposed: a value at the `division`, `position`, or `employee_type` scope needs `company:access:all`, like `global` (BR27). The reason: a division can serve several companies (Q9), so one division value changes every company in it. `flow.md` → Scope write rule and `ui.md` use the proposal until the user answers.
+- D6 (open, asked 2026-12-22): Earliest start date → Q8 says "today or later"; BR9 and AC14 refuse a date that has begun at any active location, so today is always refused. The design follows BR9: the earliest start is the day after the latest local date (`flow.md` → Business dates). The user confirms BR9 or reopens it.
+- ASSUMPTION: Every Settings write answers 403 `ACT_AS_BLOCKED` during act-as, because a write can start an approval flow (act-as BR7) → `api.md`; the start bundle shows it.
+- ASSUMPTION: The reader has no cache in this job; BR34 holds because each read queries Postgres (ADR 0036 decision 4) → the scope line "A cache with invalidation" is met by the revisit trigger of ADR 0036; the start bundle shows it.
+
 ## Ready
 
 Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7). The user kept one job for all of issue #11 (Q1).
@@ -345,4 +352,4 @@ SA hand-off (2026-12-22, solo mode, one holder for all positions):
 
 ## Open questions
 
-- None.
+- D5 and D6 of the design session wait for the user.
