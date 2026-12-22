@@ -4,6 +4,7 @@ Status: implemented (own profile, photo, signature); planned (WebP image storage
 Owner modules: backend `apps/api/internal/modules/me/`, contract `packages/contract/openapi/paths/me.yaml`, frontend `apps/web/src/features/me/`
 Base path: `/api/app/me`
 Plans: not written yet (`feature-plan` creates `docs/plans/2026-12-22-image-webp.md`)
+Design: [`flow.md`](flow.md) (image upload pipeline, planned)
 
 Legacy doc: `apps/api/docs/application/me/README.md`. This folder holds only the image upload
 change. The rest of the module is still described in the legacy doc.
@@ -203,6 +204,16 @@ QA scope: black box AC1–AC12, white box BR1–BR11 (`docs/qa/README.md`).
 ## Ready
 
 Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7).
+
+SA hand-off (solo mode, no screens): the design delta is [`flow.md`](flow.md). Self-review of the
+README and `flow.md` (feature-design step 6, parts A and B) passed on 2026-12-22.
+Open items for `ARC` and the plan:
+- Contract lock: none (no OpenAPI, permission, or migration change). The plan has no contract task.
+- Plan tasks from the unverified items: add the module and run `vulncheck`; scan the output bytes
+  for `EXIF`, `XMP `, and `ICCP` chunks (AB3); test the alpha round trip and the `Exact` choice;
+  measure the sizes against the old JPEG and PNG output; update the tests that assert JPEG or PNG
+  (`reencode_test.go` lines 191, 215, 229, 252; `photo_test.go:36`); write the security evidence file.
+- Check the CI and deploy architecture for the library assembly (`flow.md` → Dependency).
 
 ## Open questions
 
