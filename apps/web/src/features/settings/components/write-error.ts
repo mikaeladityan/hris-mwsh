@@ -13,6 +13,8 @@ interface Options<T extends FieldValues> {
     forbidden?: { field: Path<T>; message: string };
     /** A 409 means the data changed under the writer: the caller reloads it. */
     onConflict?: () => void;
+    /** A 409 that is not a reused idempotency key shows under this field (a duplicate code), not as a toast. */
+    conflictField?: { field: Path<T>; message: string };
 }
 
 /** Maps the failure of a Settings write (`ui.md` → Forms): 422 to fields, then 403, 404, 409, and the act-as block. */
@@ -29,6 +31,9 @@ export function reportSettingsWriteError<T extends FieldValues>(error: unknown, 
             return options.setFieldError(options.forbidden.field, { type: "server", message: options.forbidden.message });
         }
         if (error.status === 404) return options.setToast({ message: "Target tidak ditemukan atau di luar akses Anda.", details: [] });
+        if (error.status === 409 && options.conflictField && apiErrorCode(error) !== "IDEMPOTENCY_KEY_REUSED") {
+            return options.setFieldError(options.conflictField.field, { type: "server", message: options.conflictField.message });
+        }
         if (error.status === 409) {
             options.onConflict?.();
             return options.setToast({ message: "Data berubah saat Anda menyimpan. Periksa daftar versi, lalu coba lagi.", details: [] });

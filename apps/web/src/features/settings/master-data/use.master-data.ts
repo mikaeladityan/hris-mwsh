@@ -19,6 +19,7 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import type { SettingsFeedFilters } from "../settings-feed";
 import { MASTER_DATA_DEPENDENTS, useSettingsCommandKey } from "../settings-keys";
+import { inUseMessage, referenceObject, savedMessage } from "./master-data.labels";
 import { masterDataQueries } from "./master-data.queries";
 import * as masterDataService from "./master-data.service";
 
@@ -50,8 +51,9 @@ export function useFormMasterData() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const commandKey = useSettingsCommandKey();
-    const saved = (title: string, message: string) => () => {
-        setNotif({ title, message });
+    // The toast text is the one of `ui.md` → States (Success toasts).
+    const saved = (message: string) => {
+        setNotif({ title: "Data Master", message });
         invalidateKeys(qc, MASTER_DATA_DEPENDENTS);
     };
 
@@ -59,7 +61,7 @@ export function useFormMasterData() {
     const createCompany = useMutation<ResponseSettingsCompanyDTO, ApiClientError, WithoutKey<RequestSettingsCompanyCreateDTO>>({
         mutationFn: (body) =>
             commandKey.send(body, (idempotency_key) => masterDataService.createCompany({ ...body, idempotency_key })),
-        onSuccess: saved("Tambah Perusahaan", "Perusahaan berhasil ditambahkan."),
+        onSuccess: () => saved("Perusahaan ditambahkan"),
     });
     const updateCompany = useMutation<
         ResponseSettingsCompanyDTO,
@@ -67,12 +69,12 @@ export function useFormMasterData() {
         { id: string; body: RequestSettingsCompanyUpdateDTO }
     >({
         mutationFn: ({ id, body }) => masterDataService.updateCompany(id, body),
-        onSuccess: saved("Ubah Perusahaan", "Perusahaan berhasil diperbarui."),
+        onSuccess: (_row, { body }) => saved(savedMessage("Perusahaan", body.active)),
     });
     const createLocation = useMutation<ResponseSettingsLocationDTO, ApiClientError, WithoutKey<RequestSettingsLocationCreateDTO>>({
         mutationFn: (body) =>
             commandKey.send(body, (idempotency_key) => masterDataService.createLocation({ ...body, idempotency_key })),
-        onSuccess: saved("Tambah Lokasi", "Lokasi berhasil ditambahkan."),
+        onSuccess: () => saved("Lokasi ditambahkan"),
     });
     const updateLocation = useMutation<
         ResponseSettingsLocationDTO,
@@ -80,7 +82,7 @@ export function useFormMasterData() {
         { id: string; body: RequestSettingsLocationUpdateDTO }
     >({
         mutationFn: ({ id, body }) => masterDataService.updateLocation(id, body),
-        onSuccess: saved("Ubah Lokasi", "Lokasi berhasil diperbarui."),
+        onSuccess: (_row, { body }) => saved(savedMessage("Lokasi", body.active)),
     });
     const createItem = useMutation<
         ResponseSettingsReferenceItemDTO,
@@ -91,7 +93,7 @@ export function useFormMasterData() {
             commandKey.send(vars, (idempotency_key) =>
                 masterDataService.createItem(vars.kind, { ...vars.body, idempotency_key }),
             ),
-        onSuccess: saved("Tambah Data", "Data berhasil ditambahkan."),
+        onSuccess: (_row, { kind }) => saved(`${referenceObject(kind)} ditambahkan`),
     });
     const updateItem = useMutation<
         ResponseSettingsReferenceItemDTO,
@@ -99,7 +101,7 @@ export function useFormMasterData() {
         { kind: string; id: string; body: RequestSettingsReferenceItemUpdateDTO }
     >({
         mutationFn: ({ kind, id, body }) => masterDataService.updateItem(kind, id, body),
-        onSuccess: saved("Ubah Data", "Data berhasil diperbarui."),
+        onSuccess: (_row, { kind, body }) => saved(savedMessage(referenceObject(kind), body.active)),
     });
     return { createCompany, updateCompany, createLocation, updateLocation, createItem, updateItem, resetKey: commandKey.reset };
 }
@@ -110,25 +112,28 @@ export function useActionMasterData() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
-    const done = (title: string, message: string) => () => {
-        setNotif({ title, message });
+    const done = (object: string) => () => {
+        setNotif({ title: "Data Master", message: `${object} dihapus` });
         invalidateKeys(qc, MASTER_DATA_DEPENDENTS);
     };
+    // A 409 means a version or another record uses the item (BR31): the toast says to deactivate it.
+    const failed = (object: string) => (err: ApiClientError) =>
+        setError({ message: err.status === 409 ? inUseMessage(object) : err.message || `Gagal menghapus ${object.toLowerCase()}` });
 
     const removeCompany = useMutation<void, ApiClientError, string>({
         mutationFn: (id) => masterDataService.removeCompany(id),
-        onSuccess: done("Hapus Perusahaan", "Perusahaan dihapus."),
-        onError: (err) => setError({ message: err.message || "Gagal menghapus perusahaan" }),
+        onSuccess: done("Perusahaan"),
+        onError: failed("Perusahaan"),
     });
     const removeLocation = useMutation<void, ApiClientError, string>({
         mutationFn: (id) => masterDataService.removeLocation(id),
-        onSuccess: done("Hapus Lokasi", "Lokasi dihapus."),
-        onError: (err) => setError({ message: err.message || "Gagal menghapus lokasi" }),
+        onSuccess: done("Lokasi"),
+        onError: failed("Lokasi"),
     });
     const removeItem = useMutation<void, ApiClientError, { kind: string; id: string }>({
         mutationFn: ({ kind, id }) => masterDataService.removeItem(kind, id),
-        onSuccess: done("Hapus Data", "Data dihapus."),
-        onError: (err) => setError({ message: err.message || "Gagal menghapus data" }),
+        onSuccess: (_void, { kind }) => done(referenceObject(kind))(),
+        onError: (err, { kind }) => failed(referenceObject(kind))(err),
     });
     return { removeCompany, removeLocation, removeItem };
 }

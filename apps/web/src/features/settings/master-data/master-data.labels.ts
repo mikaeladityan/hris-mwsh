@@ -1,0 +1,45 @@
+import type { MasterDataList } from "../settings-access";
+
+/** The reference list kinds of the API (`/reference-lists/:kind/items`). */
+export type ReferenceKind = "location_type" | "employee_type";
+
+interface ListConfig {
+    /** Text of the "Daftar" select. */
+    label: string;
+    /** The object name that messages and titles use ("<Objek>" in `ui.md`). */
+    object: string;
+    /** Set for a reference list. */
+    kind?: ReferenceKind;
+}
+
+/** One entry per `$list` of `/system-settings/master-data/$list` (`ui.md` → List). Order is the order of the select. */
+export const MASTER_DATA_CONFIG: Record<MasterDataList, ListConfig> = {
+    companies: { label: "Perusahaan", object: "Perusahaan" },
+    locations: { label: "Lokasi", object: "Lokasi" },
+    "location-types": { label: "Tipe Lokasi", object: "Tipe Lokasi", kind: "location_type" },
+    "employee-types": { label: "Tipe Karyawan", object: "Tipe Karyawan", kind: "employee_type" },
+};
+
+const REFERENCE_KIND_OBJECTS: Record<string, string> = {
+    location_type: "Tipe Lokasi",
+    employee_type: "Tipe Karyawan",
+} satisfies Record<ReferenceKind, string>;
+
+/** The object name of a reference list kind. A kind that this screen does not list reads "Data". */
+export const referenceObject = (kind: string): string => REFERENCE_KIND_OBJECTS[kind] ?? "Data";
+
+export const ACTIVE_STYLES: Record<"active" | "inactive", string> = {
+    active: "border-success/25 bg-success/10 text-success",
+    inactive: "border-border bg-muted text-muted-foreground",
+};
+
+/** Message after a delete is refused because a version or another record uses the item (BR31, AC37). */
+export const inUseMessage = (object: string) => `${object} masih dipakai. Nonaktifkan saja.`;
+
+/** The three results of a PATCH, told by its `active` field (`ui.md` → States: Success toasts). */
+export function savedMessage(object: string, active: boolean | undefined): string {
+    if (active === undefined) return `${object} disimpan`;
+    return active ? `${object} diaktifkan` : `${object} dinonaktifkan`;
+}
+
+export const DUPLICATE_CODE_MESSAGE = "Kode sudah dipakai. Gunakan kode lain.";
