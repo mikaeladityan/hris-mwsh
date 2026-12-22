@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { requireCompanyAll } from "@/features/rbac/rbac-access";
 import { cn } from "@/lib/utils";
 import type { ResponsePositionDTO } from "@/lib/contract-types";
 import { useActionPosition, useFormPosition } from "../use.position";
@@ -67,7 +68,7 @@ export function RankItem({ position, rank, canReorder }: {
                     Lintas divisi
                 </span>
             )}
-            <Can perm={PERMISSIONS.system.positionManage}>
+            <Can allOf={requireCompanyAll(PERMISSIONS.system.positionManage)}>
                 <Button
                     type="button"
                     variant="outline"

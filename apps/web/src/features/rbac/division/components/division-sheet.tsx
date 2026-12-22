@@ -8,6 +8,7 @@ import { SelectFilter } from "@/components/ui/form/select";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { requireCompanyAll } from "@/features/rbac/rbac-access";
 import { RequestDivisionSchema } from "@hris/shared/rbac/division/division.schema";
 import { PositionPicker } from "@/features/rbac/position/components/position-picker";
 import { useFormRole } from "@/features/rbac/role/use.role";
@@ -101,7 +102,7 @@ function DivisionSheetBody({ node, tree, onClose, onSelectRole }: {
                 <section aria-labelledby={`division-profile-${node.id}`} className="flex flex-col gap-3">
                     <h3 id={`division-profile-${node.id}`} className={LABEL}>Profil divisi</h3>
                     <Can
-                        perm={PERMISSIONS.system.divisionManage}
+                        allOf={requireCompanyAll(PERMISSIONS.system.divisionManage)}
                         fallback={
                             <dl className="grid gap-2 text-xs">
                                 <div><dt className={LABEL}>Nama</dt><dd className="font-bold text-foreground">{node.name}</dd></div>
@@ -153,13 +154,13 @@ function DivisionSheetBody({ node, tree, onClose, onSelectRole }: {
                     <div className="rounded-md border border-border p-1">
                         <RoleList roles={roles} selectedId={null} matchedRoleIds={NO_MATCH} onSelectRole={onSelectRole} />
                     </div>
-                    <Can perm={PERMISSIONS.system.roleManage}>
+                    <Can allOf={requireCompanyAll(PERMISSIONS.system.roleManage)}>
                         <PositionPicker excludeIds={usedPositionIds} disabled={createRole.isPending} onPick={addRole} />
                         <p className="text-[11px] text-muted-foreground">Pilih posisi yang sudah ada, atau ketik nama baru untuk membuat posisi.</p>
                     </Can>
                 </section>
 
-                <Can perm={PERMISSIONS.system.divisionManage}>
+                <Can allOf={requireCompanyAll(PERMISSIONS.system.divisionManage)}>
                     <section aria-labelledby={`division-actions-${node.id}`} className="flex flex-col gap-2 border-t border-border pt-4">
                         <h3 id={`division-actions-${node.id}`} className={LABEL}>Aksi</h3>
                         <div className="flex flex-wrap gap-2">

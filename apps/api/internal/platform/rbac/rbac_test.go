@@ -218,7 +218,8 @@ func seedOrg(t *testing.T) {
 	dbtest.SeedPosition(t, pool, "low", &nine, false)
 
 	dbtest.SeedRole(t, pool, "r-sys", "div-root", "sys", nil)
-	dbtest.SeedRole(t, pool, "r-boss", "div-root", "boss", []string{"user:read"})
+	// boss holds the all-companies scope: the company predicate of act-as lets every target pass (T11).
+	dbtest.SeedRole(t, pool, "r-boss", "div-root", "boss", []string{"user:read", rbac.CompanyAccessAll})
 	dbtest.SeedRole(t, pool, "r-mid-child", "div-child", "mid", []string{"user:read", "user:update"})
 	dbtest.SeedRole(t, pool, "r-low-child", "div-child", "low", []string{"user:read"})
 	dbtest.SeedRole(t, pool, "r-low-root", "div-root", "low", nil)

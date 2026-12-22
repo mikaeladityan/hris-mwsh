@@ -117,11 +117,12 @@ Out of scope:
 | BR7 | During act-as, an action that decides an approval, starts an approval flow, or writes an actor name into a print signature slot is refused with 403. The set is listed in the design (today: Settings change approve and reject; Settings workflow and template version create; `docs/modules/settings/api.md`). | User Q10; findings | middleware or route guard | implemented |
 | BR8 | During act-as, every self-service write of the target (profile, photo, password, address, signature) and SSO authorize is refused with 403. | User Q10; findings | middleware or route guard | implemented |
 | BR9 | An act-as session ends 60 minutes after its start at the latest. The app then returns to the actor's own session. | User Q8 | token, web | implemented |
-| BR10 | Every request in an act-as session checks BR4 or BR5 against the database. When the check fails (grant revoked, Division or Jabatan or `rank` changed, actor or target not active), the request is refused and the session ends. | User Q12; `role-assignment.ts:38-46` | middleware | implemented |
+| BR10 | Every request in an act-as session checks BR4 or BR5, and BR15, against the database. When the check fails (grant revoked, Division or Jabatan or `rank` changed, company list of the actor or target changed out of scope, actor or target not active), the request is refused and the session ends. | User Q12; `role-assignment.ts:38-46` | middleware | implemented |
 | BR11 | The start of an act-as session writes one activity log entry with its planned end time. An end by the actor, by a new start (replaced), by a failed BR10 check, or by the open web app at the end time writes one end entry. | User Q4, Q13, Q21 | service + web | implemented |
 | BR12 | During act-as, each activity log entry has the real actor's email in `email`, and its description starts with `[act-as <target email>]`. | User Q13; Ory | `logActivity` | implemented |
 | BR13 | In Manage User, a grantee without `user:read` sees only its eligible targets (BR4) with one row action "Act-as". A grantee with `user:read` sees the full list, and "Act-as" shows only on eligible rows. | User Q17 | API scope + web | implemented |
 | BR14 | In Manage User, a system account sees a row action to set the act-as grant of a non-system account (Divisions, or revoke). | User Q16 | web + service | implemented |
+| BR15 | The company scope adds a condition to BR4 and BR5 (ADR 0035, `user` BR5): the company list of the target must be inside the company scope of the actor. An actor with the all-companies scope (a system Position or the key `company:access:all`) passes. A target with an empty list, or one whose Role holds `company:access:all`, is a target of an all-companies actor only. The actor scope is read from the database on each check, never from the token. | ADR 0035 point 4; `user` BR5, Q5 | query + service | implemented |
 
 ## Acceptance criteria
 
@@ -162,9 +163,13 @@ Operasional.
 | AC26 | BR13 | Given G1 and Budi has `user:read`, when Budi opens Manage User, then every account shows, and "Act-as" shows only on Andi and Sari. | `/user` | UI test |
 | AC27 | BR13 | Given no grant and no `user:read` for Tono, when Tono requests the Manage User list, then the reply is 403. | - | route test |
 | AC28 | BR14 | Given Dev opens Manage User, when Dev opens the row action of Budi, then Dev can choose Divisions or revoke the grant, and Budi's row shows the "Act-as" badge. Given Andi (non-system), the action and the badge do not show. | `/user` → Atur act-as dialog | UI test |
+| AC30 | BR15 | Given `hr-a` holds a grant for the Division of `u-a` and `u-b`, `hr-a` has company A only, `u-a` has {A}, `u-b` has {B}, when `hr-a` starts act-as on `u-a`, then the session starts; on `u-b`, then the reply is 404 `NOT_FOUND` and no session. | `/user` | route test (`user` AC11) |
+| AC31 | BR15 | Given the same data, when `hr-a` opens the list of targets, then only `u-a` shows, and the total counts only `u-a`. | `/user` | route test (`user` AC13) |
+| AC32 | BR10, BR15 | Given `hr-a` acts as `u-a`, when an administrator moves `u-a` to company B only, then the next request of the session answers 401 `ACT_AS_ENDED` and the session ends. | - | route test |
 
-QA scope: report needed: black box AC1–AC29, white box BR1–BR14 (new endpoints, a screen
-change, and an auth change).
+QA scope: report needed: black box AC1–AC32, white box BR1–BR15 (new endpoints, a screen
+change, and an auth change). The company scope delta (BR15, AC30–AC32, AB12) is covered by the
+plan [2026-12-22-company-access-scope](../../plans/2026-12-22-company-access-scope.md).
 
 ## Abuse cases
 
@@ -181,6 +186,7 @@ change, and an auth change).
 | AB9 | Escalation to a system account | A grantee or Dev targets a system account | 403 | BR4, BR5 | route test | implemented |
 | AB10 | Cross-scope list read | Budi without `user:read` asks the Manage User list with a filter for Purchasing | Only BR4 targets return; Tono is absent | BR13 | route test | implemented |
 | AB11 | Token claim forgery | A client edits the act-as claims of its token | PASETO v3.local decrypt fails; 401 | BR6 | existing auth tests + route test | implemented |
+| AB12 | Scope climb by act-as | `hr-a` (company A) starts act-as on `u-b` (company B) or on an all-companies account, to read company B | 404 on start and on resume; no session; the 404 equals the answer for an unknown id | BR15 | route test | implemented |
 
 ## SOP decisions
 

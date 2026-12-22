@@ -14,6 +14,9 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
+// A contract type belongs to no company, so its log rows stay untagged (BR-L8 reason for none): only the
+// all-companies reader sees them.
+
 // Postgres error codes that the contract type writes map to a client error. A RESTRICT foreign key fails with
 // 23001 on a delete and an update, not 23503 (L395): map both.
 const (

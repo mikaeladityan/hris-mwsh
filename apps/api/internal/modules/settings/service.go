@@ -183,8 +183,15 @@ func boolArg(b *bool) pgtype.Bool {
 }
 
 // logActivity writes one activity log entry for the request user in the transaction of the write (S02).
+// The row is untagged: use it for a value or a master record that belongs to no company (BR-L8).
 func (s *Service) logActivity(ctx context.Context, tx pgx.Tx, kind, description string) error {
-	return s.activity.LogTx(ctx, tx, kind, description)
+	return s.logActivityFor(ctx, tx, "", kind, description)
+}
+
+// logActivityFor is logActivity for a change with a scope target: the row carries the company of the target (the
+// company itself, the company of a location or employee). An empty id writes an untagged row (BR-L1, BR-L8).
+func (s *Service) logActivityFor(ctx context.Context, tx pgx.Tx, companyID, kind, description string) error {
+	return s.activity.LogTxCompanies(ctx, tx, []string{companyID}, kind, description)
 }
 
 // offsetOf is the row offset of a page. httpx.CheckListWindow keeps page × take at or under 10 000.

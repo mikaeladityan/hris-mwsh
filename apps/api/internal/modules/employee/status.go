@@ -204,7 +204,7 @@ func (s *Service) recordMove(ctx context.Context, tx pgx.Tx, q *store.Queries, a
 	}
 	// BR17: the number, the id, and the two states; no note and no reason text.
 	description := fmt.Sprintf("Status karyawan %s (%s) diubah dari %s ke %s", locked.EmployeeNumber, locked.ID, locked.Status, to)
-	if err := s.activity.LogTx(ctx, tx, activity.Update, description); err != nil {
+	if err := s.activity.LogTxCompanies(ctx, tx, []string{locked.CompanyID}, activity.Update, description); err != nil {
 		return err
 	}
 	view, err := s.viewOn(ctx, q, locked.ID, pgDate(s.businessDate()))

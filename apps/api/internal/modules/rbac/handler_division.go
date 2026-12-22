@@ -43,7 +43,11 @@ func (h handler) listDivisions(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h handler) divisionTree(w http.ResponseWriter, r *http.Request) error {
-	tree, err := h.svc.DivisionTree(r.Context())
+	user, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
+	tree, err := h.svc.DivisionTree(r.Context(), user)
 	if err != nil {
 		return err
 	}

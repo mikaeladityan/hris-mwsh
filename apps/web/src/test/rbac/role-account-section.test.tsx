@@ -107,6 +107,27 @@ describe("RoleAccountSection company access (AC38)", () => {
         expect(await screen.findByRole("dialog", { name: /Akses Perusahaan — Akun2/ })).toBeTruthy();
     });
 
+    it("AC-R2: names the company scope when a holder without the all-key sees no account", () => {
+        hooks.accounts.data = { items: [], total: 0 };
+        renderSection([PERMISSIONS.system.accountAssign]);
+
+        expect(screen.getByText("Belum ada akun pada perusahaan Anda.")).toBeTruthy();
+        expect(screen.queryByText("Belum ada akun di jabatan ini.")).toBeNull();
+    });
+
+    it("keeps the plain empty text for a holder of the all-key", () => {
+        hooks.accounts.data = { items: [], total: 0 };
+        renderSection([PERMISSIONS.system.accountAssign, PERMISSIONS.company.accessAll]);
+
+        expect(screen.getByText("Belum ada akun di jabatan ini.")).toBeTruthy();
+    });
+
+    it("AC-R7: keeps the account row menu for a holder without the all-key", () => {
+        renderSection([PERMISSIONS.system.accountAssign, PERMISSIONS.system.roleManage]);
+
+        expect(screen.getAllByRole("button", { name: "Aksi" })).toHaveLength(3);
+    });
+
     it("hides the row menu without system:account:assign", () => {
         renderSection([]);
 
