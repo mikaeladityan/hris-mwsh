@@ -105,7 +105,20 @@ All in `apps/web/src/components/import/` unless noted. Details of each state: [u
 | `ImportProgress` | `status` (`ImportRunStatus`), `isError`, `onRetryStatus`, `renderResult?` | BR12, BR19 |
 | `ImportRowErrors` | `issues`, `total`, `messages` (code to Indonesian text), `columnLabels?` | BR8 |
 | `importConfirmText(valid, invalid)` in `import-messages.ts` | The one confirm text of the review step: "Impor {valid} baris valid? {invalid} baris tidak valid tidak akan diimpor." (no second clause when `invalid` is 0) | BR21 |
+| `ImportWizard` in `import-wizard.tsx` | The composed page body for Data Master, calendar, and schedule. It renders the title, "Kembali", `ImportSteps`, and one `Card` with the active step, built from `CsvUploadPanel` (with `TemplateDownloadButton`), the review step (counts card, sample table, `ImportRowErrors`, confirm dialog with `importConfirmText`), and `ImportProgress` (with the result). It calls `deriveImportStep`. See the props below | BR23 |
 | `deriveImportStep(input)` in `import-step.ts` | Pure function: `{file, preview, importId, status}` → `idle` ∣ `uploading` ∣ `previewing` ∣ `executing` ∣ `done` | FT05 |
+
+`ImportWizard` props (the module page maps its hooks to these; the generated types come from the shared schemas):
+
+| Group | Props | Purpose |
+|---|---|---|
+| Frame | `title`, `onBack` or `backHref` | Header and "Kembali" |
+| Upload | `template {href, filename}`, `rules {maxBytes, maxRows, requiredHeaders}`, `onFile(file)`, `isUploading`, `uploadError` | `CsvUploadPanel` |
+| Review | `preview` (`ImportPreview`, or none), `messages` (issue code to text), `columnLabels?`, `onExecute()`, `isExecuting`, `executeError`, `onRestart()` | Counts, paged issues, confirm, "Unggah Ulang" |
+| Run | `status` (`ImportRunStatus`, or none), `statusError`, `onRetryStatus()` | `ImportProgress` and the result |
+| Slots | `uploadExtra?` (above the file chooser: for example a company or location choice), `previewSummary?(preview)` (extra counts or the mode choice), `sampleColumnLabels?`, `renderResult?(result)` (module extras in the result) | Feature-specific columns and labels |
+
+The wizard holds no server state. The module hook owns the mutations and the status query (`importStatusPollInterval`) and invalidates its list keys once per `import_id`. A slot never changes the step. The employee import does not use the wizard until it adopts the platform (BR20).
 
 BFF helpers (new, FE track):
 

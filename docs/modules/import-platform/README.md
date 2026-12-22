@@ -44,7 +44,7 @@ In scope:
 - Go `csvimport`: upload read, limits, BOM, separator, header check, comment rows, formula check, row issue list, template writer and server.
 - Go `importrun`: run record table, store, chunk runner with progress, final-failure handler, cleanup job.
 - Contract: shared schemas for issue, state, preview, enqueue, status, result.
-- Web: `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors`, `deriveImportStep`, and the BFF helpers for a CSV upload route and a raw download route.
+- Web: `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors`, `deriveImportStep`, the composed page `ImportWizard` (all parts in one flow, with feature slots), and the BFF helpers for a CSV upload route and a raw download route.
 - Update of the `import-pipeline` skill. PRD follow-up row: employee import adopts the platform after its merge.
 
 Out of scope:
@@ -77,6 +77,7 @@ Out of scope:
 | BR19 | The loader polls the status every 1,000 ms. It stops at `completed` and `failed`, and on 401, 403, and 429. | `import-status-poll.ts` | `ImportProgress`, query factory | planned |
 | BR20 | The employee import keeps its own batch tables and states. It adopts only the reader, the template writer, the issue shape, and the web parts. The adoption is a follow-up row in the PRD. | Task decision | PRD row | planned |
 | BR21 | Review before execute. Every import has a review step after the upload: the preview with every row error and warning (paged, 20 rows per page). Execute is a separate, explicit action. Execute processes the valid rows only. The review shows the count of valid and invalid rows. The confirm text names both counts. The user may fix the file and upload again instead. Execute is refused when the valid count is 0. | User decision 2026-12-23 | module service, `ImportPreview` counts, review step | planned |
+| BR23 | The import pages of Data Master, calendar, and schedule are one shared composition, `ImportWizard`: template download, upload, review, execute, progress loader, and result. The module passes data, callbacks, labels, and feature slots for its own columns, mode choice, and result extras. A module page holds no step logic of its own. The employee import keeps its own wizard until it adopts the platform (BR20). | User decision 2026-12-23 | `ImportWizard` | planned |
 | BR22 | The preview (parse and checks) runs in the request, bounded by the row cap. The execute always runs in a River job with progress. One pattern for every import. | Decision 2026-12-23 (Q2) | BR11 | planned |
 
 ## Acceptance criteria
@@ -103,6 +104,8 @@ Out of scope:
 | AC18 | BR21 | Given a preview of 120 rows with 112 valid and 8 invalid, when the review shows, then the counts show 112 and 8, and the confirm text reads "Impor 112 baris valid? 8 baris tidak valid tidak akan diimpor." | review | UI test |
 | AC19 | BR21 | Given a preview with 0 valid rows, when the user views the review, then "Jalankan Impor" is disabled; an execute call returns 400 | review | UI test; Go test in each module plan |
 | AC20 | BR21 | Given a run with 112 valid and 8 invalid rows, when execute finishes, then only the 112 valid rows were written and the result counts agree | result | Go test in each module plan |
+| AC22 | BR23 | Given an `ImportWizard` with no file, when it renders, then the Unggah step shows the template button, the rules, and a disabled "Unggah Berkas"; given a preview, then the Pratinjau step shows the counts, the paged issues, and "Jalankan Impor"; given a `queued` or `active` status, then the loader shows; given `completed` or `failed`, then the result shows | wizard | UI test of each step |
+| AC23 | BR23 | Given a module that passes `uploadExtra`, `previewSummary`, and `renderResult` slots, when the wizard renders each step, then each slot content shows in its step and no step logic of the module runs | wizard | UI test |
 | AC21 | BR7 | Given a signed column (`SignedColumns`) and the cell `+62 812-555`, then no issue; given the same cell in a text column, then `FORMULA_CHARACTER` | – | Go test |
 
 QA scope: a QA report is needed once a module adopts the platform. The platform plan has no endpoint or screen of its own. It records `QA report: n/a — the platform has no route or screen; the first adopting module covers the black box cases (AC4, AC9, AC15)`. See the plan.

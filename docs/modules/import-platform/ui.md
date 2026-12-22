@@ -147,6 +147,23 @@ Above the table: "Menampilkan {n} dari {total} masalah" when `total` is more tha
 
 The loader shows an indeterminate bar before the first status answer.
 
+### ImportWizard (the composed page)
+
+Data Master, calendar, and schedule use the same page. `ImportWizard` renders the floorplan of "Screen design decisions" (title, "Kembali", `ImportSteps`, one `Card`) and the step that `deriveImportStep` returns. It calls the parts above and holds no server state ([api.md](api.md) §4 lists the props).
+
+| Step | Content (from the parts) | Slot |
+|---|---|---|
+| Unggah | `CsvUploadPanel` with `TemplateDownloadButton` and the rules | `uploadExtra` above the file chooser |
+| Pratinjau | Counts card (valid, invalid, total), sample table, `ImportRowErrors`, "Unggah Ulang", "Jalankan Impor" with the confirm dialog | `previewSummary` for module counts or the mode choice; `sampleColumnLabels` |
+| Jalankan | `ImportProgress` (queued or active) | none |
+| Hasil | `ImportProgress` result: counters, `ImportRowErrors`, "Impor Berkas Baru", "Kembali" | `renderResult` |
+
+| Element | Data | Action | Endpoint | Key | AC |
+|---|---|---|---|---|---|
+| Whole wizard | `preview`, `status`, callbacks of the module | steps, restart | through the module hook only | module key | AC22, AC23 |
+
+A module page is then one file: it builds the hook, passes its `messages` and labels, and sets the slots. The route guard and the entry button stay in the module (`frontend-route`, `frontend-auth`).
+
 ## Permission matrix
 
 The parts check no permission. The module route guard and `<Can>` decide (`frontend-auth`). The API `RequirePerm` is the authority (`AGENTS.md` → Frontend rules).
@@ -159,5 +176,5 @@ The parts check no permission. The module route guard and `<Can>` decide (`front
 ## Tests (logic and UI)
 
 - Logic: `deriveImportStep` for every state, `uploadCsv` error mapping (a non-JSON answer, 413), the CSV route refusals, the poll stop rule.
-- UI: the four parts for each state above, the client limit message (AC17), the truncation line (AC16), the `aria-live` region, and a hidden file input opened by a `Button`.
+- UI: `ImportWizard` for each step and each slot (AC22, AC23); the four parts for each state above, the client limit message (AC17), the truncation line (AC16), the `aria-live` region, and a hidden file input opened by a `Button`.
 - Visual: one check per part state (plan tasks T15 and T16).
