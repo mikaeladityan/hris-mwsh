@@ -15,11 +15,11 @@ import (
 // The merge of the per-company windows (data.md, decision D02-A, AC-L6): one statement per company, one merged
 // page in the order created_at DESC, id DESC.
 
-func logAt(id int32, at time.Time) store.LoggingActivity {
-	return store.LoggingActivity{ID: id, CreatedAt: pgtype.Timestamp{Time: at, Valid: true}}
+func logAt(id int32, at time.Time) store.ListActivityLogsScopedBranchRow {
+	return store.ListActivityLogsScopedBranchRow{ID: id, CreatedAt: pgtype.Timestamp{Time: at, Valid: true}}
 }
 
-func idsOf(rows []store.LoggingActivity) []int32 {
+func idsOf(rows []store.ListActivityLogsScopedBranchRow) []int32 {
 	out := []int32{}
 	for _, r := range rows {
 		out = append(out, r.ID)
@@ -30,10 +30,10 @@ func idsOf(rows []store.LoggingActivity) []int32 {
 // AC-L6: the windows of two companies merge into one newest-first list.
 func TestACL6_MergeWindowsOrdersTheRowsOfSeveralCompanies(t *testing.T) {
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	a := []store.LoggingActivity{logAt(9, t0.Add(-1*time.Minute)), logAt(5, t0.Add(-5*time.Minute)), logAt(1, t0.Add(-9*time.Minute))}
-	b := []store.LoggingActivity{logAt(8, t0), logAt(6, t0.Add(-4*time.Minute)), logAt(2, t0.Add(-8*time.Minute))}
+	a := []store.ListActivityLogsScopedBranchRow{logAt(9, t0.Add(-1*time.Minute)), logAt(5, t0.Add(-5*time.Minute)), logAt(1, t0.Add(-9*time.Minute))}
+	b := []store.ListActivityLogsScopedBranchRow{logAt(8, t0), logAt(6, t0.Add(-4*time.Minute)), logAt(2, t0.Add(-8*time.Minute))}
 
-	got := idsOf(mergeWindows([][]store.LoggingActivity{a, b}, 0, 10))
+	got := idsOf(mergeWindows([][]store.ListActivityLogsScopedBranchRow{a, b}, 0, 10))
 
 	if want := []int32{8, 9, 6, 5, 2, 1}; !slices.Equal(got, want) {
 		t.Fatalf("merge = %v, want %v", got, want)
@@ -43,10 +43,10 @@ func TestACL6_MergeWindowsOrdersTheRowsOfSeveralCompanies(t *testing.T) {
 // AC-L6: rows with an equal created_at in two companies sort by id, the higher id first, so a page boundary is stable.
 func TestACL6_MergeWindowsBreaksATieByTheHigherID(t *testing.T) {
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	a := []store.LoggingActivity{logAt(7, at), logAt(3, at)}
-	b := []store.LoggingActivity{logAt(5, at), logAt(4, at)}
+	a := []store.ListActivityLogsScopedBranchRow{logAt(7, at), logAt(3, at)}
+	b := []store.ListActivityLogsScopedBranchRow{logAt(5, at), logAt(4, at)}
 
-	got := idsOf(mergeWindows([][]store.LoggingActivity{a, b}, 0, 10))
+	got := idsOf(mergeWindows([][]store.ListActivityLogsScopedBranchRow{a, b}, 0, 10))
 
 	if want := []int32{7, 5, 4, 3}; !slices.Equal(got, want) {
 		t.Fatalf("merge = %v, want %v", got, want)
@@ -56,9 +56,9 @@ func TestACL6_MergeWindowsBreaksATieByTheHigherID(t *testing.T) {
 // AC-L6: skip and take cut the merged list; a skip beyond the rows gives an empty page.
 func TestACL6_MergeWindowsCutsSkipAndTake(t *testing.T) {
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	a := []store.LoggingActivity{logAt(4, t0.Add(-1*time.Minute)), logAt(2, t0.Add(-3*time.Minute))}
-	b := []store.LoggingActivity{logAt(3, t0.Add(-2*time.Minute)), logAt(1, t0.Add(-4*time.Minute))}
-	w := [][]store.LoggingActivity{a, b}
+	a := []store.ListActivityLogsScopedBranchRow{logAt(4, t0.Add(-1*time.Minute)), logAt(2, t0.Add(-3*time.Minute))}
+	b := []store.ListActivityLogsScopedBranchRow{logAt(3, t0.Add(-2*time.Minute)), logAt(1, t0.Add(-4*time.Minute))}
+	w := [][]store.ListActivityLogsScopedBranchRow{a, b}
 
 	if got, want := idsOf(mergeWindows(w, 1, 2)), []int32{3, 2}; !slices.Equal(got, want) {
 		t.Fatalf("page = %v, want %v", got, want)
@@ -73,7 +73,7 @@ func TestACL6_MergeWindowsCutsSkipAndTake(t *testing.T) {
 
 // AC-L2, AC-L6: no window, or only windows of companies with no row, give an empty page (never nil).
 func TestACL6_MergeWindowsOfCompaniesWithNoRowIsEmpty(t *testing.T) {
-	for name, w := range map[string][][]store.LoggingActivity{
+	for name, w := range map[string][][]store.ListActivityLogsScopedBranchRow{
 		"no window":       nil,
 		"empty windows":   {{}, {}},
 		"one empty group": {{}, {logAt(1, time.Now())}},

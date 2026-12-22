@@ -244,26 +244,41 @@ func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsPara
 	return items, nil
 }
 
-const listCompanyCodes = `-- name: ListCompanyCodes :many
-SELECT id, code FROM companies WHERE id = ANY($1::text[])
+const listActivityLogsByIDs = `-- name: ListActivityLogsByIDs :many
+SELECT l.id, l.email, l.activity, l.description, l.created_at, c.code AS company_code
+FROM logging_activities l
+LEFT JOIN companies c ON c.id = l.company_id
+WHERE l.id = ANY($1::int[])
 `
 
-type ListCompanyCodesRow struct {
-	ID   string
-	Code string
+type ListActivityLogsByIDsRow struct {
+	ID          int32
+	Email       string
+	Activity    LogActivities
+	Description string
+	CreatedAt   pgtype.Timestamp
+	CompanyCode pgtype.Text
 }
 
-// The codes of the companies of one scope, for the `company_code` of the merged page (at most the scope size).
-func (q *Queries) ListCompanyCodes(ctx context.Context, companyIds []string) ([]ListCompanyCodesRow, error) {
-	rows, err := q.db.Query(ctx, listCompanyCodes, companyIds)
+// The rows of one merged page of the scoped list, with the company code. The ids come from the scoped branch
+// statements only, so the read shows no row outside the scope of the reader (at most 500 ids, the page size).
+func (q *Queries) ListActivityLogsByIDs(ctx context.Context, ids []int32) ([]ListActivityLogsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listActivityLogsByIDs, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListCompanyCodesRow{}
+	items := []ListActivityLogsByIDsRow{}
 	for rows.Next() {
-		var i ListCompanyCodesRow
-		if err := rows.Scan(&i.ID, &i.Code); err != nil {
+		var i ListActivityLogsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.Activity,
+			&i.Description,
+			&i.CreatedAt,
+			&i.CompanyCode,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

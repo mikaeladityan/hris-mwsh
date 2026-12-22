@@ -79,6 +79,8 @@ from the 6th execution on.
   one scan per request and is accepted until real data shows otherwise.
 - **Paging.** The contract keeps `page` and `take`. The merged order is the keyset order `created_at DESC, id DESC`, so
   consecutive pages never overlap. The branch limit is `skip + take`, which ADR 0013 caps at 10,000 rows per company.
+  A branch returns the keys only (`id`, `created_at`), so the merge holds small rows: at most companies × 10,000 keys.
+  One more read (`ListActivityLogsByIDs`, at most 500 ids) loads the page rows and the company code (S22, security review of T20).
 
 ### Normalization
 

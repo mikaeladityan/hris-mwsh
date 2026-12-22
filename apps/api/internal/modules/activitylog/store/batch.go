@@ -18,7 +18,7 @@ var (
 )
 
 const listActivityLogsScopedBranch = `-- name: ListActivityLogsScopedBranch :batchmany
-SELECT id, email, activity, description, created_at, company_id
+SELECT id, created_at
 FROM logging_activities
 WHERE company_id = $1::text
   AND ($2::"LogActivities" IS NULL OR activity = $2::"LogActivities")
@@ -46,11 +46,18 @@ type ListActivityLogsScopedBranchParams struct {
 	RowWindow int32
 }
 
+type ListActivityLogsScopedBranchRow struct {
+	ID        int32
+	CreatedAt pgtype.Timestamp
+}
+
 // A reader without the all-companies scope (BR-L2, BR-L3, N6). One statement per company of the scope, sent in one
 // pgx.Batch inside one read transaction with `plan_cache_mode = force_custom_plan` (data.md, decision D02-A). The
 // constant company id lets the planner read the real selectivity, so an empty or small company takes the index
 // (company_id, created_at DESC, id DESC). `row_window` is skip + take (at most 10,000, ADR 0013). An untagged row has
-// no statement, so it never shows. The service merges the windows in Go by (created_at DESC, id DESC).
+// no statement, so it never shows. The service merges the windows in Go by (created_at DESC, id DESC). A branch
+// returns the key columns only, so a deep page of a large scope holds small rows in memory (S22); the page rows
+// come from ListActivityLogsByIDs.
 func (q *Queries) ListActivityLogsScopedBranch(ctx context.Context, arg []ListActivityLogsScopedBranchParams) *ListActivityLogsScopedBranchBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {
@@ -69,10 +76,10 @@ func (q *Queries) ListActivityLogsScopedBranch(ctx context.Context, arg []ListAc
 	return &ListActivityLogsScopedBranchBatchResults{br, len(arg), false}
 }
 
-func (b *ListActivityLogsScopedBranchBatchResults) Query(f func(int, []LoggingActivity, error)) {
+func (b *ListActivityLogsScopedBranchBatchResults) Query(f func(int, []ListActivityLogsScopedBranchRow, error)) {
 	defer b.br.Close()
 	for t := 0; t < b.tot; t++ {
-		items := []LoggingActivity{}
+		items := []ListActivityLogsScopedBranchRow{}
 		if b.closed {
 			if f != nil {
 				f(t, items, ErrBatchAlreadyClosed)
@@ -86,15 +93,8 @@ func (b *ListActivityLogsScopedBranchBatchResults) Query(f func(int, []LoggingAc
 			}
 			defer rows.Close()
 			for rows.Next() {
-				var i LoggingActivity
-				if err := rows.Scan(
-					&i.ID,
-					&i.Email,
-					&i.Activity,
-					&i.Description,
-					&i.CreatedAt,
-					&i.CompanyID,
-				); err != nil {
+				var i ListActivityLogsScopedBranchRow
+				if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
 					return err
 				}
 				items = append(items, i)

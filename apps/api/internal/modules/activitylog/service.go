@@ -117,18 +117,17 @@ func (s *service) listScoped(ctx context.Context, q listQuery, companyIDs []stri
 		}
 	}
 	var (
-		windows [][]store.LoggingActivity
-		codes   []store.ListCompanyCodesRow
-		counted int64
+		pageRows []store.ListActivityLogsByIDsRow
+		counted  int64
 	)
 	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = force_custom_plan"); err != nil {
 			return fmt.Errorf("plan cache mode: %w", err)
 		}
 		queries := store.New(tx)
-		windows = make([][]store.LoggingActivity, len(params))
+		windows := make([][]store.ListActivityLogsScopedBranchRow, len(params))
 		var batchErr error
-		queries.ListActivityLogsScopedBranch(ctx, params).Query(func(i int, rows []store.LoggingActivity, err error) {
+		queries.ListActivityLogsScopedBranch(ctx, params).Query(func(i int, rows []store.ListActivityLogsScopedBranchRow, err error) {
 			if err != nil && batchErr == nil {
 				batchErr = err
 			}
@@ -137,10 +136,23 @@ func (s *service) listScoped(ctx context.Context, q listQuery, companyIDs []stri
 		if batchErr != nil {
 			return fmt.Errorf("list scoped: %w", batchErr)
 		}
-		var err error
-		if codes, err = queries.ListCompanyCodes(ctx, companyIDs); err != nil {
-			return fmt.Errorf("company codes: %w", err)
+		// The branches hold keys only. The page rows come in one more read, by the ids of the merged page.
+		merged := mergeWindows(windows, int(skip), int(take))
+		ids := make([]int32, len(merged))
+		for i, m := range merged {
+			ids[i] = m.ID
 		}
+		var err error
+		if len(ids) > 0 {
+			if pageRows, err = queries.ListActivityLogsByIDs(ctx, ids); err != nil {
+				return fmt.Errorf("page rows: %w", err)
+			}
+		}
+		order := make(map[int32]int, len(ids))
+		for i, id := range ids {
+			order[id] = i
+		}
+		slices.SortFunc(pageRows, func(a, b store.ListActivityLogsByIDsRow) int { return cmp.Compare(order[a.ID], order[b.ID]) })
 		if q.Search != "" || q.Email != "" {
 			counted, err = queries.CountActivityLogsScoped(ctx, store.CountActivityLogsScopedParams{
 				CompanyIds: companyIDs, Activity: activity,
@@ -162,20 +174,11 @@ func (s *service) listScoped(ctx context.Context, q listQuery, companyIDs []stri
 		return listResult{}, fmt.Errorf("activitylog: %w", err)
 	}
 
-	codeOf := make(map[string]string, len(codes))
-	for _, c := range codes {
-		codeOf[c.ID] = c.Code
-	}
-	merged := mergeWindows(windows, int(skip), int(take))
-	items := make([]logItem, len(merged))
-	for i, r := range merged {
-		var code *string
-		if c, ok := codeOf[r.CompanyID.String]; ok {
-			code = &c
-		}
+	items := make([]logItem, len(pageRows))
+	for i, r := range pageRows {
 		items[i] = logItem{
 			ID: r.ID, Email: r.Email, Activity: string(r.Activity), Description: r.Description,
-			CreatedAt: r.CreatedAt.Time, CompanyCode: code,
+			CreatedAt: r.CreatedAt.Time, CompanyCode: companyCode(r.CompanyCode),
 		}
 	}
 	return pageOf(q, items, counted), nil
@@ -186,19 +189,19 @@ func (s *service) listScoped(ctx context.Context, q listQuery, companyIDs []stri
 // the first skip + take rows of the merge are the first rows of the union (a row beyond the window of its company
 // has at least skip + take newer rows in that company). The unique id ends the order, so a page boundary never
 // repeats or skips a row with an equal created_at.
-func mergeWindows(windows [][]store.LoggingActivity, skip, take int) []store.LoggingActivity {
-	var all []store.LoggingActivity
+func mergeWindows(windows [][]store.ListActivityLogsScopedBranchRow, skip, take int) []store.ListActivityLogsScopedBranchRow {
+	var all []store.ListActivityLogsScopedBranchRow
 	for _, w := range windows {
 		all = append(all, w...)
 	}
-	slices.SortFunc(all, func(a, b store.LoggingActivity) int {
+	slices.SortFunc(all, func(a, b store.ListActivityLogsScopedBranchRow) int {
 		if c := b.CreatedAt.Time.Compare(a.CreatedAt.Time); c != 0 {
 			return c
 		}
 		return cmp.Compare(b.ID, a.ID)
 	})
 	if skip >= len(all) {
-		return []store.LoggingActivity{}
+		return []store.ListActivityLogsScopedBranchRow{}
 	}
 	return all[skip:min(skip+take, len(all))]
 }
