@@ -192,6 +192,105 @@ func (q *Queries) ListCoveringAssignments(ctx context.Context, arg ListCoveringA
 	return items, nil
 }
 
+const listCoveringAssignmentsBatch = `-- name: ListCoveringAssignmentsBatch :many
+WITH RECURSIVE pl AS (
+    SELECT e.id AS employee_id, e.company_id,
+           COALESCE(a.location_id, '')::text AS location_id,
+           COALESCE(a.division_id, '')::text AS division_id,
+           COALESCE(a.position_id, '')::text AS position_id,
+           COALESCE(a.employee_type_id, '')::text AS employee_type_id
+    FROM employees e
+    LEFT JOIN LATERAL (
+        SELECT location_id, division_id, position_id, employee_type_id
+        FROM employee_assignments
+        WHERE employee_id = e.id AND cancelled_at IS NULL AND period @> $3::date
+        ORDER BY priority DESC, lower(period) DESC
+        LIMIT 1
+    ) a ON true
+    WHERE e.id = ANY($4::text[])
+), chain AS (
+    SELECT pl.employee_id, d.id, d.parent_id, 0 AS depth
+    FROM pl JOIN divisions d ON d.id = pl.division_id
+    UNION ALL
+    SELECT c.employee_id, p.id, p.parent_id, c.depth + 1
+    FROM divisions p JOIN chain c ON p.id = c.parent_id
+    WHERE c.depth < 50
+)
+SELECT pl.employee_id,
+       a.id,
+       a.pattern_id,
+       a.target_level::text AS target_level,
+       COALESCE(dc.depth, 0)::int AS depth,
+       COALESCE(lower(a.period), '0001-01-01'::date)::date AS valid_from,
+       COALESCE(upper(a.period), '9999-12-31'::date)::date AS valid_until
+FROM pl
+JOIN schedule_assignments a ON a.company_id = pl.company_id
+LEFT JOIN chain dc ON dc.employee_id = pl.employee_id AND a.target_level = 'DIVISION' AND a.division_id = dc.id
+WHERE a.cancelled_at IS NULL
+  AND a.period && daterange($1::date, $2::date + 1)
+  AND (
+      (a.target_level = 'EMPLOYEE' AND a.employee_id = pl.employee_id)
+      OR (a.target_level = 'EMPLOYEE_TYPE' AND a.employee_type_id = pl.employee_type_id)
+      OR (a.target_level = 'POSITION' AND a.position_id = pl.position_id)
+      OR (a.target_level = 'DIVISION' AND dc.id IS NOT NULL)
+      OR (a.target_level = 'LOCATION' AND a.location_id = pl.location_id)
+      OR a.target_level = 'COMPANY'
+  )
+ORDER BY pl.employee_id, a.id
+`
+
+type ListCoveringAssignmentsBatchParams struct {
+	FromDate pgtype.Date
+	ToDate   pgtype.Date
+	OnDate   pgtype.Date
+	Ids      []string
+}
+
+type ListCoveringAssignmentsBatchRow struct {
+	EmployeeID  string
+	ID          string
+	PatternID   string
+	TargetLevel string
+	Depth       int32
+	ValidFrom   pgtype.Date
+	ValidUntil  pgtype.Date
+}
+
+// ListCoveringAssignmentsRange for many employees in one read. Each employee is matched on its effective placement of
+// on_date. valid_from and valid_until let the caller pick the winner for each date.
+func (q *Queries) ListCoveringAssignmentsBatch(ctx context.Context, arg ListCoveringAssignmentsBatchParams) ([]ListCoveringAssignmentsBatchRow, error) {
+	rows, err := q.db.Query(ctx, listCoveringAssignmentsBatch,
+		arg.FromDate,
+		arg.ToDate,
+		arg.OnDate,
+		arg.Ids,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCoveringAssignmentsBatchRow{}
+	for rows.Next() {
+		var i ListCoveringAssignmentsBatchRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.ID,
+			&i.PatternID,
+			&i.TargetLevel,
+			&i.Depth,
+			&i.ValidFrom,
+			&i.ValidUntil,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCoveringAssignmentsRange = `-- name: ListCoveringAssignmentsRange :many
 
 WITH RECURSIVE division_chain AS (
@@ -538,6 +637,48 @@ func (q *Queries) ListPatternDay(ctx context.Context, arg ListPatternDayParams) 
 	return items, nil
 }
 
+const listPatternDaySlots = `-- name: ListPatternDaySlots :many
+SELECT d.version_id, d.week_no::int AS week_no, d.weekday::int AS weekday, d.period_no::int AS period_no, d.is_day_off
+FROM schedule_pattern_days d
+WHERE d.version_id = ANY($1::text[])
+ORDER BY d.version_id, d.week_no, d.weekday, d.period_no
+`
+
+type ListPatternDaySlotsRow struct {
+	VersionID string
+	WeekNo    int32
+	Weekday   int32
+	PeriodNo  int32
+	IsDayOff  bool
+}
+
+// Every period row of the versions, a day off included, for PatternInfoBoard.
+func (q *Queries) ListPatternDaySlots(ctx context.Context, versionIds []string) ([]ListPatternDaySlotsRow, error) {
+	rows, err := q.db.Query(ctx, listPatternDaySlots, versionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPatternDaySlotsRow{}
+	for rows.Next() {
+		var i ListPatternDaySlotsRow
+		if err := rows.Scan(
+			&i.VersionID,
+			&i.WeekNo,
+			&i.Weekday,
+			&i.PeriodNo,
+			&i.IsDayOff,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPatternDaysOfVersions = `-- name: ListPatternDaysOfVersions :many
 SELECT d.version_id,
        d.week_no::int AS week_no,
@@ -633,6 +774,100 @@ func (q *Queries) ListPatternVersionsRange(ctx context.Context, arg ListPatternV
 			&i.ValidFrom,
 			&i.ValidUntil,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlacementsBatch = `-- name: ListPlacementsBatch :many
+
+SELECT e.id AS employee_id,
+       e.company_id,
+       COALESCE(a.location_id, '')::text AS location_id,
+       COALESCE(a.division_id, '')::text AS division_id,
+       COALESCE(a.position_id, '')::text AS position_id,
+       COALESCE(a.employee_type_id, '')::text AS employee_type_id,
+       COALESCE(a.work_arrangement_id, '')::text AS work_arrangement_id
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT location_id, division_id, position_id, employee_type_id, work_arrangement_id
+    FROM employee_assignments
+    WHERE employee_id = e.id AND cancelled_at IS NULL AND period @> $1::date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true
+WHERE e.id = ANY($2::text[])
+`
+
+type ListPlacementsBatchParams struct {
+	OnDate pgtype.Date
+	Ids    []string
+}
+
+type ListPlacementsBatchRow struct {
+	EmployeeID        string
+	CompanyID         string
+	LocationID        string
+	DivisionID        string
+	PositionID        string
+	EmployeeTypeID    string
+	WorkArrangementID string
+}
+
+// ── board batch (D09): the pattern day of many employees over a range of dates ──
+// The effective placement of each employee on one date, in one read (the same choice as GetEffectivePlacement).
+func (q *Queries) ListPlacementsBatch(ctx context.Context, arg ListPlacementsBatchParams) ([]ListPlacementsBatchRow, error) {
+	rows, err := q.db.Query(ctx, listPlacementsBatch, arg.OnDate, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPlacementsBatchRow{}
+	for rows.Next() {
+		var i ListPlacementsBatchRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.CompanyID,
+			&i.LocationID,
+			&i.DivisionID,
+			&i.PositionID,
+			&i.EmployeeTypeID,
+			&i.WorkArrangementID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkArrangementCodes = `-- name: ListWorkArrangementCodes :many
+SELECT id, code FROM reference_list_items WHERE kind = 'work_arrangement' AND id = ANY($1::text[])
+`
+
+type ListWorkArrangementCodesRow struct {
+	ID   string
+	Code string
+}
+
+func (q *Queries) ListWorkArrangementCodes(ctx context.Context, ids []string) ([]ListWorkArrangementCodesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkArrangementCodes, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkArrangementCodesRow{}
+	for rows.Next() {
+		var i ListWorkArrangementCodesRow
+		if err := rows.Scan(&i.ID, &i.Code); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

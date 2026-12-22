@@ -120,7 +120,7 @@ func (s *Service) findingsOf(ctx context.Context, d store.DBTX, head store.GetRo
 	for _, emp := range order {
 		out = append(out, employeeFindings(emp, byEmployee[emp], head, rules, periodStart)...)
 	}
-	modeFindings, err := s.workModeFindings(ctx, d, order, byEmployee, rules)
+	modeFindings, err := s.workModeFindings(ctx, d, head, order, byEmployee, rules)
 	if err != nil {
 		return nil, err
 	}
@@ -144,24 +144,30 @@ func (s *Service) findingsOf(ctx context.Context, d store.DBTX, head store.GetRo
 // pattern day has no period k for an entry of period k, MODE_ON_DAY_OFF and MODE_ARRANGEMENT_MISMATCH (WARN, each
 // with a switch). It reads the pattern day once for each employee and date. EMPTY_WORK_MODE needs the calendar of the
 // board and is not computed here (plan T59 open item).
-func (s *Service) workModeFindings(ctx context.Context, d store.DBTX, order []string, byEmployee map[string][]store.ListFindingRowsRow,
+func (s *Service) workModeFindings(ctx context.Context, d store.DBTX, head store.GetRosterRow, order []string, byEmployee map[string][]store.ListFindingRowsRow,
 	rules ruleSettings) ([]contract.ScheduleFinding, error) {
 	var out []contract.ScheduleFinding
+	var withMode []string
 	for _, emp := range order {
-		infos := map[time.Time]plannedwork.PatternInfo{}
+		for _, r := range byEmployee[emp] {
+			if r.WorkMode != "" {
+				withMode = append(withMode, emp)
+				break
+			}
+		}
+	}
+	// One batched read of the pattern days of every employee and date of the roster (D09).
+	infos, err := s.planned.PatternInfoBoard(ctx, d, withMode, head.PeriodStart.Time, head.PeriodEnd.Time)
+	if err != nil {
+		return nil, fmt.Errorf("read pattern days: %w", err)
+	}
+	for _, emp := range order {
 		for _, r := range byEmployee[emp] {
 			if r.WorkMode == "" {
 				continue
 			}
 			day := r.WorkDate.Time
-			info, ok := infos[day]
-			if !ok {
-				var err error
-				if info, err = s.planned.PatternInfoOf(ctx, d, emp, day); err != nil {
-					return nil, fmt.Errorf("read pattern day: %w", err)
-				}
-				infos[day] = info
-			}
+			info := infos[plannedwork.BoardKey{EmployeeID: emp, Date: day}]
 			switch {
 			case info.DayOff:
 				if rules.enabled[contract.MODEONDAYOFF] {

@@ -222,3 +222,82 @@ SELECT e.join_date,
          WHERE h.employee_id = e.id AND h.to_status = 'INACTIVE')::timestamptz AS inactive_at
 FROM employees e
 WHERE e.id = sqlc.arg(id)::text;
+
+-- ── board batch (D09): the pattern day of many employees over a range of dates ──
+
+-- name: ListPlacementsBatch :many
+-- The effective placement of each employee on one date, in one read (the same choice as GetEffectivePlacement).
+SELECT e.id AS employee_id,
+       e.company_id,
+       COALESCE(a.location_id, '')::text AS location_id,
+       COALESCE(a.division_id, '')::text AS division_id,
+       COALESCE(a.position_id, '')::text AS position_id,
+       COALESCE(a.employee_type_id, '')::text AS employee_type_id,
+       COALESCE(a.work_arrangement_id, '')::text AS work_arrangement_id
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT location_id, division_id, position_id, employee_type_id, work_arrangement_id
+    FROM employee_assignments
+    WHERE employee_id = e.id AND cancelled_at IS NULL AND period @> sqlc.arg(on_date)::date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true
+WHERE e.id = ANY(sqlc.arg(ids)::text[]);
+
+-- name: ListCoveringAssignmentsBatch :many
+-- ListCoveringAssignmentsRange for many employees in one read. Each employee is matched on its effective placement of
+-- on_date. valid_from and valid_until let the caller pick the winner for each date.
+WITH RECURSIVE pl AS (
+    SELECT e.id AS employee_id, e.company_id,
+           COALESCE(a.location_id, '')::text AS location_id,
+           COALESCE(a.division_id, '')::text AS division_id,
+           COALESCE(a.position_id, '')::text AS position_id,
+           COALESCE(a.employee_type_id, '')::text AS employee_type_id
+    FROM employees e
+    LEFT JOIN LATERAL (
+        SELECT location_id, division_id, position_id, employee_type_id
+        FROM employee_assignments
+        WHERE employee_id = e.id AND cancelled_at IS NULL AND period @> sqlc.arg(on_date)::date
+        ORDER BY priority DESC, lower(period) DESC
+        LIMIT 1
+    ) a ON true
+    WHERE e.id = ANY(sqlc.arg(ids)::text[])
+), chain AS (
+    SELECT pl.employee_id, d.id, d.parent_id, 0 AS depth
+    FROM pl JOIN divisions d ON d.id = pl.division_id
+    UNION ALL
+    SELECT c.employee_id, p.id, p.parent_id, c.depth + 1
+    FROM divisions p JOIN chain c ON p.id = c.parent_id
+    WHERE c.depth < 50
+)
+SELECT pl.employee_id,
+       a.id,
+       a.pattern_id,
+       a.target_level::text AS target_level,
+       COALESCE(dc.depth, 0)::int AS depth,
+       COALESCE(lower(a.period), '0001-01-01'::date)::date AS valid_from,
+       COALESCE(upper(a.period), '9999-12-31'::date)::date AS valid_until
+FROM pl
+JOIN schedule_assignments a ON a.company_id = pl.company_id
+LEFT JOIN chain dc ON dc.employee_id = pl.employee_id AND a.target_level = 'DIVISION' AND a.division_id = dc.id
+WHERE a.cancelled_at IS NULL
+  AND a.period && daterange(sqlc.arg(from_date)::date, sqlc.arg(to_date)::date + 1)
+  AND (
+      (a.target_level = 'EMPLOYEE' AND a.employee_id = pl.employee_id)
+      OR (a.target_level = 'EMPLOYEE_TYPE' AND a.employee_type_id = pl.employee_type_id)
+      OR (a.target_level = 'POSITION' AND a.position_id = pl.position_id)
+      OR (a.target_level = 'DIVISION' AND dc.id IS NOT NULL)
+      OR (a.target_level = 'LOCATION' AND a.location_id = pl.location_id)
+      OR a.target_level = 'COMPANY'
+  )
+ORDER BY pl.employee_id, a.id;
+
+-- name: ListPatternDaySlots :many
+-- Every period row of the versions, a day off included, for PatternInfoBoard.
+SELECT d.version_id, d.week_no::int AS week_no, d.weekday::int AS weekday, d.period_no::int AS period_no, d.is_day_off
+FROM schedule_pattern_days d
+WHERE d.version_id = ANY(sqlc.arg(version_ids)::text[])
+ORDER BY d.version_id, d.week_no, d.weekday, d.period_no;
+
+-- name: ListWorkArrangementCodes :many
+SELECT id, code FROM reference_list_items WHERE kind = 'work_arrangement' AND id = ANY(sqlc.arg(ids)::text[]);

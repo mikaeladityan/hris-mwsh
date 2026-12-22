@@ -208,45 +208,6 @@ type PatternInfo struct {
 	Scheduled   bool
 }
 
-// PatternInfoOf reads the pattern day and the arrangement mapping of an employee on a date. It reads only. A
-// date with no assignment, no version, or a SHIFT pattern answers Hours false.
-func (r *Reader) PatternInfoOf(ctx context.Context, d DBTX, employeeID string, workDate time.Time) (PatternInfo, error) {
-	day := dateOf(workDate)
-	where, found, err := r.placements.EffectivePlacement(ctx, d, employeeID, day)
-	if err != nil {
-		return PatternInfo{}, fmt.Errorf("plannedwork: %w", err)
-	}
-	if !found {
-		return PatternInfo{}, ErrEmployeeNotFound
-	}
-	q := store.New(d)
-	subject := settings.Subject{
-		EmployeeID: employeeID, CompanyID: where.CompanyID, LocationID: where.LocationID, DivisionID: where.DivisionID,
-		PositionID: where.PositionID, EmployeeTypeID: where.EmployeeTypeID,
-	}
-	var out PatternInfo
-	_, mode, _, scheduled, err := r.arrangementOf(ctx, d, q, where, subject, day)
-	if err != nil {
-		return PatternInfo{}, err
-	}
-	out.Arrangement, out.Scheduled = mode, scheduled
-	pat, err := r.resolvePattern(ctx, q, Answer{WorkDate: day}, where, &calendarInput{subject: subject})
-	if err != nil {
-		return PatternInfo{}, err
-	}
-	if pat.terminal != nil {
-		return out, nil
-	}
-	out.DayOff = pat.dayOff
-	for _, p := range pat.periods {
-		if !p.IsDayOff {
-			out.Periods++
-		}
-	}
-	out.Hours = out.Periods > 0
-	return out, nil
-}
-
 // resolveBase answers from the roster entries or the pattern, before the calendar. It returns one answer for each
 // period of a planned date, or one answer for any other status. It fills the substitute hours and the entry flag
 // of in.

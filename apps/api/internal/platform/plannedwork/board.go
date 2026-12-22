@@ -1,0 +1,161 @@
+package plannedwork
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+)
+
+// BoardKey names one employee on one local date.
+type BoardKey struct {
+	EmployeeID string
+	Date       time.Time
+}
+
+// PatternInfoBoard reads the pattern day and the arrangement mapping of many employees over the dates from..to in a
+// fixed number of queries, never one query for each employee or date (D09). It reads no roster entry: the findings
+// of a DRAFT roster use it (BR46, BR51). It follows the placement of each employee on the date from, as
+// NextPlannedStart does. A date with no assignment, no version, or a SHIFT pattern answers Hours false. Every
+// employee and date of the range has an answer.
+func (r *Reader) PatternInfoBoard(ctx context.Context, d DBTX, employeeIDs []string, from, to time.Time) (map[BoardKey]PatternInfo, error) {
+	from, to = dateOf(from), dateOf(to)
+	out := map[BoardKey]PatternInfo{}
+	if len(employeeIDs) == 0 {
+		return out, nil
+	}
+	q := store.New(d)
+	pgFrom, pgTo := pgtype.Date{Time: from, Valid: true}, pgtype.Date{Time: to, Valid: true}
+	placements, err := q.ListPlacementsBatch(ctx, store.ListPlacementsBatchParams{Ids: employeeIDs, OnDate: pgFrom})
+	if err != nil {
+		return nil, fmt.Errorf("plannedwork: read placements: %w", err)
+	}
+	assignments, err := q.ListCoveringAssignmentsBatch(ctx, store.ListCoveringAssignmentsBatchParams{Ids: employeeIDs, OnDate: pgFrom, FromDate: pgFrom, ToDate: pgTo})
+	if err != nil {
+		return nil, fmt.Errorf("plannedwork: read assignments: %w", err)
+	}
+	patternIDs := make([]string, 0, len(assignments))
+	byEmployee := map[string][]store.ListCoveringAssignmentsBatchRow{}
+	for _, a := range assignments {
+		patternIDs = append(patternIDs, a.PatternID)
+		byEmployee[a.EmployeeID] = append(byEmployee[a.EmployeeID], a)
+	}
+	versions, err := q.ListPatternVersionsRange(ctx, store.ListPatternVersionsRangeParams{PatternIds: patternIDs, FromDate: pgFrom, ToDate: pgTo})
+	if err != nil {
+		return nil, fmt.Errorf("plannedwork: read pattern versions: %w", err)
+	}
+	versionIDs := make([]string, 0, len(versions))
+	for _, v := range versions {
+		versionIDs = append(versionIDs, v.ID)
+	}
+	slots, err := q.ListPatternDaySlots(ctx, versionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("plannedwork: read pattern days: %w", err)
+	}
+	type dayKey struct {
+		version       string
+		week, weekday int
+	}
+	type dayInfo struct{ periods, rows int }
+	days := map[dayKey]dayInfo{}
+	for _, s := range slots {
+		k := dayKey{s.VersionID, int(s.WeekNo), int(s.Weekday)}
+		info := days[k]
+		info.rows++
+		if !s.IsDayOff {
+			info.periods++
+		}
+		days[k] = info
+	}
+	arrangement, err := r.arrangementsOf(ctx, d, q, placements, from)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, pl := range placements {
+		for date := from; !date.After(to); date = date.AddDate(0, 0, 1) {
+			info := arrangement[pl.EmployeeID]
+			var candidates []store.ListCoveringAssignmentsRow
+			for _, a := range byEmployee[pl.EmployeeID] {
+				if !a.ValidFrom.Time.After(date) && date.Before(a.ValidUntil.Time) {
+					candidates = append(candidates, store.ListCoveringAssignmentsRow{ID: a.ID, PatternID: a.PatternID, TargetLevel: a.TargetLevel, Depth: a.Depth})
+				}
+			}
+			if winner, ambiguous := pickAssignment(candidates); winner != nil && !ambiguous {
+				for _, v := range versions {
+					if v.PatternID != winner.PatternID || v.ValidFrom.Time.After(date) || !date.Before(v.ValidUntil.Time) || v.PatternType == string(KindShift) {
+						continue
+					}
+					week := cycleWeekOf(date, v.CycleAnchor.Time, int(v.CycleWeeks))
+					if day, ok := days[dayKey{v.ID, week, int(isoWeekday(date))}]; ok {
+						info.Periods = day.periods
+						info.Hours = day.periods > 0
+						info.DayOff = day.periods == 0 && day.rows > 0
+					}
+				}
+			}
+			out[BoardKey{pl.EmployeeID, date}] = info
+		}
+	}
+	return out, nil
+}
+
+// arrangementsOf maps the Mode Kerja item of each placement to a work place (BR48). The item codes come in one read;
+// the Settings mapping is resolved once for each distinct subject.
+func (r *Reader) arrangementsOf(ctx context.Context, d DBTX, q *store.Queries, placements []store.ListPlacementsBatchRow, day time.Time) (map[string]PatternInfo, error) {
+	out := map[string]PatternInfo{}
+	if r.settings == nil {
+		return out, nil
+	}
+	var itemIDs []string
+	for _, p := range placements {
+		if p.WorkArrangementID != "" {
+			itemIDs = append(itemIDs, p.WorkArrangementID)
+		}
+	}
+	codes := map[string]string{}
+	if len(itemIDs) > 0 {
+		rows, err := q.ListWorkArrangementCodes(ctx, itemIDs)
+		if err != nil {
+			return nil, fmt.Errorf("plannedwork: read work arrangements: %w", err)
+		}
+		for _, row := range rows {
+			codes[row.ID] = row.Code
+		}
+	}
+	mappings := map[settings.Subject]map[string]string{}
+	for _, p := range placements {
+		code, ok := codes[p.WorkArrangementID]
+		if !ok {
+			continue
+		}
+		subject := settings.Subject{CompanyID: p.CompanyID, LocationID: p.LocationID, DivisionID: p.DivisionID, PositionID: p.PositionID, EmployeeTypeID: p.EmployeeTypeID}
+		mapping, seen := mappings[subject]
+		if !seen {
+			got, err := r.settings.Resolve(ctx, d, KeyWorkModeByArrangement, subject, day)
+			if err != nil {
+				return nil, fmt.Errorf("plannedwork: read %s: %w", KeyWorkModeByArrangement, err)
+			}
+			if err := json.Unmarshal(got.Value, &mapping); err != nil {
+				return nil, fmt.Errorf("plannedwork: read %s: %w", KeyWorkModeByArrangement, err)
+			}
+			mappings[subject] = mapping
+		}
+		info := PatternInfo{}
+		switch mapping[code] {
+		case arrangementAlwaysWFO:
+			info.Arrangement = WorkModeWFO
+		case arrangementAlwaysWFA:
+			info.Arrangement = WorkModeWFA
+		case arrangementScheduled:
+			info.Scheduled = true
+		}
+		out[p.EmployeeID] = info
+	}
+	return out, nil
+}
