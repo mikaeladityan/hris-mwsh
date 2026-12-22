@@ -37,6 +37,8 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 
 There is no edit or delete route for a begun pattern version, a live assignment row, a roster entry of a LOCKED roster, or a revision (BR2, BR16, AC26, AC33).
 
+The employee shell, the profile route move (BR30), and the web app manifest (BR29) are web-only. They add no endpoint. The only auth delta is the additive nullable `employee_id` on `GET /api/auth/me` (BR26).
+
 External reader: `platform/plannedwork` is called in process by `me` (the route above) and later by `attendance`. It has no HTTP endpoint of its own.
 
 ## Permission keys

@@ -410,6 +410,22 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 | `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
 | `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
 
+## Delta: schedule parameters
+
+Status: `planned`. Source: [`schedule`](../schedule/README.md) BR11, BR14, BR18, BR20. The `schedule` job registers these keys in Go. None is sensitive and none has an approval flow. A seed marked [Guessing] in the schedule README (A3, A8) needs review before the first deployment value.
+
+| Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|---|
+| `schedule.roster.period_days` | `schedule` | integer, unit days | 1 to 31 | global, company, location | no | 7 | planned |
+| `schedule.roster.start_weekday` | `schedule` | integer | 1 to 7 (Monday is 1) | global, company, location | no | 1 | planned |
+| `schedule.attendance.window` | `schedule` | object | `{"before_minutes": 0 to 720, "after_minutes": 0 to 720}` | all seven levels | no | `{"before_minutes":60,"after_minutes":60}` | planned |
+| `schedule.flexible.limits` | `schedule` | object | `{"enabled": boolean, "max_start_shift_minutes": 0 to 720, "max_end_shift_minutes": 0 to 720}` | global, company, location | no | `{"enabled":false,"max_start_shift_minutes":0,"max_end_shift_minutes":0}` | planned |
+| `schedule.break.min_continuous_minutes` | `schedule` | integer, unit minutes | 0 to 1440 | global, company | no | 240 | planned |
+| `schedule.roster.correction_max_days` | `schedule` | integer, unit days | 0 to 90 | global, company | no | 7 | planned |
+| `schedule.conflict.rules` | `schedule` | object | one `{"enabled": boolean, "severity": BLOCK or WARN}` per rule code | global, company | no | EMPTY_SHIFT, DOUBLE_ASSIGNMENT, OVERLAP, INACTIVE_EMPLOYEE: BLOCK. NO_WEEKLY_REST, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH: WARN. All enabled | planned |
+| `schedule.rest.min_hours_between_shifts` | `schedule` | integer, unit hours | 0 to 48 | global, company | no | 11 | planned |
+| `schedule.rest.weekly_window_days` | `schedule` | integer, unit days | 1 to 31 | global, company | no | 7 | planned |
+
 ## Open questions
 
 - None.

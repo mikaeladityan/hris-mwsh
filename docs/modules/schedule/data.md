@@ -1,0 +1,83 @@
+# Schedule — Data
+
+Source of truth after the build: the goose files in `apps/api/migrations/` and `apps/api/internal/modules/schedule/queries.sql`. This file shows tables, relations, and the decisions. It does not copy every column type. Rules: [README](README.md). Every item is `planned`.
+
+Planned migrations: four files, in this order: patterns, assignments, rosters, requests and notices (the plan assigns the numbers).
+
+## ERD
+
+```mermaid
+erDiagram
+  schedule_patterns ||--o{ schedule_pattern_versions : "has"
+  schedule_pattern_versions ||--o{ schedule_pattern_days : "FIXED or FLEXIBLE"
+  schedule_pattern_versions ||--o{ schedule_shifts : "SHIFT"
+  schedule_patterns ||--o{ schedule_assignments : "assigned by"
+  schedule_pattern_versions ||--o{ schedule_rosters : "shift list"
+  locations ||--o{ schedule_rosters : "per location"
+  schedule_rosters ||--o{ schedule_roster_entries : "has"
+  schedule_shifts ||--o{ schedule_roster_entries : "used by"
+  employees ||--o{ schedule_roster_entries : "planned"
+  schedule_rosters ||--o{ schedule_roster_warn_reasons : "WARN reasons"
+  schedule_rosters ||--o{ schedule_roster_notices : "notified once"
+  schedule_rosters ||--o| schedule_rosters : "supersedes"
+```
+
+## Tables
+
+| Table | Purpose | Key constraints (the DB enforces the invariant) | BR |
+|---|---|---|---|
+| `schedule_patterns` | One work pattern: company, name, type (FIXED, FLEXIBLE, SHIFT), active flag | Unique `(company_id, lower(name))`. `UNIQUE (id, pattern_type)` for the composite FKs below | BR1 |
+| `schedule_pattern_versions` | One version with a `daterange` period and a type snapshot | FK `(pattern_id, pattern_type)` → patterns (type cannot drift). `EXCLUDE USING gist (pattern_id WITH =, period WITH &&) WHERE cancelled_at IS NULL`. CHECK: `substitute_start` and `substitute_end` both set or both null. CHECK: cancelled_at and reason both set or both null | BR2 |
+| `schedule_pattern_days` | Weekday rows of a FIXED or FLEXIBLE version | PK `(version_id, weekday)`; CHECK weekday 1 to 7; CHECK day off XOR times; CHECK per type (FIXED has start and end, FLEXIBLE has the window columns) | BR1 |
+| `schedule_shifts` | Shifts of a SHIFT version | Unique `(version_id, code)`; version type CHECK through composite FK; CHECK `(ends_next_day AND end_time < start_time) OR (NOT ends_next_day AND end_time > start_time)`; CHECK break minutes ≥ 0 | BR1, BR7 |
+| `schedule_assignments` | A pattern assigned to one target (company, location, division, position, employee type, employee) for a period | CHECK exactly one target column matches `target_level`. Generated `target_key`. `EXCLUDE USING gist (company_id WITH =, target_key WITH =, period WITH &&) WHERE cancelled_at IS NULL`. CHECK cancelled_at and reason together | BR3, BR4 |
+| `schedule_rosters` | One roster revision of a location and period | `UNIQUE (location_id, period_start, revision_no)`. Partial unique `(location_id, period_start) WHERE status IN ('DRAFT','SUBMITTED')` (one open revision). CHECK `revision_kind IN ('NORMAL','CORRECTION')`. FK `pattern_version_id` to a SHIFT version (composite with the type). `row_version` for D12. `settings_used` jsonb keeps the Settings versions read at submit | BR11, BR13, BR16 |
+| `schedule_roster_entries` | One employee on one date: a shift or a day off | `UNIQUE (roster_id, employee_id, work_date)`. CHECK `is_day_off = (shift_id IS NULL)`. Composite FK `(shift_id, pattern_version_id)` so the shift belongs to the roster's version | BR12 |
+| `schedule_roster_warn_reasons` | The reason text for each fired WARN rule at submit | `UNIQUE (roster_id, rule_code)` | BR15 |
+| `schedule_roster_notices` | Marks that an employee was notified for a roster revision | `UNIQUE (roster_id, employee_id)`: a repeat lock never notifies twice | BR23 |
+| `schedule_requests` | Idempotency identity (S11) | `UNIQUE (actor_account_id, idempotency_key)`; stores `request_hash` and the result | S11 |
+
+Cross-roster rules that one table cannot hold stay in the service, under a lock: one live entry per employee per date across the chain heads of the company (BR12), and no overlap of two periods of one location. The partial unique index above is the DB backstop for the open revision.
+
+## Normalization
+
+| Table | Key | Depends on | Note |
+|---|---|---|---|
+| `schedule_pattern_days` | `(version_id, weekday)` | the version only | No pattern field repeated |
+| `schedule_shifts` | `(version_id, code)` | the version only | Shift data lives once per version |
+| `schedule_roster_entries` | `(roster_id, employee_id, work_date)` | the roster, the shift | Times are read through `shift_id`, never copied |
+| `schedule_roster_notices` | `(roster_id, employee_id)` | – | One fact: "notified" |
+
+Ids only cross the module boundary. A reader answer holds the ids of the version, the assignment, the roster, and the entry (BR19).
+
+## Enums
+
+Parity with the spec (`components/schedule.yaml`): `pattern_type` FIXED, FLEXIBLE, SHIFT; `target_level` COMPANY, LOCATION, DIVISION, POSITION, EMPLOYEE_TYPE, EMPLOYEE; `roster_status` DRAFT, SUBMITTED, APPROVED, LOCKED; `revision_kind` NORMAL, CORRECTION; `plan_status` PLANNED, DAY_OFF, NO_SCHEDULE_MATCH, SCHEDULE_AMBIGUOUS, SUBSTITUTE_UNDEFINED; `plan_reason` NO_ASSIGNMENT, NO_ROSTER_ENTRY, NO_PATTERN_VERSION; `rule_code` EMPTY_SHIFT, DOUBLE_ASSIGNMENT, OVERLAP, INACTIVE_EMPLOYEE, NO_WEEKLY_REST, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH; `severity` BLOCK, WARN.
+
+## Delete strategy (D11)
+
+No row is deleted once it is used. A pattern is deactivated. A version, an assignment, and a revision are cancelled with a reason, only while unbegun (BR2, A7). A LOCKED roster is never edited (BR16). A DRAFT revision that was never submitted may be discarded by its maker through `Batal` before it is saved (no row exists then).
+
+## Queries
+
+All SQL lives in `queries.sql` of the module (list and detail reads, the roster entry replace, the chain head read, the conflict reads). The reader queries live in `apps/api/internal/platform/plannedwork/queries.sql`: effective assignment by level, the pattern version on a date, the roster entry on a date. Every query takes `store.DBTX`. A list uses one query with `take` and `page` (D10). The entry replace is one statement per set (delete missing, upsert the rest) inside `db.InTx`, never a query per row.
+
+## Locks (D14)
+
+Names only. The ledger assigns the numbers in the plan, from the registry in `.agents/skills/backend-database/references/queries.md`.
+
+| Lock | Scope | Taken by |
+|---|---|---|
+| `schedule idempotency request` | actor and key hash | every route with an idempotency key, first statement |
+| `schedule roster entries by company` | company | entry save, submit, lock, revision, correction (cross-roster double assignment) |
+| `schedule roster by location and period` | location and period start | roster create, revision, correction |
+
+Order: idempotency first, then the company lock, then the location lock. Each side effect (insert, notify) comes after its lock.
+
+## Settings keys
+
+The keys are in [Settings delta: schedule](../settings/README.md#delta-schedule-parameters). A value is never in code (BR20).
+
+## Seed
+
+No migration seeds a row. The Settings catalog is registered in Go, and the first values come from the catalog defaults of the Settings delta (BR20).

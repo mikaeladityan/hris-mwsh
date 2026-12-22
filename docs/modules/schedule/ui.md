@@ -51,19 +51,22 @@ flowchart LR
 
 Entry point of a backoffice account: the sidebar group "Jadwal Kerja": HR opens `Pola Kerja` and `Penetapan Pola`, a Store Head, an approver, or HR opens `Roster Toko`.
 
-Employee shell (BR26 to BR29):
+Employee shell, mobile-only (BR26 to BR31):
 
 ```mermaid
 flowchart LR
   LG["/login"] -->|"has backoffice destination"| BO["/ backoffice"]
-  LG -->|"employee_id only"| ME["/schedule/me Jadwal Saya"]
-  ME -->|"bottom nav Akun"| AC["/account"]
-  AC -->|"Profil Saya"| PR["/me backoffice"]
+  LG -->|"employee_id only"| ME["/me/schedule Jadwal Saya"]
+  LG -->|"must change password and employee_id"| CP["/me/change-password"]
+  LG -->|"must change password and no employee_id"| CB["/account/change-password"]
+  ME -->|"bottom nav Pengumuman"| AN["/me/announcements"]
+  ME -->|"bottom nav Akun"| AC["/me Akun"]
+  AC --> PR["Profil Saya, Alamat, Ubah Password, Pemberitahuan Privasi"]
   AC -->|"Buka Backoffice (if allowed)"| BO
   BO -->|"Buka Aplikasi Karyawan (if employee_id)"| ME
 ```
 
-Entry point of an employee: the login landing of BR26.
+Entry point of an employee: the login landing of BR26. An account without `employee_id` opens the same profile components at `/account/*` in the backoffice layout (BR30). `/me/announcements` and `/me/privacy-notice` belong to other pipelines ([ADR 0038](../../architecture/0038-employee-shell-minimal.md)).
 
 ## Screens
 
@@ -76,12 +79,14 @@ Entry point of an employee: the login landing of BR26.
 | `/schedule/assignments` | Penetapan Pola (list and panel) | list report | `schedule:read` | planned |
 | `/schedule/rosters` | Roster Toko (list and panel) | list report | `schedule:read` | planned |
 | `/schedule/rosters/$id` | Papan roster | object page | `schedule:read` | planned |
-| `/schedule/me` (employee shell) | Jadwal Saya | overview page | none (own rows) | planned |
-| `/account` (employee shell) | Akun | overview page | none | planned |
+| `/me/schedule` (employee shell) | Jadwal Saya | overview page | none (own rows) | planned |
+| `/me` (employee shell) | Akun (hub) | overview page | none | planned |
+| `/me/address`, `/me/change-password` (employee shell) | Alamat, Ubah Password (moved components) | existing | none | planned |
+| `/account`, `/account/address`, `/account/change-password` (backoffice) | Profil Saya for an account without `employee_id` (same components) | existing | none | planned |
 
-Sidebar (D1): group "Jadwal Kerja" with `Pola Kerja` (perm `schedule:read`), `Penetapan Pola` (`schedule:read`), `Roster Toko` (`schedule:read`). "Jadwal Saya" is not in this sidebar: the backoffice account menu gets `Buka Aplikasi Karyawan` (BR28), and `Jadwal Saya` also opens from that link. Search aliases: "jadwal", "shift", "roster", "pola kerja". Sidebar config: `apps/web/src/components/layout/sidebar.config.ts`.
+Sidebar (D1): group "Jadwal Kerja" with `Pola Kerja` (perm `schedule:read`), `Penetapan Pola` (`schedule:read`), `Roster Toko` (`schedule:read`). "Jadwal Saya" is not in this sidebar: the backoffice account menu gets `Jadwal Saya` and `Buka Aplikasi Karyawan` (BR28). Search aliases: "jadwal", "shift", "roster", "pola kerja". Sidebar config: `apps/web/src/components/layout/sidebar.config.ts`.
 
-> The user answer D1 puts "Jadwal Saya" under the account group "Akun Saya". With the employee shell (D2 = 3) the entry of "Jadwal Saya" for an account that uses the backoffice is the account menu item `Jadwal Saya` (links to `/schedule/me`), next to `Buka Aplikasi Karyawan`. Both items show only when `employee_id` is set.
+> The user answer D1 puts "Jadwal Saya" under the account group "Akun Saya". With the employee shell (D2) the entry for an account that uses the backoffice is the account menu item `Jadwal Saya` (links to `/me/schedule`), next to `Buka Aplikasi Karyawan`. Both items show only when `employee_id` is set.
 
 ## Elements
 
@@ -224,7 +229,11 @@ Batal @muted | Simpan Draft @primary
 
 Cells of a SUBMITTED, APPROVED, or LOCKED roster are read-only. A cell on a date that has a calendar entry OFF shows the badge and an extra mark `Kerja di hari libur` when an entry exists (BR8). Header columns show the day type name of the calendar entry for the location.
 
-### Jadwal Saya `/schedule/me` (employee shell)
+### Employee shell layout (BR27, BR29, BR31)
+
+The layout `(employee)` is mobile-only. A top bar shows the page title. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
+
+### Jadwal Saya `/me/schedule` (employee shell)
 
 Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; 14 day cards from today.
 
@@ -233,7 +242,7 @@ Jadwal Saya @primary
 Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
 Selasa 9 Mar | Libur Nasional @muted
 Rabu 10 Mar | Belum ada jadwal @muted
-Jadwal @primary | Akun @muted
+Jadwal @primary | Pengumuman @muted | Akun @muted
 ```
 
 | Element | Data shown | Action → endpoint | Permission | AC |
@@ -243,22 +252,28 @@ Jadwal @primary | Akun @muted
 
 The card never shows a roster that is DRAFT or SUBMITTED (BR22). The status label for NO_SCHEDULE_MATCH is "Belum ada jadwal" for every reason.
 
-### Akun `/account` (employee shell)
+### Akun `/me` (employee shell)
 
-Floorplan: overview page. Items: `Profil Saya` (link to `/me`), `Buka Backoffice` (only when the account has a backoffice destination, BR28), `Keluar`.
+Floorplan: overview page. Items: `Profil Saya`, `Alamat`, `Ubah Password`, `Pemberitahuan Privasi` (link to `/me/privacy-notice`, owned by `privacy-notice`), `Buka Backoffice` (only when the account has a backoffice destination, BR28), `Keluar`.
 
 | Element | Data shown | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Account summary | profile name and email from `/auth/me` | – | none | AC52 |
+| `Profil Saya`, `Alamat`, `Ubah Password` | the existing profile components, moved to `/me`, `/me/address`, `/me/change-password` (photo and signature stay in `Profil Saya`) | existing `me` endpoints (no change) | none (own account) | AC58 |
+| `Pemberitahuan Privasi` | – | link `/me/privacy-notice` | none | AC61 |
 | `Buka Backoffice` | – | link `/` | none (UX only) | AC52 |
 | `Keluar` | – | logout (existing auth action) | none | AC52 |
+
+### Profil Saya for an account without `employee_id` (backoffice, BR30)
+
+The same components open at `/account`, `/account/address`, `/account/change-password` in the backoffice layout. The old backoffice `/me` routes redirect by `employee_id` (AC58). The forced password change goes to `/me/change-password` with `employee_id`, else `/account/change-password` (AC59).
 
 ### Backoffice account menu delta
 
 | Element | Data shown | Action | Permission | AC |
 |---|---|---|---|---|
-| `Buka Aplikasi Karyawan` | – | link `/schedule/me` | shown when `employee_id` is set | AC52 |
-| `Jadwal Saya` | – | link `/schedule/me` | shown when `employee_id` is set | AC52 |
+| `Buka Aplikasi Karyawan` | – | link `/me/schedule` | shown when `employee_id` is set | AC52 |
+| `Jadwal Saya` | – | link `/me/schedule` | shown when `employee_id` is set | AC52 |
 
 ## Permission matrix
 
@@ -271,7 +286,7 @@ Roles come from [README → Actors](README.md#actors-and-permissions). A system 
 | Create roster, edit, copy, submit own location (`schedule:roster:manage`) | deny | deny | allow | deny | deny | deny |
 | Return or approve a roster (`schedule:roster:approve`) | deny | deny | deny | allow | deny | deny |
 | Lock, revise, correct a roster (`schedule:roster:lock`) | deny | deny | deny | deny | allow | deny |
-| Read own planned work (`GET /me/schedule`, no key) | allow | allow | allow | allow | allow | allow |
+| Read own planned work (`GET /api/app/me/schedule`, no key) | allow | allow | allow | allow | allow | allow |
 
 An actor with `schedule:roster:manage` has `schedule:read` through the dependency. `<Can>` hides buttons; the API `RequirePerm` is the authority.
 
@@ -318,4 +333,5 @@ Write dialogs follow DS-M07 (uncertain outcome) for the forms with an idempotenc
 | Detail pola | skeleton | – | `RouteError`; 404 → not-found page |
 | Papan roster | skeleton grid | "Belum ada pegawai di roster ini. Tambah pegawai." | inline retry; 404 outside scope or other location |
 | Jadwal Saya | skeleton cards | "Akun ini belum terhubung dengan data karyawan." | inline retry |
+| Akun hub | – | – | `RouteError` |
 | No permission | route guard redirects as the other modules do | – | – |
