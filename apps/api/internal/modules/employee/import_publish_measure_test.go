@@ -196,11 +196,17 @@ func TestImportPublishMeasure(t *testing.T) {
 	if window <= 0 {
 		t.Errorf("the tracer saw no BEGIN and COMMIT of the publish (window %s)", window)
 	}
-	if window.Seconds() > measureMaxWindow {
-		t.Errorf("the transaction window %.2fs is over the limit of %.0fs", window.Seconds(), measureMaxWindow)
-	}
-	if elapsed.Seconds() > measureMaxJob {
-		t.Errorf("the whole job %.2fs is over the limit of %.0fs", elapsed.Seconds(), measureMaxJob)
+	// The race detector slows the code 5 to 10 times by design, so the two time limits hold only without it. The
+	// numbers of record come from the T10 command without -race. The publish and the statement count run always.
+	if raceEnabled {
+		t.Log("race detector on: the window and whole-job time limits are not checked")
+	} else {
+		if window.Seconds() > measureMaxWindow {
+			t.Errorf("the transaction window %.2fs is over the limit of %.0fs", window.Seconds(), measureMaxWindow)
+		}
+		if elapsed.Seconds() > measureMaxJob {
+			t.Errorf("the whole job %.2fs is over the limit of %.0fs", elapsed.Seconds(), measureMaxJob)
+		}
 	}
 	if perRow > measureMaxPerRow {
 		t.Errorf("%.2f statements per row is over the limit of %.0f", perRow, measureMaxPerRow)
