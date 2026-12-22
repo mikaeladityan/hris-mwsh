@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -167,6 +168,11 @@ func (h *hEnv) created() contract.ResponseAnnouncement {
 	data(h.t, rec, &out)
 	return out
 }
+
+var requestIDField = regexp.MustCompile(`"requestId":"[^"]*"`)
+
+// withoutRequestID drops the id of the request, the one field that differs between two answers of the same error.
+func withoutRequestID(body string) string { return requestIDField.ReplaceAllString(body, `"requestId":""`) }
 
 type routeCase struct{ method, path string }
 
@@ -386,8 +392,8 @@ func TestOutOfScopeAnswersTheSame404OnEveryRoute(t *testing.T) {
 		known := h.do(c.method, c.path, scoped, bodyFor(h, c))
 		unknown := h.do(c.method, strings.ReplaceAll(c.path, inB.Id, unknownID), scoped, bodyFor(h, c))
 		wantStatus(t, known, http.StatusNotFound, "")
-		if known.Body.String() != unknown.Body.String() {
-			t.Fatalf("%s %s: out-of-scope body %s, unknown body %s", c.method, c.path, known.Body.String(), unknown.Body.String())
+		if a, b := withoutRequestID(known.Body.String()), withoutRequestID(unknown.Body.String()); a != b {
+			t.Fatalf("%s %s: out-of-scope body %s, unknown body %s", c.method, c.path, a, b)
 		}
 	}
 	// A company outside the list in a create body answers the same 404 as an unknown company.
@@ -403,9 +409,14 @@ func TestOutOfScopeAnswersTheSame404OnEveryRoute(t *testing.T) {
 func TestDuringActAsAWriteAnswers403ActAsBlocked(t *testing.T) {
 	h := newHEnv(t, nil)
 	perms := []string{rbac.AnnouncementRead, rbac.AnnouncementManage, rbac.CompanyAccessAll}
+	div := queryString(t, h.pool, `INSERT INTO divisions (id, name, slug, updated_at) VALUES (gen_random_uuid()::text, 'Actas Div', 'actas-div', now()) RETURNING id`)
+	pos := queryString(t, h.pool, `INSERT INTO positions (id, name, slug, rank, is_system, updated_at) VALUES (gen_random_uuid()::text, 'Actas Pos', 'actas-pos', 20, false, now()) RETURNING id`)
+	role := queryString(t, h.pool, `INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at)
+		VALUES (gen_random_uuid()::text, 'actas-role', $1, $2, $3::text[], now()) RETURNING id`, div, pos, perms)
+	// A system position may act as any account (BR4); the reset of the next test seeds the position again.
 	mustExec(t, h.pool, `UPDATE positions SET is_system = true WHERE id = 'pos'`)
 	target := queryString(t, h.pool, `INSERT INTO accounts (id, email, password, status, role_id, updated_at)
-		VALUES (gen_random_uuid()::text, 'actas-target@test.local', 'x', 'ACTIVE'::"STATUS", 'role', now()) RETURNING id`)
+		VALUES (gen_random_uuid()::text, 'actas-target@test.local', 'x', 'ACTIVE'::"STATUS", $1, now()) RETURNING id`, role)
 	mustExec(t, h.pool, `INSERT INTO users (id, account_id, first_name, updated_at) VALUES (gen_random_uuid()::text, $1, 'Target', now())`, target)
 	dbtest.SeedRefreshToken(t, h.pool, "rt-actas", "acc", "accfamily", time.Hour, false)
 	session, _, err := h.actAs.Start(context.Background(), "acc", target, time.Now())

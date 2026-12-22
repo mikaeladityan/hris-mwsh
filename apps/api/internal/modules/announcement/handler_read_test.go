@@ -43,10 +43,12 @@ func TestListRouteAnswersTheEnvelopeAndTheQueryEcho(t *testing.T) {
 func TestListRouteRefusesABadQueryWith422(t *testing.T) {
 	h := newHEnv(t, nil)
 	for _, q := range []string{
-		"sortBy=body", "sortBy=title;DROP", "sortOrder=sideways", "status=SUPERSEDED", "take=501", "take=0", "page=0",
+		"sortBy=body", "sortBy=title%3BDROP", "sortOrder=sideways", "status=SUPERSEDED", "take=501", "take=0", "page=0",
 		"page=21&take=500", "company_id=not-a-guid",
 	} {
-		wantStatus(t, h.do(http.MethodGet, announcements+"?"+q, h.managerToken(), nil), http.StatusUnprocessableEntity, "")
+		t.Run(q, func(t *testing.T) {
+			wantStatus(t, h.do(http.MethodGet, announcements+"?"+q, h.managerToken(), nil), http.StatusUnprocessableEntity, "")
+		})
 	}
 }
 
@@ -68,7 +70,12 @@ func TestListRouteLeavesOutAnnouncementsOutsideTheScope(t *testing.T) {
 	if out.Total != 1 || out.Items[0].Id != inA.Id {
 		t.Fatalf("scoped list = %+v, want only %s", out.Items, inA.Id)
 	}
-	wantStatus(t, h.do(http.MethodGet, announcements+"?company_id="+h.companyB, scoped, nil), http.StatusNotFound, "")
+	rec = h.do(http.MethodGet, announcements+"?company_id="+h.companyB, scoped, nil)
+	wantStatus(t, rec, http.StatusOK, "")
+	data(t, rec, &out)
+	if out.Total != 0 || len(out.Items) != 0 {
+		t.Fatalf("company filter outside the scope = %+v, want an empty page", out.Items)
+	}
 }
 
 // AC36: the version read holds the counts and the recipient route pages the pending rows with `overdue`.

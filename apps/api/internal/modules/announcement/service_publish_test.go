@@ -8,6 +8,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
@@ -143,12 +144,12 @@ func TestPublishRefusesADisplayEndInThePast(t *testing.T) {
 func TestPublishReplaysTheSameKeyAndRefusesAnotherPayload(t *testing.T) {
 	s := newPEnv(t, nil)
 	ref := s.draftWithRecipients(2)
-	other := s.draftWithRecipients(1)
 
 	first, err := s.svc.Publish(s.ctx, ref.AnnouncementID, 1, "Key-Replay")
 	if err != nil {
 		t.Fatal(err)
 	}
+	other := s.draftWithRecipients(1) // made after the snapshot, so it does not change the recipients of ref
 	again, err := s.svc.Publish(s.ctx, ref.AnnouncementID, 1, "key-replay")
 	if err != nil {
 		t.Fatalf("replay: %v", err)
@@ -180,6 +181,7 @@ func TestPublishKeyIsPerActor(t *testing.T) {
 	if _, err := s.svc.Publish(s.ctx, a.AnnouncementID, 1, "shared-key"); err != nil {
 		t.Fatal(err)
 	}
+	dbtest.SeedAccount(t, s.pool, "acc2", "ACTIVE", "role")
 	other := auth.WithUser(context.Background(), auth.User{ID: "acc2", Email: "acc2@example.test", Perms: []string{rbac.CompanyAccessAll}})
 	if _, err := s.svc.Publish(other, b.AnnouncementID, 1, "shared-key"); err != nil {
 		t.Fatalf("second actor, same key: %v", err)
