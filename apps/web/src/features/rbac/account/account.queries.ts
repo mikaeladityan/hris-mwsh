@@ -12,4 +12,11 @@ export const rbacAccountQueries = {
             queryFn: () => accountService.list(params),
             staleTime: 15_000,
         }),
+    // The company list of one account. The dialog reads it fresh on each open.
+    companies: (accountScope: string, id: string) =>
+        queryOptions({
+            queryKey: [...RBAC_KEYS.account, accountScope, "companies", id] as const,
+            queryFn: () => accountService.companies(id),
+            staleTime: 0,
+        }),
 };
