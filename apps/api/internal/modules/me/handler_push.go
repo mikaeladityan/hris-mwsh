@@ -69,8 +69,7 @@ func (h *handler) pushTypesNotEmpty(r *http.Request) bool {
 
 // businessDate is today in the business time zone.
 func (h *handler) businessDate() time.Time {
-	now := h.svc.now().In(h.zone)
-	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	return businessDay(h.svc.now(), h.zone)
 }
 
 // registerPush stores the subscription of the token account. The service writes the activity row.

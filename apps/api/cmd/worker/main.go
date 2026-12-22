@@ -15,6 +15,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/logging"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/push"
 )
 
 func main() {
@@ -22,6 +23,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, "worker:", err)
 		os.Exit(1)
 	}
+}
+
+// buildPushSender builds the one Web Push sender of the process, with the one address-checked HTTP client (A06).
+// It returns nil while the VAPID settings are missing: push is off (BR42).
+func buildPushSender(cfg config.Config) (push.Sender, error) {
+	if !cfg.PushEnabled() {
+		return nil, nil
+	}
+	sender, err := push.New(push.Config{PublicKey: cfg.VAPIDPublicKey, PrivateKey: cfg.VAPIDPrivateKey, Subject: cfg.VAPIDSubject}, push.NewHTTPClient())
+	if err != nil {
+		return nil, fmt.Errorf("build the push sender: %w", err)
+	}
+	return sender, nil
 }
 
 func run() error {
@@ -41,7 +55,11 @@ func run() error {
 	}
 	defer pool.Close()
 
-	workers, periodic, err := buildJobs(cfg, pool, logger)
+	sender, err := buildPushSender(cfg)
+	if err != nil {
+		return err
+	}
+	workers, periodic, err := buildJobs(cfg, pool, logger, sender)
 	if err != nil {
 		return err
 	}

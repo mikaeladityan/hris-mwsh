@@ -218,6 +218,38 @@ func (q *Queries) DeletePushSubscriptionByHash(ctx context.Context, arg DeletePu
 	return result.RowsAffected(), nil
 }
 
+const deletePushSubscriptionByID = `-- name: DeletePushSubscriptionByID :execrows
+DELETE FROM push_subscriptions WHERE id = $1
+`
+
+// BR41: the push service said the endpoint is gone (404, 410), or the address check refused its host.
+func (q *Queries) DeletePushSubscriptionByID(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePushSubscriptionByID, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteStalePushSubscription = `-- name: DeleteStalePushSubscription :execrows
+DELETE FROM push_subscriptions WHERE id = $1 AND vapid_key_id = $2
+`
+
+type DeleteStalePushSubscriptionParams struct {
+	ID         string
+	VapidKeyID string
+}
+
+// AC65: delete a row whose key is not the configured one. The key id is part of the predicate, so a row that
+// the browser registered again with the new key between the read and this delete stays.
+func (q *Queries) DeleteStalePushSubscription(ctx context.Context, arg DeleteStalePushSubscriptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStalePushSubscription, arg.ID, arg.VapidKeyID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAccountEmail = `-- name: GetAccountEmail :one
 SELECT email FROM accounts WHERE id = $1
 `
@@ -387,6 +419,50 @@ func (q *Queries) GetProfile(ctx context.Context, accountID string) (GetProfileR
 		&i.Photo,
 		&i.Phone,
 		&i.Whatsapp,
+	)
+	return i, err
+}
+
+const getPushSendRow = `-- name: GetPushSendRow :one
+SELECT n.title, n.message, n.link,
+       s.endpoint, s.p256dh, s.auth, s.vapid_key_id,
+       EXTRACT(EPOCH FROM (localtimestamp - n.created_at))::float8 AS age_seconds
+FROM notifications n
+JOIN push_subscriptions s ON s.account_id = n.account_id
+WHERE n.id = $1 AND s.id = $2
+`
+
+type GetPushSendRowParams struct {
+	NotificationID string
+	SubscriptionID string
+}
+
+type GetPushSendRowRow struct {
+	Title      string
+	Message    string
+	Link       pgtype.Text
+	Endpoint   string
+	P256dh     string
+	Auth       string
+	VapidKeyID string
+	AgeSeconds float64
+}
+
+// BR38, AC74: the send job reads the notification and the subscription in one statement and joins them on
+// the owner. No row means the subscription moved to another account or is gone. age_seconds is the age of the
+// notification by the clock of the database, so the deadline does not depend on the clock of the worker.
+func (q *Queries) GetPushSendRow(ctx context.Context, arg GetPushSendRowParams) (GetPushSendRowRow, error) {
+	row := q.db.QueryRow(ctx, getPushSendRow, arg.NotificationID, arg.SubscriptionID)
+	var i GetPushSendRowRow
+	err := row.Scan(
+		&i.Title,
+		&i.Message,
+		&i.Link,
+		&i.Endpoint,
+		&i.P256dh,
+		&i.Auth,
+		&i.VapidKeyID,
+		&i.AgeSeconds,
 	)
 	return i, err
 }
@@ -637,6 +713,41 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.ReadAt,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPushTargets = `-- name: ListPushTargets :many
+SELECT n.id AS notification_id, s.id AS subscription_id
+FROM notifications n
+JOIN push_subscriptions s ON s.account_id = n.account_id
+WHERE n.id = ANY($1::text[])
+ORDER BY n.id, s.id
+`
+
+type ListPushTargetsRow struct {
+	NotificationID string
+	SubscriptionID string
+}
+
+// BR34: one row for each subscription of the account of each notification, in one statement (no N+1). The
+// fan-out job turns each row into one send job. The join on account_id is the owner rule of BR38.
+func (q *Queries) ListPushTargets(ctx context.Context, notificationIds []string) ([]ListPushTargetsRow, error) {
+	rows, err := q.db.Query(ctx, listPushTargets, notificationIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPushTargetsRow{}
+	for rows.Next() {
+		var i ListPushTargetsRow
+		if err := rows.Scan(&i.NotificationID, &i.SubscriptionID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

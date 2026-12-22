@@ -245,3 +245,32 @@ WHERE endpoint_hash = sqlc.arg(endpoint_hash) AND account_id = sqlc.arg(account_
 -- name: DeletePushSubscriptionByHash :execrows
 -- BR45: the same predicate as the status. Zero rows is a 404 (unknown hash or another account's row).
 DELETE FROM push_subscriptions WHERE endpoint_hash = sqlc.arg(endpoint_hash) AND account_id = sqlc.arg(account_id);
+
+-- name: ListPushTargets :many
+-- BR34: one row for each subscription of the account of each notification, in one statement (no N+1). The
+-- fan-out job turns each row into one send job. The join on account_id is the owner rule of BR38.
+SELECT n.id AS notification_id, s.id AS subscription_id
+FROM notifications n
+JOIN push_subscriptions s ON s.account_id = n.account_id
+WHERE n.id = ANY(sqlc.arg(notification_ids)::text[])
+ORDER BY n.id, s.id;
+
+-- name: GetPushSendRow :one
+-- BR38, AC74: the send job reads the notification and the subscription in one statement and joins them on
+-- the owner. No row means the subscription moved to another account or is gone. age_seconds is the age of the
+-- notification by the clock of the database, so the deadline does not depend on the clock of the worker.
+SELECT n.title, n.message, n.link,
+       s.endpoint, s.p256dh, s.auth, s.vapid_key_id,
+       EXTRACT(EPOCH FROM (localtimestamp - n.created_at))::float8 AS age_seconds
+FROM notifications n
+JOIN push_subscriptions s ON s.account_id = n.account_id
+WHERE n.id = sqlc.arg(notification_id) AND s.id = sqlc.arg(subscription_id);
+
+-- name: DeletePushSubscriptionByID :execrows
+-- BR41: the push service said the endpoint is gone (404, 410), or the address check refused its host.
+DELETE FROM push_subscriptions WHERE id = sqlc.arg(id);
+
+-- name: DeleteStalePushSubscription :execrows
+-- AC65: delete a row whose key is not the configured one. The key id is part of the predicate, so a row that
+-- the browser registered again with the new key between the read and this delete stays.
+DELETE FROM push_subscriptions WHERE id = sqlc.arg(id) AND vapid_key_id = sqlc.arg(vapid_key_id);
