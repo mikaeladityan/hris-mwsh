@@ -625,7 +625,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "The same event has the same wording on every screen. Covers titles and success toasts; an error message follows DS-W03 and DS-W09 ('Divisi tidak dapat dihapus. Pindahkan jabatan di dalamnya dahulu.'). Title is the action verb plus the object, toast is the object plus the passive verb with no 'berhasil' (Tambah/ditambahkan, Buat/dibuat, Ubah/diubah, Hapus/dihapus, Unggah/diunggah, Ajukan/diajukan, Setujui/disetujui, Tolak/ditolak, Batalkan/dibatalkan). Never 'Update' or 'Perbarui'. Do: 'Hapus Divisi' with 'Divisi dihapus'. Don't: 'Update Profil' with 'Profil berhasil diperbarui'; 'Hapus Permanen' (no object) with 'Divisi dihapus secara permanen'."
+      "message": "The same event has the same wording on every screen. Covers titles and success toasts; an error message follows DS-W03 and DS-W09 ('Jabatan tidak dapat dihapus. Pindahkan Akun yang memakai Jabatan ini ke Jabatan lain dahulu.'). Title is the action verb plus the object, toast is the object plus the passive verb with no 'berhasil' (Tambah/ditambahkan, Buat/dibuat, Ubah/diubah, Hapus/dihapus, Unggah/diunggah, Ajukan/diajukan, Setujui/disetujui, Tolak/ditolak, Batalkan/dibatalkan). Never 'Update' or 'Perbarui'. Do: 'Hapus Divisi' with 'Divisi dihapus'. Don't: 'Update Profil' with 'Profil berhasil diperbarui'; 'Hapus Permanen' (no object) with 'Divisi dihapus secara permanen'."
     }
   ]
 }

@@ -167,6 +167,8 @@ Review round 1 (codex gpt-6-luna, REVISE, 4 findings c1-F1 to c1-F4) fixed in th
 
 Review round 2 (codex, REVISE, 2 medium, 1 low) fixed in the commit after b682f85: `bun run check:skills` exit 0 (`0 error`).
 
+Review round 3 (codex, REVISE, 1 medium d3-F1) fixed in the commit after ca67ccb: `bun run check:skills` exit 0 (`0 error`).
+
 ## Record
 
 QA report: n/a — docs only, no behavior change.

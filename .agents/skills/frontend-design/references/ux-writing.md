@@ -21,7 +21,8 @@ Run this check on every string before you commit it:
 5. Is each sentence short, direct, and without "Silakan" or "Mohon"? "Isi email." (W10)
 6. Does the same event read the same on every screen? Title "Hapus Divisi", toast "Divisi
    dihapus": the success toast is the object plus the passive verb of the title. An error is
-   "Divisi tidak dapat dihapus. <Langkah>." (W11, W03, W09).
+   "Jabatan tidak dapat dihapus. Pindahkan Akun yang memakai Jabatan ini ke Jabatan lain dahulu."
+   (W11, W03, W09).
 
 Spelling: follow EYD V (Badan Bahasa, 2022) and look a doubtful word up in KBBI Daring before
 you add it to the glossary.

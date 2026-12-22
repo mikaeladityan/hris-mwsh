@@ -755,7 +755,8 @@ screen that differs is a Known Deviation.
 - **DS-W11** The same event MUST have the same wording on every screen. This
   rule covers titles and success toasts. An error message follows DS-W03 and
   DS-W09: "<Objek> tidak dapat <kata kerja>. <Langkah berikutnya>", for example
-  "Divisi tidak dapat dihapus. Pindahkan jabatan di dalamnya dahulu." The
+  "Jabatan tidak dapat dihapus. Pindahkan Akun yang memakai Jabatan ini ke
+  Jabatan lain dahulu." (An Akun holds one Jabatan.) The
   title is the action verb plus the object ("Ubah Divisi"). The toast is the
   object plus the verb in the passive form, with no "berhasil" ("Divisi
   diubah"). Pairs: Tambah → "ditambahkan", Buat → "dibuat", Ubah → "diubah",
