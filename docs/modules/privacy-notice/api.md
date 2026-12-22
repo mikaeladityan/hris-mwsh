@@ -92,4 +92,4 @@ Body: `version_id`, `content_hash`. The body has no employee id; an unknown fiel
 
 ## Reader for other modules
 
-`platform/privacynotice` exposes `Status(ctx, db, employeeID, businessDate)` returning `required`, `required_version_id`, and `compliant` (BR15). The attendance module calls it. It is not an HTTP route. An account with no employee is never required.
+`platform/privacynotice` exposes `Reader.Status(ctx, db, employeeID, businessDate)` returning `required`, `required_version_id`, and `compliant` (BR15). The process builds one `Reader` with `privacynotice.New(settingsReader, zone)`: the Settings reader gives the grace days and the business time zone gives the published date. When nothing is required, `compliant` is true. The attendance module calls it. It is not an HTTP route. An account with no employee is never required.
