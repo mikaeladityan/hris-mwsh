@@ -9,16 +9,17 @@ terms is in `docs/DESIGN.md` → Glossary (UI terms).
 
 Run this check on every string before you commit it:
 
-1. Is every word Indonesian, or a glossary loanword? "Kata Sandi", not "Password" (W06).
+1. Is every word Indonesian, or a glossary loanword? Label "Kata Sandi", message "kata sandi saat ini salah", not "Password" (W06; casing DS-W02).
 2. Does the glossary have a term for this meaning? Use it: "Akun" for the login record,
-   "Pengguna" for the person profile, "Karyawan", "Hak Akses", "Unggah", "Ubah" (W07).
+   "Pengguna" for the person profile, "Karyawan", "Hak Akses", "Unggah", "Ubah". Keep Jabatan
+   (Divisi + Posisi pair) apart from Posisi (level) (W07).
 3. Does the text show a developer word (field, endpoint, payload, ID, status code)? Replace it
    with the business word (W08).
 4. Does the message name the object and the failed action? "Alamat tidak dapat disimpan. Coba
    lagi." — not "Terjadi kesalahan." (W09).
 5. Is each sentence short, direct, and without "Silakan" or "Mohon"? "Isi email." (W10)
-6. Does the same event read the same on every screen? Title "Ubah Divisi", toast "Divisi diubah"
-   (W11).
+6. Does the same event read the same on every screen? Title "Hapus Pengguna", toast "Pengguna
+   dihapus": the toast is the object plus the passive verb of the title (W11).
 
 Spelling: follow EYD V (Badan Bahasa, 2022) and look a doubtful word up in KBBI Daring before
 you add it to the glossary.

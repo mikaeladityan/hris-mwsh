@@ -163,6 +163,8 @@ Add to `docs/DESIGN.md` → Known Deviations, with counts from T3:
 |---|---|---|---|---|---|---|
 | build | T1, T2, T3 | claude:sonnet-5-5 | 60fbdbb → (this commit) | `bun run check:skills` | 0 | `skill-check: 39 skills, descriptions 10652/11000 characters, 0 error`; `python3 -c "import json;json.load(open('docs/design.rules.json'))"` ok. T3 limit: the KBBI and EYD V lookups were not run (no network read of those pages); glossary words stay [Likely] until the CODE review or the user checks them. Debt recounted with grep: "berhasil" 7 lines (the 70 estimate was wrong), "Ya, <aksi>" 0, "Tidak ada data" 1 |
 
+Review round 1 (codex gpt-6-luna, REVISE, 4 findings c1-F1 to c1-F4) fixed in the commit after 4a21a24: `bun run check:skills` exit 0 (`0 error`); every `file:line` of the DS-W06 to DS-W11 Known Deviations rows re-read against the source.
+
 ## Record
 
 QA report: n/a — docs only, no behavior change.

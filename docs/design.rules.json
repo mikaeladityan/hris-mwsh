@@ -593,7 +593,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
       "enforcement": "review",
-      "message": "One business meaning has one name in every label, title, toast, and message. Use the DESIGN.md Glossary term and add a new term to it first. Do: 'Akun' (login record), 'Pengguna' (person profile), 'Karyawan'. Don't: 'User', 'Pegawai', 'Izin' for 'Hak Akses'."
+      "message": "One business meaning has one name in every label, title, toast, and message. Use the DESIGN.md Glossary term and add a new term to it first. Do: 'Akun' (login record), 'Pengguna' (person profile), 'Karyawan'. Don't: 'User', 'Pegawai', 'Izin' for 'Hak Akses', 'Jabatan' for a Posisi, 'Posisi' for a Jabatan. A term in the Glossary keeps the meaning of docs/product-context.md."
     },
     {
       "id": "DS-W08",
@@ -625,7 +625,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "The same event has the same wording on every screen: title is the action, toast is the object and the result. The edit verb is 'Ubah', its toast is '<Objek> diubah'. Do: 'Ubah Divisi' with 'Divisi diubah'. Don't: 'Update Profil' with 'Profil berhasil diperbarui'."
+      "message": "The same event has the same wording on every screen: title is the action verb plus the object, toast is the object plus the passive verb with no 'berhasil' (Tambah/ditambahkan, Buat/dibuat, Ubah/diubah, Hapus/dihapus, Unggah/diunggah, Ajukan/diajukan, Setujui/disetujui, Tolak/ditolak, Batalkan/dibatalkan). Never 'Update' or 'Perbarui'. Do: 'Hapus Pengguna' with 'Pengguna dihapus'. Don't: 'Update Profil' with 'Profil berhasil diperbarui'; 'Hapus Permanen' (no object) with 'Pengguna dihapus secara permanen'."
     }
   ]
 }

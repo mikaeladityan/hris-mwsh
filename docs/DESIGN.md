@@ -749,27 +749,44 @@ screen that differs is a Known Deviation.
   Do: "Isi email.", "Ubah Alamat". Don't: "Silakan isi email.", "Update Alamat".
   **HRIS:** "Memperbarui data…" stays as wait text for a refresh; it is not an
   edit label.
-- **DS-W11** The same event MUST have the same wording on every screen: the
-  title is the action, the toast is the object and the result. The edit verb is
-  "Ubah" and its toast is "<Objek> diubah". Do: title "Ubah Divisi", toast
-  "Divisi diubah". Don't: title "Update Profil" with toast "Profil berhasil
-  diperbarui"; title "Hapus Permanen" with toast "User dihapus secara permanen".
+- **DS-W11** The same event MUST have the same wording on every screen. The
+  title is the action verb plus the object ("Ubah Divisi"). The toast is the
+  object plus the verb in the passive form, with no "berhasil" ("Divisi
+  diubah"). Pairs: Tambah → "ditambahkan", Buat → "dibuat", Ubah → "diubah",
+  Hapus → "dihapus", Unggah → "diunggah", Ajukan → "diajukan", Setujui →
+  "disetujui", Tolak → "ditolak", Batalkan → "dibatalkan". The edit verb is
+  "Ubah", never "Update" or "Perbarui". Test: take the title, swap its verb
+  for the passive form, and you get the toast. Do: title "Hapus Pengguna",
+  toast "Pengguna dihapus". Don't: title "Update Profil" with toast "Profil
+  berhasil diperbarui"; title "Hapus Permanen" (no object) with toast
+  "Pengguna dihapus secara permanen" (a second wording for the same event).
 
 #### Glossary (UI terms)
 
-One term per meaning. The meaning comes from `docs/product-context.md` →
-Domain Vocabulary. A term in "Do not write" is a violation of DS-W07. Add a
-row when a module adds a term.
+One term per meaning. Where `docs/product-context.md` → Domain Vocabulary
+defines a meaning, this table repeats it and never changes it. A row for a
+term that vocabulary does not define yet (Hak Akses, Kata Sandi, Nonaktif,
+Unggah, Ubah, Log Aktivitas, Pengaturan, Persetujuan, Kontrak, Cuti, Absensi,
+Notifikasi) records the UI label in use; move it to the vocabulary when its
+module is designed. A term in "Do not write" violates DS-W07. Add a row when a
+module adds a term.
+
+Casing: the table shows the label form (title case, DS-W02). Inside a message
+sentence the same term uses sentence case: label "Kata Sandi", message "Kata
+sandi saat ini salah."
 
 | Meaning | UI term | Do not write |
 | --- | --- | --- |
 | Account (login record) | Akun | User, Account |
 | User (person profile) | Pengguna | User |
 | Employee | Karyawan | Pegawai, Staf |
-| Division / Position / Role | Divisi / Posisi / Jabatan | Departemen, Role |
-| Company / Location | Perusahaan / Lokasi | Company, Cabang |
+| Division (unit in the division tree) | Divisi | Departemen |
+| Position (level with a `rank`, can span divisions) | Posisi | Jabatan for a Posisi |
+| Role (unique Divisi + Posisi pair that holds permission keys) | Jabatan | Role, Posisi for a Jabatan |
+| Company (legal entity, one level of the organization structure; not a tenant) | Perusahaan | Company, Tenant |
+| Location (work place of one company) | Lokasi | Location, Cabang |
 | Employee type | Tipe Karyawan | Jenis Karyawan |
-| Permission | Hak Akses | Permission, Izin |
+| Permission key (the access a Jabatan holds) | Hak Akses | Permission, Izin |
 | Password | Kata Sandi | Password, Sandi |
 | Inactive (active flag off) | Nonaktif | Disabled, Mati |
 | Employee status SUSPENDED | Ditangguhkan (employee only) | Nonaktif for an employee |
@@ -964,9 +981,9 @@ jangan menambah yang baru.
 | DS-W06 English words (added 2026-12-23) | `features/auth/components/login-form.tsx:69` ("Email Address"), `:79`; `features/settings/approval/components/approve-dialog.tsx:24`, `:117`; `features/me/components/index.tsx:278`, `:285`; `features/me/signature/components/signature-card.tsx:99` ("Upload"); `features/me/use.me.ts:44`; `features/me/signature/use.signature.ts:22` |
 | DS-W07 "User" and mixed terms (added 2026-12-23) | `features/user/use.user.ts:51`, `:112`; `features/user/components/index.tsx:49`, `:92`; `features/dashboard/components/dashboard-page.tsx:49`, `:57`, `:65`; `components/layout/sidebar.config.ts:72` ("Manajemen User"); "Password" vs "Kata Sandi" across `features/auth`, `features/me`, `features/settings/approval`; "izin" for "Hak Akses": `features/rbac/role/components/permission-scope-panel.tsx:35`, `features/rbac/role/components/permissions-dialog.tsx:77`; English "act-as": `features/me/act-as/components/act-as-target-table.tsx:94` |
 | DS-W08 developer words (added 2026-12-23) | `features/user/components/dialogs/edit-profile.tsx:26` ("field"); `components/dashboard/kpi-card.tsx:57` ("endpoint backend"); `packages/shared/src/settings/change.schema.ts:8` |
-| DS-W09 generic or unreviewed message (added 2026-12-23) | `lib/utils/error.ts:45`, `:55`; `features/me/components/index.tsx:312`; `features/me/address/components/index.tsx:305`; `components/route-error.tsx:11`, `:19`; `components/providers/error.tsx:31`; `components/table-load-error.tsx:10`; `components/ui/form/createable.combobox.tsx:203`; the raw API message in `components/providers/error.tsx`; English API message `apps/api/internal/modules/organization/assignment_handler.go:16` |
+| DS-W09 generic or unreviewed message (added 2026-12-23) | `lib/utils/error.ts:45`, `:55`; `features/me/components/index.tsx:312`; `features/me/address/components/index.tsx:305`; `components/route-error.tsx:11`, `:19`; `components/providers/error.tsx:31`; `components/table-load-error.tsx:10`; `components/ui/form/createable.combobox.tsx:203`; the raw API message in `components/providers/error.tsx:28` (the title at `:31` is generic too); English API message `apps/api/internal/modules/organization/assignment_handler.go:16` |
 | DS-W10 "Silakan", "Update" (added 2026-12-23) | "Silakan": `features/auth/components/login-page.tsx:29`, `:53`; `features/rbac/position/use.position.ts:68`; `components/table-load-error.tsx:10`; the two fallbacks of DS-W09. "Update": `features/user/use.user.ts:64`; `features/me/use.me.ts:28`; `features/me/address/use.address.ts:35` |
-| DS-W11 edit verb "Perbarui", title and toast mismatch (added 2026-12-23) | "diperbarui" toasts: `features/organization/use.organization.ts:170`; `features/rbac/role/use.role.ts:48`, `:51`; `features/rbac/position/use.position.ts:45`, `:48`; `features/rbac/division/use.division.ts:51`, `:54`; `features/employee/use.employee-form.ts:63`; `features/user/use.user.ts:64`; `features/me/use.me.ts:28`; `features/me/address/use.address.ts:35`. Mismatch: `features/user/use.user.ts:112` |
+| DS-W11 edit verb "Perbarui", title and toast mismatch (added 2026-12-23) | "diperbarui" toasts: `features/organization/use.organization.ts:170`; `features/rbac/role/use.role.ts:48`, `:51`; `features/rbac/position/use.position.ts:45`, `:48`; `features/rbac/division/use.division.ts:51`, `:54`; `features/employee/use.employee-form.ts:63`; `features/user/use.user.ts:64`; `features/me/use.me.ts:28`; `features/me/address/use.address.ts:35`. "Gagal memperbarui" error texts: `features/rbac/role/use.role.ts:51`, `features/rbac/position/use.position.ts:48`, `features/rbac/division/use.division.ts:54`. Title without object: `features/user/use.user.ts:112` ("Hapus Permanen"); title "Ganti Jabatan" with toast "diubah": `features/user/use.user.ts:87` |
 | DS-F02 create action in the filter row | List screens that place it there; not audited |
 | DS-E02 Tailwind `shadow-md` / `shadow-lg` in overlay primitives | `components/ui/dialog.tsx`, `sheet.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `select.tsx`, `tooltip.tsx` (target: Fiori Visual Alignment) |
 | DS-G06 generic "Tidak ada data" (recount 2026-12-23) | `components/ui/table/data-table-grid.tsx:287`. Other "Tidak ada ..." strings name an object and stay |
