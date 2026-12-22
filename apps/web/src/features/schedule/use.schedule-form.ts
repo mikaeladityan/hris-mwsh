@@ -3,7 +3,13 @@ import { useSetAtom } from "jotai";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot } from "@/hooks/use-session-command";
 import type { ApiClientError } from "@/lib/api-error";
-import type { RequestSchedulePatternCreateDTO, ResponseSchedulePatternDTO } from "@/lib/contract-types";
+import type {
+    RequestSchedulePatternCreateDTO,
+    RequestScheduleVersionCreateDTO,
+    RequestScheduleVersionUpdateDTO,
+    ResponseSchedulePatternDTO,
+} from "@/lib/contract-types";
+import { hasFieldIssues } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { SCHEDULE_KEY } from "./schedule.queries";
 import * as scheduleService from "./schedule.service";
@@ -41,7 +47,75 @@ export function useFormSchedulePatternCreate(slot: SchedulePatternCreateSlot) {
     });
 }
 
+/** The version create request without its key (FS10, FS12). */
+export type ScheduleVersionCreateCommand = Omit<RequestScheduleVersionCreateDTO, "idempotency_key">;
+/** The attempt names its pattern, so a late answer never settles the attempt of another pattern. */
+export type ScheduleVersionCreatePayload = { id: string; body: ScheduleVersionCreateCommand };
+type ScheduleVersionCreateTarget = { kind: "schedule-version-create"; id: string };
+export type ScheduleVersionCreateSlot = SessionCommandSlot<ScheduleVersionCreatePayload, ScheduleVersionCreateTarget>;
+
+/** The slot of the "Tambah Versi" page. Call it in the component that stays mounted while the form shows (FS12). */
+export const useScheduleVersionCreateSlot = (): ScheduleVersionCreateSlot =>
+    useCommandAttemptSlot<ScheduleVersionCreatePayload, SessionCommandIdentity, ScheduleVersionCreateTarget>();
+
+/** Add a version to a pattern; the API closes the open version at `valid_from` (AC32). */
+export function useFormScheduleVersionCreate(slot: ScheduleVersionCreateSlot, id: string) {
+    return useSessionCommand<ScheduleVersionCreatePayload, ResponseSchedulePatternDTO, ScheduleVersionCreateTarget>({
+        slot,
+        target: { kind: "schedule-version-create", id },
+        execute: (payload, idempotency_key) => scheduleService.createVersion(payload.id, { ...payload.body, idempotency_key }),
+        postReplayCodes: SCHEDULE_POST_REPLAY_CODES,
+        releaseCodes: SCHEDULE_RELEASE_CODES,
+        dependents: [SCHEDULE_KEY],
+        successToast: () => ({ title: "Tambah Versi", message: "Versi pola kerja dibuat." }),
+    });
+}
+
+/** Edit an unbegun version. `row_version` guards the write (D12), so the request carries no idempotency key. */
+export function useFormScheduleVersionUpdate(id: string, versionId: string) {
+    const setErr = useSetAtom(errorAtom);
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const update = useMutation<ResponseSchedulePatternDTO, ApiClientError, RequestScheduleVersionUpdateDTO>({
+        mutationFn: (body) => scheduleService.updateVersion(id, versionId, body),
+        onSuccess: () => {
+            setNotif({ title: "Ubah Versi", message: "Versi pola kerja diperbarui." });
+            qc.invalidateQueries({ queryKey: SCHEDULE_KEY, type: "all" });
+        },
+        // An answer with field issues shows on the fields; an answer without them (VERSION_BEGUN, STALE_VERSION) has no field, so this toast shows it (DS-M).
+        onError: (err) => {
+            if (!hasFieldIssues(err)) setErr({ message: err.message });
+        },
+    });
+
+    return { update };
+}
+
 // ── ACTION ────────────────────────────────────────────────────────────────────
+interface ScheduleVersionCancelRequest {
+    versionId: string;
+    reason: string;
+}
+
+/** Cancel an unbegun version (AC54, AC55). A begun version answers 422 `VERSION_BEGUN`; its message shows as a toast and the dialog stays open. */
+export function useActionScheduleVersion(id: string) {
+    const setErr = useSetAtom(errorAtom);
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const cancel = useMutation<ResponseSchedulePatternDTO, ApiClientError, ScheduleVersionCancelRequest>({
+        mutationFn: ({ versionId, reason }) => scheduleService.cancelVersion(id, versionId, { reason }),
+        onSuccess: () => {
+            setNotif({ title: "Batalkan Versi", message: "Versi pola kerja dibatalkan." });
+            qc.invalidateQueries({ queryKey: SCHEDULE_KEY, type: "all" });
+        },
+        onError: (err) => setErr({ message: err.message }),
+    });
+
+    return { cancel };
+}
+
 interface SchedulePatternActiveRequest {
     id: string;
     active: boolean;

@@ -16,7 +16,7 @@ describe("my-schedule.format (AC39, ui.md → Jadwal Saya)", () => {
     });
 
     it("writes the day heading from a calendar date; the first card shows Hari ini", () => {
-        expect(dayHeading("2026-03-09", false)).toBe("Selasa 9 Mar");
+        expect(dayHeading("2026-03-09", false)).toBe("Senin 9 Mar");
         expect(dayHeading("2026-03-08", true)).toBe("Hari ini, Minggu 8 Mar");
     });
 

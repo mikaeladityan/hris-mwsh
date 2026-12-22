@@ -15,13 +15,15 @@ vi.mock("@/features/schedule/schedule.service", () => ({
     listPatterns: vi.fn(),
     updatePattern: vi.fn(),
     createPattern: vi.fn(),
+    updateVersion: vi.fn(),
+    cancelVersion: vi.fn(),
 }));
 
 import { ApiClientError } from "@/lib/api-error";
 import { SCHEDULE_KEY } from "@/features/schedule/schedule.queries";
 import * as scheduleService from "@/features/schedule/schedule.service";
 import { useSchedulePatternTableState } from "@/features/schedule/use.schedule";
-import { useActionSchedulePattern } from "@/features/schedule/use.schedule-form";
+import { useActionSchedulePattern, useActionScheduleVersion, useFormScheduleVersionUpdate } from "@/features/schedule/use.schedule-form";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
 function makeWrapper() {
@@ -58,6 +60,56 @@ describe("useActionSchedulePattern (AC1)", () => {
         const { result } = renderHook(() => useActionSchedulePattern(), { wrapper });
         act(() => result.current.setActive.mutate({ id: "p1", active: true }));
         await waitFor(() => expect(store.get(errorAtom)).toMatchObject({ message: "Tidak punya izin" }));
+    });
+});
+
+describe("useActionScheduleVersion (AC54, AC55)", () => {
+    it("cancels a version with its reason, shows the toast, and invalidates the schedule root with type all", async () => {
+        vi.mocked(scheduleService.cancelVersion).mockResolvedValue({ id: "p1" } as never);
+        const { qc, store, wrapper } = makeWrapper();
+        const spy = vi.spyOn(qc, "invalidateQueries");
+        const { result } = renderHook(() => useActionScheduleVersion("p1"), { wrapper });
+        act(() => result.current.cancel.mutate({ versionId: "v2", reason: "Salah tanggal" }));
+        await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: SCHEDULE_KEY, type: "all" }));
+        expect(vi.mocked(scheduleService.cancelVersion).mock.calls).toEqual([["p1", "v2", { reason: "Salah tanggal" }]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Batalkan Versi" });
+    });
+
+    it("AC55: shows the message of a refused cancel (VERSION_BEGUN)", async () => {
+        vi.mocked(scheduleService.cancelVersion).mockRejectedValue(new ApiClientError(422, "Versi sudah berjalan, tidak bisa dibatalkan.", { code: "VERSION_BEGUN" }));
+        const { store, wrapper } = makeWrapper();
+        const { result } = renderHook(() => useActionScheduleVersion("p1"), { wrapper });
+        act(() => result.current.cancel.mutate({ versionId: "v1", reason: "x" }));
+        await waitFor(() => expect(store.get(errorAtom)).toMatchObject({ message: "Versi sudah berjalan, tidak bisa dibatalkan." }));
+    });
+});
+
+describe("useFormScheduleVersionUpdate (AC74, AC79)", () => {
+    it("sends the request with its row_version, shows the toast, and invalidates the root", async () => {
+        vi.mocked(scheduleService.updateVersion).mockResolvedValue({ id: "p1" } as never);
+        const { qc, store, wrapper } = makeWrapper();
+        const spy = vi.spyOn(qc, "invalidateQueries");
+        const { result } = renderHook(() => useFormScheduleVersionUpdate("p1", "v2"), { wrapper });
+        act(() => result.current.update.mutate({ row_version: 4, valid_from: "2027-03-01" } as never));
+        await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: SCHEDULE_KEY, type: "all" }));
+        expect(vi.mocked(scheduleService.updateVersion).mock.calls).toEqual([["p1", "v2", { row_version: 4, valid_from: "2027-03-01" }]]);
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Ubah Versi" });
+    });
+
+    it("toasts an answer without field issues (STALE_VERSION) and stays silent for field issues", async () => {
+        vi.mocked(scheduleService.updateVersion).mockRejectedValueOnce(new ApiClientError(409, "Versi sudah berubah.", { code: "STALE_VERSION" }));
+        const { store, wrapper } = makeWrapper();
+        const { result } = renderHook(() => useFormScheduleVersionUpdate("p1", "v2"), { wrapper });
+        act(() => result.current.update.mutate({ row_version: 1 } as never));
+        await waitFor(() => expect(store.get(errorAtom)).toMatchObject({ message: "Versi sudah berubah." }));
+
+        store.set(errorAtom, null as never);
+        vi.mocked(scheduleService.updateVersion).mockRejectedValueOnce(
+            new ApiClientError(422, "Data tidak valid", { details: [{ path: "shifts.0.code", message: "SHIFT_IN_USE" }] }),
+        );
+        act(() => result.current.update.mutate({ row_version: 1 } as never));
+        await waitFor(() => expect(result.current.update.isError).toBe(true));
+        expect(store.get(errorAtom)).toBeNull();
     });
 });
 

@@ -18,8 +18,6 @@ interface Props {
     pendingId?: string;
 }
 
-// The detail route (`/schedule/patterns/$id`) comes with T31. A path typed `string` passes the typed `to` until then (L400).
-const patternDetailPath = (id: string): string => `/schedule/patterns/${id}`;
 const plainHeader = (label: string) => <span className="text-[9px] font-black uppercase">{label}</span>;
 const EMPTY = "—";
 const ACTIVE_STYLES = {
@@ -38,7 +36,7 @@ export const PatternListColumns = ({ sortBy, sortOrder, onSort, onToggleActive, 
             meta: { label: "Nama" },
             header: sortable("Nama", "name"),
             cell: ({ row }) => (
-                <Link to={patternDetailPath(row.original.id)} className="text-sm font-bold text-foreground hover:underline">
+                <Link to="/schedule/patterns/$id" params={{ id: row.original.id }} className="text-sm font-bold text-foreground hover:underline">
                     {row.original.name}
                 </Link>
             ),

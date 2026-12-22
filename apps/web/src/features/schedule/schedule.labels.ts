@@ -1,10 +1,25 @@
-import type { ScheduleCalendarEffectDTO, SchedulePatternTypeDTO, SchedulePlanStatusDTO } from "@/lib/contract-types";
+import type { ScheduleCalendarEffectDTO, SchedulePatternTypeDTO, SchedulePlanStatusDTO, ScheduleValidityStatusDTO } from "@/lib/contract-types";
 
 /** The type of a work pattern (BR1). */
 export const PATTERN_TYPE_LABELS: Record<SchedulePatternTypeDTO, string> = {
     FIXED: "Tetap",
     FLEXIBLE: "Fleksibel",
     SHIFT: "Shift",
+};
+
+/** The state of a version on today's date (the server computes it). */
+export const VERSION_STATUS_LABELS: Record<ScheduleValidityStatusDTO, string> = {
+    UPCOMING: "Akan Berlaku",
+    ACTIVE: "Berlaku",
+    ENDED: "Berakhir",
+    CANCELLED: "Dibatalkan",
+};
+
+export const VERSION_STATUS_STYLES: Record<ScheduleValidityStatusDTO, string> = {
+    UPCOMING: "border-info/25 bg-info/10 text-info",
+    ACTIVE: "border-success/25 bg-success/10 text-success",
+    ENDED: "border-border bg-muted text-muted-foreground",
+    CANCELLED: "border-destructive/25 bg-destructive/10 text-destructive",
 };
 
 /** The status of a work pattern: the `active` flag. */

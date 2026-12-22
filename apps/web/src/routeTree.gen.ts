@@ -42,11 +42,14 @@ import { Route as applicationSystemSettingsParametersIndexRouteImport } from './
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
 import { Route as applicationEmployeeIdAssignmentsNewRouteImport } from './app/(application)/employee/$id/assignments/new'
+import { Route as applicationSchedulePatternsIdIndexRouteImport } from './app/(application)/schedule/patterns/$id/index'
 import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
 import { Route as applicationSystemSettingsTemplatesKeyIndexRouteImport } from './app/(application)/system-settings/templates/$key/index'
 import { Route as applicationSystemSettingsWorkflowsKeyIndexRouteImport } from './app/(application)/system-settings/workflows/$key/index'
+import { Route as applicationSchedulePatternsIdVersionsNewRouteImport } from './app/(application)/schedule/patterns/$id/versions/new'
 import { Route as applicationSystemSettingsParametersKeyVersionsNewRouteImport } from './app/(application)/system-settings/parameters/$key/versions/new'
 import { Route as applicationSystemSettingsWorkflowsKeyVersionsNewRouteImport } from './app/(application)/system-settings/workflows/$key/versions/new'
+import { Route as applicationSchedulePatternsIdVersionsVersionIdEditRouteImport } from './app/(application)/schedule/patterns/$id/versions/$versionId/edit'
 import { Route as applicationSystemSettingsParametersKeyVersionsVersionIdEditRouteImport } from './app/(application)/system-settings/parameters/$key/versions/$versionId/edit'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
@@ -232,6 +235,12 @@ const applicationEmployeeIdAssignmentsNewRoute =
     path: '/employee/$id/assignments/new',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationSchedulePatternsIdIndexRoute =
+  applicationSchedulePatternsIdIndexRouteImport.update({
+    id: '/schedule/patterns/$id/',
+    path: '/schedule/patterns/$id/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSystemSettingsParametersKeyIndexRoute =
   applicationSystemSettingsParametersKeyIndexRouteImport.update({
     id: '/parameters/$key/',
@@ -250,6 +259,12 @@ const applicationSystemSettingsWorkflowsKeyIndexRoute =
     path: '/workflows/$key/',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
+const applicationSchedulePatternsIdVersionsNewRoute =
+  applicationSchedulePatternsIdVersionsNewRouteImport.update({
+    id: '/schedule/patterns/$id/versions/new',
+    path: '/schedule/patterns/$id/versions/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSystemSettingsParametersKeyVersionsNewRoute =
   applicationSystemSettingsParametersKeyVersionsNewRouteImport.update({
     id: '/parameters/$key/versions/new',
@@ -261,6 +276,12 @@ const applicationSystemSettingsWorkflowsKeyVersionsNewRoute =
     id: '/workflows/$key/versions/new',
     path: '/workflows/$key/versions/new',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSchedulePatternsIdVersionsVersionIdEditRoute =
+  applicationSchedulePatternsIdVersionsVersionIdEditRouteImport.update({
+    id: '/schedule/patterns/$id/versions/$versionId/edit',
+    path: '/schedule/patterns/$id/versions/$versionId/edit',
+    getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute =
   applicationSystemSettingsParametersKeyVersionsVersionIdEditRouteImport.update(
@@ -303,11 +324,14 @@ export interface FileRoutesByFullPath {
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/schedule/patterns/$id/versions/$versionId/edit': typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
   '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesByTo {
@@ -341,11 +365,14 @@ export interface FileRoutesByTo {
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
   '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/schedule/patterns/$id': typeof applicationSchedulePatternsIdIndexRoute
   '/system-settings/parameters/$key': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/system-settings/templates/$key': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/system-settings/workflows/$key': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/schedule/patterns/$id/versions/$versionId/edit': typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
   '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesById {
@@ -383,11 +410,14 @@ export interface FileRoutesById {
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
   '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
   '/(application)/employee/$id/assignments/new': typeof applicationEmployeeIdAssignmentsNewRoute
+  '/(application)/schedule/patterns/$id/': typeof applicationSchedulePatternsIdIndexRoute
   '/(application)/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
   '/(application)/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
   '/(application)/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/(application)/schedule/patterns/$id/versions/new': typeof applicationSchedulePatternsIdVersionsNewRoute
   '/(application)/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
   '/(application)/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/(application)/schedule/patterns/$id/versions/$versionId/edit': typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
   '/(application)/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRouteTypes {
@@ -424,11 +454,14 @@ export interface FileRouteTypes {
     | '/system-settings/templates/'
     | '/system-settings/workflows/'
     | '/employee/$id/assignments/new'
+    | '/schedule/patterns/$id/'
     | '/system-settings/parameters/$key/'
     | '/system-settings/templates/$key/'
     | '/system-settings/workflows/$key/'
+    | '/schedule/patterns/$id/versions/new'
     | '/system-settings/parameters/$key/versions/new'
     | '/system-settings/workflows/$key/versions/new'
+    | '/schedule/patterns/$id/versions/$versionId/edit'
     | '/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -462,11 +495,14 @@ export interface FileRouteTypes {
     | '/system-settings/templates'
     | '/system-settings/workflows'
     | '/employee/$id/assignments/new'
+    | '/schedule/patterns/$id'
     | '/system-settings/parameters/$key'
     | '/system-settings/templates/$key'
     | '/system-settings/workflows/$key'
+    | '/schedule/patterns/$id/versions/new'
     | '/system-settings/parameters/$key/versions/new'
     | '/system-settings/workflows/$key/versions/new'
+    | '/schedule/patterns/$id/versions/$versionId/edit'
     | '/system-settings/parameters/$key/versions/$versionId/edit'
   id:
     | '__root__'
@@ -503,11 +539,14 @@ export interface FileRouteTypes {
     | '/(application)/system-settings/templates/'
     | '/(application)/system-settings/workflows/'
     | '/(application)/employee/$id/assignments/new'
+    | '/(application)/schedule/patterns/$id/'
     | '/(application)/system-settings/parameters/$key/'
     | '/(application)/system-settings/templates/$key/'
     | '/(application)/system-settings/workflows/$key/'
+    | '/(application)/schedule/patterns/$id/versions/new'
     | '/(application)/system-settings/parameters/$key/versions/new'
     | '/(application)/system-settings/workflows/$key/versions/new'
+    | '/(application)/schedule/patterns/$id/versions/$versionId/edit'
     | '/(application)/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesById: FileRoutesById
 }
@@ -752,6 +791,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationEmployeeIdAssignmentsNewRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/schedule/patterns/$id/': {
+      id: '/(application)/schedule/patterns/$id/'
+      path: '/schedule/patterns/$id'
+      fullPath: '/schedule/patterns/$id/'
+      preLoaderRoute: typeof applicationSchedulePatternsIdIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/system-settings/parameters/$key/': {
       id: '/(application)/system-settings/parameters/$key/'
       path: '/parameters/$key'
@@ -773,6 +819,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSystemSettingsWorkflowsKeyIndexRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
+    '/(application)/schedule/patterns/$id/versions/new': {
+      id: '/(application)/schedule/patterns/$id/versions/new'
+      path: '/schedule/patterns/$id/versions/new'
+      fullPath: '/schedule/patterns/$id/versions/new'
+      preLoaderRoute: typeof applicationSchedulePatternsIdVersionsNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/system-settings/parameters/$key/versions/new': {
       id: '/(application)/system-settings/parameters/$key/versions/new'
       path: '/parameters/$key/versions/new'
@@ -786,6 +839,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/system-settings/workflows/$key/versions/new'
       preLoaderRoute: typeof applicationSystemSettingsWorkflowsKeyVersionsNewRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/schedule/patterns/$id/versions/$versionId/edit': {
+      id: '/(application)/schedule/patterns/$id/versions/$versionId/edit'
+      path: '/schedule/patterns/$id/versions/$versionId/edit'
+      fullPath: '/schedule/patterns/$id/versions/$versionId/edit'
+      preLoaderRoute: typeof applicationSchedulePatternsIdVersionsVersionIdEditRouteImport
+      parentRoute: typeof applicationRouteRoute
     }
     '/(application)/system-settings/parameters/$key/versions/$versionId/edit': {
       id: '/(application)/system-settings/parameters/$key/versions/$versionId/edit'
@@ -862,6 +922,9 @@ interface applicationRouteRouteChildren {
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationSchedulePatternsIndexRoute: typeof applicationSchedulePatternsIndexRoute
   applicationEmployeeIdAssignmentsNewRoute: typeof applicationEmployeeIdAssignmentsNewRoute
+  applicationSchedulePatternsIdIndexRoute: typeof applicationSchedulePatternsIdIndexRoute
+  applicationSchedulePatternsIdVersionsNewRoute: typeof applicationSchedulePatternsIdVersionsNewRoute
+  applicationSchedulePatternsIdVersionsVersionIdEditRoute: typeof applicationSchedulePatternsIdVersionsVersionIdEditRoute
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
@@ -886,6 +949,12 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSchedulePatternsIndexRoute: applicationSchedulePatternsIndexRoute,
   applicationEmployeeIdAssignmentsNewRoute:
     applicationEmployeeIdAssignmentsNewRoute,
+  applicationSchedulePatternsIdIndexRoute:
+    applicationSchedulePatternsIdIndexRoute,
+  applicationSchedulePatternsIdVersionsNewRoute:
+    applicationSchedulePatternsIdVersionsNewRoute,
+  applicationSchedulePatternsIdVersionsVersionIdEditRoute:
+    applicationSchedulePatternsIdVersionsVersionIdEditRoute,
 }
 
 const applicationRouteRouteWithChildren =

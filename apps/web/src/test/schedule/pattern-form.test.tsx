@@ -71,6 +71,13 @@ import { PatternForm } from "@/features/schedule/components/pattern-form";
 
 const COMPANY = "11111111-1111-4111-8111-111111111111";
 
+// The Radix checkbox measures its size in jsdom.
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+
 function renderForm() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
@@ -87,7 +94,8 @@ const day = (n: number) => within(screen.getByTestId(`pattern-day-${n}`));
 const shift = (n: number) => within(screen.getByTestId(`pattern-shift-${n}`));
 
 function fillHeader() {
-    type("Nama", "Pola Kerja");
+    // The required mark adds a "*" to the label text, so match the start of it.
+    type(/^Nama/, "Pola Kerja");
     type("Perusahaan", COMPANY);
     type("Berlaku Mulai", "2027-01-04");
 }
@@ -121,7 +129,7 @@ describe("AC1: a fixed pattern is sent as entered", () => {
         expect(command).toMatchObject({ name: "Pola Kerja", company_id: COMPANY, pattern_type: "FIXED", valid_from: "2027-01-04" });
         expect(command.days[0]).toMatchObject({ weekday: 1, start_time: "09:00", end_time: "17:30", break_minutes: 45, break_paid: true });
         expect(command).not.toHaveProperty("idempotency_key");
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/schedule/patterns/pat-1" }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/schedule/patterns/$id", params: { id: "pat-1" } }));
     });
 
     it("shows the field errors and sends nothing while a weekday has no times", async () => {
@@ -152,7 +160,7 @@ describe("AC2: a flexible pattern keeps its values when the API refuses a range"
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         expect(await screen.findByText("Jam mulai paling akhir tidak boleh sebelum jam mulai paling awal")).toBeTruthy();
-        expect((screen.getByLabelText("Nama") as HTMLInputElement).value).toBe("Pola Kerja");
+        expect((screen.getByLabelText(/^Nama/) as HTMLInputElement).value).toBe("Pola Kerja");
         expect((screen.getByLabelText("Senin Mulai paling akhir") as HTMLInputElement).value).toBe("09:00");
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
         expect(mocks.navigate).not.toHaveBeenCalled();

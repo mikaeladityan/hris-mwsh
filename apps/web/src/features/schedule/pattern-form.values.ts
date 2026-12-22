@@ -16,6 +16,9 @@ export const PatternFormSchema = RequestSchedulePatternCreateSchema;
 export type PatternFormValues = RequestSchedulePatternCreateFormValues;
 export const KEY_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 
+/** The fields that the pattern form and the version form share: the day rows, the shift rows, and the substitute hours. */
+export type VersionContentValues = Pick<PatternFormValues, "pattern_type" | "days" | "shifts" | "substitute_start" | "substitute_end">;
+
 /** Weekday 1 is Monday (the contract `ScheduleDay.weekday`). */
 export const WEEKDAY_NAMES = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"] as const;
 

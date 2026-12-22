@@ -1,12 +1,10 @@
-import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
@@ -17,6 +15,7 @@ import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import { PATTERN_TYPE_LABELS } from "../schedule.labels";
 import { patternFormDefaults, PatternFormSchema, shiftsForType, toPatternCreateCommand, type PatternFormValues } from "../pattern-form.values";
 import { useFormSchedulePatternCreate, useSchedulePatternCreateSlot } from "../use.schedule-form";
+import { LeaveGuardDialog, useLeaveGuard } from "./leave-guard";
 import { PatternDayRows } from "./pattern-form-days";
 import { PatternShiftRows } from "./pattern-form-shifts";
 
@@ -35,7 +34,6 @@ export function PatternForm() {
     const slot = useSchedulePatternCreateSlot();
     const write = useFormSchedulePatternCreate(slot);
     const companies = useLookupCompanies({});
-    const leaving = useRef(false);
 
     const form = useForm<PatternFormValues>({ resolver: zodResolver(PatternFormSchema), defaultValues: patternFormDefaults() });
     const { control, formState, setValue, watch } = form;
@@ -46,22 +44,13 @@ export function PatternForm() {
         write,
         toCommand: toPatternCreateCommand,
         onSent: (response) => {
-            leaving.current = true;
-            // The detail route comes with T31; a path typed `string` passes the typed `to` until then (L400).
-            const to: string = `/schedule/patterns/${response.id}`;
-            return navigate({ to });
+            guard.leaving.current = true;
+            return navigate({ to: "/schedule/patterns/$id", params: { id: response.id } });
         },
         failedMessage: SAVE_FAILED_MESSAGE,
         forbiddenMessage: FORBIDDEN_MESSAGE,
     });
-
-    // DS-O05: ask before an in-app leave or a tab close drops changed data. An uncertain outcome (DS-M07) or a running send asks too.
-    const blocker = useBlocker({
-        shouldBlockFn: () => (formState.isDirty || flow.uncertain || flow.isSaving) && !leaving.current,
-        enableBeforeUnload: formState.isDirty || flow.uncertain,
-        withResolver: true,
-    });
-    const leaveBlocked = blocker.status === "blocked";
+    const guard = useLeaveGuard({ dirty: formState.isDirty, uncertain: flow.uncertain, saving: flow.isSaving });
 
     const cancel = () => {
         if (flow.isSaving) return;
@@ -112,7 +101,7 @@ export function PatternForm() {
 
                             <section className="space-y-4">
                                 <h2 className="text-sm font-bold text-foreground">{type === "SHIFT" ? "Daftar Shift" : "Jadwal per Hari"}</h2>
-                                {type === "SHIFT" ? <PatternShiftRows form={form} /> : <PatternDayRows form={form} type={type} />}
+                                {type === "SHIFT" ? <PatternShiftRows /> : <PatternDayRows type={type} />}
                             </section>
 
                             {type !== "SHIFT" && (
@@ -137,20 +126,7 @@ export function PatternForm() {
                 </Form>
             </Card>
 
-            <ConfirmDialog
-                open={leaveBlocked}
-                onOpenChange={(open) => {
-                    if (!open && !leaving.current && leaveBlocked) blocker.reset?.();
-                }}
-                title="Buang perubahan?"
-                description={flow.uncertain ? "Hasil simpan belum pasti. Jika Anda pergi, periksa daftar pola sebelum membuat ulang." : "Perubahan yang belum disimpan akan hilang."}
-                confirmLabel="Buang"
-                variant="destructive"
-                onConfirm={() => {
-                    leaving.current = true;
-                    blocker.proceed?.();
-                }}
-            />
+            <LeaveGuardDialog guard={guard} uncertain={flow.uncertain} />
         </div>
     );
 }

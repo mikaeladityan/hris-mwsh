@@ -1,13 +1,13 @@
-import { useWatch, type UseFormReturn } from "react-hook-form";
+import { useFormContext, useWatch } from "react-hook-form";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
-import { WEEKDAY_NAMES, type PatternFormValues } from "../pattern-form.values";
+import { WEEKDAY_NAMES, type VersionContentValues } from "../pattern-form.values";
 
-type Props = { form: UseFormReturn<PatternFormValues>; type: "FIXED" | "FLEXIBLE" };
+type Props = { type: "FIXED" | "FLEXIBLE" };
 
-/** One weekday row. A day off hides the time fields (BR1). */
-function DayRow({ form, index, type }: Props & { index: number }) {
-    const { control, formState } = form;
+/** One weekday row. A day off hides the time fields (BR1). The form comes from the `<Form>` context, so the pattern and version forms share it. */
+function DayRow({ index, type }: Props & { index: number }) {
+    const { control, formState } = useFormContext<VersionContentValues>();
     const name = WEEKDAY_NAMES[index] ?? `Hari ${index + 1}`;
     const isDayOff = useWatch({ control, name: `days.${index}.is_day_off` });
     const errors = formState.errors.days?.[index];
@@ -61,11 +61,11 @@ function DayRow({ form, index, type }: Props & { index: number }) {
 }
 
 /** Per-day rows of type Tetap and Fleksibel (schedule/ui.md → Tambah Pola). The seven rows are fixed. */
-export function PatternDayRows({ form, type }: Props) {
+export function PatternDayRows({ type }: Props) {
     return (
         <ul className="space-y-3">
             {WEEKDAY_NAMES.map((name, index) => (
-                <DayRow key={name} form={form} index={index} type={type} />
+                <DayRow key={name} index={index} type={type} />
             ))}
         </ul>
     );

@@ -27,7 +27,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-    Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children),
+    Link: ({ to, params, children }: { to: string; params?: { id?: string }; children: ReactNode }) =>
+        createElement("a", { href: params?.id ? to.replace("$id", params.id) : to }, children),
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/schedule/schedule.queries", () => ({ SCHEDULE_LIST_TAKE: 25 }));
@@ -135,10 +136,12 @@ describe("AC1: the actions follow schedule:manage", () => {
 });
 
 describe("states of the pattern list (FU04)", () => {
-    it("shows a skeleton while loading, and no table", () => {
+    it("shows skeleton cells while loading, and no data row or empty text", () => {
         Object.assign(mocks.query, { items: [], isLoading: true });
-        renderList();
-        expect(screen.queryByRole("table")).toBeNull();
+        const { container } = renderList();
+        // TableSkeleton renders a table of skeleton cells.
+        expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+        expect(screen.queryByText("Belum ada pola kerja.")).toBeNull();
     });
 
     it("shows the empty text with a create action for a manager", () => {
