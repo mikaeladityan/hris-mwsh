@@ -21,7 +21,7 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 | ARC | solo | T1, T7, T8 | Plan approved; records done | FE; after T8: QA |
 | BE | n/a | – | – | – |
 | FE | solo | T2–T6 | Tasks in the ledger; web suites green | ARC |
-| QA | solo | T9–T12 | CODE review `APPROVED`; QA report complete | User (end stop) |
+| QA | solo | T9–T12 | CODE review `APPROVED`; no QA report (skipped by the user) | User (end stop) |
 
 ## Tasks
 
@@ -71,7 +71,7 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 - GitHub tracking: no
 - Team mode: solo
 - Positions: SA=solo; ARC=solo; BE=n/a; FE=solo; QA=solo
-- QA report: `docs/qa/2026-12-23-data-master-menu.md`
+- QA report: skipped by the user, 2026-12-23. T9, T10, and T11 do not run
 - Visual check in the browser: yes (user, 2026-12-23): read only, local API, before and after screenshots, desktop and mobile
 - Base commit: `e3ad584` (`origin/staging`)
 - Environment per track: `fe`: this worktree; Vitest needs no database; the visual check uses Vite on port 3011 and the running local API on port 3000
@@ -93,3 +93,7 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 | T6 hand-off | fe | claude:claude-opus-5-6 | `076c85d` | – | – | Solo mode; next ARC (T7) |
 | T7 docs | docs | claude:claude-opus-5-6 | on `87a8c26` | `rg -n "planned .*2026-12-23-data-master-menu" docs/modules` | 1 | No row left; the PRD has no row for this menu change |
 | T8 hand-off | docs | claude:claude-opus-5-6 | this commit | – | – | Solo mode; next CODE review, then QA (T9) |
+| verify | fe | claude:claude-opus-5-6 | `4fda27e` | `check:conventions`, `check:arch`, `typecheck`, `test:logic`, `test:ui` (3 shards), `build`, `check-parity --strict`, `check:workflow`, `verify-greps`, `check:security` | 0 | 15 arch, 1377 logic, and 991 UI tests passed; security-quality PASS |
+| browser walk | fe | claude:claude-opus-5-6 | `4fda27e` | read-only script on port 3011 | 0 | 32 of 32 assertions passed: the tabs of each group, the active submenu, AC57, AC58, AC59, AC61 without a company filter |
+| review-CODE | r1 | codex:gpt-6.3-astra high (cli, read-only) | `4fda27e` | `codex exec` | 1 | Not done: usage limit of the account until 2026-12-27 21:35. No finding and no verdict |
+| T9–T11 | qa | – | – | – | – | Skipped by the user, 2026-12-23: no QA report |
