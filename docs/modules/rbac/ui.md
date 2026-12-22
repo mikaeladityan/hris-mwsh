@@ -21,9 +21,9 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). The pl
 
 | Decision | Choice | Reason |
 |---|---|---|
-| Entry | One outline button "Impor CSV" with a menu in the toolbar of the org chart (`/settings`), left of "Divisi puncak": "Impor Divisi" (`system:division:manage`) and "Impor Posisi" (`system:position:manage`). The button shows when the actor holds at least one of the keys; each menu item needs its own key | The data lives here (BR39 keeps them out of Data Master). One primary action stays: the toolbar has no primary action today besides "Divisi puncak" (DS-F02) |
+| Entry | One outline button "Impor CSV" with a menu in the toolbar of the org chart (`/settings`), left of "Divisi puncak": "Impor Divisi" (`system:division:manage`) and "Impor Posisi" (`system:position:manage`). Every item also needs `company:access:all` (DS-O03: hide a control the user can never use). The button shows when the actor holds `company:access:all` and at least one of the keys; each menu item needs its own key | The data lives here (BR39 keeps them out of Data Master). One primary action stays: the toolbar has no primary action today besides "Divisi puncak" (DS-F02) |
 | Routes | `/settings/import/$target` with `$target` = `divisions` or `positions`; any other value answers not found | Parallel to `/master-data/import/$list` |
-| Guard | `system:division:manage` for `divisions`, `system:position:manage` for `positions` | `README.md` BR12 |
+| Guard | `system:division:manage` and `company:access:all` for `divisions`; `system:position:manage` and `company:access:all` for `positions` | `README.md` BR12 |
 | Title and back link | "Impor Divisi" / "Impor Posisi"; "Kembali ke Struktur Organisasi" | – |
 | Hint (divisions) | "Induk ditulis dengan jalur nama, misalnya Operasi > Gudang. Induk boleh dibuat di file yang sama." | BR9 |
 | Hint (positions) | "Urutan baris menjadi urutan peringkat setelah posisi yang ada." | BR11 |
@@ -40,10 +40,10 @@ Impor Posisi
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Menu "Impor CSV" | – | opens "Impor Divisi" or "Impor Posisi" | `system:division:manage` or `system:position:manage` | AC17 |
+| Menu "Impor CSV" | – | opens "Impor Divisi" or "Impor Posisi" | `system:division:manage` or `system:position:manage`, and `company:access:all` | AC17 |
 | Template, upload, review, confirm, loader, result | as `settings/ui.md` with the columns above | the routes of `api.md` → Import of divisions and positions | the key of the list | AC12, AC13, AC14, AC15, AC16 |
 
-Permission matrix rows: "Import divisions (`system:division:manage`)": RBAC admin `allow`; "Import positions (`system:position:manage`)": position admin `allow`; an account with only the other key, `deny` for that list; settings maker and other accounts `deny`.
+Permission matrix rows: "Import divisions (`system:division:manage` and `company:access:all`)": group administrator with the key `allow`; "Import positions (`system:position:manage` and `company:access:all`)": group administrator with the key `allow`; a holder of a manage key without `company:access:all` (company administrator) `deny` (hidden, and 403 at the API); an account with only the other key, `deny` for that list; settings maker and other accounts `deny`.
 
 ## Delta: company access scope (implemented, 2026-12-22)
 
