@@ -90,7 +90,8 @@ export function TemplateDetail({ templateKey }: { templateKey: string }) {
         return <FeedError message="Template gagal dimuat." onRetry={() => void detail.refetch()} />;
     }
     const template = detail.data;
-    const canManage = has(PERMISSIONS.settings.manage);
+    // A template is global (BR27): a new version needs `settings:manage` and `company:access:all`.
+    const canManage = has(PERMISSIONS.settings.manage) && has(PERMISSIONS.company.accessAll);
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -106,7 +107,7 @@ export function TemplateDetail({ templateKey }: { templateKey: string }) {
                         </h2>
                         <Badge variant="outline">{TEMPLATE_KIND_LABELS[template.kind]}</Badge>
                     </div>
-                    <Can perm={PERMISSIONS.settings.manage}>
+                    <Can allOf={[PERMISSIONS.settings.manage, PERMISSIONS.company.accessAll]}>
                         <Button type="button" onClick={() => setPanelOpen(true)}>
                             + Tambah Versi
                         </Button>
