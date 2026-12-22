@@ -20,6 +20,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -64,8 +65,12 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 	actAs := platformrbac.NewActAsStore(redis)
 	guard := middleware.NewGuard(middleware.GuardOptions{DB: e.pool, Tokens: tk, ActAs: actAs})
 	mux := httpx.NewRouter()
+	jobsClient, err := jobs.NewInsertOnlyClient(e.pool) // the approve route queues the publish job (plan T16)
+	if err != nil {
+		t.Fatal(err)
+	}
 	employee.Register(mux, deps.Deps{
-		Pool: e.pool, Redis: redis, Config: config.Config{NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta"}, Tokens: tk, Guard: guard,
+		Pool: e.pool, Redis: redis, Jobs: jobsClient, Config: config.Config{NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta"}, Tokens: tk, Guard: guard,
 		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
 	})
 	// The contract requires GUIDs for the division and the position; the service tests use plain ids.

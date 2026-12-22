@@ -29,4 +29,16 @@ func registerImportRoutes(route routeFunc, h handler) {
 	route("GET "+importPath+"/batches", h.importList, either)
 	route("GET "+importPath+"/batches/{id}", h.importGet, either)
 	route("GET "+importPath+"/batches/{id}/rows", h.importRows, either)
+
+	// The decisions (plan T16). Approve and reject refuse act-as (x-guards: forbid-act-as): an act-as token carries the
+	// permissions of the target account, so the guard runs before the permission check and answers ACT_AS_BLOCKED.
+	decide := middleware.RequirePerm(rbac.EmployeeImportApprove)
+	noActAs := func(perm httpx.Middleware) httpx.Middleware {
+		return func(next http.Handler) http.Handler { return middleware.ForbidActAs(perm(next)) }
+	}
+	body := middleware.BodyLimit(editBodyLimit, "Import decision body exceeds 64 KiB")
+	route("POST "+importPath+"/batches/{id}/submit", h.importSubmit, upload, body)
+	route("POST "+importPath+"/batches/{id}/approve", h.importApprove, noActAs(decide), body)
+	route("POST "+importPath+"/batches/{id}/reject", h.importReject, noActAs(decide), body)
+	route("POST "+importPath+"/batches/{id}/cancel", h.importCancel, upload)
 }
