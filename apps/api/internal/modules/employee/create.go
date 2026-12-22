@@ -281,9 +281,21 @@ func (s *Service) nextNumber(ctx context.Context, tx pgx.Tx, q *store.Queries, c
 
 // view reads the employee, its account summary, and its first primary assignment as the create response.
 func (s *Service) view(ctx context.Context, q *store.Queries, id string) (contract.ResponseEmployee, error) {
+	out, err := s.viewOn(ctx, q, id, pgtype.Date{})
+	if errors.Is(err, errEmployeeGone) {
+		return contract.ResponseEmployee{}, httpx.Conflict("Hasil permintaan sebelumnya tidak lagi tersedia", "", nil)
+	}
+	return out, err
+}
+
+// errEmployeeGone means that the employee row is not there. A replay maps it to 409; a read maps it to 404.
+var errEmployeeGone = errors.New("employee: the employee row is gone")
+
+// viewOn is view with the primary assignment in force on a date. An invalid date picks the first primary row.
+func (s *Service) viewOn(ctx context.Context, q *store.Queries, id string, on pgtype.Date) (contract.ResponseEmployee, error) {
 	row, err := q.GetEmployeeView(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return contract.ResponseEmployee{}, httpx.Conflict("Hasil permintaan sebelumnya tidak lagi tersedia", "", nil)
+		return contract.ResponseEmployee{}, errEmployeeGone
 	}
 	if err != nil {
 		return contract.ResponseEmployee{}, fmt.Errorf("employee: read employee: %w", err)
@@ -307,7 +319,7 @@ func (s *Service) view(ctx context.Context, q *store.Queries, id string) (contra
 			Id: row.AccountID, Email: openapi_types.Email(row.AccountEmail), Status: contract.Status(row.AccountStatus),
 		}
 	}
-	a, err := q.GetFirstPrimaryAssignment(ctx, store.GetFirstPrimaryAssignmentParams{EmployeeID: id, TypeCode: placement.PrimaryTypeCode})
+	a, err := q.GetPrimaryAssignment(ctx, store.GetPrimaryAssignmentParams{EmployeeID: id, TypeCode: placement.PrimaryTypeCode, OnDate: on})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return out, nil
 	}

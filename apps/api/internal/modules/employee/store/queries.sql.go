@@ -11,6 +11,55 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countEmployees = `-- name: CountEmployees :one
+SELECT count(*)
+FROM employees e
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = $1 AND x.period @> $2::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+WHERE ($3::boolean OR e.company_id = ANY($4::text[]))
+  AND ($5::text IS NULL OR e.company_id = $5::text)
+  AND ($6::text IS NULL OR e.status::text = $6::text)
+  AND ($7::text IS NULL OR pa.division_id = $7::text)
+  AND ($8::text IS NULL OR pa.location_id = $8::text)
+  AND ($9::text IS NULL
+       OR e.full_name ILIKE $9::text
+       OR e.employee_number ILIKE $10::text)
+`
+
+type CountEmployeesParams struct {
+	TypeCode      string
+	Today         pgtype.Date
+	ScopeAll      bool
+	CompanyIds    []string
+	CompanyID     pgtype.Text
+	Status        pgtype.Text
+	DivisionID    pgtype.Text
+	LocationID    pgtype.Text
+	NamePattern   pgtype.Text
+	NumberPattern pgtype.Text
+}
+
+func (q *Queries) CountEmployees(ctx context.Context, arg CountEmployeesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countEmployees,
+		arg.TypeCode,
+		arg.Today,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.CompanyID,
+		arg.Status,
+		arg.DivisionID,
+		arg.LocationID,
+		arg.NamePattern,
+		arg.NumberPattern,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getCompanyForCreate = `-- name: GetCompanyForCreate :one
 
 SELECT id, code, legal_name, active FROM companies WHERE id = $1
@@ -120,7 +169,24 @@ func (q *Queries) GetEmployeeView(ctx context.Context, id string) (GetEmployeeVi
 	return i, err
 }
 
-const getFirstPrimaryAssignment = `-- name: GetFirstPrimaryAssignment :one
+const getLocationForCreate = `-- name: GetLocationForCreate :one
+SELECT company_id, time_zone, active FROM locations WHERE id = $1
+`
+
+type GetLocationForCreateRow struct {
+	CompanyID string
+	TimeZone  string
+	Active    bool
+}
+
+func (q *Queries) GetLocationForCreate(ctx context.Context, id string) (GetLocationForCreateRow, error) {
+	row := q.db.QueryRow(ctx, getLocationForCreate, id)
+	var i GetLocationForCreateRow
+	err := row.Scan(&i.CompanyID, &i.TimeZone, &i.Active)
+	return i, err
+}
+
+const getPrimaryAssignment = `-- name: GetPrimaryAssignment :one
 SELECT a.id, lower(a.period)::date AS starts_on, upper(a.period)::date AS ends_on,
        d.id AS division_id, d.name AS division_name,
        p.id AS position_id, p.name AS position_name,
@@ -138,16 +204,18 @@ JOIN reference_list_items et ON et.kind = a.employee_type_kind AND et.id = a.emp
 JOIN reference_list_items wa ON wa.kind = a.work_arrangement_kind AND wa.id = a.work_arrangement_id
 LEFT JOIN employees m ON m.id = a.manager_id
 WHERE a.employee_id = $1 AND a.cancelled_at IS NULL AND t.code = $2
+  AND ($3::date IS NULL OR a.period @> $3::date)
 ORDER BY lower(a.period) ASC
 LIMIT 1
 `
 
-type GetFirstPrimaryAssignmentParams struct {
+type GetPrimaryAssignmentParams struct {
 	EmployeeID string
 	TypeCode   string
+	OnDate     pgtype.Date
 }
 
-type GetFirstPrimaryAssignmentRow struct {
+type GetPrimaryAssignmentRow struct {
 	ID                  string
 	StartsOn            pgtype.Date
 	EndsOn              pgtype.Date
@@ -166,10 +234,11 @@ type GetFirstPrimaryAssignmentRow struct {
 	ManagerName         string
 }
 
-// The first primary row of the employee, with the names of its references.
-func (q *Queries) GetFirstPrimaryAssignment(ctx context.Context, arg GetFirstPrimaryAssignmentParams) (GetFirstPrimaryAssignmentRow, error) {
-	row := q.db.QueryRow(ctx, getFirstPrimaryAssignment, arg.EmployeeID, arg.TypeCode)
-	var i GetFirstPrimaryAssignmentRow
+// The first primary row of the employee (a null on_date), or the one in force on on_date, with the names of
+// its references. The detail asks for today; the create asks for the first row.
+func (q *Queries) GetPrimaryAssignment(ctx context.Context, arg GetPrimaryAssignmentParams) (GetPrimaryAssignmentRow, error) {
+	row := q.db.QueryRow(ctx, getPrimaryAssignment, arg.EmployeeID, arg.TypeCode, arg.OnDate)
+	var i GetPrimaryAssignmentRow
 	err := row.Scan(
 		&i.ID,
 		&i.StartsOn,
@@ -188,23 +257,6 @@ func (q *Queries) GetFirstPrimaryAssignment(ctx context.Context, arg GetFirstPri
 		&i.ManagerNumber,
 		&i.ManagerName,
 	)
-	return i, err
-}
-
-const getLocationForCreate = `-- name: GetLocationForCreate :one
-SELECT company_id, time_zone, active FROM locations WHERE id = $1
-`
-
-type GetLocationForCreateRow struct {
-	CompanyID string
-	TimeZone  string
-	Active    bool
-}
-
-func (q *Queries) GetLocationForCreate(ctx context.Context, id string) (GetLocationForCreateRow, error) {
-	row := q.db.QueryRow(ctx, getLocationForCreate, id)
-	var i GetLocationForCreateRow
-	err := row.Scan(&i.CompanyID, &i.TimeZone, &i.Active)
 	return i, err
 }
 
@@ -360,6 +412,135 @@ func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfilePa
 	return err
 }
 
+const listEmployees = `-- name: ListEmployees :many
+
+SELECT e.id, e.employee_number, e.full_name, e.preferred_name, e.status, e.join_date,
+       c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
+       COALESCE(d.id, '')::text AS division_id, COALESCE(d.name, '')::text AS division_name,
+       COALESCE(p.id, '')::text AS position_id, COALESCE(p.name, '')::text AS position_name,
+       COALESCE(l.id, '')::text AS location_id, COALESCE(l.name, '')::text AS location_name
+FROM employees e
+JOIN companies c ON c.id = e.company_id
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = $1 AND x.period @> $2::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+LEFT JOIN divisions d ON d.id = pa.division_id
+LEFT JOIN positions p ON p.id = pa.position_id
+LEFT JOIN locations l ON l.id = pa.location_id
+WHERE ($3::boolean OR e.company_id = ANY($4::text[]))
+  AND ($5::text IS NULL OR e.company_id = $5::text)
+  AND ($6::text IS NULL OR e.status::text = $6::text)
+  AND ($7::text IS NULL OR pa.division_id = $7::text)
+  AND ($8::text IS NULL OR pa.location_id = $8::text)
+  AND ($9::text IS NULL
+       OR e.full_name ILIKE $9::text
+       OR e.employee_number ILIKE $10::text)
+ORDER BY
+  CASE WHEN $11::text = 'employee_number' AND $12::text = 'asc' THEN e.employee_number END ASC,
+  CASE WHEN $11::text = 'employee_number' AND $12::text = 'desc' THEN e.employee_number END DESC,
+  CASE WHEN $11::text = 'full_name' AND $12::text = 'asc' THEN e.full_name END ASC,
+  CASE WHEN $11::text = 'full_name' AND $12::text = 'desc' THEN e.full_name END DESC,
+  CASE WHEN $11::text = 'join_date' AND $12::text = 'asc' THEN e.join_date END ASC,
+  CASE WHEN $11::text = 'join_date' AND $12::text = 'desc' THEN e.join_date END DESC,
+  CASE WHEN $11::text = 'status' AND $12::text = 'asc' THEN e.status::text END ASC,
+  CASE WHEN $11::text = 'status' AND $12::text = 'desc' THEN e.status::text END DESC,
+  e.id ASC
+LIMIT $14 OFFSET $13
+`
+
+type ListEmployeesParams struct {
+	TypeCode      string
+	Today         pgtype.Date
+	ScopeAll      bool
+	CompanyIds    []string
+	CompanyID     pgtype.Text
+	Status        pgtype.Text
+	DivisionID    pgtype.Text
+	LocationID    pgtype.Text
+	NamePattern   pgtype.Text
+	NumberPattern pgtype.Text
+	SortBy        string
+	SortOrder     string
+	RowOffset     int32
+	RowLimit      int32
+}
+
+type ListEmployeesRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+	PreferredName  pgtype.Text
+	Status         EmployeeStatus
+	JoinDate       pgtype.Date
+	CompanyID      string
+	CompanyCode    string
+	CompanyName    string
+	DivisionID     string
+	DivisionName   string
+	PositionID     string
+	PositionName   string
+	LocationID     string
+	LocationName   string
+}
+
+// ── the list (BR14, BR22, D10) ───────────────────────────────────────────────────────────────────────
+// Both queries take the company scope of the actor (ADR 0035): scope_all or the company_ids of the access list.
+// The division, position, and location come from the primary assignment in force on today (organization BR4).
+// A search is a substring match of the name (ILIKE, the trigram index) or a prefix match of the number; the
+// caller escapes LIKE wildcards. The sort keys are fixed CASE branches (D05); id breaks every tie (D10).
+func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([]ListEmployeesRow, error) {
+	rows, err := q.db.Query(ctx, listEmployees,
+		arg.TypeCode,
+		arg.Today,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.CompanyID,
+		arg.Status,
+		arg.DivisionID,
+		arg.LocationID,
+		arg.NamePattern,
+		arg.NumberPattern,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEmployeesRow{}
+	for rows.Next() {
+		var i ListEmployeesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.PreferredName,
+			&i.Status,
+			&i.JoinDate,
+			&i.CompanyID,
+			&i.CompanyCode,
+			&i.CompanyName,
+			&i.DivisionID,
+			&i.DivisionName,
+			&i.PositionID,
+			&i.PositionName,
+			&i.LocationID,
+			&i.LocationName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockActorAccount = `-- name: LockActorAccount :exec
 
 
@@ -374,6 +555,34 @@ SELECT id FROM accounts WHERE id = $1::text FOR KEY SHARE
 func (q *Queries) LockActorAccount(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, lockActorAccount, id)
 	return err
+}
+
+const lockEmployee = `-- name: LockEmployee :one
+
+SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = $1 FOR UPDATE
+`
+
+type LockEmployeeRow struct {
+	ID             string
+	EmployeeNumber string
+	CompanyID      string
+	AccountID      pgtype.Text
+	Status         EmployeeStatus
+}
+
+// ── the edit of personal data (BR21) ─────────────────────────────────────────────────────────────────
+// Lock step 3 (D14). The company never changes (BR4), so the scope check can read it from the locked row.
+func (q *Queries) LockEmployee(ctx context.Context, id string) (LockEmployeeRow, error) {
+	row := q.db.QueryRow(ctx, lockEmployee, id)
+	var i LockEmployeeRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeNumber,
+		&i.CompanyID,
+		&i.AccountID,
+		&i.Status,
+	)
+	return i, err
 }
 
 const nextEmployeeNumber = `-- name: NextEmployeeNumber :one
@@ -406,5 +615,70 @@ type TakeRequestLockParams struct {
 // namespace of the registry (backend-database), the second the hash of "<actor id>:<key>".
 func (q *Queries) TakeRequestLock(ctx context.Context, arg TakeRequestLockParams) error {
 	_, err := q.db.Exec(ctx, takeRequestLock, arg.Namespace, arg.RequestKey)
+	return err
+}
+
+const updateEmployeePersonal = `-- name: UpdateEmployeePersonal :exec
+UPDATE employees SET
+    full_name = CASE WHEN $1::boolean THEN $2::text ELSE full_name END,
+    preferred_name = CASE WHEN $3::boolean THEN $4::text ELSE preferred_name END,
+    birth_date = CASE WHEN $5::boolean THEN $6::date ELSE birth_date END,
+    gender = CASE WHEN $7::boolean THEN $8::gender ELSE gender END,
+    phone = CASE WHEN $9::boolean THEN $10::text ELSE phone END,
+    personal_email = CASE WHEN $11::boolean THEN $12::text ELSE personal_email END,
+    updated_at = now()
+WHERE id = $13
+`
+
+type UpdateEmployeePersonalParams struct {
+	SetFullName      bool
+	FullName         string
+	SetPreferredName bool
+	PreferredName    pgtype.Text
+	SetBirthDate     bool
+	BirthDate        pgtype.Date
+	SetGender        bool
+	Gender           NullGender
+	SetPhone         bool
+	Phone            pgtype.Text
+	SetPersonalEmail bool
+	PersonalEmail    pgtype.Text
+	ID               string
+}
+
+// One statement for the six personal fields: a set_* flag keeps the stored value when it is false.
+func (q *Queries) UpdateEmployeePersonal(ctx context.Context, arg UpdateEmployeePersonalParams) error {
+	_, err := q.db.Exec(ctx, updateEmployeePersonal,
+		arg.SetFullName,
+		arg.FullName,
+		arg.SetPreferredName,
+		arg.PreferredName,
+		arg.SetBirthDate,
+		arg.BirthDate,
+		arg.SetGender,
+		arg.Gender,
+		arg.SetPhone,
+		arg.Phone,
+		arg.SetPersonalEmail,
+		arg.PersonalEmail,
+		arg.ID,
+	)
+	return err
+}
+
+const updateProfileName = `-- name: UpdateProfileName :exec
+UPDATE users SET first_name = $1, last_name = $2::text, updated_at = now()
+WHERE account_id = $3
+`
+
+type UpdateProfileNameParams struct {
+	FirstName string
+	LastName  pgtype.Text
+	AccountID string
+}
+
+// Keeps the profile name of the login account in step with the full name (create splits it the same way).
+func (q *Queries) UpdateProfileName(ctx context.Context, arg UpdateProfileNameParams) error {
+	_, err := q.db.Exec(ctx, updateProfileName, arg.FirstName, arg.LastName, arg.AccountID)
 	return err
 }
