@@ -15,7 +15,7 @@ Imports the standard library and `platform/httpx` only. No module import (A08).
 | `ReadUpload(r *http.Request, spec Spec, lim Limits) (*Table, error)` | Reads the multipart field `file` (exactly one), checks size and text type, then calls `Read` | BR2, S06, S19 |
 | `Read(src io.Reader, spec Spec, lim Limits) (*Table, error)` | Strip BOM, read the separator, check the header, skip blank and `#` rows, check cell counts, count rows against the cap. Wraps `src` in a limit reader of `MaxBytes+1` | BR2–BR6 |
 | `Table{Headers []string, Rows []Row, Separator rune}` and `Table.Col(name string) int` | `Headers` hold the canonical names in file order. `Col` returns the index or -1 | BR4 |
-| `Row{Number int, Cells []string}` | `Number` is the source line (BR6). `Cells` are trimmed at the ends | BR6 |
+| `Row{Number int, Cells []string}` | `Number` is the source line (BR6). `Cells` hold the trimmed values: `Read` trims all Unicode white space at both ends of every cell before it stores the cell. `CheckRow` and `CheckFormula` then see the trimmed value (BR7) | BR6 |
 | `CheckFormula(cell string) bool` | True when the cell breaks BR7 | BR7 |
 | `CheckRow(t *Table, row Row, issues *Issues)` | Runs `CheckFormula` on every cell and adds a `FORMULA_CHARACTER` issue per cell. A cell in a `SignedColumns` column may start with `+` or `-` when it is a number or phone number. A module calls it first, then runs its own rules | BR7, BR8 |
 | `Issue{Row int, Column string, Code string, Severity}` | `Column` is the canonical header name or empty. `Severity` is `SeverityError` or `SeverityWarning` | BR8 |
