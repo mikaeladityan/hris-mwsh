@@ -410,6 +410,14 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 | `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
 | `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
 
+The job `employee-import` (`docs/modules/employee/README.md` → Import delta) registers three more parameters. Each has the global scope level only, is not sensitive, and has no approval flow. They are `planned` (the plan path is written when `feature-plan` creates it). `employee.password_change.deadline_days` is a user decision (30 days); the two import numbers are ASSUMPTION A13 of the employee README, accepted at its Ready.
+
+| Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|---|
+| `employee.import.max_rows` | `employee` | integer, unit rows | 1 to 2000 (the upper bound keeps the publish transaction and the 2 MiB file limit in step) | global | no | 500 | planned |
+| `employee.import.retention_days` | `employee` | integer, unit days | 1 to 365 | global | no | 30 | planned |
+| `employee.password_change.deadline_days` | `employee` | integer, unit days | 1 to 365 | global | no | 30 | planned |
+
 ## Open questions
 
 - None.

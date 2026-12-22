@@ -5,7 +5,7 @@ After the contract lock, the source of truth is the OpenAPI path file
 `apps/api/internal/modules/employee/routes.go`. This file lists endpoints, permissions, and error
 cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
-Every item is `implemented`.
+Every item is `implemented`, except the items marked `planned` (job `employee-import`; the plan path is written when `feature-plan` creates it).
 
 Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. The state-change route also has
 `ForbidActAs` (a state change during act-as is refused, as the approve routes of `settings`).
@@ -45,6 +45,46 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 
 `page × take` stays at or below 10,000 (D10, ADR 0013).
 
+## Import endpoints (planned)
+
+Base path `/api/app/employee/import` and one action under `employees`. Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` (or `RequireAnyPerm`) → guards → `Validate`. The approve and reject routes also run `ForbidActAs` (an act-as token never decides a batch, as the approve routes of `settings`, BR37 there). Every batch endpoint answers 404 for a batch that the actor may not read (BR25, BR30).
+
+Readers: a holder of `employee:import` reads only the batches that its account uploaded; a holder of `employee:import:approve` reads every batch whose resolved companies are all in its company access list. A holder of both reads the union. A batch with a row that names a company outside the list is invisible to that actor (404).
+
+| Method | Path | Purpose | Permission | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/employee/import/config` | The ordered column list with required marks (always-required fields plus `employee.required_fields`), `template_version`, the file limit, and `max_rows`. The wizard shows it; the web keeps no copy (BR26) | `employee:import` | 200 | 401, 403 |
+| GET | `/api/app/employee/import/template` | The CSV template (BR27): header row, the `#` mark row, the `#` example row. Content type `text/csv`. No activity line | `employee:import` | 200 | 401, 403 |
+| POST | `/api/app/employee/import/batches` | Upload one CSV (multipart `file`). Parse, validate, stage in one transaction. Answers the batch summary (BR24–BR28, BR34) | `employee:import` | 201 | 400, 401, 403, 413 |
+| GET | `/api/app/employee/import/batches` | List; `status`, `uploader` (`me`), `page`, `take`, `sortBy`, `sortOrder` | `employee:import` or `employee:import:approve` | 200 | 401, 403, 422 |
+| GET | `/api/app/employee/import/batches/{id}` | Batch detail: state, counts, companies, template version, `content_hash`, decision and result fields. The screen polls it (BR40) | same | 200 | 401, 403, 404 |
+| GET | `/api/app/employee/import/batches/{id}/rows` | Staged rows, paged, with `state` (`all`, `error`, `warning`, `duplicate`, `ready`), `page`, `take`, `sortBy`, `sortOrder`. Empty after the retention (BR36) | same | 200 | 401, 403, 404, 422 |
+| POST | `/api/app/employee/import/batches/{id}/submit` | STAGED → SUBMITTED. Body: `content_hash`, `warnings_acknowledged` (BR31, BR34) | `employee:import` (own batch) | 200 | 401, 403, 404, 409, 422 |
+| POST | `/api/app/employee/import/batches/{id}/approve` | SUBMITTED → APPROVED and the publish job in one transaction. Body: `content_hash` (BR31, BR32) | `employee:import:approve` | 202 | 401, 403, 404, 409 |
+| POST | `/api/app/employee/import/batches/{id}/reject` | SUBMITTED → REJECTED. Body: `reason` (required, max 500) | `employee:import:approve` | 200 | 401, 403, 404, 409, 422 |
+| POST | `/api/app/employee/import/batches/{id}/cancel` | STAGED or SUBMITTED → CANCELLED, own batch | `employee:import` | 200 | 401, 403, 404, 409 |
+| POST | `/api/app/employee/employees/{id}/account/reactivate` | Enable again an account that the password deadline disabled (BR39). No body | `employee:manage` | 200 | 401, 403, 404, 409 |
+
+The approve call answers 202 with the batch and its state `APPROVED` (queued; the job moves it to `PUBLISHING`). It never answers the HTTP status of the service (L358). A repeated approve answers 409 (the state moved), never a second job (BR35).
+
+The upload is a multipart route with its own limit of 2 MiB plus the multipart envelope. The path goes into `uploadPaths` in `apps/api/internal/app/app.go` (S06, S19). The server checks the size first, then the content type by the header bytes (text, no NUL byte), then the row limit (BR24). The BFF file route forwards the file; the template download uses a BFF download route (ADR 0033).
+
+`content_hash` is the SHA-256 of the canonical JSON of the staged rows as tuples (row number and every raw cell as JSON strings or `null`), computed at staging and stored. Submit and approve send the value that the screen read. The server recomputes the hash from the rows and compares it with the stored value and with the body value (BR31, L267).
+
+Notification link: the message of the password deadline (BR38) links to `/employee/$id`.
+
+## List query of the batches (planned)
+
+| Param | Values | Default |
+|---|---|---|
+| `page`, `take` | page ≥ 1; take 1–100 | 1, 25 |
+| `sortBy` | `created_at`, `status`, `total_rows` | `created_at` |
+| `sortOrder` | `asc`, `desc` | `desc` |
+| `status` | the nine batch states | all |
+| `uploader` | `me` | all (an approver); own batches only (an uploader) |
+
+`page × take` stays at or below 10,000 (D10, ADR 0013). The rows list has the same window rule, with `sortBy` = `row_number` only.
+
 ## Account effects of a call
 
 | Call | Account change (BR10, BR12) |
@@ -52,8 +92,11 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 | POST create, join date today or earlier | account ACTIVE with the default password and the flag |
 | POST create, join date in the future | account PENDING |
 | POST status → SUSPENDED, OFFBOARDING, INACTIVE | account SUSPENDED, refresh tokens revoked, revocation time stamped |
-| POST status → ACTIVE | account ACTIVE |
+| POST status → ACTIVE | account ACTIVE, unless the account carries the password-deadline mark (BR39): then it stays SUSPENDED (planned). When the account becomes ACTIVE with the flag true, the period of BR37 starts (planned) |
 | POST status → CANCELLED | account deleted, `employees.account_id` set to null |
+| POST `/employees/{id}/account/reactivate` (planned) | account ACTIVE, mark cleared, flag unchanged, a new period starts (BR39) |
+| Import publish job (planned) | one account per created row, as the create (BR10): ACTIVE with the flag, or PENDING |
+| Password deadline job (planned) | account SUSPENDED, sessions revoked, mark set (BR37) |
 
 ## Changes to endpoints of other modules
 
@@ -64,6 +107,9 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 | `auth` | login and `GET /api/app/me` responses | Add `must_change_password` | no (additive) |
 | `me` | `PATCH /api/app/me/password` | Clears the flag, revokes the other sessions, logs one line; the new password must differ from the default (BR23) | no |
 | all `/api/app/*` | middleware `RequireActive` | Answers 403 `PASSWORD_CHANGE_REQUIRED` while the flag is true, except the routes of BR23 | yes for a flagged account only (intended) |
+| `employee` (own) | `GET /api/app/employee/employees/{id}` | The `account` object gains `locked_for_default_password` (boolean) and `password_change_due_at` (date, null when there is no running period). Planned | no (additive; the web client is changed in the same plan) |
+| `me` | `PATCH /api/app/me/password` | Also clears the start of the period of BR37 (planned) | no |
+| `employee` (own) | all import routes | Not on the allowlist of BR23: a flagged account cannot call them | no |
 
 ## Error cases
 
@@ -76,6 +122,17 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 | 409 | `ACCOUNT_MANAGED_BY_EMPLOYEE` | A User menu write on an employee account | implemented |
 | 422 | `EMPLOYEE_NUMBER_EXHAUSTED` | The sequence of the company passed the width of `employee.number.format` (BR3, AC44). Nothing is saved. HR widens the width in Settings and retries | implemented |
 | 422 | `VALIDATION_ERROR` | Missing required field (names in `details`), unknown key, invalid transition, inactive reason, company mismatch, no Jabatan for the pair | implemented |
+| 400 | `IMPORT_HEADER_INVALID` | A required header is missing, a header is duplicated or unknown (the header name is in `details`; BR26, AC49) | planned |
+| 400 | `IMPORT_FILE_INVALID` | Not a text CSV, no data row, or a line with the wrong number of cells (AC47, AC51) | planned |
+| 413 | `IMPORT_FILE_TOO_LARGE` | The file is over 2 MiB (BR24, AC47) | planned |
+| 413 | `IMPORT_ROW_LIMIT` | More data rows than `employee.import.max_rows` (BR24, AC46) | planned |
+| 409 | `IMPORT_CONTENT_CHANGED` | The `content_hash` of the body differs from the staged rows (BR31, AC65) | planned |
+| 409 | `CONFLICT` | The batch state does not allow the call (AC58, AC74); the account is not locked or the employee is not ACTIVE (AC79) | planned |
+| 422 | `IMPORT_NOT_SUBMITTABLE` | A submit with error rows, or with no creatable row (BR31, AC64, AC73) | planned |
+| 422 | `IMPORT_WARNINGS_NOT_ACKNOWLEDGED` | A submit with warning rows and `warnings_acknowledged` false (BR34, AC72) | planned |
+| 422 | `VALIDATION_ERROR` | A reject without a reason (AC64) | planned |
+
+Row errors are not HTTP errors: the upload answers 201 and the rows carry their `issues` (column and a fixed code). The result of a failed publish holds `failed_row_number` and a fixed `failed_code`, never a cell value (BR32).
 
 Idempotency (S11): the create stores `(actor account id, idempotency_key, request hash, employee id)` with a unique key
 in the same transaction as every create record (`data.md`). A failed create leaves no key row. The same key and the same
@@ -100,3 +157,4 @@ One list. `RequireActive` answers 403 `PASSWORD_CHANGE_REQUIRED` for every other
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-22 | New paths `employee.yaml`; new keys; `must_change_password`; 409 on the User menu writes | no (flag: intended 403 for a flagged account) | [`2026-12-22-hr-core`](../../plans/2026-12-22-hr-core.md) |
+| planned | Import paths and schemas in `employee.yaml`; keys `employee:import` and `employee:import:approve` in `permissions.yaml`; the column list as an enum with the parity check; `account.locked_for_default_password` and `password_change_due_at`; the reactivate path | no (additive) | planned (the plan of job `employee-import`) |

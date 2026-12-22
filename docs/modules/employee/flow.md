@@ -1,6 +1,6 @@
 # Employee — Flow
 
-Every item is `implemented`. Rules: [README](README.md) (BR, AC). Endpoints: [api.md](api.md). Tables: [data.md](data.md).
+Every item is `implemented`, except the items marked `planned` (job `employee-import`). Rules: [README](README.md) (BR, AC). Endpoints: [api.md](api.md). Tables: [data.md](data.md).
 
 ## State machine (BR5, BR12)
 
@@ -99,11 +99,140 @@ The User menu takes only steps 4 and 5 in that same relative order, so it cannot
 
 A missing allowlist entry fails closed. A new route is blocked until someone adds it on purpose.
 
+## Import batch (planned)
+
+### Batch state machine (BR29)
+
+```mermaid
+stateDiagram-v2
+    [*] --> STAGED: upload
+    STAGED --> SUBMITTED: submit
+    STAGED --> CANCELLED: cancel
+    STAGED --> EXPIRED: cleanup job
+    SUBMITTED --> APPROVED: approve
+    SUBMITTED --> REJECTED: reject
+    SUBMITTED --> CANCELLED: cancel
+    SUBMITTED --> EXPIRED: cleanup job
+    APPROVED --> PUBLISHING: worker starts
+    PUBLISHING --> PUBLISHED: commit
+    PUBLISHING --> FAILED: row or system failure
+```
+
+PUBLISHED, REJECTED, CANCELLED, FAILED, and EXPIRED are final. A final batch changes no more; only its rows are purged (BR36). A FAILED batch is not retried: the uploader fixes the cause and uploads the file again (the duplicate rule then skips anything that was created, so the second upload creates only the missing rows; AC73).
+
+| From → To | Actor | Guard |
+|---|---|---|
+| (new) → STAGED | uploader | file valid (BR24, BR26); rows staged in one transaction |
+| STAGED → SUBMITTED | uploader (`employee:import`, own batch) | 0 error rows, at least 1 READY row, warnings acknowledged when `warning_rows` > 0, `content_hash` equal (BR31, BR34) |
+| SUBMITTED → APPROVED | holder of `employee:import:approve`, any account with the key (BR31) | `content_hash` equal; every company of the batch in the actor's list; the publish job is inserted in the same transaction (`InsertTx`, unique by batch id) |
+| SUBMITTED → REJECTED | holder of `employee:import:approve` | reason required |
+| STAGED or SUBMITTED → CANCELLED | uploader | own batch |
+| APPROVED → PUBLISHING → PUBLISHED or FAILED | publish worker | conditional updates (D12) |
+| STAGED or SUBMITTED → EXPIRED | cleanup job | not updated for `employee.import.retention_days` |
+
+### Upload and staging sequence (BR24–BR28, BR34)
+
+```mermaid
+sequenceDiagram
+    participant U as Uploader
+    participant API as POST /import/batches
+    participant DB as Postgres
+    U->>API: multipart file
+    API->>API: check size 2 MiB, text type, header list (BR26), row cap (BR24), comment rows skipped
+    API->>DB: BEGIN
+    API->>DB: read Settings (required_fields, max_rows) and the uploader scope
+    API->>DB: ResolveImportMasterData, FindExistingEmails, FindNameBirthMatches (one batched query each)
+    API->>API: per row validation with the rules of the create function (BR28), pure code, no query in the loop
+    API->>DB: InsertImportBatch and InsertImportRows (one statement), activity line "upload"
+    API->>DB: COMMIT
+    API-->>U: 201 batch summary (counts, content_hash, no cell values in issues)
+```
+
+The validation functions are the ones that the create function calls (required fields of BR9, formats, the delegation rule), so a row that passes the staging passes the publish unless data changed in between (BR33). The staging reads no lock. A parse failure or a header error rolls nothing back because nothing was written yet.
+
+### Submit, approve, and publish sequence (BR31–BR35)
+
+```mermaid
+sequenceDiagram
+    participant M as Approver
+    participant API as POST /batches/{id}/approve
+    participant DB as Postgres
+    participant W as River worker (employee-import-publish)
+    M->>API: content_hash
+    API->>DB: BEGIN, lock the batch row (step 0), check scope and state SUBMITTED
+    API->>DB: recompute hash of the rows, compare with stored and body value
+    API->>DB: TransitionImportBatch SUBMITTED to APPROVED, store decision and approved hash
+    API->>DB: InsertTx publish job (unique by batch id), activity line "approve"
+    API->>DB: COMMIT
+    API-->>M: 202 state APPROVED
+    W->>DB: BEGIN, lock the batch row (step 0), TransitionImportBatch APPROVED to PUBLISHING (no row = already done, stop)
+    W->>DB: re-check (BR33): hash, scope of the uploader, assignable Jabatan, free emails, master data, required fields, row cap
+    W->>DB: for each READY row in order (company_id, row_number): createRecords (BR8, BR10), SetImportRowEmployee
+    W->>DB: counters, PUBLISHED, created_count, activity line "publish", COMMIT
+    Note over W,DB: Any row error rolls the whole transaction back. A second transaction then marks FAILED with failed_row_number and failed_code
+```
+
+Rules of the publish transaction:
+
+1. One transaction holds all rows (BR32). Its length is bounded by `employee.import.max_rows`.
+2. The actor of the create function is the uploader. The worker loads the uploader's permissions and company access list fresh from Postgres (the shape of the `auth.User` that `createRecords` takes). A uploader without an account, without `employee:import`, or without the keys of a Jabatan fails the batch (BR33, AC70). The approver is only recorded.
+3. The default password is hashed once per job, before the transaction, and the same hash string is stored for every new account (S25). The hash is of the shared default password, so the shared value reveals nothing that the default does not reveal (accepted risk R1). One hash replaces up to `max_rows` hash calls of about 50 ms each inside the lock window.
+4. Rows are processed in the order `(company_id, row_number)`. The counter row of each company is then taken in ascending company id (lock step 6), and the numbers inside one company follow the file order (AC66). The companies of rows with a manager take the company advisory lock (step 2) first, in ascending id.
+5. SOP deviation of D09 (a per-row call of a shared helper inside a bulk writer, L145), accepted for this job: the rules of BR32 require the same create function as the form (DRY, BR8). The rows hold resolved ids, so the loop reads no master data. Each row still runs the statements of `createRecords` (counter, account, profile, access row, employee, history, assignment). The bound is the row cap and the job context (not a request, J01). The `ARC` plan task measures 500 rows on the test database and reports the time. If the time is over 60 s, the next step is a batched variant of the inserts, which stays out of this job.
+6. A transient error (database down, a lost connection) returns the error, so River retries (J05). The state check at the start makes a retry safe: a batch that already moved past APPROVED stops. On the last attempt the worker marks the batch FAILED with `failed_code` `INTERNAL` in a separate transaction, so the batch never stays in PUBLISHING (J10).
+7. A business failure (a row that no longer passes) marks FAILED and ends the job with a cancel result (`river.JobCancel`), because a retry cannot succeed (J05).
+
+Design note on BR35: the create function stores an `employee_create_requests` row only for a request that carries a key. The import carries none per row. The same outcome comes from two guards: the batch state moves APPROVED to PUBLISHING to PUBLISHED inside the same transaction as the employees (a rerun of a committed job stops at the state check), and `employee_import_rows.employee_id` has a partial unique index. Both fail closed, so a retry never makes a second employee for a row (AC74).
+
+### Lock order of the import (planned; extends the table above)
+
+| Step | Lock | Taken by |
+|---|---|---|
+| 0 | Batch row (`FOR UPDATE`) | submit, approve, reject, cancel, publish worker, expiry. No other transaction of `employee` or `organization` takes it |
+| 2 | Company advisory lock of each company that has a row with a manager, ascending company id | publish worker |
+| 5 | `RBAC_GRANT` | publish worker (taken by `createRecords` on the first row, held to COMMIT) |
+| 6 | Number counter row of each company, ascending company id (by the row order) | publish worker |
+
+Step 0 comes before every other step and no step takes a lower number after a higher one, so no wait cycle forms with the create or the state change. The publish worker takes no step 1 (no request key), 3, or 4 (new employees and new accounts only). The deadline job and the reactivation take step 3 (employee row) and then touch the account row with a conditional UPDATE; the reactivation sets no session state, so it needs no step 4. The deadline job takes step 4 (`LockSessions`) before it revokes the sessions, as the state change does. This design takes no new advisory namespace; `ARC` registers none in the lock registry.
+
+### Cleanup job (BR36)
+
+| Job | Schedule | Work | Idempotency |
+|---|---|---|---|
+| `employee-import-cleanup` | daily 00:20 `BUSINESS_TIME_ZONE`, fixed periodic ID | 1. Move STAGED and SUBMITTED batches not updated for `retention_days` to EXPIRED (conditional update). 2. For final batches older than `retention_days` with `rows_purged_at` null, delete the rows in chunks and set `rows_purged_at`. One activity line per run with the counts | The conditional update and the `rows_purged_at` guard make a rerun safe |
+
+## Password deadline (planned)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running: account ACTIVE with the flag (since set)
+    Running --> Cleared: password changed (flag false, since null)
+    Running --> Locked: deadline passed, job (SUSPENDED, mark set)
+    Locked --> Running: HR reactivates (ACTIVE, mark cleared, since = now)
+    Locked --> Locked: employee state change to ACTIVE (mark stays, account stays SUSPENDED)
+```
+
+| Event | Effect on `default_password_since` | Source |
+|---|---|---|
+| Create or start job makes the account ACTIVE with the flag | set to now | BR10, BR37 |
+| Employee moves SUSPENDED to ACTIVE, account has the flag and no mark | set to now (a new period) | BR12, BR37 |
+| Employee moves to ACTIVE and the account carries the mark | unchanged; the account stays SUSPENDED | BR39, AC80 |
+| Password changed | set to null | BR23, BR37 |
+| Deadline job locks the account | set to null, mark set | BR37 |
+| HR reactivates | mark cleared, set to now | BR39 |
+
+The deadline job processes each account in its own transaction: employee row lock (step 3), session lock (step 4), the conditional `LockAccountForDeadline`, `RevokeSessions`, one activity line, and the notification through `notify.Pusher.InsertAndPush` to the holders of `employee:manage` of the company (BR38; the recipients query is `ListEmployeeManageHolders`). A row whose conditional update affects 0 rows is skipped (an account that changed its password a second earlier). The notification is inserted in the same transaction; the push send jobs follow after the commit through the existing fan-out job (J02). A failed account is logged and the next runs; the job returns an error at the end when any account failed, so River retries and the conditional update keeps the rerun safe (J03).
+
+An employee in a final state (INACTIVE, CANCELLED) has a SUSPENDED or deleted account, so the job never selects it. The recipient list can be empty (no holder in the company); the account is still locked and the activity line is written.
+
 ## Jobs
 
 | Job | Schedule | Work | Idempotency |
 |---|---|---|---|
-| `employee-start` | daily, `BUSINESS_TIME_ZONE` (default `Asia/Jakarta`), fixed periodic ID | Select `PRE_ONBOARDING` rows with `join_date <= today`. For each, one transaction: conditional UPDATE, account `ACTIVE`, history row `START_DATE`. A row that fails the BR9 check stays and gets a log line | The conditional UPDATE (D12) makes a rerun safe |
+| `employee-start` | daily, `BUSINESS_TIME_ZONE` (default `Asia/Jakarta`), fixed periodic ID | Select `PRE_ONBOARDING` rows with `join_date <= today`. For each, one transaction: conditional UPDATE, account `ACTIVE`, history row `START_DATE`. A row that fails the BR9 check stays and gets a log line. Planned: the account that becomes ACTIVE with the flag also gets `default_password_since` = now | The conditional UPDATE (D12) makes a rerun safe |
+| `employee-import-publish` (planned) | on demand: `InsertTx` in the approve transaction, unique by batch id (args hold the batch id only, J04) | The publish transaction above; `MaxAttempts` 3 | The state check, the unique job, and the partial unique index (BR35) |
+| `employee-import-cleanup` (planned) | daily 00:20 `BUSINESS_TIME_ZONE`, fixed periodic ID | Expiry and row purge (BR36) | Conditional update and `rows_purged_at` |
+| `employee-password-deadline` (planned) | daily 00:30 `BUSINESS_TIME_ZONE`, fixed periodic ID (after `employee-start`, 00:05) | Lock the accounts past the deadline, revoke sessions, notify (BR37, BR38) | The conditional update (D12) |
 
 ## Cross-module calls
 
@@ -113,5 +242,8 @@ A missing allowlist entry fails closed. A new route is blocked until someone add
 | `employee` | `platform/placement` (first primary assignment, Jabatan resolve) | Shared with `organization` |
 | `user` | `platform/accountadmin` | Role, status, and delete answer 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` for a linked account (BR13) |
 | `auth`, `me` | `accounts.must_change_password` | Expose the flag; the password change clears it |
+| `employee` (planned) | `platform/notify` (`Pusher.InsertAndPush`) | The deadline job writes the notification and the push through the shared package (A02, A08); no `me` import |
+| `employee` (planned) | `platform/hrsettings` (new keys), `platform/accountadmin` (`SetStatus`, `RevokeSessions`, `LockSessions`) | The reader of the three new parameters; the new `accountadmin` function sets the two deadline columns, so `user` and `employee` share it |
+| `employee` (planned) | `platform/jobs` (kind constants `KindEmployeeImportPublish`, `KindEmployeeImportCleanup`, `KindEmployeePasswordDeadline`), `cmd/worker/jobs.go` | J07 |
 
 The caller passes `store.DBTX`; the shared code never opens its own transaction (A08).
