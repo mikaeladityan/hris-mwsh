@@ -14,7 +14,14 @@ var testSpec = Spec{
 
 var testLimits = Limits{MaxBytes: 64 << 10, MaxRows: 100}
 
-func mustFileError(t *testing.T, err error, status int, code string) *FileError {
+// mustFileError checks that err is a *FileError with the status and the code.
+func mustFileError(t *testing.T, err error, status int, code string) {
+	t.Helper()
+	_ = fileErrorOf(t, err, status, code)
+}
+
+// fileErrorOf is mustFileError that also returns the error, for a test that reads Detail or Line.
+func fileErrorOf(t *testing.T, err error, status int, code string) *FileError {
 	t.Helper()
 	var fe *FileError
 	if !errors.As(err, &fe) {
@@ -144,21 +151,21 @@ func TestReadColumnAndCellCeilings(t *testing.T) {
 func TestReadHeaderInvalid(t *testing.T) {
 	t.Run("missing required", func(t *testing.T) {
 		_, err := Read(strings.NewReader("CODE,NOTE\nA,B\n"), testSpec, testLimits)
-		fe := mustFileError(t, err, 400, CodeHeaderInvalid)
+		fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
 		if !strings.Contains(fe.Detail, "NAME") {
 			t.Fatalf("detail must name the header: %q", fe.Detail)
 		}
 	})
 	t.Run("duplicate", func(t *testing.T) {
 		_, err := Read(strings.NewReader("CODE,NAME,code\nA,B,C\n"), testSpec, testLimits)
-		fe := mustFileError(t, err, 400, CodeHeaderInvalid)
+		fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
 		if !strings.Contains(strings.ToUpper(fe.Detail), "CODE") {
 			t.Fatalf("detail = %q", fe.Detail)
 		}
 	})
 	t.Run("unknown", func(t *testing.T) {
 		_, err := Read(strings.NewReader("CODE,NAME,EXTRA\nA,B,C\n"), testSpec, testLimits)
-		fe := mustFileError(t, err, 400, CodeHeaderInvalid)
+		fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
 		if !strings.Contains(fe.Detail, "EXTRA") {
 			t.Fatalf("detail = %q", fe.Detail)
 		}
@@ -216,12 +223,12 @@ func TestReadSkipsCommentRowAfterTrim(t *testing.T) {
 // AC6
 func TestReadWrongCellCount(t *testing.T) {
 	_, err := Read(strings.NewReader("CODE,NAME\nA,B\nC\n"), testSpec, testLimits)
-	fe := mustFileError(t, err, 400, CodeFileInvalid)
+	fe := fileErrorOf(t, err, 400, CodeFileInvalid)
 	if fe.Line != 3 {
 		t.Fatalf("line = %d", fe.Line)
 	}
 	_, err = Read(strings.NewReader("CODE,NAME\nA,B,C\n"), testSpec, testLimits)
-	fe = mustFileError(t, err, 400, CodeFileInvalid)
+	fe = fileErrorOf(t, err, 400, CodeFileInvalid)
 	if fe.Line != 2 {
 		t.Fatalf("line = %d", fe.Line)
 	}

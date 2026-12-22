@@ -38,6 +38,8 @@ const (
 	KindNotificationPushFanout = "notification_push_fanout"
 	// KindNotificationPushSend sends one Web Push message to one subscription (BR41).
 	KindNotificationPushSend = "notification_push_send"
+	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
+	KindImportRunCleanup = "import_run_cleanup"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

@@ -49,7 +49,7 @@ func TestTemplateReadsBackWithNoDataRow(t *testing.T) {
 	}
 	spec := Spec{Required: []string{"CODE", "NAME"}, Optional: []string{"NOTE"}}
 	_, err := Read(bytes.NewReader(buf.Bytes()), spec, testLimits)
-	fe := mustFileError(t, err, 400, CodeFileInvalid)
+	fe := fileErrorOf(t, err, 400, CodeFileInvalid)
 	if fe.Detail != "no data row" {
 		t.Fatalf("detail = %q", fe.Detail)
 	}

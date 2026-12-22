@@ -13,6 +13,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -151,8 +152,8 @@ func (s *Store) Create(ctx context.Context, q store.DBTX, p CreateParams) (Run, 
 		Module:         p.Module,
 		ImportType:     p.ImportType,
 		OwnerAccountID: p.OwnerAccountID,
-		TotalRows:      int32(p.TotalRows),
-		ChunkTotal:     int32(chunks),
+		TotalRows:      clampInt32(p.TotalRows),
+		ChunkTotal:     clampInt32(chunks),
 		PayloadHash:    hash,
 		Preview:        p.Preview,
 		Payload:        p.Payload,
@@ -271,7 +272,7 @@ func (s *Store) AdvanceTx(ctx context.Context, tx store.DBTX, id string, done, t
 		return ErrNotFound
 	}
 	n, err := store.New(tx).AdvanceImportRun(ctx, store.AdvanceImportRunParams{
-		ChunksDone: int32(done), Progress: int16(progressOf(done, total)),
+		ChunksDone: clampInt32(done), Progress: int16(progressOf(done, total)), //nolint:gosec // progressOf returns 0 to 100
 		Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, ID: pgID,
 	})
 	if err != nil {
@@ -325,7 +326,7 @@ func (s *Store) Fail(ctx context.Context, id, code string) error {
 // returns the number deleted.
 func (s *Store) DeleteExpiredPreviews(ctx context.Context, batch int) (int64, error) {
 	return store.New(s.db).DeleteExpiredImportPreviews(ctx, store.DeleteExpiredImportPreviewsParams{
-		Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, Batch: int32(batch),
+		Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, Batch: clampInt32(batch),
 	})
 }
 
@@ -333,8 +334,19 @@ func (s *Store) DeleteExpiredPreviews(ctx context.Context, batch int) (int64, er
 // FinishedRetention (BR16). It returns the number deleted.
 func (s *Store) DeleteFinishedRuns(ctx context.Context, batch int) (int64, error) {
 	return store.New(s.db).DeleteFinishedImportRuns(ctx, store.DeleteFinishedImportRunsParams{
-		Cutoff: pgtype.Timestamptz{Time: s.now().Add(-FinishedRetention), Valid: true}, Batch: int32(batch),
+		Cutoff: pgtype.Timestamptz{Time: s.now().Add(-FinishedRetention), Valid: true}, Batch: clampInt32(batch),
 	})
+}
+
+// clampInt32 narrows an int to the int32 of the table columns without wrapping.
+func clampInt32(n int) int32 {
+	switch {
+	case n > math.MaxInt32:
+		return math.MaxInt32
+	case n < math.MinInt32:
+		return math.MinInt32
+	}
+	return int32(n) //nolint:gosec // bounded by the checks above
 }
 
 // progressOf is done of total as a whole percent, rounded half up: 1 of 3 is 33, 2 of 3 is 67.

@@ -8,7 +8,7 @@ import (
 // AC29
 func TestFileErrorIssue(t *testing.T) {
 	_, err := Read(strings.NewReader("CODE,NOTE\nA,B\n"), testSpec, testLimits)
-	fe := mustFileError(t, err, 400, CodeHeaderInvalid)
+	fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
 	got := fe.Issue()
 	if got.Row != 1 || got.Code != CodeHeaderInvalid || got.Severity != SeverityError {
 		t.Fatalf("Issue() = %+v", got)
@@ -53,7 +53,7 @@ func TestFileErrorDetailsCarryHeaderAndLine(t *testing.T) {
 
 func TestFileErrorMessageNeverHoldsCellText(t *testing.T) {
 	_, err := Read(strings.NewReader("CODE,NAME\nsecret-value\n"), testSpec, testLimits)
-	fe := mustFileError(t, err, 400, CodeFileInvalid)
+	fe := fileErrorOf(t, err, 400, CodeFileInvalid)
 	ae := fe.AppError()
 	if strings.Contains(ae.Message, "secret-value") || strings.Contains(fe.Detail, "secret-value") {
 		t.Fatal("cell text leaked")
