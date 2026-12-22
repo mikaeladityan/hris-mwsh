@@ -1,6 +1,5 @@
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
-import { useCommandKey } from "@/hooks/use-command-key";
 import { RBAC_KEYS } from "@/features/rbac/rbac-keys";
 
 /** Query roots of the Settings sub-features. Every Settings query key starts with one of them (FD05). */
@@ -32,11 +31,6 @@ export const SETTINGS_COUNT_POLL_MS = 60_000;
 
 /** The API answers 409 with this code when a key meets another body (`api.md` → Writes and idempotency). */
 export const SETTINGS_KEY_RELEASE_CODES = ["IDEMPOTENCY_KEY_REUSED"] as const;
-
-/** One key per payload; the caller renews it with `reset` when a dialog or form opens (FS10). */
-export function useSettingsCommandKey() {
-    return useCommandKey(SETTINGS_KEY_RELEASE_CODES);
-}
 
 // A company, location, or reference item shows in lookups, scope targets, and the account company access.
 export const MASTER_DATA_DEPENDENTS = [
