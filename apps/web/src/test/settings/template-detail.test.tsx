@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +24,6 @@ const feed = (data?: unknown): Feed => ({
 const hooks = vi.hoisted(() => ({
     detail: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
     versions: undefined as unknown as Feed,
-    create: { mutateAsync: vi.fn(), isPending: false },
     navigate: vi.fn(),
 }));
 
@@ -37,13 +36,20 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
         </a>
     ),
 }));
-vi.mock("@/features/settings/template/use.template", () => ({
+// The reads are fakes; the write hook is the real one, on a faked service (FS12).
+vi.mock("@/features/settings/template/use.template", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/settings/template/use.template")>()),
     useTemplateDetail: () => hooks.detail,
     useTemplateVersions: () => hooks.versions,
-    useFormTemplateVersion: () => ({ create: hooks.create, resetKey: vi.fn() }),
 }));
+vi.mock("@/features/settings/template/template.service", () => ({ createVersion: vi.fn() }));
 
 import { TemplateDetail } from "@/features/settings/template/components/template-detail";
+import * as templateService from "@/features/settings/template/template.service";
+import { notificationAtom } from "@/shared/store";
+
+const createVersion = () => vi.mocked(templateService.createVersion);
+const KEY = expect.stringMatching(/^[0-9a-f-]{36}$/);
 
 const CHANGE_ID = "0e8f1c3a-7b2d-4c5e-9f10-2a3b4c5d6e7f";
 
@@ -90,6 +96,7 @@ function renderDetail(permissions: string[]) {
             </JotaiProvider>
         </QueryClientProvider>,
     );
+    return { store };
 }
 
 globalThis.ResizeObserver ??= class {
@@ -109,7 +116,7 @@ const fillPanel = () => {
 beforeEach(() => {
     hooks.detail = { data: DETAIL, isLoading: false, isError: false, refetch: vi.fn() };
     hooks.versions = feed(page([version({})]));
-    hooks.create.mutateAsync.mockReset();
+    createVersion().mockReset();
     hooks.navigate.mockReset();
 });
 afterEach(() => vi.clearAllMocks());
@@ -171,11 +178,11 @@ describe("Template version panel (AC30)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
 
         expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
-        expect(hooks.create.mutateAsync).not.toHaveBeenCalled();
+        expect(createVersion()).not.toHaveBeenCalled();
     });
 
     it("sends the body as typed and opens the pending change", async () => {
-        hooks.create.mutateAsync.mockResolvedValue({ id: CHANGE_ID });
+        createVersion().mockResolvedValue({ id: CHANGE_ID } as never);
         renderDetail(MAKER);
         openPanel();
 
@@ -184,22 +191,19 @@ describe("Template version panel (AC30)", () => {
         fireEvent.change(screen.getByRole("textbox", { name: /Alasan/ }), { target: { value: "Ubah teks" } });
         fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
 
-        await waitFor(() => expect(hooks.create.mutateAsync).toHaveBeenCalledTimes(1));
-        expect(hooks.create.mutateAsync.mock.calls[0]).toEqual([
-            {
-                key: DETAIL.key,
-                body: { title: "Judul baru", body: "{maker_name} mengajukan", effective_from: "2026-12-23", reason: "Ubah teks" },
-            },
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(1));
+        expect(createVersion().mock.calls[0]).toEqual([
+            DETAIL.key,
+            { title: "Judul baru", body: "{maker_name} mengajukan", effective_from: "2026-12-23", reason: "Ubah teks", idempotency_key: KEY },
         ]);
         await waitFor(() =>
             expect(hooks.navigate).toHaveBeenCalledWith({ to: "/system-settings/approvals/$changeId", params: { changeId: CHANGE_ID } }),
         );
     });
 
-    it("offers Periksa Data after a lost answer and reloads the template data (DS-M07)", async () => {
-        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-        hooks.create.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
-        renderDetail(MAKER);
+    it("offers Periksa Data after a lost answer; it reads the data and keeps the attempt (DS-M07)", async () => {
+        createVersion().mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+        const { store } = renderDetail(MAKER);
         openPanel();
 
         fillPanel();
@@ -207,12 +211,78 @@ describe("Template version panel (AC30)", () => {
 
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["settings.template"], type: "all" });
+        await waitFor(() => expect(store.get(notificationAtom).title).toBe("Periksa Data"));
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     });
 
+    it("resends the same key and body with Kirim Ulang, and opens the change", async () => {
+        createVersion()
+            .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")))
+            .mockResolvedValueOnce({ id: CHANGE_ID } as never);
+        renderDetail(MAKER);
+        openPanel();
+        fillPanel();
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+        expect(screen.getByRole("textbox", { name: /Judul/ }).matches(":disabled")).toBe(true);
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() =>
+            expect(hooks.navigate).toHaveBeenCalledWith({ to: "/system-settings/approvals/$changeId", params: { changeId: CHANGE_ID } }),
+        );
+        expect(createVersion()).toHaveBeenCalledTimes(2);
+        expect(createVersion().mock.calls[1]).toEqual(createVersion().mock.calls[0]);
+    });
+
+    describe("closing while the outcome is uncertain (DS-M07, FS12)", () => {
+        const loseTheAnswer = async () => {
+            createVersion().mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+            renderDetail(MAKER);
+            openPanel();
+            fillPanel();
+            fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+            await screen.findByText("Status penyimpanan belum pasti");
+        };
+
+        it("asks the question for Escape and keeps the panel open", async () => {
+            await loseTheAnswer();
+
+            fireEvent.keyDown(screen.getByRole("dialog", { name: "Versi Baru" }), { key: "Escape" });
+
+            expect(await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeTruthy();
+            // The panel stays mounted behind the question (hidden from the accessibility tree by the modal).
+            expect(screen.getByRole("button", { name: "Kirim Ulang", hidden: true })).toBeTruthy();
+        });
+
+        it("asks the question for Batal, and shows the attempt again after the panel opens again", async () => {
+            await loseTheAnswer();
+
+            fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+            fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+            await waitFor(() => expect(screen.queryByRole("dialog", { name: "Versi Baru" })).toBeNull());
+            openPanel();
+
+            expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+            expect((screen.getByRole("textbox", { name: /Judul/ }) as HTMLInputElement).value).toBe("Judul baru");
+            expect(createVersion()).toHaveBeenCalledTimes(1);
+        });
+
+        it("keeps the attempt when the question is cancelled", async () => {
+            await loseTheAnswer();
+            fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+
+            const question = await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+            fireEvent.click(within(question).getByRole("button", { name: "Batal" }));
+
+            await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeNull());
+            expect(screen.getByRole("dialog", { name: "Versi Baru" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        });
+    });
+
     it("maps a 422 on an unknown placeholder to the body field (AC30)", async () => {
-        hooks.create.mutateAsync.mockRejectedValue(
+        createVersion().mockRejectedValue(
             new ApiClientError(422, "Validasi gagal", { details: [{ path: "body", message: "Placeholder {salary} tidak diizinkan" }] }),
         );
         renderDetail(MAKER);

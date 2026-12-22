@@ -24,8 +24,8 @@ import {
     useFormParameterVersion,
     useParameterVersionSlot,
 } from "@/features/settings/parameter/use.parameter";
-import { useFormWorkflowVersion } from "@/features/settings/workflow/use.workflow";
-import { useFormTemplateVersion } from "@/features/settings/template/use.template";
+import { useFormWorkflowVersion, useWorkflowVersionSlot } from "@/features/settings/workflow/use.workflow";
+import { useFormTemplateVersion, useTemplateVersionSlot } from "@/features/settings/template/use.template";
 import { useFormAccountCompanies } from "@/features/rbac/account/use.account";
 
 // Success toast texts of `docs/modules/settings/ui.md` → States (DS-W03), security review F4.
@@ -86,15 +86,15 @@ describe("parameter version toasts", () => {
 describe("workflow, template, and company access toasts", () => {
     it("says Perubahan diajukan after a workflow version", async () => {
         vi.mocked(workflowService.createVersion).mockResolvedValue(CHANGE as never);
-        const { store, result } = setup(useFormWorkflowVersion);
-        await act(() => result.current.create.mutateAsync({ key: "k", body: {} as never }));
+        const { store, result } = setup(() => useFormWorkflowVersion(useWorkflowVersionSlot()));
+        await act(() => result.current.submit({ key: "k", body: {} as never }));
         expect(store.get(notificationAtom).message).toBe("Perubahan diajukan");
     });
 
     it("says Perubahan diajukan after a template version", async () => {
         vi.mocked(templateService.createVersion).mockResolvedValue(CHANGE as never);
-        const { store, result } = setup(useFormTemplateVersion);
-        await act(() => result.current.create.mutateAsync({ key: "k", body: {} as never }));
+        const { store, result } = setup(() => useFormTemplateVersion(useTemplateVersionSlot()));
+        await act(() => result.current.submit({ key: "k", body: {} as never }));
         expect(store.get(notificationAtom).message).toBe("Perubahan diajukan");
     });
 

@@ -1,16 +1,13 @@
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSetAtom } from "jotai";
-import type { ApiClientError } from "@/lib/api-error";
+import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type {
     QuerySettingsTemplateDTO,
     QuerySettingsTemplateVersionDTO,
     RequestSettingsTemplateVersionDTO,
     ResponseSettingsChangeDTO,
 } from "@/lib/contract-types";
-import { notificationAtom } from "@/shared/store";
-import { invalidateKeys } from "@/features/rbac/rbac-keys";
+import { useSettingsAttemptSlot, useSettingsCommand, type SettingsSlot } from "../settings-command";
 import type { SettingsFeedFilters } from "../settings-feed";
-import { SETTINGS_KEYS, useSettingsCommandKey, useSettingsScope } from "../settings-keys";
+import { SETTINGS_KEYS, useSettingsScope } from "../settings-keys";
 import { templateQueries } from "./template.queries";
 import * as templateService from "./template.service";
 
@@ -35,25 +32,31 @@ export function useTemplateVersions(
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────
-/** Submit a template version. It always opens a pending change. `resetKey` renews the key when the panel opens. */
-export function useFormTemplateVersion() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
-    const commandKey = useSettingsCommandKey();
+// Resend codes (FS12): none. The create handler runs its replay check before the `FORBIDDEN` (all-companies) and
+// `VALIDATION_ERROR` guards, but the guards before it (act-as, `NOT_FOUND` of the template, scope load) answer the
+// same codes as the route guards, so no code proves that the replay check ran first.
+const TEMPLATE_POST_REPLAY_CODES: readonly string[] = [];
 
-    const create = useMutation<
-        ResponseSettingsChangeDTO,
-        ApiClientError,
-        { key: string; body: Omit<RequestSettingsTemplateVersionDTO, "idempotency_key"> }
-    >({
-        mutationFn: (vars) =>
-            commandKey.send(vars, (idempotency_key) =>
-                templateService.createVersion(vars.key, { ...vars.body, idempotency_key }),
-            ),
-        onSuccess: () => {
-            setNotif({ title: "Ajukan Templat", message: "Perubahan diajukan" });
-            invalidateKeys(qc, [SETTINGS_KEYS.template, SETTINGS_KEYS.approval]);
-        },
+/** One template version write. The body holds no key (the outcome layer adds it). */
+export interface TemplateVersionCommand {
+    key: string;
+    body: Omit<RequestSettingsTemplateVersionDTO, "idempotency_key">;
+}
+const TEMPLATE_TARGET = { command: "template-version" } as const;
+type TemplateTarget = typeof TEMPLATE_TARGET;
+export type TemplateVersionSlot = SettingsSlot<TemplateVersionCommand, TemplateTarget>;
+
+/** The slot of the template page. Call it in the component that stays mounted while the panel hides (FS12). */
+export const useTemplateVersionSlot = (): TemplateVersionSlot => useSettingsAttemptSlot<TemplateVersionCommand, TemplateTarget>();
+
+/** Submit a template version. It always opens a pending change. */
+export function useFormTemplateVersion(slot: TemplateVersionSlot) {
+    return useSettingsCommand<TemplateVersionCommand, ResponseSettingsChangeDTO, TemplateTarget>({
+        slot,
+        target: TEMPLATE_TARGET,
+        postReplayCodes: TEMPLATE_POST_REPLAY_CODES,
+        dependents: [SETTINGS_KEYS.template, SETTINGS_KEYS.approval],
+        execute: (command, idempotency_key) => templateService.createVersion(command.key, { ...command.body, idempotency_key }),
+        successToast: () => ({ title: "Ajukan Templat", message: "Perubahan diajukan" }),
     });
-    return { create, resetKey: commandKey.reset };
 }

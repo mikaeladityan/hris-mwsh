@@ -23,8 +23,14 @@ vi.mock("@/features/settings/parameter/parameter.service", () => ({
     cancelVersion: vi.fn(),
 }));
 vi.mock("@/features/settings/approval/approval.service", () => ({ list: vi.fn(), detail: vi.fn(), approve: vi.fn(), reject: vi.fn() }));
+vi.mock("@/features/settings/workflow/workflow.service", () => ({ list: vi.fn(), detail: vi.fn(), listVersions: vi.fn(), versionDetail: vi.fn(), createVersion: vi.fn() }));
+vi.mock("@/features/settings/template/template.service", () => ({ list: vi.fn(), detail: vi.fn(), listVersions: vi.fn(), createVersion: vi.fn() }));
 
 import * as approvalService from "@/features/settings/approval/approval.service";
+import * as workflowService from "@/features/settings/workflow/workflow.service";
+import * as templateService from "@/features/settings/template/template.service";
+import { useFormWorkflowVersion, useWorkflowVersionSlot } from "@/features/settings/workflow/use.workflow";
+import { useFormTemplateVersion, useTemplateVersionSlot } from "@/features/settings/template/use.template";
 import { useActionApprove, useActionReject, useApprovalDecisionSlot } from "@/features/settings/approval/use.approval";
 import * as parameterService from "@/features/settings/parameter/parameter.service";
 import {
@@ -97,6 +103,26 @@ const CASES: Case[] = [
         postReplay: [],
     },
     {
+        name: "workflow create",
+        service: () => vi.mocked(workflowService.createVersion) as never,
+        bodyAt: 1,
+        useCommand: () => useFormWorkflowVersion(useWorkflowVersionSlot()) as unknown as Command,
+        payload: { key: "leave.request", body: { company_id: null, effective_from: "2027-01-01", reason: "Ubah", steps: [] } },
+        otherPayload: { key: "leave.request", body: { company_id: null, effective_from: "2027-01-01", reason: "Lain", steps: [] } },
+        reply: { id: CHANGE_ID, target_type: "workflow" },
+        postReplay: [],
+    },
+    {
+        name: "template create",
+        service: () => vi.mocked(templateService.createVersion) as never,
+        bodyAt: 1,
+        useCommand: () => useFormTemplateVersion(useTemplateVersionSlot()) as unknown as Command,
+        payload: { key: "welcome.mail", body: { title: "Judul", body: "Isi", effective_from: "2027-01-01", reason: "Ubah" } },
+        otherPayload: { key: "welcome.mail", body: { title: "Lain", body: "Isi", effective_from: "2027-01-01", reason: "Ubah" } },
+        reply: { id: CHANGE_ID, target_type: "template" },
+        postReplay: [],
+    },
+    {
         name: "approve",
         service: () => vi.mocked(approvalService.approve) as never,
         bodyAt: 1,
@@ -122,6 +148,8 @@ const DEPENDENT_ROOTS: Record<string, readonly (readonly string[])[]> = {
     "version create": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
     "version update": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
     "version cancel": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
+    "workflow create": [SETTINGS_KEYS.workflow, SETTINGS_KEYS.approval],
+    "template create": [SETTINGS_KEYS.template, SETTINGS_KEYS.approval],
     approve: [SETTINGS_KEYS.approval, SETTINGS_KEYS.parameter, SETTINGS_KEYS.workflow, SETTINGS_KEYS.template],
     reject: [SETTINGS_KEYS.approval],
 };
@@ -223,9 +251,7 @@ describe.each(CASES)("$name write (FQ08)", (testCase) => {
     it("keeps the success and shows the saved-but-stale notice when the refresh fails", async () => {
         testCase.service().mockResolvedValueOnce(testCase.reply);
         const { result, qc, store } = setup(testCase.useCommand);
-        const rootKey = testCase.name.startsWith("version")
-            ? SETTINGS_KEYS.parameter
-            : SETTINGS_KEYS.approval;
+        const rootKey = DEPENDENT_ROOTS[testCase.name]![0]!;
         let fail = false;
         // A mounted read: its observer makes the query active, so the refresh targets it.
         const observer = new QueryObserver(qc, {

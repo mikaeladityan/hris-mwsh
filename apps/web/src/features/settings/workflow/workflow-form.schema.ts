@@ -39,6 +39,21 @@ export const emptyStep = (): WorkflowStepFormValues => ({
     escalation_permission: "",
 });
 
+/** The form values of a stored wire body: a form that mounts again shows the attempt that waits for its outcome. */
+export function fromWorkflowVersionRequest(body: Omit<RequestSettingsWorkflowVersionDTO, "idempotency_key">): WorkflowVersionFormValues {
+    return {
+        company: body.company_id ?? ALL_COMPANIES,
+        effective_from: body.effective_from,
+        reason: body.reason,
+        steps: body.steps.map((step) => ({
+            approver_permission: step.approver_permission,
+            condition: step.condition ?? ALWAYS,
+            time_limit_hours: step.time_limit_hours,
+            escalation_permission: step.escalation_permission,
+        })),
+    };
+}
+
 /** The wire body of a valid form. The row order is the step order. */
 export function toWorkflowVersionRequest(values: z.output<typeof WorkflowVersionFormSchema>): Omit<RequestSettingsWorkflowVersionDTO, "idempotency_key"> {
     return {

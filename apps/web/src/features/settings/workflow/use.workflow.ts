@@ -1,16 +1,13 @@
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSetAtom } from "jotai";
-import type { ApiClientError } from "@/lib/api-error";
+import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type {
     QuerySettingsWorkflowDTO,
     QuerySettingsWorkflowVersionDTO,
     RequestSettingsWorkflowVersionDTO,
     ResponseSettingsChangeDTO,
 } from "@/lib/contract-types";
-import { notificationAtom } from "@/shared/store";
-import { invalidateKeys } from "@/features/rbac/rbac-keys";
+import { useSettingsAttemptSlot, useSettingsCommand, type SettingsSlot } from "../settings-command";
 import type { SettingsFeedFilters } from "../settings-feed";
-import { SETTINGS_KEYS, useSettingsCommandKey, useSettingsScope } from "../settings-keys";
+import { SETTINGS_KEYS, useSettingsScope } from "../settings-keys";
 import { workflowQueries } from "./workflow.queries";
 import * as workflowService from "./workflow.service";
 
@@ -40,25 +37,31 @@ export function useWorkflowVersionDetail(key: string, versionId: string | undefi
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────
-/** Submit a workflow version. It always opens a pending change. `resetKey` renews the key when the form opens. */
-export function useFormWorkflowVersion() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
-    const commandKey = useSettingsCommandKey();
+// Resend codes (FS12): none. The create handler runs its replay check right after the process lookup, the act-as
+// check, and the scope load. Every later guard (`FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR`) runs after it, and a
+// replay returns the stored change first. The guards before it answer the same codes, so a code proves nothing.
+const WORKFLOW_POST_REPLAY_CODES: readonly string[] = [];
 
-    const create = useMutation<
-        ResponseSettingsChangeDTO,
-        ApiClientError,
-        { key: string; body: Omit<RequestSettingsWorkflowVersionDTO, "idempotency_key"> }
-    >({
-        mutationFn: (vars) =>
-            commandKey.send(vars, (idempotency_key) =>
-                workflowService.createVersion(vars.key, { ...vars.body, idempotency_key }),
-            ),
-        onSuccess: () => {
-            setNotif({ title: "Ajukan Alur Persetujuan", message: "Perubahan diajukan" });
-            invalidateKeys(qc, [SETTINGS_KEYS.workflow, SETTINGS_KEYS.approval]);
-        },
+/** One workflow version write. The body holds no key (the outcome layer adds it). */
+export interface WorkflowVersionCommand {
+    key: string;
+    body: Omit<RequestSettingsWorkflowVersionDTO, "idempotency_key">;
+}
+const WORKFLOW_TARGET = { command: "workflow-version" } as const;
+type WorkflowTarget = typeof WORKFLOW_TARGET;
+export type WorkflowVersionSlot = SettingsSlot<WorkflowVersionCommand, WorkflowTarget>;
+
+/** The slot of the workflow version page. Call it in the component that stays mounted above the terminal reads (FS12). */
+export const useWorkflowVersionSlot = (): WorkflowVersionSlot => useSettingsAttemptSlot<WorkflowVersionCommand, WorkflowTarget>();
+
+/** Submit a workflow version. It always opens a pending change. */
+export function useFormWorkflowVersion(slot: WorkflowVersionSlot) {
+    return useSettingsCommand<WorkflowVersionCommand, ResponseSettingsChangeDTO, WorkflowTarget>({
+        slot,
+        target: WORKFLOW_TARGET,
+        postReplayCodes: WORKFLOW_POST_REPLAY_CODES,
+        dependents: [SETTINGS_KEYS.workflow, SETTINGS_KEYS.approval],
+        execute: (command, idempotency_key) => workflowService.createVersion(command.key, { ...command.body, idempotency_key }),
+        successToast: () => ({ title: "Ajukan Alur Persetujuan", message: "Perubahan diajukan" }),
     });
-    return { create, resetKey: commandKey.reset };
 }
