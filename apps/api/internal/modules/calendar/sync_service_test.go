@@ -474,7 +474,9 @@ func TestTheSourceKindsMapToTheDayTypesOfTheSettingsParameter(t *testing.T) {
 			ON CONFLICT (kind, code) DO UPDATE SET active = true`, code, name)
 	}
 	// A request item references the items, so the cleanup deactivates them (the request rows go with the calendars).
-	t.Cleanup(func() { mustExec(t, f.pool, `UPDATE reference_list_items SET active = false WHERE kind = 'day_type' AND code IN ('LIBUR_X', 'CUTI_X')`) })
+	t.Cleanup(func() {
+		mustExec(t, f.pool, `UPDATE reference_list_items SET active = false WHERE kind = 'day_type' AND code IN ('LIBUR_X', 'CUTI_X')`)
+	})
 	setSourceDayTypes(t, f.pool, `{"NATIONAL_HOLIDAY":"LIBUR_X","COLLECTIVE_LEAVE":"CUTI_X"}`)
 	run := f.startRun()
 
