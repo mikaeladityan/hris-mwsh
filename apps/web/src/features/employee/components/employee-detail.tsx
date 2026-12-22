@@ -82,6 +82,10 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                     <div className="flex flex-wrap items-center gap-3">
                         <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">{title}</h1>
                         <StatusPill className={EMPLOYEE_STATUS_STYLES[employee.status]}>{EMPLOYEE_STATUS_LABELS[employee.status]}</StatusPill>
+                        {/* An INACTIVE employee with a resign date came from an import of a former employee (AC95). */}
+                        {employee.status === "INACTIVE" && employee.resign_date && (
+                            <StatusPill className="border-border bg-muted text-muted-foreground">Nonaktif (impor)</StatusPill>
+                        )}
                     </div>
                     {!isFinal && (
                         <div className="flex items-center gap-2">
