@@ -53,6 +53,10 @@ func rowFailure(rowNumber int, err error) (*importFailure, bool) {
 	}
 	code := contract.EmployeeImportFailureROWINVALID
 	switch {
+	case app.Status == http.StatusConflict && app.Code == "NUMBER_TAKEN":
+		// A file number that an employee or a username holds (BR42 item 4, BR58): the identifier key or the
+		// employee key refused it.
+		code = contract.EmployeeImportFailureNUMBERTAKEN
 	case app.Status == http.StatusConflict:
 		// The only conflict of the create is the login email that an account took after the preview.
 		code = contract.EmployeeImportFailureEMAILTAKEN

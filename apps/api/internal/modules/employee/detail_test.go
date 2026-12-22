@@ -49,7 +49,8 @@ func TestE_AC11_TheDetailHoldsTheAccountSummaryAndTheEffectivePrimaryAssignment(
 		pa.EmployeeType.Id != h.employeeType || pa.WorkArrangement.Id != h.workArrangement {
 		t.Fatalf("primary assignment = %+v, want the refs of the create request", pa)
 	}
-	if strings.Contains(rec.Body.String(), defaultPassword) || strings.Contains(strings.ToLower(rec.Body.String()), "password") {
+	// password_change_due_at is a date of the deadline (BR37); a password value or hash must never show.
+	if body := strings.ToLower(rec.Body.String()); strings.Contains(rec.Body.String(), defaultPassword) || strings.Contains(body, `"password"`) || strings.Contains(body, "password_hash") {
 		t.Fatalf("the detail names a password: %s", rec.Body.String())
 	}
 }

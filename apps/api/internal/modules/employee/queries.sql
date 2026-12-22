@@ -287,11 +287,28 @@ WHERE id = @id AND status = @from_status::employee_import_status;
 -- name: ListImportRowsForPublish :many
 -- The READY rows of the batch in the order of the publish: (company_id, row_number), so the counter rows are
 -- taken in ascending company id and the numbers of one company follow the file order (BR32, AC66).
+-- The publish writes the tidied values (BR47) and the mapped values (BR45); the raw cell is the fallback of a
+-- row that has no tidied value.
 SELECT id, row_number, company_id, division_id, position_id, location_id, employee_type_id, work_arrangement_id,
-       manager_id, full_name, preferred_name, email, join_date, birth_date, gender, phone, personal_email
+       manager_id,
+       COALESCE(full_name_tidy, full_name) AS full_name, COALESCE(preferred_name_tidy, preferred_name) AS preferred_name,
+       email, join_date, birth_date, gender, phone, personal_email,
+       employee_number_value, resign_date, is_resigned,
+       COALESCE(birth_place_tidy, birth_place) AS birth_place,
+       religion_value, marital_status_value, blood_type_value,
+       nik, address_id_card, address_residential, grade, employee_class, job_level
 FROM employee_import_rows
 WHERE batch_id = @batch_id AND state = 'READY'
 ORDER BY company_id, row_number;
+
+-- name: DeleteImportRowsOfBatch :execrows
+-- Rule 12 and 13 (r2): the staged rows hold personal data of people who may never become employees, so they go
+-- when the batch reaches its final state, in the same transaction as the state change (BR36).
+DELETE FROM employee_import_rows WHERE batch_id = @batch_id;
+
+-- name: ListTakenEmployeeNumbers :many
+-- One batched read for the BR33 re-check: the file numbers that an employee holds now.
+SELECT employee_number FROM employees WHERE employee_number = ANY(@numbers::text[]);
 
 -- name: ListImportRowCells :many
 -- Every row of the batch with its raw cells in the order of the spec enum EmployeeImportColumn. The content

@@ -29,6 +29,23 @@ type fixtureRow struct {
 	position  string // default: the position of the env
 	manager   string // the employee id of the manager; empty for none
 	duplicate bool   // a DUPLICATE row: the publish skips it (BR34)
+
+	// The r2 columns of the staging (BR42, BR43, BR46, BR49). An empty value is a null cell.
+	noEmail                        bool   // no email: the account gets the placeholder (BR43)
+	number                         string // a file number, already upper case (employee_number_value)
+	resign                         string // a resign date: the row becomes INACTIVE (BR46)
+	religion, marital, blood       string // the mapped values of the fixed lists
+	birthPlace                     string
+	nik, addressIDCard, addressRes string
+	grade, class, jobLevel         string
+}
+
+// nz is a null cell for an empty string.
+func nz(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // importBatch is the fixture that approvedBatch returns.
@@ -52,12 +69,12 @@ func (e *env) seedUploader(perms ...string) {
 	e.ensureImportSettings()
 }
 
-// ensureImportSettings writes the first values of the three import parameters when the template database was
+// ensureImportSettings writes the first values of the import parameters when the template database was
 // migrated before the catalog held them. A deployment gets them from the catalog sync (T8).
 func (e *env) ensureImportSettings() {
 	e.t.Helper()
 	for key, value := range map[string]string{
-		"employee.import.max_rows": "500", "employee.import.retention_days": "30", "employee.password_change.deadline_days": "30",
+		"employee.import.max_rows": "1000", "employee.import.expiry_days": "7", "employee.password_change.deadline_days": "30",
 	} {
 		mustExec(e.t, e.pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
 			SELECT $1::text, 'global', $2::jsonb, '2020-01-01', now()
@@ -105,8 +122,12 @@ func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 		if r.manager != "" {
 			managerNumber = queryString(e.t, e.pool, `SELECT employee_number FROM employees WHERE id = $1`, r.manager)
 		}
+		var emailCell any = r.email
+		if r.noEmail {
+			emailCell = nil
+		}
 		cells := [15]any{
-			r.company, r.name, nil, r.email, r.join, "1990-05-01", nil, "081234567890", fmt.Sprintf("p%d@test.local", e.seq),
+			r.company, r.name, nil, emailCell, r.join, "1990-05-01", nil, "081234567890", fmt.Sprintf("p%d@test.local", e.seq),
 			e.division, r.position, company[r.company].locationCode, "TEST_ET", "FULL_WFO", managerNumber,
 		}
 		all = append(all, staged{cells: cells, row: r})
@@ -116,10 +137,10 @@ func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 	hash := testContentHash(hashed)
 
 	batch.id = queryString(e.t, e.pool, `INSERT INTO employee_import_batches (
-			status, uploader_account_id, uploader_name, template_version, content_hash, approved_content_hash,
+			reference, source_format, status, uploader_account_id, uploader_name, template_version, content_hash, approved_content_hash,
 			total_rows, ready_rows, duplicate_rows, submitted_at, submitted_by, decided_by_account_id, decided_by_name,
 			decided_at, updated_at)
-		VALUES ('APPROVED', $1, 'Uploader', 1, $2, $2, $3, $4, $5, now(), $1, 'acc', 'Approver', now(), now())
+		VALUES ('IMP-' || upper(substr(md5(gen_random_uuid()::text), 1, 8)), 'HRIS_TEMPLATE', 'APPROVED', $1, 'Uploader', 1, $2, $2, $3, $4, $5, now(), $1, 'acc', 'Approver', now(), now())
 		RETURNING id`, uploaderID, hash, len(rows), len(rows)-duplicates, duplicates)
 
 	for i, s := range all {
@@ -139,6 +160,16 @@ func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 			VALUES ($1, $2, $3::employee_import_row_state, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
 				$19, $20, $21, $22, $23, $24, $25)`,
 			append([]any{batch.id, i + 1, state}, append(s.cells[:], c.id, e.division, r.position, c.location, e.employeeType, e.workArrangement, manager)...)...)
+		// The derived and r2 columns, as the staging of T12 writes them: the tidied name and the mapped values.
+		mustExec(e.t, e.pool, `UPDATE employee_import_rows SET
+				full_name_tidy = full_name, employee_number = $3::text, employee_number_value = $3::text,
+				resign_date = $4::text, is_resigned = ($4::text IS NOT NULL), birth_place = $5::text, birth_place_tidy = $5::text,
+				religion_value = $6::religion, marital_status_value = $7::marital_status, blood_type_value = $8::blood_type,
+				nik = $9::text, address_id_card = $10::text, address_residential = $11::text,
+				grade = $12::text, employee_class = $13::text, job_level = $14::text
+			WHERE batch_id = $1 AND row_number = $2`,
+			batch.id, i+1, nz(r.number), nz(r.resign), nz(r.birthPlace), nz(r.religion), nz(r.marital), nz(r.blood),
+			nz(r.nik), nz(r.addressIDCard), nz(r.addressRes), nz(r.grade), nz(r.class), nz(r.jobLevel))
 	}
 	return batch
 }

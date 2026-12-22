@@ -440,8 +440,8 @@ The job `employee-import` (`docs/modules/employee/README.md` → Import delta) r
 
 | Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
 |---|---|---|---|---|---|---|---|
-| `employee.import.max_rows` | `employee` | integer, unit rows | 1 to 2000 (the upper bound keeps the publish transaction and the 2 MiB file limit in step) | global | no | 500 | planned |
-| `employee.import.expiry_days` **(r2, replaces `employee.import.retention_days`, seed 30)** | `employee` | integer, unit days | 1 to 30 | global | no | 7 | planned |
+| `employee.import.max_rows` | `employee` | integer, unit rows | 1 to 2000 (the upper bound keeps the publish transaction and the 2 MiB file limit in step) | global | no | 1000 | planned |
+| `employee.import.expiry_days` **(r2, replaces `employee.import.retention_days`)** | `employee` | integer, unit days | 1 to 30 | global | no | 7 | planned |
 | `employee.import.credential_ttl_hours` **(r2b, new)** | `employee` | integer, unit hours | 1 to 72 (an undownloaded credential file is deleted after this time; the accounts stay) | global | no | 24 | planned |
 | `employee.import.max_new_positions` **(r2, new)** | `employee` | integer, unit positions | 0 to 200 (0 turns the creation of positions by an import off) | global | no | 20 | planned |
 | `employee.username.self_change_interval_days` **(r3, new; category "Akun")** | `employee` | integer, unit days | 0 to 365 (the wait after an own username change; 0 turns the limit off; an HR change ignores it) | global | no | 90 **[Guessing: proposal for the DESIGN review]** | planned |

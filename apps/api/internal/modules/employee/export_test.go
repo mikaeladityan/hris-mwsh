@@ -17,6 +17,9 @@ type CreateExtras = createExtras
 // HasGeneratedShape is hasGeneratedShape, for a unit test.
 var HasGeneratedShape = hasGeneratedShape
 
+// ImportPublishTimeout is the River timeout of the publish job.
+func ImportPublishTimeout() time.Duration { return importPublishTimeout }
+
 // ResignOn makes the pointer of a resign date for a test.
 func ResignOn(t time.Time) *time.Time { return &t }
 

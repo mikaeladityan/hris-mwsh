@@ -60,6 +60,20 @@ func (q *Queries) CountEmployees(ctx context.Context, arg CountEmployeesParams) 
 	return count, err
 }
 
+const deleteImportRowsOfBatch = `-- name: DeleteImportRowsOfBatch :execrows
+DELETE FROM employee_import_rows WHERE batch_id = $1
+`
+
+// Rule 12 and 13 (r2): the staged rows hold personal data of people who may never become employees, so they go
+// when the batch reaches its final state, in the same transaction as the state change (BR36).
+func (q *Queries) DeleteImportRowsOfBatch(ctx context.Context, batchID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteImportRowsOfBatch, batchID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const employeeNumberExists = `-- name: EmployeeNumberExists :one
 SELECT EXISTS (SELECT 1 FROM employees WHERE employee_number = $1) AS found
 `
@@ -894,34 +908,55 @@ func (q *Queries) ListImportRowCells(ctx context.Context, batchID string) ([]Lis
 
 const listImportRowsForPublish = `-- name: ListImportRowsForPublish :many
 SELECT id, row_number, company_id, division_id, position_id, location_id, employee_type_id, work_arrangement_id,
-       manager_id, full_name, preferred_name, email, join_date, birth_date, gender, phone, personal_email
+       manager_id,
+       COALESCE(full_name_tidy, full_name) AS full_name, COALESCE(preferred_name_tidy, preferred_name) AS preferred_name,
+       email, join_date, birth_date, gender, phone, personal_email,
+       employee_number_value, resign_date, is_resigned,
+       COALESCE(birth_place_tidy, birth_place) AS birth_place,
+       religion_value, marital_status_value, blood_type_value,
+       nik, address_id_card, address_residential, grade, employee_class, job_level
 FROM employee_import_rows
 WHERE batch_id = $1 AND state = 'READY'
 ORDER BY company_id, row_number
 `
 
 type ListImportRowsForPublishRow struct {
-	ID                string
-	RowNumber         int32
-	CompanyID         pgtype.Text
-	DivisionID        pgtype.Text
-	PositionID        pgtype.Text
-	LocationID        pgtype.Text
-	EmployeeTypeID    pgtype.Text
-	WorkArrangementID pgtype.Text
-	ManagerID         pgtype.Text
-	FullName          pgtype.Text
-	PreferredName     pgtype.Text
-	Email             pgtype.Text
-	JoinDate          pgtype.Text
-	BirthDate         pgtype.Text
-	Gender            pgtype.Text
-	Phone             pgtype.Text
-	PersonalEmail     pgtype.Text
+	ID                  string
+	RowNumber           int32
+	CompanyID           pgtype.Text
+	DivisionID          pgtype.Text
+	PositionID          pgtype.Text
+	LocationID          pgtype.Text
+	EmployeeTypeID      pgtype.Text
+	WorkArrangementID   pgtype.Text
+	ManagerID           pgtype.Text
+	FullName            pgtype.Text
+	PreferredName       pgtype.Text
+	Email               pgtype.Text
+	JoinDate            pgtype.Text
+	BirthDate           pgtype.Text
+	Gender              pgtype.Text
+	Phone               pgtype.Text
+	PersonalEmail       pgtype.Text
+	EmployeeNumberValue pgtype.Text
+	ResignDate          pgtype.Text
+	IsResigned          bool
+	BirthPlace          pgtype.Text
+	ReligionValue       NullReligion
+	MaritalStatusValue  NullMaritalStatus
+	BloodTypeValue      NullBloodType
+	Nik                 pgtype.Text
+	AddressIDCard       pgtype.Text
+	AddressResidential  pgtype.Text
+	Grade               pgtype.Text
+	EmployeeClass       pgtype.Text
+	JobLevel            pgtype.Text
 }
 
 // The READY rows of the batch in the order of the publish: (company_id, row_number), so the counter rows are
 // taken in ascending company id and the numbers of one company follow the file order (BR32, AC66).
+// The publish writes the tidied values (BR47) and the mapped values (BR45); the raw cell is the fallback of a
+// row that has no tidied value.
 func (q *Queries) ListImportRowsForPublish(ctx context.Context, batchID string) ([]ListImportRowsForPublishRow, error) {
 	rows, err := q.db.Query(ctx, listImportRowsForPublish, batchID)
 	if err != nil {
@@ -949,6 +984,19 @@ func (q *Queries) ListImportRowsForPublish(ctx context.Context, batchID string) 
 			&i.Gender,
 			&i.Phone,
 			&i.PersonalEmail,
+			&i.EmployeeNumberValue,
+			&i.ResignDate,
+			&i.IsResigned,
+			&i.BirthPlace,
+			&i.ReligionValue,
+			&i.MaritalStatusValue,
+			&i.BloodTypeValue,
+			&i.Nik,
+			&i.AddressIDCard,
+			&i.AddressResidential,
+			&i.Grade,
+			&i.EmployeeClass,
+			&i.JobLevel,
 		); err != nil {
 			return nil, err
 		}
@@ -1026,6 +1074,31 @@ func (q *Queries) ListTakenAccountEmails(ctx context.Context, emails []string) (
 			return nil, err
 		}
 		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTakenEmployeeNumbers = `-- name: ListTakenEmployeeNumbers :many
+SELECT employee_number FROM employees WHERE employee_number = ANY($1::text[])
+`
+
+// One batched read for the BR33 re-check: the file numbers that an employee holds now.
+func (q *Queries) ListTakenEmployeeNumbers(ctx context.Context, numbers []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTakenEmployeeNumbers, numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var employee_number string
+		if err := rows.Scan(&employee_number); err != nil {
+			return nil, err
+		}
+		items = append(items, employee_number)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

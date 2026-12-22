@@ -209,7 +209,8 @@ func TestE_AC11_ACreateOverHTTPAnswers201AndTheResponseNeverHoldsTheDefaultPassw
 	if strings.Contains(rec.Body.String(), defaultPassword) {
 		t.Fatal("the response body holds the default password")
 	}
-	if strings.Contains(strings.ToLower(rec.Body.String()), "password") {
+	// The account summary holds password_change_due_at (a date, BR37); it must hold no password value or hash.
+	if body := strings.ToLower(rec.Body.String()); strings.Contains(body, `"password"`) || strings.Contains(body, "password_hash") || strings.Contains(rec.Body.String(), defaultPassword) {
 		t.Fatalf("the response body names a password field: %s", rec.Body.String())
 	}
 	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM employees WHERE id = $1`, out.Id); got != 1 {

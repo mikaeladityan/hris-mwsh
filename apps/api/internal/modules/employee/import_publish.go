@@ -134,6 +134,11 @@ func (s *Service) publishImportBatch(ctx context.Context, batchID string, limits
 			return err
 		}
 
+		// Rule 12 (r2): the staged rows go at the end of the same transaction. After the commit the batch state
+		// guards a rerun, because the rows are gone (AC105).
+		if _, err := q.DeleteImportRowsOfBatch(ctx, batchID); err != nil {
+			return fmt.Errorf("employee import: delete the staged rows: %w", err)
+		}
 		done, err := q.TransitionImportBatch(ctx, store.TransitionImportBatchParams{
 			ID: batchID, FromStatus: store.EmployeeImportStatusPUBLISHING, ToStatus: store.EmployeeImportStatusPUBLISHED,
 			CreatedCount: pgtype.Int4{Int32: int32(created), Valid: true},
@@ -202,20 +207,41 @@ func (s *Service) recheckImportRows(ctx context.Context, tx pgx.Tx, q *store.Que
 			emails = append(emails, strings.ToLower(r.Email.String))
 		}
 	}
-	taken, err := q.ListTakenAccountEmails(ctx, emails)
+	takenEmails, err := q.ListTakenAccountEmails(ctx, emails)
 	if err != nil {
 		return fmt.Errorf("employee import: read taken emails: %w", err)
 	}
-	if len(taken) == 0 {
-		return nil
-	}
-	first := 0
+	// The file numbers that an employee took after the preview (BR33, AC107): one batched read, no query per row.
+	numbers := make([]string, 0, len(rows))
 	for _, r := range rows {
-		if r.Email.Valid && slices.Contains(taken, strings.ToLower(r.Email.String)) && (first == 0 || int(r.RowNumber) < first) {
-			first = int(r.RowNumber)
+		if r.EmployeeNumberValue.Valid {
+			numbers = append(numbers, r.EmployeeNumberValue.String)
 		}
 	}
-	return &importFailure{code: contract.EmployeeImportFailureEMAILTAKEN, rowNumber: first}
+	takenNumbers, err := q.ListTakenEmployeeNumbers(ctx, numbers)
+	if err != nil {
+		return fmt.Errorf("employee import: read taken numbers: %w", err)
+	}
+	// The first failing row of the file names the failure (rows are in company order, so scan for the lowest number).
+	var failure *importFailure
+	for _, r := range rows {
+		var code contract.EmployeeImportFailure
+		switch {
+		case r.Email.Valid && slices.Contains(takenEmails, strings.ToLower(r.Email.String)):
+			code = contract.EmployeeImportFailureEMAILTAKEN
+		case r.EmployeeNumberValue.Valid && slices.Contains(takenNumbers, r.EmployeeNumberValue.String):
+			code = contract.EmployeeImportFailureNUMBERTAKEN
+		default:
+			continue
+		}
+		if failure == nil || int(r.RowNumber) < failure.rowNumber {
+			failure = &importFailure{code: code, rowNumber: int(r.RowNumber)}
+		}
+	}
+	if failure != nil {
+		return failure
+	}
+	return nil
 }
 
 // createImportRows calls the one create function for every READY row in the order (company_id, row_number) and
@@ -236,11 +262,11 @@ func (s *Service) createImportRows(ctx context.Context, tx pgx.Tx, q *store.Quer
 	}
 
 	for _, r := range rows {
-		in, err := importCreateRequest(r)
+		in, extras, err := importCreateRequest(r)
 		if err != nil {
 			return 0, &importFailure{code: contract.EmployeeImportFailureROWINVALID, rowNumber: int(r.RowNumber), cause: err}
 		}
-		id, err := s.createRecords(ctx, tx, q, uploader, in, createExtras{}, strings.TrimSpace(in.FullName), passwordHash)
+		id, err := s.createRecords(ctx, tx, q, uploader, in, extras, strings.TrimSpace(in.FullName), passwordHash)
 		if err != nil {
 			if failure, ok := rowFailure(int(r.RowNumber), err); ok {
 				return 0, failure
@@ -258,19 +284,50 @@ func (s *Service) createImportRows(ctx context.Context, tx pgx.Tx, q *store.Quer
 	return len(rows), nil
 }
 
-// importCreateRequest turns a staged READY row into the request of the create function. A cell that no longer
-// parses is a row failure. The error text holds no cell value.
-func importCreateRequest(r store.ListImportRowsForPublishRow) (contract.RequestEmployeeCreate, error) {
+// importCreateRequest turns a staged READY row into the request of the create function and its import-only extras
+// (file number, resign date, sensitive fields). A cell that no longer parses is a row failure. The error text holds
+// no cell value. A row with no email gets the placeholder in the create function (BR43).
+func importCreateRequest(r store.ListImportRowsForPublishRow) (contract.RequestEmployeeCreate, createExtras, error) {
 	joinDate, err := time.Parse(time.DateOnly, r.JoinDate.String)
 	if err != nil || !r.JoinDate.Valid {
-		return contract.RequestEmployeeCreate{}, errors.New("the join date is not a date")
+		return contract.RequestEmployeeCreate{}, createExtras{}, errors.New("the join date is not a date")
 	}
-	email := openapi_types.Email(strings.ToLower(r.Email.String))
 	in := contract.RequestEmployeeCreate{
 		CompanyId: r.CompanyID.String, DivisionId: r.DivisionID.String, PositionId: r.PositionID.String,
 		LocationId: r.LocationID.String, EmployeeTypeId: r.EmployeeTypeID.String, WorkArrangementId: r.WorkArrangementID.String,
-		Email: &email, FullName: r.FullName.String,
+		FullName: r.FullName.String,
 		JoinDate: openapi_types.Date{Time: joinDate},
+	}
+	if r.Email.Valid {
+		email := openapi_types.Email(strings.ToLower(r.Email.String))
+		in.Email = &email
+	}
+	extras := createExtras{
+		Number: r.EmployeeNumberValue.String, NIK: r.Nik.String, AddressIDCard: r.AddressIDCard.String,
+		AddressResidential: r.AddressResidential.String, Grade: r.Grade.String, EmployeeClass: r.EmployeeClass.String,
+		JobLevel: r.JobLevel.String,
+	}
+	if r.IsResigned {
+		resign, err := time.Parse(time.DateOnly, r.ResignDate.String)
+		if err != nil || !r.ResignDate.Valid {
+			return contract.RequestEmployeeCreate{}, createExtras{}, errors.New("the resign date is not a date")
+		}
+		extras.ResignDate = &resign
+	}
+	if r.BirthPlace.Valid {
+		in.BirthPlace = &r.BirthPlace.String
+	}
+	if r.ReligionValue.Valid {
+		v := contract.Religion(r.ReligionValue.Religion)
+		in.Religion = &v
+	}
+	if r.MaritalStatusValue.Valid {
+		v := contract.MaritalStatus(r.MaritalStatusValue.MaritalStatus)
+		in.MaritalStatus = &v
+	}
+	if r.BloodTypeValue.Valid {
+		v := contract.BloodType(r.BloodTypeValue.BloodType)
+		in.BloodType = &v
 	}
 	if r.PreferredName.Valid {
 		in.PreferredName = &r.PreferredName.String
@@ -288,18 +345,18 @@ func importCreateRequest(r store.ListImportRowsForPublishRow) (contract.RequestE
 	if r.BirthDate.Valid {
 		birth, err := time.Parse(time.DateOnly, r.BirthDate.String)
 		if err != nil {
-			return contract.RequestEmployeeCreate{}, errors.New("the birth date is not a date")
+			return contract.RequestEmployeeCreate{}, createExtras{}, errors.New("the birth date is not a date")
 		}
 		in.BirthDate = &openapi_types.Date{Time: birth}
 	}
 	if r.Gender.Valid {
 		gender := contract.Gender(strings.ToUpper(r.Gender.String))
 		if !gender.Valid() {
-			return contract.RequestEmployeeCreate{}, errors.New("the gender is not a known value")
+			return contract.RequestEmployeeCreate{}, createExtras{}, errors.New("the gender is not a known value")
 		}
 		in.Gender = &gender
 	}
-	return in, nil
+	return in, extras, nil
 }
 
 // failImportBatch marks a batch FAILED in its own transaction, after the publish transaction rolled back, so the
@@ -325,6 +382,10 @@ func (s *Service) failImportBatch(ctx context.Context, batchID string, failure *
 		}
 		if _, err := q.TransitionImportBatch(ctx, params); err != nil {
 			return fmt.Errorf("employee import: mark the batch failed: %w", err)
+		}
+		// Rule 13 (r2, AC104): the second transaction deletes the rows too; the header keeps the code and the row.
+		if _, err := q.DeleteImportRowsOfBatch(ctx, batchID); err != nil {
+			return fmt.Errorf("employee import: delete the staged rows of a failed batch: %w", err)
 		}
 		actor := systemActorEmail
 		if access, err := q.GetImportUploaderAccess(ctx, batch.UploaderAccountID); err == nil {

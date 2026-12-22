@@ -76,8 +76,9 @@ func TestAC66_AnApprovedBatchOfThreeRowsCreatesThreeEmployeesWithAccountsAndOneP
 	if got := queryString(t, e.pool, `SELECT a.password FROM accounts a JOIN employees x ON x.account_id = a.id LIMIT 1`); got == defaultPassword || got == "" {
 		t.Fatal("the stored password is the plain default or empty, want a hash")
 	}
-	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1 AND employee_id IS NOT NULL`, b.id); n != 3 {
-		t.Fatalf("%d rows hold their employee, want 3", n)
+	// Rule 12 (r2): the staged rows are deleted at the end of the same transaction (BR36).
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1`, b.id); n != 0 {
+		t.Fatalf("%d staged rows remain, want 0 (deleted with the commit)", n)
 	}
 	got := e.batchState(b.id)
 	if got.status != "PUBLISHED" || got.created != 3 || got.failedCode != "" {
@@ -302,8 +303,8 @@ func TestAC71_ADuplicateRowIsSkippedAndTheExistingEmployeeIsUnchanged(t *testing
 	if now := queryString(t, e.pool, `SELECT updated_at::text FROM employees WHERE id = $1`, existing.Id); now != updated {
 		t.Fatal("the existing employee changed")
 	}
-	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1 AND row_number = 1 AND employee_id IS NULL`, b.id); n != 1 {
-		t.Fatal("the duplicate row holds an employee, want none")
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1`, b.id); n != 0 {
+		t.Fatalf("%d staged rows remain, want 0 (the duplicate row goes with the others)", n)
 	}
 }
 
@@ -338,12 +339,12 @@ func TestAC74_TheDatabaseRefusesASecondRowForTheSameEmployee(t *testing.T) {
 	e := newEnv(t)
 	e.seedUploader(rbac.EmployeeImport)
 	b := e.approvedBatch(fixtureRow{}, fixtureRow{})
-	if err := e.runPublish(e.publishWorker(), b.id, 1); err != nil {
-		t.Fatalf("publish: %v", err)
-	}
-	first := queryString(t, e.pool, `SELECT employee_id FROM employee_import_rows WHERE batch_id = $1 AND row_number = 1`, b.id)
+	// The rows are deleted at the end of a publish (rule 12), so the guard is tested on staged rows of a batch
+	// that is not published: row 1 holds an employee, and row 2 may not hold the same one.
+	existing := e.created(e.body())
+	mustExec(t, e.pool, `UPDATE employee_import_rows SET employee_id = $2 WHERE batch_id = $1 AND row_number = 1`, b.id, existing.Id)
 
-	_, err := e.pool.Exec(context.Background(), `UPDATE employee_import_rows SET employee_id = $2 WHERE batch_id = $1 AND row_number = 2`, b.id, first)
+	_, err := e.pool.Exec(context.Background(), `UPDATE employee_import_rows SET employee_id = $2 WHERE batch_id = $1 AND row_number = 2`, b.id, existing.Id)
 
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {

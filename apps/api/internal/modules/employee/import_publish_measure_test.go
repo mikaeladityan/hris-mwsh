@@ -87,9 +87,9 @@ func TestImportPublishMeasure(t *testing.T) {
 	}
 	hash := testContentHash(tuples)
 	batchID := queryString(t, e.pool, `INSERT INTO employee_import_batches (
-			status, uploader_account_id, uploader_name, template_version, content_hash, approved_content_hash,
+			reference, source_format, status, uploader_account_id, uploader_name, template_version, content_hash, approved_content_hash,
 			total_rows, ready_rows, duplicate_rows, submitted_at, submitted_by, decided_by_account_id, decided_by_name, decided_at, updated_at)
-		VALUES ('APPROVED', $1, 'Uploader', 1, $2, $2, $3, $3, 0, now(), $1, 'acc', 'Approver', now(), now()) RETURNING id`,
+		VALUES ('IMP-' || upper(substr(md5(gen_random_uuid()::text), 1, 8)), 'HRIS_TEMPLATE', 'APPROVED', $1, 'Uploader', 1, $2, $2, $3, $3, 0, now(), $1, 'acc', 'Approver', now(), now()) RETURNING id`,
 		uploaderID, hash, measureRows)
 	for i, r := range rows {
 		var managerID any
@@ -132,9 +132,9 @@ func TestImportPublishMeasure(t *testing.T) {
 	}
 	perRow := float64(statements) / measureRows
 
-	// Positive control: the 500 employees exist and the batch is PUBLISHED.
-	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1 AND employee_id IS NOT NULL`, batchID); n != measureRows {
-		t.Fatalf("%d staged rows hold an employee, want %d", n, measureRows)
+	// Positive control: the 500 employees exist, the batch is PUBLISHED, and the staged rows are gone (rule 12).
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_rows WHERE batch_id = $1`, batchID); n != 0 {
+		t.Fatalf("%d staged rows remain, want 0", n)
 	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employees WHERE employee_number <> ''`); n != measureRows+len(sites) {
 		t.Fatalf("%d employees, want %d (500 and the 3 managers)", n, measureRows+len(sites))

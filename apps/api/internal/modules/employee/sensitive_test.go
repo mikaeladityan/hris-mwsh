@@ -109,7 +109,7 @@ func TestAC91_AHolderOfBothKeysEditsTheSensitiveAndPersonalFields(t *testing.T) 
 	h := newHTTPEnv(t)
 	e := h.withSensitive()
 	token := h.editorToken()
-	body :=`{"nik":"3201010101010002","address_id_card":"Jl. Baru 9","birth_place":"Bandung","religion":"HINDU","grade":"G9"}`
+	body := `{"nik":"3201010101010002","address_id_card":"Jl. Baru 9","birth_place":"Bandung","religion":"HINDU","grade":"G9"}`
 	rec := h.patch(token, e.Id, body)
 	wantStatus(t, rec, http.StatusOK)
 	var got contract.ResponseEmployee

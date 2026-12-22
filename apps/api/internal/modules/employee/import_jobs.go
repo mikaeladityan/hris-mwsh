@@ -12,8 +12,8 @@ import (
 )
 
 // importPublishTimeout is the River timeout of the publish job: the context of the whole transaction
-// (flow.md rule 7).
-const importPublishTimeout = 120 * time.Second
+// (flow.md rule 7, r2: 1,000 rows).
+const importPublishTimeout = 300 * time.Second
 
 // ImportPublishArgs is the payload of the publish job. It holds the batch id only: the rows, the hash, and the
 // uploader are read from Postgres (J04, J06).
