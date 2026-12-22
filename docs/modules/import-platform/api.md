@@ -119,7 +119,7 @@ All in `apps/web/src/components/import/` unless noted. Details of each state: [u
 | Run | `status` (`ImportRunStatus`, or none), `statusError`, `onRetryStatus()` | `ImportProgress` and the result |
 | Slots | `uploadExtra?` (above the file chooser: for example a company or location choice), `previewSummary?(preview)` (extra counts or the mode choice), `sampleColumnLabels?`, `renderResult?(result)` (module extras in the result) | Feature-specific columns and labels |
 
-The wizard holds no server state. The module hook owns the mutations and the status query (`importStatusPollInterval`) and invalidates its list keys once per `import_id`. A slot never changes the step. The employee import does not use the wizard until it adopts the platform (BR20).
+The wizard holds no server state and owns the step logic: it has no `step` prop and no step callback, the step comes only from `deriveImportStep` of `preview` and `status`, and `onExecute` is called only by the confirm button of the dialog in the review step. A module cannot skip the review. The module hook owns the mutations and the status query (`importStatusPollInterval`) and invalidates its list keys once per `import_id`. A slot never changes the step. The employee import does not use the wizard until it adopts the platform (BR20).
 
 BFF helpers (new, FE track):
 
