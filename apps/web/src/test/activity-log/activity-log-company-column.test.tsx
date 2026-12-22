@@ -8,12 +8,15 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ResponseActivityLogDTO, ResponseActivityLogListDTO } from "@/lib/contract-types";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 
-const { useActivityLogsMock } = vi.hoisted(() => ({ useActivityLogsMock: vi.fn() }));
+const { useActivityLogsMock, tableFilters } = vi.hoisted(() => ({
+    useActivityLogsMock: vi.fn(),
+    tableFilters: { current: {} as Record<string, string> },
+}));
 
 vi.mock("@/features/activity-log/use.activity-log", () => ({
     useActivityLogs: useActivityLogsMock,
     useActivityLogTableState: () => ({
-        filters: {},
+        filters: tableFilters.current,
         queryParams: { page: 1, take: 20 },
         setFilters: vi.fn(),
         setSearch: vi.fn(),
@@ -27,6 +30,7 @@ vi.mock("@/features/activity-log/use.activity-log", () => ({
 }));
 
 import { ActivityLogPage } from "@/features/activity-log/components";
+import { ActivityLogColumns } from "@/features/activity-log/components/table/columns";
 
 const row = (id: number, email: string, company_code: string | null | undefined): ResponseActivityLogDTO => ({
     id,
@@ -59,6 +63,22 @@ function renderPage(permissions: PermissionKey[], items: ResponseActivityLogDTO[
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    tableFilters.current = {};
+});
+
+describe("activity log empty state (AC-L2, DS-G06)", () => {
+    it("AC-L2: names the company scope when the scoped list is empty and no filter is active", () => {
+        renderPage([PERMISSIONS.activityLog.read], []);
+
+        expect(screen.getByText("Tidak ada log pada perusahaan Anda.")).toBeTruthy();
+    });
+
+    it("AC-L2: keeps the generic table message when a filter is active", () => {
+        tableFilters.current = { search: "login" };
+        renderPage([PERMISSIONS.activityLog.read], []);
+
+        expect(screen.queryByText("Tidak ada log pada perusahaan Anda.")).toBeNull();
+    });
 });
 
 describe("activity log column Perusahaan (AC-L14)", () => {
@@ -69,6 +89,11 @@ describe("activity log column Perusahaan (AC-L14)", () => {
         const at = headers.findIndex((text) => text.includes("DESKRIPSI"));
         expect(at).toBeGreaterThanOrEqual(0);
         expect(headers[at + 1]).toContain("PERUSAHAAN");
+    });
+
+    it("AC-L14: names the column Perusahaan in the column settings (FU09)", () => {
+        const columns = ActivityLogColumns();
+        expect(columns.find((column) => column.id === "company")?.meta).toEqual({ label: "Perusahaan" });
     });
 
     it("AC-L14: reads the company code of a tagged row and '-' for an untagged row", () => {
