@@ -276,7 +276,14 @@ The weak points of the request are answered by rounds 1 and 2.
 
 ## Open questions
 
-No question is open. Rounds 1 and 2 are answered (Clarifications). Items for `feature-design` (ARC), not for the user:
+Design batch 1 was sent through `ask` on 2026-12-23. The coordinator stopped without an answer, so the design stops at a checkpoint (no design file is written yet). Recommended options (none decided):
+- D1 (menu): group "Jadwal Kerja" with Pola Kerja, Penetapan Pola, Roster Toko; "Jadwal Saya" in the group Akun Saya. Blocks: `ui.md` navigation, route names.
+- D2 (Jadwal Saya shell): build it in the backoffice shell as `/schedule/me`, one column, mobile first (ADR 0037 §4: the employee shell is not built yet). Blocks: `ui.md`.
+- D3 (SHIFT pattern without entry): status `NO_SCHEDULE_MATCH` with `reason = NO_ROSTER_ENTRY`; BR6 keeps its status list and gets the reason field. Blocks: BR6, AC8, reader contract.
+- D4 (roster save): explicit "Simpan Draft" sends the whole week once (atomic, row version, unsaved-change guard). Blocks: `api.md` roster write, `ui.md` board.
+- List modes are already decided (user Q9). Pattern create and edit is a page, assignment create is a side panel, by DS-F04; these need no question.
+
+No business question is open. Rounds 1 and 2 are answered (Clarifications). Items for `feature-design` (ARC), not for the user:
 - The shared place of the notification and the roster state code (A08); `platform/notify` is the existing path.
 - The shape of the calendar reader, read from `feature/calendar-privacy` when it is merged (A4).
 - The Settings category view (PRD row "Settings category view") groups the new parameters of this module.
