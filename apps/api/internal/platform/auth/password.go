@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/alexedwards/argon2id"
 )
@@ -17,6 +18,27 @@ func HashPassword(plain string) (string, error) {
 		return "", fmt.Errorf("auth: hash password: %w", err)
 	}
 	return hash, nil
+}
+
+// The length rules of a new password. They equal `new_password` in the OpenAPI spec (8 to 128 characters).
+const (
+	MinPasswordLength = 8
+	MaxPasswordLength = 128
+)
+
+// PasswordPolicyViolations is the one policy of a new password (BR11, S03): the length and the character
+// classes. It returns the message of each broken rule, length rules first, and nil when the password passes.
+// The change-password route and the start check of NEW_ACCOUNT_DEFAULT_PASSWORD both call it, so the
+// first-login change is always possible with the default value.
+func PasswordPolicyViolations(password string) []string {
+	var out []string
+	switch n := utf8.RuneCountInString(password); {
+	case n < MinPasswordLength:
+		out = append(out, fmt.Sprintf("Password harus memiliki minimal %d karakter", MinPasswordLength))
+	case n > MaxPasswordLength:
+		out = append(out, fmt.Sprintf("Password harus memiliki maksimal %d karakter", MaxPasswordLength))
+	}
+	return append(out, PasswordRuleViolations(password)...)
 }
 
 // VerifyPassword reports whether plain matches the PHC hash. A hash that cannot be parsed gives an error

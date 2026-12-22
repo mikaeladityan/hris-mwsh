@@ -11,6 +11,8 @@ import (
 	_ "time/tzdata" // the zone check must not depend on the host zone database
 
 	"github.com/caarlos0/env/v11"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 )
 
 // Config holds every setting the API and the worker read. The variable names match the
@@ -45,6 +47,12 @@ type Config struct {
 	// BFFSecret is the shared secret the BFF sends in the X-BFF-Secret header (BR3, ADR 0031 §8).
 	// Only cmd/api needs it: LoadAPI requires it, Load does not.
 	BFFSecret string `env:"BFF_SECRET"`
+
+	// NewAccountDefaultPassword is the one password of every new account (employee README BR10, BR11, accepted
+	// risk R1). cmd/api needs it: LoadAPI requires it. Load checks it only when set. It must pass the password
+	// policy, it is stored only as an argon2id hash, and no log, response, or error holds it (S25): String and
+	// LogValue leave it out, and a refusal names the variable, never the value.
+	NewAccountDefaultPassword string `env:"NEW_ACCOUNT_DEFAULT_PASSWORD"`
 
 	// CORSOrigins is the comma-separated list of origins that the origin guard of refresh and logout
 	// accepts (x-guards: origin). Read it through AllowedOrigins.
@@ -98,7 +106,22 @@ func LoadAPI() (Config, error) {
 	if len(cfg.BFFSecret) < minBFFSecretLen {
 		return Config{}, fmt.Errorf("config: BFF_SECRET must be at least %d characters", minBFFSecretLen)
 	}
+	if cfg.NewAccountDefaultPassword == "" {
+		return Config{}, fmt.Errorf("config: NEW_ACCOUNT_DEFAULT_PASSWORD is required: the API creates accounts with it")
+	}
 	return cfg, nil
+}
+
+// checkDefaultPassword applies the password policy to a default password that is set. The error names the
+// variable and the broken rules; it never holds the value (S25).
+func (c Config) checkDefaultPassword() error {
+	if c.NewAccountDefaultPassword == "" {
+		return nil
+	}
+	if violations := auth.PasswordPolicyViolations(c.NewAccountDefaultPassword); len(violations) > 0 {
+		return fmt.Errorf("NEW_ACCOUNT_DEFAULT_PASSWORD does not pass the password policy: %s", strings.Join(violations, "; "))
+	}
+	return nil
 }
 
 func (c Config) validate() error {
@@ -134,7 +157,7 @@ func (c Config) validate() error {
 	if c.S3PresignedTTLSec <= 0 {
 		return fmt.Errorf("S3_PRESIGNED_TTL_SEC must be positive")
 	}
-	return nil
+	return c.checkDefaultPassword()
 }
 
 // defaultCORSOrigins is the default of CORS_ORIGINS in the TypeScript API.

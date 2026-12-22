@@ -1,6 +1,8 @@
 package config_test
 
 import (
+	"bytes"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -11,11 +13,101 @@ const goodKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde
 
 const goodBFFSecret = "bff-secret-of-at-least-32-characters!"
 
+// goodDefaultPassword passes the whole password policy of the change-password route (BR11).
+const goodDefaultPassword = "Default-Pass-2026!"
+
+const defaultPasswordVar = "NEW_ACCOUNT_DEFAULT_PASSWORD"
+
 func setRequired(t *testing.T) {
 	t.Helper()
 	t.Setenv("DATABASE_URL", "postgresql://u@localhost:5432/db")
 	t.Setenv("PASETO_LOCAL_KEY", goodKey)
 	t.Setenv("BFF_SECRET", goodBFFSecret)
+	t.Setenv(defaultPasswordVar, goodDefaultPassword)
+}
+
+// E-AC18 (BR11): the API refuses to start when the default password of new accounts is empty, too short, too
+// long, or breaks any other rule of the password policy. The refusal names the variable and never holds the value.
+func TestE_AC18_LoadAPIRefusesAnInvalidDefaultPassword(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+	}{
+		{"empty", ""},
+		{"fewer than 8 characters", "Aa1!xyz"},
+		{"more than 128 characters", "Aa1!" + strings.Repeat("x", 125)},
+		{"no upper case letter", "default-pass-2026!"},
+		{"no lower case letter", "DEFAULT-PASS-2026!"},
+		{"no digit", "Default-Pass-Year!"},
+		{"no special character", "DefaultPass2026"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv(defaultPasswordVar, tc.value)
+			_, err := config.LoadAPI()
+			if err == nil || !strings.Contains(err.Error(), defaultPasswordVar) {
+				t.Fatalf("err = %v, want a refusal that names %s", err, defaultPasswordVar)
+			}
+			if tc.value != "" && strings.Contains(err.Error(), tc.value) {
+				t.Fatalf("the refusal holds the value: %v", err)
+			}
+		})
+	}
+}
+
+// E-AC18: a value that passes the policy loads and reaches the config.
+func TestE_AC18_LoadAPIAcceptsAValidDefaultPassword(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.LoadAPI()
+	if err != nil || cfg.NewAccountDefaultPassword != goodDefaultPassword {
+		t.Fatalf("cfg = %q, err = %v", cfg.NewAccountDefaultPassword, err)
+	}
+}
+
+// The worker and the migrator create no account, so they start without the variable. A value that is set
+// must still pass the policy: a bad value never loads quietly.
+func TestE_AC18_LoadNeedsNoDefaultPasswordButChecksOneThatIsSet(t *testing.T) {
+	setRequired(t)
+	t.Setenv(defaultPasswordVar, "")
+	if _, err := config.Load(); err != nil {
+		t.Fatalf("empty value: %v", err)
+	}
+	t.Setenv(defaultPasswordVar, "weak")
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), defaultPasswordVar) {
+		t.Fatalf("weak value: err = %v, want a refusal that names %s", err, defaultPasswordVar)
+	}
+}
+
+// BR11, S25: the value never appears in a log line or a refusal. The config prints only its safe form, and a
+// refused value is not echoed (log capture).
+func TestE_AC18_TheDefaultPasswordNeverReachesALog(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.LoadAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	log.Info("config loaded", "config", cfg)
+	log.Info("config as text", "text", cfg.String())
+	log.Info("config as value", "value", cfg)
+	if buf.Len() == 0 {
+		t.Fatal("the log capture is empty")
+	}
+	if strings.Contains(buf.String(), goodDefaultPassword) || strings.Contains(cfg.String(), goodDefaultPassword) {
+		t.Fatalf("the default password reached a log line: %s", buf.String())
+	}
+
+	const refused = "refused-Value-1!x"
+	t.Setenv(defaultPasswordVar, strings.ToLower(refused)) // no upper case: refused
+	_, err = config.LoadAPI()
+	if err == nil {
+		t.Fatal("a value without an upper case letter loaded")
+	}
+	buf.Reset()
+	log.Error("config refused", "error", err)
+	if strings.Contains(buf.String(), strings.ToLower(refused)) {
+		t.Fatalf("the refusal logged the value: %s", buf.String())
+	}
 }
 
 // BR3: the API refuses to start without the BFF secret, and a short secret is refused.
