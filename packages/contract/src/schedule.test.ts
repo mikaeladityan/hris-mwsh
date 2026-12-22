@@ -6,11 +6,11 @@ const ROOT = join(import.meta.dir, "..");
 
 // The five keys of N4 with the levels and the dependencies of docs/modules/schedule/api.md → Permission keys.
 const SCHEDULE_KEYS = [
-  { key: "schedule:read", level: "view", depends_on: [] as string[] },
-  { key: "schedule:manage", level: "manage", depends_on: ["schedule:read"] },
-  { key: "schedule:roster:manage", level: "manage", depends_on: ["schedule:read"] },
-  { key: "schedule:roster:approve", level: "full", depends_on: ["schedule:read"] },
-  { key: "schedule:roster:lock", level: "full", depends_on: ["schedule:read"] },
+  { key: "schedule:read", level: "view" as const, depends_on: [] as string[] },
+  { key: "schedule:manage", level: "manage" as const, depends_on: ["schedule:read"] },
+  { key: "schedule:roster:manage", level: "manage" as const, depends_on: ["schedule:read"] },
+  { key: "schedule:roster:approve", level: "full" as const, depends_on: ["schedule:read"] },
+  { key: "schedule:roster:lock", level: "full" as const, depends_on: ["schedule:read"] },
 ];
 
 describe("schedule permission catalog (AC45, BR25)", async () => {

@@ -64,7 +64,7 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   {
     key: "schedule:read",
     group: "schedule",
-    description: "Lihat pola kerja, penetapan pola, dan roster toko",
+    description: "Lihat pola kerja, penetapan pola, jadwal mingguan, dan siklus",
     level: "view",
     dependsOn: [],
   },
@@ -78,21 +78,21 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   {
     key: "schedule:roster:manage",
     group: "schedule",
-    description: "Susun, ubah, dan ajukan roster toko lokasi sendiri",
+    description: "Susun, ubah, dan ajukan jadwal mingguan lokasi sendiri, serta kelola siklus",
     level: "manage",
     dependsOn: ["schedule:read"],
   },
   {
     key: "schedule:roster:approve",
     group: "schedule",
-    description: "Setujui atau kembalikan roster toko",
+    description: "Setujui atau kembalikan jadwal mingguan",
     level: "full",
     dependsOn: ["schedule:read"],
   },
   {
     key: "schedule:roster:lock",
     group: "schedule",
-    description: "Kunci roster, buat revisi, dan koreksi entri roster",
+    description: "Kunci jadwal mingguan, buat revisi, dan ubah satu hari pada jadwal terkunci",
     level: "full",
     dependsOn: ["schedule:read"],
   },

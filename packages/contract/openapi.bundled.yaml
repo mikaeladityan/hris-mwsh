@@ -6955,6 +6955,48 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/lookups/start-date:
+    get:
+      operationId: scheduleLookupStartDate
+      tags:
+        - schedule
+      summary: Look up the earliest start date of a new version or assignment
+      description: 'The day after the latest local date among the active locations of the company (BR57, BR2). A lookup: it chains Authenticate and RequireActive and needs no key; the company stays inside the company access list.'
+      x-permission: '-'
+      parameters:
+        - name: company_id
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The earliest start date.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseScheduleStartDate'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/schedule/lookups/employees:
     get:
       operationId: scheduleLookupEmployees
@@ -7131,13 +7173,313 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/rosters/board:
+    get:
+      operationId: scheduleGetRosterBoard
+      tags:
+        - schedule
+      summary: Get the board of a location and a period start
+      description: The current roster of the chain with its entries and findings, or a blank board when the chain has no roster (BR54). It writes nothing. A Store Head or team lead gets its own location only (BR24), else 404.
+      x-permission: schedule:read
+      parameters:
+        - name: location_id
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: period_start
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/ScheduleDate'
+      responses:
+        '200':
+          description: The board.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseScheduleBoard'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/cycles:
+    get:
+      operationId: scheduleListCycles
+      tags:
+        - schedule
+      summary: List the Siklus
+      description: '`page × take` stays at or below 10,000. The default order is the name, then `id`. A team lead sees its own location only (BR24).'
+      x-permission: schedule:read
+      parameters:
+        - name: location_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: active
+          in: query
+          schema:
+            type: boolean
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: A page of Siklus.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseScheduleCycleList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: scheduleCreateCycle
+      tags:
+        - schedule
+      summary: Create a Siklus
+      description: 'Idempotent by `idempotency_key`. Errors: 404 (another location, BR24); 409 `CYCLE_NAME_TAKEN`, `IDEMPOTENCY_KEY_REUSED`; 422 `VALIDATION_ERROR`.'
+      x-permission: schedule:roster:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestScheduleCycleCreate'
+      responses:
+        '201':
+          description: The new Siklus.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseScheduleCycle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/cycles/{id}:
+    get:
+      operationId: scheduleGetCycle
+      tags:
+        - schedule
+      summary: Get a Siklus with its members and cells
+      x-permission: schedule:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The Siklus.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseScheduleCycle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    put:
+      operationId: scheduleReplaceCycle
+      tags:
+        - schedule
+      summary: Replace the header, members, and cells of a Siklus
+      description: 'A full replace guarded by `row_version` (D12); it takes no idempotency key. Errors: 404; 409 `STALE_VERSION`, `CYCLE_NAME_TAKEN`; 422 `VALIDATION_ERROR`.'
+      x-permission: schedule:roster:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestScheduleCycleReplace'
+      responses:
+        '200':
+          description: The Siklus after the replace.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseScheduleCycle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    patch:
+      operationId: scheduleUpdateCycle
+      tags:
+        - schedule
+      summary: Activate or deactivate a Siklus
+      description: Only `active` changes (BR52, AC129). There is no delete route for a Siklus. A repeat finds the same state and answers 200.
+      x-permission: schedule:roster:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestScheduleCycleUpdate'
+      responses:
+        '200':
+          description: The Siklus after the change.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseScheduleCycle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/schedule/rosters/bulk-fill:
     post:
       operationId: scheduleBulkFillRosters
       tags:
         - schedule
       summary: Fill many cells over many periods
-      description: 'With `dry_run` it answers 200 and saves nothing. Otherwise it answers 201 and runs in one transaction under ascending chain locks. Idempotent by `idempotency_key` (not for a dry run). Errors: 404; 409 `IDEMPOTENCY_KEY_REUSED`; 422 `EMPLOYEE_NOT_ON_BOARD`, `RANGE_TOO_LONG`, `VALIDATION_ERROR`.'
+      description: 'With `dry_run` it answers 200 and saves nothing. Otherwise it answers 201 and runs in one transaction under ascending chain locks. Idempotent by `idempotency_key` (not for a dry run). Errors: 404; 409 `IDEMPOTENCY_KEY_REUSED`, `STALE_SCOPE`; 422 `EMPLOYEE_NOT_ON_BOARD`, `RANGE_TOO_LONG`, `CYCLE_INACTIVE`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.'
       x-permission: schedule:roster:manage
       requestBody:
         required: true
@@ -7245,7 +7587,7 @@ paths:
       tags:
         - schedule
       summary: Replace all entries of a DRAFT roster
-      description: 'Idempotent by `idempotency_key` (BR32). A WARN finding never refuses the save. There is no PATCH or DELETE of a single entry. Errors: 404; 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `VALIDATION_ERROR`.'
+      description: 'Idempotent by `idempotency_key` (BR32). A WARN finding never refuses the save. There is no PATCH or DELETE of a single entry. Errors: 404; 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE`, `STALE_SCOPE`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.'
       x-permission: schedule:roster:manage
       parameters:
         - $ref: '#/components/parameters/IdPath'
@@ -7297,7 +7639,7 @@ paths:
       tags:
         - schedule
       summary: Replace the entries of a DRAFT with those of the previous period
-      description: 'A DRAFT only (BR11). Rule errors: 409 `STALE_VERSION`, `INVALID_STATE`, `DOUBLE_ASSIGNMENT`; 422 `ATTENDANCE_EXISTS`.'
+      description: 'A DRAFT only (BR11). Copies every entry kind (BR56). Rule errors: 409 `STALE_VERSION`, `STALE_SCOPE`, `INVALID_STATE`, `DOUBLE_ASSIGNMENT`; 422 `ATTENDANCE_EXISTS`, `OUT_OF_SCOPE`, `VALIDATION_ERROR`.'
       x-permission: schedule:roster:manage
       parameters:
         - $ref: '#/components/parameters/IdPath'
@@ -11326,10 +11668,34 @@ components:
         - NO_PATTERN_VERSION
         - OUTSIDE_EMPLOYMENT
         - HALF_DAY_NO_OVERLAP
+        - NO_HOURS_FOR_MODE
     ScheduleTime:
       type: string
       pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
       description: A local time, `HH:MM` (24 hours), with no zone.
+    ScheduleWorkMode:
+      type: string
+      description: The Tempat Kerja of an entry or a Siklus cell (BR46). WFO is the office and WFA is any other place.
+      enum:
+        - WFO
+        - WFA
+    ScheduleWorkModeSource:
+      type: string
+      description: 'Where the planned work place came from (BR47): the roster entry, the work arrangement of the employee (Mode Kerja), or nothing.'
+      enum:
+        - ROSTER_ENTRY
+        - ARRANGEMENT
+        - NONE
+    ScheduleNamedRef:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
     SchedulePlannedWork:
       type: object
       description: The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null.
@@ -11436,6 +11802,23 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Guid'
+        work_mode:
+          description: The planned work place (BR46, BR47). Null when none is planned.
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleWorkMode'
+            - type: 'null'
+        work_mode_source:
+          $ref: '#/components/schemas/ScheduleWorkModeSource'
+        wfa_area:
+          description: The Area WFA of the entry, with its name (BR49). Null when none.
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleNamedRef'
+            - type: 'null'
+        arrangement_item_id:
+          description: The Mode Kerja item that gave the work place when `work_mode_source` is ARRANGEMENT.
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
     ScheduleRosterStatus:
       type: string
       enum:
@@ -11513,16 +11896,6 @@ components:
         - FIXED
         - FLEXIBLE
         - SHIFT
-    ScheduleNamedRef:
-      type: object
-      required:
-        - id
-        - name
-      properties:
-        id:
-          $ref: '#/components/schemas/Guid'
-        name:
-          type: string
     ResponseSchedulePatternListItem:
       type: object
       required:
@@ -12045,6 +12418,14 @@ components:
       properties:
         reason:
           $ref: '#/components/schemas/ScheduleReason'
+    ResponseScheduleStartDate:
+      type: object
+      description: 'The first date on which a new version or assignment may start for a company (BR57): the day after the latest local date among the active locations of the company (BR2).'
+      required:
+        - earliest_valid_from
+      properties:
+        earliest_valid_from:
+          $ref: '#/components/schemas/ScheduleDate'
     ResponseScheduleEmployeeLookupItem:
       type: object
       required:
@@ -12149,7 +12530,7 @@ components:
               $ref: '#/components/schemas/QueryEcho'
     RequestScheduleRosterCreate:
       type: object
-      description: Revision 1 of a location and a period start. `copy_previous` copies the entries of the previous period (BR11). The start weekday is a Settings value (409 `ROSTER_EXISTS` when a roster of the chain is open or exists).
+      description: Revision 1 of a location and a period start. `copy_previous` copies the entries of the previous period (BR11), or of `source_period_start` when it is set (BR56). The start weekday is a Settings value (409 `ROSTER_EXISTS` when a roster of the chain is open or exists).
       required:
         - location_id
         - period_start
@@ -12163,14 +12544,27 @@ components:
         copy_previous:
           type: boolean
           default: false
+        source_period_start:
+          $ref: '#/components/schemas/ScheduleDate'
         idempotency_key:
           $ref: '#/components/schemas/Guid'
-    ScheduleEmployeeRef:
+    ScheduleArrangementRule:
+      type: string
+      description: The rule that the Mode Kerja of an employee maps to through Settings (BR48). Null on the wire means no mapping.
+      enum:
+        - SCHEDULED
+        - ALWAYS_WFO
+        - ALWAYS_WFA
+    ScheduleBoardEmployee:
       type: object
+      description: 'An employee of the board with the data that the filter and the paint need: the Divisi (BR60), the pattern type resolved on the first day of the period (A-U11; null when no pattern applies), and the arrangement rule of the Mode Kerja (BR48; null when no mapping applies).'
       required:
         - id
         - employee_number
         - name
+        - division
+        - pattern_type
+        - arrangement_rule
       properties:
         id:
           $ref: '#/components/schemas/Guid'
@@ -12178,8 +12572,30 @@ components:
           type: string
         name:
           type: string
+        division:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleNamedRef'
+            - type: 'null'
+        pattern_type:
+          oneOf:
+            - $ref: '#/components/schemas/SchedulePatternType'
+            - type: 'null'
+        arrangement_rule:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleArrangementRule'
+            - type: 'null'
+    ScheduleScopeVersion:
+      type: string
+      description: 'The version of the entries of one employee in one roster (BR60): a SHA-256 in lowercase hex over every stored value of those entries (data.md → Employee version). An employee with no entry has the hash of the empty string.'
+      pattern: ^[0-9a-f]{64}$
+    ScheduleEmployeeVersions:
+      type: object
+      description: The version of the entries of each board employee in this roster, keyed by employee id (BR60). The client sends them back as `scope_versions` of a scoped save or copy.
+      additionalProperties:
+        $ref: '#/components/schemas/ScheduleScopeVersion'
     ScheduleEntry:
       type: object
+      description: '`work_mode` and `wfa_area_id` are absent or null for a shift and a day off. `wfa_area_name` names the area (BR49).'
       required:
         - employee_id
         - work_date
@@ -12201,8 +12617,21 @@ components:
             - 'null'
         is_day_off:
           type: boolean
+        work_mode:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleWorkMode'
+            - type: 'null'
+        wfa_area_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        wfa_area_name:
+          type:
+            - string
+            - 'null'
     ScheduleRuleCode:
       type: string
+      description: 'The last four members (BR51) belong to the work place of an entry: MODE_WITHOUT_HOURS is BLOCK; the other three are WARN and can hold a reason.'
       enum:
         - EMPTY_SHIFT
         - DOUBLE_ASSIGNMENT
@@ -12212,6 +12641,10 @@ components:
         - MIN_REST
         - TIME_ZONE
         - PLACEMENT_MISMATCH
+        - MODE_WITHOUT_HOURS
+        - MODE_ON_DAY_OFF
+        - MODE_ARRANGEMENT_MISMATCH
+        - EMPTY_WORK_MODE
     ScheduleSeverity:
       type: string
       enum:
@@ -12358,17 +12791,27 @@ components:
         row_version:
           $ref: '#/components/schemas/ScheduleRowVersion'
         pattern_version_id:
-          $ref: '#/components/schemas/Guid'
+          description: Null when the location has no SHIFT assignment, so the roster has no shift list (BR50).
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
         shifts:
           type: array
-          description: The shift list of the SHIFT version of the roster.
+          description: The shift list of the SHIFT version of the roster. Empty when `pattern_version_id` is null.
           items:
             $ref: '#/components/schemas/ScheduleShift'
         employees:
           type: array
           description: The employees of the board (placement at the location in the period, plus the added ones).
           items:
-            $ref: '#/components/schemas/ScheduleEmployeeRef'
+            $ref: '#/components/schemas/ScheduleBoardEmployee'
+        employee_versions:
+          $ref: '#/components/schemas/ScheduleEmployeeVersions'
+        wfa_areas:
+          type: array
+          description: The active Area WFA items for the paint (BR49).
+          items:
+            $ref: '#/components/schemas/ScheduleNamedRef'
         entries:
           type: array
           items:
@@ -12410,16 +12853,369 @@ components:
           description: 'Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the entries that were not copied, each with its reason (AC57). Absent on every other read.'
           items:
             $ref: '#/components/schemas/ScheduleSkippedEntry'
+    ResponseScheduleBoard:
+      type: object
+      description: 'The board of a location and a period start (BR54). When the chain has a roster, the fields hold its current revision. When it has none, the board is blank: `id`, `status`, `row_version`, and `pattern_version_id` are null, the lists hold what applies, and nothing is stored. A SHIFT version applies only when the location has a SHIFT assignment (BR50).'
+      required:
+        - id
+        - company
+        - location
+        - period_start
+        - period_end
+        - status
+        - row_version
+        - pattern_version_id
+        - shifts
+        - employees
+        - employee_versions
+        - wfa_areas
+        - entries
+        - calendar_days
+        - findings
+        - warn_reasons
+        - revisions
+      properties:
+        id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        company:
+          $ref: '#/components/schemas/ScheduleNamedRef'
+        location:
+          $ref: '#/components/schemas/ScheduleLocationRef'
+        period_start:
+          $ref: '#/components/schemas/ScheduleDate'
+        period_end:
+          $ref: '#/components/schemas/ScheduleDate'
+        revision_no:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+        revision_kind:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleRevisionKind'
+            - type: 'null'
+        status:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleRosterStatus'
+            - type: 'null'
+        is_current:
+          type: boolean
+        row_version:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleRowVersion'
+            - type: 'null'
+        pattern_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        shifts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleShift'
+        employees:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleBoardEmployee'
+        employee_versions:
+          $ref: '#/components/schemas/ScheduleEmployeeVersions'
+        wfa_areas:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleNamedRef'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleEntry'
+        calendar_days:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleCalendarDay'
+        findings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleFinding'
+        warn_reasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleWarnReason'
+        revisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleRevisionItem'
+        return_reason:
+          type:
+            - string
+            - 'null'
+        correction_reason:
+          type:
+            - string
+            - 'null'
+        updated_by_name:
+          type:
+            - string
+            - 'null'
+        updated_at:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+    ResponseScheduleCycleListItem:
+      type: object
+      required:
+        - id
+        - location
+        - name
+        - weeks
+        - anchor_date
+        - active
+        - member_count
+        - row_version
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        location:
+          $ref: '#/components/schemas/ScheduleLocationRef'
+        name:
+          type: string
+        weeks:
+          type: integer
+          minimum: 1
+        anchor_date:
+          $ref: '#/components/schemas/ScheduleDate'
+        active:
+          type: boolean
+        member_count:
+          type: integer
+          minimum: 0
+        row_version:
+          $ref: '#/components/schemas/ScheduleRowVersion'
+    ResponseScheduleCycleList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseScheduleCycleListItem'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    ScheduleCycleName:
+      type: string
+      minLength: 1
+      maxLength: 100
+    ScheduleCycleCell:
+      type: object
+      description: One cell of a Siklus. `day_no` counts from 1 over the days of the weeks of the Siklus; a day with no cell means "Ikut Pola Kerja". Exactly one of `shift_code`, `is_day_off` true, and `work_mode` is set (422 `VALIDATION_ERROR` otherwise). `wfa_area_id` is allowed only with WFA (BR49). A shift cell holds the code, not the id, because a Siklus outlives pattern versions.
+      required:
+        - employee_id
+        - day_no
+        - shift_code
+        - is_day_off
+      additionalProperties: false
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        day_no:
+          type: integer
+          minimum: 1
+          maximum: 364
+        shift_code:
+          type:
+            - string
+            - 'null'
+          maxLength: 20
+        is_day_off:
+          type: boolean
+        work_mode:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleWorkMode'
+            - type: 'null'
+        wfa_area_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+    RequestScheduleCycleCreate:
+      type: object
+      description: A Siklus of `weeks` weeks for the members at one location (BR52). 409 `CYCLE_NAME_TAKEN`; 422 `VALIDATION_ERROR` (a day number above 7 times `weeks`, weeks above the Settings maximum, a member of another company, a cell of a non-member).
+      required:
+        - idempotency_key
+        - location_id
+        - name
+        - weeks
+        - anchor_date
+        - members
+        - cells
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+        location_id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          $ref: '#/components/schemas/ScheduleCycleName'
+        weeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+        anchor_date:
+          $ref: '#/components/schemas/ScheduleDate'
+        members:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Guid'
+        cells:
+          type: array
+          maxItems: 12000
+          items:
+            $ref: '#/components/schemas/ScheduleCycleCell'
+    ScheduleEmployeeRef:
+      type: object
+      required:
+        - id
+        - employee_number
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        name:
+          type: string
+    ResponseScheduleCycleCell:
+      type: object
+      required:
+        - employee_id
+        - day_no
+        - shift_code
+        - is_day_off
+        - work_mode
+        - wfa_area_id
+        - wfa_area_name
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        day_no:
+          type: integer
+          minimum: 1
+        shift_code:
+          type:
+            - string
+            - 'null'
+        is_day_off:
+          type: boolean
+        work_mode:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleWorkMode'
+            - type: 'null'
+        wfa_area_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        wfa_area_name:
+          type:
+            - string
+            - 'null'
+    ResponseScheduleCycle:
+      type: object
+      required:
+        - id
+        - location
+        - name
+        - weeks
+        - anchor_date
+        - active
+        - row_version
+        - members
+        - cells
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        location:
+          $ref: '#/components/schemas/ScheduleLocationRef'
+        name:
+          type: string
+        weeks:
+          type: integer
+          minimum: 1
+        anchor_date:
+          $ref: '#/components/schemas/ScheduleDate'
+        active:
+          type: boolean
+        row_version:
+          $ref: '#/components/schemas/ScheduleRowVersion'
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleEmployeeRef'
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseScheduleCycleCell'
+        updated_at:
+          type: string
+          format: date-time
+    RequestScheduleCycleReplace:
+      type: object
+      description: A full replace of the header, the members, and the cells (D12). The location never changes. 409 `STALE_VERSION`, `CYCLE_NAME_TAKEN`.
+      required:
+        - row_version
+        - name
+        - weeks
+        - anchor_date
+        - members
+        - cells
+      additionalProperties: false
+      properties:
+        row_version:
+          $ref: '#/components/schemas/ScheduleRowVersion'
+        name:
+          $ref: '#/components/schemas/ScheduleCycleName'
+        weeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+        anchor_date:
+          $ref: '#/components/schemas/ScheduleDate'
+        members:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Guid'
+        cells:
+          type: array
+          maxItems: 12000
+          items:
+            $ref: '#/components/schemas/ScheduleCycleCell'
+    RequestScheduleCycleUpdate:
+      type: object
+      description: Activate or deactivate a Siklus (AC129). There is no delete route.
+      required:
+        - active
+      additionalProperties: false
+      properties:
+        active:
+          type: boolean
     ScheduleCellKind:
       type: string
-      description: The value of a cell in a bulk fill or a correction. FOLLOW_PATTERN is "Ikut pola" (BR37).
+      description: The value of a cell in a bulk fill or a correction. FOLLOW_PATTERN is "Ikut pola" (BR37). WORK_MODE is a Tempat Kerja (BR46).
       enum:
         - SHIFT
         - DAY_OFF
         - FOLLOW_PATTERN
+        - WORK_MODE
     ScheduleCellValue:
       type: object
-      description: The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF and FOLLOW_PATTERN.
+      description: The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE. WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds neither (422 `VALIDATION_ERROR`).
       required:
         - kind
         - shift_code
@@ -12432,17 +13228,37 @@ components:
             - string
             - 'null'
           maxLength: 20
+        work_mode:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleWorkMode'
+            - type: 'null'
+        wfa_area_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+    ScheduleScopePeriodVersion:
+      type: object
+      description: The version of one `(period, employee)` pair that a bulk fill reads, changes, or removes (BR60). A period with no roster, or an employee with no entry, has the hash of the empty string.
+      required:
+        - period_start
+        - employee_id
+        - version
+      additionalProperties: false
+      properties:
+        period_start:
+          $ref: '#/components/schemas/ScheduleDate'
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        version:
+          $ref: '#/components/schemas/ScheduleScopeVersion'
     RequestScheduleBulkFill:
       type: object
-      description: BR36. With `dry_run` it saves nothing and answers 200 with the counts. Otherwise it creates or fills one DRAFT roster per period and answers 201. At most the Settings limit of periods (422 `RANGE_TOO_LONG`). An employee outside the board list refuses the whole request (422 `EMPLOYEE_NOT_ON_BOARD`).
+      description: 'BR36, BR53. With `dry_run` it saves nothing and answers 200 with the counts and the version pairs. Otherwise it creates or fills one DRAFT roster per period and answers 201. At most the Settings limit of periods (422 `RANGE_TOO_LONG`). An employee outside the board list refuses the whole request (422 `EMPLOYEE_NOT_ON_BOARD`). There are two sources that exclude each other: the value source (`employee_ids`, `weekdays`, `value`) or the Siklus source (`cycle_id`, with an optional `scope_employee_ids` that limits the members). A request with both, or with neither, answers 422 `VALIDATION_ERROR`. A real request (not a dry run) needs `scope_versions`: one entry for every `(period_start, employee_id)` pair that the fill reads, changes, or removes (BR60). A missing pair answers 422 `VALIDATION_ERROR`. A stale pair answers 409 `STALE_SCOPE` and nothing is saved. A Siklus that is not active answers 422 `CYCLE_INACTIVE`.'
       required:
         - idempotency_key
         - location_id
         - from_period_start
         - until_date
-        - employee_ids
-        - weekdays
-        - value
         - dry_run
       additionalProperties: false
       properties:
@@ -12470,6 +13286,19 @@ components:
             maximum: 7
         value:
           $ref: '#/components/schemas/ScheduleCellValue'
+        cycle_id:
+          $ref: '#/components/schemas/Guid'
+        scope_employee_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Guid'
+        scope_versions:
+          type: array
+          maxItems: 26000
+          items:
+            $ref: '#/components/schemas/ScheduleScopePeriodVersion'
         dry_run:
           type: boolean
     ScheduleSkippedPeriod:
@@ -12487,6 +13316,34 @@ components:
         open_revision:
           type: boolean
           description: True when the chain holds an open revision.
+    ScheduleBulkSkipReason:
+      type: string
+      description: Why a cell of a bulk fill was not written (api.md). CALENDAR_OFF is a calendar OFF date (UX2-Q1). NOT_ON_BOARD and NOT_ACTIVE name an employee of the Siklus that is not on the board or not active. PERIOD_NOT_DRAFT is a period whose chain is not a DRAFT.
+      enum:
+        - ATTENDANCE_EXISTS
+        - SHIFT_NOT_IN_VERSION
+        - CALENDAR_OFF
+        - NOT_ON_BOARD
+        - NOT_ACTIVE
+        - PERIOD_NOT_DRAFT
+    ScheduleBulkSkippedCell:
+      type: object
+      required:
+        - period_start
+        - employee_id
+        - work_date
+        - reason
+      properties:
+        period_start:
+          $ref: '#/components/schemas/ScheduleDate'
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        work_date:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleDate'
+            - type: 'null'
+        reason:
+          $ref: '#/components/schemas/ScheduleBulkSkipReason'
     ResponseScheduleBulkFill:
       type: object
       required:
@@ -12521,9 +13378,19 @@ components:
           description: The rosters created or filled. Empty for a dry run.
           items:
             $ref: '#/components/schemas/Guid'
+        skipped_cells:
+          type: array
+          description: The cells that the fill did not write, each with its reason (BR53, BR36).
+          items:
+            $ref: '#/components/schemas/ScheduleBulkSkippedCell'
+        scope_versions:
+          type: array
+          description: 'Only for a dry run (BR60): the version of every `(period_start, employee_id)` pair that the fill reads, changes, or removes. The real request sends them back.'
+          items:
+            $ref: '#/components/schemas/ScheduleScopePeriodVersion'
     ScheduleEntryInput:
       type: object
-      description: One cell of the roster. `shift_code` null is an explicit day off. A cell "Ikut pola" has no entry (BR37).
+      description: One cell of the roster. `shift_code` null with no `work_mode` is an explicit day off. `shift_code` null with a `work_mode` is a Tempat Kerja entry (BR46); `wfa_area_id` is allowed only with WFA (BR49). A shift code together with a mode answers 422 `VALIDATION_ERROR`. A cell "Ikut pola" has no entry (BR37).
       required:
         - employee_id
         - work_date
@@ -12539,9 +13406,29 @@ components:
             - string
             - 'null'
           maxLength: 20
+        work_mode:
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleWorkMode'
+            - type: 'null'
+        wfa_area_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+    ScheduleScopeEmployeeVersion:
+      type: object
+      description: The base version of one scoped employee in the target roster (BR60).
+      required:
+        - employee_id
+        - version
+      additionalProperties: false
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        version:
+          $ref: '#/components/schemas/ScheduleScopeVersion'
     RequestScheduleEntriesSave:
       type: object
-      description: 'It replaces all entries of a DRAFT roster (BR32). A retry with the same key and body returns the stored result. Errors: 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`.'
+      description: 'It replaces all entries of a DRAFT roster (BR32). A retry with the same key and body returns the stored result. Errors: 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`, `OUT_OF_SCOPE`. With `scope_employee_ids` (BR60) the save replaces only the entries of those employees, needs one entry of `scope_versions` per scoped employee (422 `VALIDATION_ERROR` otherwise), compares those versions instead of `row_version` (409 `STALE_SCOPE`), and answers 422 `OUT_OF_SCOPE` for an entry of another employee.'
       required:
         - idempotency_key
         - row_version
@@ -12557,6 +13444,17 @@ components:
           maxItems: 4000
           items:
             $ref: '#/components/schemas/ScheduleEntryInput'
+        scope_employee_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Guid'
+        scope_versions:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ScheduleScopeEmployeeVersion'
     ResponseScheduleEntriesSaved:
       type: object
       description: The stored result of a save, replayed for a retry (BR32).
@@ -12572,12 +13470,26 @@ components:
             $ref: '#/components/schemas/ScheduleFinding'
     RequestScheduleRosterCopyPrevious:
       type: object
+      description: '`source_period_start` selects the period to copy (BR56); the default is the previous period. With `scope_employee_ids` (BR60) the copy replaces only the entries of those employees, needs one entry of `scope_versions` per scoped employee, compares those versions instead of `row_version` (409 `STALE_SCOPE`), and copies nothing when one is stale.'
       required:
         - row_version
       additionalProperties: false
       properties:
         row_version:
           $ref: '#/components/schemas/ScheduleRowVersion'
+        source_period_start:
+          $ref: '#/components/schemas/ScheduleDate'
+        scope_employee_ids:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/Guid'
+        scope_versions:
+          type: array
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ScheduleScopeEmployeeVersion'
     ResponseScheduleEmployeeCandidateList:
       allOf:
         - $ref: '#/components/schemas/PagedMeta'

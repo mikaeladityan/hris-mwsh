@@ -244,10 +244,18 @@ paths:
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1end"
   "/api/app/schedule/assignments/{id}/cancel":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1cancel"
+  "/api/app/schedule/lookups/start-date":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1start-date"
   "/api/app/schedule/lookups/employees":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1employees"
   "/api/app/schedule/rosters":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters"
+  "/api/app/schedule/rosters/board":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1board"
+  "/api/app/schedule/cycles":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles"
+  "/api/app/schedule/cycles/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles~1{id}"
   "/api/app/schedule/rosters/bulk-fill":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1bulk-fill"
   "/api/app/schedule/rosters/{id}":
