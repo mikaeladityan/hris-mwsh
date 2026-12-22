@@ -4,6 +4,8 @@ import type {
     QueryScheduleAssignmentListDTO,
     QueryScheduleEmployeeLookupDTO,
     QueryScheduleStartDateDTO,
+    QueryScheduleRosterBoardDTO,
+    ResponseScheduleBoardDTO,
     ResponseScheduleStartDateDTO,
     ResponseSchedulePatternDefaultsDTO,
     QuerySchedulePatternListDTO,
@@ -48,6 +50,7 @@ import {
     scheduleCopyPreviousFn,
     scheduleEmployeeLookupFn,
     scheduleStartDateFn,
+    scheduleRosterBoardFn,
     schedulePatternDefaultsFn,
     scheduleEntriesSaveFn,
     scheduleMineFn,
@@ -129,7 +132,10 @@ export const listRosters = async (query: QueryScheduleRosterListDTO = {}): Promi
 export const createRoster = async (body: RequestScheduleRosterCreateDTO): Promise<ResponseScheduleRosterDTO> =>
     unwrapBff(await scheduleRosterCreateFn({ data: { body } }));
 
-export const rosterDetail = async (id: string, query: QueryScheduleRosterDetailDTO = {}): Promise<ResponseScheduleRosterDTO> =>
+export const rosterBoard = async (query: QueryScheduleRosterBoardDTO): Promise<ResponseScheduleBoardDTO> =>
+    unwrapBff(await scheduleRosterBoardFn({ data: { query } }));
+
+export const rosterDetail =async (id: string, query: QueryScheduleRosterDetailDTO = {}): Promise<ResponseScheduleRosterDTO> =>
     unwrapBff(await scheduleRosterDetailFn({ data: { params: { id }, query } }));
 
 export const saveEntries = async (id: string, body: RequestScheduleEntriesSaveDTO): Promise<ResponseScheduleEntriesSavedDTO> =>

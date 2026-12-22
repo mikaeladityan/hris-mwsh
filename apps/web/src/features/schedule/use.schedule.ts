@@ -9,6 +9,7 @@ import type {
     QueryScheduleAssignmentListDTO,
     QueryScheduleEmployeeLookupDTO,
     QuerySchedulePatternListDTO,
+    QueryScheduleRosterBoardDTO,
     QueryScheduleRosterCandidateDTO,
     QueryScheduleRosterDetailDTO,
     QueryScheduleRosterListDTO,
@@ -81,6 +82,15 @@ export function useScheduleRosters(params: QueryScheduleRosterListDTO) {
     const { has } = usePermissions();
     const options = scheduleQueries.rosters(user?.id ?? "", params);
     return useQuery({ ...options, queryFn: user && has(PERMISSIONS.schedule.read) ? options.queryFn : skipToken });
+}
+
+/** The board of a location and a period start (BR54). Never fetches without both values or without `schedule:read`. */
+export function useScheduleBoard(params: Partial<QueryScheduleRosterBoardDTO>) {
+    const user = useAtomValue(currentUserAtom);
+    const { has } = usePermissions();
+    const ready = params.location_id !== undefined && params.period_start !== undefined;
+    const options = scheduleQueries.board(user?.id ?? "", { location_id: params.location_id ?? "", period_start: params.period_start ?? "" });
+    return useQuery({ ...options, queryFn: ready && user && has(PERMISSIONS.schedule.read) ? options.queryFn : skipToken });
 }
 
 /** One roster board. Never fetches without an id or without `schedule:read`. */

@@ -4,6 +4,7 @@ import type {
     QueryScheduleAssignmentListDTO,
     QueryScheduleEmployeeLookupDTO,
     QueryScheduleStartDateDTO,
+    QueryScheduleRosterBoardDTO,
     QuerySchedulePatternListDTO,
     QueryScheduleRosterCandidateDTO,
     QueryScheduleRosterDetailDTO,
@@ -67,6 +68,12 @@ export const scheduleQueries = {
             queryKey: [...SCHEDULE_KEY, accountScope, "rosters", params] as const,
             queryFn: () => scheduleService.listRosters(params),
             staleTime: SCHEDULE_LIST_STALE_TIME,
+        }),
+    board: (accountScope: string, params: QueryScheduleRosterBoardDTO) =>
+        queryOptions({
+            queryKey: [...SCHEDULE_KEY, accountScope, "board", params] as const,
+            queryFn: () => scheduleService.rosterBoard(params),
+            staleTime: 0,
         }),
     roster: (accountScope: string, id: string, params: QueryScheduleRosterDetailDTO = {}) =>
         queryOptions({

@@ -95,7 +95,13 @@ export const scheduleBulkFillFn = createServerFn({ method: "POST" })
   .validator(apiInput<"/api/app/schedule/rosters/bulk-fill", "post">())
   .handler(({ data, context }) => bffCall(context, "/api/app/schedule/rosters/bulk-fill", "post", data));
 
-export const scheduleRosterDetailFn = createServerFn({ method: "GET" })
+/** The board of a location and a period start. It writes nothing; a chain with no roster answers a blank board (BR54). */
+export const scheduleRosterBoardFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/schedule/rosters/board", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/schedule/rosters/board", "get", data));
+
+export const scheduleRosterDetailFn =createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/schedule/rosters/{id}", "get">())
   .handler(({ data, context }) => bffCall(context, "/api/app/schedule/rosters/{id}", "get", data));

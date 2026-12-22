@@ -2,6 +2,7 @@ import type {
     ScheduleCalendarEffectDTO,
     SchedulePatternTypeDTO,
     SchedulePlanStatusDTO,
+    ScheduleRosterStatusDTO,
     ScheduleTargetLevelDTO,
     ScheduleValidityStatusDTO,
 } from "@/lib/contract-types";
@@ -48,6 +49,14 @@ export const PLAN_STATUS_LABELS: Record<SchedulePlanStatusDTO, string> = {
     NO_SCHEDULE_MATCH: "Belum ada jadwal",
     SCHEDULE_AMBIGUOUS: "Belum ada jadwal",
     SUBSTITUTE_UNDEFINED: "Belum ada jadwal",
+};
+
+/** The state of a roster (UX-Q10: "Konsep", never "Draft"). A board with no roster yet reads as Konsep (BR54). */
+export const ROSTER_STATUS_LABELS: Record<ScheduleRosterStatusDTO, string> = {
+    DRAFT: "Konsep",
+    SUBMITTED: "Diajukan",
+    APPROVED: "Disetujui",
+    LOCKED: "Terkunci",
 };
 
 /** The effect of a calendar day on the work day (BR8). */
