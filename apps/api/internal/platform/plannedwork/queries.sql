@@ -14,6 +14,7 @@ SELECT e.id AS entry_id,
        r.revision_no,
        r.pattern_version_id,
        e.is_day_off,
+       COALESCE(s.ends_next_day, false)::boolean AS ends_next_day,
        COALESCE(s.code, '')::text AS shift_code,
        COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start,
        COALESCE(to_char(s.end_time, 'HH24:MI'), '')::text AS local_end,
@@ -78,7 +79,10 @@ ORDER BY a.id;
 
 -- name: GetPatternVersionAt :one
 -- The live version of the pattern on the date. The exclusion constraint of the table allows at most one (BR2).
-SELECT v.id, v.pattern_type::text AS pattern_type
+SELECT v.id,
+       v.pattern_type::text AS pattern_type,
+       COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start_local,
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end_local
 FROM schedule_pattern_versions v
 WHERE v.pattern_id = sqlc.arg(pattern_id)::text
   AND v.cancelled_at IS NULL
@@ -100,3 +104,19 @@ SELECT d.is_day_off,
 FROM schedule_pattern_days d
 WHERE d.version_id = sqlc.arg(version_id)::text
   AND d.weekday = sqlc.arg(weekday)::smallint;
+
+-- ── time zone and employment period (BR7, BR39) ───────────────────────────────
+
+-- name: GetLocationTimeZone :one
+-- The IANA zone of a location (00003). An empty id matches no row.
+SELECT time_zone FROM locations WHERE id = sqlc.arg(id)::text;
+
+-- name: GetEmploymentPeriod :one
+-- The facts of the employment period (BR39). inactive_at is the time of the latest INACTIVE row of the status
+-- history, or null. It is the temporary end date while employees.resign_date does not exist on this base (N9).
+SELECT e.join_date,
+       e.status::text AS status,
+       (SELECT max(h.created_at) FROM employee_status_history h
+         WHERE h.employee_id = e.id AND h.to_status = 'INACTIVE')::timestamptz AS inactive_at
+FROM employees e
+WHERE e.id = sqlc.arg(id)::text;

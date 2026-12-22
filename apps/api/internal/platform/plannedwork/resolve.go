@@ -49,7 +49,7 @@ func entryAnswer(a Answer, e store.ListEffectiveRosterEntriesRow) Answer {
 	}
 	a.Status = StatusPlanned
 	a.ShiftCode = e.ShiftCode
-	a.LocalStart, a.LocalEnd = e.LocalStart, e.LocalEnd
+	a.LocalStart, a.LocalEnd, a.EndsNextDay = e.LocalStart, e.LocalEnd, e.EndsNextDay
 	a.PlannedMinutes = ptr(int(e.PlannedMinutes))
 	a.BreakMinutes = ptr(int(e.BreakMinutes))
 	a.BreakPaid = ptr(e.BreakPaid)

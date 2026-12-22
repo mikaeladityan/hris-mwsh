@@ -78,12 +78,26 @@ type Answer struct {
 	BreakMinutes   *int
 	BreakPaid      *bool
 
+	// EndsNextDay is true when LocalEnd falls on the day after WorkDate (a cross-midnight shift, BR7).
+	EndsNextDay bool
+	// TimeZone is the IANA zone of the work location (the effective placement location on the date). It is empty
+	// when the employee has no placement on the date; then StartsAt and EndsAt stay zero.
+	TimeZone string
+	// StartsAt and EndsAt are the UTC instants of the window (BR7).
+	StartsAt time.Time
+	EndsAt   time.Time
+	// HolidayWork is true when a roster entry works a calendar day with the effect OFF (BR8).
+	HolidayWork bool
+
 	// The ids of the records that the answer used (BR19, AC28).
-	AssignmentID     string
-	PatternVersionID string
-	RosterEntryID    string
-	RosterID         string
-	RevisionNo       *int
+	CalendarEntryIDs []string
+	// SettingsVersionIDs are the Settings versions that the answer read (BR19, BR20).
+	SettingsVersionIDs []string
+	AssignmentID       string
+	PatternVersionID   string
+	RosterEntryID      string
+	RosterID           string
+	RevisionNo         *int
 }
 
 // ptr returns a pointer to v. The answer holds pointers so that "no value" and zero differ.

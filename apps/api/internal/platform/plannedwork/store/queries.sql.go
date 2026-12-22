@@ -11,6 +11,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getEmploymentPeriod = `-- name: GetEmploymentPeriod :one
+SELECT e.join_date,
+       e.status::text AS status,
+       (SELECT max(h.created_at) FROM employee_status_history h
+         WHERE h.employee_id = e.id AND h.to_status = 'INACTIVE')::timestamptz AS inactive_at
+FROM employees e
+WHERE e.id = $1::text
+`
+
+type GetEmploymentPeriodRow struct {
+	JoinDate   pgtype.Date
+	Status     string
+	InactiveAt pgtype.Timestamptz
+}
+
+// The facts of the employment period (BR39). inactive_at is the time of the latest INACTIVE row of the status
+// history, or null. It is the temporary end date while employees.resign_date does not exist on this base (N9).
+func (q *Queries) GetEmploymentPeriod(ctx context.Context, id string) (GetEmploymentPeriodRow, error) {
+	row := q.db.QueryRow(ctx, getEmploymentPeriod, id)
+	var i GetEmploymentPeriodRow
+	err := row.Scan(&i.JoinDate, &i.Status, &i.InactiveAt)
+	return i, err
+}
+
+const getLocationTimeZone = `-- name: GetLocationTimeZone :one
+
+SELECT time_zone FROM locations WHERE id = $1::text
+`
+
+// ── time zone and employment period (BR7, BR39) ───────────────────────────────
+// The IANA zone of a location (00003). An empty id matches no row.
+func (q *Queries) GetLocationTimeZone(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getLocationTimeZone, id)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
+}
+
 const getPatternDay = `-- name: GetPatternDay :one
 SELECT d.is_day_off,
        COALESCE(to_char(d.start_time, 'HH24:MI'), '')::text AS start_local,
@@ -69,7 +107,10 @@ func (q *Queries) GetPatternDay(ctx context.Context, arg GetPatternDayParams) (G
 
 const getPatternVersionAt = `-- name: GetPatternVersionAt :one
 
-SELECT v.id, v.pattern_type::text AS pattern_type
+SELECT v.id,
+       v.pattern_type::text AS pattern_type,
+       COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start_local,
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end_local
 FROM schedule_pattern_versions v
 WHERE v.pattern_id = $1::text
   AND v.cancelled_at IS NULL
@@ -82,8 +123,10 @@ type GetPatternVersionAtParams struct {
 }
 
 type GetPatternVersionAtRow struct {
-	ID          string
-	PatternType string
+	ID                   string
+	PatternType          string
+	SubstituteStartLocal string
+	SubstituteEndLocal   string
 }
 
 // ── pattern version and weekday row (BR1, BR2) ────────────────────────────────
@@ -91,7 +134,12 @@ type GetPatternVersionAtRow struct {
 func (q *Queries) GetPatternVersionAt(ctx context.Context, arg GetPatternVersionAtParams) (GetPatternVersionAtRow, error) {
 	row := q.db.QueryRow(ctx, getPatternVersionAt, arg.PatternID, arg.WorkDate)
 	var i GetPatternVersionAtRow
-	err := row.Scan(&i.ID, &i.PatternType)
+	err := row.Scan(
+		&i.ID,
+		&i.PatternType,
+		&i.SubstituteStartLocal,
+		&i.SubstituteEndLocal,
+	)
 	return i, err
 }
 
@@ -190,6 +238,7 @@ SELECT e.id AS entry_id,
        r.revision_no,
        r.pattern_version_id,
        e.is_day_off,
+       COALESCE(s.ends_next_day, false)::boolean AS ends_next_day,
        COALESCE(s.code, '')::text AS shift_code,
        COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start,
        COALESCE(to_char(s.end_time, 'HH24:MI'), '')::text AS local_end,
@@ -226,6 +275,7 @@ type ListEffectiveRosterEntriesRow struct {
 	RevisionNo       int32
 	PatternVersionID string
 	IsDayOff         bool
+	EndsNextDay      bool
 	ShiftCode        string
 	LocalStart       string
 	LocalEnd         string
@@ -257,6 +307,7 @@ func (q *Queries) ListEffectiveRosterEntries(ctx context.Context, arg ListEffect
 			&i.RevisionNo,
 			&i.PatternVersionID,
 			&i.IsDayOff,
+			&i.EndsNextDay,
 			&i.ShiftCode,
 			&i.LocalStart,
 			&i.LocalEnd,
