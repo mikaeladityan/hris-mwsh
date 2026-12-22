@@ -179,6 +179,39 @@ func TestParseRefusesAFileWithAWrongShape(t *testing.T) {
 	}
 }
 
+// S23: the adapter does not expand a recurring event. A day off with RRULE, RDATE, or RECURRENCE-ID would lose its
+// later occurrences, so the whole file fails and the old snapshot stays. An observance with RRULE is dropped as before.
+func TestParseRefusesARecurringDayOff(t *testing.T) {
+	for name, tc := range map[string]struct {
+		data    []byte
+		wantErr bool
+	}{
+		"RRULE":                 {calendarOf(event("DTSTART;VALUE=DATE:20260101", "RRULE:FREQ=YEARLY", "DESCRIPTION:Hari libur nasional", "SUMMARY:X")), true},
+		"RDATE":                 {calendarOf(event("DTSTART;VALUE=DATE:20260101", "RDATE;VALUE=DATE:20270101", "DESCRIPTION:Hari libur nasional", "SUMMARY:X")), true},
+		"RECURRENCE-ID":         {calendarOf(event("DTSTART;VALUE=DATE:20260101", "RECURRENCE-ID;VALUE=DATE:20260101", "DESCRIPTION:Hari libur nasional", "SUMMARY:X")), true},
+		"an observance":         {calendarOf(event("DTSTART;VALUE=DATE:20260101", "RRULE:FREQ=YEARLY", "DESCRIPTION:Perayaan", "SUMMARY:X")), false},
+		"a one-time day off":    {calendarOf(dayOff("20260101", "X")), false},
+		"a cancelled recurring": {calendarOf(event("DTSTART;VALUE=DATE:20260101", "RRULE:FREQ=YEARLY", "STATUS:CANCELLED", "DESCRIPTION:Hari libur nasional", "SUMMARY:X")), false},
+	} {
+		_, err := Parse(tc.data, []int{2026})
+		if tc.wantErr != (err != nil) || (tc.wantErr && !errors.Is(err, ErrShape)) {
+			t.Errorf("%s: err = %v, wantErr %v", name, err, tc.wantErr)
+		}
+	}
+}
+
+// S23: a file cut after a complete event has no END:VCALENDAR. It fails, so a partial list is never stored.
+func TestParseRefusesAFileWithNoCalendarEnd(t *testing.T) {
+	cut := []byte("BEGIN:VCALENDAR\nVERSION:2.0\n" + dayOff("20260101", "Hari Tahun Baru"))
+
+	if _, err := Parse(cut, []int{2026}); !errors.Is(err, ErrShape) {
+		t.Fatalf("err = %v, want ErrShape", err)
+	}
+	if _, err := Parse(sample(t), []int{2026}); err != nil {
+		t.Fatalf("the sample with its end: err = %v, want a pass", err)
+	}
+}
+
 // C-AC48: more than 100 days in one year is a wrong file. 100 days pass.
 func TestParseRefusesMoreThan100DaysInAYear(t *testing.T) {
 	build := func(n int) []byte {

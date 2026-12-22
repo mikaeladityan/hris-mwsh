@@ -61,6 +61,7 @@ func Parse(data []byte, years []int) ([]Day, error) {
 		perYear = map[int]int{}
 		event   map[string]property
 		nested  int
+		closed  bool
 	)
 	for _, line := range lines[1:] {
 		if line == "" {
@@ -71,6 +72,9 @@ func Parse(data []byte, years []int) ([]Day, error) {
 		case event == nil:
 			if p.name == "BEGIN" && strings.EqualFold(p.value, "VEVENT") {
 				event, nested = map[string]property{}, 0
+			}
+			if p.name == "END" && strings.EqualFold(p.value, "VCALENDAR") {
+				closed = true
 			}
 		case p.name == "BEGIN":
 			nested++
@@ -100,6 +104,9 @@ func Parse(data []byte, years []int) ([]Day, error) {
 	if event != nil {
 		return nil, fmt.Errorf("%w: an event is not closed", ErrShape)
 	}
+	if !closed {
+		return nil, fmt.Errorf("%w: no END:VCALENDAR, the file may be cut", ErrShape)
+	}
 	sort.Slice(days, func(i, j int) bool {
 		if !days[i].Date.Equal(days[j].Date) {
 			return days[i].Date.Before(days[j].Date)
@@ -124,6 +131,12 @@ func readEvent(event map[string]property, wanted map[int]bool) ([]Day, error) {
 	name := strings.TrimSpace(unescapeText(event["SUMMARY"].value))
 	if name == "" {
 		return nil, fmt.Errorf("%w: a day off has no SUMMARY", ErrShape)
+	}
+	for _, recurring := range []string{"RRULE", "RDATE", "RECURRENCE-ID"} {
+		if _, ok := event[recurring]; ok {
+			// The adapter does not expand a recurrence: later occurrences would be lost without a sign (S23).
+			return nil, fmt.Errorf("%w: a day off has %s", ErrShape, recurring)
+		}
 	}
 	name = truncateRunes(name, maxNameRunes)
 	start, err := readDate(event["DTSTART"])
