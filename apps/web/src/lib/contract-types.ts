@@ -151,3 +151,35 @@ export type ResponseSettingsLookupListDTO = Schema<"ResponseSettingsLookupList">
 export type QuerySettingsLookupCompanyDTO = OperationQuery<"/api/app/settings/lookups/companies", "get">;
 export type QuerySettingsLookupLocationDTO = OperationQuery<"/api/app/settings/lookups/locations", "get">;
 export type QuerySettingsLookupReferenceItemDTO = OperationQuery<"/api/app/settings/lookups/reference-lists/{kind}", "get">;
+
+// ── Employee ──
+export type RequestEmployeeCreateDTO = Schema<"RequestEmployeeCreate">;
+export type RequestEmployeeUpdateDTO = Schema<"RequestEmployeeUpdate">;
+export type RequestEmployeeStatusChangeDTO = Schema<"RequestEmployeeStatusChange">;
+export type ResponseEmployeeListItemDTO = Schema<"ResponseEmployeeListItem">;
+export type ResponseEmployeeListDTO = Schema<"ResponseEmployeeList">;
+export type ResponseEmployeeDTO = Schema<"ResponseEmployee">;
+export type ResponseEmployeeStatusHistoryItemDTO = Schema<"ResponseEmployeeStatusHistoryItem">;
+export type ResponseEmployeeStatusHistoryDTO = Schema<"ResponseEmployeeStatusHistory">;
+export type ResponseEmployeeFormConfigDTO = Schema<"ResponseEmployeeFormConfig">;
+export type QueryEmployeeListDTO = OperationQuery<"/api/app/employee/employees", "get">;
+
+// ── Organization ──
+export type RequestAssignmentCreateDTO = Schema<"RequestAssignmentCreate">;
+export type RequestAssignmentCancelDTO = Schema<"RequestAssignmentCancel">;
+export type ResponseAssignmentDTO = Schema<"ResponseAssignment">;
+export type ResponseAssignmentListDTO = Schema<"ResponseAssignmentList">;
+export type QueryAssignmentListDTO = OperationQuery<"/api/app/organization/employees/{id}/assignments", "get">;
+export type RequestContractCreateDTO = Schema<"RequestContractCreate">;
+export type RequestContractCancelDTO = Schema<"RequestContractCancel">;
+export type ResponseContractDTO = Schema<"ResponseContract">;
+export type ResponseContractListDTO = Schema<"ResponseContractList">;
+export type ResponseExpiringContractDTO = Schema<"ResponseExpiringContract">;
+export type ResponseExpiringContractListDTO = Schema<"ResponseExpiringContractList">;
+export type QueryExpiringContractDTO = OperationQuery<"/api/app/organization/contracts/expiring", "get">;
+export type RequestContractTypeCreateDTO = Schema<"RequestContractTypeCreate">;
+export type RequestContractTypeUpdateDTO = Schema<"RequestContractTypeUpdate">;
+export type ResponseContractTypeDTO = Schema<"ResponseContractType">;
+export type ResponseContractTypeListDTO = Schema<"ResponseContractTypeList">;
+export type ResponseOrganizationLookupItemDTO = Schema<"ResponseOrganizationLookupItem">;
+export type ResponseOrganizationLookupListDTO = Schema<"ResponseOrganizationLookupList">;
