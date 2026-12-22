@@ -525,8 +525,11 @@ func TestProductionCatalogSeedsTheChangeApprovalWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got.SeededWorkflowVersions != 1 {
-		t.Fatalf("result = %+v, want one workflow version", got)
+	// Each module with an approval flow seeds its own first version; a new module must not break this test.
+	for _, process := range []string{"settings.change_approval", "calendar.change_approval", "privacy_notice.publication"} {
+		if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key = $1 AND company_id IS NULL AND effective_from = $2`, process, catalogToday); n != 1 {
+			t.Fatalf("seeded versions of %s = %d, want 1 (result %+v)", process, n, got)
+		}
 	}
 	var approver, escalation string
 	var hours int
