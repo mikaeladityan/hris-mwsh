@@ -22,8 +22,8 @@ const (
 	maxStepOrder = 10
 	// expireJobID names the one periodic job, so a worker restart keeps one schedule (J09).
 	expireJobID = "settings-expire-changes-cron"
-	// expireCron runs at minute 0 of every hour.
-	expireCron = "CRON_TZ=Asia/Jakarta 0 * * * *"
+	// expireCron runs at minute 0 of every hour. An hourly schedule does not depend on a time zone.
+	expireCron = "0 * * * *"
 )
 
 // liveStates are the states in which a unique job blocks a second insert. `completed` is left out, so

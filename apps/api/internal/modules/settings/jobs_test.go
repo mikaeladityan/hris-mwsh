@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,6 +213,13 @@ func TestExpiryJobAppliesNoVersion(t *testing.T) { // BR18
 	}
 	if n := e.versionCount(key); n != 0 {
 		t.Fatalf("an expired change left %d versions", n)
+	}
+}
+
+// An hourly schedule does not depend on a zone, so the string holds no hard-coded zone.
+func TestExpiryCronNamesNoTimeZone(t *testing.T) {
+	if strings.Contains(settings.ExpireCronSpec, "TZ=") {
+		t.Fatalf("expire cron %q names a time zone", settings.ExpireCronSpec)
 	}
 }
 
