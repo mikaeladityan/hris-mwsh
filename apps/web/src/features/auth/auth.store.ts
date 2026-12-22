@@ -148,6 +148,12 @@ export const endActAsAtom = atom(null, (get, set) => {
   set(actAsEndedAtom, { at: Date.now() });
 });
 
+/** The API answered 403 `PASSWORD_CHANGE_REQUIRED`: remember the flag in the tab. The session stays. */
+export const markPasswordChangeRequiredAtom = atom(null, (get, set) => {
+  const user = get(currentUserAtom);
+  if (user) set(currentUserAtom, { ...user, must_change_password: true });
+});
+
 /** Clear all session state — post-logout / failed 401 retry. */
 export const clearSessionAtom = atom(null, (get, set) => {
   set(actAsGenerationAtom, get(actAsGenerationAtom) + 1);
