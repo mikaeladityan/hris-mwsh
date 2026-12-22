@@ -521,9 +521,10 @@ GROUP BY r.batch_id, COALESCE(r.position_tidy, r.position_name, ''), d.name, r.d
 ORDER BY 1, 2, 3, 4;
 
 -- name: ListImportCredentialBatches :many
--- The batches of a page whose credential file exists and is younger than the cutoff (BR55). It reads no ciphertext.
+-- The batches of a page whose credential file exists and is younger than credential_ttl_hours (BR55). The row time
+-- is the database time, so the age is measured by the database clock too. It reads no ciphertext.
 SELECT batch_id FROM employee_import_credentials
-WHERE batch_id = ANY(@batch_ids::text[]) AND created_at > @cutoff::timestamptz;
+WHERE batch_id = ANY(@batch_ids::text[]) AND created_at > now() - make_interval(hours => @ttl_hours::int);
 
 -- name: ListImportRows :many
 -- The staged rows of one batch for a reader (BR28, BR44): the tidied and mapped values, the NIK masked in SQL so the
@@ -538,7 +539,7 @@ SELECT r.row_number, r.state::text AS state, r.has_warning, r.issues::text AS is
        COALESCE(r.religion_value::text, r.religion) AS religion,
        COALESCE(r.marital_status_value::text, r.marital_status) AS marital_status,
        COALESCE(r.blood_type_value::text, r.blood_type) AS blood_type,
-       (CASE WHEN r.nik IS NULL THEN NULL
+       (CASE WHEN r.nik IS NULL THEN ''
              WHEN char_length(r.nik) <= 4 THEN repeat('*', char_length(r.nik))
              ELSE repeat('*', char_length(r.nik) - 4) || right(r.nik, 4) END)::text AS nik_masked,
        r.grade, r.employee_class, r.job_level

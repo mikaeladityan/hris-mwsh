@@ -1310,17 +1310,18 @@ func (q *Queries) ListImportBatches(ctx context.Context, arg ListImportBatchesPa
 
 const listImportCredentialBatches = `-- name: ListImportCredentialBatches :many
 SELECT batch_id FROM employee_import_credentials
-WHERE batch_id = ANY($1::text[]) AND created_at > $2::timestamptz
+WHERE batch_id = ANY($1::text[]) AND created_at > now() - make_interval(hours => $2::int)
 `
 
 type ListImportCredentialBatchesParams struct {
 	BatchIds []string
-	Cutoff   pgtype.Timestamptz
+	TtlHours int32
 }
 
-// The batches of a page whose credential file exists and is younger than the cutoff (BR55). It reads no ciphertext.
+// The batches of a page whose credential file exists and is younger than credential_ttl_hours (BR55). The row time
+// is the database time, so the age is measured by the database clock too. It reads no ciphertext.
 func (q *Queries) ListImportCredentialBatches(ctx context.Context, arg ListImportCredentialBatchesParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listImportCredentialBatches, arg.BatchIds, arg.Cutoff)
+	rows, err := q.db.Query(ctx, listImportCredentialBatches, arg.BatchIds, arg.TtlHours)
 	if err != nil {
 		return nil, err
 	}
@@ -1441,7 +1442,7 @@ SELECT r.row_number, r.state::text AS state, r.has_warning, r.issues::text AS is
        COALESCE(r.religion_value::text, r.religion) AS religion,
        COALESCE(r.marital_status_value::text, r.marital_status) AS marital_status,
        COALESCE(r.blood_type_value::text, r.blood_type) AS blood_type,
-       (CASE WHEN r.nik IS NULL THEN NULL
+       (CASE WHEN r.nik IS NULL THEN ''
              WHEN char_length(r.nik) <= 4 THEN repeat('*', char_length(r.nik))
              ELSE repeat('*', char_length(r.nik) - 4) || right(r.nik, 4) END)::text AS nik_masked,
        r.grade, r.employee_class, r.job_level
