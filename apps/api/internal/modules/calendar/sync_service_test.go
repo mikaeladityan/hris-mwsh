@@ -493,6 +493,7 @@ func TestTheSourceKindsMapToTheDayTypesOfTheSettingsParameter(t *testing.T) {
 func TestAnIncompleteSourceDayTypeMapFailsTheRunWithACode(t *testing.T) {
 	for name, value := range map[string]string{
 		"empty":       `{}`,
+		"shared code": `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"HOLIDAY_NATIONAL"}`,
 		"one kind":    `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL"}`,
 		"unknown day": `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"NO_SUCH_TYPE"}`,
 	} {

@@ -36,6 +36,17 @@ func (s *Service) sourceDayTypeCodes(ctx context.Context) (map[string]string, er
 	if err := json.Unmarshal(got.Value, &codes); err != nil {
 		return nil, fmt.Errorf("read %s: %w", hrsettings.KeyCalendarSourceDayTypes, err)
 	}
+	// Two kinds on one code would make the kind of an entry depend on the map order. Fail closed (BR23).
+	seen := map[string]string{}
+	for kind, code := range codes {
+		if code == "" {
+			continue
+		}
+		if other, dup := seen[code]; dup {
+			return nil, syncFail(SyncCodeDayTypeMissing, "the kinds %s and %s map to the same day type code", other, kind)
+		}
+		seen[code] = kind
+	}
 	return codes, nil
 }
 
