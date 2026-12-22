@@ -892,7 +892,7 @@
       Idempotent by `idempotency_key` (BR32). A WARN finding never refuses the save. There is no PATCH or DELETE of
       a single entry. Errors: 404; 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`,
       `INVALID_STATE`, `STALE_SCOPE`; 422 `DUPLICATE_ENTRY`, `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`, `NO_SHIFT_LIST`,
-      `OUT_OF_SCOPE`, `VALIDATION_ERROR`.
+      `OUT_OF_SCOPE`, `PERIOD_OVERLAP` (two periods of one employee and date overlap, BR62), `VALIDATION_ERROR`.
     x-permission: "schedule:roster:manage"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"

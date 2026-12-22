@@ -297,6 +297,91 @@ test("AC139: a SHIFT group cannot repeat over several weeks", () => {
   expect(ScheduleWorkHoursFormSchema.safeParse({ idempotency_key: key, company_id: location, groups: [shiftGroup] }).success).toBe(false);
 });
 
+// BR62: split shifts. Monday has two periods 07:00-11:00 and 17:00-21:00.
+const periodRow = (weekday: number, period: number, start: string, end: string) => ({
+  weekday,
+  period_no: period,
+  is_day_off: false,
+  start_time: start,
+  end_time: end,
+  earliest_start: "",
+  latest_start: "",
+  core_start: "",
+  core_end: "",
+  min_work_minutes: "",
+  break_minutes: 0,
+  break_paid: false,
+});
+const splitDays = (...mondayPeriods: [string, string][]) => [
+  ...mondayPeriods.map(([start, end], position) => periodRow(1, position + 1, start, end)),
+  ...group.days.filter((day) => day.weekday !== 1),
+];
+const parseSplit = (days: object[]) => ScheduleWorkHoursFormSchema.safeParse({ idempotency_key: key, company_id: location, groups: [{ ...group, days }] });
+
+test("AC147: a FIXED day with two periods is accepted and both periods go on the wire", () => {
+  const parsed = ScheduleWorkHoursFormSchema.parse({
+    idempotency_key: key,
+    company_id: location,
+    groups: [{ ...group, days: splitDays(["07:00", "11:00"], ["17:00", "21:00"]) }],
+  });
+  const monday = (toWorkHoursPatternRequest(parsed.groups[0]!, location, key).days ?? []).filter((day) => day.weekday === 1);
+  expect(monday.map((day) => [day.period_no, day.start_time, day.end_time])).toEqual([
+    [1, "07:00", "11:00"],
+    [2, "17:00", "21:00"],
+  ]);
+});
+
+test("AC148: overlapping periods, a gap in the numbers, a fourth period, and a day off with a period are refused", () => {
+  expect(parseSplit(splitDays(["07:00", "11:00"], ["10:30", "14:00"])).success).toBe(false);
+  expect(parseSplit(splitDays(["07:00", "11:00"], ["11:00", "14:00"])).success).toBe(true);
+  expect(parseSplit(splitDays(["07:00", "09:00"], ["10:00", "12:00"], ["13:00", "15:00"])).success).toBe(true);
+  expect(parseSplit(splitDays(["07:00", "08:00"], ["09:00", "10:00"], ["11:00", "12:00"], ["13:00", "14:00"])).success).toBe(false);
+  const gap = [periodRow(1, 1, "07:00", "11:00"), periodRow(1, 3, "17:00", "21:00"), ...group.days.filter((day) => day.weekday !== 1)];
+  expect(parseSplit(gap).success).toBe(false);
+  const offWithPeriod = group.days.map((day) => day);
+  expect(parseSplit([...offWithPeriod, periodRow(7, 2, "08:00", "09:00")]).success).toBe(false);
+});
+
+test("AC147: an entry save holds two periods of one date, in order and without a gap (BR62)", () => {
+  const base = { idempotency_key: key, row_version: 1 };
+  const entries = [
+    { employee_id: employee, work_date: "2027-03-09", period_no: 1, shift_code: "P" },
+    { employee_id: employee, work_date: "2027-03-09", period_no: 2, shift_code: "S" },
+  ];
+  const parsed = RequestScheduleEntriesSaveSchema.parse({ ...base, entries });
+  expect(toRequestScheduleEntriesSave(parsed).entries).toEqual([
+    { employee_id: employee, work_date: "2027-03-09", shift_code: "P" },
+    { employee_id: employee, work_date: "2027-03-09", period_no: 2, shift_code: "S" },
+  ]);
+  const gap = [entries[0]!, { ...entries[1]!, period_no: 3 }];
+  expect(RequestScheduleEntriesSaveSchema.safeParse({ ...base, entries: gap }).success).toBe(false);
+  expect(RequestScheduleEntriesSaveSchema.safeParse({ ...base, entries: [entries[0]!, entries[0]!] }).success).toBe(false);
+  const dayOffAndShift = [{ employee_id: employee, work_date: "2027-03-09", shift_code: null }, { ...entries[1]!, period_no: 2 }];
+  expect(RequestScheduleEntriesSaveSchema.safeParse({ ...base, entries: dayOffAndShift }).success).toBe(false);
+  expect(ScheduleEntryInputSchema.safeParse({ employee_id: employee, work_date: "2027-03-09", period_no: 2, shift_code: null }).success).toBe(false);
+});
+
+test("AC147: a Tempat Kerja period and a cell value of period 2 (BR62)", () => {
+  const entry = ScheduleEntryInputSchema.parse({ employee_id: employee, work_date: "2027-03-09", period_no: 2, shift_code: null, work_mode: "WFO" });
+  expect(entry.period_no).toBe(2);
+  const value = toScheduleCellValue(ScheduleCellValueSchema.parse({ kind: "SHIFT", shift_code: "S", period_no: 2 }));
+  expect(value).toEqual({ kind: "SHIFT", shift_code: "S", period_no: 2 });
+  expect(ScheduleCellValueSchema.safeParse({ kind: "DAY_OFF", period_no: 2 }).success).toBe(false);
+  expect(ScheduleCellValueSchema.safeParse({ kind: "SHIFT", shift_code: "S", period_no: 4 }).success).toBe(false);
+});
+
+test("AC147: a Siklus day holds two periods, and a day off is alone (BR62)", () => {
+  const cells = [
+    { employee_id: employee, day_no: 1, shift_code: "P", is_day_off: false },
+    { employee_id: employee, day_no: 1, period_no: 2, shift_code: "S", is_day_off: false },
+  ];
+  const body = toRequestScheduleCycleCreate(RequestScheduleCycleCreateSchema.parse({ ...cycleBody, cells }));
+  expect(body.cells.map((cell) => cell.period_no)).toEqual([undefined, 2]);
+  const withOff = [{ employee_id: employee, day_no: 1, shift_code: null, is_day_off: true }, cells[1]!];
+  expect(RequestScheduleCycleCreateSchema.safeParse({ ...cycleBody, cells: withOff }).success).toBe(false);
+  expect(RequestScheduleCycleCreateSchema.safeParse({ ...cycleBody, cells: [cells[1]!] }).success).toBe(false);
+});
+
 test("the quick form refuses two groups with the same name in any letter case", () => {
   const second = { ...group, name: "kantor" };
   expect(ScheduleWorkHoursFormSchema.safeParse({ idempotency_key: key, company_id: location, groups: [group, second] }).success).toBe(false);

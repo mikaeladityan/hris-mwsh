@@ -5,6 +5,7 @@ import {
   ScheduleDateSchema,
   ScheduleGuidSchema,
   ScheduleIdempotencyKeySchema,
+  ScheduleMaxPeriods,
   ScheduleOptionalTimeSchema,
   ScheduleReasonSchema,
   ScheduleRowVersionSchema,
@@ -27,6 +28,8 @@ export const ScheduleDayBaseSchema = z
     weekday: z.number().int().min(1).max(7),
     // BR61: the week of the cycle. Absent means week 1.
     week_no: z.number().int().min(1).max(ScheduleCycleMaxWeeksOfPattern).optional(),
+    // BR62: the period of the weekday (split shifts). Absent means 1.
+    period_no: z.number().int().min(1).max(ScheduleMaxPeriods).optional(),
     is_day_off: z.boolean(),
     start_time: ScheduleOptionalTimeSchema,
     end_time: ScheduleOptionalTimeSchema,
@@ -46,6 +49,7 @@ export const toScheduleDay = (values: z.output<typeof ScheduleDayBaseSchema>) =>
     ? ({
         weekday: values.weekday,
         week_no: values.week_no ?? 1,
+        period_no: values.period_no ?? 1,
         is_day_off: true,
         start_time: null,
         end_time: null,
@@ -60,6 +64,7 @@ export const toScheduleDay = (values: z.output<typeof ScheduleDayBaseSchema>) =>
     : ({
         weekday: values.weekday,
         week_no: values.week_no ?? 1,
+        period_no: values.period_no ?? 1,
         is_day_off: false,
         start_time: timeOrNull(values.start_time),
         end_time: timeOrNull(values.end_time),
@@ -143,15 +148,50 @@ export const versionContentIssues = (
     });
     return;
   }
-  // Seven rows for each week of the cycle, each (week, weekday) once.
-  const slots = new Set((value.days ?? []).map((day) => `${day.week_no ?? 1}|${day.weekday}`));
-  const outOfCycle = (value.days ?? []).some((day) => (day.week_no ?? 1) > weeks);
-  if (!value.days || value.days.length !== 7 * weeks || slots.size !== value.days.length || outOfCycle) {
+  // BR61, BR62: every weekday of every week has its periods 1 to k (k from 1 to 3, no gap, no repeat); a day off is the
+  // only row of its weekday. The rows of one weekday are in time order and do not overlap.
+  const rows = value.days ?? [];
+  const slotRows = new Map<string, { period: number; index: number }[]>();
+  rows.forEach((day, index) => {
+    const key = `${day.week_no ?? 1}|${day.weekday}`;
+    slotRows.set(key, [...(slotRows.get(key) ?? []), { period: day.period_no ?? 1, index }]);
+  });
+  let slotsValid = rows.length > 0 && rows.every((day) => (day.week_no ?? 1) <= weeks);
+  for (let week = 1; week <= weeks && slotsValid; week += 1) {
+    for (let weekday = 1; weekday <= 7 && slotsValid; weekday += 1) {
+      const periods = (slotRows.get(`${week}|${weekday}`) ?? []).map((item) => item.period).sort((a, b) => a - b);
+      slotsValid = periods.length >= 1 && periods.every((period, position) => period === position + 1);
+    }
+  }
+  if (!slotsValid) {
     ctx.addIssue({ code: "custom", path: ["days"], message: weeks === 1 ? "Isi ketujuh hari" : "Isi ketujuh hari untuk setiap minggu" });
     return;
   }
-  value.days.forEach((day, index) => {
+  for (const items of slotRows.values()) {
+    if (items.length > 1 && items.some((item) => rows[item.index]!.is_day_off)) {
+      const off = items.find((item) => rows[item.index]!.is_day_off)!;
+      ctx.addIssue({ code: "custom", path: ["days", off.index, "is_day_off"], message: "Hari libur tidak punya periode lain" });
+    }
+  }
+  const periodBefore = (day: (typeof rows)[number]) => {
+    const period = day.period_no ?? 1;
+    if (period === 1) return undefined;
+    const items = slotRows.get(`${day.week_no ?? 1}|${day.weekday}`) ?? [];
+    const previous = items.find((item) => item.period === period - 1);
+    return previous ? rows[previous.index] : undefined;
+  };
+  rows.forEach((day, index) => {
     if (day.is_day_off) return;
+    const before = periodBefore(day);
+    if (before && !before.is_day_off) {
+      // Periods of one weekday follow each other in time and do not overlap (the database has an EXCLUDE constraint).
+      if (type === "FIXED" && day.start_time !== "" && before.end_time !== "" && minutesOfDay(day.start_time) < minutesOfDay(before.end_time)) {
+        ctx.addIssue({ code: "custom", path: ["days", index, "start_time"], message: "Periode harus mulai setelah periode sebelumnya selesai" });
+      }
+      if (type === "FLEXIBLE" && day.core_start !== "" && before.core_end !== "" && minutesOfDay(day.core_start) < minutesOfDay(before.core_end)) {
+        ctx.addIssue({ code: "custom", path: ["days", index, "core_start"], message: "Periode harus mulai setelah periode sebelumnya selesai" });
+      }
+    }
     if (type === "FIXED") {
       if (day.start_time === "" || day.end_time === "") {
         ctx.addIssue({ code: "custom", path: ["days", index, "start_time"], message: "Jam mulai dan jam selesai wajib diisi" });
@@ -176,7 +216,7 @@ export const versionContentIssues = (
 };
 
 const versionContentFields = {
-  days: z.array(ScheduleDayBaseSchema).max(7 * ScheduleCycleMaxWeeksOfPattern).optional(),
+  days: z.array(ScheduleDayBaseSchema).max(7 * ScheduleCycleMaxWeeksOfPattern * ScheduleMaxPeriods).optional(),
   // BR61: the pattern repeats every N weeks; the anchor is the Monday of week 1.
   cycle_weeks: z.number().int("Jumlah minggu tidak valid").min(1, "Minimal 1 minggu").max(ScheduleCycleMaxWeeksOfPattern, "Maksimal 4 minggu").optional(),
   cycle_anchor: z.union([z.literal(""), ScheduleDateSchema]).optional(),

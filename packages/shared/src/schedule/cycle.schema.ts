@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ContractSchema } from "../lib/contract.js";
-import { ScheduleDateSchema, ScheduleGuidSchema, ScheduleIdempotencyKeySchema, ScheduleRowVersionSchema } from "./common.schema.js";
+import { ScheduleDateSchema, ScheduleGuidSchema, ScheduleIdempotencyKeySchema, SchedulePeriodNoSchema, ScheduleRowVersionSchema } from "./common.schema.js";
 import { ScheduleWorkModes } from "./roster.schema.js";
 
 // The Siklus forms (BR52, AC112, AC129). A Siklus fills the weekly grid with N weeks of cells for its members.
@@ -28,6 +28,8 @@ export const ScheduleCycleCellBaseSchema = z
   .object({
     employee_id: ScheduleGuidSchema,
     day_no: z.number({ message: "Nomor hari harus berupa angka" }).int("Nomor hari tidak valid").min(1, "Nomor hari minimal 1").max(364, "Nomor hari maksimal 364"),
+    // BR62: up to 3 periods for one day number. Absent means 1.
+    period_no: SchedulePeriodNoSchema.optional(),
     shift_code: z.string().min(1, "Kode shift wajib diisi").max(20, "Kode shift maksimal 20 karakter").nullable(),
     is_day_off: z.boolean(),
     work_mode: z.enum(ScheduleWorkModes, { message: "Tempat Kerja tidak valid" }).nullable().optional(),
@@ -38,12 +40,14 @@ export const ScheduleCycleCellSchema = ScheduleCycleCellBaseSchema.superRefine((
   const kinds = Number(value.shift_code !== null) + Number(value.is_day_off) + Number(Boolean(value.work_mode));
   if (kinds !== 1) ctx.addIssue({ code: "custom", path: ["shift_code"], message: "Pilih satu: shift, libur, atau Tempat Kerja" });
   if (value.wfa_area_id && value.work_mode !== "WFA") ctx.addIssue({ code: "custom", path: ["wfa_area_id"], message: "Area WFA hanya untuk Tempat Kerja WFA" });
+  if (value.is_day_off && (value.period_no ?? 1) > 1) ctx.addIssue({ code: "custom", path: ["period_no"], message: "Libur berlaku untuk seluruh hari" });
 });
 export type ScheduleCycleCellFormValues = z.input<typeof ScheduleCycleCellSchema>;
 export const toScheduleCycleCell = (values: z.output<typeof ScheduleCycleCellSchema>) =>
   ({
     employee_id: values.employee_id,
     day_no: values.day_no,
+    ...(values.period_no && values.period_no > 1 ? { period_no: values.period_no } : {}),
     shift_code: values.shift_code,
     is_day_off: values.is_day_off,
     ...(values.work_mode ? { work_mode: values.work_mode, wfa_area_id: values.work_mode === "WFA" ? (values.wfa_area_id ?? null) : null } : {}),
@@ -61,19 +65,32 @@ const cycleContentFields = {
 };
 
 const cycleContentIssues = (
-  value: { weeks: number; members: string[]; cells: { employee_id: string; day_no: number }[] },
+  value: { weeks: number; members: string[]; cells: { employee_id: string; day_no: number; period_no?: number; is_day_off: boolean }[] },
   ctx: z.RefinementCtx,
 ) => {
   const members = new Set(value.members);
   if (members.size !== value.members.length) ctx.addIssue({ code: "custom", path: ["members"], message: "Anggota tidak boleh dobel" });
   const seen = new Set<string>();
+  const periods = new Map<string, { list: number[]; dayOff: number | null; first: number }>();
   value.cells.forEach((cell, index) => {
     if (!members.has(cell.employee_id)) ctx.addIssue({ code: "custom", path: ["cells", index, "employee_id"], message: "Sel milik pegawai yang bukan anggota" });
     if (cell.day_no > 7 * value.weeks) ctx.addIssue({ code: "custom", path: ["cells", index, "day_no"], message: "Nomor hari melebihi jumlah minggu siklus" });
-    const key = `${cell.employee_id}|${cell.day_no}`;
-    if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["cells", index], message: "Satu pegawai hanya boleh punya satu sel per hari" });
+    const period = cell.period_no ?? 1;
+    const key = `${cell.employee_id}|${cell.day_no}|${period}`;
+    if (seen.has(key)) ctx.addIssue({ code: "custom", path: ["cells", index], message: "Satu pegawai hanya boleh punya satu sel per hari dan periode" });
     seen.add(key);
+    const dayKey = `${cell.employee_id}|${cell.day_no}`;
+    const current = periods.get(dayKey) ?? { list: [], dayOff: null, first: index };
+    current.list.push(period);
+    if (cell.is_day_off) current.dayOff = index;
+    periods.set(dayKey, current);
   });
+  // BR62: the periods of one day are 1 to k with no gap, and a day off is the only cell of its day.
+  for (const { list, dayOff, first } of periods.values()) {
+    const sorted = [...list].sort((a, b) => a - b);
+    if (!sorted.every((period, position) => period === position + 1)) ctx.addIssue({ code: "custom", path: ["cells", first], message: "Periode dalam satu hari harus berurutan mulai dari 1" });
+    if (dayOff !== null && list.length > 1) ctx.addIssue({ code: "custom", path: ["cells", dayOff], message: "Libur tidak boleh bersama periode kerja" });
+  }
 };
 
 export const ScheduleCycleFormBaseSchema = z.object({ location_id: ScheduleGuidSchema, ...cycleContentFields }).strict();

@@ -60,6 +60,16 @@ ALTER TABLE "schedule_roster_entries" ADD CONSTRAINT "schedule_roster_entries_sh
 -- The RESTRICT check of an item delete reads this FK column (D02).
 CREATE INDEX "schedule_roster_entries_wfa_area_id_idx" ON "schedule_roster_entries" ("wfa_area_id") WHERE "wfa_area_id" IS NOT NULL;
 
+-- BR62: split shifts. One employee may have up to 3 separate periods on one date: one entry row for each period,
+-- numbered in time order. Old rows are period 1. A day off is a single row (period 1). The overlap of two periods
+-- depends on the hours of the shifts, so the service refuses it (422 PERIOD_OVERLAP) and the OVERLAP finding checks
+-- every period; a CHECK cannot read the shift table.
+ALTER TABLE "schedule_roster_entries" ADD COLUMN "period_no" SMALLINT NOT NULL DEFAULT 1;
+ALTER TABLE "schedule_roster_entries" DROP CONSTRAINT "schedule_roster_entries_roster_id_employee_id_work_date_key";
+ALTER TABLE "schedule_roster_entries" ADD CONSTRAINT "schedule_roster_entries_roster_id_employee_id_work_date_period_no_key" UNIQUE ("roster_id", "employee_id", "work_date", "period_no");
+ALTER TABLE "schedule_roster_entries" ADD CONSTRAINT "schedule_roster_entries_period_no_check" CHECK ("period_no" BETWEEN 1 AND 3);
+ALTER TABLE "schedule_roster_entries" ADD CONSTRAINT "schedule_roster_entries_day_off_period_check" CHECK (NOT "is_day_off" OR "period_no" = 1);
+
 -- BR61: a FIXED or FLEXIBLE version repeats every N weeks (cycle_weeks 1 to 4; 1 is every week, as before). Each
 -- weekday row carries its week number. The reader picks the week as ((date - cycle_anchor) div 7) mod cycle_weeks + 1,
 -- so the anchor is a Monday (day 1 of week 1) and each version keeps its own anchor. A SHIFT version has one week.
@@ -79,11 +89,32 @@ ALTER TABLE "schedule_pattern_days" ADD COLUMN "week_no" SMALLINT NOT NULL DEFAU
 ALTER TABLE "schedule_pattern_days" ADD COLUMN "cycle_weeks" SMALLINT NOT NULL DEFAULT 1;
 ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_version_fkey";
 ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_pkey";
-ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_pkey" PRIMARY KEY ("version_id", "week_no", "weekday");
+-- BR62: split shifts. A weekday of a FIXED or FLEXIBLE version holds up to 3 periods, one row each, numbered in time
+-- order (period_no 1 to 3). Old rows are period 1. A day off is a single row. "span" is the minute range that a period
+-- occupies (the hours of a FIXED period, the core hours of a FLEXIBLE period); the EXCLUDE constraint refuses two
+-- overlapping periods of one weekday (a null span, the day off, never conflicts).
+ALTER TABLE "schedule_pattern_days" ADD COLUMN "period_no" SMALLINT NOT NULL DEFAULT 1;
+ALTER TABLE "schedule_pattern_days" ADD COLUMN "span" INT4RANGE GENERATED ALWAYS AS (
+    CASE
+        WHEN "is_day_off" THEN NULL
+        WHEN "start_time" IS NOT NULL THEN int4range(
+            (EXTRACT(HOUR FROM "start_time") * 60 + EXTRACT(MINUTE FROM "start_time"))::int,
+            (EXTRACT(HOUR FROM "end_time") * 60 + EXTRACT(MINUTE FROM "end_time"))::int
+        )
+        ELSE int4range(
+            (EXTRACT(HOUR FROM "core_start") * 60 + EXTRACT(MINUTE FROM "core_start"))::int,
+            (EXTRACT(HOUR FROM "core_end") * 60 + EXTRACT(MINUTE FROM "core_end"))::int
+        )
+    END
+) STORED;
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_pkey" PRIMARY KEY ("version_id", "week_no", "weekday", "period_no");
 -- ON UPDATE RESTRICT: a change of cycle_weeks needs the days of the version removed first (the service replaces
 -- the days in one transaction: delete, update the version, insert).
 ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_version_fkey" FOREIGN KEY ("version_id", "pattern_type", "cycle_weeks") REFERENCES "schedule_pattern_versions"("id", "pattern_type", "cycle_weeks") ON DELETE CASCADE ON UPDATE RESTRICT;
 ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_week_no_check" CHECK ("week_no" BETWEEN 1 AND 4 AND "week_no" <= "cycle_weeks");
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_period_no_check" CHECK ("period_no" BETWEEN 1 AND 3);
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_day_off_period_check" CHECK (NOT "is_day_off" OR "period_no" = 1);
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_no_overlap" EXCLUDE USING gist ("version_id" WITH =, "week_no" WITH =, "weekday" WITH =, "span" WITH &&);
 
 -- BR52: Siklus, a template of N weeks of one team at one location. Deactivated, never deleted (AC129).
 -- Actor columns hold the account id with no FK, as in 00022.
@@ -132,17 +163,21 @@ CREATE TABLE "schedule_cycle_cells" (
     "cycle_id" TEXT NOT NULL,
     "employee_id" TEXT NOT NULL,
     "day_no" INTEGER NOT NULL,
+    -- BR62: up to 3 periods for one day number, numbered in time order. A day off is a single cell (period 1).
+    "period_no" SMALLINT NOT NULL DEFAULT 1,
     "shift_code" VARCHAR(20),
     "is_day_off" BOOLEAN NOT NULL DEFAULT false,
     "work_mode" "schedule_work_mode",
     "wfa_area_id" TEXT,
     "wfa_area_kind" TEXT GENERATED ALWAYS AS (CASE WHEN "wfa_area_id" IS NOT NULL THEN 'wfa_area' END) STORED,
 
-    CONSTRAINT "schedule_cycle_cells_pkey" PRIMARY KEY ("cycle_id", "employee_id", "day_no"),
+    CONSTRAINT "schedule_cycle_cells_pkey" PRIMARY KEY ("cycle_id", "employee_id", "day_no", "period_no"),
     CONSTRAINT "schedule_cycle_cells_member_fkey" FOREIGN KEY ("cycle_id", "employee_id") REFERENCES "schedule_cycle_members"("cycle_id", "employee_id") ON DELETE CASCADE ON UPDATE CASCADE,
     CONSTRAINT "schedule_cycle_cells_wfa_area_fkey" FOREIGN KEY ("wfa_area_kind", "wfa_area_id") REFERENCES "reference_list_items"("kind", "id") ON DELETE RESTRICT ON UPDATE RESTRICT,
     -- The upper bound 7 x weeks is checked in the service.
     CONSTRAINT "schedule_cycle_cells_day_no_check" CHECK ("day_no" >= 1),
+    CONSTRAINT "schedule_cycle_cells_period_no_check" CHECK ("period_no" BETWEEN 1 AND 3),
+    CONSTRAINT "schedule_cycle_cells_day_off_period_check" CHECK (NOT "is_day_off" OR "period_no" = 1),
     CONSTRAINT "schedule_cycle_cells_shift_code_length_check" CHECK ("shift_code" IS NULL OR char_length("shift_code") BETWEEN 1 AND 20),
     CONSTRAINT "schedule_cycle_cells_kind_check" CHECK (
         ("shift_code" IS NOT NULL)::int + "is_day_off"::int + ("work_mode" IS NOT NULL)::int = 1
@@ -163,9 +198,10 @@ BEGIN
         OR EXISTS (SELECT 1 FROM "schedule_roster_warn_reasons" WHERE "rule_code"::text IN ('MODE_ON_DAY_OFF', 'MODE_ARRANGEMENT_MISMATCH', 'EMPTY_WORK_MODE'))
         OR EXISTS (SELECT 1 FROM "reference_list_items" WHERE "kind" = 'wfa_area')
         OR EXISTS (SELECT 1 FROM "schedule_pattern_versions" WHERE "cycle_weeks" > 1)
-        OR EXISTS (SELECT 1 FROM "schedule_pattern_days" WHERE "week_no" > 1)
+        OR EXISTS (SELECT 1 FROM "schedule_pattern_days" WHERE "week_no" > 1 OR "period_no" > 1)
+        OR EXISTS (SELECT 1 FROM "schedule_roster_entries" WHERE "period_no" > 1)
     THEN
-        RAISE EXCEPTION 'Down of 00024 refused: schedule cycles, work mode entries, rosters without a shift list, new warn reasons, Area WFA items, or pattern versions with more than one week exist';
+        RAISE EXCEPTION 'Down of 00024 refused: schedule cycles, work mode entries, rosters without a shift list, new warn reasons, Area WFA items, pattern versions with more than one week, or split periods exist';
     END IF;
 END
 $$;
@@ -175,9 +211,14 @@ DROP TABLE IF EXISTS "schedule_cycle_cells";
 DROP TABLE IF EXISTS "schedule_cycle_members";
 DROP TABLE IF EXISTS "schedule_cycles";
 
+ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_no_overlap";
+ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_day_off_period_check";
+ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_period_no_check";
+ALTER TABLE "schedule_pattern_days" DROP COLUMN "span";
 ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_week_no_check";
 ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_version_fkey";
 ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_pkey";
+ALTER TABLE "schedule_pattern_days" DROP COLUMN "period_no";
 ALTER TABLE "schedule_pattern_days" DROP COLUMN "cycle_weeks";
 ALTER TABLE "schedule_pattern_days" DROP COLUMN "week_no";
 ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_pkey" PRIMARY KEY ("version_id", "weekday");
@@ -189,6 +230,11 @@ ALTER TABLE "schedule_pattern_versions" DROP CONSTRAINT "schedule_pattern_versio
 ALTER TABLE "schedule_pattern_versions" DROP COLUMN "cycle_anchor";
 ALTER TABLE "schedule_pattern_versions" DROP COLUMN "cycle_weeks";
 
+ALTER TABLE "schedule_roster_entries" DROP CONSTRAINT "schedule_roster_entries_day_off_period_check";
+ALTER TABLE "schedule_roster_entries" DROP CONSTRAINT "schedule_roster_entries_period_no_check";
+ALTER TABLE "schedule_roster_entries" DROP CONSTRAINT "schedule_roster_entries_roster_id_employee_id_work_date_period_no_key";
+ALTER TABLE "schedule_roster_entries" DROP COLUMN "period_no";
+ALTER TABLE "schedule_roster_entries" ADD CONSTRAINT "schedule_roster_entries_roster_id_employee_id_work_date_key" UNIQUE ("roster_id", "employee_id", "work_date");
 DROP INDEX IF EXISTS "schedule_roster_entries_wfa_area_id_idx";
 ALTER TABLE "schedule_roster_entries" DROP CONSTRAINT "schedule_roster_entries_shift_version_check";
 ALTER TABLE "schedule_roster_entries" DROP CONSTRAINT "schedule_roster_entries_wfa_area_mode_check";
