@@ -66,7 +66,7 @@ Each `attendance_*` table keeps `created_at`. A table that is updated keeps `upd
 
 | Query (sqlc name) | Used by | Notes (lock, join, page) | Status |
 |---|---|---|---|
-| `TakeEmployeePunchLock` | clock-in, break, clock-out services | The shared advisory lock of `platform/plannedwork` (namespace `7_311_001`, second key `hashtext(employee_id)`). The helper lives in `platform/plannedwork` (change request S3); attendance does not declare its own SQL for it | planned |
+| `plannedwork.LockEmployeeShared` (helper of schedule T79) | clock-in, break, clock-out services | The shared advisory lock of `platform/plannedwork` (namespace `7_311_001`, second key `hashtext(employee_id)`). The helper lives in `platform/plannedwork` (change request S3); attendance does not declare its own SQL for it | planned |
 | `InsertRecordIfAbsent`, `GetRecordForUpdate` | clock-in | `INSERT ... ON CONFLICT (employee_id, work_date, occurrence_no) DO NOTHING`, then read the winner (BR4, D03) | planned |
 | `CloseOpenRecordsBefore` | clock-in of the next occurrence | Atomic `UPDATE ... SET close_reason='MISSING_CLOCK_OUT' WHERE employee_id=$1 AND effective_out_at IS NULL AND close_reason IS NULL AND id<>$2` (A9) | planned |
 | `SetClockOut` | clock-out | Atomic `UPDATE ... WHERE id=$1 AND effective_out_at IS NULL AND close_reason IS NULL`; zero rows means 422 (AC83) | planned |

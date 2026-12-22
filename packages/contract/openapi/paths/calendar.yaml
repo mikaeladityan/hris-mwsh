@@ -1,0 +1,616 @@
+# Paths of the Calendar module (docs/modules/calendar/api.md). Company scope: ADR 0035.
+# A calendar outside the company access list answers 404. No endpoint deletes an entry or a request (D11).
+# The web server calls these paths with the BFF credential. Reading a calendar never calls the holiday source (BR24).
+# Error codes (module codes inside `ErrorBody.code`): NAME_TAKEN, DEFAULT_EXISTS, CALENDAR_IN_USE, ASSIGNMENT_OVERLAP,
+# CONFLICT, CHANGE_EXPIRED, STEP_NOT_CURRENT, NOT_PENDING, CHANGE_SUPERSEDED, NOT_CANCELLABLE, SYNC_RUNNING,
+# SYNC_DISABLED, IDEMPOTENCY_KEY_REUSED, NO_APPROVAL_FLOW, RATE_LIMITED.
+
+/api/app/calendar/calendars:
+  get:
+    operationId: calendarListCalendars
+    tags: [calendar]
+    summary: List the calendars
+    description: >-
+      Filters: `search` (name), `company_id`, `active`. A company out of the account scope is left out. The list
+      takes `page` and `take`.
+    x-permission: "calendar:read"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: active, in: query, schema: { type: boolean } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 25 } }
+    responses:
+      "200":
+        description: The calendars.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: calendarCreateCalendar
+    tags: [calendar]
+    summary: Create a calendar
+    description: >-
+      A second default calendar of a company answers 409 `DEFAULT_EXISTS` (database: partial unique index). A name
+      that exists in the company answers 409 `NAME_TAKEN`.
+    x-permission: "calendar:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarCreate" }
+    responses:
+      "201":
+        description: The new calendar.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendar" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/calendars/{id}:
+  get:
+    operationId: calendarGetCalendar
+    tags: [calendar]
+    summary: Get a calendar with its approval flow
+    description: The flow and its `NO_ACTIVE_HOLDER` warnings come from `platform/approval` (ADR 0038).
+    x-permission: "calendar:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The calendar.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendar" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  patch:
+    operationId: calendarUpdateCalendar
+    tags: [calendar]
+    summary: Update a calendar
+    description: >-
+      `company_id` cannot change. Deactivating a calendar that is default or linked to a location answers 409
+      `CALENDAR_IN_USE` (BR19); the check runs under the calendar lock.
+    x-permission: "calendar:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarUpdate" }
+    responses:
+      "200":
+        description: The updated calendar.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendar" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/calendars/{id}/entries:
+  get:
+    operationId: calendarListEntries
+    tags: [calendar]
+    summary: List the entries of a calendar in a date range
+    description: >-
+      `from` and `to` are required and span at most 366 days (422 otherwise). A cancelled entry shows only with
+      `include_cancelled`. The row has no source value, proposer, decider, or time (BR26).
+    x-permission: "calendar:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: from, in: query, required: true, schema: { $ref: "../components/calendar.yaml#/CalendarDate" } }
+      - { name: to, in: query, required: true, schema: { $ref: "../components/calendar.yaml#/CalendarDate" } }
+      - { name: include_cancelled, in: query, schema: { type: boolean, default: false } }
+    responses:
+      "200":
+        description: The entries.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarEntryList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/calendars/{id}/assignments:
+  get:
+    operationId: calendarListAssignments
+    tags: [calendar]
+    summary: List the location assignments of a calendar
+    x-permission: "calendar:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The assignments.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarAssignmentList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/location-assignments:
+  post:
+    operationId: calendarCreateLocationAssignment
+    tags: [calendar]
+    summary: Link a location to a calendar from a date
+    description: >-
+      The location and the calendar need the same company. `start_date` must be after the most advanced local date of
+      the company (BR20): a past date answers 422. A new assignment closes the open one of the location at
+      `start_date` in the same transaction. An overlap answers 409 `ASSIGNMENT_OVERLAP`.
+    x-permission: "calendar:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/calendar.yaml#/RequestLocationAssignmentCreate" }
+    responses:
+      "201":
+        description: The new assignment.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarAssignment" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/changes:
+  get:
+    operationId: calendarListChanges
+    tags: [calendar]
+    summary: List the change requests
+    description: >-
+      `scope`: `waiting_me` lists the pending requests whose current step key the account holds, inside the company
+      scope, excluding its own requests (BR11); `mine`; `decided`. The data adds `counts` for the three tabs.
+    x-permission: "calendar:read"
+    parameters:
+      - { name: scope, in: query, schema: { $ref: "../components/calendar.yaml#/CalendarChangeScope" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 25 } }
+    responses:
+      "200":
+        description: The requests.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarChangeList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: calendarCreateChange
+    tags: [calendar]
+    summary: Submit a change request
+    description: >-
+      One to 100 items (BR38 has the required and forbidden fields per action). The same `idempotency_key` with the
+      same body answers 201 with the first request; another body answers 409 `IDEMPOTENCY_KEY_REUSED` (S11). A flow
+      with no step answers 422 `NO_APPROVAL_FLOW`. The service freezes the effective workflow version and copies
+      its steps.
+    x-permission: "calendar:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarChangeCreate" }
+    responses:
+      "201":
+        description: The new request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/changes/{id}:
+  get:
+    operationId: calendarGetChange
+    tags: [calendar]
+    summary: Get a change request
+    description: >-
+      The detail holds the items with the current entry and its source value, the steps, and `can_decide` (true for
+      the holder of the current step who is not the maker).
+    x-permission: "calendar:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/changes/{id}/approve:
+  post:
+    operationId: calendarApproveChange
+    tags: [calendar]
+    summary: Approve the current step of a request
+    description: >-
+      No body. One conditional update decides the current step (D12). The last step applies every item under the
+      calendar lock and checks BR8 and BR10 again. A failed check answers 409 `CONFLICT`; a date that has begun
+      answers 409 `CHANGE_EXPIRED`; a replaced request answers 409 `CHANGE_SUPERSEDED`; a step that is not the
+      current one answers 409 `STEP_NOT_CURRENT`; a request that is not pending answers 409 `NOT_PENDING`. The maker
+      never decides its own request (BR7); a SYNC request has no maker (BR36).
+    x-permission: "calendar:approve"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The request after the decision.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/changes/{id}/reject:
+  post:
+    operationId: calendarRejectChange
+    tags: [calendar]
+    summary: Reject a request
+    description: The decision of any step rejects the request. The calendar lock is not taken.
+    x-permission: "calendar:approve"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarChangeReject" }
+    responses:
+      "200":
+        description: The rejected request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/changes/{id}/cancel:
+  post:
+    operationId: calendarCancelChange
+    tags: [calendar]
+    summary: Cancel a request
+    description: >-
+      No body. Only the maker, only while `PENDING`. A request that is not pending answers 409 `NOT_PENDING`. A
+      request with the origin SYNC has no maker and answers 409 `NOT_CANCELLABLE` (BR36).
+    x-permission: "calendar:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The cancelled request.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/source/status:
+  get:
+    operationId: calendarGetSourceStatus
+    tags: [calendar]
+    summary: Get the status of the holiday source
+    description: >-
+      `enabled` is the Settings parameter `calendar.sync.enabled`. `configured` is true when the source host is set.
+      `source_host` is the host name only.
+    x-permission: "calendar:read"
+    responses:
+      "200":
+        description: The status.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarSourceStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/source/runs:
+  get:
+    operationId: calendarListSourceRuns
+    tags: [calendar]
+    summary: List the last 20 source runs
+    x-permission: "calendar:read"
+    responses:
+      "200":
+        description: The runs, newest first. There is no paging.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarSourceRunList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: calendarStartSourceRun
+    tags: [calendar]
+    summary: Start a source run now
+    description: >-
+      No body and no idempotency key: the unique index of one active run is the guard. The service inserts the run
+      (`QUEUED`) and the River job in one transaction. The handler makes no outbound call (BR24). A run that is
+      queued or running answers 409 `SYNC_RUNNING`; the kill switch off answers 409 `SYNC_DISABLED`. The route is
+      rate limited (S15).
+    x-permission: "calendar:manage"
+    responses:
+      "202":
+        description: The queued run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarSourceRun" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/source/days:
+  get:
+    operationId: calendarListSourceDays
+    tags: [calendar]
+    summary: List the source days of a year
+    description: The rows come from the latest `SUCCEEDED` run that covers the year.
+    x-permission: "calendar:read"
+    parameters:
+      - { name: year, in: query, required: true, schema: { type: integer, minimum: 2000, maximum: 2100 } }
+    responses:
+      "200":
+        description: The source days.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarSourceDayList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/calendar/source/csv:
+  post:
+    operationId: calendarUploadSourceCsv
+    tags: [calendar]
+    summary: Upload a holiday CSV
+    description: >-
+      Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422
+      with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the
+      same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests,
+      and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A
+      worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction
+      stores nothing and answers 500.
+    x-permission: "calendar:manage"
+    requestBody:
+      required: true
+      content:
+        text/csv:
+          schema: { $ref: "../components/calendar.yaml#/RequestCalendarSourceCsv" }
+    responses:
+      "201":
+        description: The run and its counts.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/calendar.yaml#/ResponseCalendarSourceCsv" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

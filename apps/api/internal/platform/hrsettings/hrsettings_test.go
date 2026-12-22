@@ -1,6 +1,7 @@
 package hrsettings_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/archtest"
@@ -22,7 +24,8 @@ func TestMain(m *testing.M) {
 	os.Exit(dbtest.Run(m, "hrsettings"))
 }
 
-// The six keys and their first values (plan N8, start bundle of 2026-12-22).
+// The eleven keys and their first values: the six of plan N8 (start bundle of 2026-12-22) and the five of the
+// calendar and privacy-notice delta (the source day type map of calendar BR23 is one of them) (settings README → Delta, calendar BR29, privacy-notice BR11 and BR21).
 var wantSeeds = map[string]string{
 	"employee.number.format":                     `{"width":4}`,
 	"employee.required_fields":                   `{"fields":["birth_date","phone","personal_email"]}`,
@@ -30,6 +33,11 @@ var wantSeeds = map[string]string{
 	"organization.contract.expiry_window_days":   `30`,
 	"organization.assignment.backdate_max_days":  `90`,
 	"organization.contract.fixed_term_max_years": `5`,
+	"calendar.source_day_types":                  `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}`,
+	"calendar.sync.enabled":                      `true`,
+	"calendar.sync.years_ahead":                  `1`,
+	"privacy_notice.material_categories":         `{"codes":["NEW_DATA_CATEGORY","NEW_PURPOSE","NEW_RECIPIENT","LONGER_RETENTION","NEW_COLLECT_METHOD"]}`,
+	"privacy_notice.ack_grace_days":              `0`,
 }
 
 func registry(t *testing.T) *settings.Registry {
@@ -43,8 +51,8 @@ func registry(t *testing.T) *settings.Registry {
 
 func compact(s string) string { return strings.NewReplacer(" ", "", "\n", "", "\t", "").Replace(s) }
 
-// BR19, BR25: the catalog holds exactly the six keys, each with its seed, a global scope, and no approval flow.
-func TestRegisterCatalogHoldsTheSixKeysWithTheirSeeds(t *testing.T) {
+// BR19, BR25: the catalog holds exactly the ten keys, each with its seed, a global scope, and no approval flow.
+func TestRegisterCatalogHoldsTheTenKeysWithTheirSeeds(t *testing.T) {
 	got := map[string]settings.Parameter{}
 	for _, p := range registry(t).Parameters() {
 		got[p.Key.String()] = p
@@ -197,5 +205,267 @@ func TestPolicyFailsClosedWhenNoValueExists(t *testing.T) {
 	}
 	if _, err := reader.FixedTermMaxYears(ctx, pool, on); err == nil {
 		t.Fatal("fixed-term limit: want an error when no value exists")
+	}
+}
+
+// parameter returns one catalog parameter by key.
+func parameter(t *testing.T, key string) settings.Parameter {
+	t.Helper()
+	for _, p := range registry(t).Parameters() {
+		if p.Key.String() == key {
+			return p
+		}
+	}
+	t.Fatalf("key %s is missing", key)
+	return settings.Parameter{}
+}
+
+func accepts(t *testing.T, p settings.Parameter, value string) bool {
+	t.Helper()
+	doc, err := jsonschema.UnmarshalJSON(strings.NewReader(string(p.ValueSchema)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	compiler := jsonschema.NewCompiler()
+	if err := compiler.AddResource("urn:test:schema", doc); err != nil {
+		t.Fatal(err)
+	}
+	compiled, err := compiler.Compile("urn:test:schema")
+	if err != nil {
+		t.Fatal(err)
+	}
+	instance, err := jsonschema.UnmarshalJSON(strings.NewReader(value))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return compiled.Validate(instance) == nil
+}
+
+// C-BR29, P-BR11, P-BR21: type, unit, range, owner, and the schema limits of the four new keys.
+func TestTheFourNewKeysHaveTheirTypeUnitOwnerAndRange(t *testing.T) {
+	enabled := parameter(t, "calendar.sync.enabled")
+	years := parameter(t, "calendar.sync.years_ahead")
+	material := parameter(t, "privacy_notice.material_categories")
+	grace := parameter(t, "privacy_notice.ack_grace_days")
+
+	if enabled.OwnerModule != "calendar" || enabled.ValueType != settings.ValueBoolean {
+		t.Fatalf("calendar.sync.enabled: owner %q type %q, want calendar and boolean", enabled.OwnerModule, enabled.ValueType)
+	}
+	if years.OwnerModule != "calendar" || years.ValueType != settings.ValueInteger || years.Unit != "years" || compact(string(years.Limits)) != `{"min":0,"max":2}` {
+		t.Fatalf("calendar.sync.years_ahead: owner %q type %q unit %q limits %s", years.OwnerModule, years.ValueType, years.Unit, years.Limits)
+	}
+	if material.OwnerModule != "privacy-notice" || material.ValueType != settings.ValueObject {
+		t.Fatalf("privacy_notice.material_categories: owner %q type %q, want privacy-notice and object", material.OwnerModule, material.ValueType)
+	}
+	if grace.OwnerModule != "privacy-notice" || grace.ValueType != settings.ValueInteger || grace.Unit != "days" || compact(string(grace.Limits)) != `{"min":0,"max":90}` {
+		t.Fatalf("privacy_notice.ack_grace_days: owner %q type %q unit %q limits %s", grace.OwnerModule, grace.ValueType, grace.Unit, grace.Limits)
+	}
+
+	for _, c := range []struct {
+		p     settings.Parameter
+		value string
+		want  bool
+	}{
+		{enabled, `true`, true}, {enabled, `false`, true}, {enabled, `"yes"`, false}, {enabled, `1`, false},
+		{years, `0`, true}, {years, `2`, true}, {years, `3`, false}, {years, `-1`, false},
+		{grace, `0`, true}, {grace, `90`, true}, {grace, `91`, false}, {grace, `-1`, false},
+		{material, `{"codes":[]}`, true}, {material, `{"codes":["NEW_PURPOSE"]}`, true},
+		{material, `{"codes":["NEW_PURPOSE","NEW_PURPOSE"]}`, false}, // unique
+		{material, `{"codes":"NEW_PURPOSE"}`, false}, {material, `{}`, false}, {material, `{"codes":[],"x":1}`, false},
+	} {
+		if got := accepts(t, c.p, c.value); got != c.want {
+			t.Errorf("%s accepts %s = %v, want %v", c.p.Key, c.value, got, c.want)
+		}
+	}
+	for _, p := range []settings.Parameter{enabled, years, material, grace} {
+		if p.Sensitive {
+			t.Errorf("%s is sensitive; BR14 forbids a first value on a sensitive key", p.Key)
+		}
+	}
+}
+
+// C-BR6, P-BR5 and the settings Delta: both processes with their first steps, approver keys, 72 hours, and escalation key.
+func TestTheTwoProcessesHaveTheirFirstStepsAndEscalationKey(t *testing.T) {
+	got := map[string]settings.Process{}
+	for _, p := range processes(t) {
+		got[p.Key] = p
+	}
+
+	calendar, ok := got["calendar.change_approval"]
+	if !ok {
+		t.Fatal("process calendar.change_approval is missing")
+	}
+	wantSteps := func(name string, p settings.Process, approvers ...string) {
+		t.Helper()
+		if len(p.FirstSteps) != len(approvers) {
+			t.Fatalf("%s: %d first steps, want %d", name, len(p.FirstSteps), len(approvers))
+		}
+		for i, s := range p.FirstSteps {
+			if s.ApproverPermission != approvers[i] || s.EscalationPermission != "company:access:all" || s.TimeLimitHours != 72 {
+				t.Errorf("%s step %d = %+v, want approver %s, escalation company:access:all, 72 hours", name, i+1, s, approvers[i])
+			}
+		}
+		if strings.Join(p.ApproverPermissions, ",") != strings.Join(approvers, ",") {
+			t.Errorf("%s approver keys = %v, want %v", name, p.ApproverPermissions, approvers)
+		}
+	}
+	wantSteps("calendar.change_approval", calendar, "calendar:approve")
+
+	privacy, ok := got["privacy_notice.publication"]
+	if !ok {
+		t.Fatal("process privacy_notice.publication is missing")
+	}
+	wantSteps("privacy_notice.publication", privacy, "privacy-notice:review:security", "privacy-notice:review:legal", "privacy-notice:approve")
+}
+
+func processes(t *testing.T) []settings.Process {
+	t.Helper()
+	var out []settings.Process
+	for _, p := range registryAll(t).Processes() {
+		if strings.HasPrefix(p.Key, "calendar.") || strings.HasPrefix(p.Key, "privacy_notice.") {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// registryAll holds the entries that RegisterCatalog adds, including the processes and templates.
+func registryAll(t *testing.T) *settings.Registry { return registry(t) }
+
+var allowedPlaceholders = []string{"maker_name", "subject", "step_order", "decision", "checker_name"}
+
+// Settings Delta, N13: one template per event of each module, with allowed placeholders from the existing set,
+// and a first text that uses only its own allowed placeholders.
+func TestTheNotificationTemplatesHaveAllowedPlaceholdersAndAFirstText(t *testing.T) {
+	var got []settings.Template
+	for _, tpl := range registry(t).Templates() {
+		if strings.HasPrefix(tpl.Key, "calendar.") || strings.HasPrefix(tpl.Key, "privacy_notice.") {
+			got = append(got, tpl)
+		}
+	}
+	want := []string{
+		"calendar.change_decided", "calendar.change_submitted", "calendar.step_escalated",
+		"privacy_notice.published", "privacy_notice.rejected", "privacy_notice.step_decided",
+		"privacy_notice.step_escalated", "privacy_notice.submitted",
+	}
+	keys := make([]string, len(got))
+	for i, tpl := range got {
+		keys[i] = tpl.Key
+	}
+	if strings.Join(keys, ",") != strings.Join(want, ",") {
+		t.Fatalf("template keys = %v, want %v", keys, want)
+	}
+
+	placeholder := regexp.MustCompile(`\{([a-z_]+)\}`)
+	for _, tpl := range got {
+		if tpl.Kind != settings.TemplateNotification || len(tpl.AllowedPlaceholders) == 0 {
+			t.Errorf("%s: kind %q, placeholders %v", tpl.Key, tpl.Kind, tpl.AllowedPlaceholders)
+		}
+		for _, p := range tpl.AllowedPlaceholders {
+			if !contains(allowedPlaceholders, p) {
+				t.Errorf("%s allows %q, which is not one of %v", tpl.Key, p, allowedPlaceholders)
+			}
+		}
+		for _, text := range []string{tpl.FirstTitle, tpl.FirstBody} {
+			for _, m := range placeholder.FindAllStringSubmatch(text, -1) {
+				if !contains(tpl.AllowedPlaceholders, m[1]) {
+					t.Errorf("%s: the first text uses {%s}, which it does not allow", tpl.Key, m[1])
+				}
+			}
+		}
+	}
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// The seed items of 00017 exist after test:setup, and the catalog sync seeds the processes, templates, and
+// the four first values on top of them.
+func TestTheSeedItemsAndTheCatalogSyncReachTheDatabase(t *testing.T) {
+	_, pool := policyFixture(t)
+	ctx := context.Background()
+	count := func(sql string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	if n := count(`SELECT count(*) FROM reference_list_items WHERE kind = 'day_type' AND active`); n != 6 {
+		t.Fatalf("day_type items = %d, want 6", n)
+	}
+	if n := count(`SELECT count(*) FROM reference_list_items WHERE kind = 'privacy_change_category' AND active`); n != 7 {
+		t.Fatalf("privacy_change_category items = %d, want 7", n)
+	}
+	for _, code := range []string{"HOLIDAY_NATIONAL", "COLLECTIVE_LEAVE"} {
+		if n := count(`SELECT count(*) FROM reference_list_items WHERE kind = 'day_type' AND code = $1`, code); n != 1 {
+			t.Fatalf("day_type %s: %d rows, want 1", code, n)
+		}
+	}
+	if n := count(`SELECT count(*) FROM workflow_steps s JOIN workflow_versions v ON v.id = s.version_id
+		WHERE v.process_key = 'privacy_notice.publication' AND v.company_id IS NULL`); n != 3 {
+		t.Fatalf("privacy_notice.publication first steps = %d, want 3", n)
+	}
+	if n := count(`SELECT count(*) FROM workflow_steps s JOIN workflow_versions v ON v.id = s.version_id
+		WHERE v.process_key = 'calendar.change_approval' AND v.company_id IS NULL`); n != 1 {
+		t.Fatalf("calendar.change_approval first steps = %d, want 1", n)
+	}
+	if n := count(`SELECT count(*) FROM template_versions WHERE template_key LIKE 'calendar.%' OR template_key LIKE 'privacy_notice.%'`); n != 8 {
+		t.Fatalf("template versions = %d, want 8", n)
+	}
+	var value string
+	if err := pool.QueryRow(ctx, `SELECT value::text FROM settings_parameter_versions WHERE parameter_key = 'calendar.sync.years_ahead'`).Scan(&value); err != nil || value != "1" {
+		t.Fatalf("calendar.sync.years_ahead value = %q, err = %v; want 1", value, err)
+	}
+}
+
+// C-AC32, P-AC32: no holiday day type and no category code appears in the production code of the two modules
+// and their readers. The positive control: the seed migration holds them.
+func TestC_AC32_P_AC32_NoDayTypeOrCategoryCodeIsInProductionCode(t *testing.T) {
+	apiRoot := filepath.Join("..", "..", "..")
+	codes := regexp.MustCompile(`HOLIDAY_NATIONAL|NEW_PURPOSE`)
+
+	seed, err := os.ReadFile(filepath.Join(apiRoot, "migrations", "00017_calendar_privacy_seed.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The Down section names the same codes to delete them; only the Up section seeds them.
+	up, _, _ := bytes.Cut(seed, []byte("-- +goose Down"))
+	if len(codes.FindAll(up, -1)) != 2 {
+		t.Fatalf("positive control: the Up section of 00017 must hold HOLIDAY_NATIONAL and NEW_PURPOSE once each")
+	}
+
+	for _, dir := range []string{
+		"internal/modules/calendar", "internal/modules/privacynotice",
+		"internal/platform/calendar", "internal/platform/privacynotice",
+	} {
+		root := filepath.Join(apiRoot, dir)
+		if _, err := os.Stat(root); os.IsNotExist(err) {
+			continue // the module is not built yet
+		}
+		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path) //nolint:gosec // a path under the repo's own source tree
+			if err != nil {
+				return err
+			}
+			if hit := codes.Find(src); hit != nil {
+				t.Errorf("%s holds the code %s; the list comes from seed data (BR21)", path, hit)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -225,7 +225,7 @@ Status values: `proposed` means a default that waits for the answer of the quest
 | BR23 | An employee request for a correction goes through Permohonan. The Atasan decides. A rejected request may be sent once more with more information; HR decides last. An approved request calls an attendance service that writes a correction with the source "request". A request is accepted until a Settings number of days after the work date (first value 7). | legacy §8.1, §8.2; user decision 2026-12-23; user answer Q8 | Permohonan + service | planned (contract: R2-Q3) |
 | BR24 | Attendance implements the port of `schedule`: for a batch of employee-and-date pairs, it answers which pairs have attendance. A pair has attendance when a punch or a correction exists. One call for a whole batch. A clock-in that runs in parallel with a roster save for the same pair gives one winner under a lock (the design assigns a namespace in the lock registry). | schedule BR34, AC69, AC70, A10 | port + lock | planned |
 | BR25 | A daily job deletes the selfie object and the GPS columns of a punch when its work date is more than 6 months ago (Settings value), unless an open request refers to the punch. Times, flags, and corrections stay. The job writes the activity log. | legacy §15.3; PRV-03, PRV-06; user answer Q9 | River job | planned |
-| BR26 | An employee with an unacknowledged privacy notice that requires it cannot clock in. The answer is 422 `PRIVACY_NOT_ACKNOWLEDGED` and the shell banner links to the notice. | PRD row `privacy-notice`; UU 27/2022 | service | proposed (A2) |
+| BR26 | An employee with an unacknowledged privacy notice that requires it cannot clock in. The answer is 422 `PRIVACY_NOT_ACKNOWLEDGED` and the shell banner links to the notice. | PRD row `privacy-notice`; UU 27/2022 | service (reads `privacynotice.Reader.Status`, `apps/api/internal/platform/privacynotice/status.go`; the gate is `Compliant`, which includes the grace period of privacy-notice BR11) | planned |
 | BR27 | An employee reads own selfie and GPS. HR and Admin read them by permission. The Atasan reads them for the requests and anomalies of employees in scope. Finance and IT never read them. Each opening by a person other than the owner writes the activity log. Another scope gives 404. | legacy §7.7, CAS-11; ADR 0035; S05; user answer Q9 | service | planned |
 | BR28 | History is per month. Filters: employee, division, work mode, location, month. A manager sees the team in scope. HR and Admin see the company access list. A result above 2,000 rows shows a message to narrow the filter. | legacy §7.7; user decision (HR lists are paged) | service + FE | planned |
 | BR29 | The data pull covers up to 366 days and an optional division, for HR and Admin. The file format is CSV only (UTF-8 BOM, CRLF, formula escape; skill `export-csv`). A print PDF stays (skill `print-report`, grayscale rule DS-P01). Neither holds a selfie, GPS, or an original time. The export follows S18 (row cap, activity log). There is no XLSX. | legacy §11.5 (format changed by user answer Q12); S18 | service | planned |
@@ -398,10 +398,10 @@ The module touches scoped data, personal data, uploads, exports, and possibly im
 
 | ID | Schedule item | Request | Why |
 |---|---|---|---|
-| S1 | BR20 (Settings list) | Remove "attendance time window before and after the planned start" from the schedule Settings list. Attendance owns `attendance.clock_in.window_before_minutes` (BR3, BR30). The "after the start" part is not a setting: the window closes at the planned end (BR3) | One owner per key; the schedule catalog names no such key |
-| S2 | Locks (data.md "Locks", flow.md "Attendance port") | After the company and chain locks, the save, the lock of a revision, and a correction take the exclusive employee lock of `platform/plannedwork` for every affected employee in ascending id order, then call the port. Add the lock step to the lock order document | AC69, AC70 of schedule must hold under a parallel clock-in (assumption A10 of schedule) |
-| S3 | `platform/plannedwork` | Export the employee lock helper (shared and exclusive) and the namespace `7_311_001` | A single holder owns the namespace |
-| S4 | Reader answer (BR19, BR47) | Confirm the fields that attendance reads: planned start, end, break minutes, work mode, area id, FLEXIBLE start window and required hours (assumption A5), and the next planned start of an employee within 14 days (BR15) | BR13, BR15 |
+| S1 | BR20 (Settings list) | Remove "attendance time window before and after the planned start" from the schedule Settings list. Attendance owns `attendance.clock_in.window_before_minutes` (BR3, BR30). The "after the start" part is not a setting: the window closes at the planned end (BR3) | One owner per key; the schedule catalog names no such key  (applied on `feature/schedule`, 4f71d5d8) |
+| S2 | Locks (data.md "Locks", flow.md "Attendance port") | After the company and chain locks, the save, the lock of a revision, and a correction take the exclusive employee lock of `platform/plannedwork` for every affected employee in ascending id order, then call the port. Add the lock step to the lock order document | AC69, AC70 of schedule must hold under a parallel clock-in (assumption A10 of schedule)  (applied on `feature/schedule`, 4f71d5d8) |
+| S3 | `platform/plannedwork` | Export the employee lock helper (shared and exclusive) and the namespace `7_311_001` | A single holder owns the namespace  (applied on `feature/schedule`, 4f71d5d8) |
+| S4 | Reader answer (BR19, BR47) | Confirm the fields that attendance reads: planned start, end, break minutes, work mode, area id, FLEXIBLE start window and required hours (assumption A5), and the next planned start of an employee within 14 days (BR15) | BR13, BR15  (applied on `feature/schedule`, 4f71d5d8) |
 
 ### Ports for Permohonan (ARC decision R2-Q3; a proposal that the Permohonan pipeline must accept)
 
@@ -456,7 +456,7 @@ The user plans a Settings cleanup and wants no extra knobs (ARC decision R2-Q4).
 
 | Dependency | Source | State | What attendance needs |
 |---|---|---|---|
-| Schedule reader `platform/plannedwork` | `feature/schedule` BR19, BR47 | designed, partly built | Planned start and end, break minutes, work mode, area id, ids to store. **The build waits for its contract lock.** |
+| Schedule reader `platform/plannedwork` | `feature/schedule` BR19, BR47 | change requests S1 to S4 applied on `feature/schedule` (4f71d5d8); a list of occurrences per date is being added there | Planned start and end, break minutes, work mode, area id, ids to store. **The build waits for its contract lock.** |
 | Attendance port | schedule BR34 | designed | Attendance implements it (BR24) |
 | Calendar reader | `feature/calendar-privacy` BR12, BR13, BR28 | designed | Day effect OFF, WORK, HALF with bounds (through the schedule reader, schedule BR8 to BR10) |
 | Employee shell | ADR 0039 | designed on `feature/schedule` | Route group `(employee)`, bottom navigation, banner slot. The service worker (static shell cache only, BR49) belongs here |
@@ -465,7 +465,7 @@ The user plans a Settings cleanup and wants no extra knobs (ARC decision R2-Q4).
 | Permohonan | schedule UX-Q7 | **no design, no PRD row on this branch** | Requests for a correction, a late reason, a forgotten punch, a device failure. Two ports (see "Ports for Permohonan"): a proposal that the Permohonan pipeline must accept |
 | Overtime | PRD `overtime` rows | idea | Orders; attendance gives the worked time (Q5) |
 | Leave | PRD `leave` rows | idea | A day with approved leave is not an anomaly. Until `leave` exists, the day is judged by the schedule only (A4) |
-| Privacy notice | PRD row at `docs/prd/README.md:82` | idea | The acknowledgement state (BR26) |
+| Privacy notice | `platform/privacynotice` on `staging` (PR #91), [`privacy-notice`](../privacy-notice/README.md) BR9 to BR11, BR15 | implemented | `Reader.Status(ctx, db, employeeID, businessDate)` answers `Compliant` (BR26) |
 | CSV export and print | skills `export-csv`, `print-report` | implemented pattern | The data pull: CSV and a print PDF (BR29). No import platform is needed (user answer Q1) |
 | Settings | `docs/modules/settings/` | implemented | A category "Absensi"; scope levels company, location, division, employee |
 | Storage, River, activity log, notification | `apps/api/internal/platform/` | implemented | Selfie, jobs, audit, notices |
@@ -502,11 +502,17 @@ User decisions already on record (not asked again):
 Assumptions that apply until the user says otherwise (the start bundle shows them):
 
 - ASSUMPTION A1: Clock In needs a planned work day (legacy OD-18 stays open) → no clock-in without a schedule. A WFO day also needs a geofence.
-- ASSUMPTION A2: The privacy notice blocks clock-in until acknowledged (BR26).
+- A2 (confirmed by ARC 2026-12-23): the privacy notice blocks clock-in until acknowledged (BR26). `privacy-notice` is on `staging` (PR #91), so attendance wires the real reader from the start. There is no "not required" default. The gate follows the notice status.
 - ASSUMPTION A3: Reconciliation with the legacy attendance system and pilot monitoring (PRD row `docs/prd/README.md:91`) wait for a cutover plan.
 - ASSUMPTION A4: Until `leave` exists, an approved leave does not change the daily status.
 - ASSUMPTION A5: For a FLEXIBLE pattern, late is judged from the latest start of the start window, and early leave from the Clock In plus the required hours (AC67). The reader fields are checked at design. [Guessing] on the exact fields.
 - ASSUMPTION A6: The mandatory note has a fixed range of 10 to 500 characters (a code invariant), as the legacy note limit (§7.1, 500) and the correction reason minimum (§8.3, 10). [Guessing] on the minimum.
+
+### Session 2026-12-23, design decisions (ARC)
+
+- D1 to D7, D9, D10: option 1 of each (recommendation of the plan). D1 self-service routes in `modules/attendance` with a second S01 exception (A13). D2 month history without paging. D3 light break punches (A12). D4 number fields for zones. D5 idempotency key in the database only. D6 Indonesian words ("Absen Masuk", "Absen Pulang", "Titik Absen"). D7 the note step follows the first send. D9 the speed check runs inline at the punch (the word "job" in BR32 means the inline check). D10 `attendance.flag.action` is one Settings key of type `object`.
+- D8 changed: `privacy-notice` is on `staging`, so attendance reads the real `privacynotice.Reader.Status` from the start (BR26, A2). No "not required" default.
+- Confirmed: migrations `00030` to `00033` and Redis test slot `24` are reserved for attendance. Schedule change requests S1 to S4 are applied on `feature/schedule` (commit 4f71d5d8): reader fields `pattern_type`, `start_window_earliest`, `start_window_latest`, `required_minutes`, `NextPlannedStart`, and the lock helper of `platform/plannedwork` (`LockEmployeeShared`, `LockEmployeeExclusive`, `LockEmployeesExclusive`, namespace `7_311_001`). The list of occurrences per date is being added there (A11).
 
 ### Session 2026-12-23, round 2 answers (user and ARC; source: task of the coordinator, 2026-12-23)
 
@@ -521,9 +527,8 @@ Assumptions added by round 2 (they were sub-points that the answers did not cove
 - A9 (user answer at the Ready stop, 2026-12-23, CHANGED): a Clock In for the next occurrence is allowed while the earlier one is open. The earlier one closes as MISSING_CLOCK_OUT at that moment, with no Clock Out time. A request or an HR correction fixes it (BR15, AC81 to AC83). The first A9 (refuse with 409) is withdrawn.
 - A10 (user answer at the Ready stop, 2026-12-23, ACCEPTED): the soft anomaly `OPEN_PAST_END` shows to the Atasan 2 hours after the planned end of an occurrence with no Clock Out (the legacy trigger, §7.6, a code invariant). The hard anomaly `MISSING_CLOCK_OUT` appears at the cut-off or at the Clock In of the next occurrence.
 - A11 (design, 2026-12-23; user decision the same day: split shifts are supported, two or more work periods on one date): BR4 says "per work date", but AC79 and AC81 have two occurrences on one work date. The unique key is (employee, work date, occurrence number). The occurrence number is the order of the planned start in the reader answer. The reader gives an ordered **list** of occurrences for a date (change request S4; ARC adds it on `feature/schedule`). BR4, BR13 to BR16, and AC79 to AC83 apply to each period. The server, not the client, picks the period of a punch (S10): Clock In goes to the first period of the date with no Clock In whose window is open; Clock Out and breaks go to the open period. The screens show every period of a date (AC84).
-- ASSUMPTION A12 (design, 2026-12-23): Start Break and End Break are light punches. They carry the idempotency key and use the server time only: no selfie, no GPS, no challenge, no zone check. BR6 and BR36 to BR39 apply to Clock In and Clock Out. A break is bounded by BR14 (BREAK_OVER) and BR45 (rate limit).
-- ASSUMPTION A13 (design, 2026-12-23): the self-service routes of attendance live in the module `attendance` under `/api/app/attendance/me/`. A module never imports another module (A03), and `modules/me` would need the attendance store. The rule S01 and its check BSEC001 get a second exception for these routes (`x-permission: "-"`). The plan has a task for the rule change. Option and risk: see "Open design questions" in the plan.
-- ASSUMPTION A14 (design, 2026-12-23): attendance adds one key `attendance:audit:read` for the correction report and the alert of BR44 (Admin). It is not a Settings key.
+- A12 (design, decided by ARC 2026-12-23, D3 option 1): Start Break and End Break are light punches. They carry the idempotency key and use the server time only: no selfie, no GPS, no challenge, no zone check. BR6 and BR36 to BR39 apply to Clock In and Clock Out. A break is bounded by BR14 (BREAK_OVER) and BR45 (rate limit).
+- A13 (design, decided by ARC 2026-12-23, D1 option 1): the self-service routes of attendance live in the module `attendance` under `/api/app/attendance/me/`. A module never imports another module (A03), and `modules/me` would need the attendance store. The rule S01 and its check BSEC001 get a second exception for these routes (`x-permission: "-"`). The plan has a task for the rule change.- ASSUMPTION A14 (design, 2026-12-23): attendance adds one key `attendance:audit:read` for the correction report and the alert of BR44 (Admin). It is not a Settings key.
 
 ## Ready
 
@@ -540,7 +545,7 @@ Summary for the stop message:
 
 ## Open questions
 
-The design questions that remain are in the plan (`## Open design questions`). Two items wait for other pipelines and do not block the Ready stop:
+The design decisions D1 to D10 are closed in the plan (`## Design decisions`). Two items wait for other pipelines and do not block the Ready stop:
 
 - Permohonan accepts or changes the two ports (owner: the Permohonan pipeline, blocks: the plan of slice 3).
 - `feature/schedule` accepts the change requests S1 to S4 (owner: the schedule pipeline, blocks: the plan of slice 2).

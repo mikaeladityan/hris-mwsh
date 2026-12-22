@@ -820,8 +820,18 @@ func TestTheWorkflowEndpointsReadProcessesAndVersions(t *testing.T) {
 	rec := e.do(http.MethodGet, "/api/app/settings/workflows", reader.Token, nil)
 	wantStatus(t, rec, http.StatusOK)
 	strictData(t, rec, &list)
-	if len(list.Items) < 1 || list.Items[0].Key != processKey || list.Items[0].CurrentVersion == nil || list.Items[0].CurrentVersion.StepCount != 1 {
-		t.Fatalf("workflows = %+v", list.Items)
+	// Other modules add their processes, so the process of this module is found by key.
+	found := false
+	for _, item := range list.Items {
+		if item.Key == processKey {
+			found = true
+			if item.CurrentVersion == nil || item.CurrentVersion.StepCount != 1 {
+				t.Fatalf("workflow %s = %+v", processKey, item)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("workflows = %+v, want one with the key %s", list.Items, processKey)
 	}
 	var detail contract.ResponseSettingsWorkflowDetail
 	rec = e.do(http.MethodGet, "/api/app/settings/workflows/"+processKey, reader.Token, nil)

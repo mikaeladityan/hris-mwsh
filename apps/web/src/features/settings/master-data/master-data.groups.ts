@@ -28,6 +28,9 @@ export const MASTER_DATA_GROUPS: readonly MasterDataGroup[] = [
         title: "Kontrak & Status",
         tabs: [{ key: "contract-types", label: "Jenis Kontrak", to: "/master-data/contract-types" }, listTab("status-change-reasons")],
     },
+    // The schedule reference lists join this group later (user decision 2026-12-23).
+    { title: "Kalender & Jadwal", tabs: [listTab("day-types")] },
+    { title: "Privasi", tabs: [listTab("privacy-change-categories")] },
 ];
 
 /** The group that holds the tab. Every tab key is in one group (`master-data-header.test.tsx`). */

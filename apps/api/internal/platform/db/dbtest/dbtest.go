@@ -22,6 +22,8 @@
 //	12       parity (route table test)
 //	13       modules/settings
 //	14       modules/employee
+//	15       modules/calendar
+//	18       modules/privacynotice (16 schedule and 17 announcement belong to other tracks)
 //
 // A new package picks the next free slot and adds it here. TestRedisSlotsAreNotShared fails when
 // two packages use one slot or a slot is missing from this list. The test Redis runs with

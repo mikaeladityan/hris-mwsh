@@ -19,7 +19,7 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Status header | The top block shows the day and date, the planned work (start to end, break minutes; for a split day the first start to the last end and the number of periods), the work mode chip (WFO or WFA, with the Area WFA name), the location, and the zone state (for WFO: "Titik absen siap", "Titik absen belum diatur", or after a punch the zone result: "Di dalam titik absen", "Di luar titik absen"; for WFA: "Bebas lokasi") | The employee sees the facts for the next decision at once |
 | Message strip | One strip under the header, at most one at a time, for a warning or a block reason (privacy notice, window not open, no network, uncertain answer, MISSING_CLOCK_OUT of yesterday). `Alert` component, one text, at most one link | DS-M02. Fiori message strip |
 | Primary action | One primary button in the sticky bottom bar above the bottom navigation: `Absen Masuk` before Clock In, `Absen Pulang` while at work, and none when the day is complete. `Mulai Istirahat` and `Selesai Istirahat` are secondary buttons in the "Waktu Hari Ini" section, not in the bar | DS-B01. The state decides. A thumb reaches the bar |
-| Punch steps | One full-screen flow in the same route, a short wizard of phone steps with a progress line "Langkah 1 dari 3": **Lokasi** (location check), **Foto** (selfie), **Konfirmasi** (summary: time to be recorded is the server time, the location result, the photo, and the primary `Kirim Absen`). A fourth step, **Catatan**, opens only when the server answers `NOTE_REQUIRED`: the note field, then `Kirim Absen` again. `Kembali` returns, `Batal` leaves. A step is a state, not a route, so a reload starts again and a challenge is never reused | The camera needs the whole screen. The client cannot know a flag before the server answers (T17), so the note step follows the first send. Open design question D7 |
+| Punch steps | One full-screen flow in the same route, a short wizard of phone steps with a progress line "Langkah 1 dari 3": **Lokasi** (location check), **Foto** (selfie), **Konfirmasi** (summary: time to be recorded is the server time, the location result, the photo, and the primary `Kirim Absen`). A fourth step, **Catatan**, opens only when the server answers `NOTE_REQUIRED`: the note field, then `Kirim Absen` again. `Kembali` returns, `Batal` leaves. A step is a state, not a route, so a reload starts again and a challenge is never reused | The camera needs the whole screen. The client cannot know a flag before the server answers (T17), so the note step follows the first send. Decision D7 (plan) |
 | GPS step | The screen asks for the challenge first, then reads the position. It shows the accuracy in meters and the text "Akurasi baik" or "Akurasi kurang baik, coba lagi" against the limit that the server returns. `Coba Lagi` repeats the reading | BR6, BR36. The limit is a Settings value: the screen never hard-codes 50 |
 | Selfie step | A live camera view and one shutter button. No file input, no gallery. `Ulangi Foto` retakes. The page holds the photo in memory only | BR37, AC49 |
 | Suspicious punch note | The server answers `NOTE_REQUIRED`. The same flow opens the fourth step "Catatan Absen" with one required field (10 to 500 characters) and `Kirim Absen`. The text says "Lokasi kamu di luar titik absen" only for OUT_OF_ZONE. Another case says "Tulis catatan sebelum absen dikirim." and names nothing | BR48, T17, AC70. The screen never names a hidden flag |
@@ -29,7 +29,7 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Receipt | After success, the "today" card shows the time (local, server time), the work mode, and the zone result for WFO. A toast says "Absen masuk tercatat" | T14. The employee keeps a receipt |
 | Button off states | A disabled primary button always shows one reason line under it: no planned work, a day off, the window not open yet ("Absen masuk dibuka pukul 06:00"), no titik absen at the location, notice not acknowledged | BR1, BR3, BR12, BR26, AC14 |
 | Privacy gate | A banner in the banner slot "Baca pemberitahuan privasi dulu" links to `/me/privacy-notice` and the primary button is off with the reason | BR26 |
-| Month history | Employee shell page `/me/attendance/history`: Fiori **list report**, phone form: a month select (previous and next arrows), a one-line month summary, and a simple list with one row per date (date, status, times, late or early minutes). A date with several periods shows one row with one line per period ("P1 08:00 - 10:00"). No table, no filter bar. A tap opens a bottom `Sheet` with the day detail. No paging (at most 62 rows a month) | A phone reads a list, not a table. Open design question D2 |
+| Month history | Employee shell page `/me/attendance/history`: Fiori **list report**, phone form: a month select (previous and next arrows), a one-line month summary, and a simple list with one row per date (date, status, times, late or early minutes). A date with several periods shows one row with one line per period ("P1 08:00 - 10:00"). No table, no filter bar. A tap opens a bottom `Sheet` with the day detail. No paging (at most 62 rows a month) | A phone reads a list, not a table. Decision D2 (plan) |
 | Day detail | One block per period: original and effective times, break total, own note, own selfie and map point (while they exist), and the link `Ajukan Koreksi` (to Permohonan). The own selfie is a short presigned URL | BR27, AC38 |
 | HR history | List report `/attendance/records`, paged (take 25), URL filters, a table with the identifier first (DS-G02). Above 2,000 matches the table does not show and an `Alert` asks to narrow the filter | BR28, AC39, user answer Q12 |
 | Record detail | Object page: key facts, a punches table (original and effective), breaks, corrections history, flags. Evidence opens only on `Lihat Bukti` | BR21, BR27, DS-F03 |
@@ -48,10 +48,10 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 
 | Meaning | UI text | Never write | Source |
 |---|---|---|---|
-| Clock In, Clock Out | Absen Masuk, Absen Pulang (toast "Absen masuk tercatat", "Absen pulang tercatat") | Clock In, Check-in | Glossary term "Absensi". Open design question D6 |
+| Clock In, Clock Out | Absen Masuk, Absen Pulang (toast "Absen masuk tercatat", "Absen pulang tercatat") | Clock In, Check-in | Glossary term "Absensi". Decision D6 (plan) |
 | Break buttons | Mulai Istirahat, Selesai Istirahat | Break | BR14 |
 | The module | Absensi | Kehadiran | Glossary |
-| A geofence zone (point and radius) | Titik Absen | Zona, Geofence, Area WFA | The schedule glossary keeps "Area WFA" for the WFA label. Open design question D6 |
+| A geofence zone (point and radius) | Titik Absen | Zona, Geofence, Area WFA | The schedule glossary keeps "Area WFA" for the WFA label. Decision D6 (plan) |
 | Version of the zones of a location | Versi Titik Absen | Revisi | BR11 |
 | Correction | Koreksi (`Ubah Waktu`, toast "Waktu diubah") | Edit, Penyesuaian | DS-W01 |
 | Absence set by HR | Tidak Hadir (`Tetapkan Tidak Hadir`) | Alpa, Mangkir | BR20 |
@@ -306,7 +306,7 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 | `/attendance/geofences` | paged | 25 | – | 60 s | user answer Q12 |
 | `/attendance/geofence-exceptions` | paged | 25 | – | 60 s | user answer Q12 |
 | `/attendance/reports/corrections` | paged | 25 | – | 60 s | user answer Q12 |
-| `/me/attendance/history` | one month list, no paging | – | – | 30 s | open question D2 (recommended) |
+| `/me/attendance/history` | one month list, no paging | – | – | 30 s | decision D2 (plan, closed) |
 
 ## List state in the URL (FD04)
 

@@ -120,7 +120,7 @@ All are interfaces in `apps/api/internal/platform/` (package names are proposals
 | attendance | `platform/storage` | Put, delete, presign the selfie | writes, reads | planned |
 | attendance | `platform/activity` | One line for each mutation (BR34) | writes | planned |
 | attendance | `platform/notify` | BR44 alert, retention failure alert, OUT_OF_ZONE notice to the Atasan | writes | planned |
-| attendance | `PrivacyAckReader` (declared by attendance, implemented by privacy-notice) | Is the notice acknowledged (BR26). Until `privacy-notice` ships, the wired implementation answers "not required" | reads | planned (new port, added by design) |
+| attendance | `platform/privacynotice` `Reader.Status` (real reader, on `staging`) | Is the notice acknowledged: `Compliant` false gives 422 `PRIVACY_NOT_ACKNOWLEDGED` (BR26). No fallback implementation | reads | planned (ARC decision 2026-12-23, replaces the proposed `PrivacyAckReader`) |
 | attendance | `OvertimeOrderReader` (declared by attendance, implemented by overtime) | An approved order for a day off (BR18). Until `overtime` ships, the wired implementation answers "none", so a day off stays closed | reads | planned (new port, added by design) |
 | Permohonan | `AttendanceRequestApplier` (attendance) | Apply an approved request inside the approval transaction (BR23) | Permohonan calls attendance | planned (a proposal for the Permohonan pipeline) |
 | attendance | `OpenRequestReader` (Permohonan) | Open requests per punch, for retention (BR25) | attendance reads | planned (proposal) |

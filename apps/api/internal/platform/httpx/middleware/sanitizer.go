@@ -11,7 +11,9 @@ import (
 // maxQueryValueLength is the longest query value the API accepts, in UTF-16 units like the TypeScript check.
 const maxQueryValueLength = 2000
 
-var allowedContentTypes = []string{"application/json", "multipart/form-data", "application/x-www-form-urlencoded"}
+// text/csv is the body of the holiday CSV upload (calendar source/csv). The request validator still refuses it on
+// every route whose spec has no text/csv body.
+var allowedContentTypes = []string{"application/json", "multipart/form-data", "application/x-www-form-urlencoded", "text/csv"}
 
 func invalidInput(message string) *httpx.AppError {
 	return &httpx.AppError{Status: http.StatusBadRequest, Class: "AppError", Code: "INVALID_INPUT", Message: message}

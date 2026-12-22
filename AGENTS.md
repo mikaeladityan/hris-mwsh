@@ -241,6 +241,9 @@ are `golangci-lint` (`apps/api/.golangci.yml`, depguard), the archtest rules in
 
 - One feature = one folder in `apps/api/internal/modules/<module>/`: `routes.go`, handlers,
   services, `queries.sql`, `store/` (sqlc output), tests. No repository layer (A01, A05).
+- A module is one flat package by default. A sub-package `modules/<module>/<sub>/` needs a job, cache,
+  or state machine of its own, or a module above about 25 source files or 4,000 source lines. It
+  imports only the module `core/` and `store/`; nothing outside the module imports it (ADR 0038, A01).
 - Layer direction: routes → handler → service → store. `platform/` never imports `modules/`.
   A module never imports another module. Nothing imports `cmd/` (A02–A04, A08).
 - The wire contract is `packages/contract/openapi/`. Change the spec first, then run the
@@ -285,8 +288,11 @@ important:
   come only from `src/styles.css`. Dark mode is a target, not implemented.
 - Screen patterns follow `docs/DESIGN.md` → Screen Patterns (DS-F, DS-G, DS-O, DS-B, DS-M,
   DS-W): one floorplan per screen, at most one primary action, the message channel by situation, the
-  standard Indonesian wording. Load `frontend-design` before `frontend-ui` for a new or changed
-  screen. HRIS keeps Poppins, its palette, and shadcn/ui; no SAPUI5 control or theme.
+  standard Indonesian wording. HRIS keeps Poppins, its palette, and shadcn/ui; no SAPUI5 control or theme.
+- Always load `frontend-design` (SAP Fiori for Web guidelines: floorplans, actions, messages,
+  wording) first, then `frontend-ui`, for every `apps/web` task that adds or changes a route, page,
+  component, dialog, form, table, or UI text. Only a pure logic task may skip it: a service, query,
+  hook, schema, or server function with no UI. A plan task that touches UI lists it in `REQUIRED SKILL`.
 - `<Can>` and route guards are UX only. The API `RequirePerm` is the authority.
 
 ## Docs
