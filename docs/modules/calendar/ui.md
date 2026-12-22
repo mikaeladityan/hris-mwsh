@@ -13,7 +13,7 @@ All screens are backoffice screens (ADR 0037). QA report (black box per AC): `do
 | Perubahan Kalender `/calendar/changes` | A checker or a maker follows the requests; daily in the busy season | Worklist: tabs with counts, no filter row, paged, page size 25 (user, design round 1) | – | none | DS-F02 |
 | Ajukan perubahan `/calendar/changes/new` | HR lists the days to add, move, change, or remove, and gives a reason; yearly and on a swap | Object page (create mode) with line items | Page: line items (DS-F04) | Ajukan (footer) | DS-F03, DS-F04 |
 | Detail perubahan `/calendar/changes/$id` | A checker reads the items and the steps, then decides; per request | Object page (display) with a decision footer | – | Setujui / Tolak pair | DS-F03, DS-B03 |
-| Sumber Hari Libur `/calendar/source` | HR reads the sync status, presses "Sinkronkan", or uploads the SKB CSV; yearly and after a failure | Object page (display) with tabs Status and Data Sumber | CSV upload: side panel (1 field, plus a template download button; BR51) | Sinkronkan | DS-F03, DS-F04 |
+| Sumber Hari Libur `/calendar/source` | HR reads the sync status, presses "Sinkronkan", or opens the SKB CSV import wizard; yearly and after a failure | Object page (display) with tabs Status and Data Sumber | The CSV import is its own wizard page `/calendar/source/import` (Q-IMP8) | Sinkronkan | DS-F03, DS-F04 |
 | Impor Hari `/calendar/changes/import` (planned, delta 2026-12-23) | HR uploads a CSV of extra holidays, special work days, and half days for several calendars, reviews the issues, and runs the import for the valid rows; a few times a year, more before a new year | Wizard, stand-alone page, 4 steps from the platform parts: Unggah, Pratinjau (the read-only review), Jalankan (progress), Hasil | – (no create or edit form) | The one primary button of the step: Unggah Berkas, Jalankan Impor, none (loader), Impor Berkas Baru | DS-F03, DS-F05, DS-B01, DS-M03, DS-M04 |
 | Day types (Data Master) | A master data administrator keeps the list `day_type`; yearly | The existing list report `/system-settings/master-data/$list` with a new `$list` value (Settings delta) | The existing side panel | + Tambah | DS-F02, DS-F04 |
 
@@ -31,7 +31,7 @@ Recommendations and reasons:
 | Wizard in a page, not a side panel | Page `/calendar/changes/import` | The wizard does not belong to one list row; it spans calendars (DS-F05) |
 | Where the reason is typed | Step 1, beside the file | The reason goes with the upload and is stored in the run (job args hold ids only, J04). Step 2 stays read only (DS-F05) |
 | Loader and queue | The execute runs in a River job (user decision Q-IMP1). Step 3 shows `ImportProgress` with a bar and polls the status every 1,000 ms. The upload shows a pending state | Platform BR11, BR19 |
-| Template download | A button "Unduh Templat CSV" next to the file control in step 1; the same button in the CSV panel of `/calendar/source` | BR50, BR51; user requirement; platform glossary (DS-W07) |
+| Template download | A button "Unduh Templat CSV" next to the file control in step 1; the same button in step 1 of `/calendar/source/import` | BR50, BR51; user requirement; platform glossary (DS-W07) |
 | Review before run | Step 2 is the review. The run starts only after a confirm dialog that names the valid and the error counts. The run processes the valid rows only | User decision 2026-12-23 (Q-IMP2) |
 
 ## Screen flow
@@ -49,7 +49,8 @@ flowchart LR
   change -->|"Setujui"| approve{{"Approve dialog"}}
   change -->|"Tolak"| reject{{"Reject dialog"}}
   src["/calendar/source"] -->|"Sinkronkan"| worklist
-  src -->|"Unggah CSV"| csv[["CSV panel"]]
+  src -->|"Unggah CSV SKB"| simp["/calendar/source/import"]
+  simp -->|"Kembali"| src
   list -->|"Lainnya: Impor Hari (CSV)"| imp["/calendar/changes/import"]
   form -->|"Lainnya: Impor Hari (CSV)"| imp
   imp -->|"Kembali"| worklist
@@ -67,7 +68,8 @@ Entry points. HR (maker): the sidebar group "Kalender" opens `/calendar`. A chec
 | `/calendar/changes` | Worklist | `calendar:read` | – | planned |
 | `/calendar/changes/new` | Request form | `calendar:manage` | Ajukan (`calendar:manage`) | planned |
 | `/calendar/changes/$id` | Request detail | `calendar:read` | Setujui, Tolak (`calendar:approve`, current step); Batalkan Permintaan (`calendar:manage`, the maker) | planned |
-| `/calendar/source` | Sync status and source data | `calendar:read` | Sinkronkan, Unggah CSV, Unduh Templat CSV (`calendar:manage`) | planned |
+| `/calendar/source` | Sync status and source data | `calendar:read` | Sinkronkan, Unggah CSV SKB (`calendar:manage`) | planned |
+| `/calendar/source/import` | Import wizard for the source CSV | `calendar:manage` | Unduh Templat CSV, Unggah Berkas, Jalankan Impor (`calendar:manage`) | planned |
 | `/calendar/changes/import` | Import wizard for entries | `calendar:manage` | Unduh Templat CSV, Unggah Berkas, Jalankan Impor (`calendar:manage`) | planned |
 
 ## Elements
@@ -222,14 +224,34 @@ Table: Mulai | Jenis | Pemicu | Status | Hari | Permintaan | Dilewati | Galat @t
 | Tab Status, run table | `started_at`, `kind`, `trigger`, `status`, `rows_fetched`, `requests_created`, `skipped_overrides`, `skipped_past`, `error_code` (last 20 runs; full, no paging) | `GET /api/app/calendar/source/runs` | `calendar:read` | AC40, AC51, AC52 |
 | Tab Data Sumber, table | `source_date`, `day_kind` (Libur Nasional, Cuti Bersama), `name`, `run.finished_at`; select Tahun | `GET /api/app/calendar/source/days?year` | `calendar:read` | AC34 |
 | Button Sinkronkan | – | `POST /api/app/calendar/source/runs`; 202; the table polls the run until it ends (DS-M05); 409 `SYNC_DISABLED` or `SYNC_RUNNING` shows an `Alert` | `calendar:manage` | AC45, AC51 |
-| Header menu "Unggah CSV SKB" | – | → CSV panel | `calendar:manage` | AC49 |
+| Header menu "Unggah CSV SKB" | – | → `/calendar/source/import` | `calendar:manage` | AC49, AC90 |
 
-### CSV panel (side panel)
+### Page `/calendar/source/import` (planned, delta 2026-12-23, Q-IMP8)
 
-| Element | Data sent | Action → endpoint | Permission | AC |
-|---|---|---|---|---|
-| Field | one file (`.csv`, up to 64 KiB; columns `DATE`, `KIND`, `NAME`; the reader ignores header case) | `Unggah` → `POST /api/app/calendar/source/csv`; 201; 422 lists the line numbers; 413 for a large file. A loader shows while the call runs (the call is one transaction) | `calendar:manage` | AC49, AC84 |
-| Button "Unduh Templat CSV" (secondary, next to the field) | – | `GET /api/app/calendar/source/csv/template` → file `template-sumber-hari-libur.csv` | `calendar:manage` | AC84 |
+The same wizard as `/calendar/changes/import` (below), for the import type `source`: the same parts, the same four steps, the same BFF helpers, and the routes `/api/files/calendar-source-import` (upload) and `/api/files/calendar-source-template` (download). The route guard needs `calendar:manage`. The differences:
+
+| Step | Difference | Endpoint | AC |
+|---|---|---|---|
+| 1 Unggah | No field Alasan. The rules show the columns `DATE`, `KIND`, `NAME`, the cap 64 KiB, and the cap 100 days a year (from the config). Button "Unduh Templat CSV" | `GET /api/app/calendar/import/source/config`, `GET /api/app/calendar/import/source/template`, `POST /api/app/calendar/import/source/preview` | AC84 |
+| 2 Pratinjau | Counts `total_rows`, `valid_rows`, `error_rows`; a table of the years with `day_count`; the issue table with the messages of this file → Import messages (source codes), paged 20 rows. "Jalankan Impor" is disabled while `error_rows` is above 0 (BR54, Q-IMP9). The confirm dialog names both counts: "<valid> hari dari <n> tahun akan disimpan sebagai data sumber. <error> baris galat." | the preview answer | AC49, AC87 |
+| 3 Jalankan | The bar and the line "Diproses <x> dari <total> baris." The job is one chunk, so the bar goes from the indeterminate state to 100. 409 `SYNC_RUNNING` shows an `Alert` | `POST /api/app/calendar/import/source/execute`, `GET /api/app/calendar/import/source/status/{import_id}` | AC88, AC90 |
+| 4 Hasil | The counters (days stored), `run_id`, and `requests_created`; a failed run says that no snapshot was stored. The link "Lihat Perubahan" goes to `/calendar/changes?scope=waiting_me`; "Impor Berkas Baru" and "Kembali" (to `/calendar/source`) | – | AC64, AC67 |
+
+Source import messages (the platform codes use the platform texts):
+
+| Code | Severity | Message |
+|---|---|---|
+| `REQUIRED_MISSING` | error | Kolom wajib masih kosong. Isi kolom ini. |
+| `DATE_INVALID` | error | Tanggal tidak valid. Tulis dengan format YYYY-MM-DD. |
+| `YEAR_OUT_OF_RANGE` | error | Tahun harus antara 2000 dan 2100. |
+| `KIND_INVALID` | error | Jenis hari harus NATIONAL_HOLIDAY atau COLLECTIVE_LEAVE. |
+| `NAME_INVALID` | error | Nama harus 1 sampai 200 karakter. |
+| `DUPLICATE_DATE` | error | Tanggal ini muncul dua kali. Hapus salah satu baris. |
+| `YEAR_TOO_MANY_DAYS` | error | Tahun ini punya lebih dari 100 hari. Periksa berkas. |
+| `FORMULA_CHARACTER` | error | Sel diawali tanda = + - atau @. Hapus tanda itu. |
+
+A test asserts that every code of `SourceImportIssueCode` has a text.
+
 
 ### Page `/calendar/changes/import` (planned, delta 2026-12-23)
 
@@ -342,7 +364,7 @@ Roles come from [README](README.md) → Actors and permissions.
 | Create and edit a calendar, link a location (`calendar:manage`) | allow | deny | deny | deny | deny |
 | Submit and cancel own request (`calendar:manage`) | allow | deny | deny | deny | deny |
 | Approve or reject a step (`calendar:approve` and the step key) | deny | allow | deny | deny | deny |
-| Press "Sinkronkan", upload the CSV, download its template (`calendar:manage`) | allow | deny | deny | deny | deny |
+| Press "Sinkronkan", use the source CSV import wizard (`calendar:manage`) | allow | deny | deny | deny | deny |
 | Use the import wizard of entries: template, preview, submit (`calendar:manage`) | allow | deny | deny | deny | deny |
 | Keep the list `day_type` (`master-data:manage`) | deny | deny | deny | allow | deny |
 | Read the day types as options (lookup, no key) | allow | allow | allow | allow | allow |
@@ -366,6 +388,7 @@ Roles come from [README](README.md) → Actors and permissions.
 | `/calendar/$id` | `tab`, `year`, `include_cancelled` | text, number, bool | `days`, the current year, false |
 | `/calendar/changes` | `scope`, `page` | enum, number | `waiting_me` when the account holds an approver key, else `mine`; 1 |
 | `/calendar/source` | `tab`, `year` | text, number | `status`, the current year |
+| `/calendar/source/import` | `import_id` (after the execute) | uuid | none (step 1) |
 | `/calendar/changes/import` | `import_id` (after the execute) | uuid | none (step 1) |
 
 No personal data goes into a URL (FS11).
@@ -378,7 +401,7 @@ No personal data goes into a URL (FS11).
 | Location link | `location-assignment.schema.ts` | no | 409 overlap and 422 → `start_date` or `location_id` |
 | Change request | `change.schema.ts` (line items, `reason`) | yes | 422 → the row field; 409 → an `Alert` |
 | Decision | `decision.schema.ts` (`reason`) | no | 409 → an `Alert` in the dialog |
-| CSV upload | `source-csv.schema.ts` (file only) | no | 422 → a list of lines; 413 → the field |
+| Source import (step 1 and the execute) | `source-import.schema.ts` (file presence and extension; `import_id` for the execute) | no: a second execute of one `import_id` answers 409 | 400, 413, 415 map to the file field; 422, 409, and 400 `IMPORT_PREVIEW_EXPIRED` map to an `Alert` |
 | Entry import (step 1 and the execute) | `entry-import.schema.ts` (`reason` 1 to 500; file presence and extension; `import_id` for the execute) | no: a second execute of one `import_id` answers 409 (BR48) | 400, 413, 415 map to the file field; 400 `IMPORT_NO_VALID_ROWS` and `IMPORT_PREVIEW_EXPIRED` and 409 map to an `Alert` |
 
 ## States
@@ -390,5 +413,6 @@ No personal data goes into a URL (FS11).
 | `/calendar/changes` | skeleton table | "Tidak ada perubahan yang menunggu Anda." (per tab) | inline retry |
 | `/calendar/changes/$id` | skeleton page | – | "Perubahan tidak ditemukan." (404 for an out-of-scope id) |
 | `/calendar/source` | skeleton | "Belum ada sinkronisasi." | inline retry |
+| `/calendar/source/import` | step 1: skeleton for the config; "Unggah Berkas" shows "Memproses…" while the upload runs; step 3 shows the bar | step 2: the issue table renders nothing when the file has no issue | `Alert` by error code (Import messages); 409 `SYNC_RUNNING` shows "Sinkronisasi sedang berjalan. Tunggu sampai selesai."; an expired run returns to step 1 |
 | `/calendar/changes/import` | step 1: skeleton for the config; "Unggah Berkas" shows "Memproses…" and disables the buttons while the upload runs; step 3 shows the bar | step 2: the issue table renders nothing when the file has no issue | `Alert` by error code (Import messages); an expired run returns to step 1 with "Pratinjau kedaluwarsa. Unggah berkas lagi."; a failed status poll shows "Status impor tidak dapat dimuat." with "Periksa Status" |
 | No permission | the route guard redirects as the other backoffice routes do | – | – |

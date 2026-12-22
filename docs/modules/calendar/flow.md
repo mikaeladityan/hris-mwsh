@@ -132,9 +132,9 @@ A pending SYNC request is superseded on every successful run, so a date is in at
 
 The worker never writes an entry. Approval applies the items (F2).
 
-## F5. Manual CSV upload
+## F5. Source CSV import (third round, Q-IMP8)
 
-The route checks size and type, then runs the checks of BR30 on all lines. It saves nothing on a bad file (422 with line numbers). A good file runs one transaction that is the same as the worker path of F4: the run of kind `CSV` set `SUCCEEDED`, the source days, the covered years (the years of the file), and per calendar that follows the source the supersede, the diff, and one new SYNC request. Nothing applies before approval (F2). The answer is 201 with the run id, the status, and the number of requests created. If the transaction fails, nothing is stored and the answer is 500. A run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` first. The upload makes no outbound call.
+Template, preview, review, execute in a job, status: the same pattern as F8, with the import type `source` and the job `calendar_source_csv_import`. The preview runs in the request: the platform reader, the checks of BR30, and the mapping of BR23 on all rows, then `importrun.Store.Create`. The execute needs a preview with 0 error rows (BR54) and no active worker run (409 `SYNC_RUNNING`). The job has one chunk and one transaction (BR37): the lock of one active run, the run row of kind `CSV` and trigger `UPLOAD` set `SUCCEEDED`, the source days, the covered years (the years of the file), and per calendar that follows the source the supersede, the diff, and one new SYNC request, then `AdvanceTx` with progress 100, all in one commit. A failure rolls back all of it, and River retries. A retry after the commit finds `chunks_done` = 1 and only completes the run record (AC89). Nothing applies before approval (F2). The job makes no outbound call.
 
 ## F6. Link a location
 
@@ -199,4 +199,4 @@ Rules:
 8. The last failed attempt sets the run `failed` with a fixed code. The requests that earlier groups created stay (BR42, BR49). The payload is deleted at `completed` and `failed`.
 9. The platform cleanup job deletes an expired `previewed` run and a finished run after 7 days.
 
-The source CSV (F5) reads its file with the same platform reader (BR51) and stays one synchronous call (Q-IMP8). Its steps after the read do not change.
+The source CSV (F5) uses the same pattern with the import type `source` (BR51).

@@ -34,15 +34,19 @@ Every item is `planned`. The wire contract is the OpenAPI spec in `packages/cont
 | 15 | `GET /source/runs` | `calendar:read` | 200 (last 20, no paging) | 401, 403 | AC40, AC51 |
 | 16 | `POST /source/runs` | `calendar:manage` | 202 | 401, 403, 409 `SYNC_RUNNING`, 409 `SYNC_DISABLED`, 429 | AC45, AC51 |
 | 17 | `GET /source/days?year` | `calendar:read` | 200 | 401, 403, 422 | AC34 |
-| 18 | `POST /source/csv` | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422, 500 | AC49, AC64, AC84 |
-| 19 | `GET /source/csv/template` | `calendar:manage` | 200 `text/csv` | 401, 403 | AC84 |
+| 18 | `POST /source/csv` (retired, see T65) | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422, 500 | AC49, AC64 |
+| 19 | `GET /import/source/template` | `calendar:manage` | 200 `text/csv` | 401, 403 | AC84 |
 | 20 | `GET /import/entries/config` | `calendar:manage` | 200 | 401, 403 | AC77, AC83 |
 | 21 | `GET /import/entries/template` | `calendar:manage` | 200 `text/csv` | 401, 403 | AC83 |
 | 22 | `POST /import/entries/preview` | `calendar:manage` | 201 | 400, 401, 403, 413, 415, 429 | AC70–AC77, AC83 |
 | 23 | `POST /import/entries/execute` | `calendar:manage` | 202 | 400, 401, 403, 404, 409, 429 | AC76, AC80, AC81 |
 | 24 | `GET /import/entries/status/{import_id}` | `calendar:manage` | 200 | 401, 403, 404 | AC69, AC79, AC82, AC85 |
+| 25 | `GET /import/source/config` | `calendar:manage` | 200 | 401, 403 | AC84 |
+| 26 | `POST /import/source/preview` | `calendar:manage` | 201 | 400, 401, 403, 413, 415, 429 | AC49, AC84, AC87 |
+| 27 | `POST /import/source/execute` | `calendar:manage` | 202 | 400, 401, 403, 404, 409, 422, 429 | AC87, AC88 |
+| 28 | `GET /import/source/status/{import_id}` | `calendar:manage` | 200 | 401, 403, 404 | AC49, AC64, AC67, AC89 |
 
-Endpoints 19 to 24 are the delta 2026-12-23 (additive, H06). Endpoint 18 does not change. Endpoints 20 to 24 are the four routes of the platform pattern (`docs/modules/import-platform/api.md` §3: template, preview, execute, status) plus the module config route. The module is `calendar` and the import type is `entries`. The platform adds no route and no permission key.
+Endpoints 19 to 28 are the delta 2026-12-23 (additive, H06). Endpoint 18 is retired (third round, Q-IMP8). The entry import has the type `entries` (endpoints 20 to 24) and the source CSV has the type `source` (endpoints 19 and 25 to 28). Each type has the four routes of the platform pattern (`docs/modules/import-platform/api.md` §3: template, preview, execute, status) plus a config route. The module is `calendar`. The platform adds no route and no permission key.
 
 Reference data for the forms comes from the existing lookups, which need no key: `/api/app/settings/lookups/companies`, `/locations`, and `/reference-lists/day_type` and `/employee_type`.
 
@@ -135,13 +139,14 @@ Body: none. Header `Idempotency-Key` is not needed: the unique index of one acti
 
 Query: `year` (2000 to 2100). Row: `source_date`, `day_kind` (`NATIONAL_HOLIDAY`, `COLLECTIVE_LEAVE`), `name`, `run_finished_at`. The rows come from the latest `SUCCEEDED` run that covers the year.
 
-### 18. `POST /source/csv`
+### 18. `POST /source/csv` (retired)
 
-Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 on the whole file first. A bad file answers 422 with `errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path (flow F4): the run of kind `CSV` and its status SUCCEEDED, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference (BR34, BR37). It applies no entry: only the approval does (flow F2). The answer is 201 with `run_id`, `status` (`SUCCEEDED`), `rows_fetched`, `requests_created`, `skipped_overrides`, and `skipped_past`. If the transaction fails, nothing is stored, not even the run row, and the answer is 500 `INTERNAL_ERROR`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. The year coverage of a CSV is the set of years of its dates.
+Replaced by the import type `source`: endpoints 19 and 25 to 28. The built route stays until the rework tasks T52 and T63 and the web rework have moved every caller. The contract task T65 removes it from the spec. Until then it keeps its body: content type `text/csv`, up to 64 KiB, columns `date`, `kind`, `name`, one transaction (BR37), 201 with `run_id`, `status`, `rows_fetched`, `requests_created`, `skipped_overrides`, `skipped_past`, 422 with `errors[]` (`line`, `code`) on a bad file, and 409 `SYNC_RUNNING`.
 
-### 19. `GET /source/csv/template`
+### 19. `GET /import/source/template`
 
-Answer: `text/csv`, UTF-8 BOM, CRLF. Header `DATE,KIND,NAME`, a `#` marker row, and one example row `#2027-03-11,NATIONAL_HOLIDAY,Contoh Libur Nasional` (the reader skips `#` rows). The answer comes from `csvimport.ServeTemplate`. Endpoint 18 reads its file with `csvimport.Read` and maps the platform issues to its 422 body (`line`, `code`; README follow-up F4). `Content-Disposition` names the file `template-sumber-hari-libur.csv`. No activity log line. The header list is one list in the API and the web keeps no copy (BR50, BR51). The reader of endpoint 18 matches headers without case, so a file with `date,kind,name` is still valid.
+Answer by `csvimport.ServeTemplate`: `text/csv`, UTF-8 BOM, CRLF. Header `DATE,KIND,NAME`, a `#` marker row, and one example row `#2027-03-11,NATIONAL_HOLIDAY,Contoh Libur Nasional` (the reader skips `#` rows). `Content-Disposition` names the file `template-sumber-hari-libur.csv`. No activity log line. The header list is one list in the API and the web keeps no copy (BR50, BR51). The reader matches headers without case, so a file with `date,kind,name` is still valid.
+
 
 ### 20. `GET /import/entries/config`
 
@@ -200,10 +205,39 @@ Answer by `importrun.ToStatus`: `ImportRunStatus` (`import_id`, `state` `queued`
 
 The worker follows the pattern of `docs/modules/import-platform/api.md` §2. It refuses an empty `ImportID` or `ActorEmail` with `river.JobCancel`, reads the run with the actor email, calls `Start`, and decodes `{reason, groups[]}` (a bad payload is `INVALID_PAYLOAD`). For each calendar group in ascending calendar id, from `chunks_done`: one `db.InTx` that checks every row again (BR47), creates the request with the submit function of endpoint 9 (items, steps, idempotency row with the UUID v5 key, activity line, notification job; BR42, BR46, BR52), and calls `Store.AdvanceTx` with the progress. It then calls `Complete` with the result. It does not use `RunChunks` (follow-up F1 in the README → Platform dependency). Errors go through `HandleWorkError`.
 
+### 25. `GET /import/source/config`
+
+Answer: `template_version` (1), `columns[]` (`name`, `required`), `max_file_kib` (64, fixed by BR30), `max_days_per_year` (100, fixed by BR30), and `max_rows` (the largest file that fits the byte cap). The screen shows the rules from this answer. The columns are `DATE` (`YYYY-MM-DD`), `KIND` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), and `NAME` (1 to 200 characters), all required. The values of BR30 are invariants of the source client, not business values, so they are not Settings parameters.
+
+### 26. `POST /import/source/preview`
+
+Multipart with the part `file` and no other part. The route has the body limit and a path in `uploadPaths`, and is rate limited (S06, S15, S19). In the request the handler calls `csvimport.ReadUpload` (file errors: 400 `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, 413 `IMPORT_FILE_TOO_LARGE`, `IMPORT_ROW_LIMIT`), then per row `CheckRow` and the checks of BR30 and the mapping of BR23: a date outside the years of the file, a day of another kind, a duplicate date in one year, and more than 100 days in one year are error rows. It stores the run with `importrun.Store.Create` (module `calendar`, type `source`, payload of all rows). The answer is 201 `SourceImportPreview` = `ImportPreview` plus `years[]` (`year`, `day_count`) and `day_count`. The execute needs `error_rows` = 0 (BR54).
+
+### 27. `POST /import/source/execute`
+
+Body: `import_id`. One transaction: `Store.Enqueue`, `Jobs.InsertTx` of the job `calendar_source_csv_import` (unique by `import_id`, args `ImportID` and `ActorEmail`), and the activity line of the execute with the import id and the number of days. The answer is 202 `ImportEnqueued`.
+
+| Case | Answer |
+|---|---|
+| Unknown run, another account, another module, or another type | 404 |
+| The preview is older than 30 minutes | 400 `IMPORT_PREVIEW_EXPIRED` |
+| The preview has an error row | 422 `IMPORT_HAS_ERRORS` (BR54) |
+| A worker run is `QUEUED` or `RUNNING` | 409 `SYNC_RUNNING` (BR33) |
+| The run is not `previewed` (a second execute) | 409 |
+
+### 28. `GET /import/source/status/{import_id}`
+
+Answer by `importrun.ToStatus`. The result is `SourceImportResult` = `ImportRunResult` plus `run_id`, `requests_created`, `skipped_overrides`, and `skipped_past`; `created` is the number of days stored and `updated`, `skipped`, `failed` are 0. A `previewed` run answers 404. Owner only. The status is kept 7 days.
+
+### The job `calendar_source_csv_import`
+
+The worker follows the pattern of `docs/modules/import-platform/api.md` §2 and has one chunk. It refuses empty args with `river.JobCancel`, reads the run, calls `Start`, and decodes the payload. If `chunks_done` is 1, it calls `Complete` only (BR37, AC89). Otherwise it runs the transaction of flow F4 (the lock of one active run, then the days, the covered years, the run row of kind `CSV` and trigger `UPLOAD` set `SUCCEEDED`, then per calendar that follows the source the supersede, the diff, and one new SYNC request) and calls `Store.AdvanceTx` with progress 100 inside the same transaction. A worker run that is active makes the insert of the run row fail on the unique index; the job returns the error and River retries it (AC88). It then calls `Complete`. It does not use `RunChunks`. Errors go through `HandleWorkError`.
+
 ## Error codes
 
 | HTTP | Code | When |
 |---|---|---|
+| 422 | `IMPORT_HAS_ERRORS` | The source CSV preview has an error row (BR54). |
 | 409 | `NAME_TAKEN` | The calendar name exists in the company. |
 | 409 | `DEFAULT_EXISTS` | The company has a default calendar. |
 | 409 | `CALENDAR_IN_USE` | The calendar is default or linked, so it cannot be deactivated. |
