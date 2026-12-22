@@ -55,11 +55,13 @@ RETURNING id;
 -- ── versions ──────────────────────────────────────────────────────────────────
 
 -- name: InsertVersion :one
-INSERT INTO schedule_pattern_versions (pattern_id, pattern_type, version_no, period, substitute_start, substitute_end, updated_at)
+INSERT INTO schedule_pattern_versions (pattern_id, pattern_type, version_no, period, substitute_start, substitute_end,
+                                       cycle_weeks, cycle_anchor, updated_at)
 VALUES (sqlc.arg(pattern_id)::text, sqlc.arg(pattern_type)::schedule_pattern_type,
         COALESCE((SELECT max(version_no) FROM schedule_pattern_versions WHERE pattern_id = sqlc.arg(pattern_id)::text), 0) + 1,
         daterange(sqlc.arg(valid_from)::date, NULL),
-        sqlc.narg(substitute_start)::time, sqlc.narg(substitute_end)::time, now())
+        sqlc.narg(substitute_start)::time, sqlc.narg(substitute_end)::time,
+        sqlc.arg(cycle_weeks)::smallint, sqlc.narg(cycle_anchor)::date, now())
 RETURNING id;
 
 -- name: ListVersions :many
@@ -67,7 +69,7 @@ RETURNING id;
 SELECT v.id, v.version_no, lower(v.period)::date AS valid_from, upper(v.period)::date AS valid_to,
        COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start,
        COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end,
-       v.cancelled_at, v.cancel_reason, v.row_version
+       v.cancelled_at, v.cancel_reason, v.row_version, v.cycle_weeks::int AS cycle_weeks, v.cycle_anchor
 FROM schedule_pattern_versions v
 WHERE v.pattern_id = sqlc.arg(pattern_id)::text
 ORDER BY v.version_no DESC;
@@ -77,7 +79,8 @@ ORDER BY v.version_no DESC;
 SELECT v.id, v.pattern_id, v.pattern_type::text AS pattern_type, p.company_id, lower(v.period)::date AS valid_from,
        upper(v.period)::date AS valid_to, v.cancelled_at, v.row_version,
        COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start,
-       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end,
+       v.cycle_weeks::int AS cycle_weeks, v.cycle_anchor
 FROM schedule_pattern_versions v
 JOIN schedule_patterns p ON p.id = v.pattern_id
 WHERE v.id = sqlc.arg(id)::text AND v.pattern_id = sqlc.arg(pattern_id)::text
@@ -102,6 +105,8 @@ UPDATE schedule_pattern_versions
 SET period = daterange(sqlc.arg(valid_from)::date, upper(period)),
     substitute_start = sqlc.narg(substitute_start)::time,
     substitute_end = sqlc.narg(substitute_end)::time,
+    cycle_weeks = sqlc.arg(cycle_weeks)::smallint,
+    cycle_anchor = sqlc.narg(cycle_anchor)::date,
     row_version = row_version + 1,
     updated_at = now()
 WHERE id = sqlc.arg(id)::text
@@ -116,9 +121,10 @@ WHERE id = sqlc.arg(id)::text;
 -- ── days and shifts ───────────────────────────────────────────────────────────
 
 -- name: InsertDay :exec
-INSERT INTO schedule_pattern_days (version_id, pattern_type, weekday, is_day_off, start_time, end_time, earliest_start, latest_start,
-                                   core_start, core_end, min_work_minutes, break_minutes, break_paid)
-VALUES (sqlc.arg(version_id)::text, sqlc.arg(pattern_type)::schedule_pattern_type, sqlc.arg(weekday)::smallint,
+INSERT INTO schedule_pattern_days (version_id, pattern_type, week_no, cycle_weeks, weekday, period_no, is_day_off, start_time, end_time,
+                                   earliest_start, latest_start, core_start, core_end, min_work_minutes, break_minutes, break_paid)
+VALUES (sqlc.arg(version_id)::text, sqlc.arg(pattern_type)::schedule_pattern_type, sqlc.arg(week_no)::smallint,
+        sqlc.arg(cycle_weeks)::smallint, sqlc.arg(weekday)::smallint, sqlc.arg(period_no)::smallint,
         sqlc.arg(is_day_off)::boolean, sqlc.narg(start_time)::time, sqlc.narg(end_time)::time,
         sqlc.narg(earliest_start)::time, sqlc.narg(latest_start)::time, sqlc.narg(core_start)::time,
         sqlc.narg(core_end)::time, sqlc.narg(min_work_minutes)::int, sqlc.arg(break_minutes)::int,
@@ -128,7 +134,7 @@ VALUES (sqlc.arg(version_id)::text, sqlc.arg(pattern_type)::schedule_pattern_typ
 DELETE FROM schedule_pattern_days WHERE version_id = sqlc.arg(version_id)::text;
 
 -- name: ListDays :many
-SELECT weekday::int AS weekday, is_day_off,
+SELECT week_no::int AS week_no, weekday::int AS weekday, period_no::int AS period_no, is_day_off,
        COALESCE(to_char(start_time, 'HH24:MI'), '')::text AS start_time,
        COALESCE(to_char(end_time, 'HH24:MI'), '')::text AS end_time,
        COALESCE(to_char(earliest_start, 'HH24:MI'), '')::text AS earliest_start,
@@ -138,7 +144,7 @@ SELECT weekday::int AS weekday, is_day_off,
        min_work_minutes, break_minutes, break_paid
 FROM schedule_pattern_days
 WHERE version_id = sqlc.arg(version_id)::text
-ORDER BY weekday;
+ORDER BY week_no, weekday, period_no;
 
 -- name: InsertShift :exec
 INSERT INTO schedule_shifts (version_id, code, name, start_time, end_time, ends_next_day, break_minutes, break_paid, updated_at)

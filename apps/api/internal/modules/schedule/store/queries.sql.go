@@ -514,19 +514,23 @@ func (q *Queries) InsertAssignment(ctx context.Context, arg InsertAssignmentPara
 
 const insertDay = `-- name: InsertDay :exec
 
-INSERT INTO schedule_pattern_days (version_id, pattern_type, weekday, is_day_off, start_time, end_time, earliest_start, latest_start,
-                                   core_start, core_end, min_work_minutes, break_minutes, break_paid)
+INSERT INTO schedule_pattern_days (version_id, pattern_type, week_no, cycle_weeks, weekday, period_no, is_day_off, start_time, end_time,
+                                   earliest_start, latest_start, core_start, core_end, min_work_minutes, break_minutes, break_paid)
 VALUES ($1::text, $2::schedule_pattern_type, $3::smallint,
-        $4::boolean, $5::time, $6::time,
-        $7::time, $8::time, $9::time,
-        $10::time, $11::int, $12::int,
-        $13::boolean)
+        $4::smallint, $5::smallint, $6::smallint,
+        $7::boolean, $8::time, $9::time,
+        $10::time, $11::time, $12::time,
+        $13::time, $14::int, $15::int,
+        $16::boolean)
 `
 
 type InsertDayParams struct {
 	VersionID      string
 	PatternType    SchedulePatternType
+	WeekNo         int16
+	CycleWeeks     int16
 	Weekday        int16
+	PeriodNo       int16
 	IsDayOff       bool
 	StartTime      pgtype.Time
 	EndTime        pgtype.Time
@@ -544,7 +548,10 @@ func (q *Queries) InsertDay(ctx context.Context, arg InsertDayParams) error {
 	_, err := q.db.Exec(ctx, insertDay,
 		arg.VersionID,
 		arg.PatternType,
+		arg.WeekNo,
+		arg.CycleWeeks,
 		arg.Weekday,
+		arg.PeriodNo,
 		arg.IsDayOff,
 		arg.StartTime,
 		arg.EndTime,
@@ -757,11 +764,13 @@ func (q *Queries) InsertShift(ctx context.Context, arg InsertShiftParams) error 
 
 const insertVersion = `-- name: InsertVersion :one
 
-INSERT INTO schedule_pattern_versions (pattern_id, pattern_type, version_no, period, substitute_start, substitute_end, updated_at)
+INSERT INTO schedule_pattern_versions (pattern_id, pattern_type, version_no, period, substitute_start, substitute_end,
+                                       cycle_weeks, cycle_anchor, updated_at)
 VALUES ($1::text, $2::schedule_pattern_type,
         COALESCE((SELECT max(version_no) FROM schedule_pattern_versions WHERE pattern_id = $1::text), 0) + 1,
         daterange($3::date, NULL),
-        $4::time, $5::time, now())
+        $4::time, $5::time,
+        $6::smallint, $7::date, now())
 RETURNING id
 `
 
@@ -771,6 +780,8 @@ type InsertVersionParams struct {
 	ValidFrom       pgtype.Date
 	SubstituteStart pgtype.Time
 	SubstituteEnd   pgtype.Time
+	CycleWeeks      int16
+	CycleAnchor     pgtype.Date
 }
 
 // ── versions ──────────────────────────────────────────────────────────────────
@@ -781,6 +792,8 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (s
 		arg.ValidFrom,
 		arg.SubstituteStart,
 		arg.SubstituteEnd,
+		arg.CycleWeeks,
+		arg.CycleAnchor,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -1050,7 +1063,7 @@ func (q *Queries) ListCopySkippedEntries(ctx context.Context, arg ListCopySkippe
 }
 
 const listDays = `-- name: ListDays :many
-SELECT weekday::int AS weekday, is_day_off,
+SELECT week_no::int AS week_no, weekday::int AS weekday, period_no::int AS period_no, is_day_off,
        COALESCE(to_char(start_time, 'HH24:MI'), '')::text AS start_time,
        COALESCE(to_char(end_time, 'HH24:MI'), '')::text AS end_time,
        COALESCE(to_char(earliest_start, 'HH24:MI'), '')::text AS earliest_start,
@@ -1060,11 +1073,13 @@ SELECT weekday::int AS weekday, is_day_off,
        min_work_minutes, break_minutes, break_paid
 FROM schedule_pattern_days
 WHERE version_id = $1::text
-ORDER BY weekday
+ORDER BY week_no, weekday, period_no
 `
 
 type ListDaysRow struct {
+	WeekNo         int32
 	Weekday        int32
+	PeriodNo       int32
 	IsDayOff       bool
 	StartTime      string
 	EndTime        string
@@ -1087,7 +1102,9 @@ func (q *Queries) ListDays(ctx context.Context, versionID string) ([]ListDaysRow
 	for rows.Next() {
 		var i ListDaysRow
 		if err := rows.Scan(
+			&i.WeekNo,
 			&i.Weekday,
+			&i.PeriodNo,
 			&i.IsDayOff,
 			&i.StartTime,
 			&i.EndTime,
@@ -1723,7 +1740,7 @@ const listVersions = `-- name: ListVersions :many
 SELECT v.id, v.version_no, lower(v.period)::date AS valid_from, upper(v.period)::date AS valid_to,
        COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start,
        COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end,
-       v.cancelled_at, v.cancel_reason, v.row_version
+       v.cancelled_at, v.cancel_reason, v.row_version, v.cycle_weeks::int AS cycle_weeks, v.cycle_anchor
 FROM schedule_pattern_versions v
 WHERE v.pattern_id = $1::text
 ORDER BY v.version_no DESC
@@ -1739,6 +1756,8 @@ type ListVersionsRow struct {
 	CancelledAt     pgtype.Timestamptz
 	CancelReason    pgtype.Text
 	RowVersion      int32
+	CycleWeeks      int32
+	CycleAnchor     pgtype.Date
 }
 
 // Every version of the pattern, newest first. valid_to is null for an open end.
@@ -1761,6 +1780,8 @@ func (q *Queries) ListVersions(ctx context.Context, patternID string) ([]ListVer
 			&i.CancelledAt,
 			&i.CancelReason,
 			&i.RowVersion,
+			&i.CycleWeeks,
+			&i.CycleAnchor,
 		); err != nil {
 			return nil, err
 		}
@@ -1886,7 +1907,8 @@ const lockVersion = `-- name: LockVersion :one
 SELECT v.id, v.pattern_id, v.pattern_type::text AS pattern_type, p.company_id, lower(v.period)::date AS valid_from,
        upper(v.period)::date AS valid_to, v.cancelled_at, v.row_version,
        COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start,
-       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end,
+       v.cycle_weeks::int AS cycle_weeks, v.cycle_anchor
 FROM schedule_pattern_versions v
 JOIN schedule_patterns p ON p.id = v.pattern_id
 WHERE v.id = $1::text AND v.pattern_id = $2::text
@@ -1909,6 +1931,8 @@ type LockVersionRow struct {
 	RowVersion      int32
 	SubstituteStart string
 	SubstituteEnd   string
+	CycleWeeks      int32
+	CycleAnchor     pgtype.Date
 }
 
 // The version with its pattern and company, locked for the edit or cancel.
@@ -1926,6 +1950,8 @@ func (q *Queries) LockVersion(ctx context.Context, arg LockVersionParams) (LockV
 		&i.RowVersion,
 		&i.SubstituteStart,
 		&i.SubstituteEnd,
+		&i.CycleWeeks,
+		&i.CycleAnchor,
 	)
 	return i, err
 }
@@ -2249,9 +2275,11 @@ UPDATE schedule_pattern_versions
 SET period = daterange($1::date, upper(period)),
     substitute_start = $2::time,
     substitute_end = $3::time,
+    cycle_weeks = $4::smallint,
+    cycle_anchor = $5::date,
     row_version = row_version + 1,
     updated_at = now()
-WHERE id = $4::text
+WHERE id = $6::text
 RETURNING row_version
 `
 
@@ -2259,6 +2287,8 @@ type UpdateVersionBodyParams struct {
 	ValidFrom       pgtype.Date
 	SubstituteStart pgtype.Time
 	SubstituteEnd   pgtype.Time
+	CycleWeeks      int16
+	CycleAnchor     pgtype.Date
 	ID              string
 }
 
@@ -2268,6 +2298,8 @@ func (q *Queries) UpdateVersionBody(ctx context.Context, arg UpdateVersionBodyPa
 		arg.ValidFrom,
 		arg.SubstituteStart,
 		arg.SubstituteEnd,
+		arg.CycleWeeks,
+		arg.CycleAnchor,
 		arg.ID,
 	)
 	var row_version int32

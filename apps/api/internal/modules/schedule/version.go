@@ -55,7 +55,7 @@ func (s *Service) AddVersion(ctx context.Context, patternID string, in contract.
 		return "", err
 	}
 	patternType := contract.SchedulePatternType(pattern.PatternType)
-	b := bodyOf(in.Days, in.Shifts, in.SubstituteStart, in.SubstituteEnd)
+	b := bodyOf(in.Days, in.Shifts, in.SubstituteStart, in.SubstituteEnd, in.CycleWeeks, in.CycleAnchor)
 	if err := validateBody(patternType, b); err != nil {
 		return "", err
 	}
@@ -98,7 +98,7 @@ func (s *Service) AddVersion(ctx context.Context, patternID string, in contract.
 		}
 		versionID, err = q.InsertVersion(ctx, store.InsertVersionParams{
 			PatternID: patternID, PatternType: store.SchedulePatternType(patternType), ValidFrom: pgDate(from),
-			SubstituteStart: sub.start, SubstituteEnd: sub.end,
+			SubstituteStart: sub.start, SubstituteEnd: sub.end, CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor),
 		})
 		if err != nil {
 			return fmt.Errorf("insert version: %w", err)
@@ -131,7 +131,7 @@ func (s *Service) UpdateVersion(ctx context.Context, patternID, versionID string
 		return err
 	}
 	patternType := contract.SchedulePatternType(pattern.PatternType)
-	b := bodyOf(in.Days, in.Shifts, in.SubstituteStart, in.SubstituteEnd)
+	b := bodyOf(in.Days, in.Shifts, in.SubstituteStart, in.SubstituteEnd, in.CycleWeeks, in.CycleAnchor)
 	if err := validateBody(patternType, b); err != nil {
 		return err
 	}
@@ -223,8 +223,16 @@ func (s *Service) applyVersionEdit(ctx context.Context, q *store.Queries, v stor
 	setStart := func() error {
 		_, err := q.UpdateVersionBody(ctx, store.UpdateVersionBodyParams{
 			ID: v.ID, ValidFrom: pgDate(from), SubstituteStart: sub.start, SubstituteEnd: sub.end,
+			CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor),
 		})
 		return err
+	}
+	// The FK of the days is ON UPDATE RESTRICT (00024): the days go first, so a change of cycle_weeks can update the
+	// version row. The caller runs in one transaction; the days are written again below.
+	if patternType != contract.SchedulePatternTypeSHIFT {
+		if err := q.DeleteDays(ctx, v.ID); err != nil {
+			return fmt.Errorf("delete days: %w", err)
+		}
 	}
 	// The exclusion constraint forbids an overlap at any moment: shrink the previous version before an earlier start,
 	// and move the start before the previous version grows for a later start.
@@ -240,10 +248,15 @@ func (s *Service) applyVersionEdit(ctx context.Context, q *store.Queries, v stor
 	if patternType == contract.SchedulePatternTypeSHIFT {
 		return replaceShifts(ctx, q, v.ID, b.Shifts)
 	}
-	if err := q.DeleteDays(ctx, v.ID); err != nil {
-		return fmt.Errorf("delete days: %w", err)
-	}
 	return writeBody(ctx, q, v.ID, patternType, b)
+}
+
+// cycleText writes a cycle for the activity log: the weeks and the anchor Monday, or one week with no anchor.
+func cycleText(weeks int, anchor pgtype.Date) string {
+	if !anchor.Valid {
+		return fmt.Sprintf("%d minggu", weeks)
+	}
+	return fmt.Sprintf("%d minggu dari %s", weeks, anchor.Time.Format(time.DateOnly))
 }
 
 // versionEditLine is the one activity line of an edit, with the values before and after (BR2).
@@ -256,10 +269,11 @@ func versionEditLine(name string, v store.LockVersionRow, from time.Time, b body
 	for _, s := range b.Shifts {
 		newCodes = append(newCodes, s.Code)
 	}
-	return fmt.Sprintf(`Pola kerja "%s": versi diubah, mulai %s -> %s; hari pengganti %s-%s -> %s-%s; shift [%s] -> [%s]`,
+	return fmt.Sprintf(`Pola kerja "%s": versi diubah, mulai %s -> %s; hari pengganti %s-%s -> %s-%s; shift [%s] -> [%s]; siklus %s -> %s`,
 		name, v.ValidFrom.Time.Format(time.DateOnly), from.Format(time.DateOnly),
 		v.SubstituteStart, v.SubstituteEnd, deref(b.SubstituteStart), deref(b.SubstituteEnd),
-		strings.Join(oldCodes, ","), strings.Join(newCodes, ","))
+		strings.Join(oldCodes, ","), strings.Join(newCodes, ","),
+		cycleText(int(v.CycleWeeks), v.CycleAnchor), cycleText(b.CycleWeeks, pgAnchor(b.CycleAnchor)))
 }
 
 func deref(s *string) string {

@@ -3,10 +3,13 @@ package schedule
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule/store"
@@ -18,22 +21,152 @@ type body struct {
 	Shifts          []contract.ScheduleShiftInput
 	SubstituteStart *string
 	SubstituteEnd   *string
+	// CycleWeeks is the length of the cycle in weeks (BR61); an absent value is 1. CycleAnchor is the Monday of week 1.
+	CycleWeeks  int
+	CycleAnchor *time.Time
 }
 
-func bodyOf(days *[]contract.ScheduleDay, shifts *[]contract.ScheduleShiftInput, subStart, subEnd *string) body {
-	b := body{SubstituteStart: subStart, SubstituteEnd: subEnd}
+const (
+	maxCycleWeeks = 4
+	maxPeriods    = 3
+)
+
+func bodyOf(days *[]contract.ScheduleDay, shifts *[]contract.ScheduleShiftInput, subStart, subEnd *string,
+	cycleWeeks *int, cycleAnchor *openapi_types.Date) body {
+	b := body{SubstituteStart: subStart, SubstituteEnd: subEnd, CycleWeeks: 1}
 	if days != nil {
 		b.Days = *days
 	}
 	if shifts != nil {
 		b.Shifts = *shifts
 	}
+	if cycleWeeks != nil {
+		b.CycleWeeks = *cycleWeeks
+	}
+	if cycleAnchor != nil {
+		anchor := dayOf(cycleAnchor.Time)
+		b.CycleAnchor = &anchor
+	}
 	return b
+}
+
+// validateCycle checks the cycle of a version (BR61, AC139): 1 to 4 weeks, an anchor that is a Monday and present
+// exactly when the cycle is longer than one week, and one week for a SHIFT pattern.
+func validateCycle(patternType contract.SchedulePatternType, b body) error {
+	if b.CycleWeeks < 1 || b.CycleWeeks > maxCycleWeeks {
+		return invalid("cycle_weeks", "Siklus pola harus 1 sampai 4 minggu")
+	}
+	if patternType == contract.SchedulePatternTypeSHIFT && b.CycleWeeks != 1 {
+		return invalid("cycle_weeks", "Pola shift tidak berulang per minggu")
+	}
+	switch {
+	case b.CycleWeeks > 1 && b.CycleAnchor == nil:
+		return invalid("cycle_anchor", "Tanggal awal siklus wajib diisi untuk pola lebih dari satu minggu")
+	case b.CycleWeeks == 1 && b.CycleAnchor != nil:
+		return invalid("cycle_anchor", "Tanggal awal siklus hanya untuk pola lebih dari satu minggu")
+	case b.CycleAnchor != nil && isoWeekday(*b.CycleAnchor) != 1:
+		return invalid("cycle_anchor", "Tanggal awal siklus harus hari Senin")
+	}
+	return nil
+}
+
+// periodSpan is the minutes that a period occupies on its weekday: the hours of a FIXED period, the core hours of a
+// FLEXIBLE period.
+func periodSpan(patternType contract.SchedulePatternType, d contract.ScheduleDay) (int, int, bool) {
+	if patternType == contract.SchedulePatternTypeFIXED {
+		return twoTimes(d.StartTime, d.EndTime)
+	}
+	return twoTimes(d.CoreStart, d.CoreEnd)
+}
+
+// validateWeekdays checks the day rows of every week of the cycle (BR61, BR62): every week and weekday is present, a
+// weekday has one day off row or 1 to 3 working periods numbered 1 to k in time order with no overlap.
+func validateWeekdays(patternType contract.SchedulePatternType, b body) error {
+	type slot struct{ week, weekday int }
+	rows := map[slot][]contract.ScheduleDay{}
+	for i, d := range b.Days {
+		field := "days[" + strconv.Itoa(i) + "]"
+		week := 1
+		if d.WeekNo != nil {
+			week = *d.WeekNo
+		}
+		if week < 1 || week > b.CycleWeeks {
+			return invalid(field+".week_no", "Nomor minggu harus 1 sampai jumlah minggu siklus")
+		}
+		if d.Weekday < 1 || d.Weekday > weekdaysInPattern {
+			return invalid(field+".weekday", "Hari harus 1 sampai 7")
+		}
+		if err := validateDay(patternType, field, d); err != nil {
+			return err
+		}
+		rows[slot{week, d.Weekday}] = append(rows[slot{week, d.Weekday}], d)
+	}
+	for week := 1; week <= b.CycleWeeks; week++ {
+		for weekday := 1; weekday <= weekdaysInPattern; weekday++ {
+			periods := rows[slot{week, weekday}]
+			field := "days (week " + strconv.Itoa(week) + ", weekday " + strconv.Itoa(weekday) + ")"
+			if len(periods) == 0 {
+				return invalid("days", "Pola harus memuat tujuh hari untuk setiap minggu siklus")
+			}
+			if err := validatePeriods(patternType, field, periods); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// validatePeriods checks the rows of one weekday: a day off stands alone as period 1; working periods are numbered
+// 1 to k (k at most 3) in time order and do not overlap.
+func validatePeriods(patternType contract.SchedulePatternType, field string, periods []contract.ScheduleDay) error {
+	if len(periods) > maxPeriods {
+		return invalid(field, "Satu hari memuat paling banyak tiga periode")
+	}
+	slices.SortFunc(periods, func(a, b contract.ScheduleDay) int { return periodNoOf(a) - periodNoOf(b) })
+	if len(periods) == 1 && periods[0].IsDayOff {
+		if periodNoOf(periods[0]) != 1 {
+			return invalid(field, "Hari libur memakai periode 1")
+		}
+		return nil
+	}
+	prevEnd := -1
+	for i, d := range periods {
+		if d.IsDayOff {
+			return invalid(field, "Hari libur tidak boleh bersama periode kerja")
+		}
+		if periodNoOf(d) != i+1 {
+			return invalid(field, "Periode harus berurutan 1 sampai k tanpa ganda")
+		}
+		start, end, _ := periodSpan(patternType, d)
+		if start < prevEnd {
+			return invalid(field, "Periode dalam satu hari tidak boleh tumpang tindih dan harus urut menurut jam")
+		}
+		prevEnd = end
+	}
+	return nil
+}
+
+// pgAnchor converts the cycle anchor to a Postgres DATE; nil is NULL.
+func pgAnchor(anchor *time.Time) pgtype.Date {
+	if anchor == nil {
+		return pgtype.Date{}
+	}
+	return pgDate(*anchor)
+}
+
+func periodNoOf(d contract.ScheduleDay) int {
+	if d.PeriodNo != nil {
+		return *d.PeriodNo
+	}
+	return 1
 }
 
 // validateBody checks the rules of BR1 and BR9 for the pattern type and answers 422 with the first problem.
 func validateBody(patternType contract.SchedulePatternType, b body) error {
 	if err := validateSubstitute(patternType, b); err != nil {
+		return err
+	}
+	if err := validateCycle(patternType, b); err != nil {
 		return err
 	}
 	if patternType == contract.SchedulePatternTypeSHIFT {
@@ -45,21 +178,7 @@ func validateBody(patternType contract.SchedulePatternType, b body) error {
 	if len(b.Shifts) > 0 {
 		return invalid("shifts", "Hanya pola shift yang memiliki daftar shift")
 	}
-	if len(b.Days) != weekdaysInPattern {
-		return invalid("days", "Pola harus memuat tujuh hari")
-	}
-	seen := map[int]bool{}
-	for i, d := range b.Days {
-		field := "days[" + strconv.Itoa(i) + "]"
-		if d.Weekday < 1 || d.Weekday > weekdaysInPattern || seen[d.Weekday] {
-			return invalid(field+".weekday", "Hari harus 1 sampai 7 dan tidak boleh ganda")
-		}
-		seen[d.Weekday] = true
-		if err := validateDay(patternType, field, d); err != nil {
-			return err
-		}
-	}
-	return nil
+	return validateWeekdays(patternType, b)
 }
 
 func validateSubstitute(patternType contract.SchedulePatternType, b body) error {
@@ -168,7 +287,7 @@ func validateShifts(shifts []contract.ScheduleShiftInput) error {
 func writeBody(ctx context.Context, q *store.Queries, versionID string, patternType contract.SchedulePatternType, b body) error {
 	if patternType != contract.SchedulePatternTypeSHIFT {
 		for _, d := range b.Days {
-			args, err := dayArgs(versionID, patternType, d)
+			args, err := dayArgs(versionID, patternType, b.CycleWeeks, d)
 			if err != nil {
 				return err
 			}
@@ -186,10 +305,15 @@ func writeBody(ctx context.Context, q *store.Queries, versionID string, patternT
 	return nil
 }
 
-func dayArgs(versionID string, patternType contract.SchedulePatternType, d contract.ScheduleDay) (store.InsertDayParams, error) {
+func dayArgs(versionID string, patternType contract.SchedulePatternType, cycleWeeks int, d contract.ScheduleDay) (store.InsertDayParams, error) {
+	week := 1
+	if d.WeekNo != nil {
+		week = *d.WeekNo
+	}
 	args := store.InsertDayParams{
 		VersionID: versionID, PatternType: store.SchedulePatternType(patternType), Weekday: int16(d.Weekday), IsDayOff: d.IsDayOff,
 		BreakMinutes: int32(d.BreakMinutes), BreakPaid: d.BreakPaid,
+		WeekNo: int16(week), CycleWeeks: int16(cycleWeeks), PeriodNo: int16(periodNoOf(d)),
 	}
 	var err error
 	for _, f := range []struct {

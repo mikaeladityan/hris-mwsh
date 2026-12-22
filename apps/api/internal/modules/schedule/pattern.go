@@ -153,7 +153,7 @@ func (s *Service) CreatePattern(ctx context.Context, in contract.RequestSchedule
 	if name == "" || len(name) > maxPatternNameLength {
 		return "", invalid("name", "Nama pola harus 1 sampai 100 karakter")
 	}
-	b := bodyOf(in.Days, in.Shifts, in.SubstituteStart, in.SubstituteEnd)
+	b := bodyOf(in.Days, in.Shifts, in.SubstituteStart, in.SubstituteEnd, in.CycleWeeks, in.CycleAnchor)
 	if err := validateBody(in.PatternType, b); err != nil {
 		return "", err
 	}
@@ -193,6 +193,7 @@ func (s *Service) CreatePattern(ctx context.Context, in contract.RequestSchedule
 		versionID, err := q.InsertVersion(ctx, store.InsertVersionParams{
 			PatternID: patternID, PatternType: store.SchedulePatternType(in.PatternType),
 			ValidFrom: pgDate(dayOf(in.ValidFrom.Time)), SubstituteStart: sub.start, SubstituteEnd: sub.end,
+			CycleWeeks: int16(b.CycleWeeks), CycleAnchor: pgAnchor(b.CycleAnchor),
 		})
 		if err != nil {
 			return fmt.Errorf("insert first version: %w", err)
@@ -321,6 +322,10 @@ func (s *Service) versionView(ctx context.Context, q *store.Queries, v store.Lis
 		ValidFrom: openapi_types.Date{Time: v.ValidFrom.Time},
 		Days:      []contract.ScheduleDay{}, Shifts: []contract.ScheduleShift{},
 		SubstituteStart: emptyToNil(v.SubstituteStart), SubstituteEnd: emptyToNil(v.SubstituteEnd),
+		CycleWeeks: ptr(int(v.CycleWeeks)),
+	}
+	if v.CycleAnchor.Valid {
+		out.CycleAnchor = &openapi_types.Date{Time: v.CycleAnchor.Time}
 	}
 	if v.ValidTo.Valid {
 		out.ValidUntil = &openapi_types.Date{Time: v.ValidTo.Time}
@@ -341,7 +346,8 @@ func (s *Service) versionView(ctx context.Context, q *store.Queries, v store.Lis
 	}
 	for _, d := range days {
 		out.Days = append(out.Days, contract.ScheduleDay{
-			Weekday: int(d.Weekday), IsDayOff: d.IsDayOff, BreakMinutes: int(d.BreakMinutes), BreakPaid: d.BreakPaid,
+			Weekday: int(d.Weekday), WeekNo: ptr(int(d.WeekNo)), PeriodNo: ptr(int(d.PeriodNo)),
+			IsDayOff: d.IsDayOff, BreakMinutes: int(d.BreakMinutes), BreakPaid: d.BreakPaid,
 			StartTime: emptyToNil(d.StartTime), EndTime: emptyToNil(d.EndTime),
 			EarliestStart: emptyToNil(d.EarliestStart), LatestStart: emptyToNil(d.LatestStart),
 			CoreStart: emptyToNil(d.CoreStart), CoreEnd: emptyToNil(d.CoreEnd),
