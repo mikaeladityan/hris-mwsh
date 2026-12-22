@@ -10,6 +10,24 @@ target design for the Go API and the BFF. The first import becomes the reference
 (`references/reference-implementations.md`). Do not invent a symbol: copy the real primitives
 that `references/reference-implementations.md` lists.
 
+**Shared platform (planned, plan `docs/plans/2026-12-23-csv-import-platform.md`).** A new import
+does not write its own parser, template writer, progress record, or upload screen. It uses the
+platform that `docs/modules/import-platform/README.md` designs:
+
+| Need | Platform part (names only; the paths come with the platform branch) |
+|---|---|
+| Read the file: limits, BOM, separator, header, `#` comment rows, formula check, row issues | Go package `csvimport`: `ReadUpload`, `Read`, `CheckRow`, `Issues` |
+| Template download (BOM, CRLF, header, `#` example row) | `csvimport.ServeTemplate` |
+| Preview snapshot, state, progress, result, chunk resume, cleanup | Go package `importrun`: `Store`, `RunChunks`, `HandleWorkError`, `ToStatus` |
+| Wire types of issue, preview, enqueue, status, result | Spec schemas `ImportRowIssue`, `ImportPreview`, `ImportEnqueued`, `ImportRunStatus`, `ImportRunResult` |
+| Upload, template button, loader with result, row error table | Web parts `CsvUploadPanel`, `TemplateDownloadButton`, `ImportProgress`, `ImportRowErrors` in `apps/web/src/components/import/` |
+
+A module keeps its columns, row rules, bulk write, job args, worker, routes, and permission key.
+The platform always queues; a module that wants a synchronous path proves its row cap in its own
+design. The employee import keeps its own batch tables and adopts the reader, the template writer,
+the issue shape, and the web parts only. Until the platform merges, the sections below are the
+pattern. After it merges, `references/reference-implementations.md` names the real symbols.
+
 Every row import into Postgres uses one pipeline: **preview → execute → status**. A synchronous
 bulk insert in a request is forbidden. Large files hit the HTTP timeout, a retry is not
 idempotent, and the user sees no progress.

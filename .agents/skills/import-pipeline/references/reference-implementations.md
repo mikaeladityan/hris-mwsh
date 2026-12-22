@@ -18,6 +18,15 @@ The first module that adds an import becomes the reference. Record it here.
 | Wizard parts | `apps/web/src/components/import/` (`import-steps.tsx`, `import-run-alerts.tsx`, `csv-rules-alert.tsx`) | Shared steps, alerts, and messages |
 | Status polling | `apps/web/src/lib/import-status-poll.ts` | Stop on a terminal state and on 401/403/429 |
 
+## Shared platform (planned)
+
+The CSV reader, the template writer, the run record, and four web parts are designed in
+`docs/modules/import-platform/README.md` (`api.md` lists the symbols). A new import calls them and
+writes no second parser or upload component. The platform has no route and no permission key.
+After its branch merges, add its real file paths to the table above and remove "planned".
+Choices below that the platform proposes: the preview cache and the progress store are the
+Postgres table `import_runs` (open question Q1 of that README).
+
 ## Target design of a new import
 
 A new import has:

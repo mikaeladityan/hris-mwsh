@@ -20,6 +20,7 @@ them in full.
 | `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) (company scope of the targets, BR15, implemented) |
 | `employee` | implemented | Employee record, number, state machine, account creation (`hr-core`; backoffice shell, [ADR 0037](../architecture/0037-two-shells-one-web-app.md)) | [`employee/`](employee/README.md) |
 | `organization` | implemented | Assignments, contracts, contract types, reporting line, division and position lookups (`hr-core`) | [`organization/`](organization/README.md) |
+| `import-platform` | planned | Shared CSV import parts: Go reader and run record (`platform/csvimport`, `platform/importrun`), shared contract schemas, web upload, template, progress, and row error parts. No route of its own | [`import-platform/`](import-platform/README.md) |
 | `calendar` | planned (design written 2026-12-22) | Work calendars per company, holiday source sync, location links, approved change requests; reader `platform/calendar` | [`calendar/`](calendar/README.md) |
 | `privacy-notice` | planned (design written 2026-12-22) | Versioned privacy notice, review chain, employee acknowledgement, compliance reader for attendance | [`privacy-notice/`](privacy-notice/README.md) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |

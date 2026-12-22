@@ -17,6 +17,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/importrun"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/push"
 )
@@ -71,6 +72,7 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	periodic = append(periodic, organizationPeriodic...)
 	periodic = append(periodic, calendarPeriodic...)
 	periodic = append(periodic, activitylog.RegisterJobs(workers, pool, logger)...)
+	periodic = append(periodic, importrun.RegisterCleanup(workers, pool, logger)...)
 	periodic = append(periodic, privacyNoticePeriodic...)
 	return workers, periodic, nil
 }

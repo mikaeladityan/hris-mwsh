@@ -3,7 +3,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 export function CsvRulesAlert() {
     return (
         <Alert className="border-info/25 bg-info/10 text-info">
-            <AlertTitle>Aturan file CSV</AlertTitle>
+            <AlertTitle>Aturan berkas CSV</AlertTitle>
             <AlertDescription>
                 <ul className="list-disc pl-4">
                     <li>Pemisah kolom: koma (,) atau titik koma (;).</li>

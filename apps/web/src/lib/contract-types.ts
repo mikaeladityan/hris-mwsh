@@ -233,3 +233,13 @@ export type ResponseContractTypeDTO = Schema<"ResponseContractType">;
 export type ResponseContractTypeListDTO = Schema<"ResponseContractTypeList">;
 export type ResponseOrganizationLookupItemDTO = Schema<"ResponseOrganizationLookupItem">;
 export type ResponseOrganizationLookupListDTO = Schema<"ResponseOrganizationLookupList">;
+
+// ── Import platform (shared schemas, no path) ──
+export type ImportIssueSeverityDTO = Schema<"ImportIssueSeverity">;
+export type ImportRowIssueDTO = Schema<"ImportRowIssue">;
+export type ImportRunStateDTO = Schema<"ImportRunState">;
+export type ImportSampleRowDTO = Schema<"ImportSampleRow">;
+export type ImportPreviewDTO = Schema<"ImportPreview">;
+export type ImportEnqueuedDTO = Schema<"ImportEnqueued">;
+export type ImportRunResultDTO = Schema<"ImportRunResult">;
+export type ImportRunStatusDTO = Schema<"ImportRunStatus">;

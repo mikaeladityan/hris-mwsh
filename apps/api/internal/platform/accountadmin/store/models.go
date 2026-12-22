@@ -1437,6 +1437,27 @@ type EmployeeStatusHistory struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+type ImportRun struct {
+	ID             pgtype.UUID
+	Module         string
+	ImportType     string
+	OwnerAccountID string
+	State          string
+	Progress       int16
+	TotalRows      int32
+	ChunkTotal     int32
+	ChunksDone     int32
+	Mode           pgtype.Text
+	PayloadHash    string
+	Preview        []byte
+	Payload        []byte
+	Result         []byte
+	FailedCode     pgtype.Text
+	ExpiresAt      pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type Location struct {
 	ID               string
 	CompanyID        string

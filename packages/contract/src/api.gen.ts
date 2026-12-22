@@ -2328,6 +2328,68 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        ImportIssueSeverity: "ERROR" | "WARNING";
+        /** @description One problem of one row. `params` holds limits, counts, or column names for the message. It never holds cell text. */
+        ImportRowIssue: {
+            /** @description The source line of the row. Line 1 is the header. */
+            row_number: number;
+            /** @description The canonical header name, or null for a row-level issue. */
+            column: string | null;
+            code: string;
+            severity: components["schemas"]["ImportIssueSeverity"];
+            /** @description Values for the placeholders of the message text, such as `{max}`. */
+            params?: {
+                [key: string]: string;
+            };
+        };
+        /** @enum {string} */
+        ImportRunState: "queued" | "active" | "completed" | "failed";
+        ImportSampleRow: {
+            row_number: number;
+            /** @description The cell values by canonical header name. */
+            cells: {
+                [key: string]: string;
+            };
+        };
+        ImportPreview: {
+            import_id: components["schemas"]["Guid"];
+            total_rows: number;
+            valid_rows: number;
+            error_rows: number;
+            warning_rows: number;
+            issues: components["schemas"]["ImportRowIssue"][];
+            /** @description The exact count of issues. It is never less than the number of `issues` sent. */
+            issues_total: number;
+            headers: string[];
+            /** @description The first valid rows in file order. */
+            sample_rows: components["schemas"]["ImportSampleRow"][];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        ImportEnqueued: {
+            import_id: components["schemas"]["Guid"];
+            state: components["schemas"]["ImportRunState"];
+        };
+        ImportRunResult: {
+            created: number;
+            updated: number;
+            skipped: number;
+            failed: number;
+            issues: components["schemas"]["ImportRowIssue"][];
+            /** @description The exact count of issues. It is never less than the number of `issues` sent. */
+            issues_total: number;
+        };
+        ImportRunStatus: {
+            import_id: components["schemas"]["Guid"];
+            state: components["schemas"]["ImportRunState"];
+            progress: number;
+            total_rows: number;
+            /** @description A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`. */
+            failed_code: string | null;
+            /** @description The result of a finished run. It is null while the run is queued or active. */
+            result: components["schemas"]["ImportRunResult"] | null;
+        };
         RequestLogin: {
             /**
              * Format: email
