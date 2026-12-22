@@ -24,7 +24,7 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 | GET | `/rosters` | `schedule:read` | Roster Toko | Paged; `location_id`, `status`, `period_from`, `period_to`, `company_id`; a Store Head sees its own location only (BR24) | AC16, AC30, AC43 |
 | POST | `/rosters` | `schedule:roster:manage` | Roster panel | 201; `idempotency_key`; revision 1 of a location and period; `copy_previous` | AC16, AC43 |
 | GET | `/rosters/{id}` | `schedule:read` | Papan roster | Roster, shifts, entries, employees of the board, calendar day entries per date, findings, revision list. Query `revision` selects a revision of the same chain | AC10, AC17–AC22 |
-| PUT | `/rosters/{id}/entries` | `schedule:roster:manage` | Papan roster `Simpan Draft` | Replaces all entries of a DRAFT. Body: `idempotency_key`, `row_version`, `entries[]` (max 4000). A retry with the same key and body returns the stored result (BR32). 409 `STALE_VERSION`, 409 `DOUBLE_ASSIGNMENT`, 409 `IDEMPOTENCY_KEY_REUSED`, 422 `DUPLICATE_ENTRY` | AC17, AC18, AC46, AC62, AC64 |
+| PUT | `/rosters/{id}/entries` | `schedule:roster:manage` | Papan roster `Simpan Draft` | Replaces all entries of a DRAFT. Body: `idempotency_key`, `row_version`, `entries[]` (max 4000). A retry with the same key and body returns the stored result (BR32). 409 `STALE_VERSION`, 409 `DOUBLE_ASSIGNMENT`, 409 `IDEMPOTENCY_KEY_REUSED`, 422 `DUPLICATE_ENTRY`, 422 `ATTENDANCE_EXISTS` (BR34). A WARN finding never refuses the save (BR15) | AC17, AC18, AC46, AC62, AC64, AC69, AC73 |
 | POST | `/rosters/{id}/copy-previous` | `schedule:roster:manage` | Papan roster | Body `row_version`; DRAFT only; copies the previous period (BR11) | AC57 |
 | GET | `/rosters/{id}/candidates` | `schedule:roster:manage` | Papan roster `Tambah Pegawai` | `search`, `take` ≤ 50; fields `id`, `employee_number`, `name` | AC46 |
 | POST | `/rosters/{id}/submit` | `schedule:roster:manage` | Submit dialog | Body `row_version`, `warn_reasons[]`; 422 on a BLOCK finding or a missing reason | AC18, AC19, AC24 |
@@ -61,7 +61,9 @@ Group `schedule`. The self-service route and the three lookups need no key.
 | 403 | `FORBIDDEN` | Missing key (for example `roster:manage` calling `lock`) |
 | 409 | `PATTERN_NAME_TAKEN` | Same name (any letter case) in one company |
 | 409 | `ASSIGNMENT_OVERLAP` | Overlap on one target (BR3) |
-| 409 | `ROSTER_EXISTS` | A roster of that location and period start exists, or an open DRAFT or SUBMITTED revision exists (BR11) |
+| 409 | `ROSTER_EXISTS` | A roster of that location and period start exists, or an open DRAFT, SUBMITTED, or APPROVED revision exists (BR11, BR33) |
+| 409 | `REVISION_OPEN` | A correction while the chain has an open revision (BR33) |
+| 422 | `ATTENDANCE_EXISTS` | A save, a lock, or a correction changes an entry on a date that has attendance. The body lists the cells (BR34) |
 | 409 | `STALE_VERSION` | `row_version` differs (D12) |
 | 422 | `DUPLICATE_ENTRY` | A save body holds two entries for one employee and date (BR12) |
 | 409 | `INVALID_STATE` | A transition from the wrong state (BR13) |
@@ -76,7 +78,7 @@ Group `schedule`. The self-service route and the three lookups need no key.
 
 ## Idempotency (S11)
 
-`POST` of a pattern, a version, an assignment, a roster, a revision, and a correction, and `PUT /rosters/{id}/entries`, take `idempotency_key`. The stored result of a `PUT` is the new `row_version` and the findings, so a retry after a lost answer never answers `STALE_VERSION` (BR32). The table `schedule_requests` holds (actor, key, `request_hash`, result id). Same key and same hash replays the result. Same key and another hash answers 409 `IDEMPOTENCY_KEY_REUSED`. The row is inserted in the transaction of the effect, after the advisory lock of the key ([data.md](data.md)). State transitions need no key: a repeat finds the wrong state and answers 409 `INVALID_STATE` (D12). `PUT .../entries` replaces a whole set, so a resend gives the same set (a lost answer is safe to resend with the same `row_version`; the second call answers 409 `STALE_VERSION` only when the first one committed, and the page then reloads).
+`POST` of a pattern, a version, an assignment, a roster, a revision, and a correction, and `PUT /rosters/{id}/entries`, take `idempotency_key`. The stored result of a `PUT` is the new `row_version` and the findings, so a retry after a lost answer never answers `STALE_VERSION` (BR32). The table `schedule_requests` holds (actor, key, `request_hash`, result id). Same key and same hash replays the result. Same key and another hash answers 409 `IDEMPOTENCY_KEY_REUSED`. The row is inserted in the transaction of the effect, after the advisory lock of the key ([data.md](data.md)). State transitions need no key: a repeat finds the wrong state and answers 409 `INVALID_STATE` (D12). A resend of `PUT .../entries` with the same key and the same body always replays the stored result (BR32). `STALE_VERSION` is only for a new key or a changed body whose `row_version` is old: the page then reloads.
 
 ## Contract changes
 

@@ -30,7 +30,7 @@ sequenceDiagram
   S->>DB: replace entries where status DRAFT and row_version matches
   S-->>W: findings (BLOCK and WARN)
   W->>S: POST submit (warn reasons)
-  S->>DB: conflict rules read, BLOCK refuses, WARN needs reasons
+  S->>DB: conflict rules read, BLOCK refuses submit, WARN needs reasons (save never refused by a rule)
   S->>DB: UPDATE status SUBMITTED, store reasons and settings used
   W->>S: POST approve then POST lock
   S->>DB: UPDATE status, in one transaction
@@ -42,8 +42,8 @@ Lock order: idempotency request, then roster entries by company, then roster by 
 
 ## Revision and correction (BR16, BR18)
 
-1. `Buat Revisi`: the service takes the location lock, checks the head is LOCKED and no open DRAFT or SUBMITTED revision exists, and copies the entries into a new DRAFT with `revision_no + 1` and `supersedes_id`.
-2. `Koreksi Entri`: the service checks the date has begun and lies within the correction window (Settings key), copies the head, changes one entry, and writes the revision as LOCKED at once with the reason.
+1. `Buat Revisi`: the service takes the chain lock, checks the current LOCKED revision exists and no open DRAFT, SUBMITTED, or APPROVED revision exists, and copies the entries into a new DRAFT with `revision_no + 1` and `supersedes_id`. The old revision stays current until the new one locks (data.md → Roster chain).
+2. `Koreksi Entri`: the service takes the chain lock, checks no open revision exists (409 `REVISION_OPEN`), the date has begun and lies within the correction window (Settings key), and the date has no attendance (BR34). It copies the current LOCKED revision, changes one entry, writes the revision as LOCKED at once with the reason, and moves `is_current` in the same transaction.
 3. After a revision locks, an employee whose shift changed gets one notice per revision (BR23).
 
 ## Reader resolution (BR4 to BR10, BR19)
@@ -89,7 +89,11 @@ The guard is UX only. The API `RequirePerm` stays the authority.
 
 ## Jobs
 
-No new River job in v1. A lock notifies in the same transaction (`notify.Insert`). Reminders are out of scope.
+No new River job in v1. A lock, a revision lock, and a correction notify in the same transaction (`notify.Insert`, BR23). The notice names the changed dates and links to `/me/schedule`. The employee reads it through the bell and `/me/notifications` of the employee shell (BR35). Reminders are out of scope.
+
+## Attendance port (BR34)
+
+Before a save, a revision lock, or a correction commits, the service collects the entries that differ from the saved set. It calls the attendance port once for all employee-and-date pairs, after the company and chain locks. A pair with attendance answers 422 `ATTENDANCE_EXISTS` and the transaction rolls back. Today the default port answers none. The `attendance` module implements the port later (ASSUMPTION A10).
 
 ## Cross-module calls
 
@@ -101,3 +105,4 @@ No new River job in v1. A lock notifies in the same transaction (`notify.Insert`
 | `schedule`, reader | `platform/settings` | reader with the employee subject | BR20 |
 | `schedule`, reader | `calendar` reader | calendar day entries (contract of the other branch, A4) | A4 |
 | `schedule` | `platform/notify` | `Insert` in the transaction | BR23 |
+| `schedule` | attendance port (`platform/plannedwork`, answered by `attendance` later) | one batch call in the save transaction | BR34 |

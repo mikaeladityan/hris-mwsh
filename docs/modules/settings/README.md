@@ -422,9 +422,10 @@ Status: `planned`. Source: [`schedule`](../schedule/README.md) BR11, BR14, BR18,
 | `schedule.flexible.limits` | `schedule` | object | `{"enabled": boolean, "max_start_shift_minutes": 0 to 720, "max_end_shift_minutes": 0 to 720}` | global, company, location | no | `{"enabled":false,"max_start_shift_minutes":0,"max_end_shift_minutes":0}` | planned |
 | `schedule.break.min_continuous_minutes` | `schedule` | integer, unit minutes | 0 to 1440 | global, company | no | 240 | planned |
 | `schedule.roster.correction_max_days` | `schedule` | integer, unit days | 0 to 90 | global, company | no | 7 | planned |
-| `schedule.conflict.rules` | `schedule` | object | one `{"enabled": boolean, "severity": BLOCK or WARN}` per rule code | global, company | no | EMPTY_SHIFT, DOUBLE_ASSIGNMENT, OVERLAP, INACTIVE_EMPLOYEE: BLOCK. NO_WEEKLY_REST, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH: WARN. All enabled | planned |
+| `schedule.conflict.rules` | `schedule` | object | `EMPTY_SHIFT`: `{"enabled": boolean, "severity": BLOCK or WARN}`. `WEEKLY_OFF_COUNT`, `MIN_REST`, `TIME_ZONE`, `PLACEMENT_MISMATCH`: `{"enabled": boolean}` only (fixed WARN). `DOUBLE_ASSIGNMENT`, `OVERLAP`, `INACTIVE_EMPLOYEE`: no entry (fixed BLOCK, always on). Changed by user decision 3 | global, company | no | EMPTY_SHIFT: enabled, BLOCK. The four WARN rules: enabled | planned |
+| `schedule.rest.weekly_days_off` | `schedule` | integer, unit days | 0 to 7 | global, company | no | 1 (the rule WEEKLY_OFF_COUNT warns when the count differs) | planned |
 | `schedule.rest.min_hours_between_shifts` | `schedule` | integer, unit hours | 0 to 48 | global, company | no | 11 | planned |
-| `schedule.rest.weekly_window_days` | `schedule` | integer, unit days | 1 to 31 | global, company | no | 7 | planned |
+| `schedule.rest.weekly_window_days` | `schedule` | integer, unit days | 1 to 31 (the week length of WEEKLY_OFF_COUNT) | global, company | no | 7 | planned |
 
 ## Open questions
 

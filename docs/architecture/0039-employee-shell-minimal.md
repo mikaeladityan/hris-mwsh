@@ -15,7 +15,7 @@ with a web app manifest and no service worker.
 ## Decision
 
 1. **Route group `(employee)`** in `apps/web/src/app/`. Every page in it is mobile-only. On a wide screen the content stays one centered column with a maximum width.
-2. **Layout.** A top bar with the page title. A banner slot under it. A bottom nav with three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`).
+2. **Layout.** A top bar with the page title and a bell with the unread count (added 2026-12-23, user decision 4 of the legacy review: the bell opens the shell page `/me/notifications`, which uses the existing `me/notifications` endpoints). A banner slot under it. A bottom nav with three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`).
 3. **Auth guard.** The shell shares the session, CSRF, and CSP of the backoffice (ADR 0033). A guard server function reads `/auth/me`. Both shells use the same guard code.
 4. **Shell rule (closes the open point of ADR 0037 §3).** `GET /api/auth/me` returns an additive nullable `employee_id`. No permission key selects a shell. After login:
    - An account with at least one backoffice sidebar destination goes to `/`.

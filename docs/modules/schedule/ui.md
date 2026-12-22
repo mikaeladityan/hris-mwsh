@@ -60,6 +60,7 @@ flowchart LR
   LG -->|"must change password and employee_id"| CP["/me/change-password"]
   LG -->|"must change password and no employee_id"| CB["/account/change-password"]
   ME -->|"bottom nav Pengumuman"| AN["/me/announcements"]
+  ME -->|"top bar bell"| NT["/me/notifications"]
   ME -->|"bottom nav Akun"| AC["/me Akun"]
   AC --> PR["Profil Saya, Alamat, Ubah Password, Pemberitahuan Privasi"]
   AC -->|"Buka Backoffice (if allowed)"| BO
@@ -83,6 +84,7 @@ Entry point of an employee: the login landing of BR26. An account without `emplo
 | `/schedule/rosters/$id` | Papan roster | object page | `schedule:read` | planned |
 | `/me/schedule` (employee shell) | Jadwal Saya | overview page | none (own rows) | planned |
 | `/me` (employee shell) | Akun (hub) | overview page | none | planned |
+| `/me/notifications` (employee shell) | Pemberitahuan (own notifications, BR35) | overview page (list) | none (own rows) | planned |
 | `/me/address`, `/me/change-password` (employee shell) | Alamat, Ubah Password (moved components) | existing | none | planned |
 | `/account`, `/account/address`, `/account/change-password` (backoffice) | Profil Saya for an account without `employee_id` (same components) | existing | none | planned |
 | old backoffice `/me` | removed: redirect by `employee_id` (with: shell `/me`, without: `/account`) | redirect | none | planned |
@@ -221,7 +223,8 @@ Batal @muted | Ajukan (aktif bila tidak ada perubahan) @primary | Simpan Draft (
 | `Tambah Pegawai` | search by name or number | combobox → `GET /api/app/schedule/rosters/{id}/candidates?search` | `schedule:roster:manage` | AC46 |
 | `Simpan Draft` (primary while unsaved changes exist) | whole entry set, `row_version`, `idempotency_key` | `PUT /api/app/schedule/rosters/{id}/entries` | `schedule:roster:manage` | AC17, AC18, AC62, AC64 |
 | `Salin Minggu Lalu` (in `Lainnya`) | `row_version` | replaces the saved entries of this DRAFT with the entries of the previous period (the server copies, so no unsaved cell is lost silently: the action first asks to save or discard local edits) → `POST /api/app/schedule/rosters/{id}/copy-previous`. At create, `copy_previous` does the same | `schedule:roster:manage` | AC16 |
-| Findings panel | rule code label, employee, date, severity (BLOCK, WARN), message | read with the roster; refreshed after each save | `schedule:read` | AC18–AC22 |
+| Findings panel | rule code label, employee, date (for WEEKLY_OFF_COUNT: the week), severity (BLOCK, WARN), message. WARN shows one row per employee per week and never blocks `Simpan Draft` (CHANGED, decision 3) | read with the roster; refreshed after each save | `schedule:read` | AC18–AC22, AC73 |
+| Save error `ATTENDANCE_EXISTS` | the cells with attendance are marked and a page `Alert` says "Tanggal ini sudah punya presensi dan tidak dapat diubah." | from `PUT .../entries`, a lock, or a correction | – | AC69, AC70 |
 | `Ajukan` (DRAFT, primary when nothing is unsaved, else disabled with "Simpan perubahan dulu") | `row_version`, a reason per fired WARN rule | dialog → `POST /api/app/schedule/rosters/{id}/submit` | `schedule:roster:manage` | AC18, AC19, AC24, AC27 |
 | `Kembalikan` (SUBMITTED) | reason | dialog → `POST /api/app/schedule/rosters/{id}/return` | `schedule:roster:approve` | AC23 |
 | `Setujui` (SUBMITTED, primary) | – | `POST /api/app/schedule/rosters/{id}/approve` | `schedule:roster:approve` | AC23, AC27 |
@@ -234,7 +237,7 @@ Cells of a SUBMITTED, APPROVED, or LOCKED roster are read-only. A cell on a date
 
 ### Employee shell layout (BR27, BR29, BR31)
 
-The layout `(employee)` is mobile-only. A top bar shows the page title. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
+The layout `(employee)` is mobile-only. A top bar shows the page title and a bell with the unread count (BR35, NEW). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
 
 ### Jadwal Saya `/me/schedule` (employee shell)
 
@@ -254,6 +257,16 @@ Jadwal @primary | Pengumuman @muted | Akun @muted
 | Empty state | "Akun ini belum terhubung dengan data karyawan." | – | – | AC40 |
 
 The card never shows a roster that is DRAFT or SUBMITTED (BR22). The status label for NO_SCHEDULE_MATCH is "Belum ada jadwal" for every reason.
+
+### Pemberitahuan `/me/notifications` (employee shell)
+
+Floorplan: overview page. One column, newest first, paged 25 (`page` and `take`). Empty state: "Belum ada pemberitahuan."
+
+| Element | Data shown | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Bell in the top bar | unread count | `GET /api/app/me/notifications/unread-count` (existing) | none (own rows) | AC72 |
+| Notification list | title, text with the changed dates, time, unread mark | `GET /api/app/me/notifications` (existing) | none (own rows) | AC72 |
+| Item | – | `POST /api/app/me/notifications/{slug}/read`, then link `/me/schedule` | none (own rows) | AC72 |
 
 ### Akun `/me` (employee shell)
 

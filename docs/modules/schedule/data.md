@@ -31,7 +31,7 @@ erDiagram
 | `schedule_pattern_days` | Weekday rows of a FIXED or FLEXIBLE version | PK `(version_id, weekday)`; CHECK weekday 1 to 7; CHECK day off XOR times; CHECK per type (FIXED has start and end, FLEXIBLE has the window columns) | BR1 |
 | `schedule_shifts` | Shifts of a SHIFT version | Unique `(version_id, code)`; version type CHECK through composite FK; CHECK `(ends_next_day AND end_time < start_time) OR (NOT ends_next_day AND end_time > start_time)`; CHECK break minutes ≥ 0 | BR1, BR7 |
 | `schedule_assignments` | A pattern assigned to one target (company, location, division, position, employee type, employee) for a period | CHECK exactly one target column matches `target_level`. Generated `target_key`. `EXCLUDE USING gist (company_id WITH =, target_key WITH =, period WITH &&) WHERE cancelled_at IS NULL`. CHECK cancelled_at and reason together | BR3, BR4 |
-| `schedule_rosters` | One roster revision of a location and period | `UNIQUE (location_id, period_start, revision_no)`. Partial unique `(location_id, period_start) WHERE status IN ('DRAFT','SUBMITTED')` (one open revision). CHECK `revision_kind IN ('NORMAL','CORRECTION')`. FK `pattern_version_id` to a SHIFT version (composite with the type). `row_version` for D12. `is_current` boolean, true only for a LOCKED revision. Partial unique `(location_id, period_start) WHERE is_current`: one current LOCKED revision per chain (BR33). CHECK `NOT is_current OR status = 'LOCKED'`. `settings_used` jsonb keeps the Settings versions read at submit | BR11, BR13, BR16, BR33 |
+| `schedule_rosters` | One roster revision of a location and period | `UNIQUE (location_id, period_start, revision_no)`. Partial unique `(location_id, period_start) WHERE status IN ('DRAFT','SUBMITTED','APPROVED')` (one open revision, changed by review r2-F2). CHECK `revision_kind IN ('NORMAL','CORRECTION')`. FK `pattern_version_id` to a SHIFT version (composite with the type). `row_version` for D12. `is_current` boolean, true only for a LOCKED revision. Partial unique `(location_id, period_start) WHERE is_current`: one current LOCKED revision per chain (BR33). CHECK `NOT is_current OR status = 'LOCKED'`. `settings_used` jsonb keeps the Settings versions read at submit | BR11, BR13, BR16, BR33 |
 | `schedule_roster_entries` | One employee on one date: a shift or a day off | `UNIQUE (roster_id, employee_id, work_date)`. CHECK `is_day_off = (shift_id IS NULL)`. Composite FK `(shift_id, pattern_version_id)` so the shift belongs to the roster's version | BR12 |
 | `schedule_roster_warn_reasons` | The reason text for each fired WARN rule at submit | `UNIQUE (roster_id, rule_code)` | BR15 |
 | `schedule_roster_notices` | Marks that an employee was notified for a roster revision | `UNIQUE (roster_id, employee_id)`: a repeat lock never notifies twice | BR23 |
@@ -39,14 +39,18 @@ erDiagram
 
 ## Roster chain and corrections (BR33)
 
-A chain is one location and one period start. Its revisions are numbered. A correction or a revision that locks runs in one transaction under the roster chain lock:
+A chain is one location and one period start. Its revisions are numbered. At most one revision of a chain is open (DRAFT, SUBMITTED, or APPROVED): a partial unique index on `(location_id, period_start) WHERE status IN ('DRAFT','SUBMITTED','APPROVED')`. This replaces the DRAFT and SUBMITTED index of the table above.
 
-1. Take the chain lock (`schedule roster by location and period`).
-2. Read the current LOCKED revision (`is_current`).
-3. Copy it into a new roster row and its entries. For a correction, replace the one entry in the copy.
-4. Set `is_current = false` on the old row, then insert or lock the new row with `is_current = true`.
+Every step below runs in one transaction. The first statement takes the chain lock (`schedule roster by location and period`).
 
-Readers read the row with `is_current`. A chain with no current row yet (the first revision is APPROVED, not locked) is read from its APPROVED revision (BR5). A DRAFT or SUBMITTED revision is never read. So a date has one effective entry per employee in a chain. The partial unique index refuses a second current row if the service has a bug.
+| Step | Source revision | Effect on `is_current` |
+|---|---|---|
+| First lock (revision 1, APPROVED → LOCKED) | none: the chain has no current row | The locked row gets `is_current = true` |
+| Full revision start (BR16) | the current LOCKED revision (`is_current`). It is refused (409 `INVALID_STATE`) when the chain has no current LOCKED row | The copy is a new DRAFT, `is_current = false`. The old row stays current |
+| Later lock (revision N, APPROVED → LOCKED) | – | The old current row gets `is_current = false`, then the locked row gets `is_current = true`, in this order, in one transaction |
+| Correction (BR18) | the current LOCKED revision. Refused (409 `REVISION_OPEN`) when an open revision exists, so the copy never goes stale | The new row is LOCKED at once and current. The old row gets `is_current = false` first |
+
+Readers read the row with `is_current`. A chain with no current row (revision 1 is APPROVED, not locked) is read from that APPROVED revision (BR5). A chain with a current row ignores every open revision, also an APPROVED one, until that revision locks. A DRAFT or SUBMITTED revision is never read. So a date has one effective entry per employee in a chain. The partial unique index on `is_current` refuses a second current row if the service has a bug.
 
 Cross-roster rules that one table cannot hold stay in the service, under a lock: one live entry per employee per date across the chain heads of the company (BR12), and no overlap of two periods of one location. The partial unique index above is the DB backstop for the open revision.
 
@@ -63,7 +67,7 @@ Ids only cross the module boundary. A reader answer holds the ids of the version
 
 ## Enums
 
-Parity with the spec (`components/schedule.yaml`): `pattern_type` FIXED, FLEXIBLE, SHIFT; `target_level` COMPANY, LOCATION, DIVISION, POSITION, EMPLOYEE_TYPE, EMPLOYEE; `roster_status` DRAFT, SUBMITTED, APPROVED, LOCKED; `revision_kind` NORMAL, CORRECTION; `plan_status` PLANNED, DAY_OFF, NO_SCHEDULE_MATCH, SCHEDULE_AMBIGUOUS, SUBSTITUTE_UNDEFINED; `plan_reason` NO_ASSIGNMENT, NO_ROSTER_ENTRY, NO_PATTERN_VERSION; `rule_code` EMPTY_SHIFT, DOUBLE_ASSIGNMENT, OVERLAP, INACTIVE_EMPLOYEE, NO_WEEKLY_REST, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH; `severity` BLOCK, WARN.
+Parity with the spec (`components/schedule.yaml`): `pattern_type` FIXED, FLEXIBLE, SHIFT; `target_level` COMPANY, LOCATION, DIVISION, POSITION, EMPLOYEE_TYPE, EMPLOYEE; `roster_status` DRAFT, SUBMITTED, APPROVED, LOCKED; `revision_kind` NORMAL, CORRECTION; `plan_status` PLANNED, DAY_OFF, NO_SCHEDULE_MATCH, SCHEDULE_AMBIGUOUS, SUBSTITUTE_UNDEFINED; `plan_reason` NO_ASSIGNMENT, NO_ROSTER_ENTRY, NO_PATTERN_VERSION; `rule_code` EMPTY_SHIFT, DOUBLE_ASSIGNMENT, OVERLAP, INACTIVE_EMPLOYEE, WEEKLY_OFF_COUNT, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH; `severity` BLOCK, WARN.
 
 ## Delete strategy (D11)
 
