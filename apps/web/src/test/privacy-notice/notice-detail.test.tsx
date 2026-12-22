@@ -98,7 +98,9 @@ describe("NoticeDetail: display", () => {
         expect(screen.getByRole("heading", { name: "Versi 4 — Kebijakan Privasi 2027" })).toBeTruthy();
         expect(screen.getByText("Dalam Peninjauan")).toBeTruthy();
         const facts = screen.getByLabelText("Ringkasan Versi");
-        for (const text of ["PT Maju", "Material", "Sari"]) expect(within(facts).getByText(text)).toBeTruthy();
+        for (const text of ["PT Maju", "Sari"]) expect(within(facts).getByText(text)).toBeTruthy();
+        // The label "Material" and its value "Material" both show.
+        expect(within(facts).getAllByText("Material")).toHaveLength(2);
     });
 
     it("P-AC31 shows the body as escaped plain text, not as markup", () => {
@@ -165,6 +167,28 @@ describe("NoticeDetail: decision footer", () => {
         Object.assign(mocks.detail, { data: version({ can_decide: false }) });
         renderDetail(REVIEWER);
         expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
+    });
+
+    it("FS01 a user with can_decide true but without a review key (and a manage-only author-less user) sees no Setujui and no Tolak", () => {
+        Object.assign(mocks.detail, { data: version({ can_decide: true }) });
+        const { unmount } = renderDetail(READER);
+        expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
+        unmount();
+        cleanup();
+        renderDetail([PERMISSIONS.privacyNotice.read, PERMISSIONS.privacyNotice.manage]);
+        expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Tolak" })).toBeNull();
+    });
+
+    it("FS01 each of the three review keys shows the pair when can_decide is true", () => {
+        for (const key of [PERMISSIONS.privacyNotice.reviewSecurity, PERMISSIONS.privacyNotice.reviewLegal, PERMISSIONS.privacyNotice.approve]) {
+            const { unmount } = renderDetail([PERMISSIONS.privacyNotice.read, key]);
+            expect(screen.getByRole("button", { name: "Setujui" })).toBeTruthy();
+            expect(screen.getByRole("button", { name: "Tolak" })).toBeTruthy();
+            unmount();
+            cleanup();
+        }
     });
 
     it("P-AC4 approve sends the id; at the last step the dialog says the version will be published", async () => {

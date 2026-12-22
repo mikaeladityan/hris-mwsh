@@ -3,6 +3,7 @@ import { Link, notFound, useNavigate } from "@tanstack/react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useAtomValue } from "jotai";
 import { ChevronLeft, MoreHorizontal } from "lucide-react";
+import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { TableLoadError } from "@/components/table-load-error";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -221,15 +222,18 @@ export function NoticeDetail({ id }: { id: string }) {
             </Card>
 
             {canDecide && (
-                // Decision pair (DS-B03): Setujui carries the success meaning; Tolak is the plain secondary.
-                <div className="flex justify-end gap-2 border-t border-border pt-4">
-                    <Button type="button" variant="outline" onClick={() => setDialog("reject")}>
-                        Tolak
-                    </Button>
-                    <Button type="button" variant="success" className="font-bold" onClick={() => setDialog("approve")}>
-                        Setujui
-                    </Button>
-                </div>
+                // The catalog has no single decide key: the step key is one of the three review keys (FS01, UX only).
+                <Can anyOf={REVIEW_KEYS}>
+                    {/* Decision pair (DS-B03): Setujui carries the success meaning; Tolak is the plain secondary. */}
+                    <div className="flex justify-end gap-2 border-t border-border pt-4">
+                        <Button type="button" variant="outline" onClick={() => setDialog("reject")}>
+                            Tolak
+                        </Button>
+                        <Button type="button" variant="success" className="font-bold" onClick={() => setDialog("approve")}>
+                            Setujui
+                        </Button>
+                    </div>
+                </Can>
             )}
             {dialogs}
         </div>
