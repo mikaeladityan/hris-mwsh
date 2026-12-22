@@ -22,7 +22,22 @@ describe("navigation catalog", () => {
         const entries = catalog().filter(entry => entry.item.url === "/settings");
         expect(entries).toHaveLength(1);
         expect(entries[0]?.title).toBe("Struktur Organisasi");
-        expect(searchNavigation(entries, "pengaturan akun")).toEqual(entries);
+        expect(searchNavigation(entries, "struktur akun")).toEqual(entries);
+    });
+
+    it("gives no two menu entries one label across the sidebar and the account menu", () => {
+        const urlsByTitle = new Map<string, Set<string>>();
+        const collect = (items: SidebarGroupConfig["items"]) => {
+            for (const item of items) {
+                if (item.title && item.url) urlsByTitle.set(item.title, (urlsByTitle.get(item.title) ?? new Set()).add(item.url));
+                if (item.items) collect(item.items);
+            }
+        };
+        for (const group of SIDEBAR_GROUPS) collect(group.items);
+        collect(ACCOUNT_MENU_ITEMS);
+        const clashes = [...urlsByTitle].filter(([, urls]) => urls.size > 1).map(([title]) => title);
+        expect(clashes).toEqual([]);
+        expect(urlsByTitle.get("Pengaturan")).toEqual(new Set(["/system-settings"]));
     });
 
     it("builds only from permission-filtered inputs", () => {
