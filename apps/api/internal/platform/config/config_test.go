@@ -75,6 +75,26 @@ func TestLoadAppliesDefaults(t *testing.T) {
 	}
 }
 
+// BR9 fallback: the business time zone defaults to Asia/Jakarta and an unknown zone stops the load.
+func TestLoadBusinessTimeZone(t *testing.T) {
+	setRequired(t)
+	t.Setenv("BUSINESS_TIME_ZONE", "")
+	cfg, err := config.Load()
+	if err != nil || cfg.BusinessTimeZone != "Asia/Jakarta" {
+		t.Fatalf("default: zone=%q err=%v", cfg.BusinessTimeZone, err)
+	}
+	t.Setenv("BUSINESS_TIME_ZONE", "America/New_York")
+	if cfg, err = config.Load(); err != nil || cfg.BusinessTimeZone != "America/New_York" {
+		t.Fatalf("set: zone=%q err=%v", cfg.BusinessTimeZone, err)
+	}
+	for _, bad := range []string{"Mars/Base", "Local", "../etc/passwd"} {
+		t.Setenv("BUSINESS_TIME_ZONE", bad)
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "BUSINESS_TIME_ZONE") {
+			t.Fatalf("zone %q: err = %v, want a BUSINESS_TIME_ZONE error", bad, err)
+		}
+	}
+}
+
 func TestLoadFailsOnMissingRequiredValue(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
 	t.Setenv("PASETO_LOCAL_KEY", goodKey)

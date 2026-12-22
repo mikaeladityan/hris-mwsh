@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"time"
+	_ "time/tzdata" // the zone check must not depend on the host zone database
 
 	"github.com/caarlos0/env/v11"
 )
@@ -25,6 +27,10 @@ type Config struct {
 	DatabaseMaxConns int32 `env:"DATABASE_MAX_CONNS" envDefault:"0"`
 
 	LogLevel string `env:"LOG_LEVEL" envDefault:"info"`
+
+	// BusinessTimeZone is the IANA zone of the business date when no active location gives one
+	// (docs/modules/settings/flow.md). Load fails on an unknown zone.
+	BusinessTimeZone string `env:"BUSINESS_TIME_ZONE" envDefault:"Asia/Jakarta"`
 
 	RedisHost     string `env:"REDIS_HOST" envDefault:"127.0.0.1"`
 	RedisPort     int    `env:"REDIS_PORT" envDefault:"6379"`
@@ -96,6 +102,10 @@ func (c Config) validate() error {
 	}
 	if !allowedLogLevels[strings.ToLower(c.LogLevel)] {
 		return fmt.Errorf("LOG_LEVEL must be debug, info, warn, or error, got %q", c.LogLevel)
+	}
+	// "Local" loads without error but depends on the host, so it is not a business zone.
+	if _, err := time.LoadLocation(c.BusinessTimeZone); err != nil || c.BusinessTimeZone == "Local" {
+		return fmt.Errorf("BUSINESS_TIME_ZONE must be an IANA zone name such as Asia/Jakarta, got %q", c.BusinessTimeZone)
 	}
 	if c.Port < 1 || c.Port > 65535 {
 		return fmt.Errorf("PORT must be between 1 and 65535, got %d", c.Port)

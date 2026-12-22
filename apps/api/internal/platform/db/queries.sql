@@ -60,3 +60,16 @@ WHERE a.id = sqlc.arg(target_id)
 -- One activity log entry (platform/activity). The caller cuts the description to the 255 characters of the column.
 INSERT INTO logging_activities (email, activity, description)
 VALUES (sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(description));
+
+-- name: ReadCompanyScope :many
+-- ADR 0035 §4: the company ids on the access list of one account (platform/rbac). The caller decides
+-- the all-companies case from the permission key and never reaches this query for it. An act-as
+-- session passes the target account id.
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id;
+
+-- name: InsertNotification :exec
+-- BR25: one unread notification for each distinct account id (platform/notify). It runs in the caller's
+-- transaction. The id and the slug are random; an unknown account fails on the foreign key.
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, sqlc.arg(title)::text, sqlc.arg(message)::text, sqlc.narg(link)::text
+FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a;

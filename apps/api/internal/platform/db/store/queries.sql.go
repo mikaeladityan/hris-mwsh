@@ -85,6 +85,31 @@ func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) 
 	return err
 }
 
+const insertNotification = `-- name: InsertNotification :exec
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, $1::text, $2::text, $3::text
+FROM (SELECT DISTINCT unnest($4::text[]) AS account_id) AS a
+`
+
+type InsertNotificationParams struct {
+	Title      string
+	Message    string
+	Link       pgtype.Text
+	AccountIds []string
+}
+
+// BR25: one unread notification for each distinct account id (platform/notify). It runs in the caller's
+// transaction. The id and the slug are random; an unknown account fails on the foreign key.
+func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) error {
+	_, err := q.db.Exec(ctx, insertNotification,
+		arg.Title,
+		arg.Message,
+		arg.Link,
+		arg.AccountIds,
+	)
+	return err
+}
+
 const listActAsGrantDivisionIDs = `-- name: ListActAsGrantDivisionIDs :many
 SELECT division_id FROM act_as_grant_divisions WHERE account_id = $1
 `
@@ -209,4 +234,31 @@ func (q *Queries) ReadAuthState(ctx context.Context, arg ReadAuthStateParams) (R
 	var i ReadAuthStateRow
 	err := row.Scan(&i.Status, &i.Revoked, &i.FamilyLive)
 	return i, err
+}
+
+const readCompanyScope = `-- name: ReadCompanyScope :many
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id
+`
+
+// ADR 0035 §4: the company ids on the access list of one account (platform/rbac). The caller decides
+// the all-companies case from the permission key and never reaches this query for it. An act-as
+// session passes the target account id.
+func (q *Queries) ReadCompanyScope(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, readCompanyScope, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var company_id string
+		if err := rows.Scan(&company_id); err != nil {
+			return nil, err
+		}
+		items = append(items, company_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
