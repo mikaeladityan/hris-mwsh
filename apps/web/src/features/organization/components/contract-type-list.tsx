@@ -1,9 +1,7 @@
 import { useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { ChevronLeft, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Can } from "@/components/auth/can";
-import { usePageTitle } from "@/components/providers/page-title";
 import { TableLoadError } from "@/components/table-load-error";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { MasterDataHeader } from "@/features/settings/master-data/components/master-data-header";
 import type { ResponseContractTypeDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
@@ -22,12 +21,11 @@ import { ContractTypePanel } from "./contract-type-panel";
 const LOOKUP_TAKE = 100;
 
 /**
- * Data Master `Jenis Kontrak` at `/system-settings/master-data/contract-types` (organization/ui.md; DS-F02). The title
- * has the one primary action. The table lists every type. A row menu changes, deactivates, or deletes a type.
+ * Data Master `Jenis Kontrak` at `/master-data/contract-types` (organization/ui.md; DS-F02), a tab of the group
+ * Kontrak & Status. The header has the one primary action. The table lists every type. A row menu changes, deactivates, or deletes a type.
  * The panel, the toggle, and the delete need `master-data:manage` (O-AC22, O-AC23).
  */
 export function ContractTypeList() {
-    usePageTitle("Jenis Kontrak");
     const { has } = usePermissions();
     const setErr = useSetAtom(errorAtom);
     const types = useContractTypeLookup({ take: LOOKUP_TAKE });
@@ -58,20 +56,17 @@ export function ContractTypeList() {
     );
 
     return (
-        <div className="flex w-full flex-col gap-6">
-            <div className="flex flex-col gap-1">
-                <Link to="/system-settings" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
-                    <ChevronLeft aria-hidden className="size-4" /> Pengaturan
-                </Link>
-                <div className="flex items-center justify-between gap-2">
-                    <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Jenis Kontrak</h1>
+        <div className="flex w-full flex-col gap-4">
+            <MasterDataHeader
+                active="contract-types"
+                action={
                     <Can perm={PERMISSIONS.masterData.manage}>
                         <Button type="button" onClick={() => setPanel("new")}>
                             <Plus aria-hidden className="size-4" /> Tambah Jenis Kontrak
                         </Button>
                     </Can>
-                </div>
-            </div>
+                }
+            />
 
             <Card className="rounded-md border-border shadow-none">
                 <CardContent className="p-4 md:p-6">

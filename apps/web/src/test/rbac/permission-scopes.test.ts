@@ -19,7 +19,7 @@ describe("permission scope hierarchy", () => {
         for (const key of ["settings:read", "settings:manage", "settings:approve"]) {
             expect(classifyPermission(permission(key))).toMatchObject({ id: "settings", label: "Pengaturan" });
         }
-        expect(classifyPermission(permission("master-data:manage"))).toMatchObject({ id: "master-data", module: "masterData" });
+        expect(classifyPermission(permission("master-data:manage"))).toMatchObject({ id: "master-data", module: "masterData", label: "Data Master", breadcrumb: ["Data Master"] });
         expect(classifyPermission(permission("company:access:all"))).toMatchObject({ id: "company-access", module: "company" });
         expect(classifyPermission(permission("master:user:read")).id).toBe("master-user");
         expect(classifyPermission(permission("system:division:manage")).id).toBe("system-management");

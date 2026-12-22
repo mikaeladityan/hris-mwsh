@@ -6,7 +6,7 @@ export type ReferenceKind = "location_type" | "employee_type" | "work_arrangemen
     | "day_type" | "privacy_change_category";
 
 interface ListConfig {
-    /** Text of the "Daftar" select. */
+    /** Text of the tab. */
     label: string;
     /** The object name that messages and titles use ("<Objek>" in `ui.md`). */
     object: string;
@@ -14,7 +14,7 @@ interface ListConfig {
     kind?: ReferenceKind;
 }
 
-/** One entry per `$list` of `/system-settings/master-data/$list` (`ui.md` → List). Order is the order of the select. */
+/** One entry per `$list` of `/master-data/$list` (`ui.md` → List). The tab order is in `master-data.groups.ts`. */
 export const MASTER_DATA_CONFIG: Record<MasterDataList, ListConfig> = {
     companies: { label: "Perusahaan", object: "Perusahaan" },
     locations: { label: "Lokasi", object: "Lokasi" },
@@ -23,7 +23,7 @@ export const MASTER_DATA_CONFIG: Record<MasterDataList, ListConfig> = {
     "work-arrangements": { label: "Mode Kerja", object: "Mode Kerja", kind: "work_arrangement" },
     "assignment-types": { label: "Tipe Penempatan", object: "Tipe Penempatan", kind: "assignment_type" },
     "status-change-reasons": { label: "Alasan Perubahan Status", object: "Alasan Perubahan Status", kind: "status_change_reason" },
-    "day-types": { label: "Tipe Hari", object: "Tipe Hari", kind: "day_type" },
+    "day-types": { label: "Jenis Hari", object: "Jenis Hari", kind: "day_type" },
     "privacy-change-categories": { label: "Kategori Perubahan Privasi", object: "Kategori Perubahan Privasi", kind: "privacy_change_category" },
 };
 
@@ -33,7 +33,7 @@ const REFERENCE_KIND_OBJECTS: Record<string, string> = {
     work_arrangement: "Mode Kerja",
     assignment_type: "Tipe Penempatan",
     status_change_reason: "Alasan Perubahan Status",
-    day_type: "Tipe Hari",
+    day_type: "Jenis Hari",
     privacy_change_category: "Kategori Perubahan Privasi",
 } satisfies Record<ReferenceKind, string>;
 
