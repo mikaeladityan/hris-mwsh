@@ -476,6 +476,39 @@ test("a lookup registration must still authenticate and require an active accoun
     ]);
 });
 
+test("a comment that names Authenticate and RequireActive does not satisfy the lookup exception", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.lookupCompanies),\n' +
+            '\t\t// Authenticate, RequireActive\n' +
+            '\t\td.Validate))\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/units", httpx.Chain(httpx.Handler(h.lookupUnits),\n' +
+            '\t\td.Validate)) // Authenticate, RequireActive\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/zones", httpx.Chain(httpx.Handler(h.lookupZones),\n' +
+            '\t\td.Validate /* Authenticate, RequireActive */))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+        expect.objectContaining({ rule: "BSEC001", line: 5 }),
+        expect.objectContaining({ rule: "BSEC001", line: 7 }),
+    ]);
+});
+
+test("a lookup chain that really authenticates still passes when a comment trails it", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.lookupCompanies),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate)) // no RequirePerm by design\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([]);
+});
+
 test("the settings route file still needs RequirePerm somewhere when it has lookups only", async () => {
     const root = await fixture({
         [SETTINGS_ROUTE]:
