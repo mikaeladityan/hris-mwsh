@@ -20,6 +20,7 @@ Modules: `-`
   before the design session starts". Shape: `| <Area> | <feature>. Input: issue #<n> (closed draft) | `<module>` | idea | SA | — |`.
 - Areas: Platform, HR core, Attendance, Time off, Payroll, Service desk, Employee lifecycle.
   Module names are proposals; `feature-discovery` confirms them before a module folder exists.
+  Note (2026-12-22): the Service desk rows were removed by [2026-12-22-remove-service-desk](2026-12-22-remove-service-desk.md).
 - Rows cover only work that `origin/staging` does not have. #8 (monorepo, CI) and #9 (outbox:
   River `InsertTx` and activity `LogTx` in one transaction) exist. #10 splits: storage and in-app
   notifications exist; its file access audit goes to the data protection row, the evidence

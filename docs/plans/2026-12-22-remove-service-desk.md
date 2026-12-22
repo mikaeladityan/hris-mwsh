@@ -28,7 +28,7 @@ Pattern: [2026-12-22-remove-integration-sso](2026-12-22-remove-integration-sso.m
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-22 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
@@ -46,10 +46,12 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| execute | T1 | claude:sonnet | c17f8bf → (this commit) | `rg -c -e "Service desk" -e "`ticket`" docs/prd/README.md`; `rg -c -F "Service desk" docs/product-context.md`; `git diff --check` | 1; 0; 0 | Control before: 5. PRD: no match. product-context printed 1. Diff check clean |
+| execute | T2 | claude:sonnet | c17f8bf → (this commit) | `rg -n -F "payroll, ticket" docs/modules/settings/README.md`; `rg -c -F "removed by" docs/plans/2026-12-22-hris-feature-backlog.md`; `git diff --check` | 1; 0; 0 | Control before: 1 line. Settings: no match. Backlog printed 1. Diff check clean |
 
 ## Record
 
-Fast: the verify output goes here after the edits.
+Fast: T1 and T2 Verification ran green (see Ledger). The plan is approved by the user, 2026-12-22 (Plan stop).
 
 QA report: n/a — docs-only change, no endpoint, screen, or form.
 

@@ -41,7 +41,7 @@ types), the approval workflows, and the message templates.
 - Affected modules and data: new module `settings`; `rbac` (new permission keys, the account
   company access list, the replaced key `system:settings:manage`); `me` notifications (first
   producer); `apps/web` route `/system-settings` and its sidebar entry. Future readers: attendance,
-  leave, overtime, payroll, ticket, lifecycle (PRD rows with status `idea`).
+  leave, overtime, payroll, lifecycle (PRD rows with status `idea`).
 
 ## Codebase findings
 
