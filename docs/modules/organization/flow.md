@@ -11,20 +11,22 @@ sequenceDiagram
     participant DB as Postgres
     HR->>API: body + idempotency_key
     API->>DB: BEGIN
+    API->>DB: 1. request lock (actor + key); replay a committed result
     API->>DB: scope check, final-state check (BR14)
-    API->>DB: lock employee row, advisory lock (company, if manager set)
+    API->>DB: 2. company advisory lock (only when a manager is set)
+    API->>DB: 3. lock employee row
     API->>DB: validate references active, priority, backdate, location company
     API->>DB: manager cycle check
     API->>DB: CloseLiveAssignment (previous row, same type)
-    API->>DB: InsertAssignment (exclusion refuses same-priority overlap)
+    API->>DB: InsertAssignment (exclusion refuses same-priority overlap; stores decided_by_account_id)
     alt new row is primary and effective today
-        API->>DB: account lock, RBAC_GRANT, resolve Jabatan, assignable check, update, revoke sessions
+        API->>DB: 4. account session lock, 5. RBAC_GRANT, resolve Jabatan, assignable check, update, revoke sessions
     end
-    API->>DB: activity log, COMMIT
+    API->>DB: insert organization_requests row, activity log, COMMIT
     API-->>HR: 201
 ```
 
-Lock order (D14): account session lock, then `RBAC_GRANT`, then the employee row. When the Jabatan step runs, the code takes the account locks first, then the employee row. The plan fixes the exact call order in `placement`.
+Lock order (D14): one order for every transaction of `employee` and `organization`, written once in [`employee/flow.md` → Lock order](../employee/flow.md). The steps are numbered in the diagram: request lock (1), company advisory lock (2), employee row (3), account session lock (4), `RBAC_GRANT` (5). A transaction takes only the steps it needs, always in ascending order. The Jabatan job follows the same order. The plan fixes the call order in `placement`.
 
 ## Jabatan follows the primary assignment (BR12)
 
@@ -34,7 +36,13 @@ Lock order (D14): account session lock, then `RBAC_GRANT`, then the employee row
 | A primary row starts in the future | Job `organization-jabatan-sync` applies it on the start date |
 | A temporary or travel row becomes effective | No account change (AC19) |
 
-Job `organization-jabatan-sync`: daily, `Asia/Jakarta`, fixed periodic ID. It reads `ListJabatanSyncCandidates`. For each row, one transaction applies the BR13 rules. A refusal (no Jabatan, protected role, subset rule) writes a log line and leaves the account unchanged. A rerun is safe: the candidate query returns only rows that still differ.
+Job `organization-jabatan-sync`: daily, `Asia/Jakarta`, fixed periodic ID. It reads `ListJabatanSyncCandidates`. For each row, one transaction locks in the order above (employee row, account session lock, `RBAC_GRANT`) and checks again, as BR13 says:
+
+1. The target Jabatan is not a developer or system Jabatan.
+2. The actor in `decided_by_account_id` is active and its current keys cover the keys of the target Jabatan (S2-F2).
+3. A Jabatan exists for the pair (BR12).
+
+When a check fails, the job leaves the account and the row unchanged, writes one log line (employee number and reason), and inserts one notification for each `employee:manage` holder in the company scope, deduplicated per (row, day) (AC41). The next run checks again (AC42). A rerun is safe: the candidate query returns only rows that still differ.
 
 ## Contract add (BR17–BR19)
 

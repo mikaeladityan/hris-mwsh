@@ -76,8 +76,22 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 | 422 | `VALIDATION_ERROR` | Missing required field (names in `details`), unknown key, invalid transition, inactive reason, company mismatch, no Jabatan for the pair | planned |
 
 Idempotency (S11): the create stores `(actor account id, idempotency_key, request hash, employee id)` with a unique key
-in the same transaction as the effect (`data.md`). The same key and the same hash return the same employee with 200;
-the same key and another hash return 409.
+in the same transaction as every create record (`data.md`). A failed create leaves no key row. The same key and the same
+hash replay the committed first result with the same status (201) and body. A second request with the same key waits
+on the request lock of the first until it commits or rolls back (the Settings pattern, `settings/idempotency.go`); after a
+rollback it runs as a new request. The same key and another hash return 409 `IDEMPOTENCY_KEY_REUSED` (as `settings/api.md`).
+
+## Allowlist while `must_change_password` is true (BR23)
+
+One list. `RequireActive` answers 403 `PASSWORD_CHANGE_REQUIRED` for every other `/api/app/*` route. A route joins the list only by a change to this table.
+
+| Route | Reason |
+|---|---|
+| `PATCH /api/app/me/password` | The change that clears the flag |
+| `GET /api/app/me` | Own profile and the flag |
+| `GET /api/auth/me` | Own permissions and the flag for the shell (route outside `/api/app`) |
+| `POST /api/auth/refresh` | Keep the session (outside `/api/app`, no `RequireActive`) |
+| `POST /api/auth/logout` | Leave (outside `/api/app`, no `RequireActive`) |
 
 ## Contract changes
 

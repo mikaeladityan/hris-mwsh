@@ -128,7 +128,7 @@ Terms: a "row" is one assignment or one contract row. An assignment period is `[
 | BR10 | A wrong row is cancelled with a reason. The row gets `cancelled_at`, the reason, and the actor. A cancelled row never applies and never blocks an overlap. HR then adds the correct row. | Q15; Oracle correction | service | planned |
 | BR11 | A read "as of date D" returns the rows that apply on D with their stored ids. A later restructuring, rename, or move of a division does not change the answer. | Issue #13 BR and AC; Q15 | service | planned |
 | BR12 | The account of an employee holds the Jabatan of the pair (division, position) of the effective PRIMARY assignment. A primary row that is effective today changes the Jabatan in the same transaction as the write. A primary row that starts later changes it on its start date by a daily job. A temporary or business travel row never changes the Jabatan. When no Jabatan exists for the pair, the write answers 422 (ASSUMPTION A7). A change of the Jabatan revokes the sessions of the account. | Design batch 1 (user, 2026-12-22) | service + River job | planned |
-| BR13 | The Jabatan change of BR12 follows the same rules as the User menu: it takes the `RBAC_GRANT` lock; a Jabatan with a developer or system position answers 403; an actor that is not a system account may select only a Jabatan whose keys the actor holds (S2-F2), else 403; an actor cannot change the Jabatan of its own account, so its own assignment write answers 403. The daily job applies a stored decision and refuses a protected Jabatan. | `apps/api/internal/modules/user/assign.go:19-84`; S14 | shared account code | planned |
+| BR13 | The Jabatan change of BR12 follows the same rules as the User menu: it takes the `RBAC_GRANT` lock; a Jabatan with a developer or system position answers 403; an actor that is not a system account may select only a Jabatan whose keys the actor holds (S2-F2), else 403; an actor cannot change the Jabatan of its own account, so its own assignment write answers 403. The daily job does not trust the stored decision: on the effective date it checks again, in this order: (1) the target Jabatan is not a developer or system Jabatan; (2) the deciding actor, stored on the assignment row as `decided_by_account_id`, is still active and its current keys still cover the keys of the target Jabatan (S2-F2). When a check fails, the job does not change the account Jabatan, keeps the assignment row live, writes one log line with the employee number and the reason, and sends one in-app notification to each account that holds `employee:manage` in the company scope of the employee (one per row and day). The next daily run checks again. | `apps/api/internal/modules/user/assign.go:19-84`; S14 | shared account code | planned |
 | BR14 | A new row for a final employee (INACTIVE or CANCELLED) answers 409. Reads stay allowed. | Q4 of `employee`; BR7 of `employee` | service | planned |
 | BR15 | The work arrangement is an item of the reference list `work_arrangement`, managed by HR in Settings master data. The seeds are "Full WFO" and "Hybrid". The value is data only in this job; attendance uses it later. A row cannot be saved without it. | Design batch 2 (user, 2026-12-22) | service + seed | planned |
 | BR16 | A contract type has a unique name, a category (Tetap/PKWTT, Berbatas waktu/PKWT, or Lainnya), an optional default duration in months, and an active flag. Contract types are global. The category cannot change after a contract uses the type. A used type is deactivated, not deleted. | Design batch 1 (user, 2026-12-22) | service + DB | planned |
@@ -138,8 +138,8 @@ Terms: a "row" is one assignment or one contract row. An assignment period is `[
 | BR20 | A contract row follows the rules BR8 to BR10 and BR14: no edit, a new row for a change, close the previous row, cancel with a reason. | Q15 | service | planned |
 | BR21 | A contract that ends does not change the employee state and does not delete the employee. | Issue #13 | service | planned |
 | BR22 | A daily job finds live contracts that end within W days (W is a Settings parameter, seed 30). It sends one in-app notification per contract and window to each holder of `employee:manage` whose company access list holds the company of the employee. Re-runs send no second notification for the same contract. | Issue #13; Q6 | River job + notify | planned |
-| BR23 | A read or write of an assignment, a contract, or a manager outside the company access list of the actor answers 404 (a list leaves it out). Read needs `employee:read`; write needs `employee:manage`. Contract types and the two lists need `master-data:manage` to write. Every mutation writes one activity log line in the same transaction, with employee number, row id, action, and field names. | ADR 0035; Q9; S02 | service | planned |
-| BR24 | Two lookups, divisions and positions, return id, name, and active flag for every active account, with no permission key and no other field (no `rank`, no `parent_id`). | Q16; issue #13, #14 | service | planned |
+| BR23 | A read or write of an assignment, a contract, or a manager outside the company access list of the actor answers 404 (a list leaves it out). Read needs `employee:read`; write needs `employee:manage`. Contract types and the two lists need `master-data:manage` to write. The read of contract types is a lookup that needs no permission key (BR24), like the division and position lookups. Every mutation writes one activity log line in the same transaction, with employee number, row id, action, and field names. | ADR 0035; Q9; S02 | service | planned |
+| BR24 | Three lookups return data for every active account with no permission key: divisions and positions (id, name, active; no `rank`, no `parent_id`), and contract types (id, name, category, default duration in months, active; DESIGN review r1, o2-F1). | Q16; issue #13, #14 | service | planned |
 | BR25 | The priority per assignment type, the notification window W, the backdate limit N, and the fixed-term limit L are Settings parameters. The lists `assignment_type` and `work_arrangement` are data, with seeds. The code holds no value. | User decision "no hardcode"; issue #13 | catalog seed | planned |
 | BR26 | The Settings reader subject for an employee is filled from the effective assignment (BR4) on the business date: division, position, location (and so company), and employee type. | Q11 of `employee`; Settings BR5 | service | planned |
 
@@ -187,8 +187,12 @@ Terms: a "row" is one assignment or one contract row. An assignment period is `[
 | AC38 | BR9 | Given an employee with no assignment, when the create function writes the first assignment that starts 2020-01-01, then it is accepted. | `/employees/new` | service test |
 | AC39 | BR9 | Given the latest live primary row of E starts on 2026-06-01, when HR adds a change row that starts on 2026-03-01, then the reply is 422 and no row changes. | `/employees/$id` | service test |
 | AC40 | BR20 | Given a live contract C1 from 2026-01-01 with no end of the category Tetap, when HR replaces it from 2026-07-01 with contract C2, then C1 ends so that its last day is 2026-06-30, and a read as of 2026-03-01 returns C1. When HR cancels C2 without a reason the reply is 422. | `/employees/$id` (tab Kontrak) | service test |
+| AC41 | BR13 | Given a future primary change decided by actor D for Jabatan J2, and J2 becomes a system Jabatan (or gains a key that D no longer holds, or D is deactivated) before the start date, when the daily job runs on the start date, then the account keeps J1, the assignment row stays live, one log line exists, and each account with `employee:manage` in the employee company scope gets one notification. A second run the same day sends no second notification. | - | job test (fixed clock) |
+| AC42 | BR13 | Given the case of AC41, when the cause is removed (D regains the key) and the job runs the next day, then the account holds J2 and its sessions are revoked. | - | job test (fixed clock) |
+| AC43 | BR24 | Given an active account with no permission key, when it calls the contract type lookup, then the reply lists id, name, category, default months, and active only. A caller that is not logged in gets 401. `GET /contract-types` of the data master screen is not a route. | `/employees/$id` | service test |
+| AC44 | BR1, BR11 | Given an employee with three rows (one cancelled, one closed, one live), when a client calls the assignment list without `as_of`, then the reply holds all three rows, newest start first, with their status. With `as_of` = a date inside the closed row, the reply holds only the rows that apply on that date and are not cancelled. | `/employees/$id` | service test |
 
-QA scope: black box AC1–AC40 (two companies, two HR accounts, a clock that can move, a worker run); white box BR1–BR26. `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC44 (two companies, two HR accounts, a clock that can move, a worker run); white box BR1–BR26. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -204,7 +208,7 @@ QA scope: black box AC1–AC40 (two companies, two HR accounts, a clock that can
 | AB8 | Notification flood | The job reruns and sends repeated notifications | One notification per contract and window | BR22 | AC31 | planned |
 | AB9 | Cancelled row blocks | A cancelled row still blocks an overlap | A cancelled row never blocks | BR10 | AC13 | planned |
 | AB10 | Privilege escalation by placement | HR picks a division and position whose Jabatan holds keys that HR lacks, or a system Jabatan, or edits its own assignment | 403; nothing saved | BR13 | AC12, AC20 | planned |
-| AB11 | Stale future change | A future primary change selects a Jabatan that becomes protected before its date | The job refuses a protected Jabatan and writes a log line | BR13 | AC17 | planned |
+| AB11 | Stale future change | A future primary change selects a Jabatan that becomes protected, or gains keys that the deciding actor lacks, before its date | The job checks again, does not apply, keeps the row, logs, and notifies `employee:manage` holders | BR13 | AC17, AC41, AC42 | planned |
 | AB12 | Category switch after use | An administrator changes the category of a used contract type to escape the cap | 409 | BR16 | AC22 | planned |
 
 ## SOP decisions
@@ -226,7 +230,7 @@ QA scope: black box AC1–AC40 (two companies, two HR accounts, a clock that can
 | C1 | Problem and outcome | Clear | Problem and impact; issue #13 |
 | C2 | Actors, permissions, scope | Clear | Q9; ADR 0035; BR13, BR23 |
 | C3 | Scope and non-goals | Clear | Q5, Q10, Q14; overlap table |
-| C4 | Rules and examples | Clear | BR1–BR26 with AC1–AC40 |
+| C4 | Rules and examples | Clear | BR1–BR26 with AC1–AC44 |
 | C5 | Data, lifecycle, delete strategy | Clear | Q5, Q15; BR8–BR10, BR16 |
 | C6 | States and transitions | Clear | Rows are live or cancelled (BR10); the employee state gates new rows (BR14) |
 | C7 | UX flow and list mode | Clear | Q13 (user): worklist paged, histories in full; Q14: tabs and one worklist; Data Master screen for contract types |
@@ -235,7 +239,7 @@ QA scope: black box AC1–AC40 (two companies, two HR accounts, a clock that can
 | C10 | Non-functional, privacy, compliance | Clear | BR23; PP 35/2021; about 350 employees today (deployment data in `/tmp/hr-core/input-analisis.md`) |
 | C11 | Impact on modules and contract | Clear | Codebase findings → Affected |
 | C12 | Terminology | Clear | New terms (Penempatan, Kontrak, Jenis kontrak, Atasan, Mode kerja) go to `docs/product-context.md` in a plan task |
-| C13 | Completion signal | Clear | AC1–AC40 |
+| C13 | Completion signal | Clear | AC1–AC44 |
 
 ## Clarifications
 
@@ -266,7 +270,7 @@ QA scope: black box AC1–AC40 (two companies, two HR accounts, a clock that can
 
 ## Ready
 
-Ready: 2026-12-22, user (second Ready after design batch 1 and 2). 26 rules, 40 examples, 11 ASSUMPTION. The first Ready of 2026-12-22 is replaced.
+Ready: 2026-12-22, user (second Ready after design batch 1 and 2). 26 rules, 44 examples (AC41–AC44 added by DESIGN review r1; BR13 and BR23 clarified, BR24 widened by the o2-F1 disposition), 11 ASSUMPTION. The first Ready of 2026-12-22 is replaced.
 
 SA hand-off: the module has screens; `ui.md` is written in the same design commit. Open items for `ARC` are in `flow.md` and `data.md`.
 

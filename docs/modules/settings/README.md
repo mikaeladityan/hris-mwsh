@@ -374,7 +374,7 @@ Status: `planned`. Source: [`employee`](../employee/README.md) BR18–BR19 and [
 | Column `employee_id` | New column on `settings_parameter_versions` and `settings_changes`, FK to `employees` (RESTRICT) |
 | Scope CHECK | The migration that refuses `scope_level = 'employee'` (`00003_settings.sql`) is replaced. The CHECK accepts `employee` only with `employee_id` set |
 | `scope_key` and EXCLUDE index | The generated column `scope_key` and the `EXCLUDE USING gist` index are rebuilt to include `employee_id` |
-| Reader subject | The subject has `employee_id`. Division, position, location, company, and employee type come from the effective assignment on the business date (organization BR26) |
+| Reader subject | The reader subject is the set of scope targets (company, location, division, position, employee type) that the caller passes with the business date to the reader (`Subject` in `apps/api/internal/platform/settings/reader.go:23`). It gains `employee_id`. Division, position, location, company, and employee type come from the effective assignment on the business date (organization BR26) |
 | Impact preview | The note "Jumlah karyawan tersedia setelah modul Data Karyawan dibuat" becomes `employee_count` for company, location, and employee type scopes |
 | Level select | "Karyawan" appears in the level options and the scope target search |
 | Master data `$list` | Three new values: `work-arrangements`, `assignment-types`, `status-change-reasons`, under the existing keys |

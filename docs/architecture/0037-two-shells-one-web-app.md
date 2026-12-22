@@ -19,9 +19,11 @@ group `(application)` (ADR 0033; `AGENTS.md` → Project). The module docs of `h
 2. **Two shells as two route groups.** The existing group `(application)` is the **backoffice shell**:
    desktop first, sidebar. A second group, the **employee shell**, is added later: mobile first, bottom
    navigation, installable as a PWA. A shell is a layout and a set of routes. It is not a security boundary.
-3. **The server decides the shell.** After login the app sends an account to the shell that its permissions
-   allow. An account that may use both can switch between them. The API `RequirePerm` stays the only
-   authority (FS01). A hidden shell route is UX only.
+3. **The server decides the shell, by a rule that stays open.** The direction is that the server sends an
+   account to a shell after login, and that an account with access to both can switch. The rule itself is
+   not decided here: the permission keys that select a shell, and the outcome for an account with neither
+   or both shell permissions, stay open until the employee shell design names them. That design writes the
+   rule as a BR and an AC. The API `RequirePerm` stays the only authority (FS01). A hidden shell route is UX only.
 4. **When the employee shell is built.** With the first module that needs employee screens (attendance), not in the
    job `hr-core`. This ADR fixes only the direction. It adds no route, no manifest, and no service worker now.
 5. **Shared code.** The two shells share `apps/web/src/features/<module>/`, `src/lib/`, and `src/components/ui/`. A

@@ -50,8 +50,9 @@ An account created by the User menu keeps the flag false. A password reset of th
 |---|---|---|---|
 | `ListEmployees`, `CountEmployees` | list | Joins the effective primary assignment as of today (organization table, read-only); `ANY(@company_ids)` for the scope; stable order tie-break by `id` (D10) | planned |
 | `GetEmployee` | detail, state change | Joins the account (email, status) | planned |
-| `LockEmployee` | state change | `FOR UPDATE` after the account session lock (lock order in `flow.md`) | planned |
-| `InsertEmployee`, `InsertCreateRequest` | create | `INSERT … ON CONFLICT DO NOTHING RETURNING` for the request row | planned |
+| `LockEmployee` | state change | `FOR UPDATE` at step 3, before the account session lock (lock order in `flow.md`) | planned |
+| `LockCreateRequest`, `GetCreateRequest` | create | `pg_advisory_xact_lock` on a hash of (actor, key), then read the row; step 1 of the lock order in `flow.md` | planned |
+| `InsertEmployee`, `InsertCreateRequest` | create | The request row is inserted last, in the same transaction as every create record. A rollback leaves no row | planned |
 | `TransitionEmployee` | state change, start job | `UPDATE … SET status = @to WHERE id = @id AND status = @from` and a row count check (D12) | planned |
 | `InsertStatusHistory` | state change, start job | – | planned |
 | `ListStatusHistory` | tab Riwayat Status | One query, no loop (D09) | planned |
@@ -65,7 +66,7 @@ An account created by the User menu keeps the flag false. A password reset of th
 | `employee_status` | `EmployeeStatus` | `DRAFT`, `PRE_ONBOARDING`, `ACTIVE`, `SUSPENDED`, `OFFBOARDING`, `INACTIVE`, `CANCELLED` | planned |
 | `gender` | `Gender` | `MALE`, `FEMALE` | planned |
 
-`bun run check:parity` fails when the two lists differ. The gender values are an ASSUMPTION (A6 below); the plan confirms them.
+`bun run check:parity` fails when the two lists differ. The gender values are ASSUMPTION A7 of the README.
 
 ## Reference list kinds (Settings master data)
 
@@ -97,4 +98,4 @@ An account created by the User menu keeps the flag false. A password reset of th
 - The company never changes: no query updates `company_id` (BR4).
 - A transition is a conditional UPDATE; the history row is in the same transaction (D12, BR6).
 - The activity log line holds the number, the id, and field names only (BR17).
-- ASSUMPTION A6 (design): gender has the values MALE and FEMALE only, the minimum that the form and the contract need now. The plan confirms the set with HR. [Guessing]
+- Gender has the values MALE and FEMALE only: ASSUMPTION A7 in the README. [Guessing]

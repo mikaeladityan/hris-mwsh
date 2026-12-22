@@ -42,25 +42,44 @@ sequenceDiagram
     participant API as POST /employees
     participant DB as Postgres
     HR->>API: body + idempotency_key
-    API->>DB: INSERT employee_create_requests ON CONFLICT DO NOTHING
-    alt key exists, same hash
-        API-->>HR: stored result (201 replay)
-    else key exists, other hash
+    API->>DB: BEGIN (db.InTx)
+    API->>DB: 1. request lock (advisory xact lock on actor + key); waits if the first request still runs
+    API->>DB: read employee_create_requests (actor, key)
+    alt row exists, same hash
+        API->>DB: COMMIT (nothing written)
+        API-->>HR: replay of the committed result (201, same body)
+    else row exists, other hash
+        API->>DB: ROLLBACK
         API-->>HR: 409 IDEMPOTENCY_KEY_REUSED
-    else new key
-        API->>DB: BEGIN (db.InTx)
-        API->>DB: check company scope, assignable Jabatan (organization BR13)
+    else no row
+        API->>DB: check company scope
+        API->>DB: INSERT employee (new row, no contention)
+        API->>DB: 4. RBAC_GRANT lock, assignable Jabatan check (organization BR13)
         API->>DB: nextval(employee_number_seq)
-        API->>DB: accountadmin.Create (hash default password, flag true)
-        API->>DB: INSERT employee, profile, company access row
+        API->>DB: accountadmin.Create (hash default password, flag true; new account, no contention)
+        API->>DB: INSERT profile, company access row, status history
         API->>DB: placement.CreatePrimary (first assignment)
-        API->>DB: INSERT status history
+        API->>DB: INSERT employee_create_requests (key, hash, employee id)
         API->>DB: COMMIT
         API-->>HR: 201 (no password in the body)
     end
 ```
 
-Lock order (D14): account session lock, then `RBAC_GRANT`, then the employee row. The create path locks only the first two, because the employee row is new.
+The key row is inserted in the same transaction as every create record. A failed create rolls back all of it, so no key row remains and a retry runs as a new request. A replay reads only a committed row. A parallel request with the same key waits on step 1, then finds the committed row and replays it.
+
+## Lock order (D14, one order for every employee and assignment transaction)
+
+Every transaction of `employee` and `organization` that takes more than one lock takes them in this order. It also holds for the Jabatan job. [`organization/flow.md`](../organization/flow.md) cites this section.
+
+| Step | Lock | Taken by |
+|---|---|---|
+| 1 | Request lock (advisory xact lock on actor + idempotency key) | create employee, add assignment, add contract |
+| 2 | Company advisory lock (manager cycle check) | add assignment with a manager |
+| 3 | Employee row (`FOR UPDATE`) | state change, add assignment, add contract, start job, Jabatan job |
+| 4 | Account session lock of the employee account | state change (suspend), Jabatan change |
+| 5 | `RBAC_GRANT` | create, Jabatan change |
+
+The User menu takes only steps 4 and 5 in that same relative order, so it cannot deadlock with these transactions. A new employee row and a new account are not contended, so the create path takes steps 1 and 5.
 
 ## Restricted session (BR23)
 

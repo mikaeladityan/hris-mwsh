@@ -127,7 +127,7 @@ Out of scope: see Problem and impact → Non-goals.
 | BR8 | One create function makes the employee, the user profile, the account, the account company access list, and the first primary assignment in one transaction. If one step fails, nothing is saved. The form and a later import call this function. A repeated submit with the same `idempotency_key` makes one employee. | Design batch 1 (user, 2026-12-22); S11; the import reason of the user (2026-12-22) | service (`db.InTx`) | planned |
 | BR9 | The create function always needs: company, full name, join date, login email, division, position, location, employee type, and work arrangement. It also needs each field that a Settings parameter lists as required (seed: birth date and personal phone). A transition to ACTIVE needs the same required fields; a missing field answers 422 with the field names. | Issue #12 (minimum data); Q8 re-checked (design batch 2) | service | planned |
 | BR10 | A new account is ACTIVE when its employee is created ACTIVE, and PENDING when its employee is created PRE_ONBOARDING (a login is refused until the account is ACTIVE; ASSUMPTION A5). Its password is the one default password from the process configuration. The account has the flag "must change password". The login email is unique; a taken email answers 409. | Design batch 2 (user, 2026-12-22); accepted risk R1 | service + config | planned |
-| BR11 | The default password is never stored in the database or logs, and no API returns it. The account stores only the argon2id hash. The process refuses to start when the value is empty or shorter than the minimum length of the password policy. | S03, S25; design batch 2 | config load | planned |
+| BR11 | The default password is never stored in the database or logs, and no API returns it. The account stores only the argon2id hash. The process refuses to start when the value is empty or fails any rule of the password policy that `PATCH /api/app/me/password` applies to a new password (length, character classes, and every other rule), so the first-login change is always possible. The check calls the same policy function as the change-password endpoint. | S03, S25; design batch 2 | config load | planned |
 | BR12 | The account follows the employment state: SUSPENDED, OFFBOARDING, and INACTIVE suspend the account and revoke its sessions. A move to ACTIVE (from PRE_ONBOARDING or SUSPENDED) sets the account ACTIVE with no password input. CANCELLED deletes the account of an employee that was never ACTIVE. The state change and the account change commit together. | Design batch 2 (user, 2026-12-22); S25 | service (`db.InTx`) | planned |
 | BR13 | An account that belongs to an employee cannot get a new Jabatan, a new status, or a delete from the User menu. Those requests answer 409. A password reset stays allowed. | Design batch 2; Q-B | service (user module) | planned |
 | BR14 | A read or write of an employee outside the company access list of the actor answers 404, and a list leaves the row out. An act-as session uses the list of its target. | ADR 0035 decisions 4, 5; Q9 | service | planned |
@@ -139,7 +139,7 @@ Out of scope: see Problem and impact → Non-goals.
 | BR20 | The record holds only: full name, preferred name, birth date, gender, personal phone, join date, and the fields of BR1–BR5. The login email is the account email. It holds no national ID number, bank, tax, health, or salary field. | Q2; UU 27/2022 Pasal 4 | form + DB | planned |
 | BR21 | An edit of personal fields is allowed in every state except the final states. | Q2; BR7 | service | planned |
 | BR22 | A list of employees filters by company, state, division, location, and a search of name or number. The list is paged with the filters in the URL. | Q13 (user) | service | planned |
-| BR23 | While an account has the flag "must change password", every `/api/app/*` route answers 403 `PASSWORD_CHANGE_REQUIRED`, except: change own password, read own profile and permissions, refresh, and logout. A successful change of the password clears the flag, revokes the other sessions of the account, and writes one activity log line "password changed at first login". The web app redirects the session to the change-password screen. | Design batch 2 (user: first-login change; orchestrator: mitigations); OWASP ASVS V6 | middleware + `me` | planned |
+| BR23 | While an account has the flag "must change password", every `/api/app/*` route answers 403 `PASSWORD_CHANGE_REQUIRED`, except: change own password, read own profile (`GET /api/app/me`), read own permissions (`GET /api/auth/me`), refresh, and logout (the last three are outside `/api/app` and never pass `RequireActive`). The list is in `api.md` → Allowlist. A successful change of the password clears the flag, revokes the other sessions of the account, and writes one activity log line "password changed at first login". The web app redirects the session to the change-password screen. | Design batch 2 (user: first-login change; orchestrator: mitigations); OWASP ASVS V6 | middleware + `me` | planned |
 
 ## Accepted risks
 
@@ -170,7 +170,7 @@ Out of scope: see Problem and impact → Non-goals.
 | AC39 | BR5, BR10 | Given a create with a join date in the future (2027-02-01, today 2026-12-22), then the employee is PRE_ONBOARDING, its account is PENDING, and a login with the default password answers 401 (the same reply as a wrong password; `apps/api/internal/modules/auth/service.go:222`). | `/employees/new` | service test (fixed clock) |
 | AC40 | BR5, BR12 | Given the employee of AC39, when the daily job runs on 2027-01-31, then it is still PRE_ONBOARDING. When it runs on 2027-02-01, the employee is ACTIVE, the account is ACTIVE, one status history row exists, and a second run changes nothing. | - | job test (fixed clock) |
 | AC17 | BR10 | Given a taken email, when HR submits, then the reply is 409. | `/employees/new` | service test |
-| AC18 | BR11 | Given the default password is empty or has fewer than the minimum characters, when the API starts, then it refuses to start and names the variable. No response of any endpoint holds the default password. | - | config test |
+| AC18 | BR11 | Given the default password is empty, has fewer than the minimum characters, or fails any other rule of the password policy (for example it lacks a required character class), when the API starts, then it refuses to start and names the variable. No response of any endpoint holds the default password. | - | config test |
 | AC19 | BR12 | Given employee E in ACTIVE with an open session, when E moves to SUSPENDED, then the account is SUSPENDED and its refresh tokens are revoked. | `/employees/$id` | service test |
 | AC20 | BR12 | Given E in SUSPENDED, when E moves back to ACTIVE, then the account is ACTIVE again with the same password hash. | `/employees/$id` | service test |
 | AC21 | BR12 | Given E in OFFBOARDING, when E moves to INACTIVE, then the account stays SUSPENDED. | - | service test |
@@ -188,11 +188,14 @@ Out of scope: see Problem and impact → Non-goals.
 | AC33 | BR21 | Given E in ACTIVE, when HR edits the preferred name, then the edit is saved. | `/employees/$id` | service test |
 | AC34 | BR22 | Given employees in two companies and states, when HR filters company X and state ACTIVE and searches "EMP-0042", then the list holds the matching employee only, and the URL holds the filters. | `/employees` | service test + UI test |
 | AC35 | BR5, BR6 | Given an actor with `employee:manage` but without `employee:status:change`, when the actor changes a state, then the reply is 403. | - | service test |
-| AC36 | BR23 | Given an account with the flag, when it logs in with the default password and calls the employee list, then the reply is 403 `PASSWORD_CHANGE_REQUIRED`. Calls to change password, own profile, and logout succeed. | `/change-password` | service test |
+| AC36 | BR23 | Given an account with the flag, when it logs in with the default password and calls the employee list, then the reply is 403 `PASSWORD_CHANGE_REQUIRED`. Calls to change password, own profile, and logout succeed. AC41 and AC42 cover the rest of the allowlist and the mutation routes. | `/change-password` | service test |
 | AC37 | BR23 | Given the same account, when it changes the password to a new valid password, then the flag is false, other sessions are revoked, one activity log line exists, and the employee list answers 200 (when the account holds the key). | `/change-password` | service test |
 | AC38 | BR23 | Given an account with the flag, when it sends a wrong new password (the same as the default password, or below the policy), then the reply is 422 and the flag stays true. | `/change-password` | service test |
+| AC41 | BR23 | Given an account with the flag that also holds `employee:manage`, when it sends each of: `POST /api/app/employee/employees`, `POST /api/app/employee/employees/{id}/status`, `PATCH /api/app/users/{id}/status`, and `POST /api/app/me/addresses`, then every reply is 403 `PASSWORD_CHANGE_REQUIRED` and nothing changes. | - | service test (table-driven over every route) |
+| AC42 | BR23 | Given the same account, when it calls each route of the allowlist (`PATCH /api/app/me/password`, `GET /api/app/me`, `GET /api/auth/me`, `POST /api/auth/refresh`, `POST /api/auth/logout`), then none answers `PASSWORD_CHANGE_REQUIRED`. The allowlist is one list in `api.md`; an archtest fails when a route outside the list lacks the guard. | - | service test + archtest |
+| AC43 | BR8 | Given a create with key K that is still running, when a second request with K and the same payload arrives, then it waits for the first and replays its committed result (same status and body). When the first fails, no key row remains and the second runs as a new request. | `/employees/new` | service test (parallel) |
 
-QA scope: black box AC1–AC40 (two companies, an HR operator, a state owner, an administrator, a clock); white box BR1–BR23. `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC43 (two companies, an HR operator, a state owner, an administrator, a clock); white box BR1–BR23. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -230,7 +233,7 @@ QA scope: black box AC1–AC40 (two companies, an HR operator, a state owner, an
 | C1 | Problem and outcome | Clear | Problem and impact; issue #12; design batch 1 and 2 |
 | C2 | Actors, permissions, scope | Clear | Q9; ADR 0035; BR14, BR16 |
 | C3 | Scope and non-goals | Clear | Q2, Q4, Q7, Q10; Problem and impact |
-| C4 | Rules and examples | Clear | BR1–BR23 with AC1–AC40 |
+| C4 | Rules and examples | Clear | BR1–BR23 with AC1–AC43 |
 | C5 | Data, lifecycle, delete strategy | Clear | Q3, Q7; BR1–BR3, BR7; D11 |
 | C6 | States and transitions | Clear | Q4; BR5–BR7, BR12 |
 | C7 | UX flow and list mode | Clear | Q13 (user): list paged, histories in full; screens in `ui.md` |
@@ -239,7 +242,7 @@ QA scope: black box AC1–AC40 (two companies, an HR operator, a state owner, an
 | C10 | Non-functional, privacy, compliance | Clear | Q1, Q2; BR11, BR17, BR20; accepted risk R1; UU 27/2022 |
 | C11 | Impact on modules and contract | Clear | Codebase findings → Affected |
 | C12 | Terminology | Clear | New terms (Karyawan, Nomor karyawan, Status kerja, Mode kerja) go to `docs/product-context.md` in a plan task |
-| C13 | Completion signal | Clear | AC1–AC40 |
+| C13 | Completion signal | Clear | AC1–AC43 |
 
 ## Clarifications
 
@@ -262,14 +265,15 @@ QA scope: black box AC1–AC40 (two companies, an HR operator, a state owner, an
 - ASSUMPTION A1: employee mutations log number and id only. Until the company scope exists in `activity-log`, a log reader of another company sees those lines → the PRD row "Company access scope" lands before a production release; the start bundle shows it.
 - ASSUMPTION A2: the company access list of a new account is its employee company only (accepted by user, 2026-12-22).
 - ASSUMPTION A3: the required-field seed is birth date and personal phone, plus the always-required fields of BR9; the number format seed is a prefix plus a zero-padded sequence per deployment → HR edits both in Settings; the start bundle shows it. [Guessing]
-- ASSUMPTION A4: the default password minimum length is the length that the change-password route enforces (design reads it) → `api.md` states the value. [Guessing]
+- ASSUMPTION A4: the default password must pass the whole password policy of the change-password route, not only its length (design review r1, BR11); the start check calls the same policy function → `api.md` states the policy. [Guessing]
 - Q-C (initial state) → A (user, 2026-12-22): the form creates the employee in PRE_ONBOARDING when the join date is in the future, and in ACTIVE when it is today or earlier. A daily job moves PRE_ONBOARDING to ACTIVE on the join date. Before then HR may cancel it, and CANCELLED removes the never-active account.
 - ASSUMPTION A5: the account of a PRE_ONBOARDING employee is PENDING (never activated; the existing login refuses a non-ACTIVE account), and it becomes ACTIVE with the employee. An ACTIVE employee that was entered by mistake ends as INACTIVE → the report shows it. [Guessing]
 - ASSUMPTION A6: no endpoint changes the login email in this job → a change goes to a later job.
+- ASSUMPTION A7 (design review r1): the gender values are MALE and FEMALE only, the minimum the record needs (BR20). The enum is closed in the contract; a new value is a later contract change → HR can ask for more. [Guessing]
 
 ## Ready
 
-Ready: 2026-12-22, user (second Ready after design batch 1 and 2, with the correction of the initial state, Q-C). 23 rules, 40 examples, 6 ASSUMPTION, 1 accepted risk. The first Ready of 2026-12-22 is replaced.
+Ready: 2026-12-22, user (second Ready after design batch 1 and 2, with the correction of the initial state, Q-C). 23 rules, 43 examples (AC41–AC43 added by DESIGN review r1, no rule changed), 7 ASSUMPTION, 1 accepted risk. The first Ready of 2026-12-22 is replaced.
 
 SA hand-off: the module has screens; `ui.md` is written in the same design commit. Open items for `ARC` are in `flow.md` and `data.md`.
 

@@ -49,7 +49,7 @@ Entry point: HR opens `/employees/$id` or `/contracts/expiring`. An administrato
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
 | Table | Type, division, position, location, employee type, work arrangement, manager, period, status (live, cancelled) | – | `GET /api/app/organization/employees/{id}/assignments` | `employee:read` | AC1, AC4, AC14 |
-| Date filter `Per tanggal` | `as_of` | Show the rows that apply on a date | same, `as_of` | `employee:read` | AC14 |
+| Date filter `Per tanggal` | `as_of` (empty by default: the table shows the full history, newest start first, including closed and cancelled rows) | With a date: show only the non-cancelled rows that apply on that date | same, `as_of` | `employee:read` | AC14, AC44 |
 | Button `Tambah Penempatan` (primary) | – | Open the page | – | `employee:manage` | AC1 |
 | Row action `Batalkan` | Reason | Open the cancel dialog | `POST /api/app/organization/assignments/{id}/cancel` | `employee:manage` | AC13 |
 
@@ -62,7 +62,7 @@ Entry point: HR opens `/employees/$id` or `/contracts/expiring`. An administrato
 | Lists | Types, locations, employee types, work arrangements | Fill selects | `GET /api/app/settings/lookups/locations` and `/lookups/reference-lists/{kind}` (existing, `routes.go:123-125`) | active account | AC21 |
 | Form hint | Closing date of the previous row | Show the BR8 effect | – (client text) | – | AC1 |
 
-The existing Settings lookups need no permission key. Kinds `assignment_type`, `work_arrangement`, and `employee_type` come through `/lookups/reference-lists/{kind}`; the plan confirms that employee types use this route. <!-- verify -->
+The existing Settings lookups need no permission key. Kinds `assignment_type`, `work_arrangement`, and `employee_type` come through `/lookups/reference-lists/{kind}`. Employee types are a reference list kind (`employee_type_kind` default `'employee_type'` in `apps/api/migrations/00003_settings.sql:140`), so they use this route.
 
 ### Tab `Kontrak`
 
@@ -70,7 +70,7 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 |---|---|---|---|---|---|
 | Table | Contract number, type, category, start, last day, status | – | `GET /api/app/organization/employees/{id}/contracts` | `employee:read` | AC24, AC25 |
 | Button `Tambah Kontrak` (primary) | – | Open the panel | – | `employee:manage` | AC24 |
-| Panel | Type, number, start date, end date (autofilled, BR18) | `Simpan` | `POST /api/app/organization/employees/{id}/contracts` | `employee:manage` | AC24–AC29, AC40 |
+| Panel | Type (options from `GET /api/app/organization/lookups/contract-types`, active only), number, start date, end date (autofilled, BR18) | `Simpan` | `POST /api/app/organization/employees/{id}/contracts` | `employee:manage` | AC24–AC29, AC40 |
 | Row action `Batalkan` | Reason | Open the cancel dialog | `POST /api/app/organization/contracts/{id}/cancel` | `employee:manage` | AC13 |
 
 ### Worklist `Kontrak Segera Habis`
@@ -84,7 +84,7 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| Table | Name, category, default months, active | – | `GET /api/app/organization/contract-types` | `employee:read` | AC22 |
+| Table | Name, category, default months, active | – | `GET /api/app/organization/lookups/contract-types` | active account (no key) | AC22, AC43 |
 | Panel | Name, category, default months, active | `Simpan` | `POST` and `PATCH /api/app/organization/contract-types` | `master-data:manage` | AC22, AC23 |
 | Row action `Hapus` | – | Confirm dialog | `DELETE /api/app/organization/contract-types/{id}` | `master-data:manage` | AC23 |
 
@@ -95,7 +95,7 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 | View assignments and contracts | allow | allow | deny | deny |
 | Add or cancel assignment or contract | allow | deny | deny | deny |
 | View `Kontrak Segera Habis` | allow | allow | deny | deny |
-| View contract types | allow | allow | allow | deny |
+| View contract types (lookup, no key) | allow | allow | allow | allow |
 | Change contract types | deny | deny | allow | deny |
 | Division and position lookups | allow | allow | allow | allow |
 

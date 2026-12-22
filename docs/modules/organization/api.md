@@ -8,15 +8,15 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 
 | Method | Path | Permission | Consumer (screen) | Notes | AC |
 |---|---|---|---|---|---|
-| GET | `/employees/{id}/assignments` | `employee:read` | Tab `Penempatan` | Query `as_of` (date). Returns all rows, or the rows that apply on `as_of` | AC1, AC4, AC14 |
+| GET | `/employees/{id}/assignments` | `employee:read` | Tab `Penempatan` | Query `as_of` (date, optional). Without `as_of`: the full history (live, closed, and cancelled rows), newest start first. With `as_of`: only the live and closed rows whose period contains that date; cancelled rows are left out | AC1, AC4, AC14, AC44 |
 | POST | `/employees/{id}/assignments` | `employee:manage` | Page `Tambah Penempatan` | 201; body has `idempotency_key`; closes the previous live row of the same type (BR8) | AC1–AC3, AC5–AC9, AC11, AC12, AC15, AC18, AC20, AC21, AC39 |
 | POST | `/assignments/{id}/cancel` | `employee:manage` | Cancel dialog | Body: `reason`. 409 if already cancelled | AC13 |
 | GET | `/employees/{id}/contracts` | `employee:read` | Tab `Kontrak` | All rows | AC24 |
 | POST | `/employees/{id}/contracts` | `employee:manage` | Contract panel | 201; `idempotency_key`; cap check BR19 | AC24–AC29, AC40 |
 | POST | `/contracts/{id}/cancel` | `employee:manage` | Cancel dialog | Body: `reason` | AC13 |
 | GET | `/contracts/expiring` | `employee:read` | Worklist | Paged (`page`, `page_size`), `within_days`, `company_id` | AC30–AC32 |
-| GET | `/contract-types` | `employee:read` | `Jenis Kontrak`, contract panel | All types | AC22 |
-| POST | `/contract-types` | `master-data:manage` | `Jenis Kontrak` panel | 201; 409 on duplicate name | AC22 |
+| GET | `/lookups/contract-types` | none (active account) | `Jenis Kontrak` table, contract panel | Fields: `id`, `name`, `category`, `default_months`, `active` only; all types, active and inactive | AC22, AC43 |
+| POST | `/contract-types` | `master-data:manage` | `Jenis Kontrak` panel | 201; 409 on duplicate name. There is no `GET /contract-types`: reads use the lookup above | AC22 |
 | PATCH | `/contract-types/{id}` | `master-data:manage` | `Jenis Kontrak` panel | 409 when the category changes and the type is used | AC22 |
 | DELETE | `/contract-types/{id}` | `master-data:manage` | `Jenis Kontrak` | 409 when used | AC23 |
 | GET | `/lookups/divisions` | none (active account) | Assignment page, `employee/ui.md` form | Fields: `id`, `name`, `active` only | AC35 |
@@ -42,7 +42,7 @@ No new key. This module uses `employee:read`, `employee:manage` (owned by `emplo
 
 ## Idempotency (S11)
 
-`POST` of an assignment or a contract takes `idempotency_key`. The table `organization_requests` holds (actor, key, `request_hash`, result id). The same key with the same hash replays the result. The same key with another hash answers 409 `IDEMPOTENCY_KEY_REUSED`. The employee create function writes its own first assignment inside its transaction and does not use this table.
+`POST` of an assignment or a contract takes `idempotency_key`. The table `organization_requests` holds (actor, key, `request_hash`, result id). The same key with the same hash replays the result. The same key with another hash answers 409 `IDEMPOTENCY_KEY_REUSED` (as `settings/api.md`). The row is inserted in the same transaction as the effect, after the request lock (step 1 of the lock order in [`employee/flow.md`](../employee/flow.md)). A failed request leaves no row. A parallel request with the same key waits for the lock and replays the committed result. The employee create function writes its own first assignment inside its transaction and does not use this table.
 
 ## Shared code used by `employee`
 

@@ -111,7 +111,8 @@ After Simpan, the page opens the detail with the message "Karyawan dibuat. Akun 
 masuk dan menggantinya." The page never shows the default password. The field order of the groups follows `docs/DESIGN.md` DS-O.
 Server errors map to fields: 409 email → Email, 422 → the named fields, 403 Jabatan → a form message (DS-M).
 The button is disabled while the request runs; a lost answer shows the uncertain-outcome state of ADR 0015 (DS-M07), and
-the same `idempotency_key` makes the retry safe (BR8).
+the same `idempotency_key` makes the retry safe (BR8): the API replays the first result with status 201, and the form treats it as a success (AC43).
+`employee:manage` depends on `employee:read` (Q9), so every holder of `employee:manage` also loads the Atasan options.
 
 ### Detail `/employees/$id`
 
