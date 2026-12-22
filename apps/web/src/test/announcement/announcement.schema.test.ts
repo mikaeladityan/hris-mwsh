@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  PublishFormSchema,
+  toSchedulePublishAt,
   AnnouncementFormSchema,
   defaultDisplayEndsOn,
   toAnnouncementCreateRequest,
@@ -205,5 +207,38 @@ describe("toAnnouncementFormValues", () => {
     const values = toAnnouncementFormValues(detail, { ...version, due_date: null, display_ends_at: null });
     expect(values.due_date).toBe("");
     expect(values.display_ends_on).toBe("");
+  });
+});
+
+describe("PublishFormSchema (AC18)", () => {
+  it("accepts publish now without a time", () => {
+    expect(PublishFormSchema.safeParse({ mode: "now" }).success).toBe(true);
+  });
+
+  it("needs a day and a time to schedule", () => {
+    const result = PublishFormSchema.safeParse({ mode: "schedule", publish_date: "", publish_time: "" });
+    expect(result.success).toBe(false);
+    const messages = result.error?.issues.map((issue) => issue.message);
+    expect(messages).toEqual(["Tanggal terbit wajib diisi", "Jam terbit wajib diisi"]);
+  });
+
+  it("rejects a time in the past and accepts a time in the future", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-23T03:00:00.000Z"));
+    try {
+      const past = PublishFormSchema.safeParse({ mode: "schedule", publish_date: "2026-12-23", publish_time: "09:00" });
+      expect(past.error?.issues.map((issue) => issue.message)).toEqual(["Waktu terbit harus di masa depan"]);
+      expect(PublishFormSchema.safeParse({ mode: "schedule", publish_date: "2026-12-24", publish_time: "09:00" }).success).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects a bad time text", () => {
+    expect(PublishFormSchema.safeParse({ mode: "schedule", publish_date: "2027-01-05", publish_time: "25:00" }).success).toBe(false);
+  });
+
+  it("builds the wire time in WIB", () => {
+    expect(toSchedulePublishAt({ publish_date: "2027-01-05", publish_time: "09:30" })).toBe("2027-01-05T09:30:00+07:00");
   });
 });

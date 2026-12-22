@@ -8,8 +8,11 @@ import { MarkdownLite } from "@/lib/markdown-lite";
 import { formatWib } from "@/lib/utils";
 import { summarizeAudience } from "../announcement.labels";
 import { useAnnouncementDetail, useAnnouncementDetailState, useAnnouncementVersion } from "../use.announcement";
+import { useArchiveSlot, useExpireSlot, usePublishSlot, useScheduleSlot } from "../use.announcement-form";
 import { AnnouncementStatusBadge } from "./announcement-status-badge";
 import { DetailActions } from "./detail-actions";
+import { ArchiveDialog, ExpireDialog } from "./end-dialogs";
+import { PublishDialog } from "./publish-dialog";
 import { RecipientTable } from "./recipient-table";
 import { VersionHistory } from "./version-history";
 
@@ -54,8 +57,13 @@ interface BodyProps {
 
 function DetailBody({ detail, version, urlState }: BodyProps) {
   usePageTitle(version.title);
-  // The dialogs of T31 read the open one from this state; until then the actions only set it.
-  const [, setDialog] = useState<DetailDialog | null>(null);
+  const [dialog, setDialog] = useState<DetailDialog | null>(null);
+  // One attempt slot per command lives here, in the component that stays mounted while a dialog hides (FS12).
+  const publishSlot = usePublishSlot();
+  const scheduleSlot = useScheduleSlot();
+  const expireSlot = useExpireSlot();
+  const archiveSlot = useArchiveSlot();
+  const closeDialog = (open: boolean) => !open && setDialog(null);
   const { scope, detail: audienceDetail } = summarizeAudience({
     audience_mode: detail.audience.audience_mode,
     all_companies: detail.audience.all_companies,
@@ -138,6 +146,18 @@ function DetailBody({ detail, version, urlState }: BodyProps) {
           <VersionHistory versions={detail.versions} shown={version.number} onSelect={urlState.setVersion} />
         </CardContent>
       </Card>
+
+      <PublishDialog
+        open={dialog === "publish"}
+        onOpenChange={closeDialog}
+        announcementId={detail.id}
+        version={version}
+        correction={detail.recipients_fixed_at !== null}
+        publishSlot={publishSlot}
+        scheduleSlot={scheduleSlot}
+      />
+      <ExpireDialog open={dialog === "expire"} onOpenChange={closeDialog} announcementId={detail.id} number={version.number} slot={expireSlot} />
+      <ArchiveDialog open={dialog === "archive"} onOpenChange={closeDialog} announcementId={detail.id} number={version.number} slot={archiveSlot} />
     </div>
   );
 }

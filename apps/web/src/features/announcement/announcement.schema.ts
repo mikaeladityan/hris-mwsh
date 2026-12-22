@@ -88,3 +88,26 @@ export function toAnnouncementFormValues(detail: ResponseAnnouncementDTO, versio
     employee_ids: audience.employees.map((item) => item.id),
   };
 }
+
+// ----- The publish dialog: "Terbitkan sekarang" or "Jadwalkan" (announcement/ui.md → Publish dialog) -----
+const OptionalTimeSchema = z.union([z.literal(""), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Jam tidak valid")]);
+
+export const PublishFormSchema = z
+  .object({
+    mode: z.enum(["now", "schedule"]),
+    publish_date: OptionalDaySchema.optional(),
+    publish_time: OptionalTimeSchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.mode !== "schedule") return;
+    if (!value.publish_date) ctx.addIssue({ code: "custom", path: ["publish_date"], message: "Tanggal terbit wajib diisi" });
+    if (!value.publish_time) ctx.addIssue({ code: "custom", path: ["publish_time"], message: "Jam terbit wajib diisi" });
+    if (value.publish_date && value.publish_time && Date.parse(toSchedulePublishAt(value)) <= Date.now()) {
+      ctx.addIssue({ code: "custom", path: ["publish_date"], message: "Waktu terbit harus di masa depan" });
+    }
+  });
+export type PublishFormValues = z.input<typeof PublishFormSchema>;
+
+/** The wire time of a schedule: the typed day and time in the business time zone (WIB). */
+export const toSchedulePublishAt = (values: Pick<PublishFormValues, "publish_date" | "publish_time">): string =>
+  `${values.publish_date}T${values.publish_time}:00${BUSINESS_OFFSET}`;

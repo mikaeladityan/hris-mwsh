@@ -53,7 +53,14 @@ vi.mock("@/features/announcement/use.announcement", () => ({
     return { data: mocks.recipientData, isLoading: false, isError: false, refetch: vi.fn() };
   },
 }));
+// The dialogs have their own tests (T31); here the page only has to mount them.
+vi.mock("@/features/announcement/components/publish-dialog", () => ({ PublishDialog: () => null }));
+vi.mock("@/features/announcement/components/end-dialogs", () => ({ ExpireDialog: () => null, ArchiveDialog: () => null }));
 vi.mock("@/features/announcement/use.announcement-form", () => ({
+  usePublishSlot: () => ({}),
+  useScheduleSlot: () => ({}),
+  useExpireSlot: () => ({}),
+  useArchiveSlot: () => ({}),
   useActionAnnouncement: () => ({
     deleteVersion: { mutateAsync: mocks.deleteVersion, isPending: false },
     createCorrection: { mutateAsync: mocks.createCorrection, isPending: false },
