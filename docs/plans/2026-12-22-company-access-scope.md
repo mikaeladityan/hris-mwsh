@@ -73,7 +73,7 @@ T6 is the contract lock: one task and one commit for the two goose migrations, t
 
 ### Notes
 
-- **N1 Migration numbers (reserved).** `apps/api/migrations/` ends at `00010_employee_created_reason.sql`. The pipelines of this wave reserve ranges: this topic 00011 and 00012, employee-import 00013 and 00014, calendar-privacy 00015 to 00019, image-webp none. T6 uses only 00011 and 00012. `00011_logging_activities_company.sql` adds the nullable column `company_id uuid` (no default, no FK; activity-log `data.md`). `00012_logging_activities_company_idx.sql` builds the index `(company_id, created_at DESC, id DESC)` with `CREATE INDEX CONCURRENTLY IF NOT EXISTS`. The two changes are separate files: a data-only or index-only change never shares a file with a schema change (L072). The plan has no data migration (A1, no backfill).
+- **N1 Migration numbers (reserved).** `apps/api/migrations/` ends at `00010_employee_created_reason.sql`. The pipelines of this wave reserve ranges: this topic 00011 and 00012, employee-import 00013 and 00014, calendar-privacy 00015 to 00019, image-webp none. T6 uses only 00011 and 00012. `00011_logging_activities_company.sql` adds the nullable column `company_id text` (the type of `companies.id`; no default, no FK; activity-log `data.md`). `00012_logging_activities_company_idx.sql` builds the index `(company_id, created_at DESC, id DESC)` with `CREATE INDEX CONCURRENTLY IF NOT EXISTS`. The two changes are separate files: a data-only or index-only change never shares a file with a schema change (L072). The plan has no data migration (A1, no backfill).
 - **N2 goose `NO TRANSACTION`.** `cmd/migrate` uses `goose.NewProvider` (goose v3.30.2) over the embedded `*.sql` files. **[Likely]** The Provider reads `-- +goose NO TRANSACTION` per file, so no change of `cmd/migrate` is needed. The repo has no such file yet. T6 proves it: `migrate` applies `00012`, `migrate status` lists it, and the index is valid (`indisvalid`). T9 adds a dbtest for the same. If the Provider refuses the annotation, T6 stops with Outcome: checkpoint and asks via `orca ask`; no task silently drops `CONCURRENTLY`.
 - **N3 Shared helpers (A02).** The "company ids assignable" check and `InsertCompanies` currently live in `modules/rbac` (`queries.sql:349`, `:361`). `user` cannot import `rbac` (A03), so T10 moves them to `platform/`. `employee/queries.sql:52` keeps its own single-company insert. `sqlc.yaml` is `be`-owned; the chain gives it one writer at a time.
 - **N4 Writer methods.** `LogCompanies`, `LogTxCompanies`, and `LogAsTxCompanies` write one row per company with one `INSERT ... unnest` statement (A5). An empty company list writes one untagged row. The old methods stay for callers with no company. The caller table of activity-log BR-L8 names every caller: T13 (`user`), T15 (`rbac`), T16 (`activitylog`), T18 (`employee`, `organization`), and T19 (`settings`, `auth`, `me`, the guard). T9 changes no caller.
@@ -120,7 +120,7 @@ Path checks before the commit: no path appears in two tracks. `apps/api/internal
 
 ## Execution Context
 
-- Execution mode: PENDING (asked in the start bundle)
+- Execution mode: `1` (Full execution). Start bundle approved by the user on 2026-12-23: docs and plan, mode 1, T8 approved
 - Transport: orca; Orchestrator: claude:claude-opus-5-5 (the user's chat session); Doc author: claude:sonnet; Doc reviewer: codex:gpt-6-luna, effort medium (cli row, read-only)
 - Main executor (contract; solo: also runs be): claude:sonnet; Parallel executors: every be and fe track = claude:sonnet
 - Code reviewer: codex:gpt-6-luna, effort medium (cli row, read-only). Fallback: agy gemini (cli, read-only, no-shell spec)
@@ -147,3 +147,5 @@ Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:sonnet | 06a0556 → 06a0556 | SA hand-off check: every BR has an AC, every screen element names its source | 0 | DESIGN reviews r1, r2, r3 (r3 APPROVED on `06a0556`) |
 | self-review ARC | – | claude:sonnet | 06a0556 → (plan commit) | Plan checklist of `feature-plan`: owners, skills, rules, Verification per task; AC to task map; no path in two tracks; contract paths checked against flow §6.2; plan-checks greps | 0 | Mapping table above covers AC1–AC24, AC-R1–AC-R10, AC-L1–AC-L14; the greps are recorded in the final message of the plan commit |
+| 2026-12-23 | orchestrator | start bundle | user approved docs and plan; mode 1 Full; createdb hris_cas_contract(_test), hris_cas_be(_test); Redis 6384 started | approved |
+| 2026-12-23 | orchestrator | T8 dev data (read-only, hris_dev) | accounts 1; accounts with an empty company list 1; logging_activities rows 0 | done |

@@ -1,6 +1,6 @@
 # User
 
-Status: planned (discovery Ready 2026-12-22, design written 2026-12-22; branch `feature/company-access-scope`, tier Full, job `feature`, design scope `product`)
+Status: planned (docs/plans/2026-12-22-company-access-scope.md; discovery Ready 2026-12-22, design written 2026-12-22; branch `feature/company-access-scope`, tier Full, job `feature`, design scope `product`)
 Owner modules: backend `apps/api/internal/modules/user/`, contract `packages/contract/openapi/paths/`, frontend `apps/web/src/features/user/`
 Base path: `/api/app/users`
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); deltas in [`rbac`](../rbac/README.md) and [`activity-log`](../activity-log/README.md)

@@ -144,6 +144,8 @@ Ready (bounded list count): 2026-11-25, user ([plan → Discovery → Ready](../
 
 ## Delta: company access scope (discovery 2026-12-22, branch `feature/company-access-scope`, tier Full)
 
+Status of every item of this delta: planned (docs/plans/2026-12-22-company-access-scope.md).
+
 Shared discovery (problem, weak points, findings, coverage, Clarifications Q1–Q5, ASSUMPTION A1–A4):
 [`user`](../user/README.md). This section holds the rules and examples of `activity-log`. ADR:
 [0035](../../architecture/0035-company-access-scope.md). Prefix `BR-L` and `AC-L`. The base rules above keep their IDs.

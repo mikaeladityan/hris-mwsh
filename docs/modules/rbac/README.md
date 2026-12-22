@@ -159,7 +159,7 @@ Shared discovery (problem, weak points, findings, coverage, Clarifications Q1–
 [`user`](../user/README.md). This section holds the rules and examples of `rbac`. ADR:
 [0035](../../architecture/0035-company-access-scope.md). Prefix `BR-R` and `AC-R` so the three modules do not collide.
 Design (2026-12-22): [api.md](api.md) and [ui.md](ui.md) (each has a "Delta: company access scope" section). No new table, so
-`rbac` has no `data.md` change; the queries that change are listed in [`user` data](../user/data.md). Status of every item: planned.
+`rbac` has no `data.md` change; the queries that change are listed in [`user` data](../user/data.md). Status of every item: planned (docs/plans/2026-12-22-company-access-scope.md).
 Setup names: companies A and B; `hr-a` scope {A}; `group` holds `company:access:all`; accounts `u-a`, `u-b`, `u-none`, `dev`.
 
 ### Business rules (company access scope)
