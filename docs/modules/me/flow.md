@@ -1,6 +1,6 @@
 # Me — image upload flow
 
-Status: implemented (own profile, photo, signature, JPEG and PNG output); planned (WebP image storage, `docs/plans/2026-12-22-image-webp.md`)
+Status: implemented (own profile, photo, signature, lossy WebP photo, lossless WebP signature; `docs/plans/2026-12-22-image-webp.md`)
 Scope: the delta for `image-webp`. Other `me` flows are in the legacy doc
 `apps/api/docs/application/me/README.md`.
 
@@ -33,12 +33,12 @@ flowchart TD
     J --> K[write row, delete old object]
 ```
 
-Steps A to F are implemented and do not change. Steps G to I are implemented with JPEG and PNG
-output today. Their WebP output is planned.
+Steps A to F did not change. Steps G to I now write WebP (`webp.go`, `reencode.go`). Before the
+change they wrote JPEG and PNG.
 
 ## Changes
 
-| Part | Today (implemented) | After (planned) |
+| Part | Before | After (implemented) |
 |---|---|---|
 | `outputFormat` for the photo (`formatJPEG`) | `image/jpeg`, `jpg` | lossy WebP: `image/webp`, `webp` |
 | `outputFormat` for the signature (`formatPNG`) | `image/png`, `png` | lossless WebP: `image/webp`, `webp` |
@@ -64,7 +64,7 @@ The order stays: checks → encode → put the object → write the row → dele
 - The encoder input is the fitted image: 512 or 800 pixels or less per side. A 40-million-pixel
   source never reaches the encoder.
 - The decode slot (2 at once) covers decode and fit. The encode runs after the release, as the
-  JPEG and PNG encode run today. The plan names this order in a test of the encoder input size (AB5).
+  JPEG and PNG encode ran before. A test of the encoder input size covers this order (AB5).
 
 ## Dependency (S08, G15)
 

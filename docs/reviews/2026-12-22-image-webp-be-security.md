@@ -7,7 +7,7 @@ Scope: apps/api (`internal/modules/me` (`webp.go`, `reencode.go`, `profile.go`, 
 
 Skill: backend-security-review
 
-Verification note: the user decision of 2026-12-23 (CI only, temporary) forbids local gates in this sprint. `go test`, `vulncheck`, `check:security`, and `check:audit` ran in CI only. This file reports what CI showed on `6664ec3` and what the code review by hand found. A scan result on the final head is not in this file yet.
+Verification note: the user decision of 2026-12-23 (CI only, temporary) forbids local gates in this sprint. `go test`, `vulncheck`, `check:security`, and `check:audit` ran in CI only. This file reports the code review by hand and the CI result on `4f80b9b` (all jobs green).
 
 Section result: no must-fix finding. One dependency note (D1) and one environment note (E1) are accepted. Nothing is open.
 
@@ -52,7 +52,7 @@ BR4 (no metadata), BR5, BR6 to BR11 each have a test in `webp_test.go`, `reencod
 
 ### 5. Configuration (S04, S07, S08)
 - No new variable, no secret. A new dependency is in `go.mod` and `go.sum` from `go get` and `go mod tidy`.
-- `govulncheck` and `bun audit`: run in CI only (user decision). The CI result on the final head is a gate for the merge, not recorded here.
+- `govulncheck` and `bun audit`: run in CI only (user decision). CI was green on `4f80b9b` (see Re-review).
 
 ### 8. Fraud and integrity (S19)
 - Uploads: size, magic bytes, random key, private storage, presigned download. Unchanged.
@@ -98,16 +98,16 @@ Abuse-case rows 1, 2, 5, 6 of the generic walk (tamper, repeat, amount, posted r
 - The browser decodes both files (512 x 384 and 600 x 200).
 - Limits: see E1 and the T9 ledger row (AC13 in the browser was not run; the T8 Go test covers it).
 
-## CI evidence (final head is not yet scanned)
+## CI evidence
 
-- PR #85 head `6664ec3`: sop-gate, backend-integration, backend-migration green. The CI log is the only run of `go test -race` for this track.
-- Lint QF1002 and the unused helper `near` were fixed in `6664ec3`.
+- PR #85 head `4f80b9b`: all jobs green. The CI log is the only run of `go test -race` for this track.
+- Lint QF1002 and the unused helper `near` were fixed in `6664ec3`. Three test failures (fixture id, white-pixel tolerance, parity inventory) and one review note (`webpChunks` bounds) were fixed in `4f80b9b`. All were test code; no production code changed.
 - The SECURITY QUALITY job failed before this file existed. It reads this file.
 
 Findings: D1 (new encoder dependency with `unsafe` and assembly, accepted, A03) and E1 (local CSP and `http` storage, accepted). No must-fix and no should-fix finding.
 
 Remediation: none needed.
 
-Re-review: not run locally (CI only, user decision 2026-12-23). The scan `bun run check:security` runs in CI after the push of this file. If CI prints a finding or a different result, fix the cause, commit, and push again.
+Re-review: CI green on 4f80b9b (run of PR #85). No local run (CI only, user decision 2026-12-23).
 
 Status: PASS

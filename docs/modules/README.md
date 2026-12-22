@@ -14,7 +14,7 @@ them in full.
 | `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented) |
 | `settings` | implemented | Business parameters with scoped, effective-dated versions; maker–checker; approval workflows; templates; master data (companies, locations, reference lists); company access (ADR 0035, ADR 0036) | [`settings/`](settings/README.md) |
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
-| `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/`; new features: [`me/`](me/README.md) (WebP image storage, planned) |
+| `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/`; new features: [`me/`](me/README.md) (WebP image storage, implemented) |
 | `me/notification` | implemented (with Web Push) | Topbar bell: own notifications, unread count, mark read; modules write through `platform/notify`. Web Push adds a device notification: subscriptions, River send jobs, Settings parameters | [`notification/`](notification/README.md) |
 | `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/`; new: [`activity-log/`](activity-log/README.md) (365-day retention, manual clean limit: implemented) |
 | `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) |

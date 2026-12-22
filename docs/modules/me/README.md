@@ -1,10 +1,10 @@
 # Me
 
-Status: implemented (own profile, photo, signature, JPEG and PNG output); planned (WebP image storage, `docs/plans/2026-12-22-image-webp.md`)
+Status: implemented (own profile, photo, signature, lossy WebP photo, lossless WebP signature; `docs/plans/2026-12-22-image-webp.md`)
 Owner modules: backend `apps/api/internal/modules/me/`, contract `packages/contract/openapi/paths/me.yaml`, frontend `apps/web/src/features/me/`
 Base path: `/api/app/me`
 Plans: [2026-12-22-image-webp](../../plans/2026-12-22-image-webp.md) (approved 2026-12-23, mode 1)
-Design: [`flow.md`](flow.md) (image upload pipeline, planned)
+Design: [`flow.md`](flow.md) (image upload pipeline)
 
 Legacy doc: `apps/api/docs/application/me/README.md`. This folder holds only the image upload
 change. The rest of the module is still described in the legacy doc.
@@ -35,7 +35,7 @@ This change stores both images as WebP.
 
 ## Codebase findings
 
-Exists:
+Existed before the change (discovery findings of 2026-12-22; the names `formatJPEG` and `formatPNG` are now `formatWebPLossy` and `formatWebPLossless`):
 - `apps/api/internal/modules/me/reencode.go`: decodes JPEG, PNG, and WebP; rotates by the EXIF
   orientation; fits inside a square; drops all metadata; checks `maxPixels` (40 million) and
   `maxDecodedBytes` (160 MiB); allows 2 decodes at once. The output is JPEG quality 80 (`formatJPEG`)
@@ -122,12 +122,12 @@ Rows BR1–BR5 describe behavior that exists and stays. Rows BR6–BR11 are the 
 | BR3 | The decode refuses an image over 40 million pixels or over 160 MiB decoded, and allows 2 decodes at once | `reencode.go` | handler | implemented |
 | BR4 | The stored image holds no source metadata (EXIF, XMP, ICC, GPS). The EXIF orientation of a JPEG is applied before the encode | `reencode.go` | handler | implemented |
 | BR5 | The stored image fits inside 512 pixels (photo) or 800 pixels (signature) and is never enlarged | `profile.go`, `signature.go` | handler | implemented |
-| BR6 | A new photo is stored as lossy WebP with quality 80 | user Q2, 2026-12-22 | handler | planned |
-| BR7 | A new signature is stored as lossless WebP and keeps its transparency | user request, 2026-12-22 | handler | planned |
-| BR8 | A new object has content type `image/webp` and key extension `webp` | user request | handler, service | planned |
-| BR9 | An object stored before this change stays JPEG or PNG, keeps working, and is not rewritten. The next upload replaces it | user Q4, 2026-12-22 | service | planned |
-| BR10 | The WebP encoder is pure Go (no cgo), has a clean `govulncheck`, and has a recorded security review before the merge | user Q1, 2026-12-22 | CI, `docs/reviews/` | planned |
-| BR11 | The system gives no fallback for a browser without WebP | user Q3, 2026-12-22 | none (accepted) | planned |
+| BR6 | A new photo is stored as lossy WebP with quality 80 | user Q2, 2026-12-22 | handler | implemented |
+| BR7 | A new signature is stored as lossless WebP and keeps its transparency | user request, 2026-12-22 | handler | implemented |
+| BR8 | A new object has content type `image/webp` and key extension `webp` | user request | handler, service | implemented |
+| BR9 | An object stored before this change stays JPEG or PNG, keeps working, and is not rewritten. The next upload replaces it | user Q4, 2026-12-22 | service | implemented |
+| BR10 | The WebP encoder is pure Go (no cgo), has a clean `govulncheck`, and has a recorded security review before the merge | user Q1, 2026-12-22 | CI, `docs/reviews/` | implemented |
+| BR11 | The system gives no fallback for a browser without WebP | user Q3, 2026-12-22 | none (accepted) | implemented |
 
 An encode failure keeps the existing result: 500 `IMAGE_PROCESS_ERROR`, no object stored, the old row
 and object unchanged (`upload.go` `readImage`, `profile.go` `uploadPhoto`).
@@ -136,19 +136,19 @@ and object unchanged (`upload.go` `readImage`, `profile.go` `uploadPhoto`).
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR6, BR8 | Given an active account, when it uploads a JPEG photo, then the response holds a presigned URL, the stored key matches `accounts/<id>/<random>.webp`, and the content type is `image/webp` | `/me` profile | Go handler test (planned) |
-| AC2 | BR6 | Given a photo of 2000 x 1000 pixels, when it is uploaded, then the stored image is 512 x 256 and decodes as WebP | `/me` profile | Go test (planned) |
-| AC3 | BR7, BR8 | Given a PNG signature with a transparent background, when it is uploaded, then the stored key ends in `.webp`, the content type is `image/webp`, and the stored image has the same pixels, including alpha, as the fitted source | `/me` signature | Go test (planned) |
-| AC4 | BR4 | Given a JPEG of 200 x 100 pixels with GPS EXIF, an XMP block, an ICC profile, and orientation 6, when it is uploaded as a photo, then the stored bytes decode as WebP, the stored image is 100 x 200 pixels (the pixels move as orientation 6 says), and the RIFF chunk list of the output holds only `VP8`, `VP8L`, `VP8X`, and `ALPH` chunks: no `EXIF`, `XMP `, or `ICCP` chunk | `/me` profile | Go test on the RIFF chunk list and the decoded image (planned) |
-| AC5 | BR9 | Given an account whose photo key ends in `.jpg`, when it reads its profile, then the presigned URL is returned and the object is not changed | `/me` profile | Go test (planned) |
-| AC6 | BR9 | Given an account whose photo key ends in `.jpg`, when it uploads a new photo, then the new key ends in `.webp` and the old object is deleted | `/me` profile | Go test (planned) |
+| AC1 | BR6, BR8 | Given an active account, when it uploads a JPEG photo, then the response holds a presigned URL, the stored key matches `accounts/<id>/<random>.webp`, and the content type is `image/webp` | `/me` profile | Go handler test |
+| AC2 | BR6 | Given a photo of 2000 x 1000 pixels, when it is uploaded, then the stored image is 512 x 256 and decodes as WebP | `/me` profile | Go test |
+| AC3 | BR7, BR8 | Given a PNG signature with a transparent background, when it is uploaded, then the stored key ends in `.webp`, the content type is `image/webp`, and the stored image has the same pixels, including alpha, as the fitted source | `/me` signature | Go test |
+| AC4 | BR4 | Given a JPEG of 200 x 100 pixels with GPS EXIF, an XMP block, an ICC profile, and orientation 6, when it is uploaded as a photo, then the stored bytes decode as WebP, the stored image is 100 x 200 pixels (the pixels move as orientation 6 says), and the RIFF chunk list of the output holds only `VP8`, `VP8L`, `VP8X`, and `ALPH` chunks: no `EXIF`, `XMP `, or `ICCP` chunk | `/me` profile | Go test on the RIFF chunk list and the decoded image |
+| AC5 | BR9 | Given an account whose photo key ends in `.jpg`, when it reads its profile, then the presigned URL is returned and the object is not changed | `/me` profile | Go test |
+| AC6 | BR9 | Given an account whose photo key ends in `.jpg`, when it uploads a new photo, then the new key ends in `.webp` and the old object is deleted | `/me` profile | Go test |
 | AC7 | BR1 | Given HTML bytes declared as `image/png`, when they are uploaded, then the answer is 422 and nothing is stored | `/me` profile | existing test |
 | AC8 | BR3 | Given a PNG header of 10000 x 10000 pixels, when it is uploaded, then the answer is 422 `dimensions` and no pixel is decoded | `/me` profile | existing test |
-| AC9 | BR1, BR6 | Given a WebP photo, when it is uploaded, then it is decoded, fitted, and stored as lossy WebP quality 80 | `/me` profile | Go test (planned) |
+| AC9 | BR1, BR6 | Given a WebP photo, when it is uploaded, then it is decoded, fitted, and stored as lossy WebP quality 80 | `/me` profile | Go test |
 | AC10 | BR2 | Given a photo of 5 MiB plus 1 byte, when it is uploaded, then the answer is 413 `IMAGE_TOO_LARGE` | `/me` profile | existing test |
 | AC11 | BR10 | Given the final commit, when `bun run --cwd apps/api vulncheck` runs, then it reports no vulnerability, and the security evidence file names the new encoder | `-` | CI, QA white box |
-| AC12 | BR8, BR11 | Given a browser that supports WebP, when the page shows the new photo or signature stored as WebP, then the image renders | `/me` | visual evidence |
-| AC13 | BR9 | Given an account whose photo object is JPEG and whose active signature object is PNG, and a second account whose photo and signature are new WebP objects, when each account opens its pages, then all four images render and the two old objects are not changed | `/me` | Go test (the `.png` signature presigns) and visual evidence (planned) |
+| AC12 | BR8, BR11 | Given a browser that supports WebP, when the page shows the new photo or signature stored as WebP, then the image renders | `/me` | visual evidence (T9: the stored files decode in the browser; the local `/me` page did not show them because the CSP blocks the `http` MinIO URL) |
+| AC13 | BR9 | Given an account whose photo object is JPEG and whose active signature object is PNG, and a second account whose photo and signature are new WebP objects, when each account opens its pages, then all four images render and the two old objects are not changed | `/me` | Go test (the `.jpg` photo and the `.png` signature presign, nothing is put or deleted). The browser check of old objects was not run (T9) |
 
 QA report: deferred by the user (2026-12-23). The plan has no QA task.
 
@@ -158,9 +158,9 @@ QA report: deferred by the user (2026-12-23). The plan has no QA task.
 |---|---|---|---|---|---|---|
 | AB1 | Wrong content | HTML bytes with an image content type | 422, nothing stored | S19 | existing `image_test.go` | implemented |
 | AB2 | Decompression bomb | A small file whose header claims a huge image | 422 `dimensions`, no pixel decode | C01, S19 | existing `reencode_test.go` | implemented |
-| AB3 | Metadata leak | A photo with GPS in EXIF, or an XMP block | The RIFF chunk list of the stored WebP holds only `VP8`, `VP8L`, `VP8X`, and `ALPH` chunks | S19 | Go test on the RIFF chunk list | planned |
-| AB4 | Crafted WebP input | A malformed lossless WebP (the CVE-2023-4863 class) | The pure Go decoder returns an error; the answer is 500 `IMAGE_PROCESS_ERROR`; the process stays up | S19, C01 | Go test with a truncated WebP | planned |
-| AB5 | Encoder memory | A 40-million-pixel upload | The encoder sees only the fitted image (800 pixels or less per side) | C01 | Go test of the encoder input size | planned |
+| AB3 | Metadata leak | A photo with GPS in EXIF, or an XMP block | The RIFF chunk list of the stored WebP holds only `VP8`, `VP8L`, `VP8X`, and `ALPH` chunks | S19 | Go test on the RIFF chunk list | implemented |
+| AB4 | Crafted WebP input | A malformed lossless WebP (the CVE-2023-4863 class) | The pure Go decoder returns an error; the answer is 500 `IMAGE_PROCESS_ERROR`; the process stays up | S19, C01 | Go test with a truncated WebP | implemented |
+| AB5 | Encoder memory | A 40-million-pixel upload | The encoder sees only the fitted image (800 pixels or less per side) | C01 | Go test of the encoder input size | implemented |
 | AB6 | Other account | Upload or delete for another account | Not possible: the identity comes from the token only | S05 | existing tests | implemented |
 
 ## SOP decisions
