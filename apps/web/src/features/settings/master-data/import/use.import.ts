@@ -1,0 +1,48 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { invalidateKeys } from "@/features/rbac/rbac-keys";
+import type { ApiClientError } from "@/lib/api-error";
+import type {
+  ImportEnqueuedDTO,
+  RequestSettingsImportExecuteDTO,
+  ResponseSettingsImportPreviewDTO,
+  SettingsImportListDTO,
+} from "@/lib/contract-types";
+import { MASTER_DATA_DEPENDENTS, useSettingsScope } from "../../settings-keys";
+import { settingsImportQueries } from "./import.queries";
+import * as importService from "./import.service";
+
+// ── ACTION ────────────────────────────────────────────────────────────────────
+/** The review of a file and the start of the run. Errors stay on the mutation: the wizard shows them inline. */
+export function useActionSettingsImport(list: SettingsImportListDTO) {
+  const preview = useMutation<ResponseSettingsImportPreviewDTO, ApiClientError, File>({
+    mutationKey: ["settings.master-data-import", "preview", list],
+    mutationFn: (file) => importService.previewImport(list, file),
+  });
+  const execute = useMutation<ImportEnqueuedDTO, ApiClientError, RequestSettingsImportExecuteDTO>({
+    mutationKey: ["settings.master-data-import", "execute", list],
+    mutationFn: (body) => importService.executeImport(list, body),
+  });
+  return { preview, execute };
+}
+
+// ── READ ──────────────────────────────────────────────────────────────────────
+/**
+ * The status of a run, polled by the query factory. When the run first reaches `completed` or `failed`, the master data
+ * refreshes once for this `import_id` (AC79). A `failed` run refreshes too, because earlier chunks are already written.
+ */
+export function useSettingsImportStatus(list: SettingsImportListDTO, importId: string | null) {
+  const qc = useQueryClient();
+  const query = useQuery(settingsImportQueries.status(useSettingsScope(), list, importId));
+  const refreshed = useRef(new Set<string>());
+  const state = query.data?.state;
+
+  useEffect(() => {
+    if (!importId || (state !== "completed" && state !== "failed")) return;
+    if (refreshed.current.has(importId)) return;
+    refreshed.current.add(importId);
+    invalidateKeys(qc, MASTER_DATA_DEPENDENTS);
+  }, [qc, importId, state]);
+
+  return query;
+}
