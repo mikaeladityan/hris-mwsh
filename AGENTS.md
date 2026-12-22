@@ -366,7 +366,7 @@ Docker setup. Go tools (`sqlc`, `goose`, `golangci-lint`, `govulncheck`, `oapi-c
 | Service | Local value |
 | --- | --- |
 | Postgres | Development database in `apps/api/.env` → `DATABASE_URL`. Test template `hris_test` in `apps/api/.env.test` (the name must contain `_test`). `dbtest` clones it per test package |
-| Redis | `REDIS_*` in `apps/api/.env` (index 0). `.env.test` sets `REDIS_DB` 1 to 3; a test package uses index `REDIS_DB` + its slot |
+| Redis | `REDIS_*` in `apps/api/.env` (index 0). `.env.test` sets `REDIS_DB` 1 or 2; a test package uses index `REDIS_DB` + its slot |
 | BFF | `apps/web/.env`: `BFF_SECRET` equal to the API value, and `REDIS_URL` for the session store (ADR 0033) |
 
 ```bash
@@ -446,13 +446,13 @@ These block the parts that depend on them. Ask the user; do not choose silently.
 
 | Decision | Blocks | Options |
 | --- | --- | --- |
-| Organization or tenant isolation | Any change that adds an organization boundary, data ownership per deployment, or isolation between deployments | `docs/product-context.md`: lock the model and the authorization mechanism in their own approved design first. Until then, do not claim data isolation between organizations |
 | List loading mode per screen | Every new list screen | Ask the user for each screen (paged or infinite); record it in the module's `ui.md` |
 | Dark mode | Any dark-mode UI work | A documented target in `docs/DESIGN.md`, not implemented. The UI stays light-only until an approved task updates `styles.css` and `frontend-ui` |
 
 Decided: Go API on `net/http` (ADR 0031); OpenAPI spec as the wire contract, no local wire mirror
 (ADR 0032); web app as a BFF with a Redis session (ADR 0033); **River** jobs in a separate worker
-process (ADR 0034). The ADRs are in `docs/architecture/`.
+process (ADR 0034); company access scope inside one deployment: a company is a level of the organization
+structure, not a tenant, with a company access list per account and 404 out of scope (ADR 0035). The ADRs are in `docs/architecture/`.
 
 Decided: two long-lived branches, `staging` (staging server) and `main` (production). Job
 branches target `staging`; only the release PR and `hotfix/*` target `main`

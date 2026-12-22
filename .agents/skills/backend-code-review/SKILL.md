@@ -61,7 +61,7 @@ contract in `packages/contract` and `packages/shared`.
 | H01 | The wire shape lives only in `packages/contract/openapi/`; Go types come from `apps/api/internal/contract/api.gen.go` | A hand-written wire struct in a module; an edited generated file; a spec change with no regenerated files |
 | H02 | The request validator (`d.Validate`) runs before the handler; the handler decodes the body once | A route without `d.Validate`, or a body read with no size limit |
 | H03 | Path and query values come through the validated request | Raw `r.URL.Query()` or `r.PathValue()` with no parse and no bound |
-| S01 | Every route chain has `RequirePerm` or `RequireAnyPerm`; the `me/` exception per `../backend-dev-flow/references/rules/security.md` → S01 | A route without it (BSEC001), or a sub-route relying on a parent |
+| S01 | Every route chain has `RequirePerm` or `RequireAnyPerm`; the `me/` and Settings lookup exceptions per `../backend-dev-flow/references/rules/security.md` → S01 | A route without it (BSEC001), or a sub-route relying on a parent |
 | S02 | Every POST, PUT, PATCH, and DELETE handler writes the activity log after success (`activity.Writer`) | A mutating handler without it |
 | H05 | Handlers return `httpx.WriteSuccess` with the right status | A hand-written JSON response, or a wrong status (201 create, 202 job) |
 | A01 | The module layout and file names of `backend-module` (rule A01) | A rogue folder or layer, a `shared/` folder, a missing `sqlc.yaml` entry |
@@ -104,6 +104,7 @@ contract in `packages/contract` and `packages/shared`.
 | T07 | Race test for balance, money, status | Missing |
 | T09 | N+1 reviewed by hand | A list or detail change with no N+1 review noted |
 | T11 | One test per abuse-case row | A row without a test |
+| Q15 | A business value (a limit, a rate, a day count, a time zone, a company or location value) comes from a Settings parameter (`apps/api/internal/platform/settings`) or, for infrastructure, from `internal/platform/config` | A literal business value in Go code or SQL; a parameter key that the catalog does not declare (BR35 archtest) |
 
 ## General review (fallback)
 
