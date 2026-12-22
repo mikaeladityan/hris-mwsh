@@ -142,10 +142,10 @@ Saya Sudah Membaca dan Memahami @primary
 
 | Element | Data shown or sent | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Content | `applicable`, `required`, `version` (`id`, `version_no`, `title`, `body`, `published_at`, `content_hash`), `acknowledged_at` | `GET /api/app/me/privacy-notice` | active account; own employee | AC12, AC13, AC21 |
-| Button "Saya Sudah Membaca dan Memahami" (primary) | `version_id`, `content_hash` | `POST /api/app/me/privacy-notice/acknowledgements`; 201 first, 200 repeat; 409 `VERSION_NOT_CURRENT` reloads the page with an `Alert` "Aviso diperbarui. Baca versi terbaru."; 403 in act-as; 404 without an employee | active account; own employee | AC18 to AC23 |
+| Content | `applicable`, `required`, `compliant`, `required_version_id`, `version` (`id`, `version_no`, `title`, `body`, `published_at`, `content_hash`; the latest published version), `acknowledged_at` | `GET /api/app/me/privacy-notice` | active account; own employee | AC12, AC13, AC21 |
+| Button "Saya Sudah Membaca dan Memahami" (primary), shown only when `required` is true and `compliant` is false | `version_id`, `content_hash` | `POST /api/app/me/privacy-notice/acknowledgements`; 201 first, 200 repeat; 409 `VERSION_NOT_CURRENT` reloads the page with an `Alert` "Aviso diperbarui. Baca versi terbaru."; 403 in act-as; 404 without an employee | active account; own employee | AC18 to AC23 |
 
-States: an account with no employee (`applicable` false) sees "Akun ini tidak terhubung ke karyawan." and no button. An employee with nothing required sees "Tidak ada aviso baru yang perlu Anda baca." After success the page shows "Terima kasih. Pengakuan Anda tercatat pada <tanggal>." with no button.
+States: an account with no employee (`applicable` false) sees "Akun ini tidak terhubung ke karyawan." and no button. An employee with nothing required sees "Tidak ada aviso baru yang perlu Anda baca." and, when a version is published, its text in read-only form. A compliant employee (`required` true and `compliant` true, or an acknowledgement of the current version) sees the page title, "Aviso versi <nomor> sudah Anda akui pada <tanggal>.", the read-only text, and no button. An employee inside the grace period is compliant (BR11), so the page shows no button and no banner: it shows the read-only text and an `Alert` "Aviso versi <nomor> mulai wajib diakui pada <tanggal>." The date is the published date plus D days. When that date comes, `compliant` turns false and the button shows. After success the page shows "Terima kasih. Pengakuan Anda tercatat pada <tanggal>." with no button.
 
 ### Shell banner
 

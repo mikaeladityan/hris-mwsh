@@ -92,7 +92,7 @@ Constraints: composite foreign key `(location_id, company_id)` to `locations (id
 |---|---|---|
 | `id` | bigint identity | primary key |
 | `calendar_id` | bigint | not null, foreign key restrict |
-| `status` | enum `calendar_change_status` (`PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `CANCELLED`) | not null, default `PENDING` |
+| `status` | enum `calendar_change_status` (`PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `CANCELLED`, `SUPERSEDED`) | not null, default `PENDING` |
 | `origin` | enum (`MANUAL`, `SYNC`) | not null |
 | `source_run_id` | bigint | nullable, foreign key `calendar_source_runs` |
 | `maker_account_id` | bigint | nullable |
@@ -101,7 +101,7 @@ Constraints: composite foreign key `(location_id, company_id)` to `locations (id
 | `submitted_at` | timestamptz | not null |
 | `decided_at` | timestamptz | nullable |
 
-Checks: `(origin = 'MANUAL') = (maker_account_id IS NOT NULL)` (BR25); `(origin = 'SYNC') = (source_run_id IS NOT NULL)`; `(status = 'PENDING') = (decided_at IS NULL)`. Index on `(status, calendar_id)` and on `(maker_account_id)`. Delete strategy: none (D11).
+Checks: `(origin = 'MANUAL') = (maker_account_id IS NOT NULL)` (BR25); `(origin = 'SYNC') = (source_run_id IS NOT NULL)`; `(status = 'PENDING') = (decided_at IS NULL)`. Partial unique index on `(calendar_id) WHERE status = 'PENDING' AND origin = 'SYNC'`: at most one pending SYNC request per calendar (BR34). Index on `(status, calendar_id)` and on `(maker_account_id)`. `SUPERSEDED` and `EXPIRED` set `decided_at` with no decider on the request. Delete strategy: none (D11).
 
 ### `calendar_change_items`
 
@@ -111,14 +111,14 @@ Checks: `(origin = 'MANUAL') = (maker_account_id IS NOT NULL)` (BR25); `(origin 
 | `seq` | smallint | not null; primary key `(change_id, seq)` |
 | `action` | enum (`ADD`, `MOVE`, `REMOVE`, `CHANGE`) | not null |
 | `entry_id` | bigint | nullable, foreign key `calendar_entries` |
-| `new_date` | date | nullable |
+| `entry_date` | date | nullable (the date of an ADD, the new date of a MOVE) |
 | `effect` | enum `calendar_effect` | nullable |
 | `work_from`, `work_until` | time | nullable |
 | `day_type_kind`, `day_type_id` | text, bigint | nullable, composite foreign key as above |
 | `name` | text | nullable |
 | `employee_type_ids` | bigint[] | not null, default empty (snapshot; no foreign key) |
 
-Checks: `ADD` requires `new_date`, `effect`, `day_type_id`, `name`, and no `entry_id`; `MOVE` requires `entry_id` and `new_date`; `CHANGE` requires `entry_id`; `REMOVE` requires `entry_id` and nothing else; the time checks of `calendar_entries` repeat here; `seq` between 1 and 100.
+Checks per action (BR38): `ADD` requires `entry_date`, `effect`, `day_type_id`, `name` and has `entry_id` null; `MOVE` requires `entry_id` and `entry_date`, and `effect`, both times, `day_type_id`, `name` are null and `employee_type_ids` is empty; `CHANGE` requires `entry_id`, has `entry_date` null, and at least one of `effect`, `day_type_id`, `name`, or a non-empty `employee_type_ids` is set; `REMOVE` requires `entry_id` and every other field null or empty; the time checks of `calendar_entries` repeat here; `seq` between 1 and 100.
 
 ### `calendar_change_steps`
 
@@ -129,7 +129,7 @@ Checks: `ADD` requires `new_date`, `effect`, `day_type_id`, `name`, and no `entr
 | `approver_permission` | text | not null |
 | `escalation_permission` | text | nullable |
 | `time_limit_hours` | integer | nullable, check > 0 |
-| `status` | enum (`WAITING`, `APPROVED`, `REJECTED`, `SKIPPED`) | not null |
+| `status` | enum (`WAITING`, `APPROVED`, `REJECTED`, `SKIPPED`, `EXPIRED`) | not null |
 | `due_at` | timestamptz | nullable |
 | `maker_account_id` | bigint | nullable (copy for the check below) |
 | `decided_by` | bigint | nullable |
@@ -137,7 +137,7 @@ Checks: `ADD` requires `new_date`, `effect`, `day_type_id`, `name`, and no `entr
 | `reason` | text | nullable, length 0 to 500 |
 | `escalated_at` | timestamptz | nullable |
 
-Checks: `decided_by IS DISTINCT FROM maker_account_id` (BR11); `(status IN ('APPROVED','REJECTED')) = (decided_by IS NOT NULL)`.
+Checks: `decided_by IS DISTINCT FROM maker_account_id` (BR11; a SYNC request has a null maker, so the check passes); `(status IN ('APPROVED','REJECTED')) = (decided_by IS NOT NULL)`. The check allows `EXPIRED` and `SKIPPED` with `decided_by` null: expiry, cancel, and supersede end open steps with no decider (BR39, BR34).
 
 ### `calendar_requests` (idempotency, S11)
 
@@ -174,7 +174,11 @@ Constraints: partial unique index on `((true)) WHERE status IN ('QUEUED','RUNNIN
 | `name` | text | not null, length 1 to 200 |
 | `fetched_at` | timestamptz | not null |
 
-The current snapshot of a year is the set of rows of the latest `SUCCEEDED` run that covers the year. A year has at most 100 rows per run, enforced by the service before insert (BR30). Delete strategy: none.
+### `calendar_source_run_years`
+
+Columns `run_id` (foreign key `calendar_source_runs`, restrict) and `year` (smallint, check 2000 to 2100); primary key `(run_id, year)`. The service inserts the covered years in the same transaction that sets the run `SUCCEEDED`, so a year with no holiday is still covered (BR37).
+
+The current snapshot of a year is the set of source days of the latest `SUCCEEDED` run that has a row in `calendar_source_run_years` for the year. A run stores days and years only in the transaction that sets `SUCCEEDED`, so a `FAILED`, `QUEUED`, or `RUNNING` run has none (BR37). A year has at most 100 rows per run, enforced by the service before insert (BR30). Delete strategy: none.
 
 ## Invariant map
 
@@ -192,6 +196,12 @@ The current snapshot of a year is the set of rows of the latest `SUCCEEDED` run 
 | BR26 source value kept | copy columns, no foreign key | service copies at create and at replace |
 | BR28 HALF times | checks on `calendar_entries` and items | schema in the contract |
 | BR33 one active run | partial unique index | map the violation to `SYNC_RUNNING` |
+| BR34 one pending SYNC request per calendar | partial unique index on `calendar_changes` | supersede under the calendar lock before the insert |
+| BR35 protected dates | `origin` and `source_*` columns on `calendar_entries` (a MANUAL replacement keeps the source copies) | the diff reads the origin and the cancelling request origin |
+| BR36 SYNC has no maker | checks on `calendar_changes` | recipient lookup by the step key |
+| BR37 atomic promotion | `calendar_source_days` and `calendar_source_run_years` written only with `SUCCEEDED` in one `InTx` | worker fetches and checks all years first |
+| BR38 item fields per action | checks on `calendar_change_items` | schema in the contract |
+| BR39 expiry vs approval | conditional `UPDATE ... WHERE status = 'PENDING'` on one row; the step check allows `EXPIRED` with null `decided_by` | the job and the approval both use it |
 | S11 idempotency | primary key and `request_hash` of `calendar_requests` | compare the hash, else `IDEMPOTENCY_KEY_REUSED` |
 
 ## Normalization
@@ -208,6 +218,7 @@ The current snapshot of a year is the set of rows of the latest `SUCCEEDED` run 
 | `calendar_requests` | `(account_id, idempotency_key)` | the whole key | – |
 | `calendar_source_runs` | `id` | the whole key | – |
 | `calendar_source_days` | `(run_id, source_date)` | the whole key | – |
+| `calendar_source_run_years` | `(run_id, year)` | the whole key | – |
 
 ## Locks
 

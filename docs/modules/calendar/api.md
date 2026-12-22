@@ -27,14 +27,14 @@ Every item is `planned`. The wire contract is the OpenAPI spec in `packages/cont
 | 8 | `GET /changes?scope&page&take` | `calendar:read` | 200 list with `counts` | 401, 403, 422 | AC28, AC37 |
 | 9 | `POST /changes` | `calendar:manage` | 201 | 401, 403, 404, 409, 422, 429 | AC3, AC4, AC13, AC33, AC43 |
 | 10 | `GET /changes/{id}` | `calendar:read` | 200 | 401, 403, 404 | AC4, AC37 |
-| 11 | `POST /changes/{id}/approve` | `calendar:approve` | 200 | 401, 403, 404, 409 `CHANGE_EXPIRED`, 409 `STEP_NOT_CURRENT`, 409 `CONFLICT`, 422 | AC4, AC10, AC11, AC14, AC15 |
+| 11 | `POST /changes/{id}/approve` | `calendar:approve` | 200 | 401, 403, 404, 409 `CHANGE_EXPIRED`, 409 `CHANGE_SUPERSEDED`, 409 `STEP_NOT_CURRENT`, 409 `CONFLICT`, 422 | AC4, AC10, AC11, AC14, AC15, AC54, AC66 |
 | 12 | `POST /changes/{id}/reject` | `calendar:approve` | 200 | 401, 403, 404, 409 `STEP_NOT_CURRENT`, 422 | AC12 |
-| 13 | `POST /changes/{id}/cancel` | `calendar:manage` | 200 | 401, 403, 404, 409 `NOT_PENDING` | AC3 |
+| 13 | `POST /changes/{id}/cancel` | `calendar:manage` | 200 | 401, 403, 404, 409 `NOT_PENDING`, 409 `NOT_CANCELLABLE` | AC3, AC60 |
 | 14 | `GET /source/status` | `calendar:read` | 200 | 401, 403 | AC45, AC52 |
 | 15 | `GET /source/runs` | `calendar:read` | 200 (last 20, no paging) | 401, 403 | AC40, AC51 |
 | 16 | `POST /source/runs` | `calendar:manage` | 202 | 401, 403, 409 `SYNC_RUNNING`, 409 `SYNC_DISABLED`, 429 | AC45, AC51 |
 | 17 | `GET /source/days?year` | `calendar:read` | 200 | 401, 403, 422 | AC34 |
-| 18 | `POST /source/csv` | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422 | AC49 |
+| 18 | `POST /source/csv` | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422, 500 | AC49, AC64 |
 
 Reference data for the forms comes from the existing lookups, which need no key: `/api/app/settings/lookups/companies`, `/locations`, and `/reference-lists/day_type` and `/employee_type`.
 
@@ -58,7 +58,7 @@ Body: any of `name`, `is_default`, `follows_source`, `active`. `company_id` cann
 
 ### 5. `GET /calendars/{id}/entries`
 
-Query: `from`, `to` (required, a range of at most 366 days), `include_cancelled` (default false). Row: `id`, `entry_date`, `effect` (`OFF`, `WORK`, `HALF`), `work_from`, `work_until`, `day_type` (`id`, `code`, `name`), `name`, `employee_types[]` (empty means all), `status` (`LIVE`, `CANCELLED`), `origin` (`SOURCE`, `MANUAL`), `source` (`date`, `name`, `day_kind`) or null, `moved_from_entry_id`, `replaces_entry_id`, `proposer`, `decider`, `decided_at`.
+Query: `from`, `to` (required, a range of at most 366 days), `include_cancelled` (default false). Row: `id`, `entry_date`, `effect` (`OFF`, `WORK`, `HALF`), `work_from`, `work_until`, `day_type` (`id`, `code`, `name`), `name`, `employee_types[]` (empty means all), `status` (`LIVE`, `CANCELLED`), `origin` (`SOURCE`, `MANUAL`), `moved_from_entry_id`, `replaces_entry_id`, `created_by_change_id`, `cancelled_by_change_id`. The row has no source value, proposer, decider, or time: the request detail (endpoint 10) holds them, and the screen links to it (BR26).
 
 ### 6. `GET /calendars/{id}/assignments`
 
@@ -74,20 +74,34 @@ Query: `scope` (`waiting_me`, `mine`, `decided`), `page`, `take` (default 25). R
 
 ### 9. `POST /changes`
 
-Body: `calendar_id`, `reason` (1 to 500), `idempotency_key` (uuid), `items[]` (1 to 100). Item: `action` (`ADD`, `MOVE`, `REMOVE`, `CHANGE`), `entry_id` (not for `ADD`), `entry_date` (`ADD`, `MOVE`), `effect`, `day_type_id`, `name` (1 to 100), `work_from`, `work_until`, `employee_type_ids[]`. Rules:
+Body: `calendar_id`, `reason` (1 to 500), `idempotency_key` (uuid), `items[]` (1 to 100). Item: `action` (`ADD`, `MOVE`, `REMOVE`, `CHANGE`), `entry_id` (not for `ADD`), `entry_date` (`ADD`, `MOVE`), `effect`, `day_type_id`, `name` (1 to 100), `work_from`, `work_until`, `employee_type_ids[]`. Required and forbidden fields per action (BR38). "R" is required, "F" is forbidden (422), "O" is optional:
 
-1. The service validates every item against BR8, BR22, and BR28 on the current state. It checks the full set again at approval (AC14).
+| Field | ADD | CHANGE | MOVE | REMOVE |
+|---|---|---|---|---|
+| `entry_id` | F | R | R | R |
+| `entry_date` | R (the date) | F | R (the new date) | F |
+| `effect` | R | O | F | F |
+| `work_from`, `work_until` | by BR28 | only with `effect` | F | F |
+| `day_type_id` | R | O | F | F |
+| `name` | R | O | F | F |
+| `employee_type_ids` | O (empty = all) | O (given = replace the set) | F | F |
+
+A CHANGE needs at least one of `effect`, `day_type_id`, `name`, `employee_type_ids`. An omitted optional field of a CHANGE keeps the value of the entry. A MOVE keeps every attribute of the entry except the date, including the source values. The origin of the entries that result is in BR35.
+
+Rules:
+
+1. The service validates every item against BR8, BR22, BR28, and BR38 on the current state. It checks the full set again at approval (AC14).
 2. The same `idempotency_key` with the same body answers 201 with the first change. The same key with another body answers 409 `IDEMPOTENCY_KEY_REUSED` (`request_hash`, S11).
 3. The service resolves the effective workflow version, freezes it on the request, and copies the steps (`calendar_change_steps`). A flow with no step answers 422 `NO_APPROVAL_FLOW`.
 4. In one transaction: request, items, steps, activity log, and the `InsertTx` of the notification job (J02).
 
 ### 10. `GET /changes/{id}`
 
-Answer: the fields of a row of endpoint 8, `reason`, `source_run` (`id`, `finished_at`) for `SYNC`, `items[]` (the item fields plus `result` and, for a `CHANGE` or a `REMOVE`, the current `entry` and its `source` values), `steps[]` (`step_order`, `approver_permission`, `status`, `due_at`, `decided_by`, `decided_at`, `reason`), `can_decide` (true for the holder of the current step who is not the maker).
+Answer: the fields of a row of endpoint 8, `reason`, `proposer` (`id`, `name`; null for `SYNC`), `decider` (`id`, `name`) and `decided_at` for a decided request, `source_run` (`id`, `finished_at`) for `SYNC`, `items[]` (the item fields plus `result` and, for an item on an entry, the current `entry` with its `source` (`date`, `name`, `day_kind`) and `origin`), `steps[]` (`step_order`, `approver_permission`, `status`, `due_at`, `decided_by`, `decided_at`, `reason`), `can_decide` (true for the holder of the current step who is not the maker).
 
 ### 11. `POST /changes/{id}/approve`
 
-Body: none. One conditional `UPDATE` decides the current step (D12): it succeeds only when the step is `WAITING`, the request is `PENDING`, the account holds the step key (or the escalation key after `due_at`), and the account is not the maker. At the last step the service takes the calendar lock, applies all items, and checks BR8 and BR10 again. A failed check rolls back the whole decision and answers 409 `CONFLICT` with the item numbers. Lock order: step, then calendar (README → SOP decisions).
+Body: none. One conditional `UPDATE` decides the current step (D12): it succeeds only when the step is `WAITING`, the request is `PENDING`, the account holds the step key (or the escalation key after `due_at`), and the account is not the maker. At the last step the service takes the calendar lock, applies all items, and checks BR8 and BR10 again. A failed check rolls back the whole decision and answers 409 `CONFLICT` with the item numbers. Lock order: step, then calendar (README → SOP decisions). The final `UPDATE` of the request runs `WHERE status = 'PENDING'`; 0 rows means the request was expired, superseded, or cancelled, and the whole transaction rolls back with 409 `CHANGE_EXPIRED`, `CHANGE_SUPERSEDED`, or `NOT_PENDING` (BR34, BR39). A SYNC request has no maker, so any holder of the step key may decide (BR36).
 
 ### 12. `POST /changes/{id}/reject`
 
@@ -95,7 +109,7 @@ Body: `reason` (0 to 500). The decision of any step rejects the request. The cal
 
 ### 13. `POST /changes/{id}/cancel`
 
-Body: none. Only the maker, only while `PENDING`. A conditional `UPDATE` sets `CANCELLED`.
+Body: none. Only the maker, only while `PENDING`. A conditional `UPDATE` sets `CANCELLED` and its open steps `SKIPPED`. A request with the origin `SYNC` has no maker and answers 409 `NOT_CANCELLABLE` (BR36).
 
 ### 14. `GET /source/status`
 
@@ -115,7 +129,7 @@ Query: `year` (2000 to 2100). Row: `source_date`, `day_kind` (`NATIONAL_HOLIDAY`
 
 ### 18. `POST /source/csv`
 
-Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 and saves a run of kind `CSV` with its source days. A bad file answers 422 with `errors[]` (`line`, `code`). The service never saves a part of a bad file (BR31). It then creates the requests of BR25.
+Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 on the whole file first. A bad file answers 422 with `errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path (flow F4): the run of kind `CSV` and its status SUCCEEDED, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference (BR34, BR37). It applies no entry: only the approval does (flow F2). The answer is 201 with `run_id`, `status` (`SUCCEEDED`), `rows_fetched`, `requests_created`, `skipped_overrides`, and `skipped_past`. If the transaction fails, nothing is stored, not even the run row, and the answer is 500 `INTERNAL_ERROR`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. The year coverage of a CSV is the set of years of its dates.
 
 ## Error codes
 
@@ -129,6 +143,8 @@ Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDA
 | 409 | `CHANGE_EXPIRED` | The request passed its date or its time. |
 | 409 | `STEP_NOT_CURRENT` | The step is not the current step. |
 | 409 | `NOT_PENDING` | The request is not pending. |
+| 409 | `CHANGE_SUPERSEDED` | A newer sync run replaced the request (BR34). |
+| 409 | `NOT_CANCELLABLE` | A request with the origin SYNC has no maker, so nobody cancels it (BR36). |
 | 409 | `SYNC_RUNNING` | A run is `QUEUED` or `RUNNING`. |
 | 409 | `SYNC_DISABLED` | The kill switch is off. |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | The key was used with another body. |

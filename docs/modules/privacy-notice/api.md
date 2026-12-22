@@ -71,11 +71,11 @@ Body: `reason` (1 to 500). The version returns to `DRAFT`. The decision row stor
 
 ### 9. `GET /api/app/me/privacy-notice`
 
-Answer: `applicable` (false for an account with no employee), `required`, `compliant`, `version` (`id`, `version_no`, `title`, `body`, `published_at`, `content_hash`) or null, `acknowledged_at`. The data comes from `platform/privacynotice` `Status` on the business date. The route answers 200 with `applicable: false` and 401 only for no session, so the shell banner can always call it.
+Answer: `applicable` (false for an account with no employee), `required`, `compliant`, `required_version_id` (the latest published material version, or null), `version` (the current version to read and acknowledge: the latest published version of the audience, material or minor; fields `id`, `version_no`, `title`, `body`, `published_at`, `content_hash`) or null, `acknowledged_at` (of `version`, or null). The button is allowed only when `required` is true and `compliant` is false. The data comes from `platform/privacynotice` `Status` on the business date. The route answers 200 with `applicable: false` and 401 only for no session, so the shell banner can always call it.
 
 ### 10. `POST /api/app/me/privacy-notice/acknowledgements`
 
-Body: `version_id`, `content_hash`. The body has no employee id; an unknown field answers 422 (BR12). The service finds the employee of the token account, refuses act-as with 403 `ACT_AS_BLOCKED`, and answers 404 without an employee. It compares the version and the hash with the current required version and answers 409 `VERSION_NOT_CURRENT` (the body names the current version) on a mismatch (BR13). An insert with `ON CONFLICT DO NOTHING` returns the existing row for a repeat (BR14, D14): 201 for a new row, 200 for a repeat.
+Body: `version_id`, `content_hash`. The body has no employee id; an unknown field answers 422 (BR12). The service finds the employee of the token account, refuses act-as with 403 `ACT_AS_BLOCKED`, and answers 404 without an employee. Order of the checks (BR13, BR14): (1) a row exists for this employee, this `version_id`, and this `content_hash`: answer 200 with that row, even when a newer version exists; (2) the `version_id` and the hash are the current version (the latest published version of the audience, material or minor): otherwise 409 `VERSION_NOT_CURRENT`, and the body names the current version; (3) an insert with `ON CONFLICT DO NOTHING` (D14): 201 for a new row, 200 with the existing row if a parallel request won. The acknowledgement of the latest version meets the required material version (BR10).
 
 ## Error codes
 

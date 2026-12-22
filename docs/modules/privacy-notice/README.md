@@ -142,11 +142,11 @@ A "business date" is passed by the caller (as in Settings).
 | BR7 | The final approval sets PUBLISHED and the published time in one transaction. The hash of BR1 and the stored steps never change after that. | Issue #19; UU 27/2022 proof | service (`db.InTx`) | planned |
 | BR8 | The audience has at least one company, and optionally employee types. Every company of the audience must be in the access list of the actor; otherwise 404. | ADR 0035; S05 | service | planned |
 | BR9 | On a business date, the required version of an employee is the published material version whose audience holds the company of the employee and the employee type of its effective assignment on that date, with the latest published time (a tie goes to the higher number). When none exists, nothing is required. An account without an employee is never required. | Issue #19; Q4 | reader | planned |
-| BR10 | An employee is compliant when it has an acknowledgement of a version published at or after the required version. An acknowledgement of a later minor version counts. | Issue #19 ("a minor change does not block") | reader | planned |
-| BR11 | The grace period D (days) is the Settings parameter `privacy_notice.ack_grace_days`, seed 0, read on the business date. For an employee that has at least one earlier acknowledgement, the requirement starts when the business date reaches the published date plus D days. An employee with no acknowledgement has no grace. The published date is the local date by `BUSINESS_TIME_ZONE`. | Q5 (user decision 2026-12-22) | reader | planned |
+| BR10 | The required version is the latest published material version (BR9). An employee is compliant when it has an acknowledgement of any version published at or after the required version. So an acknowledgement of a later minor version, including the latest published version, meets a required material version. An acknowledgement of a version published before the required version does not. | Issue #19 ("a minor change does not block") | reader | planned |
+| BR11 | The grace period D (days) is the Settings parameter `privacy_notice.ack_grace_days`, seed 0, read on the business date. An employee that has at least one earlier acknowledgement is compliant by that older acknowledgement only while the business date is inside the half-open interval [published date, published date + D days). The interval ends before the date published date + D: with D = 7 and the published date 2027-03-01, the last compliant date is 2027-03-07. With D = 0 the interval is empty, so the employee is not compliant on the day of publication. After the interval, an older acknowledgement does not make the employee compliant; only an acknowledgement of the required version or a later one does. Before the published date the version is not yet published for the reader, so it is not required. An employee with no acknowledgement has no grace. The published date is the local date by `BUSINESS_TIME_ZONE`. | Q5 (user decision 2026-12-22) | reader | planned |
 | BR12 | Only the employee of the signed-in account acknowledges, for itself. The request has no employee id. An act-as session is refused (403). No permission key allows an acknowledgement for another employee; HR cannot do it. An account without an employee gets 404. | Issue #19 ("HR must not acknowledge on behalf of an employee"); Settings BR37 | service | planned |
-| BR13 | An acknowledgement names the version id and the content hash. It is accepted only for the latest published version of the audience of the employee. An older version, or a hash that does not match, answers 409 `VERSION_NOT_CURRENT`, and the body names the current version. | Issue #19 ("the exact version"); UU 27/2022 proof | service | planned |
-| BR14 | An acknowledgement row holds: employee, version, content hash, account, and server time. It is unique per employee and version. A repeat returns the existing row and creates no second one. No endpoint changes or deletes a row. | Issue #19; NIST AU-9 | DB unique + trigger | planned |
+| BR13 | An acknowledgement names the version id and the content hash. A new acknowledgement is accepted only for the current version: the latest published version of the audience of the employee, material or minor. The service first looks for an existing acknowledgement of this employee for the sent version with the same hash; if it exists, the service returns it (200) even when the version is no longer the latest, because a retry is idempotent (BR14). Otherwise an older version, or a hash that does not match, answers 409 `VERSION_NOT_CURRENT`, and the body names the current version. | Issue #19 ("the exact version"); UU 27/2022 proof | service | planned |
+| BR14 | An acknowledgement row holds: employee, version, content hash, account, and server time. It is unique per employee and version. A repeat returns the existing row and creates no second one; this check runs before the not-current check of BR13. No endpoint changes or deletes a row. | Issue #19; NIST AU-9 | DB unique + trigger | planned |
 | BR15 | The reader `Status(employee, business date)` returns: required (yes or no), the required version id, and compliant. It is an in-process platform reader; attendance calls it. When no version is published it returns required = no. Privacy notice does not decide the emergency path. | Issue #19 ("emergency path stays available"); A08 | reader | planned |
 | BR16 | A publish notifies the accounts of the employees in the audience once, with a link to the acknowledgement screen. The job runs in chunks. A notification failure does not roll back the publish. | Issue #19; Q5 | River job + `platform/notify` | planned |
 | BR17 | A submit and each step decision notify the holders of the next step. A reject and the publish notify the author. When a step passes its time limit, a River job notifies the escalation target once. The text comes from the effective notification templates. | Settings BR23, BR25 | service + River job | planned |
@@ -181,7 +181,7 @@ A "business date" is passed by the caller (as in Settings).
 | AC18 | BR12 | Given HR holds `privacy-notice:manage`, when it sends an acknowledgement with the id of another employee, then no such input exists (422 for an unknown field) and no row is created. | `/me/privacy-notice` | test |
 | AC19 | BR12 | Given an act-as session of an account with an employee, when it acknowledges, then 403 and no row. | `/me/privacy-notice` | test |
 | AC20 | BR12 | Given an account without an employee, when it acknowledges, then 404. | `/me/privacy-notice` | test |
-| AC21 | BR13 | Given the current version is 4, when an employee acknowledges version 3, then 409 `VERSION_NOT_CURRENT` and the body names version 4. | `/me/privacy-notice` | test |
+| AC21 | BR13 | Given the current version is 4 and the employee never acknowledged version 3, when it acknowledges version 3, then 409 `VERSION_NOT_CURRENT` and the body names version 4. | `/me/privacy-notice` | test |
 | AC22 | BR13 | Given the right version id and a wrong hash, when the employee acknowledges, then 409. | - | test |
 | AC23 | BR14 | Given an acknowledgement exists, when the employee sends it again, then the same row returns and the row count stays 1. | `/me/privacy-notice` | test |
 | AC24 | BR14 | Given an acknowledgement row, when any update or delete is tried, then refused. | - | DB test |
@@ -195,8 +195,14 @@ A "business date" is passed by the caller (as in Settings).
 | AC32 | BR21 | Given an empty database after the catalog sync, when the code is searched for category names and day counts, then none are found; the list, parameters, and workflow come from seed data. | - | archtest + test |
 | AC33 | BR22 | Given a step decision, when the history is read, then the row exists; no endpoint updates or deletes it. | - | test |
 | AC34 | BR23 | Given two submits with the same idempotency key, when both run, then one transition happens. | - | test |
+| AC35 | BR13, BR14 | Given the employee acknowledged version 4 and version 5 (minor) was published later, when the employee sends the acknowledgement of version 4 again with the right hash, then 200 and the existing row, no new row, and no 409. | `/me/privacy-notice` | test |
+| AC36 | BR13 | Given version 5 is the latest published version and the employee has no acknowledgement of version 3, when it acknowledges version 3, then 409 `VERSION_NOT_CURRENT` naming version 5; given the right id of version 4 with a wrong hash and an existing row of version 4, then 409. | `/me/privacy-notice` | test |
+| AC37 | BR10, BR13 | Given version 4 is material and required, version 5 (minor) is the latest published version, and the employee acknowledged version 2, when the employee reads the page, then `required_version_id` is 4 and the version to read is 5; when it acknowledges version 5, then 201 and the reader answers compliant. | `/me/privacy-notice` | test |
+| AC38 | BR11 | Given D = 7 and version 4 (material) published on 2027-03-01, and the employee acknowledged version 2, when the reader asks on 2027-02-28, then version 4 is not yet required; on 2027-03-01 and on 2027-03-07, then compliant; on 2027-03-08 and later (for example 2027-03-20), then not compliant, although version 2 exists. | - | test |
+| AC39 | BR11 | Given D = 0, version 4 published on 2027-03-01, and the employee acknowledged version 2, when the reader asks on 2027-03-01, then not compliant (the interval is empty); after the employee acknowledges version 4, then compliant. | - | test |
+| AC40 | BR10, BR11 | Given D = 7, the grace has ended, and the employee acknowledged version 4 on 2027-03-10, when the reader asks on 2027-03-11, then compliant. | - | test |
 
-QA scope: report needed: black box AC1–AC34, white box BR1–BR23. `feature-plan` copies this line into `Execution Context`.
+QA scope: report needed: black box AC1–AC40, white box BR1–BR23. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -221,7 +227,7 @@ Required: the module touches personal-data consent, permissions, and scoped data
 | C1 | Problem and outcome | Clear | `Problem and impact`; issue #19 |
 | C2 | Actors, permissions, scope | Clear | `Actors and permissions`; ADR 0035. Key names are a proposal (A5) |
 | C3 | Scope and non-goals | Clear | `Scope` |
-| C4 | Rules and examples | Clear | BR1–BR23, AC1–AC34 |
+| C4 | Rules and examples | Clear | BR1–BR23, AC1–AC40 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR1, BR14, BR22 (nothing is deleted); retention is A4 |
 | C6 | States and transitions | Clear | BR2 (version), BR4 (step) |
 | C7 | UX flow and list mode | Partial | Screens go to `ui.md` in `feature-design`; list mode per screen is asked in design |
@@ -230,7 +236,7 @@ Required: the module touches personal-data consent, permissions, and scoped data
 | C10 | Non-functional, privacy, compliance | Partial | The text is public inside the deployment; the acknowledgement is personal data of low class. The legal basis is Legal's decision (Practice, OD-012). Final retention is OD-011 (A4) |
 | C11 | Impact on modules and contract | Clear | `Codebase findings` → Affected |
 | C12 | Terminology | Partial | New terms go to `docs/product-context.md` in a plan task |
-| C13 | Completion signal | Clear | AC1–AC34 |
+| C13 | Completion signal | Clear | AC1–AC40 |
 
 ## Clarifications
 

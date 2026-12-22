@@ -33,24 +33,25 @@ flowchart TD
   B -->|"1 row"| C{"Last step?"}
   C -->|"no"| D["Open the next step, set due_at, notify holders"]
   C -->|"yes"| E["Take the calendar lock"]
-  E --> F{"Request expired?"}
-  F -->|"yes"| Y["409 CHANGE_EXPIRED"]
-  F -->|"no"| G["Apply items: create, cancel, replace entries and scope rows"]
+  E --> F{"Final UPDATE of the request WHERE status = PENDING: 1 row?"}
+  F -->|"0 rows"| Y["Roll back, 409 CHANGE_EXPIRED, CHANGE_SUPERSEDED, or NOT_PENDING"]
+  F -->|"1 row"| G["Apply items: create, cancel, replace entries and scope rows"]
   G --> H{"BR8 and BR10 still hold?"}
   H -->|"no"| Z["Roll back, 409 CONFLICT with item numbers"]
-  H -->|"yes"| I["Set APPROVED, write the activity log, notify the maker"]
+  H -->|"yes"| I["Commit, write the activity log, notify the maker, or for SYNC the holders of the first step key"]
 ```
 
-Apply rules per action:
+Apply rules per action (the origin rules are BR35):
 
 | Action | Effect on the calendar |
 |---|---|
-| `ADD` | A new live entry with origin `MANUAL`. |
-| `MOVE` | The old entry becomes `CANCELLED`. A new entry on the new date has `moved_from_entry_id`. It copies the source values (BR26). |
-| `CHANGE` | The old entry becomes `CANCELLED`. A new entry has `replaces_entry_id`. It copies the source values. |
-| `REMOVE` | The entry becomes `CANCELLED`. The source values stay on the row. |
+| `ADD` | A new live entry with origin `MANUAL` and no source values. |
+| `MOVE` | The old entry becomes `CANCELLED`. A new live entry on the new date keeps every attribute of the old one, has `moved_from_entry_id`, the origin `MANUAL`, and copies the source values (BR38). |
+| `CHANGE` (MANUAL request) | The old entry becomes `CANCELLED`. A new entry with the changed attributes has `replaces_entry_id`, the origin `MANUAL`, and copies the source values. |
+| `CHANGE` (SYNC request) | The old entry becomes `CANCELLED`. A new entry has `replaces_entry_id`, the origin `SOURCE`, and the new source values. |
+| `REMOVE` | The entry becomes `CANCELLED` by this request. The source values stay on the row. |
 
-Reject, cancel, and expiry set the final status and notify. They take no calendar lock.
+Reject and cancel set the final status and the open steps `SKIPPED`, and notify. They take no calendar lock. Expiry has its own transaction (F3). A supersede runs inside the reconcile of F4.
 
 ## F3. Time limit and escalation
 
@@ -59,11 +60,22 @@ flowchart LR
   P["River job calendar_step_escalation, at due_at"] --> Q{"Step still WAITING?"}
   Q -->|"yes"| R["Set escalated_at, notify holders of the escalation key"]
   Q -->|"no"| S["Stop"]
-  T["Periodic job calendar_expire_changes, hourly"] --> U{"Request PENDING and a date of an item is past?"}
-  U -->|"yes"| V["Set EXPIRED"]
+  T["Periodic job calendar_expire_changes, hourly"] --> U{"Request PENDING and any date an item touches has begun?"}
+  U -->|"yes"| V["One transaction: UPDATE request SET EXPIRED WHERE status = PENDING"]
+  V --> W{"1 row?"}
+  W -->|"yes"| X["Open steps to EXPIRED, decided_by null; notify the maker or the SYNC recipients"]
+  W -->|"0 rows"| S
 ```
 
 The escalation key may decide the step after `due_at`. The same conditional update guards it.
+
+Expiry rule (BR39):
+
+1. The job selects the candidate ids, then runs for each id one transaction with `UPDATE calendar_changes SET status = 'EXPIRED', decided_at = now() WHERE id = $1 AND status = 'PENDING'`.
+2. The final approval runs `UPDATE ... SET status = 'APPROVED' WHERE id = $1 AND status = 'PENDING'`. Both statements lock the same row, so one wins and the other finds 0 rows. The approval then rolls back with 409 `CHANGE_EXPIRED`.
+3. A date "touched" by an item is the date of an ADD, the date of the entry of a CHANGE or a REMOVE, and both the old date and the new date of a MOVE. A date has begun when it is not after the most advanced local date of an active location of the company (BR8).
+4. If one touched date has begun, the whole request expires. Reason: the approvers decided on the whole set, and a partial apply would change the meaning of the request. The expiry applies no item.
+5. The open steps become `EXPIRED` with `decided_by` null. The step check of `data.md` allows this.
 
 ## F4. Source sync (weekly or manual)
 
@@ -85,30 +97,35 @@ sequenceDiagram
   else on
     Worker->>DB: run RUNNING
     Worker->>Src: GET years (timeout, https, public address, no redirect, size cap)
-    Worker->>Worker: shape check, at most 100 days a year
-    alt check fails
-      Worker->>DB: run FAILED with error_code, no snapshot change
-    else check passes
-      Worker->>DB: save source days, run SUCCEEDED
-      Worker->>DB: per calendar that follows the source: diff, create one request (origin SYNC)
+    Worker->>Worker: shape check of every year, at most 100 days a year
+    alt any year or any check fails
+      Worker->>DB: run FAILED with error_code, no day stored, snapshot unchanged
+    else all years pass
+      Worker->>DB: one transaction (BR37)
+      Note over Worker,DB: store days and covered years, set SUCCEEDED
+      Note over Worker,DB: per calendar that follows the source: take the lock, supersede the pending SYNC request, diff, create one new request
+      Worker->>DB: commit all or roll back all
     end
   end
 ```
 
 Diff rules for one calendar:
 
-1. A source day with no live entry and no override on its date creates an `ADD` item.
-2. A source day with a changed name or kind and an entry of origin `SOURCE` creates a `CHANGE` item.
+0. The diff reads the live entries only. It never reads pending requests, because the supersede step removes the pending SYNC request first (BR34).
+1. A source day with no live entry and not protected creates an `ADD` item.
+2. A source day with a changed name or kind and a live entry of origin `SOURCE` creates a `CHANGE` item.
 3. A live entry of origin `SOURCE` that left the source creates a `REMOVE` item.
-4. A date with a manual override (origin `MANUAL`, or a cancelled source entry) counts in `skipped_overrides` and gets no item (BR27).
+4. A protected date counts in `skipped_overrides` and gets no item. A date is protected when a live MANUAL entry is on it, a MANUAL entry has it as source date, or a MANUAL request cancelled the SOURCE entry on it (BR35). A MANUAL replacement entry stays as it is.
 5. A past date counts in `skipped_past` and gets no item.
-6. A calendar with no item gets no request.
+6. A calendar with no item gets no request. Its pending SYNC request, if any, is still superseded.
+
+A pending SYNC request is superseded on every successful run, so a date is in at most one pending SYNC request and no duplicate exists. A pending MANUAL request is not touched (BR34).
 
 The worker never writes an entry. Approval applies the items (F2).
 
 ## F5. Manual CSV upload
 
-The route checks size and type, then runs the checks of BR30 on all lines. It saves nothing on a bad file (422 with line numbers). A good file saves a run of kind `CSV` with its source days and runs the diff of F4 in the same request, inside one transaction. It makes no outbound call.
+The route checks size and type, then runs the checks of BR30 on all lines. It saves nothing on a bad file (422 with line numbers). A good file runs one transaction that is the same as the worker path of F4: the run of kind `CSV` set `SUCCEEDED`, the source days, the covered years (the years of the file), and per calendar that follows the source the supersede, the diff, and one new SYNC request. Nothing applies before approval (F2). The answer is 201 with the run id, the status, and the number of requests created. If the transaction fails, nothing is stored and the answer is 500. A run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` first. The upload makes no outbound call.
 
 ## F6. Link a location
 

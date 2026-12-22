@@ -90,7 +90,9 @@ flowchart TD
   G --> H["POST acknowledgements (version_id, content_hash)"]
   H --> I{"act-as?"}
   I -->|"yes"| X1["403 ACT_AS_BLOCKED"]
-  I -->|"no"| J{"Version and hash are the current ones?"}
+  I -->|"no"| R{"Row exists for employee, version, and hash?"}
+  R -->|"yes"| L2["200 existing row"]
+  R -->|"no"| J{"Version and hash are the current ones?"}
   J -->|"no"| X2["409 VERSION_NOT_CURRENT"]
   J -->|"yes"| K["INSERT ON CONFLICT DO NOTHING, activity log"]
   K --> L["201 first, 200 repeat"]
@@ -108,9 +110,13 @@ flowchart TD
   Q -->|"no"| N
   Q -->|"yes"| A{"Acknowledged a version published at or after it?"}
   A -->|"yes"| C["compliant = yes"]
-  A -->|"no"| G{"Has an earlier acknowledgement and date <= published date + D?"}
+  A -->|"no"| G{"Has an earlier acknowledgement and published date <= date < published date + D?"}
   G -->|"yes"| C
   G -->|"no"| U["compliant = no, required_version_id"]
 ```
+
+The grace applies only inside the half-open interval [published date, published date + D) (BR11). With D = 7 and the published date 2027-03-01, 2027-03-07 is compliant and 2027-03-08 is not. With D = 0 the interval is empty. After it, an older acknowledgement never makes the employee compliant. The "acknowledged a version published at or after it" test counts a later minor version (BR10).
+
+The acknowledgement path (F6) checks a stored row first: an acknowledgement of this employee for the sent version and hash returns 200 with that row, before the check for the current version (BR13, BR14).
 
 The reader reads only stored rows (BR15). It never trusts a client flag. Attendance refuses normal attendance on `compliant = no` and keeps its own emergency path.

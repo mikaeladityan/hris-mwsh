@@ -9,7 +9,7 @@ All screens are backoffice screens (ADR 0037). QA report (black box per AC): `do
 | Screen | Task (who, what, how often) | Floorplan | Create or edit | Primary action | Rule |
 |---|---|---|---|---|---|
 | Kalender `/calendar` | HR finds a calendar of a company; weekly | List report, paged, page size 20 (user, design round 1) | Side panel: 4 fields, one group | + Tambah Kalender | DS-F02, DS-F04 |
-| Detail kalender `/calendar/$id` | HR reads the days of one year and the linked locations, then proposes a change; monthly | Object page (display) with tabs Hari and Lokasi | Calendar edit: side panel. Link a location: side panel (2 fields) | Ajukan Perubahan (tab Hari); Tautkan Lokasi (tab Lokasi) | DS-F03, DS-F04 |
+| Detail kalender `/calendar/$id` | HR reads the days of one year and the linked locations, then proposes a change; monthly | Object page (display) with tabs Hari and Lokasi | Calendar edit: side panel. Link a location: side panel (2 fields) | Ajukan Perubahan on both tabs (one primary action); Tautkan Lokasi is a secondary button on the tab Lokasi | DS-F03, DS-F04 |
 | Perubahan Kalender `/calendar/changes` | A checker or a maker follows the requests; daily in the busy season | Worklist: tabs with counts, no filter row, paged, page size 25 (user, design round 1) | – | none | DS-F02 |
 | Ajukan perubahan `/calendar/changes/new` | HR lists the days to add, move, change, or remove, and gives a reason; yearly and on a swap | Object page (create mode) with line items | Page: line items (DS-F04) | Ajukan (footer) | DS-F03, DS-F04 |
 | Detail perubahan `/calendar/changes/$id` | A checker reads the items and the steps, then decides; per request | Object page (display) with a decision footer | – | Setujui / Tolak pair | DS-F03, DS-B03 |
@@ -21,7 +21,7 @@ Recommendations and reasons:
 | Decision | Choice | Reason |
 |---|---|---|
 | Where the days are shown | Tab `Hari` on the calendar detail, one year at a time, in full (no paging) | A calendar has under 100 days a year; the reader needs the whole year; the API takes a date range |
-| Source value beside the override | Columns `Nilai Sumber` and `Diubah` in the day table | BR26: HR sees the source value, the effective value, who, and when, without opening the request |
+| Source value beside the override | The day table shows the effective value and a link "Lihat Perubahan" to the request. The request detail shows the source value, the new value, the proposer, the decider, and the time | BR26: the day list stays short and has one meaning (what applies). The history belongs to the request (design review c1-F5) |
 | Edit of a day | None. A row has no edit action; "Ajukan Perubahan" opens the form with the row selected | BR4: no direct write |
 | Approve | Confirm dialog without a password | An approval changes the calendar and cannot be undone (DS-M03); no password because the calendar change is not a sensitive value (README ASSUMPTION A3) |
 | Where the sync lives | Its own screen `Sumber Hari Libur` | The sync is global and not tied to one calendar (BR33) |
@@ -94,7 +94,7 @@ Sidebar @sidebar | Kalender Kantor | Aktif | Ajukan Perubahan @primary
 Perusahaan | Default | Ikuti Sumber | Alur persetujuan
 Tab: Hari | Lokasi
 Tahun: 2027 ▾
-Table: Tanggal | Hari | Efek | Jenis | Nama | Jam | Berlaku untuk | Asal | Nilai Sumber | Diubah | Status @table
+Table: Tanggal | Hari | Efek | Jenis | Nama | Jam | Berlaku untuk | Asal | Status | Perubahan @table
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -102,11 +102,12 @@ Table: Tanggal | Hari | Efek | Jenis | Nama | Jam | Berlaku untuk | Asal | Nilai
 | Key facts (5) | `company.name`, `is_default`, `follows_source`, `active`, last sync time | – | `calendar:read` | AC1 |
 | Approval flow | the steps of the effective workflow version (`approver_permission` label, `time_limit_hours`) | `GET /api/app/calendar/calendars/{id}` | `calendar:read` | AC8 |
 | Select Tahun | `from`, `to` of the year | reload | `calendar:read` | – |
-| Tab Hari, table | `entry_date`, weekday, `effect` (Libur, Masuk, Setengah Hari), `day_type.name`, `name`, `work_from`, `work_until`, `employee_types[]`, `origin` (Sumber, Manual), `source` (`source_name`, `source_day_kind`), `status`, `changed_by` (`proposer`, `decider`, `decided_at`), `moved_from` | `GET /api/app/calendar/calendars/{id}/entries?from&to&include_cancelled` | `calendar:read` | AC4, AC16, AC41 |
+| Tab Hari, table | `entry_date`, weekday, `effect` (Libur, Masuk, Setengah Hari), `day_type.name`, `name`, `work_from`, `work_until`, `employee_types[]`, `origin` (Sumber, Manual), `status`, and a link "Lihat Perubahan" to `created_by_change_id` (and `cancelled_by_change_id` for a cancelled row) | `GET /api/app/calendar/calendars/{id}/entries?from&to&include_cancelled` | `calendar:read` | AC4, AC16, AC41 |
 | Switch "Tampilkan yang dibatalkan" | – | `include_cancelled` | `calendar:read` | AC16 |
 | Row menu "Ajukan Perubahan" | – | → `/calendar/changes/new?calendar_id&entry_id` | `calendar:manage` | AC41 |
 | Tab Lokasi, table | `location.name`, `location.time_zone`, `period` (from, to), `status` (Berlaku, Akan Berlaku, Ditutup) | `GET /api/app/calendar/calendars/{id}/assignments` | `calendar:read` | AC19 |
-| Button Tautkan Lokasi (primary on the tab) | – | → Location panel | `calendar:manage` | AC19 |
+| Button Ajukan Perubahan (the one primary action of the page, on both tabs) | – | → `/calendar/changes/new?calendar_id` | `calendar:manage` | AC4 |
+| Button Tautkan Lokasi (secondary, tab Lokasi only) | – | → Location panel | `calendar:manage` | AC19 |
 | Header menu "Ubah" | – | → Calendar panel (edit) | `calendar:manage` | – |
 
 Empty states: "Belum ada hari pada tahun 2027." with the action "Ajukan Perubahan" for a maker; "Belum ada lokasi yang memakai kalender ini." with "Tautkan Lokasi".
@@ -150,7 +151,7 @@ Batal | Ajukan @primary
 |---|---|---|---|---|
 | Fields | `calendar_id` (select), `reason` (required, 1 to 500 characters) | – | `calendar:manage` | AC3 |
 | Approval flow | the steps of the effective workflow for the calendar (read only) | `GET /api/app/calendar/calendars/{id}` | `calendar:read` | AC8 |
-| Item table | per row: `action` (Tambah, Pindah, Ubah, Hapus), `entry_id` (select of live entries; Pindah, Ubah, Hapus), `entry_date` (new date for Tambah and Pindah), `effect`, `day_type_id`, `name`, `work_from`, `work_until` (Setengah Hari only), `employee_type_ids` (multi-select, empty = semua) | rows kept in the form until `Ajukan` | `calendar:manage` | AC4, AC5, AC16, AC41, AC43 |
+| Item table | per row: `action` (Tambah, Pindah, Ubah, Hapus), `entry_id` (select of live entries; Pindah, Ubah, Hapus), `entry_date` (new date for Tambah and Pindah), `effect`, `day_type_id`, `name`, `work_from`, `work_until` (Setengah Hari only), `employee_type_ids` (multi-select, empty = semua). The form shows only the fields that the action allows (api.md → required and forbidden fields): Tambah shows date, effect, day type, name, and employee types; Ubah shows effect, day type, name, and employee types, and no date; Pindah shows only the target entry and the new date, with the other attributes read-only; Hapus shows only the target entry | rows kept in the form until `Ajukan` | `calendar:manage` | AC4, AC5, AC16, AC41, AC43, AC62, AC63 |
 | Option sources | day types, employee types | `GET /api/app/settings/lookups/reference-lists/day_type` and `/employee_type` | active account | AC4 |
 | Ajukan | all fields and `idempotency_key` | `POST /api/app/calendar/changes`; 201; 422 for BR8, BR22, BR28 shows the message at the row or the field | `calendar:manage` | AC4, AC13, AC33, AC43 |
 
@@ -171,11 +172,13 @@ Tolak | Setujui @primary
 | Element | Data shown or sent | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Key facts | `calendar.name`, `maker` or system, `submitted_at`, `status`, `reason`, `source_run` (link for the origin SYNC) | `GET /api/app/calendar/changes/{id}` | `calendar:read` | AC4, AC37 |
-| Items table | `action`, `entry_date`, `effect`, `day_type.name`, `name`, `work_from`, `work_until`, `employee_types[]`, `result` (applied, none), the source value for a CHANGE or REMOVE | same | `calendar:read` | AC4, AC16, AC38, AC39 |
+| Items table | `action`, `entry_date`, `effect`, `day_type.name`, `name`, `work_from`, `work_until`, `employee_types[]`, `result` (applied, none) | same | `calendar:read` | AC4, AC16, AC38, AC39 |
+| Section "Nilai Sumber dan Riwayat" (read only, below the items) | per item on an entry: the source value (`source.date`, `source.name`, `source.day_kind`) beside the new value, `origin`; at the request level: `proposer` ("Sistem (sinkronisasi)" for SYNC), `decider`, `decided_at` | same (`GET /api/app/calendar/changes/{id}`) | `calendar:read` | AC41, AC57, AC60 |
+| Status SUPERSEDED, EXPIRED, CANCELLED | An `Alert` names the reason: "Digantikan oleh sinkronisasi terbaru.", "Kedaluwarsa karena tanggal sudah dimulai.", "Dibatalkan oleh pengaju." Steps show EXPIRED or SKIPPED | same | `calendar:read` | AC54, AC65 |
 | Steps table | `step_order`, approver label, `status`, `due_at`, `decided_by`, `decided_at`, `reason` | same | `calendar:read` | AC8, AC9, AC12 |
 | Button Setujui (primary, success) | – | → Approve dialog | `calendar:approve`, shown to the holder of the current step who is not the maker | AC4, AC10, AC11 |
 | Button Tolak | – | → Reject dialog | same | AC12 |
-| Header menu "Batalkan Permintaan" | – | → Cancel dialog | `calendar:manage`, the maker only, while pending | AC3 |
+| Header menu "Batalkan Permintaan" | – | → Cancel dialog | `calendar:manage`, the maker only, while pending; never shown for a SYNC request (it has no maker; an approver rejects it) | AC3, AC60 |
 | Message "Menunggu keputusan <langkah>" | – | `Alert` while pending | – | – |
 
 ### Dialogs
