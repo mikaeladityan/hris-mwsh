@@ -252,7 +252,8 @@ Order for the final approval and for the expiry (BR39): the calendar lock, then 
 |---|---|---|
 | `day_type` | reference list kind | `HOLIDAY_NATIONAL`, `COLLECTIVE_LEAVE`, `HOLIDAY_LOCAL`, `HOLIDAY_COMPANY`, `MALL_CLOSURE`, `SUBSTITUTE_WORKDAY` |
 | `calendar.sync.enabled` | parameter, boolean, global | kill switch (BR29) |
-| `calendar.sync.years_ahead` | parameter, integer 0 to 2, seed 1 | years to fetch after the current year |
+| `calendar.sync.years_ahead` | parameter, integer 0 to 2, seed 1 | years to keep after the current year. The source is one ICS file with no year parameter, so the adapter drops the other years |
+| `HOLIDAY_SOURCE_BASE_URL`, `HOLIDAY_SOURCE_TIMEOUT`, `HOLIDAY_SOURCE_MAX_BYTES` | process configuration (not Settings) | the full https URL of the ICS file, the fetch time limit (default 10s), the size cap (default 1048576 bytes) |
 | `calendar.change_approval` | workflow process | see [README](README.md) |
 | `calendar.import.max_rows` | parameter, integer 1 to 2,000, seed 500, global, not sensitive | data rows in one import file (BR45). Planned, delta 2026-12-23 |
 | `calendar.import.max_items` | parameter, integer 1 to 100, seed 100, global, not sensitive | ADD items in one request of an import (BR45). The ceiling 100 is the check `seq BETWEEN 1 AND 100` of `calendar_change_items` and BR22 |

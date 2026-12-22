@@ -123,6 +123,22 @@ Body: `reason` (0 to 500). The decision of any step rejects the request. The cal
 
 Body: none. Only the maker, only while `PENDING`. A conditional `UPDATE` sets `CANCELLED` and its open steps `SKIPPED`. A request with the origin `SYNC` has no maker and answers 409 `NOT_CANCELLABLE` (BR36).
 
+### Notes on endpoints 8 to 13 (built in T13 to T16)
+
+These are accepted deviations and clarifications. The code is the source for the details.
+
+1. Route key and step key. Endpoints 11 and 12 chain `RequirePerm(calendar:approve)`. The service then checks the key of the current step (or the escalation key after `due_at`). An account that decides a step whose key is not `calendar:approve` must hold both keys.
+2. A reject or approve by the maker answers 403. A cancel by an account that is not the maker answers 403. A cancel of a SYNC request answers 409 `NOT_CANCELLABLE` before the maker check.
+3. `CONFLICT` (409) names the first conflicting item only, not the full list.
+4. An approved SYNC `CHANGE` item stores the new source fields (origin `SOURCE`), as flow F2 says.
+5. The escalation key may decide the step only after `due_at` of that step.
+6. The service does not send notifications itself. It calls two ports, `ChangeNotifier` (submit) and `DecisionNotifier` (every other event), inside its transaction. `NewNotifyingService` wires the real notifier (T16).
+7. Notifications (BR17): templates `calendar.change_submitted`, `calendar.change_decided`, `calendar.step_escalated`. A notification is written in a savepoint. A failure is logged and rolls back only the savepoint, so it never rolls back the decision. The insert of the escalation job is not in a savepoint: a failed insert rolls back the whole transaction (J02).
+8. Recipients. Submit and step opening: holders of the step key, the maker left out. Approve, reject, expire: the maker; for a SYNC request, the holders of the first step key (BR36). Cancel: the maker and the holders of the step that waited, both with the decided template. Escalation: the holders of the escalation key.
+9. The routes of endpoints 9 to 13 are rate limited with the global limiter pattern. The limiter is off only when `NODE_ENV` is `test`.
+10. An activity line that a job writes has the email `system` (`LogAsTx`). A request writes the line of the user.
+11. The job kind names `calendar_step_escalation` and `calendar_expire_changes` are constants of `modules/calendar/jobs.go`, not of `platform/jobs`.
+
 ### 14. `GET /source/status`
 
 Answer: `enabled` (the Settings parameter `calendar.sync.enabled`), `configured` (the source host is set), `source_host` (the host name only), `last_success_at`, `last_failure` (`at`, `error_code`, `message`) or null, `next_run_at`.
@@ -142,6 +158,25 @@ Query: `year` (2000 to 2100). Row: `source_date`, `day_kind` (`NATIONAL_HOLIDAY`
 ### 18. `POST /source/csv` (retired)
 
 Replaced by the import type `source`: endpoints 19 and 25 to 28. The built route stays until the rework tasks T52 and T63 and the web rework have moved every caller. The contract task T65 removes it from the spec. Until then it keeps its body: content type `text/csv`, up to 64 KiB, columns `date`, `kind`, `name`, one transaction (BR37), 201 with `run_id`, `status`, `rows_fetched`, `requests_created`, `skipped_overrides`, `skipped_past`, 422 with `errors[]` (`line`, `code`) on a bad file, and 409 `SYNC_RUNNING`.
+
+Built today (T21):
+
+Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 on the whole file first. A bad file answers 422 with `errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path (flow F4): the run of kind `CSV` and its status SUCCEEDED, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference (BR34, BR37). It applies no entry: only the approval does (flow F2). The answer is 201 with `run_id`, `status` (`SUCCEEDED`), `rows_fetched`, `requests_created`, `skipped_overrides`, and `skipped_past`. A company that follows the source and has no approval flow answers 422 `NO_APPROVAL_FLOW` and stores nothing. Any other failed transaction stores nothing, not even the run row, and answers 500 `INTERNAL_ERROR`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. The year coverage of a CSV is the set of years of its dates.
+
+### Notes on endpoints 14 to 18 (built in T19 to T21)
+
+These are accepted deviations and clarifications. The code is the source for the details.
+
+1. Failed-run codes. A promotion that fails stores a short code in the run row: `INVALID_SNAPSHOT`, `DAY_TYPE_MISSING`, `NO_APPROVAL_FLOW`, `TOO_MANY_ITEMS`, `RUN_NOT_ACTIVE`, or `INTERNAL`. A fetch or parse failure stores `SOURCE_FETCH_FAILED` or `SOURCE_PARSE_FAILED`. The status screen maps each code to a fixed Indonesian message. The run row never holds remote text.
+2. A failed fetch or parse sets the run `FAILED`, and the job returns nil. The job does not retry in a loop (J06). The next weekly run or a manual start tries again.
+3. A run ends `SKIPPED` when the kill switch is off or the source has no URL. The worker makes no outbound call then (BR24, BR29).
+4. `next_run_at` in endpoint 14 is null when the kill switch is off.
+5. The worker had no job client. `cmd/worker/jobs.go` builds an insert-only client, so a SYNC request can queue its escalation job in the same transaction (J02).
+6. The route of endpoint 16 allows 5 starts per account in 10 minutes (namespace `calendar-source-run`).
+7. The route of endpoint 18 needs the permission `calendar:manage`. It has no rate limiter: the body limit (64 KiB), the issue cap, and the single active run guard bound the cost.
+8. Platform change for endpoint 18. The Sanitize middleware now allows the content type `text/csv`, and the request validator reads a `text/csv` body as plain bytes (`PlainBodyDecoder`). Without both, a production upload answers 415, and the strict default decoder gives no line numbers.
+9. A bad file lists at most 20 issues (`line`, `code`). Codes: `FILE_TOO_LARGE`, `ENCODING`, `MALFORMED`, `HEADER`, `COLUMN_COUNT`, `DATE_INVALID`, `DATE_RANGE`, `KIND_INVALID`, `NAME_EMPTY`, `NAME_TOO_LONG`, `NAME_FORMULA` (a name that starts with `=`, `+`, `-`, or `@`, AB11), `NAME_CONTROL`, `DUPLICATE_DATE`, `TOO_MANY_DAYS`, `NO_ROWS`. A repeated date is an issue, so the snapshot has one row per date.
+
 
 ### 19. `GET /import/source/template`
 
@@ -251,7 +286,7 @@ The worker follows the pattern of `docs/modules/import-platform/api.md` §2 and 
 | 409 | `SYNC_RUNNING` | A run is `QUEUED` or `RUNNING`. |
 | 409 | `SYNC_DISABLED` | The kill switch is off. |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | The key was used with another body. |
-| 422 | `NO_APPROVAL_FLOW` | The effective workflow has no step. |
+| 422 | `NO_APPROVAL_FLOW` | The effective workflow has no step. Also a CSV upload for a company with no flow. |
 | 413, 415 | – | The CSV is too large or not `text/csv`. |
 | 400 | `IMPORT_FILE_INVALID` | The file is not text CSV, or a line has the wrong number of cells (the platform code). |
 | 400 | `IMPORT_HEADER_INVALID` | A required header is missing, duplicated, or unknown; the header name is in `details` (the platform code). |

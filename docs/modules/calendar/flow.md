@@ -76,7 +76,7 @@ The escalation key may decide the step after `due_at`. The same conditional upda
 
 Expiry rule (BR39):
 
-1. Candidate selection. The job selects the ids of requests with `status = 'PENDING'` whose earliest touched date (rule 3) is not after the latest possible local date in any time zone that a location of the company uses, that is, `now()` converted to the most advanced zone of the active locations of the company. This query is a cheap filter and it may select a request whose date has not begun in every zone. It takes no lock and changes nothing.
+1. Candidate selection. The job selects the ids of requests with `status = 'PENDING'` that touch a date not after the horizon. The horizon is the business date (`BUSINESS_TIME_ZONE`, default `Asia/Jakarta`) plus one day, in keyset batches of 500 by id. The extra day covers a location east of the business zone. This query is a cheap filter and it may select a request whose date has not begun in every zone. It takes no lock and changes nothing.
    1. For each candidate id the job runs one transaction. It takes the calendar lock, then the request row, then the step rows (the same order as the final approval).
    2. Under the locks it reads the status again and checks the touched dates against the business date of each active location of the company in its own time zone (BR8).
    3. Outcome expire: the request is still `PENDING` and a touched date has begun. The job runs `UPDATE calendar_changes SET status = 'EXPIRED', decided_at = now() WHERE id = $1 AND status = 'PENDING'`, sets every open (`WAITING`) step to `EXPIRED` with `decided_by` null in the same transaction, commits, and then notifies.
@@ -85,6 +85,19 @@ Expiry rule (BR39):
 3. A date "touched" by an item is the date of an ADD, the date of the entry of a CHANGE or a REMOVE, and both the old date and the new date of a MOVE. A date has begun when it is not after the most advanced local date of an active location of the company (BR8).
 4. If one touched date has begun, the whole request expires. Reason: the approvers decided on the whole set, and a partial apply would change the meaning of the request. The expiry applies no item.
 5. The open steps become `EXPIRED` with `decided_by` null. The step check of `data.md` allows this.
+
+### Lock order (D12, L061)
+
+Each lock has its own namespace from the registry in `backend-database` → `references/queries.md`. The calendar entries lock is `7_308_001` (key: the calendar id). The submit idempotency lock is `7_308_002`.
+
+| Writer | Order |
+|---|---|
+| Submit (T13) | account row `KEY SHARE`, then `7_308_002`, then `7_308_001` |
+| Final approval (T14) | `7_308_001`, then the request row `FOR UPDATE`, then the step rows |
+| Expiry job (T16), reconcile (T19) | `7_308_001`, then the request row, then the step rows |
+| Approval at an earlier step, reject, cancel, escalation | The request row and the step rows only. No calendar lock |
+
+The escalation job uses one conditional `UPDATE` of the step (`WAITING`, `escalated_at IS NULL`, `due_at` not after now, no earlier step waiting, request `PENDING`). It has no clock skew tolerance. A job that finds 0 rows notifies nobody, so a rerun sends nothing.
 
 ## F4. Source sync (weekly or manual)
 
@@ -105,9 +118,9 @@ sequenceDiagram
     Worker->>DB: run SKIPPED
   else on
     Worker->>DB: run RUNNING
-    Worker->>Src: GET years (timeout, https, public address, no redirect, size cap)
-    Worker->>Worker: shape check of every year, at most 100 days a year
-    alt any year or any check fails
+    Worker->>Src: GET the one ICS file (timeout, https, public address, no redirect, size cap)
+    Worker->>Worker: read the ICS, keep the requested years, shape check, at most 100 days a year
+    alt the fetch or any check fails
       Worker->>DB: run FAILED with error_code, no day stored, snapshot unchanged
     else all years pass
       Worker->>DB: one transaction (BR37)
@@ -117,6 +130,8 @@ sequenceDiagram
     end
   end
 ```
+
+The source is one public ICS file (the Google calendar "Hari libur di Indonesia" in the first deployment). Its URL is `HOLIDAY_SOURCE_BASE_URL`, process configuration. The adapter keeps an event only when the first line of its `DESCRIPTION` is `Hari libur nasional`; a `Perayaan` is an observance and is skipped. A `SUMMARY` that starts with `Cuti Bersama` is `COLLECTIVE_LEAVE`; any other kept event is `NATIONAL_HOLIDAY`. `DTEND` is exclusive, so an event of several days gives one day per date. A date outside the requested years is dropped, not an error.
 
 Diff rules for one calendar:
 
@@ -131,6 +146,17 @@ Diff rules for one calendar:
 A pending SYNC request is superseded on every successful run, so a date is in at most one pending SYNC request and no duplicate exists. A pending MANUAL request is not touched (BR34).
 
 The worker never writes an entry. Approval applies the items (F2).
+
+Notes from the build (T19 to T21):
+
+- A failed fetch or parse sets the run `FAILED` with a short code (`SOURCE_FETCH_FAILED`, `SOURCE_PARSE_FAILED`), and the job returns nil. It does not retry in a loop.
+- A failed promotion rolls back the transaction. The worker then sets the run `FAILED` with the code of the failure (`INVALID_SNAPSHOT`, `DAY_TYPE_MISSING`, `NO_APPROVAL_FLOW`, `TOO_MANY_ITEMS`, `RUN_NOT_ACTIVE`, or `INTERNAL`) in its own transaction.
+- The worker uses an insert-only job client. A SYNC request queues its escalation job in the same transaction as the request (J02).
+- The Monday cron uses the company time zone: `CRON_TZ=<zone> 0 3 * * 1`. The periodic job has a fixed ID and is unique by args and by a one-minute period.
+
+## F5a. Manual CSV upload (built in T21; replaced by the import in F5 after the platform merge)
+
+The route checks size and type, then runs the checks of BR30 on all lines. It saves nothing on a bad file (422 with line numbers). A good file runs one transaction that is the same as the worker path of F4: the run of kind `CSV` set `SUCCEEDED`, the source days, the covered years (the years of the file), and per calendar that follows the source the supersede, the diff, and one new SYNC request. Nothing applies before approval (F2). The answer is 201 with the run id, the status, and the number of requests created. If a company that follows the source has no approval flow, nothing is stored and the answer is 422 `NO_APPROVAL_FLOW`. Any other failed transaction stores nothing and answers 500. A bad file lists at most 20 issues. A run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` first. The upload makes no outbound call.
 
 ## F5. Source CSV import (third round, Q-IMP8)
 

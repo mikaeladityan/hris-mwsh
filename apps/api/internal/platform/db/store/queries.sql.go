@@ -278,6 +278,96 @@ func (q *Queries) ListActAsGrantDivisionIDs(ctx context.Context, accountID strin
 	return items, nil
 }
 
+const listApprovalKeyHolders = `-- name: ListApprovalKeyHolders :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND ($1::text IS NULL OR a.id <> $1::text)
+  AND (p.is_system OR $2::text = ANY(r.permissions))
+  AND (p.is_system OR $3::text = ANY(r.permissions)
+       OR (cardinality($4::text[]) > 0
+           AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) AS c(id)
+                           WHERE NOT EXISTS (SELECT 1 FROM account_companies ac
+                                             WHERE ac.account_id = a.id AND ac.company_id = c.id))))
+ORDER BY a.id ASC
+`
+
+type ListApprovalKeyHoldersParams struct {
+	ExcludeID  pgtype.Text
+	Permission string
+	AllKey     string
+	CompanyIds []string
+}
+
+// The active accounts that hold the key (a system position holds every key) and have every company of
+// the set in scope. `company:access:all` and a system position cover every company. An empty set is a
+// scope not bound to one company: only `company:access:all` or a system position qualify.
+func (q *Queries) ListApprovalKeyHolders(ctx context.Context, arg ListApprovalKeyHoldersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listApprovalKeyHolders,
+		arg.ExcludeID,
+		arg.Permission,
+		arg.AllKey,
+		arg.CompanyIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listApprovalWorkflowSteps = `-- name: ListApprovalWorkflowSteps :many
+SELECT step_order, approver_permission, escalation_permission, time_limit_hours
+FROM workflow_steps
+WHERE version_id = $1
+ORDER BY step_order ASC
+`
+
+type ListApprovalWorkflowStepsRow struct {
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+func (q *Queries) ListApprovalWorkflowSteps(ctx context.Context, versionID string) ([]ListApprovalWorkflowStepsRow, error) {
+	rows, err := q.db.Query(ctx, listApprovalWorkflowSteps, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListApprovalWorkflowStepsRow{}
+	for rows.Next() {
+		var i ListApprovalWorkflowStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.TimeLimitHours,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCatalogParameters = `-- name: ListCatalogParameters :many
 SELECT key, owner_module, name, description, value_type, unit, value_schema, limits, sensitive, scope_levels::text[] AS scope_levels
 FROM settings_parameters
@@ -651,6 +741,133 @@ func (q *Queries) ReadSettingsRevision(ctx context.Context) (ReadSettingsRevisio
 	var i ReadSettingsRevisionRow
 	err := row.Scan(&i.Revision, &i.Writer)
 	return i, err
+}
+
+const resolveApprovalWorkflowVersion = `-- name: ResolveApprovalWorkflowVersion :one
+
+SELECT id, company_id
+FROM workflow_versions
+WHERE process_key = $1 AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR effective_to > $2::date)
+  AND (company_id IS NULL OR company_id = $3::text)
+ORDER BY (company_id IS NULL) ASC
+LIMIT 1
+`
+
+type ResolveApprovalWorkflowVersionParams struct {
+	ProcessKey string
+	OnDate     pgtype.Date
+	CompanyID  pgtype.Text
+}
+
+type ResolveApprovalWorkflowVersionRow struct {
+	ID        string
+	CompanyID pgtype.Text
+}
+
+// Approval steps (ADR 0038, platform/approval) -----------------------------------------------------
+// The version of the company that is effective on the date, else the all-companies version (Settings BR22).
+func (q *Queries) ResolveApprovalWorkflowVersion(ctx context.Context, arg ResolveApprovalWorkflowVersionParams) (ResolveApprovalWorkflowVersionRow, error) {
+	row := q.db.QueryRow(ctx, resolveApprovalWorkflowVersion, arg.ProcessKey, arg.OnDate, arg.CompanyID)
+	var i ResolveApprovalWorkflowVersionRow
+	err := row.Scan(&i.ID, &i.CompanyID)
+	return i, err
+}
+
+const resolveCalendarDays = `-- name: ResolveCalendarDays :many
+
+WITH loc AS (
+    SELECT id, company_id FROM locations WHERE id = $1::text
+),
+days AS (
+    SELECT g.d::date AS day FROM generate_series($2::date, $3::date, interval '1 day') AS g(d)
+),
+matched AS (
+    SELECT DISTINCT ON (e.calendar_id, e.entry_date)
+           e.calendar_id, e.entry_date, e.id, e.effect, e.work_from, e.work_until, e.name, e.day_type_id
+    FROM calendar_entries e
+    JOIN calendar_entry_scopes s ON s.entry_id = e.id AND s.live
+    WHERE e.status = 'LIVE'
+      AND e.entry_date BETWEEN $2::date AND $3::date
+      AND s.scope_key IN ('*', $4::text)
+    ORDER BY e.calendar_id, e.entry_date, (s.scope_key = '*') ASC, e.id ASC
+)
+SELECT days.day::date AS day,
+       a.calendar_id AS assigned_calendar_id, dc.id AS default_calendar_id,
+       m.id AS entry_id, m.effect AS effect, m.work_from, m.work_until, m.name AS entry_name,
+       m.day_type_id, i.code AS day_type_code, i.name AS day_type_name
+FROM days
+CROSS JOIN loc
+LEFT JOIN calendar_location_assignments a ON a.location_id = loc.id AND a.period @> days.day
+LEFT JOIN calendars dc ON dc.company_id = loc.company_id AND dc.is_default
+LEFT JOIN matched m ON m.calendar_id = COALESCE(a.calendar_id, dc.id) AND m.entry_date = days.day
+LEFT JOIN reference_list_items i ON i.id = m.day_type_id
+ORDER BY days.day ASC
+`
+
+type ResolveCalendarDaysParams struct {
+	LocationID     string
+	FromDate       pgtype.Date
+	ToDate         pgtype.Date
+	EmployeeTypeID string
+}
+
+type ResolveCalendarDaysRow struct {
+	Day                pgtype.Date
+	AssignedCalendarID pgtype.Text
+	DefaultCalendarID  pgtype.Text
+	EntryID            pgtype.Text
+	Effect             NullCalendarEffect
+	WorkFrom           pgtype.Time
+	WorkUntil          pgtype.Time
+	EntryName          pgtype.Text
+	DayTypeID          pgtype.Text
+	DayTypeCode        pgtype.Text
+	DayTypeName        pgtype.Text
+}
+
+// Calendar reader (ADR 0038, docs/modules/calendar BR12 to BR14, BR24) --------------------------------------
+// One row per date of [from_date, to_date]. The calendar of a date is the assignment of the location whose period
+// holds the date, else the default calendar of the company of the location (BR12). The query returns both ids and
+// the caller picks the assignment first: both are null when neither exists. An unknown location returns no row.
+// The entry is the LIVE entry of the chosen calendar and date whose scope is `*` or the employee type; a specific
+// scope wins over `*`. Empty `employee_type_id` matches `*` only. The entry columns are null when no entry
+// matches: a normal work day (BR13). It reads only the database (BR24).
+func (q *Queries) ResolveCalendarDays(ctx context.Context, arg ResolveCalendarDaysParams) ([]ResolveCalendarDaysRow, error) {
+	rows, err := q.db.Query(ctx, resolveCalendarDays,
+		arg.LocationID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.EmployeeTypeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResolveCalendarDaysRow{}
+	for rows.Next() {
+		var i ResolveCalendarDaysRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.AssignedCalendarID,
+			&i.DefaultCalendarID,
+			&i.EntryID,
+			&i.Effect,
+			&i.WorkFrom,
+			&i.WorkUntil,
+			&i.EntryName,
+			&i.DayTypeID,
+			&i.DayTypeCode,
+			&i.DayTypeName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertCatalogParameter = `-- name: UpsertCatalogParameter :exec

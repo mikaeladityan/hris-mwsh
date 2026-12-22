@@ -41,7 +41,7 @@ func TestSanitizeChecksTheContentTypeOfAWrite(t *testing.T) {
 			rec := serve(sanitized(), request(method, "/x", "{}", "Content-Type", ct))
 			wantError(t, rec, 415, "AppError", "UNSUPPORTED_MEDIA_TYPE", "Unsupported content type")
 		}
-		for _, ct := range []string{"application/json", "application/json; charset=utf-8", "multipart/form-data; boundary=x", "application/x-www-form-urlencoded"} {
+		for _, ct := range []string{"application/json", "application/json; charset=utf-8", "multipart/form-data; boundary=x", "application/x-www-form-urlencoded", "text/csv", "text/csv; charset=utf-8"} {
 			if rec := serve(sanitized(), request(method, "/x", "{}", "Content-Type", ct)); rec.Code != 200 {
 				t.Fatalf("%s %q: status = %d", method, ct, rec.Code)
 			}
