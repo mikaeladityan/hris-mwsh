@@ -89,7 +89,7 @@ Account re-enable (planned): `/employee/$id` group "Akun" → button "Aktifkan K
 | `/users` (module `user`, touched) | Row note and disabled actions for an employee account | `user:read` | unchanged for other accounts | implemented |
 | `/employee/import` (`app/(application)/employee/import/index.tsx`) | Import wizard; the URL search holds `batch` (the id of the staged batch) so a reload resumes | `employee:import` | Unduh Template, Unggah, Ajukan (`employee:import`) | planned |
 | `/employee/import/batches` | Batch list | `employee:import` or `employee:import:approve` | none | planned |
-| `/employee/import/batches/$id` | Batch detail and result | `employee:import` or `employee:import:approve` | Setujui, Tolak (`employee:import:approve`), Batalkan Batch (`employee:import`, own batch) | planned |
+| `/employee/import/batches/$id` | Batch detail and result; read-only for every reader except the uploader | `employee:import` or `employee:import:approve` (every batch in the company scope) | Setujui, Tolak (`employee:import:approve`), Batalkan Batch and Lanjutkan (`employee:import`, uploader only) | planned |
 | `/employee/$id` (touched) | Group "Akun" shows the due date, the disabled state, and the re-enable button | `employee:read` | Aktifkan Kembali Akun (`employee:manage`) | planned |
 
 The sidebar group "Karyawan" shows when the account holds `employee:read`. `<Can>`, the sidebar, and the route
@@ -263,7 +263,7 @@ Unggah Ulang @muted | Lanjut @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Counts | `total_rows`, `ready_rows`, `duplicate_rows`, `warning_rows`, `error_rows` | `GET /api/app/employee/import/batches/:id` | `employee:import` (own batch) | AC54, AC71, AC72 |
+| Counts | `total_rows`, `ready_rows`, `duplicate_rows`, `warning_rows`, `error_rows` | `GET /api/app/employee/import/batches/:id` | `employee:import` (the wizard opens only a STAGED batch of the own account, AC84) | AC54, AC71, AC72 |
 | Status tabs with counts | tabs Semua, Error, Peringatan, Duplikat, Siap; the tab is the URL param `state` | → rows endpoint | same | AC71 |
 | Row table | `row_number` (first column, bold), `full_name`, `email`, `company_code`, `state` (badge), `issues[]` (column, fixed message; never the cell value, BR28) | `GET /api/app/employee/import/batches/:id/rows?state&page&take&sortBy&sortOrder` | same | AC54, AC55, AC56, AC72 |
 | Alert when `error_rows` > 0 | "Ada N baris error. Perbaiki file lalu unggah ulang." (error `Alert`; Lanjut stays hidden) | – | same | AC64 |
@@ -304,7 +304,7 @@ Table: Referensi | Diunggah | Pengunggah | Baris | Dibuat | Status @table
 | Filter Status | the nine states | filter → same endpoint; URL | same | AC81 |
 | Filter Pengunggah | "Semua" or "Saya" (the own account). Per-person choice is out of scope | filter → same endpoint; URL `uploader=me` | same | AC61 |
 
-A holder of only `employee:import` sees the own batches (the server ignores `uploader=all` for that holder). Empty states: no batch yet ("Belum ada impor." with a link "Impor Karyawan" for `employee:import`); no filter result ("Tidak ada batch yang cocok dengan filter.").
+Read scope (design review r1, finding d2-F1): a holder of `employee:import` or of `employee:import:approve` reads every batch whose resolved companies are all in the company scope of the actor. A batch outside that scope answers 404 and is left out of the list. The filter "Saya" narrows the list to the batches of the own account; it is not a permission. Only the uploader continues, submits, or cancels its own batch (see the batch page). Empty states: no batch yet ("Belum ada impor." with a link "Impor Karyawan" for `employee:import`); no filter result ("Tidak ada batch yang cocok dengan filter.").
 
 ### Import batch `/employee/import/batches/$id` (planned)
 
@@ -328,8 +328,11 @@ Table: Baris | Nama | Email | Perusahaan | Status | Catatan @table
 | Status tabs and row table | as step 2 of the wizard; the rows are gone after the retention (BR36): then the tabs hide and the Alert says "Baris sudah dihapus sesuai masa simpan." | `GET /api/app/employee/import/batches/:id/rows` | same | AC71, AC75 |
 | Setujui (success variant, only for SUBMITTED) | – | → Approve dialog | `employee:import:approve` | AC62, AC66 |
 | Tolak (outline, only for SUBMITTED) | – | → Reject dialog | `employee:import:approve` | AC64 |
-| Batalkan Batch (outline, own batch in STAGED or SUBMITTED) | – | → Cancel dialog | `employee:import` | AC58 |
-| Lanjutkan (link-button, STAGED, own batch) | – | → `/employee/import?batch=<id>` | `employee:import` | AC58 |
+| Batalkan Batch (outline, shown only to the uploader, state STAGED or SUBMITTED) | – | → Cancel dialog | `employee:import` (uploader only) | AC58, AC83 |
+| Lanjutkan (link-button, shown only to the uploader, state STAGED) | – | → `/employee/import?batch=<id>` | `employee:import` (uploader only) | AC58, AC84 |
+| Notice "Belum diajukan" (a STAGED batch that another account uploaded) | "Batch ini belum diajukan oleh <uploader_name>. Anda hanya dapat melihatnya." (info `Alert`). The page is read-only: the header, key facts, status tabs, and the row table show; Setujui, Tolak (the state is not SUBMITTED), Batalkan Batch, and Lanjutkan do not show, and the wizard steps do not show (design review r1, finding d2-F2) | – | `employee:import` or `employee:import:approve` | AC83 |
+
+The detail response carries `uploaded_by_me` (boolean), so the screen decides these controls without a second call. The wizard route `/employee/import?batch=<id>` opens a batch only when it is STAGED and `uploaded_by_me` is true. For any other batch the route shows the standard not-found page (404), and the API answers 403 `FORBIDDEN` when another account calls submit or cancel on the batch (AC84).
 
 Decision dialogs (DS-W04, DS-M03). Each has one primary action.
 
@@ -354,8 +357,8 @@ Role × action. A system position passes every check; it is not listed.
 | re-enable an account (`employee:manage`) | deny | allow | deny | deny | deny | deny | deny |
 | status reasons list (`master-data:manage`) | deny | deny | deny | allow | deny | deny | deny |
 | download template, upload, submit (`employee:import`) | deny | deny | deny | deny | allow | deny | deny |
-| read the own batches, cancel the own batch (`employee:import`) | deny | deny | deny | deny | allow | deny | deny |
-| read every batch of the companies in scope (`employee:import:approve`) | deny | deny | deny | deny | deny | allow | deny |
+| read every batch of the companies in scope (`employee:import` or `employee:import:approve`) | deny | deny | deny | deny | allow | allow | deny |
+| continue, submit, or cancel the batch that the own account uploaded (`employee:import`) | deny | deny | deny | deny | allow | deny | deny |
 | approve or reject a batch (`employee:import:approve`) | deny | deny | deny | deny | deny | allow | deny |
 | change own password (none) | allow | allow | allow | allow | allow | allow | allow |
 

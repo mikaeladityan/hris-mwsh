@@ -49,7 +49,7 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 
 Base path `/api/app/employee/import` and one action under `employees`. Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` (or `RequireAnyPerm`) → guards → `Validate`. The approve and reject routes also run `ForbidActAs` (an act-as token never decides a batch, as the approve routes of `settings`, BR37 there). Every batch endpoint answers 404 for a batch that the actor may not read (BR25, BR30).
 
-Readers: a holder of `employee:import` reads only the batches that its account uploaded; a holder of `employee:import:approve` reads every batch whose resolved companies are all in its company access list. A holder of both reads the union. A batch with a row that names a company outside the list is invisible to that actor (404).
+Readers (design review r1, finding d2-F1): a holder of `employee:import` or of `employee:import:approve` reads every batch whose resolved companies are all in its company access list. A batch with a row that names a company outside the list is invisible to that actor (404). Only the account that uploaded a batch may continue, submit, or cancel it: another account gets 403 `FORBIDDEN` on `submit` and `cancel`. The detail response carries `uploaded_by_me` (boolean) for the screen.
 
 | Method | Path | Purpose | Permission | Success | Errors |
 |---|---|---|---|---|---|
@@ -59,10 +59,10 @@ Readers: a holder of `employee:import` reads only the batches that its account u
 | GET | `/api/app/employee/import/batches` | List; `status`, `uploader` (`me`), `page`, `take`, `sortBy`, `sortOrder` | `employee:import` or `employee:import:approve` | 200 | 401, 403, 422 |
 | GET | `/api/app/employee/import/batches/{id}` | Batch detail: state, counts, companies, template version, `content_hash`, decision and result fields. The screen polls it (BR40) | same | 200 | 401, 403, 404 |
 | GET | `/api/app/employee/import/batches/{id}/rows` | Staged rows, paged, with `state` (`all`, `error`, `warning`, `duplicate`, `ready`), `page`, `take`, `sortBy`, `sortOrder`. Empty after the retention (BR36) | same | 200 | 401, 403, 404, 422 |
-| POST | `/api/app/employee/import/batches/{id}/submit` | STAGED → SUBMITTED. Body: `content_hash`, `warnings_acknowledged` (BR31, BR34) | `employee:import` (own batch) | 200 | 401, 403, 404, 409, 422 |
+| POST | `/api/app/employee/import/batches/{id}/submit` | STAGED → SUBMITTED. Body: `content_hash`, `warnings_acknowledged` (BR31, BR34) | `employee:import` (uploader only) | 200 | 401, 403, 404, 409, 422 |
 | POST | `/api/app/employee/import/batches/{id}/approve` | SUBMITTED → APPROVED and the publish job in one transaction. Body: `content_hash` (BR31, BR32) | `employee:import:approve` | 202 | 401, 403, 404, 409 |
 | POST | `/api/app/employee/import/batches/{id}/reject` | SUBMITTED → REJECTED. Body: `reason` (required, max 500) | `employee:import:approve` | 200 | 401, 403, 404, 409, 422 |
-| POST | `/api/app/employee/import/batches/{id}/cancel` | STAGED or SUBMITTED → CANCELLED, own batch | `employee:import` | 200 | 401, 403, 404, 409 |
+| POST | `/api/app/employee/import/batches/{id}/cancel` | STAGED or SUBMITTED → CANCELLED, uploader only | `employee:import` | 200 | 401, 403, 404, 409 |
 | POST | `/api/app/employee/employees/{id}/account/reactivate` | Enable again an account that the password deadline disabled (BR39). No body | `employee:manage` | 200 | 401, 403, 404, 409 |
 
 The approve call answers 202 with the batch and its state `APPROVED` (queued; the job moves it to `PUBLISHING`). It never answers the HTTP status of the service (L358). A repeated approve answers 409 (the state moved), never a second job (BR35).
@@ -81,7 +81,7 @@ Notification link: the message of the password deadline (BR38) links to `/employ
 | `sortBy` | `created_at`, `status`, `total_rows` | `created_at` |
 | `sortOrder` | `asc`, `desc` | `desc` |
 | `status` | the nine batch states | all |
-| `uploader` | `me` | all (an approver); own batches only (an uploader) |
+| `uploader` | `me` | all batches in the company scope; `me` narrows to the batches of the own account |
 
 `page × take` stays at or below 10,000 (D10, ADR 0013). The rows list has the same window rule, with `sortBy` = `row_number` only.
 
@@ -126,6 +126,7 @@ Notification link: the message of the password deadline (BR38) links to `/employ
 | 400 | `IMPORT_FILE_INVALID` | Not a text CSV, no data row, or a line with the wrong number of cells (AC47, AC51) | planned |
 | 413 | `IMPORT_FILE_TOO_LARGE` | The file is over 2 MiB (BR24, AC47) | planned |
 | 413 | `IMPORT_ROW_LIMIT` | More data rows than `employee.import.max_rows` (BR24, AC46) | planned |
+| 403 | `FORBIDDEN` | `submit` or `cancel` of a batch that another account uploaded (AC83) | planned |
 | 409 | `IMPORT_CONTENT_CHANGED` | The `content_hash` of the body differs from the staged rows (BR31, AC65) | planned |
 | 409 | `CONFLICT` | The batch state does not allow the call (AC58, AC74); the account is not locked or the employee is not ACTIVE (AC79) | planned |
 | 422 | `IMPORT_NOT_SUBMITTABLE` | A submit with error rows, or with no creatable row (BR31, AC64, AC73) | planned |
