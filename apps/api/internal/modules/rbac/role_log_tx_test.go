@@ -13,7 +13,12 @@ func TestBRL8_TheRoleChangeRowCarriesTheCompaniesOfTheAccount(t *testing.T) {
 
 	got := queryString(t, w.e.pool, `SELECT string_agg(COALESCE(company_id, '<none>'), ',' ORDER BY company_id) FROM logging_activities
 		WHERE description LIKE 'Akun %ditetapkan ke jabatan%'`)
-	if want := w.x + "," + w.y; got != want {
+	// The company ids are random UUIDs and the query orders them, so the expected pair is ordered the same way.
+	want := w.x + "," + w.y
+	if w.y < w.x {
+		want = w.y + "," + w.x
+	}
+	if got != want {
 		t.Fatalf("role change rows carry %q, want one row for each company of the account (%q)", got, want)
 	}
 }
