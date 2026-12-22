@@ -160,3 +160,14 @@ The version status that the screens show (Terjadwal, Berlaku, Berakhir, Dibatalk
 - A master data item in use cannot be deleted (BR31): FK RESTRICT; the service maps the violation to 409.
 - A location type item is of kind `location_type`, and an employee type scope is of kind `employee_type`: composite FKs with a constant kind column.
 - A replayed write returns the first result; the same key with another body gets 409 (S11): `settings_requests` in the same transaction as the effect.
+
+## Delta: Data Master import
+
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). No new table and no column. The preview rows live in the cache of `platform/csvimport`; the run state and result live in River and the platform record (the platform owns any table; see its `data.md`).
+
+Inspected: `companies`, `locations`, `reference_list_items` (`apps/api/migrations/00003_settings.sql:21-110`). Their keys fit the import: `companies_code_key`, `locations_company_id_code_key`, `reference_list_items_kind_code_key`. Each key makes `ON CONFLICT` possible, so D03 needs no check-then-act.
+
+| Item | Delta |
+|---|---|
+| Parameter `master_data.import.max_rows` | Integer 1 to 5,000, seed 1,000, global scope only, not sensitive, no approval flow. Registered in `apps/api/internal/platform/hrsettings/hrsettings.go` (BR43) |
+| Delete strategy | Unchanged (D11, BR31). The import deletes and deactivates nothing (BR47) |

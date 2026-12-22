@@ -466,6 +466,128 @@ Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-g
 
 Ready: 2026-12-23, user.
 
+## Delta: Data Master import
+
+Status: `planned` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md)). Tier Full. Branch `feature/master-data-import`. Requirement of the user (2026-12-23): add CSV import to every module that can use it, use a queue when the work is heavy, show a loader in the frontend, and give a CSV template to download. The user decided to add the import to Data Master as a new feature.
+Design scope: `product`. This README holds the shared rules (BR41–BR58). The lists that other modules own have their own rows: [`organization`](../organization/README.md) (Jenis Kontrak, BR27–BR30) and [`rbac`](../rbac/README.md) (Divisi, Posisi, BR9–BR12).
+Platform: the import uses the shared platform of `feature/csv-import-platform` (Go package `apps/api/internal/platform/csvimport`; web parts in `apps/web/src/components/import/`). This job writes no second parser and no second upload component. The parts that this job needs are listed in [`flow.md`](flow.md) → Delta: Data Master import.
+
+### Import: problem and impact
+
+- Problem: an administrator who sets up a deployment, or who moves data from a legacy system, adds each company, location, and list item by hand in a side panel. A deployment has tens of locations and dozens of list items.
+- Who has it: the master data administrator (`master-data:manage`) and the account that keeps the organization structure (`system:division:manage`, `system:position:manage`).
+- Outcome: the administrator downloads a template, fills it in a spreadsheet, uploads the CSV, sees each row checked, starts the import, sees a loader with progress, and reads a result with counts and the failed rows.
+- Success signal: a file of 1,000 rows imports with no timeout and no second pass; running the same file twice makes no duplicate; a row that breaks a rule is named by its row number.
+- Non-goals: XLSX; import of Jabatan (Role) and its permission keys (a privilege path, S14); deactivate, reactivate, or delete by import; import of an account, an employee, a contract, or an assignment; export that round-trips into the import; a second pipeline per list; a new permission key (MQ2).
+- Affected modules and data: `settings` (companies, locations, five reference lists; one Settings parameter), `organization` (contract types), `rbac` (divisions, positions), `platform/csvimport` (shared parts), River worker (three job kinds), `apps/web` (an import page per list, a button on each tab). No new table of this job (the platform owns any run table).
+
+### Import: codebase findings
+
+- Master data lives in three modules, not one. Companies, locations, and the reference lists are in `settings` (`apps/api/internal/modules/settings/service_masterdata.go`). Contract types are in `organization` (`docs/modules/organization/api.md:19-21`). Divisions and positions are in `rbac` (`apps/api/internal/modules/rbac/service_division.go:180`, `service_position.go:59`), and their screen is Struktur Organisasi at `/settings`, not a Data Master tab (BR39; AC57 says `/master-data/positions` answers not found).
+- A module never imports another module (`apps/api/internal/modules/doc.go`, A04). One import module that writes all tables would copy the create rules of three modules.
+- The create rules already live in services: `CreateCompany` needs `company:access:all` (`service_masterdata.go:126-131`); `CreateLocation` needs a company in the actor scope and an active `location_type` item (`:326-385`); `CreateReferenceItem` checks the kind and the code format (`:539-585`); `CreateDivision` takes `lockDivisionTree`, checks the parent and the sibling name, and makes the slug (`service_division.go:180-216`); `CreatePosition` takes `lockPositionOrder`, checks the name, and sets the next rank (`service_position.go:59-94`).
+- Keys: company `code` is unique (`00003_settings.sql:31`); location `(company_id, code)` is unique (`:98`); reference item `(kind, code)` is unique (`:71`); contract type `lower(name)` is unique (`00007_organization.sql`, `contract_types_name_lower_key`); division name is unique per parent, case-insensitive (rbac BR8); position name is unique only by the service lock (no database constraint, `service_position.go:106`).
+- Divisions have no unique name across parents, so a bare parent name can be ambiguous (rbac BR8, AC11).
+- The code of a company, a location, and a list item never changes after create (`UpdateLocation` comment; `UpdateReferenceItem` comment). The code is the natural key of an update.
+- An `assignment_type` item has no use until Settings holds its priority (organization BR2).
+- No import code exists in HRIS yet. Employee import is designed on `feature/employee-import` and is not merged; it uses a staging table and an approval, which master data does not need.
+- Development data: not read. No rule here depends on it.
+
+Practice (accessed 2026-12-23):
+- Practice: validate and show errors per row before any write; run the load as a background job with progress. Source: the repo skill `import-pipeline` (preview → execute → status) [Certain for the repo rule]. External ERP practice was not searched in this session [Menebak that it agrees].
+- Practice: a re-runnable load uses a natural key and "skip existing" or "update existing", so one file runs twice with no duplicate. Source: PostgreSQL `INSERT … ON CONFLICT`, <https://www.postgresql.org/docs/current/sql-insert.html> [Certain].
+- Practice: CSV cells that start with `=`, `+`, `-`, `@`, tab, or CR can run as a formula when a spreadsheet opens a later export. OWASP CSV Injection, <https://owasp.org/www-community/attacks/CSV_Injection> [Certain].
+
+Recommendation: each owner module imports its own lists, with its own routes and one River job kind, on the shared platform. One mode per file: `skip` (default) or `update`, for the lists that have a code key; divisions and positions are create-only. The import never changes `active`. The job always runs in the queue.
+
+### Import: business rules
+
+Terms: a "list" is one of the ten master data lists of BR39 plus divisions and positions. A "key" is the natural key that matches a row to a record. A "row error" stops that row only.
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR41 | One import is one CSV file for exactly one list. The list comes from the page where the import starts. The file is UTF-8 (a byte-order mark is allowed), has one header row, and uses a comma or a semicolon. No other file type is accepted. The header names are the columns of `api.md` → Import columns; an unknown, missing, or repeated header answers 400 and names the header. A header such as `active`, `id`, or `deleted_at` is unknown (mass assignment). | User requirement 2026-12-23; `import-pipeline`; platform | platform reader + service | planned |
+| BR42 | Execute always runs in a River job, also for a small file. There is no synchronous write path. The state is `queued`, `active`, `completed`, or `failed`, with a progress value of 0 to 100. The page polls the status and shows a loader with the progress until the state is `completed` or `failed`. | User requirement 2026-12-23 (queue, loader); `import-pipeline` anti-pattern "bulk insert in the request" | River worker | planned |
+| BR43 | A file has at most `master_data.import.max_rows` data rows. The value is a Settings parameter (global scope, integer, seed 1,000, range 1 to 5,000). The file size limit is the fixed limit of the platform (S06). A file over a limit answers 413 before any row check, and no preview exists. | User requirement ("limits as parameters"); S06 | service | planned |
+| BR44 | The template download returns a CSV file with the header row of the list and one comment row `#CONTOH` with made-up values. The file has a byte-order mark and CRLF line ends. The header is the same ordered list that the validator reads. The comment row is not data and does not count (platform rule). The download needs the same key as the import and writes no activity line. | User requirement; `import-pipeline` | service + contract | planned |
+| BR45 | A key matches a row to a record. Mode `skip` (default): a row whose key exists is not written and counts as `skipped`. Mode `update`: a row whose key exists updates the columns of its list (`api.md` → Import columns) and counts as `updated`. A row whose key is new creates a record and counts as `created`. Companies, locations, the five reference lists, and contract types have both modes. Divisions and positions have no mode: an existing name is `skipped`. | Design (MQ3, MQ5) | service | planned |
+| BR46 | In mode `update`, a column that is empty keeps the stored value; the import never clears a value. The import never changes a key, the company of a location, or `active`. A required column that is empty makes a row error in every mode. | Design | service | planned |
+| BR47 | The import never deactivates, reactivates, or deletes a record, and the file has no `active` column. A new record is active. The administrator deactivates or deletes a record on the list (BR31). | Task rule of the user's coordinator (2026-12-23) | service + contract | planned |
+| BR48 | A reference in a row uses a code or a name, never an id: `company_code` (a company in the access list of the actor), `location_type_code` (an active item of the kind `location_type`). A reference that does not exist, is out of scope, or is inactive gives one row error that does not tell which of the three it is (S05). | Design; ADR 0035; BR32 | service | planned |
+| BR49 | A row follows the rules of the manual create and update of its list (code format, name length, time zone, name uniqueness, slug, locks). The import calls the same service functions, with the chunk transaction. It owns no second copy of a rule. A row that the manual form refuses with 422 or 409 is a row error with the same text. | Coding guideline 3 (DRY) | service | planned |
+| BR50 | Preview parses the file, checks every row, and checks the keys and the references with batched queries (`= ANY($1)`, D09). It reports counts of rows to create, update, skip, and reject, and the row errors with row number and column. A key that appears twice in the file makes the second row a row error. The preview stores the normalized rows in the cache of the platform, owned by the uploader, with a time to live. | `import-pipeline`; D09 | service | planned |
+| BR51 | Execute writes the rows that had no row error in the preview. It does not write a rejected row. The worker reads the rows from the cache, resolves the references again for each chunk, writes chunks of at most 500 rows (one `db.InTx` per chunk), and updates the progress after each chunk. A reference that vanished between preview and execute makes that row `failed` with a fixed text. A key that another writer created in the meantime counts as `skipped`. The result holds the counts `created`, `updated`, `skipped`, `rejected`, and `failed`, and the rows of `rejected` and `failed` with their reason. | `import-pipeline` (J04, J06, D03, D09) | River worker | planned |
+| BR52 | Only one import of a list runs at a time. A second execute for the same list while one is `queued` or `active` answers 409. Imports of different lists run in parallel. A second execute of the same `import_id` returns the same job (unique by `import_id`). | J03; the division tree lock and the position order lock | `InsertTx` unique args | planned |
+| BR53 | No new permission key. A route needs the key that the manual write of its list needs, plus the company rule: companies, locations, reference lists, and contract types need `master-data:manage`; the companies import also needs `company:access:all` (BR27); a location row needs its company in the access list of the actor (BR26); divisions need `system:division:manage`; positions need `system:position:manage`. The template, preview, execute, and status routes of a list all use that key. | `backend-auth`; BR27; MQ2 | `RequirePerm` + service | planned |
+| BR54 | Preview and status are visible only to the uploader. Another account, also with the same key, gets 404. | S05 | service | planned |
+| BR55 | Execute writes one activity line when it enqueues (list, mode, row counts) and the worker writes one line when it finishes (the five counts). Neither line holds a cell value. The line of a manual create is not repeated per row. | S02; Clarification A-LOG | service | planned |
+| BR56 | A cell in a text column that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return is a row error (platform check). It protects the later export of the same data. | OWASP CSV Injection | platform | planned |
+| BR57 | Each Data Master tab shows a secondary action "Impor CSV" beside its primary action. It shows only for an actor who holds the key of BR53 for that list. The button opens the import page of the list. `<Can>` and the route guard are UX only; the API decides. | `ui.md` → Import | web (UX) | planned |
+| BR58 | After the state `completed` or `failed`, the page shows the result and invalidates the list queries once per `import_id`. An `assignment_type` import that created at least one record shows the notice "Tipe penempatan baru belum bisa dipakai sampai prioritasnya diisi di Pengaturan" (organization BR2). | `import-pipeline` (FD05) | web | planned |
+
+### Import: acceptance criteria
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC62 | BR57 | Given an account with `master-data:manage` only, when it opens `/master-data/locations`, then the button "Impor CSV" shows beside "+ Tambah Lokasi". On `/master-data/companies` the button is absent, because the account lacks `company:access:all`. | `/master-data/$list` | component test |
+| AC63 | BR44 | Given the list `locations`, when the administrator downloads the template, then the first row is `company_code`, `code`, `name`, `location_type_code`, `time_zone` in this order, the second row starts with `#CONTOH`, the file starts with a byte-order mark, the line ends are CRLF, and no activity line exists. | `/master-data/import/$list` | service test + UI test |
+| AC64 | BR43 | Given `master_data.import.max_rows` = 1,000, when a file has 1,001 data rows, then the reply is 413 and no preview exists. A file of 1,000 rows is accepted. | `/master-data/import/$list` | service test |
+| AC65 | BR45 | Given company `MDL` exists and `FLB` does not, when a file with both codes runs in mode `skip`, then `FLB` is created, `MDL` is not changed, and the result says created 1, skipped 1. | `/master-data/import/companies` | service test |
+| AC66 | BR45, BR47 | Given an inactive company `MDL`, when a file with `MDL` and a new `legal_name` runs in mode `update`, then the legal name changes, the company stays inactive, and the result says updated 1. | `/master-data/import/companies` | service test |
+| AC67 | BR46 | Given location `JKT` with the time zone `Asia/Jakarta`, when a row of mode `update` has an empty `time_zone`, then the time zone stays. A row with an empty `name` for a new code is a row error. | `/master-data/import/locations` | service test |
+| AC68 | BR48, BR54 | Given actor A with company X only, when a location row names the code of company Y, then the row error is the same text as for an unknown company code, and no location is written. | `/master-data/import/locations` | service test |
+| AC69 | BR48 | Given the location type item `HQ` is inactive, when a location row uses `HQ`, then the row has an error. | `/master-data/import/locations` | service test |
+| AC70 | BR50 | Given a file where the key `JKT` of company X appears in rows 2 and 5, when the preview runs, then row 2 is valid and row 5 has an error that names row 2. | `/master-data/import/locations` | service test |
+| AC71 | BR49 | Given a location row with the time zone `Mars/Base`, then the preview shows the same message as the manual form, and a code `jkt` in lower case is a row error like in the manual form. | `/master-data/import/locations` | service test |
+| AC72 | BR51 | Given a valid preview with 3 location rows, when company Y is deleted before the job runs, then the rows of Y are `failed`, the others are `created`, and the result lists the failed rows. | `/master-data/import/locations` | job test (held write) |
+| AC73 | BR51 | Given a preview with 2 valid rows and 1 row error, when the administrator executes, then 2 records exist, the result says rejected 1, and the row error stays in the result. | `/master-data/import/$list` | service test |
+| AC74 | BR52 | Given an import of `locations` is `queued`, when a second execute for `locations` arrives, then the reply is 409. An execute for `work-arrangements` at the same time is accepted. Two executes of the same `import_id` return one job. | `/master-data/import/$list` | service test |
+| AC75 | BR54 | Given actor A uploaded a preview, when actor B with the same key reads its preview or status, then the reply is 404. | – | service test |
+| AC76 | BR41 | Given a file with the header `active`, when it is uploaded, then the reply is 400 and names `active`. A file with a missing required header answers 400 and names it. | `/master-data/import/$list` | service test |
+| AC77 | BR53 | Given an account without `master-data:manage`, when it calls the template, preview, execute, or status route of a settings list, then each reply is 403 (401 without a session). An account with `master-data:manage` and without `company:access:all` gets 403 on the companies routes. | – | route test |
+| AC78 | BR42 | Given an import in the state `active` with progress 40, when the page polls, then the page shows a progress bar at 40 and a loader label. At `completed` the polling stops and the result shows. | `/master-data/import/$list` | UI test |
+| AC79 | BR58 | Given a `completed` import of `work-arrangements`, then the list query of that list refreshes once. Given an `assignment-types` import that created 2 items, then the notice of BR58 shows. | `/master-data/import/$list` | UI test |
+| AC80 | BR55 | Given an import that created 3 records, then one activity line exists at enqueue and one at finish, and neither holds a cell value. | – | service test |
+| AC81 | BR45 | Given the same file runs twice in mode `skip`, then the second result says created 0 and skipped = the row count; no record is duplicated. | `/master-data/import/$list` | service test |
+| AC82 | BR56 | Given a text cell `=cmd()`, then the row is a row error. | `/master-data/import/$list` | service test |
+
+QA scope: black box AC62–AC82 plus the shared cases of `.agents/skills/import-pipeline/references/tests.md`; white box BR41–BR58. The job `master-data-import` adds these to AC1–AC61 and BR1–BR40.
+
+### Import: abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB13 | Mass assignment | A column `active`, `id`, `company_id`, or `deleted_at` in the file | 400 with the header name | BR41, BR47 | AC76 | planned |
+| AB14 | Cross-company import | HR of company X puts a location row for company Y | The same row error as an unknown code; nothing written | BR48 | AC68 | planned |
+| AB15 | Company by a company admin | An account without `company:access:all` imports companies | 403 on every route | BR53 | AC77 | planned |
+| AB16 | Formula cell | A name starts with `=` and a later export opens in a spreadsheet | Row error | BR56 | AC82 | planned |
+| AB17 | Preview theft | Account B reads the preview or status of account A | 404 | BR54 | AC75 | planned |
+| AB18 | Double execute | The user clicks Execute twice, or two tabs execute one `import_id` | One job; a second list import answers 409 | BR52 | AC74 | planned |
+| AB19 | Oversized file | A 2 GB file, or 10 million rows | 413 before row checks; the request body limit stops the upload | BR43 | AC64 | planned |
+| AB20 | Privilege path by Jabatan | A file tries to create a Jabatan (Role) with permission keys | No such list or column; the import has no Role | Non-goals | – | planned |
+
+### Import: coverage
+
+C1 Clear. C2 Clear (BR53, MQ2 open). C3 Clear. C4 Clear (BR41–BR58, AC62–AC82). C5 Clear (BR45–BR47). C6 Clear (the four job states, BR42). C7 Partial (MQ3: where divisions and positions get their entry; page or dialog is a design decision in `ui.md`). C8 Clear (AB13–AB20). C9 Clear (River, BR42, BR52). C10 Clear (BR43, S06). C11 Clear. C12 Clear (terms: "impor", "templat", "dilewati", "ditolak", "gagal"). C13 Clear (AC62–AC82).
+
+### Import: clarifications
+
+Session 2026-12-23:
+- A1 (user requirement, verbatim in the job brief): CSV import for every module that can use it; a queue when heavy; a loader in the frontend; a downloadable CSV template. The user decided to add Data Master import as a new feature.
+- A2 (decision of the user's coordinator for this job): per list, decide create only or create and update, the parent references, and that deactivation is not by import. The answers are BR45–BR48.
+- A-LOG ASSUMPTION: the activity log holds one summary line per execute and one per finish, not one line per row (BR55). A manual create writes one line per record. [Menebak] → open question MQ4.
+- ASSUMPTION: header names are lower-case snake case like the employee import columns, and the reader compares them without regard to case. [Menebak]
+- ASSUMPTION: the row limit seed is 1,000 and its range is 1 to 5,000. About 350 employees exist today; a master data file with more than 1,000 rows is not expected. [Menebak]
+- ASSUMPTION: the import page is a page, not a dialog, because the preview table can hold 1,000 rows (`ui.md` → Screen design decisions). The start bundle can change it.
+
 ## Open questions
 
-- None.
+Each question has options and a recommendation. The user answers; nothing here is decided for the user.
+
+| ID | Question | Options | Recommendation |
+|---|---|---|---|
+| MQ1 | How does a division row name its parent? (rbac BR9) | 1. `parent_path`: the full path of names, such as `Operasi > Gudang`. 2. `parent_name`: one name; an ambiguous name is a row error. 3. `parent_slug`: the system slug. | 1. A path is unique because a division name is unique per parent, so no file hits a dead end. Option 2 cannot name a parent whose name exists twice. Option 3 asks the user for a value that the system makes. |
+| MQ2 | Which key guards an import? | 1. The key of the manual write of the list (BR53). 2. A new key `<module>:import` per module (`master-data:import`, `system:division:import`, `system:position:import`). | 1. An import is many manual creates; it gives no new power. A new key adds three keys and their scope entries and cannot widen what the administrator can do. Risk of 1: one key allows bulk creation. |
+| MQ3 | Where do divisions and positions get their import entry? | 1. In Struktur Organisasi (`/settings`), in the chart toolbar, with the keys of `rbac`. 2. As new Data Master tabs. | 1. BR39 fixes eight Data Master tabs and AC57 says `/master-data/positions` answers not found. Option 2 reverses that user decision and needs `master-data:manage` to cover `system:*` data. |
+| MQ4 | How many activity lines does one import write? | 1. Two summary lines (BR55). 2. One line per created or updated record, like the manual write. | 1. 1,000 lines in one job add load and no detail that the result lacks. Risk of 1: a later audit sees the counts, not each record; the result rows and the stored file are not kept. |
+| MQ5 | What happens to a row error? | 1. Execute writes the valid rows and reports the rejected ones (BR51). 2. Execute is blocked until the file has no row error (all or nothing). | 1. For master data a row has no link to another row, and the skip mode makes a second run safe. Risk of 1: a partial load. Employee import chose option 2 because rows link to accounts. |

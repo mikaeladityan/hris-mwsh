@@ -560,3 +560,105 @@ whose answer was lost follows DS-M07 with "Kirim Ulang" and the same `idempotenc
 Success toasts (DS-W03): "Versi dijadwalkan", "Versi dikoreksi", "Versi dibatalkan", "Perubahan diajukan",
 "Perubahan disetujui", "Perubahan ditolak", "<Objek> ditambahkan", "<Objek> disimpan", "<Objek> diaktifkan", "<Objek>
 dinonaktifkan", "<Objek> dihapus", "Akses perusahaan disimpan".
+
+## Import (Data Master) — planned
+
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR58. The same page serves the lists of `organization` (Jenis Kontrak, [`ui.md`](../organization/ui.md) → Import) and, with another route, the lists of `rbac` ([`ui.md`](../rbac/ui.md) → Import). The shared parts come from `apps/web/src/components/import/` (platform: `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors`; the step shell is need N7 of `flow.md`).
+
+### Screen design decisions
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Page or dialog | A page: `/master-data/import/$list` | The preview shows up to 1,000 rows and a row error table; a side panel holds at most 6 fields (DS-F). The user can change this at the start bundle |
+| Where the entry sits | A secondary button "Impor CSV" in the title row of each tab, left of the primary "+ Tambah <Objek>" | One primary action per screen (DS-F02). The button opens the page of the open tab |
+| Floorplan | A wizard of four steps on one page: Unggah → Periksa → Proses → Hasil | One import has one flow; the step names show where the user is |
+| Template | Button "Unduh Templat" in the upload step, next to the upload control | User requirement |
+| Mode choice | A radio group in the preview step: "Lewati data yang sudah ada" (default), "Perbarui data yang sudah ada". Divisi and Posisi show no radio | BR45 |
+| Loader | `ImportProgress`: a progress bar with the label "Memproses impor… 40%" and the count of processed rows; the page stays open or can reload | User requirement; BR42 |
+| Reload during the run | `import` (the `import_id`) is a URL search param after execute; a reload resumes the polling | A long run must survive a reload |
+| Result | Four counts (dibuat, diperbarui, dilewati, ditolak) plus "gagal" when above 0, and a table of the rejected and failed rows | BR51 |
+| Message channel | Toast for "Impor dimulai" and a failed job; the row errors and the result stay inline (DS-M) | `docs/DESIGN.md` message channel |
+| List mode | The preview table is paged by 50 rows in the browser (the rows are already loaded); the result table the same | No new list screen; no server paging (the preview holds at most 1,000 rows) |
+
+### Screen flow
+
+```mermaid
+flowchart LR
+    L["/master-data/$list (tab)"] -->|"Impor CSV"| U["Step 1 Unggah"]
+    U -->|"Unduh Templat"| T[CSV file]
+    U -->|"file chosen"| P["Step 2 Periksa"]
+    P -->|"Mulai Impor"| R["Step 3 Proses (loader)"]
+    P -->|"Ganti File"| U
+    R -->|"completed or failed"| D["Step 4 Hasil"]
+    D -->|"Kembali ke daftar"| L
+    D -->|"Impor file lain"| U
+```
+
+Entry point: the master data administrator, from any tab of Data Master. The tab `Perusahaan` shows the button only with `company:access:all` too (BR53).
+
+### Import page `/master-data/import/$list`
+
+Floorplan: wizard page. Title "Impor <Objek>" (for example "Impor Lokasi"), a back link "Kembali ke <Objek>", the four steps in a stepper.
+
+```wireframe
+Impor Lokasi | Kembali ke Lokasi
+Unggah > Periksa > Proses > Hasil
+Impor Perusahaan dan Tipe Lokasi lebih dulu. @muted
+Unduh Templat @secondary
+Upload: Pilih file CSV atau seret ke sini (batas ukuran dan jumlah baris dari server)
+Kolom wajib: company_code, code, name, location_type_code, time_zone @muted
+```
+
+```wireframe
+Impor Lokasi | Mulai Impor @primary
+Unggah > [Periksa] > Proses > Hasil
+Ringkasan: 120 baris | 100 dibuat | 15 diperbarui | 3 dilewati | 2 ditolak
+( ) Lewati data yang sudah ada   (x) Perbarui data yang sudah ada
+Tampilkan: Semua | Bermasalah
+Table: Baris | Aksi | Kode | Nama | Pesan | @table
+Ganti File @secondary
+```
+
+```wireframe
+Impor Lokasi
+Unggah > Periksa > [Proses] > Hasil
+Memproses impor… 40%
+Progress bar @primary
+480 dari 1.000 baris diproses @muted
+```
+
+```wireframe
+Impor Lokasi | Kembali ke daftar @primary
+Unggah > Periksa > Proses > [Hasil]
+Selesai: 100 dibuat | 15 diperbarui | 3 dilewati | 2 ditolak | 0 gagal
+Table: Baris | Status | Kode | Alasan @table
+Impor file lain @secondary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Button "Impor CSV" (on each tab) | – | navigate to `/master-data/import/<list>` | `master-data:manage` (companies also `company:access:all`) | AC62 |
+| Hint per list | text per list ("Impor Perusahaan dan Tipe Lokasi lebih dulu." on Lokasi) | – | – | – |
+| Button "Unduh Templat" | file name `template-impor-<list>.csv` | `GET /api/app/settings/master-data/import/{list}/template` (BFF server function) | same | AC63 |
+| Upload panel | file name, size; limits from the response of the platform | `POST /api/app/settings/master-data/import/{list}/preview` (BFF file route) | same | AC64, AC76 |
+| Preview summary | counts `create`, `update`, `skip`, `reject`, total rows | from the preview reply | same | AC65, AC73 |
+| Mode radio | `skip` or `update` | – (sent at execute) | same | AC65, AC66 |
+| Preview table | `row_number`, `action`, key columns, `errors[].message` | from the preview reply; filter "Bermasalah" is local | same | AC70, AC71 |
+| Button "Mulai Impor" | – | `POST /api/app/settings/master-data/import/{list}/execute` | same | AC74 |
+| Loader | `state`, `progress`, processed rows | `GET /api/app/settings/master-data/import/{list}/status/{import_id}` every 2 s until `completed` or `failed` | same | AC78 |
+| Result counts and table | `created`, `updated`, `skipped`, `rejected`, `failed`; rows with `row_number`, key, reason | from the status reply | same | AC72, AC73, AC79 |
+| Notice for `assignment-types` | text of BR58 | – | – | AC79 |
+| Buttons "Kembali ke daftar", "Impor file lain" | – | navigate | – | – |
+
+States: upload step "Belum ada file."; uploading shows a skeleton of the summary; preview error (400, 413) shows an inline alert with the server message and keeps the upload step; a 409 on execute shows "Impor <objek> lain sedang berjalan. Tunggu sampai selesai."; a `failed` job shows the fixed reason and the counts of the chunks that were written; an expired preview (400) shows "Pratinjau kedaluwarsa. Unggah file lagi."
+
+Texts are Indonesian (DS-W); the exact wording follows `docs/DESIGN.md` → Screen Patterns (DS-W) at build time.
+
+Permission matrix (rows added to the Data Master matrix):
+
+| Action (permission) | Master data admin | Master data admin without `company:access:all` | Settings maker or checker | Other account |
+|---|---|---|---|---|
+| Open the import page, download the template, upload, execute, read the status of a list except companies (`master-data:manage`) | allow | allow | deny | deny |
+| The same for companies (`master-data:manage` and `company:access:all`) | allow | deny | deny | deny |
+
+`<Can>` and the route guard hide the button and refuse the page; `RequirePerm` in the API is the authority.

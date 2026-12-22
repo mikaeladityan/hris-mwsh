@@ -134,8 +134,49 @@ version. The client reads the status code, not a flag, to choose the next screen
 | 422 | `VALIDATION_ERROR` | Value outside its schema (BR3, AC3, AC4); scope level not allowed (BR4, AC5); start date already begun at an active location (BR9, AC14); no reason (BR19, AC26); unknown placeholder (BR24, AC30); location without time zone or with an unknown zone (BR29, AC35) |
 | 429 | `TOO_MANY_REQUESTS` | Approval password limiter (AB9) |
 
+## Import (Data Master) — planned
+
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR58. All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01). The request and response types that every import shares (preview, execute, status, result, row error) come from the contract of the platform (`feature/csv-import-platform`, `components/import.yaml`; the schema names below are the names this job needs, to be matched to the platform spec). A mutating route writes the activity log (S02, BR55).
+
+`{list}` is one of `companies`, `locations`, `location-types`, `employee-types`, `work-arrangements`, `assignment-types`, `status-change-reasons`: the same values as `MASTER_DATA_LISTS` in the web app. Another value answers 404.
+
+| Method | Path | Permission | Consumer | Notes | AC |
+|---|---|---|---|---|---|
+| GET | `/api/app/settings/master-data/import/{list}/template` | `master-data:manage` (+ `company:access:all` for `companies`) | Button "Unduh Templat" | CSV, BOM, CRLF; header row and one `#CONTOH` row; no activity line | AC63, AC77 |
+| POST | `/api/app/settings/master-data/import/{list}/preview` | same | Upload step | Multipart `file`. 201 with `import_id`, counts per action, `rows[]` (`row_number`, `action` = create, update, skip, or reject; `key`; `errors[]` with `column` and `message`). 400 header or file; 413 size or rows | AC64, AC70, AC71, AC76 |
+| POST | `/api/app/settings/master-data/import/{list}/execute` | same | Button "Mulai Impor" | Body `import_id`, `mode` = `skip` or `update`. 202 with `import_id`, `state`. 400 or 404 for an expired or foreign `import_id`; 409 when a run of this list is `queued` or `active` | AC65, AC66, AC74 |
+| GET | `/api/app/settings/master-data/import/{list}/status/{import_id}` | same | Loader and result | `state`, `progress` 0–100, `failed_reason` (fixed text), `result` (counts and the rows of `rejected` and `failed`). Uploader only, else 404 | AC72, AC75, AC78 |
+
+No route returns a preview by id: the preview stays in the page state. The page keeps `import_id` in its URL search once the job starts, so a reload resumes the polling (`ui.md` → Import).
+
+Idempotency: execute is unique by `import_id` (`flow.md` → Delta: Data Master import). A repeat returns the same state, not a second job.
+
+### Import columns
+
+The header row is one ordered list per `{list}`, in the OpenAPI spec (the validator and the template read it). A column marked R is required; an empty required cell is a row error. Key columns are not updated. Update columns are changed only in mode `update`, and only when the cell is not empty (BR46).
+
+| `{list}` | Key | Columns in order | Update columns | Reference columns | Create check |
+|---|---|---|---|---|---|
+| `companies` | `code` | `code` R, `legal_name` R | `legal_name` | none | `code` format `^[A-Z0-9_-]{1,20}$`; `legal_name` 1–200 characters. Needs `company:access:all` (BR27) |
+| `locations` | `company_code` + `code` | `company_code` R, `code` R, `name` R, `location_type_code` R, `time_zone` R | `name`, `location_type_code`, `time_zone` | `company_code` → company in the access list; `location_type_code` → active item of `location_type` | Same checks as `CreateLocation`: code format, name length, IANA zone format and known zone |
+| `location-types`, `employee-types`, `work-arrangements`, `assignment-types`, `status-change-reasons` | `code` (inside the kind) | `code` R, `name` R, `sort_order` | `name`, `sort_order` | none | Code format `^[A-Z0-9_-]{1,20}$`; name 1–200; `sort_order` an integer 0–9999. An empty `sort_order` on create is 0, the column default (ASSUMPTION) |
+
+The value `Asia/Jakarta` style of `time_zone` and the code format are the manual rules; the import adds none.
+
+Import error cases (`code` of the error body; texts are fixed Indonesian messages, E04):
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `IMPORT_FILE_INVALID` | Not a CSV, empty after the comment rows, unknown, missing, or repeated header (names it) |
+| 400 | `IMPORT_PREVIEW_EXPIRED` | Execute for an `import_id` whose cache is gone |
+| 403 | `FORBIDDEN` | Missing key (BR53) |
+| 404 | `NOT_FOUND` | Unknown `{list}`; a preview or status of another account (BR54) |
+| 409 | `IMPORT_ALREADY_RUNNING` | A run of this list is `queued` or `active` (BR52) |
+| 413 | `IMPORT_FILE_TOO_LARGE`, `IMPORT_ROW_LIMIT` | File over the byte limit, or over `master_data.import.max_rows` (BR43) |
+
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-22 | New path file `settings.yaml`; new rbac paths `/accounts/{id}/companies`; optional `company_access` on the account list; keys `settings:read`, `settings:manage`, `settings:approve`, `master-data:manage`, `company:access:all`; key `system:settings:manage` removed | yes for the removed key: the web route guard of `/system-settings` and the sidebar change in the same plan | [plan](../../plans/2026-12-22-settings.md) |
+| 2026-12-23 (planned) | Four paths under `/api/app/settings/master-data/import/{list}/` (template, preview, execute, status); parameter `master_data.import.max_rows`; no new permission key | no (additive) | [plan](../../plans/2026-12-23-master-data-import.md) |
