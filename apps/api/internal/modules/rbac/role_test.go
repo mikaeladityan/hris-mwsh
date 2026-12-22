@@ -42,7 +42,7 @@ func TestRoleRoutesAuth(t *testing.T) {
 
 func TestRoleAssignOnlyReadsWithoutAccountData(t *testing.T) {
 	e := newEnv(t)
-	assignOnly := e.staff(rbac.SystemAccountAssign)
+	assignOnly := e.staff(rbac.SystemAccountAssign, rbac.CompanyAccessAll)
 	f := e.fixture("read", fixtureOptions{perms: []string{rbac.ActivityLogRead}})
 	e.account("read@test.local", "ACTIVE", f.RoleID, "Reader")
 

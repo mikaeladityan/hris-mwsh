@@ -105,11 +105,15 @@ func readAccountCompanies(ctx context.Context, q *store.Queries, accountID strin
 // companies in the scope of the actor.
 func (s *Service) GetAccountCompanies(ctx context.Context, actor auth.User, accountID string) (accountCompaniesDTO, error) {
 	q := store.New(s.pool)
-	if err := assertCompanyAccessManageable(ctx, q, actor.ID, accountID); err != nil {
+	scope, err := readScope(ctx, s.pool, actor)
+	if err != nil {
 		return accountCompaniesDTO{}, err
 	}
-	scope, err := rbac.CompanyScope(ctx, s.pool, actor)
-	if err != nil {
+	// BR-R2: a hidden account answers 404 like an unknown id, before the 403 rules.
+	if err := assertAccountVisible(ctx, q, scope, actor, accountID); err != nil {
+		return accountCompaniesDTO{}, err
+	}
+	if err := assertCompanyAccessManageable(ctx, q, actor.ID, accountID); err != nil {
 		return accountCompaniesDTO{}, err
 	}
 	return readAccountCompanies(ctx, q, accountID, scope)
@@ -144,11 +148,15 @@ func (s *Service) ReplaceAccountCompanies(ctx context.Context, actor auth.User, 
 		} else if err != nil {
 			return err
 		}
-		if err := assertCompanyAccessManageable(ctx, q, actor.ID, accountID); err != nil {
+		scope, err := readScope(ctx, tx, actor)
+		if err != nil {
 			return err
 		}
-		scope, err := rbac.CompanyScope(ctx, tx, actor)
-		if err != nil {
+		// BR-R2: a hidden account answers 404 like an unknown id, before the 403 rules and the replay check.
+		if err := assertAccountVisible(ctx, q, scope, actor, accountID); err != nil {
+			return err
+		}
+		if err := assertCompanyAccessManageable(ctx, q, actor.ID, accountID); err != nil {
 			return err
 		}
 

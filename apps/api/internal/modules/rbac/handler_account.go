@@ -15,7 +15,11 @@ func (h handler) listAccounts(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	result, err := h.svc.ListAccounts(r.Context(), accountQuery{
+	user, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
+	result, err := h.svc.ListAccounts(r.Context(), user, accountQuery{
 		Page: pageNo, Take: take, Search: optional(values, "search"), RoleID: optional(values, "role_id"),
 		Echo: echo(values, pageNo, take, "search", "role_id"),
 	})
@@ -41,7 +45,7 @@ func (h handler) assignAccountRole(w http.ResponseWriter, r *http.Request) error
 	if user.Act != nil && user.Act.ID == r.PathValue("id") {
 		return forbidden("Tidak dapat mengubah jabatan akun sendiri")
 	}
-	account, err := h.svc.AssignRole(r.Context(), r.PathValue("id"), body.RoleID, user.ID)
+	account, err := h.svc.AssignRole(r.Context(), user, r.PathValue("id"), body.RoleID)
 	if err != nil {
 		return err
 	}

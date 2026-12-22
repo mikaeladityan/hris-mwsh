@@ -5,8 +5,12 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -17,11 +21,30 @@ type accountQuery struct {
 	Echo       map[string]any
 }
 
-// ListAccounts lists Accounts for Role assignment, with only non-sensitive fields.
-func (s *Service) ListAccounts(ctx context.Context, query accountQuery) (page[accountDTO], error) {
+// readScope reads the company scope of the actor in the database (ADR 0035 §4, S05). IDs is never nil, so the
+// queries get an empty array and not NULL.
+func readScope(ctx context.Context, d dbstore.DBTX, actor auth.User) (rbac.Scope, error) {
+	scope, err := rbac.CompanyScope(ctx, d, actor)
+	if err != nil {
+		return rbac.Scope{}, err
+	}
+	if scope.IDs == nil {
+		scope.IDs = []string{}
+	}
+	return scope, nil
+}
+
+// ListAccounts lists Accounts for Role assignment, with only non-sensitive fields. It lists the accounts inside
+// the company scope of the actor (BR-R2); `total` counts the same rows.
+func (s *Service) ListAccounts(ctx context.Context, actor auth.User, query accountQuery) (page[accountDTO], error) {
 	q := store.New(s.pool)
+	scope, err := readScope(ctx, s.pool, actor)
+	if err != nil {
+		return page[accountDTO]{}, err
+	}
 	rows, err := q.ListRbacAccounts(ctx, store.ListRbacAccountsParams{
 		RoleID: nargNonEmpty(query.RoleID), Search: nargNonEmpty(query.Search),
+		ScopeAll: scope.All, CompanyIds: scope.IDs, ActorIsSystem: actor.IsSystem,
 		RowLimit: query.Take, RowOffset: offsetOf(query.Page, query.Take),
 	})
 	if err != nil {
@@ -29,6 +52,7 @@ func (s *Service) ListAccounts(ctx context.Context, query accountQuery) (page[ac
 	}
 	total, err := q.CountRbacAccounts(ctx, store.CountRbacAccountsParams{
 		RoleID: nargNonEmpty(query.RoleID), Search: nargNonEmpty(query.Search),
+		ScopeAll: scope.All, CompanyIds: scope.IDs, ActorIsSystem: actor.IsSystem,
 	})
 	if err != nil {
 		return page[accountDTO]{}, fmt.Errorf("count accounts: %w", err)
@@ -45,15 +69,25 @@ func (s *Service) ListAccounts(ctx context.Context, query accountQuery) (page[ac
 // Lock order (D14): the account session lock first, then RBAC_GRANT, then the account row. Refresh
 // takes the session lock first too, so the two never deadlock. The revocation time is written in this
 // transaction, under the lock (BR3, L168).
-func (s *Service) AssignRole(ctx context.Context, accountID, roleID, actorID string) (accountDTO, error) {
+func (s *Service) AssignRole(ctx context.Context, actor auth.User, accountID, roleID string) (accountDTO, error) {
+	actorID := actor.ID
 	var out accountDTO
-	err := s.inTx(ctx, func(q *store.Queries) error {
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
 		if err := q.LockAccountSessions(ctx, store.LockAccountSessionsParams{
 			Namespace: accountSessionLockNamespace, AccountID: accountID,
 		}); err != nil {
 			return err
 		}
 		if err := takeLock(ctx, q, lockRbacGrant); err != nil {
+			return err
+		}
+		scope, err := readScope(ctx, tx, actor)
+		if err != nil {
+			return err
+		}
+		// BR-R2: an account outside the scope answers 404, before any 403 or 409 rule.
+		if err := assertAccountVisible(ctx, q, scope, actor, accountID); err != nil {
 			return err
 		}
 		if err := assertRoleAssignable(ctx, q, actorID, accountID, roleID); err != nil {
@@ -76,7 +110,10 @@ func (s *Service) AssignRole(ctx context.Context, accountID, roleID, actorID str
 		if stamped == 0 {
 			return notFound("Account not found")
 		}
-		rows, err := q.ListRbacAccounts(ctx, store.ListRbacAccountsParams{AccountID: db.TextFromPtr(&accountID), RowLimit: 1})
+		rows, err := q.ListRbacAccounts(ctx, store.ListRbacAccountsParams{
+			AccountID: db.TextFromPtr(&accountID), RowLimit: 1,
+			ScopeAll: scope.All, CompanyIds: scope.IDs, ActorIsSystem: actor.IsSystem,
+		})
 		if err != nil {
 			return err
 		}
@@ -90,6 +127,23 @@ func (s *Service) AssignRole(ctx context.Context, accountID, roleID, actorID str
 		return accountDTO{}, wrap("assign role", err)
 	}
 	return out, nil
+}
+
+// assertAccountVisible answers 404 for an account that the actor does not see in GET /rbac/accounts: unknown,
+// outside the company scope, or a developer account for a non-system actor. The text is the one of an unknown id
+// (BR-R2, AC-R3).
+func assertAccountVisible(ctx context.Context, q *store.Queries, scope rbac.Scope, actor auth.User, accountID string) error {
+	rows, err := q.ListRbacAccounts(ctx, store.ListRbacAccountsParams{
+		AccountID: db.TextFromPtr(&accountID), RowLimit: 1,
+		ScopeAll: scope.All, CompanyIds: scope.IDs, ActorIsSystem: actor.IsSystem,
+	})
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		return notFound("Akun tidak ditemukan")
+	}
+	return nil
 }
 
 // actorAccess is the access of the actor as the database holds it. It never comes from the token (spec §8).

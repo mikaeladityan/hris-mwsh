@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -67,8 +68,13 @@ func (s *Service) GetDivision(ctx context.Context, id string) (divisionDTO, erro
 
 // DivisionTree returns the active Divisions as a forest, each with its Roles. One query per table,
 // joined in memory (spec §8).
-func (s *Service) DivisionTree(ctx context.Context) ([]treeNodeDTO, error) {
+// Each Role `account_count` counts the accounts inside the company scope of the actor (BR-R3).
+func (s *Service) DivisionTree(ctx context.Context, actor auth.User) ([]treeNodeDTO, error) {
 	q := store.New(s.pool)
+	scope, err := readScope(ctx, s.pool, actor)
+	if err != nil {
+		return nil, err
+	}
 	divisions, err := q.ListActiveDivisionTreeRows(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("tree divisions: %w", err)
@@ -77,7 +83,7 @@ func (s *Service) DivisionTree(ctx context.Context) ([]treeNodeDTO, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tree roles: %w", err)
 	}
-	counts, err := q.CountAccountsPerRole(ctx)
+	counts, err := q.CountAccountsPerRole(ctx, store.CountAccountsPerRoleParams{ScopeAll: scope.All, CompanyIds: scope.IDs})
 	if err != nil {
 		return nil, fmt.Errorf("tree account counts: %w", err)
 	}

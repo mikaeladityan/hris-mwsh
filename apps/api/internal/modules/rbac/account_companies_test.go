@@ -320,12 +320,14 @@ func TestAccountCompaniesRefuseATargetWithKeysTheActorLacks(t *testing.T) {
 func TestAccountCompaniesPutOutsideTheActorScopeIs404(t *testing.T) {
 	s := newCompanySetup(t)
 	token, _ := s.scopedActor(s.x)
+	// The target holds {X}, so it is visible to the actor (an account with an empty list is hidden, BR-R2).
+	s.link(s.targetID, s.x)
 	rec := s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.y}, "idempotency_key": keyA})
 	wantError(t, rec, 404, "NotFoundError", "NOT_FOUND")
 	rec = s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.x, s.y}, "idempotency_key": keyB})
 	wantError(t, rec, 404, "NotFoundError", "NOT_FOUND")
-	if got := s.linked(s.targetID); len(got) != 0 {
-		t.Fatalf("a refused PUT stored %v", got)
+	if got := s.linked(s.targetID); !sameIDs(got, s.x) {
+		t.Fatalf("a refused PUT changed the list: %v", got)
 	}
 	// An id inside the scope works.
 	wantStatus(t, s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.x}, "idempotency_key": keyC}), 200)
