@@ -28,8 +28,8 @@ vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/settings/lookup/use.lookup", () => {
     const feed = (items: Array<{ id: string; name: string }>) => ({ data: { pages: [{ items }] }, isLoading: false });
     return {
-        useLookupCompanies: () => feed([{ id: "c1", name: "PT Maju" }]),
-        useLookupReferenceItems: () => feed([{ id: "k1", name: "Tujuan Data" }]),
+        useLookupCompanies: () => feed([{ id: "22222222-2222-4222-8222-222222222222", name: "PT Maju" }]),
+        useLookupReferenceItems: () => feed([{ id: "33333333-3333-4333-8333-333333333333", name: "Tujuan Data" }]),
     };
 });
 vi.mock("@/features/privacy-notice/use.privacy-notice", () => ({
@@ -53,9 +53,9 @@ Element.prototype.scrollIntoView ??= () => undefined;
 const ID = "11111111-1111-4111-8111-111111111111";
 const draft = (patch: Partial<ResponsePrivacyNoticeVersionDTO> = {}): ResponsePrivacyNoticeVersionDTO => ({
     id: ID, version_no: null, title: "Kebijakan Privasi 2027", status: "DRAFT", material: null,
-    companies: [{ id: "c1", name: "PT Maju" }], current_step: null, published_at: null, ack_count: 0, audience_count: null,
+    companies: [{ id: "22222222-2222-4222-8222-222222222222", name: "PT Maju" }], current_step: null, published_at: null, ack_count: 0, audience_count: null,
     body: "Isi pemberitahuan", author: { id: "u1", name: "Sari" }, submitted_at: null, content_hash: null,
-    employee_types: [], categories: [{ id: "k1", name: "Tujuan Data" }], steps: [], history: [],
+    employee_types: [], categories: [{ id: "33333333-3333-4333-8333-333333333333", name: "Tujuan Data" }], steps: [], history: [],
     approval_flow: {
         steps: [
             { step_order: 1, approver_permission: "privacy-notice:review:security", escalation_permission: null, time_limit_hours: 48 },
@@ -106,7 +106,7 @@ describe("NoticeForm: draft edit", () => {
         await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
         expect(mocks.update.mock.calls[0][0]).toEqual({
             id: ID,
-            body: { title: "Kebijakan Privasi 2028", body: "Isi pemberitahuan", company_ids: ["c1"], employee_type_ids: [], category_ids: ["k1"] },
+            body: { title: "Kebijakan Privasi 2028", body: "Isi pemberitahuan", company_ids: ["22222222-2222-4222-8222-222222222222"], employee_type_ids: [], category_ids: ["33333333-3333-4333-8333-333333333333"] },
         });
     });
 
@@ -157,7 +157,8 @@ describe("NoticeForm: draft edit", () => {
         mocks.write.resend.mockResolvedValue({ sent: true });
         render(<NoticeForm version={draft()} />);
         expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
-        expect((screen.getByLabelText(/Judul/) as HTMLInputElement).disabled).toBe(true);
+        // The fields sit in a disabled fieldset: the property `disabled` stays false, the pseudo-class matches.
+        expect(screen.getByLabelText(/Judul/).matches(":disabled")).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(mocks.write.resend).toHaveBeenCalledTimes(1));
         expect(mocks.write.submit).not.toHaveBeenCalled();

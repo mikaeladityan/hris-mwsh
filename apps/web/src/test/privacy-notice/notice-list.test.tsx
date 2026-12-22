@@ -83,8 +83,10 @@ describe("NoticeList", () => {
     it("P-AC1 shows the version, title, status, material, company, and the acknowledgement count of a published version", () => {
         renderList();
         const table = screen.getByRole("table");
+        // "Dipublikasikan" is both a column header and a status label: read the cells of the body only.
+        const body = within(table).getAllByRole("rowgroup")[1];
         expect(within(table).getByRole("link", { name: "4" }).getAttribute("href")).toBe("/privacy-notice/11111111-1111-4111-8111-111111111111");
-        for (const text of ["Kebijakan Privasi 2027", "Dipublikasikan", "Material", "PT Maju", "7 / 10"]) expect(within(table).getByText(text)).toBeTruthy();
+        for (const text of ["Kebijakan Privasi 2027", "Dipublikasikan", "Material", "PT Maju", "7 / 10"]) expect(within(body).getByText(text)).toBeTruthy();
     });
 
     it("P-AC1 shows 'Draf' for a draft that was never submitted, and no count", () => {

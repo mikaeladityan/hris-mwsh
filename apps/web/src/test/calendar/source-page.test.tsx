@@ -4,6 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
+import { createElement, type ReactNode } from "react";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -19,6 +20,11 @@ const mocks = vi.hoisted(() => ({
     startRun: vi.fn(),
 }));
 
+// The retry state (TableLoadError → RouteError) holds a Link to the home page.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children),
+}));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/calendar/components/csv-panel", () => ({
     CsvPanel: ({ open }: { open: boolean }) => (open ? <div>Panel CSV terbuka</div> : null),

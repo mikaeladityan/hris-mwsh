@@ -186,9 +186,11 @@ describe("rows and the limit (C-AC33)", () => {
 
     it("refuses a 101st row: the button is off at 100 rows and says why", () => {
         renderForm();
-        for (let n = 1; n < 100; n += 1) fireEvent.click(screen.getByRole("button", { name: "Tambah Baris" }));
+        // One lookup: getByRole walks the whole DOM, and the DOM grows by a row per click (the button itself stays mounted).
+        const add = screen.getByRole("button", { name: "Tambah Baris" });
+        for (let n = 1; n < 100; n += 1) fireEvent.click(add);
         expect(screen.getByRole("group", { name: "Baris 100" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Tambah Baris" }).hasAttribute("disabled")).toBe(true);
+        expect(add.hasAttribute("disabled")).toBe(true);
         expect(screen.getByText(/Maksimal 100 baris/)).toBeTruthy();
     }, 60_000);
 });
@@ -255,7 +257,8 @@ describe("the guard and the uncertain outcome (DS-O05, DS-M07)", () => {
         Object.assign(mocks.write, { uncertain: true });
         renderForm();
         expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
-        expect(screen.getByRole("textbox", { name: /Alasan/ }).hasAttribute("disabled")).toBe(true);
+        // The fields sit in a disabled fieldset: the attribute stays unset, the pseudo-class matches.
+        expect(screen.getByRole("textbox", { name: /Alasan/ }).matches(":disabled")).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(mocks.write.resend).toHaveBeenCalledTimes(1));
         expect(mocks.write.submit).not.toHaveBeenCalled();
