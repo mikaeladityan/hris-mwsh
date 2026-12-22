@@ -6,17 +6,9 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm, type Option } from "@/components/ui/form/select";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TARGET_LEVEL_LABELS } from "../schedule.labels";
-import {
-    emptyHoursRow,
-    freeWeekdays,
-    newShiftRow,
-    toggleWeekday,
-    WEEKDAY_CHIPS,
-    type DefaultBreak,
-    type WorkHoursValues,
-} from "../work-hours.values";
+import { newShiftRow, type DefaultBreak, type WorkHoursValues } from "../work-hours.values";
+import { WorkHoursDays } from "./work-hours-days";
 import { WorkHoursTargetField } from "./work-hours-targets";
 
 const TYPE_OPTIONS: Option[] = [
@@ -32,83 +24,6 @@ interface Props {
     done: boolean;
     canRemove: boolean;
     onRemove: () => void;
-}
-
-/** The weekday chips of one row. Keyboard: Tab to the group, arrow keys between chips, Space or Enter toggles (Radix). */
-function DayChips({ group, row }: { group: number; row: number }) {
-    const { control, setValue, getValues } = useFormContext<WorkHoursValues>();
-    const weekdays = useWatch({ control, name: `groups.${group}.rows.${row}.weekdays` }) ?? [];
-    return (
-        <ToggleGroup
-            type="multiple"
-            variant="outline"
-            size="sm"
-            aria-label={`Hari kerja baris ${row + 1}`}
-            value={weekdays.map(String)}
-            className="flex-wrap"
-            onValueChange={(next) => {
-                const changed = [1, 2, 3, 4, 5, 6, 7].find((day) => weekdays.includes(day) !== next.includes(String(day)));
-                if (changed === undefined) return;
-                const rows = toggleWeekday(getValues(`groups.${group}.rows`), row, changed);
-                setValue(`groups.${group}.rows`, rows, { shouldDirty: true, shouldValidate: true });
-            }}
-        >
-            {WEEKDAY_CHIPS.map((name, day) => (
-                <ToggleGroupItem key={name} value={String(day + 1)} aria-label={name} className="min-w-10 flex-none">
-                    {name}
-                </ToggleGroupItem>
-            ))}
-        </ToggleGroup>
-    );
-}
-
-function HoursRows({ group, defaultBreak }: { group: number; defaultBreak: DefaultBreak | undefined }) {
-    const { control, formState, getValues } = useFormContext<WorkHoursValues>();
-    const { fields, append, remove } = useFieldArray({ control, name: `groups.${group}.rows` });
-    const errors = formState.errors.groups?.[group]?.rows;
-    const free = freeWeekdays(getValues(`groups.${group}.rows`) ?? []);
-    return (
-        <div className="space-y-3">
-            <h3 className="text-sm font-bold text-foreground">Hari Kerja</h3>
-            <ul className="space-y-3">
-                {fields.map((field, row) => {
-                    const rowErrors = errors?.[row];
-                    const label = `Baris ${row + 1}`;
-                    return (
-                        <li key={field.id} data-testid={`work-hours-row-${group}-${row}`} className="space-y-2 rounded-md border border-border p-3">
-                            <div className="flex items-center justify-between gap-2">
-                                <DayChips group={group} row={row} />
-                                {row > 0 && (
-                                    <Button type="button" variant="ghost" size="sm" aria-label={`Hapus ${label}`} onClick={() => remove(row)}>
-                                        <Trash2 aria-hidden className="size-4" />
-                                    </Button>
-                                )}
-                            </div>
-                            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-                                <InputForm control={control} name={`groups.${group}.rows.${row}.start_time`} type="time" label="Jam Mulai" error={rowErrors?.start_time} />
-                                <InputForm control={control} name={`groups.${group}.rows.${row}.end_time`} type="time" label="Jam Selesai" error={rowErrors?.end_time} />
-                                <InputForm
-                                    control={control}
-                                    name={`groups.${group}.rows.${row}.break_minutes`}
-                                    type="number"
-                                    min={0}
-                                    label="Istirahat (menit)"
-                                    error={rowErrors?.break_minutes}
-                                />
-                                <CheckboxForm control={control} name={`groups.${group}.rows.${row}.break_paid`} label="Berbayar" />
-                            </div>
-                            {rowErrors?.weekdays?.message && <p className="text-xs text-destructive">{rowErrors.weekdays.message}</p>}
-                        </li>
-                    );
-                })}
-            </ul>
-            {free.length > 0 && (
-                <Button type="button" variant="ghost" size="sm" onClick={() => append(emptyHoursRow([free[0] ?? 6], defaultBreak))}>
-                    <Plus aria-hidden className="size-4" /> Tambah Hari Berbeda
-                </Button>
-            )}
-        </div>
-    );
 }
 
 function ShiftRows({ group, defaultBreak }: { group: number; defaultBreak: DefaultBreak | undefined }) {
@@ -156,7 +71,7 @@ function ShiftRows({ group, defaultBreak }: { group: number; defaultBreak: Defau
 /** One group card: name, type, work days with hours and break, target, start date (ui.md → Atur Jam Kerja). */
 export function WorkHoursGroup({ index, defaultBreak, done, canRemove, onRemove }: Props) {
     const { control, formState, setValue, getValues } = useFormContext<WorkHoursValues>();
-    const type =useWatch({ control, name: `groups.${index}.pattern_type` });
+    const type = useWatch({ control, name: `groups.${index}.pattern_type` });
     const level = useWatch({ control, name: `groups.${index}.target_level` });
     const errors = formState.errors.groups?.[index];
     return (
@@ -187,7 +102,7 @@ export function WorkHoursGroup({ index, defaultBreak, done, canRemove, onRemove 
                             }}
                         />
                     </div>
-                    {type === "SHIFT" ? <ShiftRows group={index} defaultBreak={defaultBreak} /> : <HoursRows group={index} defaultBreak={defaultBreak} />}
+                    {type === "SHIFT" ? <ShiftRows group={index} defaultBreak={defaultBreak} /> : <WorkHoursDays group={index} defaultBreak={defaultBreak} />}
                     <div className="space-y-4">
                         <h3 className="text-sm font-bold text-foreground">Berlaku untuk</h3>
                         <div className="grid gap-4 md:grid-cols-2">

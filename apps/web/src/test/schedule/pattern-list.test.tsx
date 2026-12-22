@@ -115,6 +115,14 @@ describe("AC1: the actions follow schedule:manage", () => {
         expect(screen.getByRole("button", { name: "Nonaktifkan" })).toBeTruthy();
     });
 
+    it("shows Duplikat on a Tetap row to a manager and hides it from a reader", () => {
+        renderList();
+        expect(screen.getByRole("link", { name: "Duplikat" })).toBeTruthy();
+        cleanup();
+        renderList([PERMISSIONS.schedule.read]);
+        expect(screen.queryByRole("link", { name: "Duplikat" })).toBeNull();
+    });
+
     it("hides every action from a user with schedule:read only", () => {
         renderList([PERMISSIONS.schedule.read]);
         expect(screen.queryByRole("link", { name: /Tambah Pola/ })).toBeNull();

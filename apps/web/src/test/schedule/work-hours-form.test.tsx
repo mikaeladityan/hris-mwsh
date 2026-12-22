@@ -8,7 +8,9 @@ import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
 import { useFormContext } from "react-hook-form";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ResponseSchedulePatternDTO } from "@/lib/contract-types";
 import type { WorkHoursResult } from "@/features/schedule/work-hours.result";
+import { patternOf, versionOf } from "./pattern.fixtures";
 import type { WorkHoursRequest } from "@/features/schedule/work-hours.values";
 
 const COMPANY = "11111111-1111-4111-8111-111111111111";
@@ -17,6 +19,7 @@ const LOCATION_A = "22222222-2222-4222-8222-222222222222";
 const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
     mutateAsync: vi.fn(),
+    copy: undefined as ResponseSchedulePatternDTO | undefined,
     defaults: { data: { default_break_minutes: 60, default_break_paid: false }, isLoading: false } as { data: unknown; isLoading: boolean },
 }));
 
@@ -32,6 +35,7 @@ vi.mock("@/features/settings/lookup/use.lookup", () => ({
 }));
 vi.mock("@/features/schedule/use.schedule", () => ({
     useSchedulePatternDefaults: () => mocks.defaults,
+    useSchedulePattern: () => ({ data: mocks.copy, isLoading: false, isError: false }),
     useScheduleStartDate: () => ({ data: { earliest_valid_from: "2027-03-12" } }),
 }));
 vi.mock("@/features/schedule/use.schedule-work-hours", () => ({
@@ -98,6 +102,7 @@ const created = (index: number): WorkHoursResult["groups"][number] => ({
 });
 
 beforeEach(() => {
+    mocks.copy = undefined;
     mocks.defaults = { data: { default_break_minutes: 60, default_break_paid: false }, isLoading: false };
     mocks.mutateAsync.mockResolvedValue({ groups: [created(0)] } satisfies WorkHoursResult);
 });
@@ -168,6 +173,75 @@ describe("AC123: named case, Monday to Friday 09:00-17:30 with the default break
         const second = screen.getByTestId("work-hours-row-0-1");
         expect(within(second).getByRole("button", { name: "Sab" }).getAttribute("aria-pressed")).toBe("true");
         expect(within(screen.getByTestId("work-hours-row-0-0")).getByRole("button", { name: "Sab" }).getAttribute("aria-pressed")).toBe("false");
+    });
+});
+
+describe("Duplikat: the first group starts as a copy", () => {
+    it("shows the copied name, the company, and the hours of the pattern", async () => {
+        mocks.copy = patternOf({ versions: [versionOf()] });
+        renderForm();
+
+        await screen.findByTestId("work-hours-group-0");
+
+        expect((group(0).getByLabelText(/^Nama Pola/) as HTMLInputElement).value).toBe("Pola Kerja (Salinan)");
+        expect((within(screen.getByTestId("work-hours-row-0-0")).getByLabelText("Jam Selesai") as HTMLInputElement).value).toBe("17:30");
+        expect((within(screen.getByTestId("work-hours-row-0-1")).getByLabelText("Jam Selesai") as HTMLInputElement).value).toBe("17:00");
+    });
+});
+
+describe("BR61, BR62: week tabs and periods", () => {
+    it("the switch opens a tab for each week and names the rule once (AC138)", async () => {
+        renderForm();
+        await screen.findByTestId("work-hours-group-0");
+        await waitFor(() => expect((group(0).getByLabelText(/^Mulai Berlaku/) as HTMLInputElement).value).toBe("2027-03-12"));
+
+        fireEvent.click(group(0).getByRole("switch", { name: "Berbeda per minggu" }));
+
+        expect(await group(0).findByRole("tab", { name: /Minggu 1/ })).toBeTruthy();
+        expect(group(0).getByRole("tab", { name: /Minggu 2/ })).toBeTruthy();
+        expect((group(0).getByLabelText(/^Senin Minggu ke-1/) as HTMLInputElement).value).toBe("2027-03-15");
+        expect(group(0).getByText(/Pola ini berulang setiap 2 minggu, mulai Senin 15\/03\/2027\./)).toBeTruthy();
+    });
+
+    it("turning the switch off with an unchanged copy asks nothing and removes the tabs", async () => {
+        renderForm();
+        await screen.findByTestId("work-hours-group-0");
+        fireEvent.click(group(0).getByRole("switch", { name: "Berbeda per minggu" }));
+        await group(0).findByRole("tab", { name: /Minggu 2/ });
+
+        fireEvent.click(group(0).getByRole("switch", { name: "Berbeda per minggu" }));
+
+        await waitFor(() => expect(group(0).queryByRole("tab", { name: /Minggu 2/ })).toBeNull());
+        expect(screen.queryByText("Isi minggu lain akan dihapus.")).toBeNull();
+    });
+
+    it("Tambah Periode adds a second period and Hapus Periode removes it (AC147)", async () => {
+        renderForm();
+        await screen.findByTestId("work-hours-group-0");
+
+        fireEvent.click(group(0).getByRole("button", { name: "Tambah Periode" }));
+
+        expect(group(0).getByLabelText(/^Jam Mulai periode 2/)).toBeTruthy();
+        fireEvent.click(group(0).getByRole("button", { name: "Hapus Periode" }));
+        expect(group(0).queryByLabelText(/^Jam Mulai periode 2/)).toBeNull();
+    });
+
+    it("sends two periods for each work day (AC147)", async () => {
+        renderForm();
+        await screen.findByTestId("work-hours-group-0");
+        await waitFor(() => expect((group(0).getByLabelText(/^Mulai Berlaku/) as HTMLInputElement).value).toBe("2027-03-12"));
+        type(/^Nama Pola/, "Toko", group(0));
+        fireEvent.click(group(0).getByRole("button", { name: "Tambah Periode" }));
+        type(/^Jam Mulai periode 1/, "07:00", group(0));
+        type(/^Jam Selesai periode 1/, "11:00", group(0));
+        type(/^Jam Mulai periode 2/, "17:00", group(0));
+        type(/^Jam Selesai periode 2/, "21:00", group(0));
+
+        fireEvent.click(screen.getByRole("button", { name: "Tambah Pola Kerja" }));
+
+        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
+        const days = (mocks.mutateAsync.mock.calls[0]?.[0] as WorkHoursRequest).groups[0]?.pattern.days ?? [];
+        expect(days.filter((entry) => entry.weekday === 1).map((entry) => [entry.period_no, entry.start_time, entry.end_time])).toEqual([[1, "07:00", "11:00"], [2, "17:00", "21:00"]]);
     });
 });
 

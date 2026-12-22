@@ -3,7 +3,15 @@ import type { BffResult } from "@/lib/bff-result";
 import type { RequestScheduleAssignmentCreateDTO, RequestSchedulePatternCreateDTO } from "@/lib/contract-types";
 import { retryRequest } from "@/features/schedule/work-hours.result";
 import { deriveKey, runWorkHours, type WorkHoursCalls } from "@/features/schedule/work-hours.run";
+import { validatePatternNewSearch } from "@/features/schedule/pattern-new.search";
+import { fixedDays, patternOf, shiftOf, versionOf } from "./pattern.fixtures";
 import {
+    canDuplicate,
+    patternToGroup,
+    copyWeek,
+    hasFilledOtherWeek,
+    mondayOnOrAfter,
+    setCycleWeeks,
     emptyHoursRow,
     freeWeekdays,
     toggleWeekday,
@@ -21,7 +29,9 @@ const BREAK_60 = { minutes: 60, paid: false };
 const office = (): WorkHoursValues["groups"][number] => ({
     name: "Kantor",
     pattern_type: "FIXED",
-    rows: [{ weekdays: [1, 2, 3, 4, 5], start_time: "09:00", end_time: "17:30", break_minutes: 45, break_paid: true }],
+    cycle_weeks: 1,
+    cycle_anchor: "",
+    rows: [{ week_no: 1, weekdays: [1, 2, 3, 4, 5], periods: [{ start_time: "09:00", end_time: "17:30", break_minutes: 45, break_paid: true }] }],
     shifts: [],
     target_level: "COMPANY",
     target_ids: [],
@@ -30,7 +40,9 @@ const office = (): WorkHoursValues["groups"][number] => ({
 const store = (): WorkHoursValues["groups"][number] => ({
     name: "Toko A",
     pattern_type: "FIXED",
-    rows: [{ weekdays: [1, 2, 3, 4, 5, 6, 7], start_time: "10:00", end_time: "19:00", break_minutes: 60, break_paid: false }],
+    cycle_weeks: 1,
+    cycle_anchor: "",
+    rows: [{ week_no: 1, weekdays: [1, 2, 3, 4, 5, 6, 7], periods: [{ start_time: "10:00", end_time: "19:00", break_minutes: 60, break_paid: false }] }],
     shifts: [],
     target_level: "LOCATION",
     target_ids: [LOCATION_A],
@@ -77,8 +89,8 @@ describe("AC123: the quick form sends two pattern creates and two assignment cre
         const values = twoGroups();
         const group = values.groups[0]!;
         group.rows = [
-            { weekdays: [1, 2, 3, 4, 5], start_time: "09:00", end_time: "17:30", break_minutes: 45, break_paid: true },
-            { weekdays: [6], start_time: "09:00", end_time: "15:30", break_minutes: 30, break_paid: false },
+            { week_no: 1, weekdays: [1, 2, 3, 4, 5], periods: [{ start_time: "09:00", end_time: "17:30", break_minutes: 45, break_paid: true }] },
+            { week_no: 1, weekdays: [6], periods: [{ start_time: "09:00", end_time: "15:30", break_minutes: 30, break_paid: false }] },
         ];
 
         const days = toWorkHoursRequest(values, FORM_KEY).groups[0]?.pattern.days;
@@ -152,12 +164,12 @@ describe("AC125: defaults", () => {
     it("a new group shows the default break from the Settings value", () => {
         const values = workHoursDefaults(COMPANY, BREAK_60, "2027-03-12");
 
-        expect(values.groups[0]?.rows[0]).toMatchObject({ weekdays: [1, 2, 3, 4, 5], break_minutes: 60, break_paid: false });
+        expect(values.groups[0]?.rows[0]).toMatchObject({ weekdays: [1, 2, 3, 4, 5], periods: [{ break_minutes: 60, break_paid: false }] });
         expect(values.groups[0]?.valid_from).toBe("2027-03-12");
     });
 
     it("holds no business value of its own while the default is unknown", () => {
-        expect(emptyHoursRow([1], undefined)).toMatchObject({ break_minutes: 0, break_paid: false });
+        expect(emptyHoursRow([1], undefined).periods[0]).toMatchObject({ break_minutes: 0, break_paid: false });
     });
 });
 
@@ -173,11 +185,11 @@ describe("weekday chips and the resolver", () => {
 
     it("shows an issue of a work day on the row that holds the day", async () => {
         const values = twoGroups();
-        values.groups[0]!.rows[0]!.end_time = "";
+        values.groups[0]!.rows[0]!.periods[0]!.end_time = "";
 
         const result = await workHoursResolver(FORM_KEY)(values, undefined, { fields: {}, shouldUseNativeValidation: false });
 
-        expect(result.errors).toMatchObject({ groups: [{ rows: [{ start_time: { message: "Jam mulai dan jam selesai wajib diisi" } }] }] });
+        expect(result.errors).toMatchObject({ groups: [{ rows: [{ periods: [{ start_time: { message: "Jam mulai dan jam selesai wajib diisi" } }] }] }] });
     });
 
     it("refuses a missing target for a level that needs one", async () => {
@@ -187,5 +199,147 @@ describe("weekday chips and the resolver", () => {
         const result = await workHoursResolver(FORM_KEY)(values, undefined, { fields: {}, shouldUseNativeValidation: false });
 
         expect(result.errors).toMatchObject({ groups: [undefined, { target_ids: { message: "Pilih minimal satu target" } }] });
+    });
+});
+
+describe("BR61: alternating weeks", () => {
+    const alternating = (): WorkHoursValues => {
+        const values = twoGroups();
+        const group = values.groups[0]!;
+        group.cycle_weeks = 2;
+        group.cycle_anchor = "2027-03-15";
+        group.rows = setCycleWeeks(group.rows, 2);
+        group.rows[1]!.weekdays = [1, 2, 3];
+        return values;
+    };
+
+    it("a new week starts as a copy of week 1 and a dropped week leaves no rows", () => {
+        const rows = setCycleWeeks(office().rows, 3);
+
+        expect(rows.map((row) => [row.week_no, row.weekdays.length])).toEqual([[1, 5], [2, 5], [3, 5]]);
+        expect(setCycleWeeks(rows, 1).map((row) => row.week_no)).toEqual([1]);
+    });
+
+    it("sends the cycle weeks, the anchor, and 7 days for each week with its week number", () => {
+        const pattern = toWorkHoursRequest(alternating(), FORM_KEY).groups[0]?.pattern;
+
+        expect(pattern).toMatchObject({ cycle_weeks: 2, cycle_anchor: "2027-03-15" });
+        expect(pattern?.days).toHaveLength(14);
+        expect(pattern?.days?.filter((day) => day.week_no === 2 && !day.is_day_off).map((day) => day.weekday)).toEqual([1, 2, 3]);
+        expect(pattern?.days?.filter((day) => day.week_no === 1 && !day.is_day_off).map((day) => day.weekday)).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it("a pattern of one week sends no anchor", () => {
+        expect(toWorkHoursRequest(twoGroups(), FORM_KEY).groups[0]?.pattern).toMatchObject({ cycle_weeks: 1, cycle_anchor: null });
+    });
+
+    it("copies week 1 into another week", () => {
+        const values = alternating();
+
+        const rows = copyWeek(values.groups[0]!.rows, 1, 2);
+
+        expect(rows.filter((row) => row.week_no === 2).map((row) => row.weekdays)).toEqual([[1, 2, 3, 4, 5]]);
+    });
+
+    it("a weekday is free in one week and taken in another", () => {
+        const rows = alternating().groups[0]!.rows;
+
+        expect(freeWeekdays(rows, 1)).toEqual([6, 7]);
+        expect(freeWeekdays(rows, 2)).toEqual([4, 5, 6, 7]);
+        expect(toggleWeekday(rows, 1, 1).find((row) => row.week_no === 1)?.weekdays).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it("finds the Monday on or after a date and asks before it drops a filled week", () => {
+        expect([mondayOnOrAfter("2027-03-12"), mondayOnOrAfter("2027-03-15"), mondayOnOrAfter("2027-03-14")]).toEqual(["2027-03-15", "2027-03-15", "2027-03-15"]);
+        const rows = alternating().groups[0]!.rows;
+        expect(hasFilledOtherWeek(rows)).toBe(true);
+        expect(hasFilledOtherWeek(setCycleWeeks(office().rows, 2))).toBe(false);
+    });
+
+    it("refuses an anchor that is not a Monday and shows it on the anchor field", async () => {
+        const values = alternating();
+        values.groups[0]!.cycle_anchor = "2027-03-16";
+
+        const result = await workHoursResolver(FORM_KEY)(values, undefined, { fields: {}, shouldUseNativeValidation: false });
+
+        expect(result.errors).toMatchObject({ groups: [{ cycle_anchor: { message: "Tanggal minggu ke-1 harus hari Senin" } }] });
+    });
+});
+
+describe("Duplikat: a pattern becomes the first group", () => {
+    it("groups the days that share their hours and adds Salinan to the name", () => {
+        const group = patternToGroup(patternOf({ versions: [versionOf()] }), BREAK_60, "2027-03-12");
+
+        expect(group.name).toBe("Pola Kerja (Salinan)");
+        expect(group.valid_from).toBe("2027-03-12");
+        expect(group.rows.map((row) => [row.weekdays, row.periods.map((period) => period.end_time)])).toEqual([
+            [[1], ["17:30"]],
+            [[2, 3, 4, 5], ["17:00"]],
+        ]);
+    });
+
+    it("copies the weeks, the anchor, and the periods of an alternating split-shift pattern", () => {
+        const days = (week: number, periods: [string, string][]) =>
+            [1, 2, 3, 4, 5, 6, 7].flatMap((weekday) =>
+                weekday > 5
+                    ? [{ ...fixedDays()[5]!, weekday, week_no: week, period_no: 1 }]
+                    : periods.map(([start, end], index) => ({ ...fixedDays()[0]!, weekday, week_no: week, period_no: index + 1, start_time: start, end_time: end, break_minutes: 0, break_paid: false })),
+            );
+        const version = versionOf({ cycle_weeks: 2, cycle_anchor: "2027-03-15", days: [...days(1, [["07:00", "11:00"], ["17:00", "21:00"]]), ...days(2, [["09:00", "17:00"]])] });
+
+        const group = patternToGroup(patternOf({ versions: [version] }), BREAK_60, "");
+
+        expect(group).toMatchObject({ cycle_weeks: 2, cycle_anchor: "2027-03-15" });
+        expect(group.rows.map((row) => [row.week_no, row.weekdays, row.periods.length])).toEqual([[1, [1, 2, 3, 4, 5], 2], [2, [1, 2, 3, 4, 5], 1]]);
+    });
+
+    it("copies the shifts of a shift pattern and skips a cancelled version", () => {
+        const shift = shiftOf();
+        const cancelled = versionOf({ version_no: 2, status: "CANCELLED" });
+        const group = patternToGroup(patternOf({ pattern_type: "SHIFT", versions: [versionOf({ days: [], shifts: [shift] }), cancelled] }), undefined, "");
+
+        expect(group.pattern_type).toBe("SHIFT");
+        expect(group.shifts.map((entry) => [entry.code, entry.start_time, entry.break_minutes])).toEqual([["III", "13:00", 60]]);
+    });
+
+    it("offers Duplikat for Tetap and Shift only", () => {
+        expect([canDuplicate("FIXED"), canDuplicate("SHIFT"), canDuplicate("FLEXIBLE")]).toEqual([true, true, false]);
+    });
+
+    it("keeps a valid link value and drops a bad one", () => {
+        const id = "11111111-1111-4111-8111-111111111111";
+
+        expect(validatePatternNewSearch({ salin: id })).toEqual({ salin: id });
+        expect(validatePatternNewSearch({ salin: "x", form: "lanjutan" })).toEqual({ form: "lanjutan" });
+    });
+});
+
+describe("BR62: periods of one day", () => {
+    const split = (): WorkHoursValues => {
+        const values = twoGroups();
+        values.groups[0]!.rows[0]!.periods = [
+            { start_time: "07:00", end_time: "11:00", break_minutes: 0, break_paid: false },
+            { start_time: "17:00", end_time: "21:00", break_minutes: 0, break_paid: false },
+        ];
+        return values;
+    };
+
+    it("sends one day row for each period with its period number", () => {
+        const days = toWorkHoursRequest(split(), FORM_KEY).groups[0]?.pattern.days ?? [];
+        const monday = days.filter((day) => day.weekday === 1);
+
+        expect(monday.map((day) => [day.period_no, day.start_time, day.end_time])).toEqual([[1, "07:00", "11:00"], [2, "17:00", "21:00"]]);
+        expect(days.filter((day) => day.weekday === 6)).toHaveLength(1);
+    });
+
+    it("shows an overlap on the later period", async () => {
+        const values = split();
+        values.groups[0]!.rows[0]!.periods[1]!.start_time = "10:00";
+
+        const result = await workHoursResolver(FORM_KEY)(values, undefined, { fields: {}, shouldUseNativeValidation: false });
+
+        expect(result.errors).toMatchObject({
+            groups: [{ rows: [{ periods: [undefined, { start_time: { message: "Periode harus mulai setelah periode sebelumnya selesai" } }] }] }],
+        });
     });
 });

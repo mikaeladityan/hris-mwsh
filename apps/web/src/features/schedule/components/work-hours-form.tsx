@@ -9,11 +9,13 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLookupCompanies } from "@/features/settings/lookup/use.lookup";
-import { useSchedulePatternDefaults, useScheduleStartDate } from "../use.schedule";
+import type { ResponseSchedulePatternDTO } from "@/lib/contract-types";
+import { useSchedulePattern, useSchedulePatternDefaults, useScheduleStartDate } from "../use.schedule";
 import { useActionScheduleWorkHours } from "../use.schedule-work-hours";
 import { allCreated, mergeResults, retryRequest, type WorkHoursResult } from "../work-hours.result";
 import {
     emptyWorkHoursGroup,
+    patternToGroup,
     toWorkHoursRequest,
     WORK_HOURS_MAX_GROUPS,
     workHoursDefaults,
@@ -31,6 +33,8 @@ const RETRY_LABEL = "Coba Lagi untuk yang Gagal";
 interface BodyProps {
     companies: { id: string; name: string }[];
     defaultBreak: DefaultBreak | undefined;
+    /** The pattern that `Duplikat` copies; its company and hours fill the first group. */
+    copy?: ResponseSchedulePatternDTO;
 }
 
 /** True when this group is created in full: its fields stay read only while the others are fixed. */
@@ -39,7 +43,7 @@ const groupDone = (result: WorkHoursResult | null, index: number): boolean => {
     return group !== undefined && group.pattern.ok && group.targets.every((target) => target.ok);
 };
 
-function WorkHoursFormBody({ companies, defaultBreak }: BodyProps) {
+function WorkHoursFormBody({ companies, defaultBreak, copy }: BodyProps) {
     const navigate = useNavigate();
     // One key for this page open: a resend of the same body sends the same derived keys (AC124).
     const formKey = useRef(crypto.randomUUID());
@@ -47,10 +51,10 @@ function WorkHoursFormBody({ companies, defaultBreak }: BodyProps) {
     const [result, setResult] = useState<WorkHoursResult | null>(null);
     const { save } = useActionScheduleWorkHours();
 
-    const onlyCompany = companies.length === 1 ? (companies[0]?.id ?? "") : "";
+    const onlyCompany = copy ? copy.company.id : companies.length === 1 ? (companies[0]?.id ?? "") : "";
     const form = useForm<WorkHoursValues>({
         resolver: workHoursResolver(formKey.current),
-        defaultValues: workHoursDefaults(onlyCompany, defaultBreak, ""),
+        defaultValues: workHoursDefaults(onlyCompany, defaultBreak, "", copy ? patternToGroup(copy, defaultBreak, "") : undefined),
     });
     const { control, formState, setValue, getValues, watch } = form;
     const { fields, append, remove } = useFieldArray({ control, name: "groups" });
@@ -161,13 +165,15 @@ function WorkHoursFormBody({ companies, defaultBreak }: BodyProps) {
  * `/schedule/patterns/new`: the quick form "Atur Jam Kerja" (schedule/ui.md → Atur Jam Kerja; BR57, DS-F03). The page waits
  * for the companies and the Settings defaults, so a new group shows the default break at once (AC125).
  */
-export function WorkHoursForm() {
+export function WorkHoursForm({ copyFrom }: { copyFrom?: string }) {
     usePageTitle("Atur Jam Kerja");
     const companies = useLookupCompanies({});
     const settings = useSchedulePatternDefaults();
+    const source = useSchedulePattern(copyFrom);
 
     const items = companies.data?.pages.flatMap((page) => page.items) ?? [];
-    const loading = companies.isLoading || settings.isLoading;
+    // A copy that cannot load shows the plain form: the message below says why.
+    const loading = companies.isLoading || settings.isLoading || (copyFrom !== undefined && source.isLoading);
     const defaultBreak: DefaultBreak | undefined = settings.data ? { minutes: settings.data.default_break_minutes, paid: settings.data.default_break_paid } : undefined;
 
     return (
@@ -183,7 +189,10 @@ export function WorkHoursForm() {
                     </Link>
                 </div>
             </div>
-            {loading ? <Skeleton className="h-64 w-full" /> : <WorkHoursFormBody companies={items} defaultBreak={defaultBreak} />}
+            {copyFrom !== undefined && source.isError && (
+                <p className="text-sm text-destructive">Pola kerja yang akan disalin gagal dimuat. Form kosong ditampilkan.</p>
+            )}
+            {loading ? <Skeleton className="h-64 w-full" /> : <WorkHoursFormBody companies={items} defaultBreak={defaultBreak} copy={source.data} />}
         </div>
     );
 }

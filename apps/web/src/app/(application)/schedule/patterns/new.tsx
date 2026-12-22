@@ -14,6 +14,6 @@ export const Route = createFileRoute("/(application)/schedule/patterns/new")({
 });
 
 function NewPatternPage() {
-    const { form } = Route.useSearch();
-    return form === "lanjutan" ? <PatternForm /> : <WorkHoursForm />;
+    const { form, salin } = Route.useSearch();
+    return form === "lanjutan" ? <PatternForm /> : <WorkHoursForm copyFrom={salin} />;
 }

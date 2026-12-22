@@ -8,6 +8,7 @@ import type { ResponseSchedulePatternListItemDTO } from "@/lib/contract-types";
 import { formatCalendarDate } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { PATTERN_ACTIVE_LABELS, PATTERN_TYPE_LABELS } from "../schedule.labels";
+import { canDuplicate } from "../work-hours.values";
 
 interface Props {
     sortBy?: string;
@@ -77,6 +78,13 @@ export const PatternListColumns = ({ sortBy, sortOrder, onSort, onToggleActive, 
             header: () => plainHeader("Aksi"),
             cell: ({ row }) => (
                 <Can perm={PERMISSIONS.schedule.manage}>
+                    {canDuplicate(row.original.pattern_type) && (
+                        <Button asChild type="button" variant="ghost" size="sm">
+                            <Link to="/schedule/patterns/new" search={{ salin: row.original.id }} aria-label={`Duplikat ${row.original.name}`}>
+                                Duplikat
+                            </Link>
+                        </Button>
+                    )}
                     <Button
                         type="button"
                         variant="ghost"
