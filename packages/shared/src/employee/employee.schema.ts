@@ -137,6 +137,13 @@ export const toRequestEmployeeUpdate = (values: z.output<typeof RequestEmployeeU
     address_residential: emptyToNull(values.address_residential),
   }) satisfies ContractSchema<"RequestEmployeeUpdate">;
 
+// ----- Set the login email of a placeholder account (BR56) -----
+export const RequestEmployeeAccountEmailSchema = z.object({ email: EmailSchema.min(1, "Email wajib diisi") }).strict();
+export type RequestEmployeeAccountEmailFormValues = z.input<typeof RequestEmployeeAccountEmailSchema>;
+
+export const toRequestEmployeeAccountEmail = (values: z.output<typeof RequestEmployeeAccountEmailSchema>) =>
+  ({ email: values.email }) satisfies ContractSchema<"RequestEmployeeAccountEmail">;
+
 // ----- Status change (BR5, BR6, BR12) -----
 export const RequestEmployeeStatusChangeSchema = z
   .object({

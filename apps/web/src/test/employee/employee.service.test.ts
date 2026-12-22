@@ -8,6 +8,8 @@ vi.mock("@/features/employee/employee.functions", () => ({
     employeeChangeStatusFn: vi.fn(),
     employeeStatusHistoryFn: vi.fn(),
     employeeFormConfigFn: vi.fn(),
+    employeeSensitiveFn: vi.fn(),
+    employeeSetAccountEmailFn: vi.fn(),
 }));
 
 import { ApiClientError } from "@/lib/api-error";
@@ -125,5 +127,37 @@ describe("employeeService (E-AC11, E-AC43, E-AC33, E-AC8: writes)", () => {
         expect(vi.mocked(fns.employeeChangeStatusFn).mock.calls).toEqual([
             [{ data: { params: { id: ID }, body: { to_status: "SUSPENDED", reason_id: KEY, note: null } } }],
         ]);
+    });
+});
+
+describe("employeeService (T46: sensitive reveal and account email)", () => {
+    it("sensitive calls the reveal function with the id and returns the values", async () => {
+        const values = { nik: "3201010101010001", address_id_card: null, address_residential: null };
+        vi.mocked(fns.employeeSensitiveFn).mockResolvedValueOnce(ok(values));
+
+        await expect(employeeService.sensitive(ID)).resolves.toEqual(values);
+        expect(vi.mocked(fns.employeeSensitiveFn).mock.calls).toEqual([[{ data: { params: { id: ID } } }]]);
+    });
+
+    it("sensitive throws ApiClientError with the status for a 403", async () => {
+        vi.mocked(fns.employeeSensitiveFn).mockResolvedValueOnce(fail(403, "Tidak punya izin"));
+
+        const error = await employeeService.sensitive(ID).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(ApiClientError);
+        expect((error as ApiClientError).status).toBe(403);
+    });
+
+    it("setAccountEmail sends the id and the body", async () => {
+        vi.mocked(fns.employeeSetAccountEmailFn).mockResolvedValueOnce(ok({ id: ID }));
+
+        await employeeService.setAccountEmail(ID, { email: "budi@example.com" });
+        expect(vi.mocked(fns.employeeSetAccountEmailFn).mock.calls).toEqual([[{ data: { params: { id: ID }, body: { email: "budi@example.com" } } }]]);
+    });
+
+    it("setAccountEmail throws ApiClientError with the status for a 409", async () => {
+        vi.mocked(fns.employeeSetAccountEmailFn).mockResolvedValueOnce(fail(409, "Conflict"));
+
+        const error = await employeeService.setAccountEmail(ID, { email: "budi@example.com" }).catch((caught: unknown) => caught);
+        expect((error as ApiClientError).status).toBe(409);
     });
 });

@@ -153,7 +153,8 @@ describe("header and Ringkasan (E-AC1, E-AC24)", () => {
         expect(within(personal).getByText("Budi Santoso")).toBeTruthy();
         expect(within(personal).getByText("Laki-laki")).toBeTruthy();
         expect(within(personal).getByText("08123456789")).toBeTruthy();
-        expect(within(personal).getByText("—")).toBeTruthy();
+        // r2 adds more personal fields (T46), so several missing values show a dash now.
+        expect(within(personal).getAllByText("—").length).toBeGreaterThan(0);
         const account = screen.getByRole("region", { name: "Akun" });
         expect(within(account).getByText("budi@example.test")).toBeTruthy();
     });

@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
 import { EmployeeStatuses, Genders } from "../enums.js";
 import {
+  RequestEmployeeAccountEmailSchema,
   RequestEmployeeCreateSchema,
   RequestEmployeeStatusChangeSchema,
   RequestEmployeeUpdateSchema,
+  toRequestEmployeeAccountEmail,
   toRequestEmployeeCreate,
   toRequestEmployeeStatusChange,
   toRequestEmployeeUpdate,
@@ -112,6 +114,14 @@ test("update: one changed field passes; an empty body fails", () => {
 test("update: an empty optional text clears the field with null", () => {
   const values = RequestEmployeeUpdateSchema.parse({ phone: "" });
   expect(JSON.stringify(toRequestEmployeeUpdate(values))).toBe('{"phone":null}');
+});
+
+test("account email (BR56): a valid email passes; empty, bad shape, and over 100 characters fail", () => {
+  const values = RequestEmployeeAccountEmailSchema.parse({ email: "budi@example.com" });
+  expect(toRequestEmployeeAccountEmail(values)).toEqual({ email: "budi@example.com" });
+  expect(RequestEmployeeAccountEmailSchema.safeParse({ email: "" }).success).toBe(false);
+  expect(RequestEmployeeAccountEmailSchema.safeParse({ email: "budi" }).success).toBe(false);
+  expect(RequestEmployeeAccountEmailSchema.safeParse({ email: `${"a".repeat(96)}@x.id` }).success).toBe(false);
 });
 
 test("status change: a state, a reason, and an optional note pass", () => {
