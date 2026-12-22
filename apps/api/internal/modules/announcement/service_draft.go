@@ -46,6 +46,14 @@ type Service struct {
 	zone *time.Location
 	// jobs inserts the notify job in the transaction of a publish (BR21). WithJobs sets it.
 	jobs *river.Client[pgx.Tx]
+	// pushEnabled is true when the VAPID settings are present; the notify and remind jobs then also queue Web Push.
+	pushEnabled bool
+}
+
+// WithPush sets whether the notify and remind jobs queue Web Push after the in-app rows (notification BR33, BR42).
+func (s *Service) WithPush(enabled bool) *Service {
+	s.pushEnabled = enabled
+	return s
 }
 
 // WithJobs sets the River client that a publish uses for InsertTx (ADR 0034) and returns the service.

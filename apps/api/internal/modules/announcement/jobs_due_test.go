@@ -278,11 +278,11 @@ func TestExpireDueMovesOnlyThePastEndsAndRerunsAsANoOp(t *testing.T) {
 	}
 }
 
-// J09: the module registers two workers and two periodic jobs with fixed ids.
-func TestRegisterJobsReturnsTheTwoPeriodicJobs(t *testing.T) {
+// J09: the module registers four workers and three periodic jobs with fixed ids (publish due, expire due, remind).
+func TestRegisterJobsReturnsTheThreePeriodicJobs(t *testing.T) {
 	s := newPEnv(t, nil)
 	periodic, err := announcement.RegisterJobs(river.NewWorkers(), deps.Deps{Pool: s.pool, Now: time.Now})
-	if err != nil || len(periodic) != 2 {
-		t.Fatalf("periodic = %d, err = %v; want 2", len(periodic), err)
+	if err != nil || len(periodic) != 3 {
+		t.Fatalf("periodic = %d, err = %v; want 3", len(periodic), err)
 	}
 }

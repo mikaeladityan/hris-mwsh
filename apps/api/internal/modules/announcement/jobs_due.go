@@ -320,16 +320,25 @@ func (w *ExpireDueWorker) Work(ctx context.Context, _ *river.Job[ExpireDueArgs])
 }
 
 // RegisterJobs adds the workers of this module to workers and returns its periodic jobs (J01, J07, J09). cmd/worker
-// passes the result to jobs.NewWorkerClient. The notify and remind workers are added by T23.
+// passes the result to jobs.NewWorkerClient. The four workers are due publish, due expiry, notify chunk, and reminder.
 func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, error) {
-	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, settings.NewReader())
+	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, settings.NewReader()).WithPush(d.Config.PushEnabled())
 	if err := river.AddWorkerSafely(workers, &PublishDueWorker{svc: svc}); err != nil {
 		return nil, fmt.Errorf("announcement: register publish due worker: %w", err)
 	}
 	if err := river.AddWorkerSafely(workers, &ExpireDueWorker{svc: svc}); err != nil {
 		return nil, fmt.Errorf("announcement: register expire due worker: %w", err)
 	}
+	if err := river.AddWorkerSafely(workers, &NotifyWorker{svc: svc}); err != nil {
+		return nil, fmt.Errorf("announcement: register notify worker: %w", err)
+	}
+	if err := river.AddWorkerSafely(workers, &RemindWorker{svc: svc}); err != nil {
+		return nil, fmt.Errorf("announcement: register remind worker: %w", err)
+	}
 	return []*river.PeriodicJob{
+		river.NewPeriodicJob(hourlySchedule{},
+			func() (river.JobArgs, *river.InsertOpts) { return RemindArgs{}, nil },
+			&river.PeriodicJobOpts{ID: remindJobID}),
 		river.NewPeriodicJob(river.PeriodicInterval(publishDueEvery),
 			func() (river.JobArgs, *river.InsertOpts) { return PublishDueArgs{}, nil },
 			&river.PeriodicJobOpts{ID: publishDueJobID}),

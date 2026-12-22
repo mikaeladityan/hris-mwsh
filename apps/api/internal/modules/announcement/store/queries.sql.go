@@ -986,8 +986,8 @@ func (q *Queries) ListDueExpiredVersions(ctx context.Context, arg ListDueExpired
 
 const listDueReminders = `-- name: ListDueReminders :many
 
-SELECT v.id AS version_id, v.announcement_id, r.id AS recipient_id, o.offset_days::int AS offset_days,
-       e.account_id::text AS account_id
+SELECT v.id AS version_id, v.announcement_id, v.number AS version_number, v.title, v.due_date,
+       r.id AS recipient_id, o.offset_days::int AS offset_days, e.account_id::text AS account_id
 FROM announcement_versions v
 CROSS JOIN LATERAL unnest($1::int[]) AS o(offset_days)
 JOIN announcement_recipients r ON r.announcement_id = v.announcement_id
@@ -1016,6 +1016,9 @@ type ListDueRemindersParams struct {
 type ListDueRemindersRow struct {
 	VersionID      string
 	AnnouncementID string
+	VersionNumber  int32
+	Title          string
+	DueDate        pgtype.Date
 	RecipientID    string
 	OffsetDays     int32
 	AccountID      string
@@ -1036,6 +1039,9 @@ func (q *Queries) ListDueReminders(ctx context.Context, arg ListDueRemindersPara
 		if err := rows.Scan(
 			&i.VersionID,
 			&i.AnnouncementID,
+			&i.VersionNumber,
+			&i.Title,
+			&i.DueDate,
 			&i.RecipientID,
 			&i.OffsetDays,
 			&i.AccountID,

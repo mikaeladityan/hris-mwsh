@@ -41,6 +41,9 @@ func (ExpireDueArgs) InsertOpts() river.InsertOpts { return dueInsertOpts() }
 // RemindArgs is the payload of the periodic reminder job.
 type RemindArgs struct{}
 
+// InsertOpts: see PublishDueArgs.
+func (RemindArgs) InsertOpts() river.InsertOpts { return dueInsertOpts() }
+
 // Kind is the job kind name (platform/jobs).
 func (RemindArgs) Kind() string { return jobs.KindAnnouncementRemind }
 

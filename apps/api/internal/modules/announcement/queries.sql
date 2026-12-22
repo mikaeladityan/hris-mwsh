@@ -386,8 +386,8 @@ WHERE r.announcement_id = sqlc.arg(announcement_id)::text
 -- name: ListDueReminders :many
 -- Pending recipients of PUBLISHED versions that require acknowledgement, whose due date minus an offset is the
 -- business date, that are ACTIVE, and that got no reminder for this offset yet. The job decides the hour (AC56).
-SELECT v.id AS version_id, v.announcement_id, r.id AS recipient_id, o.offset_days::int AS offset_days,
-       e.account_id::text AS account_id
+SELECT v.id AS version_id, v.announcement_id, v.number AS version_number, v.title, v.due_date,
+       r.id AS recipient_id, o.offset_days::int AS offset_days, e.account_id::text AS account_id
 FROM announcement_versions v
 CROSS JOIN LATERAL unnest(sqlc.arg(offsets)::int[]) AS o(offset_days)
 JOIN announcement_recipients r ON r.announcement_id = v.announcement_id
