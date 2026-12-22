@@ -4,7 +4,7 @@ Status: Accepted (recorded 2026-10-19); superseded on 2026-12-21: the `apps/api`
 
 ## Context
 
-ERP is a business operations platform with no built-in organization (`docs/product-context.md`).
+HRIS is a human resource information system with no built-in organization (`docs/product-context.md`).
 One backend and one web app share one typed wire contract. This record describes the stack as
 the code shows it on 2026-10-19.
 

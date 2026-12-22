@@ -12,14 +12,14 @@ rules A01, A05, A06, A07, and G10.
 
 The repo already applies dependency injection (DI) and dependency inversion (DIP) in a lighter
 form. Before this record, the reasons were spread over several rules. This record maps each
-DI and DIP term to the form ERP uses, so that agents and reviewers read one answer.
+DI and DIP term to the form this repo uses, so that agents and reviewers read one answer.
 
 ## Decision
 
-ERP keeps functional services and injects dependencies as function parameters. Use this table
+This repo keeps functional services and injects dependencies as function parameters. Use this table
 when a design, a plan, or a review mentions a DI or DIP term.
 
-| Term | Generic form | ERP form | Rule |
+| Term | Generic form | Repo form | Rule |
 |---|---|---|---|
 | Inject the database client | Repository constructor takes the client | Service function takes `db: Prisma.TransactionClient = prisma` when a caller may pass its transaction | A05 |
 | Transaction boundary | Unit of work; repositories bound to one transaction | The caller opens `prisma.$transaction(async (tx) => …)` and passes `tx` to every helper. `check:conventions` R011 rejects a missing `tx` | D03, A05 |

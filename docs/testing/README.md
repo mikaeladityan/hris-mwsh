@@ -14,7 +14,7 @@ add a component-test duty for presentation changes.
 | Backend route | Status codes, `WriteSuccess` envelope, 401/403, validation errors | [API integration](./api-integration.md); `backend-testing` |
 | Background job | River insert (also `InsertTx`), unique job, retry, permanent failure | [Import/export/queue](./import-export-queue.md); `backend-jobs`; `backend-testing` |
 | Import or export | Pattern only (no HRIS implementation yet): header contract, row limits, unique job, progress, round trip | [Import/export/queue](./import-export-queue.md); `backend-jobs` |
-| Stock, money, or status change | Parallel calls keep the invariant; conflict returns the documented status | [API integration](./api-integration.md); `backend-testing` |
+| Balance, money, or status change | Parallel calls keep the invariant; conflict returns the documented status | [API integration](./api-integration.md); `backend-testing` |
 | Frontend service, BFF server function, query, hook, form schema | Request mapping, response and error mapping, session and CSRF boundary, query keys, invalidation, 401/403 | `frontend-testing` |
 | Presentational UI | Browser or visual check, responsive, focus, required states | [Browser / UI](./browser-ui.md); `frontend-ui` |
 | Critical end-to-end flow | Browser run, only after the user says yes | [Browser / UI](./browser-ui.md) |

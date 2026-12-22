@@ -121,7 +121,7 @@ sequenceDiagram
 - A Fast fix with BE and FE tasks stays Fast in team mode, so L143 and the solo plan mini rule
   now differ by mode.
 - Two boards exist. The PRD wins; drift is reported, not repaired silently.
-- Fixed with this change: `github-tracking` names the old origin `erp-flamboyan` and says
+- Fixed with this change: `github-tracking` names an old repository origin and says
   `test:scripts` does not run its tests; root `package.json` runs `./.agents/skills` too.
 
 ## Affected files

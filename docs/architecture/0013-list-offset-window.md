@@ -18,20 +18,14 @@ Facts that shape the decision (2026-11-25):
 
 - 78 exported `Query*` schemas in `packages/shared/src` have `page`; each has `take`. 11 already
   carry an object refinement. Three keep `page` and `take` optional without a default, and the
-  service applies `take ?? 25`: `QueryForecastSchema`, `QueryForecastRmSchema`, `QueryRmNoteHistorySchema`.
+  service applies `take ?? 25`.
 - Zod 4.6.7: `.extend()`, `.safeExtend()`, and `.shape` work on a refined object.
-  `.pick()`, `.omit()`, and `.partial()` throw on it. Callers on list query schemas:
-  `forecast.route.ts` (`QueryForecastSchema.pick`), `rm-forecast.route.ts`
-  (`QueryForecastRmSchema.pick`, `QueryRmPlanningSchema.pick`), `inventory/fg/fg.route.ts`
-  (`QueryFGSchema.pick`), `supplier.route.ts` and `fragrance.route.ts` (`.omit({ page, take })`),
-  the RBAC response meta (`QueryRoleSchema`, `QueryDivisionSchema`, `QueryRbacAccountSchema`
-  `.partial()`), `po-list.schema.ts` (`QueryPurchaseOrderSchema.omit`), and
-  `safety-stock-preferences.ts` (`QueryOutletSafetyStockEchoSchema.pick`). Most of them drop
-  `page` and `take`.
+  `.pick()`, `.omit()`, and `.partial()` throw on it. About ten callers use them on list query
+  schemas, for example the RBAC response meta (`QueryRoleSchema`, `QueryDivisionSchema`,
+  `QueryRbacAccountSchema` `.partial()`). Most of them drop `page` and `take`.
 - 26 web routes pass a shared `Query*` schema to `validateSearch`.
 - The web computes the page count in two places (`data-table-pagination.tsx:31`,
-  `data.tsx:177`). Four infinite queries repeat one next-page rule (`po.queries.ts:53,68`,
-  `channel.queries.ts:16`, `stock-opname.queries.ts:38`).
+  `data.tsx:177`). Four infinite queries repeat one next-page rule.
 
 ## Decision
 
@@ -44,7 +38,7 @@ computes for one request (skipped plus returned), not the offset alone.
 |---|---|
 | `MAX_LIST_WINDOW = 10_000` | The largest end row `page × take` a list query accepts (BR1) |
 | `LIST_WINDOW_MESSAGE = "Halaman melebihi batas data"` | The issue message, path `["page"]` (BR4) |
-| `withListWindow(schema, { defaultTake? })` | Adds the window check to an object schema. It reads `(page ?? 1) × (take ?? defaultTake)`. A schema with optional `take` passes the service default (25 for forecast lists and RM work orders, 20 for RM note history) |
+| `withListWindow(schema, { defaultTake? })` | Adds the window check to an object schema. It reads `(page ?? 1) × (take ?? defaultTake)`. A schema with optional `take` passes the service default (for example 25) |
 | `maxListPage(take)` | `max(1, floor(MAX_LIST_WINDOW / take))` |
 | `listPageCount(total, take)` | `min(max(1, ceil(total / take)), maxListPage(take))` |
 | `isListWindowCapped(total, take)` | `true` when `ceil(total / take) > maxListPage(take)` |
@@ -65,7 +59,7 @@ computes for one request (skipped plus returned), not the offset alone.
    `_zod.def.checks` holds the same object; `.extend()` keeps it.
 3. **API.** No change to `validate()` or `GetPagination`. `validate("query", …)` already maps
    the issue to 422 `VALIDATION_ERROR` (`validator.ts:7-19`). A route that already passes a status
-   (`validate("query", schema, 400)`, for example `rm-forecast.route.ts`) keeps it (H06). A route that derives a list query
+   (`validate("query", schema, 400)`) keeps it (H06). A route that derives a list query
    with `page` wraps it with `withListWindow`; its route test proves 422 (AC9).
 4. **Web.** `DataTablePagination` and `DataTable` read `listPageCount`. When
    `isListWindowCapped` is true, the pagination area shows the muted text of BR7. The four

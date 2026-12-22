@@ -25,10 +25,9 @@ Two stages. Stage 1 makes the slow tests short. Stage 2 runs the files in parall
 
 ### Stage 1 — slow tests
 
-- A test that proves a lock timeout uses a short timeout from configuration. The PO draft lock
-  reads `PO_DRAFT_LOCK_TIMEOUT_MS` from `src/config/env.ts` (envalid, default `30000`). The test
-  preload sets `2000` when the variable is empty. Without the variable, production keeps 30 s
-  (AC3).
+- A test that proves a lock timeout uses a short timeout from configuration. A draft lock
+  reads its timeout from `src/config/env.ts` (envalid, default `30000`). The test preload sets
+  `2000` when the variable is empty. Without the variable, production keeps 30 s (AC3).
 - A test that seeds a large table runs `ANALYZE` on the seeded tables before it measures (BR2).
 - Each other slow file gets the same treatment after it is profiled. No assertion changes (BR1).
 
@@ -47,7 +46,7 @@ flowchart TD
 
 - **Entry.** `bun run --cwd apps/api test` runs `scripts/test-parallel.ts`. `test:serial` keeps
   today's command: one database, one Redis index, `--serial` (BR6, AC8).
-- **Template.** The template is the `.env.test` database itself (for example `flamboyan_test`).
+- **Template.** The template is the `.env.test` database itself (for example `hris_test`).
   The wrapper runs `prisma migrate deploy` on it once per run, then clones it (BR4, AC6). A
   clone copies files and replays no SQL. The template must have no open connection during the
   clone, so the clones run one after the other, before the workers start.
@@ -74,7 +73,7 @@ flowchart TD
 - **Worker count.** The default is 4 (`scripts/test-parallel.ts`, `--workers=<N>` overrides it).
   Measured on one commit, full suite of 7795 tests, Bun 1.4.5: N=2 208 s (34 connections), N=4
   143 s and 145 s (45), N=6 127 s with 1 failure (59), N=8 142 s and 147 s (67 and 73), serial
-  220 s. N=4 ties N=8 with fewer connections. N=6 lost the load-sensitive forecast-group test
+  220 s. N=4 ties N=8 with fewer connections. N=6 lost one load-sensitive test
   (`57014`, 5 s statement timeout), so N=4 keeps a margin.
 - **Bun version.** The parallel run needs Bun 1.4.5 or later. `--parallel` implies `--isolate`, and
   under `--isolate` Bun 1.3.14 never finishes a module with top-level await, such as

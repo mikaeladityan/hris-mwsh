@@ -79,7 +79,7 @@ starts from `staging` and opens its PR into `staging`, except `hotfix/` (§2.0.1
 |---|---|---|---|---|---|---|
 | `feature` | New module, endpoint, screen, field, filter, or flow ("tambah", "bikin fitur", "kita butuh") | `feature/` | `start-feature` → `feature-discovery` (Standard, Full) or `feature-plan` plan mini (Fast) | Fast, Standard, or Full | Roster except `Main executor` (§5), doc review, Ready stop, and start bundle on Fast | Roster (`start-feature` step 4) |
 | `bugfix` | Wrong behavior, an error, a failing test or CI job ("bug", "gagal", "kenapa 500", "data salah") | `bugfix/` | `bug-fix` (its plan mini holds the bug report) | Bug | Module docs, roster except `Main executor` (§5), doc review | Other model family, asked in the step 0 line |
-| `hotfix` | Production bug: production is broken now and cannot wait ("prod down", "stok tidak bisa disimpan"). Urgent change: the user marks a change that must reach production before the next `staging` release (§2.0.2) | `hotfix/`, always from `main`; PR into `main`, then a back-merge into `staging` (§2.0.1) | Production bug: `bug-fix`, smallest fix only. Urgent change: the entry of its own job type | Production bug: Bug. Urgent change: the tier of its own job type | Production bug: module docs, roster except `Main executor` (§5), doc review, refactors. Urgent change: as its tier | Production bug: other model family, review cap 2 (`bug-fix` §7). Urgent change: as its job type and tier |
+| `hotfix` | Production bug: production is broken now and cannot wait ("prod down", "cuti tidak bisa disimpan"). Urgent change: the user marks a change that must reach production before the next `staging` release (§2.0.2) | `hotfix/`, always from `main`; PR into `main`, then a back-merge into `staging` (§2.0.1) | Production bug: `bug-fix`, smallest fix only. Urgent change: the entry of its own job type | Production bug: Bug. Urgent change: the tier of its own job type | Production bug: module docs, roster except `Main executor` (§5), doc review, refactors. Urgent change: as its tier | Production bug: other model family, review cap 2 (`bug-fix` §7). Urgent change: as its job type and tier |
 | `refactor` | Same behavior, new structure or speed ("rapikan", "refactor", "pecah file", "lambat") | `refactor/` | The layer skill; the existing tests pass before and after | Fast; Standard when it touches the contract or more than one module; Full when it crosses modules with a contract change | As its tier | Roster (`start-feature` step 4) on Standard and Full |
 | `chore` | Dependency, toolchain, config, CI, or script change | `chore/` | Plan mini, Plan stop (§5), then `backend-verify` / `frontend-verify`, plus `bun run check:audit` | Fast | Module docs, roster except `Main executor` (§5), doc review | `none` unless the user asks |
 | `docs` | Docs, skills, or agent config only | `docs/` | Plan mini, Plan stop (§5), then edit | Fast | Build, app tests, roster except `Main executor` (§5) | Other model family when the change touches `.agents/`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `docs/ai-development-flow.md`, `docs/team.md`, `POLICY.md`, `.claude/`, `.gemini/`, or `scripts/` (these steer every later job); `none` otherwise |
@@ -221,7 +221,7 @@ The Fast tier has no code review gate.
 
 This flow has no §2.2. Other documents cite §2.3, so the number stays.
 
-Not applicable. The ERP platform existed before this flow: `apps/api`, `apps/web`,
+Not applicable. The platform existed before this flow: `apps/api`, `apps/web`,
 `packages/contract`, `packages/shared`, the root workspace, and CI (`.github/workflows/sop-gate.yml`) are in place.
 The first plan under this flow starts at phase 0 (§3). The earlier plans, specs, and reviews
 stay in `docs/superpowers/` as read-only history.
@@ -549,7 +549,7 @@ reply does not mean that a worker failed: check its status before you launch it 
 - Commit messages use Conventional Commits: `<type>(<scope>): <summary>`. Types: `feat`, `fix`,
   `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
   (`branch-finish` §1 runs `bun scripts/check-commit-msg.ts --range "$(bun scripts/base-branch.ts)"..HEAD`). The scope is the module or the area
-  (`api`, `web`, `shared`, `workflow`). A plan task adds its ID: `feat(purchase): T4 add cancel service`.
+  (`api`, `web`, `shared`, `workflow`). A plan task adds its ID: `feat(leave): T4 add cancel service`.
 - A claim needs fresh output from this session. A subagent report is not proof; check its
   commit and rerun its `Verification` when in doubt. Before you edit from a subagent audit, check each claim against the code at HEAD (L433).
 - A diff-only gate never fails old code; run a full-repo scan before an audit relies on it (L164).

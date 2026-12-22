@@ -5,7 +5,7 @@ Status: Accepted (2026-11-24, branch `bugfix/auth-credential-hardening`; built p
 
 ## Context
 
-The ERP access token is a stateless PASETO token with a 900-second default TTL. Act-as tokens last longer
+The access token is a stateless PASETO token with a 900-second default TTL. Act-as tokens last longer
 (`apps/api/src/lib/paseto.ts`, `config/env.ts:35`). Issue #387 added an early end for these tokens:
 
 - Each revocation site commits its refresh-token rows.

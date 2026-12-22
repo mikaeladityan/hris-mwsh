@@ -1,7 +1,7 @@
 # 0015 Mutation outcome states
 
 Status: Accepted (2026-11-25, branch `feature/mutation-outcome-states`; built per plan
-`docs/plans/2026-11-25-mutation-outcome-states.md`). Pilot: `docs/modules/purchase/tracking/ui.md` → Shipment sheet.
+`docs/plans/2026-11-25-mutation-outcome-states.md`). The pilot was a detail page with a child-row sheet in a module that HRIS does not keep. The live users are `apps/web/src/hooks/use-command-outcome.ts` and its callers.
 
 ## Context
 
@@ -32,9 +32,9 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
 3. **`apiFetch` opt-in.** A new `RequestOptions` flag makes `apiFetch` throw one typed error, `ApiOutcomeUnknownError`
    (`lib/api.ts`), for a rejected or aborted `fetch`, an unreadable 2xx body (not 204), and a session check that fails
    after the send. The error keeps the cause. A call without the flag behaves as today.
-4. **Key layer.** The tracking `useCommandKey` moves to `apps/web/src/hooks/use-command-key.ts` with the same rules:
+4. **Key layer.** The pilot `useCommandKey` moves to `apps/web/src/hooks/use-command-key.ts` with the same rules:
    the key is created at the first send, the same payload reuses it, another payload gets a new key, and a success or
-   a 409 `IDEMPOTENCY_CONFLICT` releases it. The three tracking write hooks use it with no behavior change.
+   a 409 `IDEMPOTENCY_CONFLICT` releases it. The three pilot write hooks use it with no behavior change.
 5. **Outcome layer.** `apps/web/src/hooks/use-command-outcome.ts` sits on the key layer and `useMutation`
    (`retry: 0`, no refresh in the mutation callbacks). It exposes "resend" with the payload and key of the uncertain
    attempt, "discard", and the reasons that stop a resend: an identity change, or a 401, 403, or 404 answer to a
@@ -44,21 +44,21 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
    passes `isCurrent` to `apiFetch`. A send that waited offline (`networkMode` `online`) therefore never goes out
    under another identity: the key is scoped per actor, so that send would run as a new command.
 7. **A resend rejection.** A rejection of a resend resolves the outcome only when its code is raised after the
-   replay check and by nothing before it. The caller lists these exclusive codes (tracking: the codes that only
-   `command.run` raises; the replay check and `command.run` are at `tracking.service.ts:439-441`). A rejection before the replay (429 from the global limiter,
+   replay check and by nothing before it. The caller lists these exclusive codes (pilot: the codes that only
+   `command.run` raises after the replay check). A rejection before the replay (429 from the global limiter,
    401, 403, 404), the generic 422 `VALIDATION_ERROR` (the route validator raises it too, `lib/validator.ts:15`), and a
    409 `IDEMPOTENCY_CONFLICT` keep the outcome uncertain.
 8. **Owner of the attempt slot.** One attempt slot per owner, held by the component that stays mounted while the data
-   hides (for the pilot, `TrackingDetail` above its terminal-read switch, keyed per PO). The slot is a small state
+   hides (for the pilot, the detail component above its terminal-read switch, keyed per record). The slot is a small state
    machine: the hook claims it with the key and payload before the mutation is queued (phase `sending`); a lost
    answer moves it to `uncertain`; a resend rejection or a block reason is stored in it; a confirmed outcome, an
    identity change, or a confirmed close releases it. Every transition names the attempt key and applies only when
    the slot still holds that key, so a stale continuation cannot change another attempt (CODE review r2 H3, r3 H1,
-   H2). While the slot is taken, the other shipment sheets of the PO are read-only and "Tambah Pengiriman" is hidden.
+   H2). While the slot is taken, the other child sheets of the record are read-only and the add action is hidden.
    A terminal read hides the data and the sheet. While the slot is taken, the page shows a warning `Alert` with
-   "Buka Form", and the denial screen shows it without PO data, with "Periksa Akses" (a detail refetch that keeps the
+   "Buka Form", and the denial screen shows it without record data, with "Periksa Akses" (a detail refetch that keeps the
    page mounted). "Buka Form" opens the sheet in the state of the slot: `Menyimpan...` while `sending`, the uncertain
-   state with "Kirim Ulang" (unless blocked) while `uncertain`, independent of "Tambah Pengiriman".
+   state with "Kirim Ulang" (unless blocked) while `uncertain`, independent of the add action.
    The attempt lives in React state only and ends with a confirmed close, a resolved outcome, a navigation away, a
    page reload, or an identity change.
 9. **Refresh after commit.** The refresh starts after the commit resolves, outside the mutation. Its result goes to
@@ -80,11 +80,11 @@ by a retry with the same key and parameters, never with a new key. Stripe, "Idem
 
 ```mermaid
 flowchart TB
-  subgraph pilot["features/purchase/tracking"]
-    D["TrackingDetail<br/>owns pending attempt + saved-refresh state"]
-    S["TrackingShipmentSheet"]
-    H["useFormTrackingShipment"]
-    SV["tracking.service.ts<br/>createShipment / updateShipment"]
+  subgraph pilot["features/<module> (pilot)"]
+    D["Detail<br/>owns pending attempt + saved-refresh state"]
+    S["ChildSheet"]
+    H["useFormChild"]
+    SV["<module>.service.ts<br/>createChild / updateChild"]
   end
   subgraph shared["shared web layers"]
     O["hooks/use-command-outcome.ts"]
@@ -100,7 +100,7 @@ flowchart TB
   D --> N
 ```
 
-`hooks/` and `lib/` never import `features/`. The tracking identity reader and the post-replay codes enter as
+`hooks/` and `lib/` never import `features/`. The pilot identity reader and the post-replay codes enter as
 arguments.
 
 ### Request flow: lost answer, resend, refresh
@@ -108,11 +108,11 @@ arguments.
 ```mermaid
 sequenceDiagram
   participant U as User
-  participant Sh as Shipment sheet
+  participant Sh as Child sheet
   participant O as Outcome layer
   participant A as apiFetch (flag on)
   participant B as Backend
-  participant Dt as TrackingDetail
+  participant Dt as Detail
   U->>Sh: Simpan (payload P)
   Sh->>O: submit(P)
   O->>Dt: claim slot (K, P, I1), phase sending
@@ -132,24 +132,23 @@ sequenceDiagram
   A-->>O: success
   O-->>Dt: release slot K (compare-and-set on K)
   Sh-->>U: toast, sheet closes
-  Dt->>Dt: refresh tracking reads (outside the mutation)
+  Dt->>Dt: refresh detail reads (outside the mutation)
   alt every read fresh
     Dt-->>U: updated section
   else a read failed or paused
-    Dt-->>U: Alert "Pengiriman tersimpan. Data terbaru gagal dimuat." + Muat Ulang
+    Dt-->>U: Alert "Data tersimpan. Data terbaru gagal dimuat." + Muat Ulang
   end
 ```
 
 ## Consequences
 
-- The tracking shipment sheet is the only screen with the full outcome states. About 19 write screens keep their
-  key lifecycles. They are Known deviations with backlog rows. Tandai Tiba keeps the unreadable-2xx defect until it
-  opts in.
+- Only the screens that use `use-command-outcome` have the full outcome states. Other write screens keep their
+  key lifecycles until they opt in.
 - `apiFetch` has two behaviors for a lost answer until every write opts in.
 - The pending attempt lives in memory only. A page reload loses it; the user checks the data. No Web Storage.
-- Accepted risks (CODE review r4, user): a navigation away from the PO detail and an identity round trip (act-as start
-  and end) end the attempt, as BR15 states; the returning user can save the same shipment with a new key (AB5, AB6).
-  Backlog B8 moves the slot to an app-level in-memory store per actor and PO.
+- Accepted risks (CODE review r4, user): a navigation away from the detail page and an identity round trip (act-as start
+  and end) end the attempt, as BR15 states; the returning user can save the same child row with a new key (AB5, AB6).
+  Backlog B8 moves the slot to an app-level in-memory store per actor and record.
 - No backend change. No `@hris/shared` change.
 
 ## Revisit when

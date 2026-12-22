@@ -11,7 +11,7 @@ is needed for the presentation workflow below.
 | --- | --- |
 | Backend services, routes, bug fixes | RED → GREEN → REFACTOR. `go test` against a real Postgres and Redis through `dbtest` (`*_test.go` next to the code in `apps/api/internal/`); route tests through the real handler with success, 401, 403 (only where a permission is checked), and the main 4xx |
 | Backend jobs | Insert (also with `InsertTx`), unique job, idempotent worker, retry, and failure recovery (`backend-jobs`) |
-| Stock, money, or status changes | Concurrency test with parallel calls that asserts the invariant; conflict paths (unique violation, guarded `UPDATE`) return the documented status |
+| Balance, money, or status changes | Concurrency test with parallel calls that asserts the invariant; conflict paths (unique violation, guarded `UPDATE`) return the documented status |
 | List and detail queries | No query per row (N+1): assert the query count or the batch shape for 1 and many rows |
 | Modules with an `Abuse cases` table | One test per row (T11). The table is in `docs/modules/<module>/README.md` |
 | goose migrations | Apply the migrations to a disposable `_test` database (`go run ./cmd/migrate up`, CI job `backend-migration`); test constraints and query plans in a Go test |

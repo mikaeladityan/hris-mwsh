@@ -1,17 +1,17 @@
 # L393 — Re-read a lost idempotency race by its key
 
-Retired: 2026-12-01. The premise was wrong: `findAdjustReplay` already re-reads by scope and key and answers IDEMPOTENCY_CONFLICT for another hash (`stock-write.shared.ts:44-49`). The fix worker proved it with a held-lock race test.
+Retired: 2026-12-01. The premise was wrong: the replay lookup already re-read by scope and key and answered IDEMPOTENCY_CONFLICT for another hash. The fix worker proved it with a held-lock race test.
 
 Date: 2026-12-01 · Area: backend · Source: review · Status: retired
-Keywords: idempotency, replay, P2002, race, S11, hash, conflict
+Keywords: idempotency, replay, unique violation, race, S11, hash, conflict
 
 ## Symptom
 
-The CODE reviewer found a race in the item stock adjust. Two requests with one idempotency key and different payloads both pass the replay check; the loser gets 409 `STOCK_POSTING_CONFLICT` instead of `IDEMPOTENCY_CONFLICT`.
+The CODE reviewer reported a race in an adjust write. Two requests with one idempotency key and different payloads both pass the replay check. The loser gets a generic 409 instead of `IDEMPOTENCY_CONFLICT`.
 
 ## Cause
 
-The catch of the unique violation re-read the stored movement with the losing request hash, so it found nothing and fell through to a generic conflict.
+The report assumed that the catch of the unique violation re-read the stored row with the losing request hash. The code already re-read by scope and key.
 
 ## Rule
 
@@ -19,8 +19,8 @@ After a lost idempotency unique race, re-read by scope and key; another hash ans
 
 ## Guard
 
-None yet. The fix of `feature/live-stock` adds a held-lock route race test for both hashes. The records task adds this rule to `backend-testing/references/integrity.md`.
+A held-lock route race test for both hashes. `backend-testing/references/integrity.md` shows the `IDEMPOTENCY_CONFLICT` test pattern.
 
 ## Evidence
 
-`docs/reviews/2026-12-01-item-stock-live-code-be-r1.md` → S2-F1.
+The CODE review record of the original branch, finding S2-F1.
