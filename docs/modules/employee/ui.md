@@ -324,6 +324,7 @@ Table: Baris | Nama | Email | Perusahaan | Status | Catatan @table
 | Header and key facts | `reference`, `status`, `uploader_name`, `created_at`, `companies[]` (`code`), `template_version`, `total_rows` | `GET /api/app/employee/import/batches/:id` (the screen polls it every second while the status is APPROVED or PUBLISHING; it stops at a final state and on 401, 403, 429) | `employee:import` (own) or `employee:import:approve` | AC59, AC81 |
 | State Alert | SUBMITTED: "Batch menunggu persetujuan." APPROVED or PUBLISHING: "Karyawan sedang dibuat. Halaman ini diperbarui otomatis." (progress is indeterminate: the job is one transaction; DS-M05 shows the busy text and the way to leave) | – | same | AC81 |
 | Result group (PUBLISHED, FAILED) | `created_count`, `duplicate_rows`; for FAILED: `failed_row_number` and a fixed reason message (BR32, BR40); never a cell value | same GET | same | AC66, AC67 |
+| Failure reason message (FAILED) | One fixed Indonesian message per `failed_code`, shown with the row number when `failed_row_number` is set (table below). A cell value never shows | same GET | same | AC67, AC69, AC70 |
 | Rejection note (REJECTED) | `decision_reason`, `decided_by_name`, `decided_at` | same GET | same | AC64 |
 | Status tabs and row table | as step 2 of the wizard; the rows are gone after the retention (BR36): then the tabs hide and the Alert says "Baris sudah dihapus sesuai masa simpan." | `GET /api/app/employee/import/batches/:id/rows` | same | AC71, AC75 |
 | Setujui (success variant, only for SUBMITTED) | – | → Approve dialog | `employee:import:approve` | AC62, AC66 |
@@ -333,6 +334,22 @@ Table: Baris | Nama | Email | Perusahaan | Status | Catatan @table
 | Notice "Belum diajukan" (a STAGED batch that another account uploaded) | "Batch ini belum diajukan oleh <uploader_name>. Anda hanya dapat melihatnya." (info `Alert`). The page is read-only: the header, key facts, status tabs, and the row table show; Setujui, Tolak (the state is not SUBMITTED), Batalkan Batch, and Lanjutkan do not show, and the wizard steps do not show (design review r1, finding d2-F2) | – | `employee:import` or `employee:import:approve` | AC83 |
 
 The detail response carries `uploaded_by_me` (boolean), so the screen decides these controls without a second call. The wizard route `/employee/import?batch=<id>` opens a batch only when it is STAGED and `uploaded_by_me` is true. For any other batch the route shows the standard not-found page (404), and the API answers 403 `FORBIDDEN` when another account calls submit or cancel on the batch (AC84).
+
+Failure reason messages (one per `failed_code`, spec enum `EmployeeImportFailure`). The screen shows "Impor gagal. Tidak ada karyawan yang dibuat." first, then the message, then "Baris <failed_row_number>." when the row number is set. A message never holds a cell value.
+
+| `failed_code` | Message (Indonesian) |
+|---|---|
+| `ROW_INVALID` | "Data baris tidak lagi memenuhi aturan: kolom wajib, format, atau data master." |
+| `EMAIL_TAKEN` | "Email login baris ini sudah dipakai akun lain." |
+| `LOCATION_INVALID` | "Lokasi baris ini tidak lagi valid untuk perusahaannya." |
+| `JABATAN_NOT_ASSIGNABLE` | "Jabatan untuk divisi dan posisi baris ini tidak ada atau tidak dapat diberikan oleh pengunggah." |
+| `UPLOADER_UNAVAILABLE` | "Akun pengunggah tidak ada atau tidak lagi punya izin impor." |
+| `SCOPE_LOST` | "Pengunggah tidak lagi punya akses ke salah satu perusahaan dalam batch ini." |
+| `CONTENT_CHANGED` | "Isi baris berubah setelah disetujui." |
+| `ROW_LIMIT` | "Jumlah baris melebihi batas yang berlaku saat ini." |
+| `TIMEOUT` | "Proses terlalu lama dan dihentikan. Unggah ulang file dengan baris lebih sedikit." |
+| `LOCK_TIMEOUT` | "Sistem sedang sibuk dan proses dihentikan. Unggah ulang file nanti." |
+| `INTERNAL` | "Terjadi kesalahan sistem. Hubungi administrator." |
 
 Decision dialogs (DS-W04, DS-M03). Each has one primary action.
 

@@ -5624,6 +5624,566 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/config:
+    get:
+      operationId: employeeImportGetConfig
+      tags:
+        - employee
+      summary: Get the import column list and limits
+      description: The ordered column list with the required marks (the always-required fields plus `employee.required_fields`), `template_version`, the file limit, and `max_rows`. The web keeps no copy of the list (BR26).
+      x-permission: employee:import
+      responses:
+        '200':
+          description: The configuration.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportConfig'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/template:
+    get:
+      operationId: employeeImportDownloadTemplate
+      tags:
+        - employee
+      summary: Download the CSV template
+      description: 'A `text/csv` file: the header row of BR26, a `#WAJIB/OPSIONAL` mark row, and a `#CONTOH` example row (BR27). It holds no row data and writes no activity line.'
+      x-permission: employee:import
+      responses:
+        '200':
+          description: The template file.
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/batches:
+    get:
+      operationId: employeeImportList
+      tags:
+        - employee
+      summary: List the import batches in scope
+      description: Every batch whose resolved companies are all in the company access list of the actor. `uploader=me` narrows to the own batches. `page × take` stays at or below 10,000. The default order is `created_at` descending, then `id`.
+      x-permission:
+        - employee:import
+        - employee:import:approve
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/EmployeeImportStatus'
+        - name: uploader
+          in: query
+          schema:
+            type: string
+            enum:
+              - me
+            x-enum-varnames:
+              - ImportUploaderMe
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum:
+              - created_at
+              - status
+              - total_rows
+            x-enum-varnames:
+              - ImportBatchSortByCreatedAt
+              - ImportBatchSortByStatus
+              - ImportBatchSortByTotalRows
+            default: created_at
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            x-enum-varnames:
+              - ImportBatchSortOrderAsc
+              - ImportBatchSortOrderDesc
+            default: desc
+      responses:
+        '200':
+          description: A page of batches.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportBatchList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: employeeImportUpload
+      tags:
+        - employee
+      summary: Upload a CSV and stage it as a batch
+      description: 'Multipart field `file`. The server checks the size (2 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header bytes (400 `IMPORT_FILE_INVALID`), the headers (400 `IMPORT_HEADER_INVALID`, the header name in `details`), and the row limit (413 `IMPORT_ROW_LIMIT`), in that order, before any row check. Row errors are not HTTP errors: the reply is 201 and the rows carry their issues (BR24 to BR28, BR34). The file is not stored.'
+      x-permission: employee:import
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RequestEmployeeImportUpload'
+      responses:
+        '201':
+          description: The new batch in STAGED.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportBatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/batches/{id}:
+    get:
+      operationId: employeeImportGet
+      tags:
+        - employee
+      summary: Get one import batch
+      description: State, counts, companies, `content_hash`, decision and result fields, and `uploaded_by_me`. The screen polls it (BR40). A batch outside the company scope answers 404.
+      x-permission:
+        - employee:import
+        - employee:import:approve
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The batch.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportBatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/batches/{id}/rows:
+    get:
+      operationId: employeeImportListRows
+      tags:
+        - employee
+      summary: List the staged rows of a batch
+      description: Paged, one status tab at a time. The list is empty after the retention purge (BR36). `page × take` stays at or below 10,000. The only sort key is `row_number`.
+      x-permission:
+        - employee:import
+        - employee:import:approve
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: state
+          in: query
+          schema:
+            type: string
+            enum:
+              - all
+              - error
+              - warning
+              - duplicate
+              - ready
+            x-enum-varnames:
+              - ImportRowTabAll
+              - ImportRowTabError
+              - ImportRowTabWarning
+              - ImportRowTabDuplicate
+              - ImportRowTabReady
+            default: all
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum:
+              - row_number
+            x-enum-varnames:
+              - ImportRowSortByRowNumber
+            default: row_number
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            x-enum-varnames:
+              - ImportRowSortOrderAsc
+              - ImportRowSortOrderDesc
+            default: asc
+      responses:
+        '200':
+          description: A page of rows.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportRowList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/batches/{id}/submit:
+    post:
+      operationId: employeeImportSubmit
+      tags:
+        - employee
+      summary: Submit a staged batch for approval
+      description: STAGED to SUBMITTED. Only the uploader (403 `FORBIDDEN` for another account). A changed content hash answers 409 `IMPORT_CONTENT_CHANGED`; a batch with error rows or no creatable row answers 422 `IMPORT_NOT_SUBMITTABLE`; warning rows without `warnings_acknowledged` answer 422 `IMPORT_WARNINGS_NOT_ACKNOWLEDGED` (BR31, BR34).
+      x-permission: employee:import
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestEmployeeImportSubmit'
+      responses:
+        '200':
+          description: The batch in SUBMITTED.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportBatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/batches/{id}/approve:
+    post:
+      operationId: employeeImportApprove
+      tags:
+        - employee
+      summary: Approve a submitted batch
+      description: SUBMITTED to APPROVED and the publish job in one transaction. The reply is 202 with the state `APPROVED` (queued; the worker then moves it to PUBLISHING). A repeated approve answers 409, never a second job (BR35). The approver holds access to every company of the batch (404 otherwise). The uploader may approve when it holds the key (Q3).
+      x-permission: employee:import:approve
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestEmployeeImportApprove'
+      responses:
+        '202':
+          description: The batch in APPROVED, queued for publish.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportBatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/batches/{id}/reject:
+    post:
+      operationId: employeeImportReject
+      tags:
+        - employee
+      summary: Reject a submitted batch
+      description: SUBMITTED to REJECTED. The `reason` is required, at most 500 characters (BR31).
+      x-permission: employee:import:approve
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestEmployeeImportReject'
+      responses:
+        '200':
+          description: The batch in REJECTED.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportBatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/batches/{id}/cancel:
+    post:
+      operationId: employeeImportCancel
+      tags:
+        - employee
+      summary: Cancel a staged or submitted batch
+      description: STAGED or SUBMITTED to CANCELLED. Only the uploader (403 `FORBIDDEN` for another account). No body.
+      x-permission: employee:import
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The batch in CANCELLED.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeImportBatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees/{id}/account/reactivate:
+    post:
+      operationId: employeeReactivateAccount
+      tags:
+        - employee
+      summary: Enable again an account that the password deadline disabled
+      description: Works only when the employee is ACTIVE and the account carries the mark of BR37. It sets the account ACTIVE, keeps the flag and the password, starts a new period, and writes one activity line. Any other case answers 409 (BR39). An employee outside the company scope answers 404. No body.
+      x-permission: employee:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The account is active again.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/OkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/organization/employees/{id}/assignments:
     get:
       operationId: organizationListAssignments
@@ -9253,6 +9813,14 @@ components:
           format: email
         status:
           $ref: '#/components/schemas/Status'
+        locked_for_default_password:
+          type: boolean
+          description: True when the password deadline job disabled the account and HR has not enabled it again (BR37, BR39). The field is optional and absent on an older reply.
+        password_change_due_at:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeDate'
+            - type: 'null'
+          description: The due date of the password change, or null when no period runs (BR37). The field is optional and absent on an older reply.
     EmployeeManagerRef:
       type: object
       required:
@@ -9465,6 +10033,399 @@ components:
           type: array
           items:
             type: string
+    EmployeeImportColumn:
+      type: string
+      description: The one ordered column list of the template and the validator (BR26). The order of this enum is the order of the template header. It has no password, number, id, state, account, or sensitive-data column.
+      enum:
+        - company_code
+        - full_name
+        - preferred_name
+        - email
+        - join_date
+        - birth_date
+        - gender
+        - phone
+        - personal_email
+        - division
+        - position
+        - location_code
+        - employee_type
+        - work_arrangement
+        - manager_number
+    ResponseEmployeeImportConfigColumn:
+      type: object
+      required:
+        - key
+        - required
+      properties:
+        key:
+          $ref: '#/components/schemas/EmployeeImportColumn'
+        required:
+          type: boolean
+          description: True for the always-required fields and the fields of `employee.required_fields` (BR9, BR27).
+    ResponseEmployeeImportConfig:
+      type: object
+      required:
+        - columns
+        - template_version
+        - max_file_bytes
+        - max_rows
+      properties:
+        columns:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseEmployeeImportConfigColumn'
+        template_version:
+          type: integer
+          minimum: 1
+        max_file_bytes:
+          type: integer
+          description: The file limit in bytes (2 MiB).
+        max_rows:
+          type: integer
+          description: The Settings parameter `employee.import.max_rows`.
+    EmployeeImportStatus:
+      type: string
+      enum:
+        - STAGED
+        - SUBMITTED
+        - APPROVED
+        - PUBLISHING
+        - PUBLISHED
+        - REJECTED
+        - CANCELLED
+        - FAILED
+        - EXPIRED
+    EmployeeImportFailure:
+      type: string
+      description: 'The fixed reason of a FAILED batch (BR32, BR33, flow.md rule 7). ROW_INVALID: a row no longer passes the required fields, the formats, or the master data. EMAIL_TAKEN: a login email now belongs to an account. LOCATION_INVALID: a location is no longer valid for its company. JABATAN_NOT_ASSIGNABLE: the Jabatan of a row is missing or the uploader lacks its keys. UPLOADER_UNAVAILABLE: the uploader has no account or no import key. SCOPE_LOST: the uploader lost access to a company of the batch. CONTENT_CHANGED: the staged rows differ from the approved hash. ROW_LIMIT: the rows are over `employee.import.max_rows`. TIMEOUT: a statement or the job passed its limit. LOCK_TIMEOUT: a lock wait passed its limit. INTERNAL: an unexpected error on the last attempt.'
+      enum:
+        - ROW_INVALID
+        - EMAIL_TAKEN
+        - LOCATION_INVALID
+        - JABATAN_NOT_ASSIGNABLE
+        - UPLOADER_UNAVAILABLE
+        - SCOPE_LOST
+        - CONTENT_CHANGED
+        - ROW_LIMIT
+        - TIMEOUT
+        - LOCK_TIMEOUT
+        - INTERNAL
+    ResponseEmployeeImportBatch:
+      type: object
+      required:
+        - id
+        - status
+        - uploader_name
+        - uploaded_by_me
+        - template_version
+        - content_hash
+        - total_rows
+        - ready_rows
+        - duplicate_rows
+        - warning_rows
+        - error_rows
+        - created_count
+        - companies
+        - warnings_acknowledged_at
+        - submitted_at
+        - decided_by_name
+        - decided_at
+        - decision_reason
+        - publish_started_at
+        - publish_finished_at
+        - failed_row_number
+        - failed_code
+        - rows_purged_at
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        status:
+          $ref: '#/components/schemas/EmployeeImportStatus'
+        uploader_name:
+          type: string
+        uploaded_by_me:
+          type: boolean
+          description: True when the account of the request uploaded the batch. Only the uploader continues, submits, or cancels (BR30, D-G).
+        template_version:
+          type: integer
+        content_hash:
+          type: string
+        total_rows:
+          type: integer
+          minimum: 0
+        ready_rows:
+          type: integer
+          minimum: 0
+        duplicate_rows:
+          type: integer
+          minimum: 0
+        warning_rows:
+          type: integer
+          minimum: 0
+        error_rows:
+          type: integer
+          minimum: 0
+        created_count:
+          type: integer
+          minimum: 0
+        companies:
+          type: array
+          description: The companies that the rows resolved to.
+          items:
+            $ref: '#/components/schemas/EmployeeCompanyRef'
+        warnings_acknowledged_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        submitted_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        decided_by_name:
+          type:
+            - string
+            - 'null'
+        decided_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        decision_reason:
+          type:
+            - string
+            - 'null'
+        publish_started_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        publish_finished_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        failed_row_number:
+          type:
+            - integer
+            - 'null'
+        failed_code:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeImportFailure'
+            - type: 'null'
+        rows_purged_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ResponseEmployeeImportBatchList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseEmployeeImportBatch'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestEmployeeImportUpload:
+      type: object
+      description: One CSV file in the multipart field `file`. The limit is 2 MiB (BR24).
+      required:
+        - file
+      properties:
+        file:
+          type: string
+          format: binary
+    EmployeeImportRowState:
+      type: string
+      enum:
+        - READY
+        - DUPLICATE
+        - ERROR
+    EmployeeImportIssueSeverity:
+      type: string
+      enum:
+        - ERROR
+        - WARNING
+    ResponseEmployeeImportIssue:
+      type: object
+      description: One problem of a row. It holds the column and a fixed code, never the cell value (BR28).
+      required:
+        - severity
+        - column
+        - code
+      properties:
+        severity:
+          $ref: '#/components/schemas/EmployeeImportIssueSeverity'
+        column:
+          $ref: '#/components/schemas/EmployeeImportColumn'
+        code:
+          type: string
+    ResponseEmployeeImportRowValues:
+      type: object
+      description: The raw cells of the row, trimmed. A cell that was empty is null.
+      required:
+        - company_code
+        - full_name
+        - preferred_name
+        - email
+        - join_date
+        - birth_date
+        - gender
+        - phone
+        - personal_email
+        - division
+        - position
+        - location_code
+        - employee_type
+        - work_arrangement
+        - manager_number
+      properties:
+        company_code:
+          type:
+            - string
+            - 'null'
+        full_name:
+          type:
+            - string
+            - 'null'
+        preferred_name:
+          type:
+            - string
+            - 'null'
+        email:
+          type:
+            - string
+            - 'null'
+        join_date:
+          type:
+            - string
+            - 'null'
+        birth_date:
+          type:
+            - string
+            - 'null'
+        gender:
+          type:
+            - string
+            - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+        personal_email:
+          type:
+            - string
+            - 'null'
+        division:
+          type:
+            - string
+            - 'null'
+        position:
+          type:
+            - string
+            - 'null'
+        location_code:
+          type:
+            - string
+            - 'null'
+        employee_type:
+          type:
+            - string
+            - 'null'
+        work_arrangement:
+          type:
+            - string
+            - 'null'
+        manager_number:
+          type:
+            - string
+            - 'null'
+    ResponseEmployeeImportRow:
+      type: object
+      required:
+        - row_number
+        - state
+        - has_warning
+        - issues
+        - values
+      properties:
+        row_number:
+          type: integer
+          minimum: 1
+        state:
+          $ref: '#/components/schemas/EmployeeImportRowState'
+        has_warning:
+          type: boolean
+        issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseEmployeeImportIssue'
+        values:
+          $ref: '#/components/schemas/ResponseEmployeeImportRowValues'
+    ResponseEmployeeImportRowList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseEmployeeImportRow'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestEmployeeImportSubmit:
+      type: object
+      required:
+        - content_hash
+        - warnings_acknowledged
+      additionalProperties: false
+      properties:
+        content_hash:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The hash that the screen read from the batch (BR31).
+        warnings_acknowledged:
+          type: boolean
+    RequestEmployeeImportApprove:
+      type: object
+      required:
+        - content_hash
+      additionalProperties: false
+      properties:
+        content_hash:
+          type: string
+          minLength: 1
+          maxLength: 128
+    RequestEmployeeImportReject:
+      type: object
+      required:
+        - reason
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
     OrganizationDate:
       type: string
       format: date

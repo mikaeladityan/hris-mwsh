@@ -202,6 +202,26 @@ paths:
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1status-history"
   "/api/app/employee/form-config":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1form-config"
+  "/api/app/employee/import/config":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1config"
+  "/api/app/employee/import/template":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1template"
+  "/api/app/employee/import/batches":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches"
+  "/api/app/employee/import/batches/{id}":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}"
+  "/api/app/employee/import/batches/{id}/rows":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1rows"
+  "/api/app/employee/import/batches/{id}/submit":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1submit"
+  "/api/app/employee/import/batches/{id}/approve":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1approve"
+  "/api/app/employee/import/batches/{id}/reject":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1reject"
+  "/api/app/employee/import/batches/{id}/cancel":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1cancel"
+  "/api/app/employee/employees/{id}/account/reactivate":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1reactivate"
   "/api/app/organization/employees/{id}/assignments":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1employees~1{id}~1assignments"
   "/api/app/organization/assignments/{id}/cancel":

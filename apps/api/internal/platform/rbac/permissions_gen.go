@@ -6,25 +6,27 @@ package rbac
 
 // Permission keys.
 const (
-	SettingsRead         = "settings:read"
-	SettingsManage       = "settings:manage"
-	SettingsApprove      = "settings:approve"
-	EmployeeRead         = "employee:read"
-	EmployeeManage       = "employee:manage"
-	EmployeeStatusChange = "employee:status:change"
-	MasterDataManage     = "master-data:manage"
-	CompanyAccessAll     = "company:access:all"
-	SystemDivisionManage = "system:division:manage"
-	SystemPositionManage = "system:position:manage"
-	SystemRoleManage     = "system:role:manage"
-	SystemAccountAssign  = "system:account:assign"
-	MasterUserRead       = "master:user:read"
-	ActivityLogRead      = "activity_log:read"
-	ActivityLogClean     = "activity_log:clean"
-	UserRead             = "user:read"
-	UserCreate           = "user:create"
-	UserUpdate           = "user:update"
-	UserDelete           = "user:delete"
+	SettingsRead          = "settings:read"
+	SettingsManage        = "settings:manage"
+	SettingsApprove       = "settings:approve"
+	EmployeeRead          = "employee:read"
+	EmployeeManage        = "employee:manage"
+	EmployeeStatusChange  = "employee:status:change"
+	EmployeeImport        = "employee:import"
+	EmployeeImportApprove = "employee:import:approve"
+	MasterDataManage      = "master-data:manage"
+	CompanyAccessAll      = "company:access:all"
+	SystemDivisionManage  = "system:division:manage"
+	SystemPositionManage  = "system:position:manage"
+	SystemRoleManage      = "system:role:manage"
+	SystemAccountAssign   = "system:account:assign"
+	MasterUserRead        = "master:user:read"
+	ActivityLogRead       = "activity_log:read"
+	ActivityLogClean      = "activity_log:clean"
+	UserRead              = "user:read"
+	UserCreate            = "user:create"
+	UserUpdate            = "user:update"
+	UserDelete            = "user:delete"
 )
 
 // Keys lists every permission key in catalog order.
@@ -35,6 +37,8 @@ var Keys = []string{
 	EmployeeRead,
 	EmployeeManage,
 	EmployeeStatusChange,
+	EmployeeImport,
+	EmployeeImportApprove,
 	MasterDataManage,
 	CompanyAccessAll,
 	SystemDivisionManage,
@@ -68,6 +72,8 @@ var Catalog = []Entry{
 	{EmployeeRead, "employee", "Lihat daftar, detail, penempatan, dan kontrak karyawan", "view", nil},
 	{EmployeeManage, "employee", "Tambah karyawan, ubah data pribadi, kelola penempatan dan kontrak", "manage", []string{EmployeeRead}},
 	{EmployeeStatusChange, "employee", "Ubah status kepegawaian karyawan", "manage", []string{EmployeeRead}},
+	{EmployeeImport, "employee", "Unduh template, unggah, ajukan, dan batalkan impor karyawan; baca semua batch impor di perusahaan yang diakses", "manage", []string{EmployeeRead}},
+	{EmployeeImportApprove, "employee", "Setujui atau tolak impor karyawan; baca semua batch impor di perusahaan yang diakses", "manage", []string{EmployeeRead}},
 	{MasterDataManage, "masterData", "Kelola data master: perusahaan, lokasi, dan daftar referensi", "full", nil},
 	{CompanyAccessAll, "company", "Akses semua perusahaan", "full", nil},
 	{SystemDivisionManage, "system", "Kelola divisi", "full", nil},

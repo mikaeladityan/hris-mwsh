@@ -133,6 +133,20 @@ Notification link: the message of the password deadline (BR38) links to `/employ
 | 422 | `IMPORT_WARNINGS_NOT_ACKNOWLEDGED` | A submit with warning rows and `warnings_acknowledged` false (BR34, AC72) | planned |
 | 422 | `VALIDATION_ERROR` | A reject without a reason (AC64) | planned |
 
+Failure codes of a FAILED batch (`failed_code`, spec enum `EmployeeImportFailure`; the same 11 values as the CHECK in `data.md`):
+
+- `ROW_INVALID`: a row no longer passes the required fields, the formats, or the master data.
+- `EMAIL_TAKEN`: a login email now belongs to an account.
+- `LOCATION_INVALID`: a location is no longer valid for its company.
+- `JABATAN_NOT_ASSIGNABLE`: the Jabatan of a row is missing or the uploader lacks its keys.
+- `UPLOADER_UNAVAILABLE`: the uploader has no account or no import key.
+- `SCOPE_LOST`: the uploader lost access to a company of the batch.
+- `CONTENT_CHANGED`: the staged rows differ from the approved hash.
+- `ROW_LIMIT`: the rows are over `employee.import.max_rows`.
+- `TIMEOUT`: a statement or the job passed its limit.
+- `LOCK_TIMEOUT`: a lock wait passed its limit on the last attempt.
+- `INTERNAL`: an unexpected error on the last attempt.
+
 Row errors are not HTTP errors: the upload answers 201 and the rows carry their `issues` (column and a fixed code). The result of a failed publish holds `failed_row_number` and a fixed `failed_code`, never a cell value (BR32).
 
 Idempotency (S11): the create stores `(actor account id, idempotency_key, request hash, employee id)` with a unique key

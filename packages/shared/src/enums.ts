@@ -13,5 +13,31 @@ export const EmployeeStatuses = [
   "CANCELLED",
 ] as const satisfies readonly ContractSchema<"EmployeeStatus">[];
 export const Genders = ["MALE", "FEMALE"] as const satisfies readonly ContractSchema<"Gender">[];
+export const EmployeeImportStatuses = [
+  "STAGED",
+  "SUBMITTED",
+  "APPROVED",
+  "PUBLISHING",
+  "PUBLISHED",
+  "REJECTED",
+  "CANCELLED",
+  "FAILED",
+  "EXPIRED",
+] as const satisfies readonly ContractSchema<"EmployeeImportStatus">[];
+export const EmployeeImportRowStates = ["READY", "DUPLICATE", "ERROR"] as const satisfies readonly ContractSchema<"EmployeeImportRowState">[];
+export const EmployeeImportRowFilters = ["all", "error", "warning", "duplicate", "ready"] as const satisfies readonly ContractSchema<"EmployeeImportRowFilter">[];
+export const EmployeeImportFailures = [
+  "ROW_INVALID",
+  "EMAIL_TAKEN",
+  "LOCATION_INVALID",
+  "JABATAN_NOT_ASSIGNABLE",
+  "UPLOADER_UNAVAILABLE",
+  "SCOPE_LOST",
+  "CONTENT_CHANGED",
+  "ROW_LIMIT",
+  "TIMEOUT",
+  "LOCK_TIMEOUT",
+  "INTERNAL",
+] as const satisfies readonly ContractSchema<"EmployeeImportFailure">[];
 export const ContractCategories = ["PERMANENT", "FIXED_TERM", "OTHER"] as const satisfies readonly ContractSchema<"ContractCategory">[];
 export const LogActivities = ["CREATE", "UPDATE", "DELETE", "CLEAN", "LOGIN", "LOGOUT"] as const satisfies readonly ContractSchema<"LogActivity">[];

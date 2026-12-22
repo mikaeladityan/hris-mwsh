@@ -1670,6 +1670,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/employee/import/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the import column list and limits
+         * @description The ordered column list with the required marks (the always-required fields plus `employee.required_fields`), `template_version`, the file limit, and `max_rows`. The web keeps no copy of the list (BR26).
+         */
+        get: operations["employeeImportGetConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the CSV template
+         * @description A `text/csv` file: the header row of BR26, a `#WAJIB/OPSIONAL` mark row, and a `#CONTOH` example row (BR27). It holds no row data and writes no activity line.
+         */
+        get: operations["employeeImportDownloadTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the import batches in scope
+         * @description Every batch whose resolved companies are all in the company access list of the actor. `uploader=me` narrows to the own batches. `page × take` stays at or below 10,000. The default order is `created_at` descending, then `id`.
+         */
+        get: operations["employeeImportList"];
+        put?: never;
+        /**
+         * Upload a CSV and stage it as a batch
+         * @description Multipart field `file`. The server checks the size (2 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header bytes (400 `IMPORT_FILE_INVALID`), the headers (400 `IMPORT_HEADER_INVALID`, the header name in `details`), and the row limit (413 `IMPORT_ROW_LIMIT`), in that order, before any row check. Row errors are not HTTP errors: the reply is 201 and the rows carry their issues (BR24 to BR28, BR34). The file is not stored.
+         */
+        post: operations["employeeImportUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one import batch
+         * @description State, counts, companies, `content_hash`, decision and result fields, and `uploaded_by_me`. The screen polls it (BR40). A batch outside the company scope answers 404.
+         */
+        get: operations["employeeImportGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/rows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the staged rows of a batch
+         * @description Paged, one status tab at a time. The list is empty after the retention purge (BR36). `page × take` stays at or below 10,000. The only sort key is `row_number`.
+         */
+        get: operations["employeeImportListRows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a staged batch for approval
+         * @description STAGED to SUBMITTED. Only the uploader (403 `FORBIDDEN` for another account). A changed content hash answers 409 `IMPORT_CONTENT_CHANGED`; a batch with error rows or no creatable row answers 422 `IMPORT_NOT_SUBMITTABLE`; warning rows without `warnings_acknowledged` answer 422 `IMPORT_WARNINGS_NOT_ACKNOWLEDGED` (BR31, BR34).
+         */
+        post: operations["employeeImportSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a submitted batch
+         * @description SUBMITTED to APPROVED and the publish job in one transaction. The reply is 202 with the state `APPROVED` (queued; the worker then moves it to PUBLISHING). A repeated approve answers 409, never a second job (BR35). The approver holds access to every company of the batch (404 otherwise). The uploader may approve when it holds the key (Q3).
+         */
+        post: operations["employeeImportApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a submitted batch
+         * @description SUBMITTED to REJECTED. The `reason` is required, at most 500 characters (BR31).
+         */
+        post: operations["employeeImportReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/import/batches/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a staged or submitted batch
+         * @description STAGED or SUBMITTED to CANCELLED. Only the uploader (403 `FORBIDDEN` for another account). No body.
+         */
+        post: operations["employeeImportCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/employees/{id}/account/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable again an account that the password deadline disabled
+         * @description Works only when the employee is ACTIVE and the account carries the mark of BR37. It sets the account ACTIVE, keeps the flag and the password, starts a new period, and writes one activity line. Any other case answers 409 (BR39). An employee outside the company scope answers 404. No body.
+         */
+        post: operations["employeeReactivateAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/organization/employees/{id}/assignments": {
         parameters: {
             query?: never;
@@ -2933,6 +3137,10 @@ export interface components {
             /** Format: email */
             email: string;
             status: components["schemas"]["Status"];
+            /** @description True when the password deadline job disabled the account and HR has not enabled it again (BR37, BR39). The field is optional and absent on an older reply. */
+            locked_for_default_password?: boolean;
+            /** @description The due date of the password change, or null when no period runs (BR37). The field is optional and absent on an older reply. */
+            password_change_due_at?: components["schemas"]["EmployeeDate"] | null;
         };
         EmployeeManagerRef: {
             id: components["schemas"]["Guid"];
@@ -3002,6 +3210,127 @@ export interface components {
         /** @description The names of the fields that the create form requires (BR9). */
         ResponseEmployeeFormConfig: {
             required_fields: string[];
+        };
+        /**
+         * @description The one ordered column list of the template and the validator (BR26). The order of this enum is the order of the template header. It has no password, number, id, state, account, or sensitive-data column.
+         * @enum {string}
+         */
+        EmployeeImportColumn: "company_code" | "full_name" | "preferred_name" | "email" | "join_date" | "birth_date" | "gender" | "phone" | "personal_email" | "division" | "position" | "location_code" | "employee_type" | "work_arrangement" | "manager_number";
+        ResponseEmployeeImportConfigColumn: {
+            key: components["schemas"]["EmployeeImportColumn"];
+            /** @description True for the always-required fields and the fields of `employee.required_fields` (BR9, BR27). */
+            required: boolean;
+        };
+        ResponseEmployeeImportConfig: {
+            columns: components["schemas"]["ResponseEmployeeImportConfigColumn"][];
+            template_version: number;
+            /** @description The file limit in bytes (2 MiB). */
+            max_file_bytes: number;
+            /** @description The Settings parameter `employee.import.max_rows`. */
+            max_rows: number;
+        };
+        /** @enum {string} */
+        EmployeeImportStatus: "STAGED" | "SUBMITTED" | "APPROVED" | "PUBLISHING" | "PUBLISHED" | "REJECTED" | "CANCELLED" | "FAILED" | "EXPIRED";
+        /**
+         * @description The fixed reason of a FAILED batch (BR32, BR33, flow.md rule 7). ROW_INVALID: a row no longer passes the required fields, the formats, or the master data. EMAIL_TAKEN: a login email now belongs to an account. LOCATION_INVALID: a location is no longer valid for its company. JABATAN_NOT_ASSIGNABLE: the Jabatan of a row is missing or the uploader lacks its keys. UPLOADER_UNAVAILABLE: the uploader has no account or no import key. SCOPE_LOST: the uploader lost access to a company of the batch. CONTENT_CHANGED: the staged rows differ from the approved hash. ROW_LIMIT: the rows are over `employee.import.max_rows`. TIMEOUT: a statement or the job passed its limit. LOCK_TIMEOUT: a lock wait passed its limit. INTERNAL: an unexpected error on the last attempt.
+         * @enum {string}
+         */
+        EmployeeImportFailure: "ROW_INVALID" | "EMAIL_TAKEN" | "LOCATION_INVALID" | "JABATAN_NOT_ASSIGNABLE" | "UPLOADER_UNAVAILABLE" | "SCOPE_LOST" | "CONTENT_CHANGED" | "ROW_LIMIT" | "TIMEOUT" | "LOCK_TIMEOUT" | "INTERNAL";
+        ResponseEmployeeImportBatch: {
+            id: components["schemas"]["Guid"];
+            status: components["schemas"]["EmployeeImportStatus"];
+            uploader_name: string;
+            /** @description True when the account of the request uploaded the batch. Only the uploader continues, submits, or cancels (BR30, D-G). */
+            uploaded_by_me: boolean;
+            template_version: number;
+            content_hash: string;
+            total_rows: number;
+            ready_rows: number;
+            duplicate_rows: number;
+            warning_rows: number;
+            error_rows: number;
+            created_count: number;
+            /** @description The companies that the rows resolved to. */
+            companies: components["schemas"]["EmployeeCompanyRef"][];
+            /** Format: date-time */
+            warnings_acknowledged_at: string | null;
+            /** Format: date-time */
+            submitted_at: string | null;
+            decided_by_name: string | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            decision_reason: string | null;
+            /** Format: date-time */
+            publish_started_at: string | null;
+            /** Format: date-time */
+            publish_finished_at: string | null;
+            failed_row_number: number | null;
+            failed_code: components["schemas"]["EmployeeImportFailure"] | null;
+            /** Format: date-time */
+            rows_purged_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ResponseEmployeeImportBatchList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseEmployeeImportBatch"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description One CSV file in the multipart field `file`. The limit is 2 MiB (BR24). */
+        RequestEmployeeImportUpload: {
+            /** Format: binary */
+            file: string;
+        };
+        /** @enum {string} */
+        EmployeeImportRowState: "READY" | "DUPLICATE" | "ERROR";
+        /** @enum {string} */
+        EmployeeImportIssueSeverity: "ERROR" | "WARNING";
+        /** @description One problem of a row. It holds the column and a fixed code, never the cell value (BR28). */
+        ResponseEmployeeImportIssue: {
+            severity: components["schemas"]["EmployeeImportIssueSeverity"];
+            column: components["schemas"]["EmployeeImportColumn"];
+            code: string;
+        };
+        /** @description The raw cells of the row, trimmed. A cell that was empty is null. */
+        ResponseEmployeeImportRowValues: {
+            company_code: string | null;
+            full_name: string | null;
+            preferred_name: string | null;
+            email: string | null;
+            join_date: string | null;
+            birth_date: string | null;
+            gender: string | null;
+            phone: string | null;
+            personal_email: string | null;
+            division: string | null;
+            position: string | null;
+            location_code: string | null;
+            employee_type: string | null;
+            work_arrangement: string | null;
+            manager_number: string | null;
+        };
+        ResponseEmployeeImportRow: {
+            row_number: number;
+            state: components["schemas"]["EmployeeImportRowState"];
+            has_warning: boolean;
+            issues: components["schemas"]["ResponseEmployeeImportIssue"][];
+            values: components["schemas"]["ResponseEmployeeImportRowValues"];
+        };
+        ResponseEmployeeImportRowList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseEmployeeImportRow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        RequestEmployeeImportSubmit: {
+            /** @description The hash that the screen read from the batch (BR31). */
+            content_hash: string;
+            warnings_acknowledged: boolean;
+        };
+        RequestEmployeeImportApprove: {
+            content_hash: string;
+        };
+        RequestEmployeeImportReject: {
+            reason: string;
         };
         /**
          * Format: date
@@ -7136,6 +7465,377 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportGetConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The configuration. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportConfig"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportDownloadTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportList: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["EmployeeImportStatus"];
+                uploader?: "me";
+                page?: number;
+                take?: number;
+                sortBy?: "created_at" | "status" | "total_rows";
+                sortOrder?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of batches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatchList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["RequestEmployeeImportUpload"];
+            };
+        };
+        responses: {
+            /** @description The new batch in STAGED. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The batch. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportListRows: {
+        parameters: {
+            query?: {
+                state?: "all" | "error" | "warning" | "duplicate" | "ready";
+                page?: number;
+                take?: number;
+                sortBy?: "row_number";
+                sortOrder?: "asc" | "desc";
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportRowList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeImportSubmit"];
+            };
+        };
+        responses: {
+            /** @description The batch in SUBMITTED. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportApprove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeImportApprove"];
+            };
+        };
+        responses: {
+            /** @description The batch in APPROVED, queued for publish. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportReject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeImportReject"];
+            };
+        };
+        responses: {
+            /** @description The batch in REJECTED. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeImportCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The batch in CANCELLED. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeImportBatch"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeReactivateAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is active again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["OkResult"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
