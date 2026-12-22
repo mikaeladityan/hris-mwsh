@@ -5,7 +5,7 @@ import { getAllPermissions } from "@/shared/permissions";
 type Flow = ResponseCalendarDTO["approval_flow"];
 
 const PERMISSION_LABELS = new Map(getAllPermissions().map((entry) => [entry.key, entry.description]));
-const permissionLabel = (key: string): string => PERMISSION_LABELS.get(key) ?? key;
+export const permissionLabel = (key: string): string => PERMISSION_LABELS.get(key) ?? key;
 
 /**
  * The effective approval flow of a calendar, read only (C-AC8): one line per step with the approver and the time limit,

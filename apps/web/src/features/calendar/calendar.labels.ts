@@ -47,3 +47,74 @@ export const CALENDAR_ENTRY_STATUS_STYLES: Record<Schema<"CalendarEntryStatus">,
     LIVE: "border-success/25 bg-success/10 text-success",
     CANCELLED: "border-border bg-muted text-muted-foreground",
 };
+
+// ── Change request (T35) ──────────────────────────────────────────────────────
+/** The maker of a request with the origin SYNC: the system, not a person (C-AC37, C-AC60). */
+export const SYSTEM_MAKER_LABEL = "Sistem (sinkronisasi)";
+
+export const CHANGE_STATUS_LABELS: Record<Schema<"CalendarChangeStatus">, string> = {
+    PENDING: "Menunggu",
+    APPROVED: "Disetujui",
+    REJECTED: "Ditolak",
+    EXPIRED: "Kedaluwarsa",
+    CANCELLED: "Dibatalkan",
+    SUPERSEDED: "Digantikan",
+};
+
+export const CHANGE_STATUS_STYLES: Record<Schema<"CalendarChangeStatus">, string> = {
+    PENDING: "border-warning/25 bg-warning/10 text-warning",
+    APPROVED: "border-success/25 bg-success/10 text-success",
+    REJECTED: "border-destructive/25 bg-destructive/10 text-destructive",
+    EXPIRED: "border-border bg-muted text-muted-foreground",
+    CANCELLED: "border-border bg-muted text-muted-foreground",
+    SUPERSEDED: "border-border bg-muted text-muted-foreground",
+};
+
+/** The `Alert` text of a request that ended without a decision (C-AC54, C-AC65, C-AC68). */
+export const CHANGE_ENDED_ALERTS: Partial<Record<Schema<"CalendarChangeStatus">, string>> = {
+    SUPERSEDED: "Digantikan oleh sinkronisasi terbaru.",
+    EXPIRED: "Kedaluwarsa karena tanggal sudah dimulai.",
+    CANCELLED: "Dibatalkan oleh pengaju.",
+};
+
+export const CHANGE_ACTION_LABELS: Record<Schema<"CalendarChangeAction">, string> = {
+    ADD: "Tambah",
+    MOVE: "Pindah",
+    CHANGE: "Ubah",
+    REMOVE: "Hapus",
+};
+
+export const CHANGE_STEP_STATUS_LABELS: Record<Schema<"CalendarStepStatus">, string> = {
+    WAITING: "Menunggu",
+    APPROVED: "Disetujui",
+    REJECTED: "Ditolak",
+    SKIPPED: "Dilewati",
+    EXPIRED: "Kedaluwarsa",
+};
+
+export const CALENDAR_SOURCE_DAY_KIND_LABELS: Record<Schema<"CalendarSourceDayKind">, string> = {
+    NATIONAL_HOLIDAY: "Libur Nasional",
+    COLLECTIVE_LEAVE: "Cuti Bersama",
+};
+
+export const CHANGE_SCOPE_LABELS: Record<Schema<"CalendarChangeScope">, string> = {
+    waiting_me: "Menunggu Saya",
+    mine: "Saya Ajukan",
+    decided: "Selesai",
+};
+
+export const CHANGE_SCOPE_EMPTY: Record<Schema<"CalendarChangeScope">, string> = {
+    waiting_me: "Tidak ada perubahan yang menunggu Anda.",
+    mine: "Anda belum mengajukan perubahan.",
+    decided: "Belum ada perubahan yang selesai.",
+};
+
+/** The text of a refused decision, by the 409 code of endpoints 11 to 13 (C-AC14, C-AC15, C-AC54, C-AC66). */
+export const CHANGE_DECISION_ERRORS: Record<string, string> = {
+    CHANGE_EXPIRED: "Permintaan sudah kedaluwarsa karena tanggalnya sudah dimulai. Tidak ada yang diterapkan.",
+    CHANGE_SUPERSEDED: "Permintaan sudah digantikan oleh sinkronisasi terbaru.",
+    STEP_NOT_CURRENT: "Langkah ini bukan langkah yang sedang berjalan. Muat ulang halaman.",
+    NOT_PENDING: "Permintaan sudah tidak menunggu keputusan.",
+    CONFLICT: "Perubahan bertabrakan dengan isi kalender saat ini. Tidak ada yang diterapkan.",
+    NOT_CANCELLABLE: "Permintaan sinkronisasi tidak punya pengaju, jadi tidak bisa dibatalkan.",
+};

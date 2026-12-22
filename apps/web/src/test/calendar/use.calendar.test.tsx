@@ -49,7 +49,7 @@ const payload: Payload = {
 const saved = { id: ID } as ResponseCalendarChangeDTO;
 
 function useHarness() {
-    const slot = useCommandAttemptSlot<Payload, string | null, { calendarId: string }>();
+    const slot = useCommandAttemptSlot<Payload, string, { calendarId: string }>();
     return useFormCalendarChange(slot, { calendarId: ID });
 }
 
@@ -66,7 +66,8 @@ describe("useFormCalendarChange keeps one idempotency_key (C-AC30, DS-M07)", () 
         expect(calls).toHaveLength(1);
         expect(calls[0]?.[0]).toEqual({ ...payload, idempotency_key: expect.stringMatching(UUID) });
         await waitFor(() => expect(result.current.status).toBe("success"));
-        expect(spy).toHaveBeenCalledWith({ queryKey: [...CALENDAR_KEY], type: "all" });
+        // The shared session command marks the calendar root stale; the active reads are fetched by its refresh step.
+        expect(spy).toHaveBeenCalledWith({ queryKey: [...CALENDAR_KEY], type: "all", refetchType: "none" });
     });
 
     it("Kirim Ulang after a lost answer resends the same payload with the same key", async () => {
