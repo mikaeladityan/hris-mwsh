@@ -12,6 +12,13 @@
 -- account and key, so no other path waits on it and it joins no wait cycle.
 SELECT pg_advisory_xact_lock(@namespace::int, hashtext(@request_key::text));
 
+-- name: LockRequestAccount :exec
+-- Takes a key share lock on the account row of the actor before the first insert of the request. The
+-- insert into settings_requests needs this same lock for its foreign key. The company access route of
+-- rbac locks the account row for update first and inserts into the same table later; both paths now
+-- take the account row before the request row, so no wait cycle exists (D14).
+SELECT id FROM accounts WHERE id = @account_id FOR KEY SHARE;
+
 -- name: GetSettingsRequest :one
 SELECT request_hash, result_type, result_id
 FROM settings_requests

@@ -93,3 +93,79 @@ func TestOneKeyOnASettingsRouteAndTheRbacRouteInParallelAnswers409NotAnError(t *
 		}
 	}
 }
+
+// S11, D14: the actor is also the target account of the company access route. The rbac route holds a row
+// lock on that account and the settings insert needs a foreign key share lock on it, so the two paths
+// must take the locks in one order. No round answers 500 and each key has exactly one effect.
+func TestOneKeyOnASettingsRouteAndTheRbacRouteForTheActorOwnAccountNeverDeadlocks(t *testing.T) {
+	seedSuperAdmin(t, "Seeded-Pass-1")
+	h := testHandler(t, nil)
+
+	rec := signIn(h, seededEmail, "Seeded-Pass-1")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sign-in = %d %s", rec.Code, rec.Body.String())
+	}
+	var login struct {
+		Data struct {
+			AccessToken string `json:"accessToken"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &login); err != nil || login.Data.AccessToken == "" {
+		t.Fatalf("no access token: %s", rec.Body.String())
+	}
+	pool := dbtest.Pool(t)
+	var ownID string
+	if err := pool.QueryRow(t.Context(), `SELECT id FROM accounts WHERE email = $1`, seededEmail).Scan(&ownID); err != nil {
+		t.Fatal(err)
+	}
+
+	send := func(method, path string, body map[string]any) *httptest.ResponseRecorder {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Error(err)
+		}
+		req := httptest.NewRequest(method, path, bytes.NewReader(raw))
+		req.Header.Set("X-BFF-Secret", testSecret)
+		req.Header.Set("Authorization", "Bearer "+login.Data.AccessToken)
+		req.Header.Set("Content-Type", "application/json")
+		out := httptest.NewRecorder()
+		h.ServeHTTP(out, req)
+		return out
+	}
+
+	for round := range 50 {
+		key := fmt.Sprintf("22222222-3333-4444-8555-%012d", round)
+		var recs [2]*httptest.ResponseRecorder
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			recs[0] = send(http.MethodPost, "/api/app/settings/companies",
+				map[string]any{"code": fmt.Sprintf("D%02d", round), "legal_name": "Own Account Co", "idempotency_key": key})
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			recs[1] = send(http.MethodPut, "/api/app/rbac/accounts/"+ownID+"/companies",
+				map[string]any{"company_ids": []string{}, "idempotency_key": key})
+		}()
+		close(start)
+		wg.Wait()
+
+		for _, r := range recs {
+			if r.Code >= 500 {
+				t.Fatalf("round %d: status %d, want no 5xx: %s", round, r.Code, r.Body.String())
+			}
+		}
+		var rows int
+		if err := pool.QueryRow(t.Context(),
+			`SELECT count(*) FROM settings_requests WHERE account_id = $1 AND idempotency_key = $2`, ownID, key).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		if rows != 1 {
+			t.Fatalf("round %d: %d stored requests for the key, want exactly 1 (statuses %d and %d)", round, rows, recs[0].Code, recs[1].Code)
+		}
+	}
+}

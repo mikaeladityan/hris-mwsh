@@ -2977,6 +2977,19 @@ func (q *Queries) LockParameterScope(ctx context.Context, arg LockParameterScope
 	return err
 }
 
+const lockRequestAccount = `-- name: LockRequestAccount :exec
+SELECT id FROM accounts WHERE id = $1 FOR KEY SHARE
+`
+
+// Takes a key share lock on the account row of the actor before the first insert of the request. The
+// insert into settings_requests needs this same lock for its foreign key. The company access route of
+// rbac locks the account row for update first and inserts into the same table later; both paths now
+// take the account row before the request row, so no wait cycle exists (D14).
+func (q *Queries) LockRequestAccount(ctx context.Context, accountID string) error {
+	_, err := q.db.Exec(ctx, lockRequestAccount, accountID)
+	return err
+}
+
 const lookupCompanies = `-- name: LookupCompanies :many
 
 SELECT id, code, legal_name AS name, active
