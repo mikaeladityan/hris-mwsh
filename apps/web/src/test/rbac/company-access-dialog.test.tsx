@@ -185,7 +185,7 @@ describe("CompanyAccessDialog (AC38)", () => {
         hooks.companies.data = { company_ids: [], has_all_companies: false, companies: [] };
         renderDialog();
 
-        expect(screen.getByText("Belum ada perusahaan. Tambahkan perusahaan di Pengaturan › Data Master.")).toBeTruthy();
+        expect(screen.getByText("Belum ada perusahaan. Tambahkan perusahaan di Data Master › Perusahaan & Lokasi.")).toBeTruthy();
     });
 
     it("shows the load error with Coba Lagi and does not offer Simpan as an empty replace", () => {

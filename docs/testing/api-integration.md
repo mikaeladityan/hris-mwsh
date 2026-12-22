@@ -18,7 +18,8 @@ bun run --cwd apps/api test         # go test -race -count=1 ./...
 and drops the clone at exit. `dbtest.Redis` gives a package its own Redis index, `REDIS_DB` +
 slot, and flushes it at the start and the end. Read the package comment of
 `apps/api/internal/platform/db/dbtest` for the slot list. A new package that needs Redis takes the
-next free slot and adds it to that list.
+next free slot and adds it to that list. Slots run from 0 to 30. The test Redis must run with
+`--databases 64`; a default Redis has 16 indexes and rejects a higher one.
 
 The tests of one package share one database clone. Call `dbtest.ResetAccessData` and the seed
 helpers (`SeedBase`, `SeedAccount`, `SeedRole`, `SeedRefreshToken`) at the start of a test. Never

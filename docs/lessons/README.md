@@ -627,3 +627,9 @@ Lesson ids on staging differ from main for these lessons:
 | L587 | 2026-12-22 | frontend | Size a fixed-width Select trigger for its longest option label plus 48px of padding, gap, and icon. | select, trigger, width, truncate, label, filter, sm:w, poppins | active |
 | L588 | 2026-12-22 | process | Merge only into a branch whose PR is still open, and only when no other session has it checked out. | merge, worktree, session, branch, pr, checked-out, reset | active |
 | L589 | 2026-12-22 | frontend | Wait on a real promise for the real async step before you advance a fake timer that limits it. | fake-timers, crypto.subtle, advanceTimersByTimeAsync, race, flaky, settleWithin, vitest, web-push | active |
+| L590 | 2026-12-23 | process | Mark the PR ready for review when you need CI evidence; a draft PR runs no CI. | draft, pr, ci, ready, github-actions | active |
+| L591 | 2026-12-23 | process | Read the legacy HRIS sections of the module during discovery, before design starts. | discovery, legacy, reference, prd, design, business-rule | active |
+| L592 | 2026-12-23 | backend | Count the free Redis test slots before you add a test package; dbtest slots ran out at 14. | redis, dbtest, slot, test-package, capacity, parallel | active |
+| L593 | 2026-12-23 | frontend | A contract lock also updates apps/web/src/lib/api-paths.ts and contract-types.ts in the same commit. | contract, lock, api-paths, contract-types, parity, web | active |
+| L594 | 2026-12-23 | security | Add the security evidence file for any change under apps/api, also for a chore. | security, evidence, check:security, chore, apps/api, docs/reviews | active |
+| L595 | 2026-12-23 | shell | Edit files only with Edit or Write; never use sed -i, heredoc, python, or piped commands. | sed, heredoc, python, pipe, worker, edit, write, spec-rule | active |
