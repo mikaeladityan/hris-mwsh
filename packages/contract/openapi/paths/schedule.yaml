@@ -428,13 +428,18 @@
   get:
     operationId: scheduleLookupStartDate
     tags: [schedule]
-    summary: Look up the earliest start date of a new version or assignment
+    summary: Look up the earliest start date and the own primary location
     description: >-
-      The day after the latest local date among the active locations of the company (BR57, BR2). A lookup: it
-      chains Authenticate and RequireActive and needs no key; the company stays inside the company access list.
+      `earliest_valid_from` is the day after the latest local date among the active locations of the company (BR57,
+      BR2). It also answers the own primary placement location of the actor (`own_location_id`,
+      `own_location_name`), which the menu "Jadwal Mingguan" uses to open the next week of the own location (BR55).
+      Both fields are null for an account with no employee or no primary placement. `company_id` is optional: when it
+      is absent the company is the company of the own primary placement, and when there is none either,
+      `earliest_valid_from` is null. A lookup: it chains Authenticate and RequireActive and needs no key; the company
+      stays inside the company access list, and the own location is the actor's own data only.
     x-permission: "-"
     parameters:
-      - { name: company_id, in: query, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: company_id, in: query, required: false, schema: { $ref: "../components/common.yaml#/Guid" } }
     responses:
       "200":
         description: The earliest start date.
