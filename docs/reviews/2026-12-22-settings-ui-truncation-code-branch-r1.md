@@ -16,4 +16,4 @@ Coverage: Membaca `AGENTS.md`, `CLAUDE.md`, `docs/product-context.md`, plan mini
 Limitations: Saya tidak menjalankan tes atau gate sesuai instruksi. Saya tidak mengulang probe visual di browser; hasil probe yang tercantum di plan menjadi bukti untuk ukuran 1440 × 900.
 ## Dispositions
 
-No finding. The gate is closed at 0def09b. Later commits add only this record, the ledger, the bug report, and lesson L587.
+No finding. The gate is closed at 0def09b. Later commits add only this record, ledger rows, the bug report text, the `Re-review:` line of the security evidence file, and lesson L587 (r2 finding F1).
