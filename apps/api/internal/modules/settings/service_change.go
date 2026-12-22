@@ -954,6 +954,8 @@ func (s *Service) applyChange(ctx context.Context, q *store.Queries, row store.L
 		}
 	case store.SettingsTargetTypeWorkflow:
 		return s.applyWorkflow(ctx, q, row, payload, who)
+	case store.SettingsTargetTypeTemplate:
+		return s.applyTemplate(ctx, q, row, payload, who)
 	}
 	return fmt.Errorf("apply change: no applier for %s %s", row.TargetType, row.Action)
 }

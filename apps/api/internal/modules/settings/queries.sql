@@ -701,6 +701,81 @@ WHERE v.process_key = @process_key AND v.company_key = @company_key AND v.cancel
   AND v.effective_from <= @on_date::date AND (v.effective_to IS NULL OR v.effective_to > @on_date::date)
 ORDER BY s.step_order ASC;
 
+-- Templates (BR24, BR25) ---------------------------------------------------------------------------------
+
+-- name: GetTemplate :one
+SELECT key, name, kind, allowed_placeholders FROM templates WHERE key = @key;
+
+-- name: ListTemplates :many
+-- `current_*` is the version that is effective on `today`.
+SELECT t.key, t.name, t.kind,
+       COALESCE(cv.id, '')::text AS current_version_id,
+       cv.effective_from AS current_from,
+       EXISTS (SELECT 1 FROM settings_changes sc
+               WHERE sc.target_type = 'template' AND sc.target_key = t.key AND sc.status = 'pending') AS has_pending_change
+FROM templates t
+LEFT JOIN LATERAL (
+    SELECT v.id, v.effective_from
+    FROM template_versions v
+    WHERE v.template_key = t.key AND v.cancelled_at IS NULL
+      AND v.effective_from <= sqlc.arg(today)::date AND (v.effective_to IS NULL OR v.effective_to > sqlc.arg(today)::date)
+    ORDER BY v.effective_from DESC
+    LIMIT 1
+) cv ON true
+WHERE (sqlc.narg(search)::text IS NULL
+       OR strpos(lower(t.name), lower(sqlc.narg(search)::text)) > 0
+       OR strpos(lower(t.key), lower(sqlc.narg(search)::text)) > 0)
+  AND (sqlc.narg(kind)::template_kind IS NULL OR t.kind = sqlc.narg(kind)::template_kind)
+  AND (sqlc.narg(template_key)::text IS NULL OR t.key = sqlc.narg(template_key)::text)
+ORDER BY t.key ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountTemplates :one
+SELECT count(*)::int AS total
+FROM templates t
+WHERE (sqlc.narg(search)::text IS NULL
+       OR strpos(lower(t.name), lower(sqlc.narg(search)::text)) > 0
+       OR strpos(lower(t.key), lower(sqlc.narg(search)::text)) > 0)
+  AND (sqlc.narg(kind)::template_kind IS NULL OR t.kind = sqlc.narg(kind)::template_kind);
+
+-- name: ListTemplateVersions :many
+SELECT ver.id, ver.template_key, ver.title, ver.body, ver.effective_from, ver.effective_to,
+       (CASE
+            WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
+            WHEN ver.effective_from > sqlc.arg(today)::date THEN 'scheduled'
+            WHEN ver.effective_to IS NOT NULL AND ver.effective_to <= sqlc.arg(today)::date THEN 'ended'
+            ELSE 'effective'
+        END)::text AS status,
+       COALESCE(h.maker_id, '')::text AS maker_id,
+       COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name
+FROM template_versions ver
+LEFT JOIN LATERAL (
+    SELECT sh.maker_id, sh.maker_email
+    FROM settings_history sh
+    WHERE sh.version_id = ver.id AND sh.target_type = 'template' AND sh.action = 'create'
+    ORDER BY sh.created_at ASC, sh.id ASC
+    LIMIT 1
+) h ON true
+LEFT JOIN users mu ON mu.account_id = h.maker_id
+WHERE ver.template_key = @template_key
+ORDER BY ver.effective_from DESC, ver.id ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountTemplateVersions :one
+SELECT count(*)::int AS total FROM template_versions WHERE template_key = @template_key;
+
+-- name: CloseOpenTemplateVersion :exec
+-- The open-ended live version ends on the new start date (as BR10 does for a value).
+UPDATE template_versions
+SET effective_to = @effective_from, updated_at = now()
+WHERE template_key = @template_key
+  AND cancelled_at IS NULL AND effective_to IS NULL AND effective_from < @effective_from;
+
+-- name: InsertTemplateVersion :one
+INSERT INTO template_versions (template_key, title, body, effective_from, updated_at)
+VALUES (@template_key, @title, @body, @effective_from, now())
+RETURNING id;
+
 -- Pending changes (BR14 to BR18, BR25) -------------------------------------------------------------------
 
 -- name: InsertChange :one

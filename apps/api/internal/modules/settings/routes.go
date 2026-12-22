@@ -84,6 +84,12 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/workflows/{key}/versions/{versionId}", h.getWorkflowVersion, read)
 	route("POST "+basePath+"/workflows/{key}/versions", h.createWorkflowVersion, manage, middleware.ForbidActAs)
 
+	// Templates (BR24, BR25). A version is always a pending change and refuses act-as.
+	route("GET "+basePath+"/templates", h.listTemplates, read)
+	route("GET "+basePath+"/templates/{key}", h.getTemplate, read)
+	route("GET "+basePath+"/templates/{key}/versions", h.listTemplateVersions, read)
+	route("POST "+basePath+"/templates/{key}/versions", h.createTemplateVersion, manage, middleware.ForbidActAs)
+
 	// Master data. Company-bound rows follow the company scope of the actor in the service (ADR 0035).
 	// Creating or deleting a company also needs `company:access:all`, which the service checks (BR27).
 	masterData := middleware.RequirePerm(rbac.MasterDataManage)

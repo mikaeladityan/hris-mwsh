@@ -60,6 +60,24 @@ func (q *Queries) CancelVersion(ctx context.Context, id string) error {
 	return err
 }
 
+const closeOpenTemplateVersion = `-- name: CloseOpenTemplateVersion :exec
+UPDATE template_versions
+SET effective_to = $1, updated_at = now()
+WHERE template_key = $2
+  AND cancelled_at IS NULL AND effective_to IS NULL AND effective_from < $1
+`
+
+type CloseOpenTemplateVersionParams struct {
+	EffectiveFrom pgtype.Date
+	TemplateKey   string
+}
+
+// The open-ended live version ends on the new start date (as BR10 does for a value).
+func (q *Queries) CloseOpenTemplateVersion(ctx context.Context, arg CloseOpenTemplateVersionParams) error {
+	_, err := q.db.Exec(ctx, closeOpenTemplateVersion, arg.EffectiveFrom, arg.TemplateKey)
+	return err
+}
+
 const closeOpenVersion = `-- name: CloseOpenVersion :one
 UPDATE settings_parameter_versions
 SET effective_to = $1, updated_at = now()
@@ -441,6 +459,38 @@ func (q *Queries) CountScopeTargets(ctx context.Context, arg CountScopeTargetsPa
 		arg.CompanyIds,
 		arg.Search,
 	)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countTemplateVersions = `-- name: CountTemplateVersions :one
+SELECT count(*)::int AS total FROM template_versions WHERE template_key = $1
+`
+
+func (q *Queries) CountTemplateVersions(ctx context.Context, templateKey string) (int32, error) {
+	row := q.db.QueryRow(ctx, countTemplateVersions, templateKey)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countTemplates = `-- name: CountTemplates :one
+SELECT count(*)::int AS total
+FROM templates t
+WHERE ($1::text IS NULL
+       OR strpos(lower(t.name), lower($1::text)) > 0
+       OR strpos(lower(t.key), lower($1::text)) > 0)
+  AND ($2::template_kind IS NULL OR t.kind = $2::template_kind)
+`
+
+type CountTemplatesParams struct {
+	Search pgtype.Text
+	Kind   NullTemplateKind
+}
+
+func (q *Queries) CountTemplates(ctx context.Context, arg CountTemplatesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countTemplates, arg.Search, arg.Kind)
 	var total int32
 	err := row.Scan(&total)
 	return total, err
@@ -1015,6 +1065,31 @@ func (q *Queries) GetSettingsRequest(ctx context.Context, arg GetSettingsRequest
 	return i, err
 }
 
+const getTemplate = `-- name: GetTemplate :one
+
+SELECT key, name, kind, allowed_placeholders FROM templates WHERE key = $1
+`
+
+type GetTemplateRow struct {
+	Key                 string
+	Name                string
+	Kind                TemplateKind
+	AllowedPlaceholders []string
+}
+
+// Templates (BR24, BR25) ---------------------------------------------------------------------------------
+func (q *Queries) GetTemplate(ctx context.Context, key string) (GetTemplateRow, error) {
+	row := q.db.QueryRow(ctx, getTemplate, key)
+	var i GetTemplateRow
+	err := row.Scan(
+		&i.Key,
+		&i.Name,
+		&i.Kind,
+		&i.AllowedPlaceholders,
+	)
+	return i, err
+}
+
 const getVersionHead = `-- name: GetVersionHead :one
 SELECT ver.id, ver.scope_level, ver.scope_key, ver.value, ver.effective_from, ver.effective_to,
        (ver.cancelled_at IS NOT NULL)::boolean AS cancelled,
@@ -1385,6 +1460,31 @@ func (q *Queries) InsertSettingsRequest(ctx context.Context, arg InsertSettingsR
 		arg.ResultID,
 	)
 	return err
+}
+
+const insertTemplateVersion = `-- name: InsertTemplateVersion :one
+INSERT INTO template_versions (template_key, title, body, effective_from, updated_at)
+VALUES ($1, $2, $3, $4, now())
+RETURNING id
+`
+
+type InsertTemplateVersionParams struct {
+	TemplateKey   string
+	Title         string
+	Body          string
+	EffectiveFrom pgtype.Date
+}
+
+func (q *Queries) InsertTemplateVersion(ctx context.Context, arg InsertTemplateVersionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertTemplateVersion,
+		arg.TemplateKey,
+		arg.Title,
+		arg.Body,
+		arg.EffectiveFrom,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertWorkflowStep = `-- name: InsertWorkflowStep :exec
@@ -2197,6 +2297,161 @@ func (q *Queries) ListStepHolders(ctx context.Context, arg ListStepHoldersParams
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTemplateVersions = `-- name: ListTemplateVersions :many
+SELECT ver.id, ver.template_key, ver.title, ver.body, ver.effective_from, ver.effective_to,
+       (CASE
+            WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
+            WHEN ver.effective_from > $1::date THEN 'scheduled'
+            WHEN ver.effective_to IS NOT NULL AND ver.effective_to <= $1::date THEN 'ended'
+            ELSE 'effective'
+        END)::text AS status,
+       COALESCE(h.maker_id, '')::text AS maker_id,
+       COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name
+FROM template_versions ver
+LEFT JOIN LATERAL (
+    SELECT sh.maker_id, sh.maker_email
+    FROM settings_history sh
+    WHERE sh.version_id = ver.id AND sh.target_type = 'template' AND sh.action = 'create'
+    ORDER BY sh.created_at ASC, sh.id ASC
+    LIMIT 1
+) h ON true
+LEFT JOIN users mu ON mu.account_id = h.maker_id
+WHERE ver.template_key = $2
+ORDER BY ver.effective_from DESC, ver.id ASC
+LIMIT $4::int OFFSET $3::int
+`
+
+type ListTemplateVersionsParams struct {
+	Today       pgtype.Date
+	TemplateKey string
+	RowOffset   int32
+	RowLimit    int32
+}
+
+type ListTemplateVersionsRow struct {
+	ID            string
+	TemplateKey   string
+	Title         string
+	Body          string
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	Status        string
+	MakerID       string
+	MakerName     string
+}
+
+func (q *Queries) ListTemplateVersions(ctx context.Context, arg ListTemplateVersionsParams) ([]ListTemplateVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listTemplateVersions,
+		arg.Today,
+		arg.TemplateKey,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTemplateVersionsRow{}
+	for rows.Next() {
+		var i ListTemplateVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TemplateKey,
+			&i.Title,
+			&i.Body,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+			&i.Status,
+			&i.MakerID,
+			&i.MakerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTemplates = `-- name: ListTemplates :many
+SELECT t.key, t.name, t.kind,
+       COALESCE(cv.id, '')::text AS current_version_id,
+       cv.effective_from AS current_from,
+       EXISTS (SELECT 1 FROM settings_changes sc
+               WHERE sc.target_type = 'template' AND sc.target_key = t.key AND sc.status = 'pending') AS has_pending_change
+FROM templates t
+LEFT JOIN LATERAL (
+    SELECT v.id, v.effective_from
+    FROM template_versions v
+    WHERE v.template_key = t.key AND v.cancelled_at IS NULL
+      AND v.effective_from <= $1::date AND (v.effective_to IS NULL OR v.effective_to > $1::date)
+    ORDER BY v.effective_from DESC
+    LIMIT 1
+) cv ON true
+WHERE ($2::text IS NULL
+       OR strpos(lower(t.name), lower($2::text)) > 0
+       OR strpos(lower(t.key), lower($2::text)) > 0)
+  AND ($3::template_kind IS NULL OR t.kind = $3::template_kind)
+  AND ($4::text IS NULL OR t.key = $4::text)
+ORDER BY t.key ASC
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListTemplatesParams struct {
+	Today       pgtype.Date
+	Search      pgtype.Text
+	Kind        NullTemplateKind
+	TemplateKey pgtype.Text
+	RowOffset   int32
+	RowLimit    int32
+}
+
+type ListTemplatesRow struct {
+	Key              string
+	Name             string
+	Kind             TemplateKind
+	CurrentVersionID string
+	CurrentFrom      pgtype.Date
+	HasPendingChange bool
+}
+
+// `current_*` is the version that is effective on `today`.
+func (q *Queries) ListTemplates(ctx context.Context, arg ListTemplatesParams) ([]ListTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listTemplates,
+		arg.Today,
+		arg.Search,
+		arg.Kind,
+		arg.TemplateKey,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTemplatesRow{}
+	for rows.Next() {
+		var i ListTemplatesRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Name,
+			&i.Kind,
+			&i.CurrentVersionID,
+			&i.CurrentFrom,
+			&i.HasPendingChange,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
