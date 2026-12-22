@@ -130,6 +130,15 @@ func (h handler) setAccountEmail(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// reactivateAccount is POST /employees/{id}/account/reactivate (BR39). It takes no body.
+func (h handler) reactivateAccount(w http.ResponseWriter, r *http.Request) error {
+	if err := h.svc.ReactivateAccount(r.Context(), r.PathValue("id")); err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, contract.OkResult{Ok: true})
+	return nil
+}
+
 // changeStatus is POST /employees/{id}/status.
 func (h handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 	var in contract.RequestEmployeeStatusChange

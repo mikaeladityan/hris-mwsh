@@ -51,5 +51,8 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST "+basePath+"/employees/{id}/account/email", h.setAccountEmail, noActAs(manage),
 		middleware.BodyLimit(editBodyLimit, "Account email body exceeds 64 KiB"))
 
+	// The re-enable of an account that the password deadline disabled: no body, refuses act-as (BR39).
+	route("POST "+basePath+"/employees/{id}/account/reactivate", h.reactivateAccount, noActAs(manage))
+
 	registerImportRoutes(route, h)
 }
