@@ -4,6 +4,8 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useAtomValue } from "jotai";
+import { rosterBadgeAtom, withRosterBadge } from "@/features/schedule/roster-badge";
 import { useNavigation } from "./use.navigation";
 import { navigationTarget } from "./navigation-target";
 import {
@@ -226,7 +228,9 @@ export function SidebarNav({
     collapsed?: boolean;
 }) {
     const pathname = useRouterState({ select: (s) => s.location.pathname });
-    const { sidebarGroups: groups } = useNavigation();
+    const { sidebarGroups } = useNavigation();
+    // The count comes from `RosterBadgeSync` in the app shell (BR55). Without it the atom stays 0 and the item has no badge.
+    const groups = withRosterBadge(sidebarGroups, useAtomValue(rosterBadgeAtom));
 
     return (
         <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-5">

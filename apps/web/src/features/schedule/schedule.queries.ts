@@ -70,6 +70,13 @@ export const scheduleQueries = {
             queryFn: () => scheduleService.lookupPatternDefaults(),
             staleTime: SCHEDULE_LIST_STALE_TIME,
         }),
+    /** The total of one status for the sidebar badge (BR55, AC122): one row is enough, the answer carries `total`. Stale time 60 s. */
+    rosterCount: (accountScope: string, status: "SUBMITTED" | "APPROVED") =>
+        queryOptions({
+            queryKey: [...SCHEDULE_KEY, accountScope, "roster-count", status] as const,
+            queryFn: () => scheduleService.listRosters({ status, page: 1, take: 1 }),
+            staleTime: 60_000,
+        }),
     startDate: (accountScope: string, params: QueryScheduleStartDateDTO) =>
         queryOptions({
             queryKey: [...SCHEDULE_KEY, accountScope, "start-date", params] as const,

@@ -7,6 +7,7 @@ import {
   FileClock,
   Home,
   History,
+  Repeat,
   Users,
   ShieldCheck,
   SlidersHorizontal,
@@ -77,6 +78,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       { title: "Pola Kerja", url: "/schedule/patterns", icon: CalendarClock, perm: PERMISSIONS.schedule.read },
       { title: "Penetapan Pola", url: "/schedule/assignments", icon: CalendarRange, perm: PERMISSIONS.schedule.read },
       { title: "Jadwal Mingguan", url: "/schedule/rosters", icon: CalendarDays, perm: PERMISSIONS.schedule.read },
+      { title: "Siklus", url: "/schedule/cycles", icon: Repeat, perm: PERMISSIONS.schedule.read },
     ],
   },
   {

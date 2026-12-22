@@ -87,6 +87,7 @@ describe("SIDEBAR_GROUPS permission gating", () => {
             ["Pola Kerja", "/schedule/patterns"],
             ["Penetapan Pola", "/schedule/assignments"],
             ["Jadwal Mingguan", "/schedule/rosters"],
+            ["Siklus", "/schedule/cycles"],
         ]);
     });
 
