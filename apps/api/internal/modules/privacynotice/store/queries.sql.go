@@ -192,6 +192,37 @@ func (q *Queries) DeleteVersionEmployeeTypes(ctx context.Context, versionID stri
 	return err
 }
 
+const escalateStep = `-- name: EscalateStep :one
+UPDATE privacy_notice_steps st
+SET escalated_at = now(), updated_at = now()
+WHERE st.version_id = $1 AND st.round = $2 AND st.step_order = $3
+  AND st.status = 'WAITING' AND st.escalated_at IS NULL AND st.escalation_permission IS NOT NULL
+  AND st.due_at IS NOT NULL AND st.due_at <= now()
+  AND NOT EXISTS (
+      SELECT 1 FROM privacy_notice_steps e
+      WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING')
+  AND EXISTS (
+      SELECT 1 FROM privacy_notice_versions v
+      WHERE v.id = st.version_id AND v.status = 'IN_REVIEW' AND v.submit_round = st.round)
+RETURNING st.escalation_permission
+`
+
+type EscalateStepParams struct {
+	VersionID string
+	Round     int32
+	StepOrder int16
+}
+
+// BR17, AC28: marks the step escalated with one conditional update (D12). It matches only a WAITING, past-due,
+// not yet escalated step of the current round, with a version that is IN_REVIEW and no earlier WAITING step.
+// Two runs have one winner: the loser matches no row.
+func (q *Queries) EscalateStep(ctx context.Context, arg EscalateStepParams) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, escalateStep, arg.VersionID, arg.Round, arg.StepOrder)
+	var escalation_permission pgtype.Text
+	err := row.Scan(&escalation_permission)
+	return escalation_permission, err
+}
+
 const getAccountName = `-- name: GetAccountName :one
 SELECT COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email)::text AS name
 FROM accounts a
@@ -355,6 +386,40 @@ func (q *Queries) InsertDecision(ctx context.Context, arg InsertDecisionParams) 
 	return err
 }
 
+const insertNoticesReturningNew = `-- name: InsertNoticesReturningNew :many
+INSERT INTO privacy_notice_notices (version_id, account_id)
+SELECT $1::text, a FROM unnest($2::text[]) AS a
+ON CONFLICT (version_id, account_id) DO NOTHING
+RETURNING account_id
+`
+
+type InsertNoticesReturningNewParams struct {
+	VersionID  string
+	AccountIds []string
+}
+
+// BR16, AC27: the dedupe rows of one chunk. Only an account without a row comes back, so a rerun of the job or a
+// retry of a chunk notifies nobody twice.
+func (q *Queries) InsertNoticesReturningNew(ctx context.Context, arg InsertNoticesReturningNewParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, insertNoticesReturningNew, arg.VersionID, arg.AccountIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var account_id string
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertRequest = `-- name: InsertRequest :exec
 INSERT INTO privacy_notice_requests (account_id, idempotency_key, request_hash, version_id)
 VALUES ($1, $2, $3, $4)
@@ -507,6 +572,65 @@ func (q *Queries) ListAckCounts(ctx context.Context, versionIds []string) ([]Lis
 	for rows.Next() {
 		var i ListAckCountsRow
 		if err := rows.Scan(&i.VersionID, &i.AckCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAudienceAccountChunk = `-- name: ListAudienceAccountChunk :many
+
+SELECT e.id AS employee_id, e.account_id
+FROM privacy_notice_versions v
+JOIN privacy_notice_version_companies c ON c.version_id = v.id
+JOIN employees e ON e.company_id = c.company_id AND e.status = 'ACTIVE'
+WHERE v.id = $1 AND v.status = 'PUBLISHED' AND e.id > $2::text
+  AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+       OR EXISTS (
+           SELECT 1 FROM privacy_notice_version_employee_types t
+           WHERE t.version_id = v.id AND t.employee_type_id = (
+               SELECT a.employee_type_id FROM employee_assignments a
+               WHERE a.employee_id = e.id AND a.cancelled_at IS NULL AND a.period @> $3::date
+               ORDER BY a.priority DESC, lower(a.period) DESC
+               LIMIT 1)))
+ORDER BY e.id ASC
+LIMIT $4::int
+`
+
+type ListAudienceAccountChunkParams struct {
+	VersionID       string
+	AfterEmployeeID string
+	BusinessDate    pgtype.Date
+	ChunkSize       int32
+}
+
+type ListAudienceAccountChunkRow struct {
+	EmployeeID string
+	AccountID  pgtype.Text
+}
+
+// Jobs (T28) ----------------------------------------------------------------------------------------------
+// One keyset chunk of the audience of a PUBLISHED version (the rule of ListAudienceSummaries), ordered by employee
+// id. The caller passes the last employee id of the previous chunk (” for the first) and the chunk size (D09).
+func (q *Queries) ListAudienceAccountChunk(ctx context.Context, arg ListAudienceAccountChunkParams) ([]ListAudienceAccountChunkRow, error) {
+	rows, err := q.db.Query(ctx, listAudienceAccountChunk,
+		arg.VersionID,
+		arg.AfterEmployeeID,
+		arg.BusinessDate,
+		arg.ChunkSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAudienceAccountChunkRow{}
+	for rows.Next() {
+		var i ListAudienceAccountChunkRow
+		if err := rows.Scan(&i.EmployeeID, &i.AccountID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

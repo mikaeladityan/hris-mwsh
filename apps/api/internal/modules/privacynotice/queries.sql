@@ -348,3 +348,49 @@ SELECT aud.version_id, count(*)::int AS audience_count,
             WHERE k.version_id = aud.version_id AND k.employee_id = aud.employee_id)))::int AS acknowledged_count
 FROM aud
 GROUP BY aud.version_id;
+
+-- Jobs (T28) ----------------------------------------------------------------------------------------------
+
+-- name: ListAudienceAccountChunk :many
+-- One keyset chunk of the audience of a PUBLISHED version (the rule of ListAudienceSummaries), ordered by employee
+-- id. The caller passes the last employee id of the previous chunk ('' for the first) and the chunk size (D09).
+SELECT e.id AS employee_id, e.account_id
+FROM privacy_notice_versions v
+JOIN privacy_notice_version_companies c ON c.version_id = v.id
+JOIN employees e ON e.company_id = c.company_id AND e.status = 'ACTIVE'
+WHERE v.id = @version_id AND v.status = 'PUBLISHED' AND e.id > @after_employee_id::text
+  AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+       OR EXISTS (
+           SELECT 1 FROM privacy_notice_version_employee_types t
+           WHERE t.version_id = v.id AND t.employee_type_id = (
+               SELECT a.employee_type_id FROM employee_assignments a
+               WHERE a.employee_id = e.id AND a.cancelled_at IS NULL AND a.period @> @business_date::date
+               ORDER BY a.priority DESC, lower(a.period) DESC
+               LIMIT 1)))
+ORDER BY e.id ASC
+LIMIT @chunk_size::int;
+
+-- name: InsertNoticesReturningNew :many
+-- BR16, AC27: the dedupe rows of one chunk. Only an account without a row comes back, so a rerun of the job or a
+-- retry of a chunk notifies nobody twice.
+INSERT INTO privacy_notice_notices (version_id, account_id)
+SELECT @version_id::text, a FROM unnest(@account_ids::text[]) AS a
+ON CONFLICT (version_id, account_id) DO NOTHING
+RETURNING account_id;
+
+-- name: EscalateStep :one
+-- BR17, AC28: marks the step escalated with one conditional update (D12). It matches only a WAITING, past-due,
+-- not yet escalated step of the current round, with a version that is IN_REVIEW and no earlier WAITING step.
+-- Two runs have one winner: the loser matches no row.
+UPDATE privacy_notice_steps st
+SET escalated_at = now(), updated_at = now()
+WHERE st.version_id = @version_id AND st.round = @round AND st.step_order = @step_order
+  AND st.status = 'WAITING' AND st.escalated_at IS NULL AND st.escalation_permission IS NOT NULL
+  AND st.due_at IS NOT NULL AND st.due_at <= now()
+  AND NOT EXISTS (
+      SELECT 1 FROM privacy_notice_steps e
+      WHERE e.version_id = st.version_id AND e.round = st.round AND e.step_order < st.step_order AND e.status = 'WAITING')
+  AND EXISTS (
+      SELECT 1 FROM privacy_notice_versions v
+      WHERE v.id = st.version_id AND v.status = 'IN_REVIEW' AND v.submit_round = st.round)
+RETURNING st.escalation_permission;

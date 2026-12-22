@@ -13,6 +13,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
@@ -76,6 +77,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		{"employee start", employee.StartArgs{}, false},
 		{"organization Jabatan sync", organization.JabatanSyncArgs{}, false},
 		{"organization contract expiry", organization.ExpiryArgs{}, false},
+		{"privacy notice publish notify", privacynotice.PublishNotifyArgs{VersionID: "v1"}, false},
+		{"privacy notice step escalation", privacynotice.StepEscalationArgs{VersionID: "v1", Round: 1, StepOrder: 1}, false},
 		{"push fan-out", notify.FanoutArgs{NotificationIDs: []string{"n1"}}, false},
 		{"push send", notify.SendArgs{NotificationID: "n1", SubscriptionID: "s1"}, false},
 		{"a kind nobody registered", strangerArgs{}, true},
