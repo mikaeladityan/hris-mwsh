@@ -10,6 +10,7 @@ import { isInternalNavigationUrl } from "@/components/layout/navigation-target";
 import type { ResponseNotificationDTO } from "@/lib/contract-types";
 import { useActionNotificationRead, useNotificationCount } from "../use.notification";
 import { NotificationList } from "./notification-list";
+import { PushDeviceControl, PushShellSync } from "./push-device-control";
 
 const BADGE_MAX = 99;
 
@@ -32,6 +33,7 @@ export function NotificationBell() {
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
+            <PushShellSync />
             <Tooltip>
                 <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
@@ -53,6 +55,7 @@ export function NotificationBell() {
             <PopoverContent align="end" className="w-90 max-w-[calc(100vw-2rem)] p-0">
                 <p className="border-b border-border px-3 py-2 text-sm font-semibold">Notifikasi</p>
                 <NotificationList onSelect={select} />
+                <PushDeviceControl />
             </PopoverContent>
         </Popover>
     );

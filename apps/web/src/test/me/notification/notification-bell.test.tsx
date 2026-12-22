@@ -14,6 +14,11 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ history: { push: state.navigate } }) }));
+// The push footer has its own tests (push-device-control.test.tsx).
+vi.mock("@/features/me/notification/components/push-device-control", () => ({
+    PushDeviceControl: () => null,
+    PushShellSync: () => null,
+}));
 vi.mock("@/features/me/notification/use.notification", () => ({
     useNotificationCount: () => state.count,
     useNotificationList: () => state.list,
