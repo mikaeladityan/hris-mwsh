@@ -60,9 +60,9 @@ func (e *env) ensureImportSettings() {
 		"employee.import.max_rows": "500", "employee.import.retention_days": "30", "employee.password_change.deadline_days": "30",
 	} {
 		mustExec(e.t, e.pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
-			SELECT $1, 'global', $2::jsonb, '2020-01-01', now()
+			SELECT $1::text, 'global', $2::jsonb, '2020-01-01', now()
 			WHERE NOT EXISTS (SELECT 1 FROM settings_parameter_versions
-				WHERE parameter_key = $1 AND scope_level = 'global' AND effective_to IS NULL AND cancelled_at IS NULL)`, key, value)
+				WHERE parameter_key = $1::text AND scope_level = 'global' AND effective_to IS NULL AND cancelled_at IS NULL)`, key, value)
 	}
 }
 
