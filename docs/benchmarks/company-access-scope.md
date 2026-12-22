@@ -113,3 +113,166 @@ Neither changes the choice. Options for ARC (none is done; all change code or sc
 The program and the full plans are in `/tmp/company-access-scope/` (`main.go`, `plans-run1.txt`, `plans2.txt`,
 `plans3.txt`). The steps: clone the template, drop the secondary indexes, load the rows with one `INSERT ... SELECT
 generate_series`, rebuild the indexes, `ANALYZE`, run the statements with `EXPLAIN (ANALYZE, BUFFERS)`.
+
+## Fix options
+
+Task: measure the fix options for the D02 failure. No product code, index, migration, or contract changed. Every
+variant ran in the scratch program (`fix.go`, `fixa*.txt`, `fixb.txt`, `fixa3.txt`, `del.txt` in
+`/tmp/company-access-scope/`) against a new clone with the same 5,000,000 rows as the first section (PostgreSQL plan
+output with `Index Searches`, so version 18 or later; warm cache, the second run of each statement).
+
+Two data changes were made after the first run, so that two scopes have matching rows (the first data had none):
+7,500 rows of C2, C3, and C4 got `activity = DELETE` (scope S10), and 5,000 rows of C1 got ` needle-common` in the
+description (scopes S7 and S11). `VACUUM (ANALYZE)` ran after both. The rows of scope S3 in the table below come from
+the run before this change, where no row matched.
+
+Scopes: S1 empty company C11. S2 100-row company C12. S3 C2, C3, C4 with a filter that matches no row. S4 C2, C3, C4
+with `search = needle-rare`. S5 dense company C1, page 1. S6 C1, page 50 (window 1,000). S7 C1 with
+`search = needle-common`. S8 C1 with `activity = DELETE` and no match. S9 small company C10. S10 C2, C3, C4 with
+`activity = DELETE` (7,500 matches). S11 C1 with `search = needle-common`, page 50.
+
+### Option (a): one statement per company, one `pgx.Batch`, custom plan
+
+Each statement is the branch of the lateral query with a constant company id and `LIMIT window`. The transaction runs
+`SET LOCAL plan_cache_mode = force_custom_plan`. One batch sends all statements in one round trip. Go merges the windows
+and cuts skip and take. "Statement" is the `EXPLAIN (ANALYZE, BUFFERS)` time of one statement. "Batch" is the wall time
+of the whole call (transaction, `SET LOCAL`, statements, merge; median of 12 runs, client on the same host).
+
+| Scope | Plan of each statement | Buffers per statement | Statement | Batch (all companies) | Lateral today |
+|---|---|---|---|---|---|
+| S1 C11, no row | `Index Scan` on `company_created_idx` | hit 3 | 0.020 ms | 0.42 ms | 364 ms |
+| S2 C12, 100 rows | `Index Scan` on `company_created_idx` | hit 5 | 0.029 ms | 0.40 ms | 77 ms |
+| S3 3 companies, no match | `Index Scan Backward` on `created_at_idx`, filter removes 5,000,000 rows | hit 191, read 89,050 | 370–381 ms | 1,127 ms | 1,100 ms |
+| S4 3 companies, `needle-rare` | `Bitmap Heap Scan` on the trigram index | hit 193 | 0.36–0.40 ms | 1.65 ms | 1.1 ms |
+| S5 C1 page 1 | `Index Scan Backward` on `created_at_idx` | hit 6 | 0.011 ms | 0.46 ms | 0.03 ms |
+| S6 C1 page 50 | `Index Scan Backward` on `created_at_idx` | hit 96 | 0.31 ms | 0.93 ms | 0.46 ms |
+| S7 C1 `needle-common` | `Bitmap Heap Scan` on the trigram index | hit 11,205 | 10.8 ms | 10.8 ms | 11.6 ms |
+| S8 C1 `DELETE`, no match | `Index Scan Backward` on `created_at_idx`, filter removes 5,000,000 rows | hit 22,252, read 89,231 | 376 ms | 386 ms | 391 ms |
+| S9 C10 page 1 | `Index Scan` on `company_created_idx` | hit 13 | 0.008 ms | 0.45 ms | 0.07 ms |
+| S10 3 companies, `DELETE` (7,500 matches) | `Index Scan Backward` on `created_at_idx`, filter removes about 41,900 rows | hit 934–938 | 2.2 ms | 7.1 ms | 6.8 ms |
+| S11 C1 `needle-common` page 50 | `Bitmap Heap Scan` on the trigram index | hit 11,019, read 186 | 12.3 ms | 11.8 ms | 12.3 ms |
+
+Plan cache proof. A statement prepared with SQL `PREPARE` ran 12 times on one connection, for C11 and for C1, in two
+modes. `pg_prepared_statements` after the 12 runs:
+
+| Mode | Company | Time of runs 1–12 | `custom_plans` / `generic_plans` | Plan of run 13 |
+|---|---|---|---|---|
+| `force_custom_plan` | C11 | 0.5, then 0.1 ms | 12 / 0 | `Index Scan` on `company_created_idx`, `Index Cond` has `'C11'`, hit 3 |
+| `force_custom_plan` | C1 | 0.5, then 0.1 ms | 12 / 0 | `Index Scan Backward` on `created_at_idx`, hit 6 |
+| `auto` (default) | C11 | 0.9, then 0.1 ms | 12 / 0 | same as above |
+| `auto` (default) | C1 | 0.6, then 0.1 ms | 12 / 0 | same as above |
+
+Findings for (a):
+
+1. [Certain] (a) removes the failure for the empty and the small company: S1 364 ms → 0.42 ms, S2 77 ms → 0.40 ms. The
+   planner sees the real constant, so it reads the company index. This does not depend on table statistics.
+2. [Certain] The plan stays custom from the 6th execution on, with `force_custom_plan` (0 generic plans in 12 runs). In
+   `auto` mode the plan also stayed custom in this test, because the generic plan costs more. [Likely] `auto` can
+   switch to a generic plan for other parameter values, so the setting is needed, not optional.
+3. [Certain] (a) does not fix a filter that matches few or no rows inside a dense company. S3 and S8 still read the
+   whole `created_at_idx` (5,000,000 rows, 376 ms per statement). The planner assumes that `company_id` and `activity`
+   are independent. The data of S3 and S8 breaks that assumption, so each statement scans the newest rows and finds
+   none.
+4. The batch is one round trip. The Go merge sorts at most companies × window rows; its cost is inside the batch
+   time. For dense scopes the batch is slower than today by 0.4–0.5 ms (S5 0.46 ms against 0.03 ms): the
+   transaction, `SET LOCAL`, and the extra round trips of the batch protocol cost more than the 0.011 ms scan.
+
+### Option (b): make the planner take `logging_activities_company_created_idx`
+
+Each variant ran the unchanged lateral statement of `ListActivityLogsScoped` through all scopes. Times are
+`Execution Time` of the whole statement. The variants are scratch only; each one was reverted after its run.
+
+| Variant | S1 | S2 | S3 / S10 | S4 | S5 | S6 | S7 | S8 | S9 | S11 | All-scope page 1 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| b0 baseline (today) | 364 | 77 | 1,100 / 6.8 | 1.1 | 0.03 | 0.46 | 11.6 | 391 | 0.07 | 12.3 | 0.02 |
+| b1 `ALTER COLUMN company_id SET (n_distinct = 100000)` + `ANALYZE` | 0.01 | 0.02 | n/a / 0.79 | **684** | 0.02 | 0.23 | 1.3 | 160 | 0.02 | **65** | 0.02 |
+| b2 `SET STATISTICS 10000` on `company_id` + `ANALYZE` | 367 | 77 | n/a / 6.8 | 1.2 | 0.03 | 0.47 | 11.5 | 390 | 0.07 | 12.5 | 0.02 |
+| b3 `random_page_cost = 1.1` (session) | 0.01 | 0.02 | n/a / 0.26 | 1.1 | 0.02 | 0.22 | 1.4 | 11.1 | 0.02 | **33** | 0.01 |
+| b4 second, partial index `(company_id, created_at DESC, id DESC) WHERE company_id IS NOT NULL` | 374 | 76 | n/a / 6.9 | 1.2 | 0.03 | 0.46 | 11.5 | 389 | 0.07 | 12.4 | 0.01 |
+| b5 drop `logging_activities_created_at_idx` (diagnostic) | 0.01 | 0.02 | n/a / 0.26 | 1.1 | 0.02 | 0.22 | 10.8 | 19 | 0.02 | 12.8 | **149** |
+
+Plans and buffers of the variants that change the plan (all numbers are `shared hit` unless marked):
+
+| Variant | Plan change | Buffers |
+|---|---|---|
+| b1 | S1, S2, S5, S6, S9: lateral uses `company_created_idx` (hit 3, 6, 5, 111, 14). S4 changes **to** `company_created_idx` and reads all rows of three companies (hit 14,412, read 181,562, 684 ms). S8 uses `company_created_idx` and filters (hit 7,417, read 74,690, 160 ms). S11 uses `company_created_idx` (hit 16,462, 65 ms) | see plan |
+| b3 | S1, S2, S5, S6, S7, S9: `company_created_idx`. S3, S8, S10: `Index Scan Backward` on `activity_created_at_idx` (hit 330 for S10 and S3, hit 12,476 and read 42 for S8). S11 uses a `BitmapAnd` of the trigram and company indexes (hit 7,925, read 3,720, 33 ms). All-scope page keeps `created_at_idx` (hit 16) | see plan |
+| b5 | S1, S2, S5, S6, S9: `company_created_idx`. S8: `activity_created_at_idx` (hit 6,993, read 5,525, 19 ms). All-scope page 1 falls back to a `Parallel Seq Scan` (hit 15,890, read 59,782, 149 ms) | see plan |
+
+Findings for (b):
+
+1. [Certain] Statistics-only variants are not safe. b2 changes nothing. b1 fixes the empty and the small company, but the
+   lower estimate also moves S4 (`needle-rare`) from the trigram index to a scan of the company index: 1.1 ms → 684 ms.
+   `n_distinct` is a stored column setting that survives `ANALYZE`, so the regression would be permanent.
+2. [Certain] A second index of another form (b4) does not change any plan. The planner prefers the `created_at` order
+   when it can avoid a sort, and the estimate for the unknown lateral value stays at about 8% of the rows.
+3. [Certain] b5 works for the company scopes, but it removes the index that the all-scope page needs: 0.02 ms →
+   149 ms. Reject it.
+4. [Certain] b3 (`random_page_cost = 1.1`) is the only variant that fixes S1, S2, S8, and S10 and keeps S4. It also
+   made the correlated-filter cases fast (S8 391 ms → 11 ms; S10 6.8 ms → 0.26 ms). S3 (no match) was not run
+   under b3 with the post-seed data; [Likely] it follows S8. b3 makes S11 slower (12 ms → 33 ms). It is a global planner setting for the whole database role, not a schema change,
+   so it also changes the plans of every other query. This benchmark did not measure the other modules.
+
+### Option (a) with `random_page_cost = 1.1` (a + b3)
+
+`fixa3.txt`. The same per-company statements with `SET LOCAL random_page_cost = 1.1` in the same transaction.
+
+| Scope | Statement | Batch | Plan |
+|---|---|---|---|
+| S1 | 0.019 ms | 0.39 ms | `company_created_idx` |
+| S2 | 0.025 ms | 0.41 ms | `company_created_idx` |
+| S3 / S10 (post-seed data, so both have matches) | 0.2 ms / 0.09 ms | 1.0 ms / 0.61 ms | `activity_created_at_idx` (hit 108) |
+| S4 | 0.8 ms | 2.2 ms | trigram bitmap |
+| S5 / S6 | 0.010 ms / 0.11 ms | 0.34 ms / 0.71 ms | `company_created_idx` |
+| S7 | 1.3 ms | 1.6 ms | `company_created_idx` |
+| S8 | 25 ms | 12 ms | `activity_created_at_idx` (hit 5,365, read 6,949) |
+| S9 | 0.009 ms | 0.33 ms | `company_created_idx` |
+| S11 | 111 ms | 66 ms | `company_created_idx` (hit 4,070, read 12,352) |
+
+`SET LOCAL` in the service transaction limits the setting to this one statement group, so no other query changes. S11
+(a deep page of a common search) is the weak scope: 12 ms → 66 ms. The window of 1,000 rows with a 5,000-match search
+is the case where the trigram bitmap was already good.
+
+### Retention delete with the new index
+
+`DeleteOldActivityLogBatch` (1,000 rows per batch, cutoff after the oldest 200,000 rows). Run on the clone with
+`logging_activities_company_created_idx` and without it. Each run: three `EXPLAIN (ANALYZE, BUFFERS)` of one batch
+(rolled back), then 60 committed batches.
+
+| | With the company index (7 indexes) | Without it (6 indexes) |
+|---|---|---|
+| `EXPLAIN ANALYZE` of one batch | 2.2 ms, buffers hit 5,075 | 1.9 ms, buffers hit 5,031 |
+| Inner select | `Index Only Scan` on `company_created_idx` with skip scan (`Index Searches: 2`, `Heap Fetches: 1000`, hit 75) | `Index Scan` on `created_at_idx` (hit 31) |
+| 60 batches, 60,000 rows | 158 ms in total | 88 ms in total |
+| Time per batch (min / median / p90 / max) | 1.3 / 2.6 / 3.4 / 7.9 ms | 1.1 / 1.4 / 2.0 / 2.7 ms |
+
+1. [Certain] The new index adds about 1.2 ms per batch of 1,000 rows (2.6 ms against 1.4 ms median). A cleanup of
+   1,000,000 old rows (1,000 batches) takes about 2.6 s instead of 1.4 s of delete time. This closes the open row of
+   `data.md` → Delete strategy: the cost is small and the batch plan stays an index plan.
+2. [Likely] With the new index, the planner picks the inner select from `company_created_idx` and the batch takes the
+   rows in company order, not oldest first. The cutoff guard in the DELETE keeps this correct. This test did not
+   measure the effect of dead index entries after many batches or autovacuum.
+
+### Recommendation
+
+[Likely] Take option (a), with `SET LOCAL plan_cache_mode = force_custom_plan` in the read transaction, and add
+`SET LOCAL random_page_cost = 1.1` only if ARC accepts the S11 loss. The reasons:
+
+1. [Certain] (a) is the only variant that does not depend on table statistics for the empty and the small company
+   (0.4 ms for S1 and S2, against 364 ms and 77 ms). It does not touch any index, any other module, or the plans of the
+   all-companies reader.
+2. [Certain] (a) alone leaves S3 and S8 slow (376 ms per statement). These are filters that match no row, or very
+   few rows, in a dense company. [Likely] Real data correlates less than this data set, so these cases are rarer, but
+   the cost is the full `created_at_idx` read, and a reader can ask for it.
+3. [Certain] `random_page_cost = 1.1` with (a) fixes S8 (386 ms → 12 ms batch) and S10 (7.1 ms → 0.61 ms), and costs
+   54 ms on the S11 deep page of a common search (12 ms → 66 ms). [Menebak] A statement timeout on the list route would cap the rest, but this was not measured.
+4. [Certain] Do not use b1, b2, b4, or b5. b1 makes S4 about 600 times slower (1.1 ms → 684 ms). b5 makes the
+   all-scope page about 7,000 times slower (0.02 ms → 149 ms). b2 and b4 change nothing.
+5. [Certain] The retention delete cost of the new index is small (+1.2 ms per 1,000 rows). Keep the index.
+
+What (a) changes in the design: `data.md` says "one statement, never a loop in Go" for the scoped list. (a) is a loop
+of at most "number of companies of one reader" statements in one batch. ARC must decide that line. The count
+statements keep their single statement (constant array, company index, 0.007 ms).
+
+Not measured here: a `search` term that matches most rows, a cold cache, parallel load, a reader with many companies
+(for example 50), and the effect of `random_page_cost` on the other modules.
