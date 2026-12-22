@@ -59,7 +59,7 @@ func (s *Service) List(ctx context.Context, accountID string, in ListInput) (Pag
 			return Page{}, queryIssue("invalid_cursor", "cursor tidak valid", "cursor")
 		}
 		params.HasCursor = true
-		params.CursorPending = int32(c.Pending)
+		params.CursorPending = int32(c.Pending) //nolint:gosec // decodeCursor accepts only 0 or 1
 		params.CursorPublishedAt = pgtype.Timestamptz{Time: c.publishedAt(), Valid: true}
 		params.CursorAnnouncementID = c.ID
 	}

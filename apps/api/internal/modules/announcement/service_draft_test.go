@@ -107,8 +107,9 @@ func (s *sEnv) publishDirect(ref announcement.DraftRef) {
 	mustExec(s.t, s.pool, publishSQL, ref.VersionID)
 }
 
-// wantApp fails unless err is an *httpx.AppError with the status and code (code "" skips the code).
-func wantApp(t *testing.T, err error, status int, code string) *httpx.AppError {
+// wantApp fails unless err is an *httpx.AppError with the status and code (code "" skips the code). It returns
+// a copy: a value is not an error, so a caller that ignores the result does not trip errcheck.
+func wantApp(t *testing.T, err error, status int, code string) httpx.AppError {
 	t.Helper()
 	var app *httpx.AppError
 	if !errors.As(err, &app) {
@@ -117,7 +118,7 @@ func wantApp(t *testing.T, err error, status int, code string) *httpx.AppError {
 	if app.Status != status || (code != "" && app.Code != code) {
 		t.Fatalf("error = %d %s (%s), want %d %s", app.Status, app.Code, app.Message, status, code)
 	}
-	return app
+	return *app
 }
 
 // wantBodyIssue fails unless err is a 422 with one issue on the field.

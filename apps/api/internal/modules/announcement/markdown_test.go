@@ -101,7 +101,8 @@ func TestCheckBodyFinishesOnABodyOfManyLinks(t *testing.T) {
 	hostile := strings.Repeat("[", 10000) + strings.Repeat("](", 5000)
 	go func() { done <- announcement.CheckBody(hostile) }()
 	select {
-	case <-done:
+	case verdict := <-done:
+		_ = verdict // only the end matters here, not the verdict
 	case <-time.After(2 * time.Second):
 		t.Fatal("CheckBody did not finish on unclosed brackets")
 	}

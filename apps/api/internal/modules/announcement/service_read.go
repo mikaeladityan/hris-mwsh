@@ -99,7 +99,7 @@ func unsetTime(t pgtype.Timestamptz) *time.Time {
 func intPtr(n int) *int { return &n }
 
 // paging checks page and take and returns the SQL window (api.md #1 and #13).
-func paging(page, take int) (limit, offset int, err error) {
+func paging(page, take int) (limit, offset int32, err error) {
 	if page == 0 {
 		page = 1
 	}
@@ -114,7 +114,8 @@ func paging(page, take int) (limit, offset int, err error) {
 	case page > maxWindow/take: // a division, so a huge page never overflows the product (qc09-F1)
 		return 0, 0, issue("invalid_range", fmt.Sprintf("Jendela halaman melebihi %d baris", maxWindow), "page")
 	}
-	return take, (page - 1) * take, nil
+	// The checks above bound take by maxTake and the offset by maxWindow, both far below the int32 range.
+	return int32(take), int32((page - 1) * take), nil //nolint:gosec // bounded by maxTake and maxWindow
 }
 
 var (
@@ -150,7 +151,7 @@ func (s *Service) List(ctx context.Context, in ListQuery) (ListResult, error) {
 	if sortOrder != "asc" && sortOrder != "desc" {
 		return ListResult{}, issue("invalid_enum", "Arah urutan harus asc atau desc", "sortOrder")
 	}
-	params := store.ListAnnouncementsParams{SortBy: sortBy, SortOrder: sortOrder, RowLimit: int32(limit), RowOffset: int32(offset)}
+	params := store.ListAnnouncementsParams{SortBy: sortBy, SortOrder: sortOrder, RowLimit: limit, RowOffset: offset}
 	if in.Status != "" {
 		st := store.AnnouncementVersionStatus(in.Status)
 		if !slices.Contains(versionStatuses, st) {
@@ -226,7 +227,7 @@ func decodeJSON[T any](raw []byte) (T, error) {
 func companyRefs(in []companyJSON) []CompanyRef {
 	out := make([]CompanyRef, len(in))
 	for i, c := range in {
-		out[i] = CompanyRef{ID: c.ID, Code: c.Code, Name: c.Name}
+		out[i] = CompanyRef(c)
 	}
 	return out
 }
@@ -234,7 +235,7 @@ func companyRefs(in []companyJSON) []CompanyRef {
 func namedRefs(in []namedJSON) []NamedRef {
 	out := make([]NamedRef, len(in))
 	for i, n := range in {
-		out[i] = NamedRef{ID: n.ID, Name: n.Name}
+		out[i] = NamedRef(n)
 	}
 	return out
 }
@@ -430,7 +431,7 @@ func audienceDetail(ctx context.Context, q *store.Queries, announcementID string
 		Locations: namedRefs(locations), Employees: make([]EmployeeRef, len(employees)),
 	}
 	for i, e := range employees {
-		out.Employees[i] = EmployeeRef{ID: e.ID, EmployeeNumber: e.EmployeeNumber, FullName: e.FullName}
+		out.Employees[i] = EmployeeRef(e)
 	}
 	return out, nil
 }
@@ -527,7 +528,7 @@ func (s *Service) Recipients(ctx context.Context, announcementID string, number 
 		}
 		rows, err := q.ListRecipientsForVersion(ctx, store.ListRecipientsForVersionParams{
 			DueDate: v.DueDate, BusinessDate: pgDate(ptr(s.businessDate())), VersionID: v.ID, AnnouncementID: announcementID,
-			Status: status, RowLimit: int32(limit), RowOffset: int32(offset),
+			Status: status, RowLimit: limit, RowOffset: offset,
 		})
 		if err != nil {
 			return err

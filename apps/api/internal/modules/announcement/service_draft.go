@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"time"
 	"unicode/utf8"
 
@@ -205,7 +206,7 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (DraftRef, error) 
 		return DraftRef{}, err
 	}
 	audience := in.Audience.normalize()
-	if err := in.DraftText.validate(); err != nil {
+	if err := in.validate(); err != nil {
 		return DraftRef{}, err
 	}
 	if err := audience.checkShape(); err != nil {
@@ -266,6 +267,9 @@ func lockAnnouncement(ctx context.Context, q *store.Queries, scope rbac.Scope, i
 
 // versionByNumber answers 404 for a number that does not exist.
 func versionByNumber(ctx context.Context, q *store.Queries, announcementID string, number int) (store.AnnouncementVersion, error) {
+	if number < 1 || number > math.MaxInt32 {
+		return store.AnnouncementVersion{}, notFound("Versi pengumuman tidak ditemukan")
+	}
 	v, err := q.GetVersionByNumber(ctx, store.GetVersionByNumberParams{AnnouncementID: announcementID, Number: int32(number)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.AnnouncementVersion{}, notFound("Versi pengumuman tidak ditemukan")

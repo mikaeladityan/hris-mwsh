@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -347,6 +348,9 @@ func (s *Service) resolveRecipients(ctx context.Context, d placement.DBTX, a Aud
 	limit, err := s.settingInt(ctx, d, KeyMaxRecipients)
 	if err != nil {
 		return nil, err
+	}
+	if limit < 0 || limit >= math.MaxInt32 {
+		return nil, fmt.Errorf("announcement: %s = %d is outside the range of the query limit", KeyMaxRecipients, limit)
 	}
 	ids, err := placement.ResolveAudience(ctx, d, placement.AudienceInput{
 		Mode: string(a.Mode), BusinessDate: businessDate,
