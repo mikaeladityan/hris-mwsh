@@ -33,6 +33,6 @@ Remediation: none needed.
 | `bun run --cwd apps/web test:ui -- src/test/settings` (worker) | 0 | `Tests 357 passed (357)` |
 | `bun run --cwd apps/web typecheck` (worker, rerun by the orchestrator) | 0 | no output |
 
-Re-review: `bun run check:security -- --base f41b5bc --head HEAD` on the evidence commit: `security-quality: PASS (3 changed files, 1 security scope(s))`.
+Re-review: `bun run check:security -- --base f41b5bc --head HEAD` on the evidence commit: `security-quality: PASS (3 changed files, 1 security scope(s))`. Final verify on 085dbfe: `security-quality: PASS (6 changed files, 1 security scope(s))`; the 3 added files are docs (review record, lesson L587, lessons README).
 
 Status: PASS

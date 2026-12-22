@@ -54,6 +54,9 @@ its hand-off.
 | security | T1 | claude:opus-5-5 | 2c6df21 → evidence commit | `check:security --base f41b5bc` | 0 | `security-quality: PASS (3 changed files, 1 security scope(s))`; `docs/reviews/2026-12-22-settings-ui-truncation-fe-security.md` |
 | CODE r1 | T1 | codex:gpt-6-luna high | 0def09b | `codex exec -s read-only` (prompt-review CODE) | 0 | APPROVED, no finding; `docs/reviews/2026-12-22-settings-ui-truncation-code-branch-r1.md` |
 | lessons | – | claude:opus-5-5 | – | `lessons.ts check` | 0 | L587 created; `lessons: ok` |
+| self-review FE | T1 | claude:opus-5-5 | 085dbfe | `frontend-code-review` checklist on the diff | 0 | one class change; no F-rule or DS-rule hit; DS-L05 kept |
+| final verify | – | claude:opus-5-5 | 085dbfe | `apps/web gate` (NODE_OPTIONS 8192); `test:ui`; `check:security`; `check-parity --strict`; `test:scripts`; `check:bun`; `check:workflow`; `check:plan-gate`; `check:golden`; `check-commit-msg`; `check-protected-branch` | 0 each | gate 0 error, logic 1123 passed; ui 720 passed; `security-quality: PASS (6 changed files, 1 security scope(s))`; parity 0 error; scripts 358 pass; workflow 0 error |
+| self-review QA | – | claude:opus-5-5 | 085dbfe | `QA report: n/a` reason check | 0 | presentation-only class change; no endpoint, form, or flow; visual evidence is the Chrome probe |
 
 ## Record
 
@@ -61,7 +64,7 @@ Bug: the parameter list sensitivity filter shows "Semua Sensit" at 1440 x 900.
 Root cause: the trigger width `sm:w-36` (144px) leaves 94px for the value; "Semua Sensitif" needs 103px in Poppins 14px — evidence: `parameter-list.tsx:61`, Chrome probe with the app CSS (value scrollWidth 103, clientWidth 94).
 Fix: `sm:w-36` → `sm:w-44` (2c6df21).
 Test: Chrome probe — before 103 over 94 (cut), after 103 = 103 in a 176px trigger. Presentation-only, so no new component test (testing policy).
-Verification: `test:ui -- src/test/settings` exit 0 (357 passed); `typecheck` exit 0 (worker and orchestrator rerun); `check:security` PASS. The full gate follows in `branch-finish` §2.
+Verification: `test:ui -- src/test/settings` exit 0 (357 passed); `typecheck` exit 0 (worker and orchestrator rerun); `check:security` PASS. Final verify on 085dbfe: see the ledger row `final verify`.
 Security: none — checked: permission layers, session, CSRF, server functions, XSS, env, dependencies (class change only).
 Review: `docs/reviews/2026-12-22-settings-ui-truncation-code-branch-r1.md` — APPROVED (codex:gpt-6-luna high, round 1, 0def09b)
 Related risks: none; the other Settings filters fit (measured in the plan ## Design).
