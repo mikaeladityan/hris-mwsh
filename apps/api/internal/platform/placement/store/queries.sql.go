@@ -292,9 +292,8 @@ SELECT pg_advisory_xact_lock(7305001::int, hashtext($1::text))
 // in the caller's transaction. Lock order (D14, employee/flow.md): company advisory lock (step 2), then the
 // employee row (step 3).
 // ── locks ─────────────────────────────────────────────────────────────────────
-// Lock step 2: one advisory lock per company serialises the manager cycle check (BR6). Namespace 7305001 is
-// private to placement. Holders of the other namespaces: rbac 7301001-7301003, 7302001 (account sessions), and
-// 7304001; settings 7303001-7303003; organization (branch be-organization) 7306001.
+// Lock step 2: the company lock of the manager cycle check (BR6).
+// Advisory lock namespace 7_305_001: see the lock namespace registry (backend-database).
 func (q *Queries) LockCompany(ctx context.Context, companyID string) error {
 	_, err := q.db.Exec(ctx, lockCompany, companyID)
 	return err
