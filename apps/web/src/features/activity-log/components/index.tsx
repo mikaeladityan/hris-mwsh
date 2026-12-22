@@ -47,7 +47,8 @@ export function ActivityLogPage() {
                         Riwayat aktivitas sistem (login, perubahan data, pembersihan).
                     </p>
                 </div>
-                <Can perm={PERMISSIONS.activityLog.clean}>
+                {/* The clean deletes rows of every company, so it needs the all-key too (AC-L9, DS-O03). */}
+                <Can allOf={[PERMISSIONS.activityLog.clean, PERMISSIONS.company.accessAll]}>
                     <Button
                         variant="outline"
                         onClick={() => setCleanOpen(true)}
