@@ -64,18 +64,23 @@ flowchart LR
   P["River job calendar_step_escalation, at due_at"] --> Q{"Step still WAITING?"}
   Q -->|"yes"| R["Set escalated_at, notify holders of the escalation key"]
   Q -->|"no"| S["Stop"]
-  T["Periodic job calendar_expire_changes, hourly"] --> U{"Request PENDING and any date an item touches has begun?"}
-  U -->|"yes"| V["One transaction: UPDATE request SET EXPIRED WHERE status = PENDING"]
-  V --> W{"1 row?"}
-  W -->|"yes"| X["Open steps to EXPIRED, decided_by null; notify the maker or the SYNC recipients"]
-  W -->|"0 rows"| S
+  T["Periodic job calendar_expire_changes, hourly"] --> U["Select candidate ids: PENDING requests whose earliest touched date may have begun in some zone"]
+  U --> L["Per id, one transaction: calendar lock, request row lock, step rows lock"]
+  L --> M{"Still PENDING and a touched date has begun, checked again under the locks?"}
+  M -->|"no"| N["Leave PENDING, change nothing, commit"]
+  M -->|"yes"| V["UPDATE request SET EXPIRED WHERE status = PENDING"]
+  V --> X["Open steps to EXPIRED, decided_by null; commit; notify the maker or the SYNC recipients"]
 ```
 
 The escalation key may decide the step after `due_at`. The same conditional update guards it.
 
 Expiry rule (BR39):
 
-1. The job selects the candidate ids. For each id it runs one transaction: it takes the calendar lock, then the request row, then the step rows, and runs `UPDATE calendar_changes SET status = 'EXPIRED', decided_at = now() WHERE id = $1 AND status = 'PENDING'` after it checks the dates again.
+1. Candidate selection. The job selects the ids of requests with `status = 'PENDING'` whose earliest touched date (rule 3) is not after the latest possible local date in any time zone that a location of the company uses, that is, `now()` converted to the most advanced zone of the active locations of the company. This query is a cheap filter and it may select a request whose date has not begun in every zone. It takes no lock and changes nothing.
+   1. For each candidate id the job runs one transaction. It takes the calendar lock, then the request row, then the step rows (the same order as the final approval).
+   2. Under the locks it reads the status again and checks the touched dates against the business date of each active location of the company in its own time zone (BR8).
+   3. Outcome expire: the request is still `PENDING` and a touched date has begun. The job runs `UPDATE calendar_changes SET status = 'EXPIRED', decided_at = now() WHERE id = $1 AND status = 'PENDING'`, sets every open (`WAITING`) step to `EXPIRED` with `decided_by` null in the same transaction, commits, and then notifies.
+   4. Outcome leave: the request is no longer `PENDING` (a decision won the race), or no touched date has begun in the zones of its company. The job updates nothing, not the request and not the steps, commits the empty transaction, and takes the next id. The request stays `PENDING` and the job checks it again in the next run.
 2. The final approval takes the same locks in the same order (calendar lock, request row, step rows). Under them it checks the dates, as in rule 3, with the business date of each active location of the company in its own time zone (BR8). If a date has begun, the approval sets the request and the open steps EXPIRED, commits, and answers 409 `CHANGE_EXPIRED`. If not, it runs `UPDATE ... SET status = 'APPROVED' WHERE id = $1 AND status = 'PENDING'`. Because the order is the same, one transaction runs first, and the other one sees the final status and finds 0 rows. The race has one result: APPROVED or EXPIRED, never both.
 3. A date "touched" by an item is the date of an ADD, the date of the entry of a CHANGE or a REMOVE, and both the old date and the new date of a MOVE. A date has begun when it is not after the most advanced local date of an active location of the company (BR8).
 4. If one touched date has begun, the whole request expires. Reason: the approvers decided on the whole set, and a partial apply would change the meaning of the request. The expiry applies no item.
