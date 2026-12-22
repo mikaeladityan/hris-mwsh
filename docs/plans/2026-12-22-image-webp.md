@@ -106,7 +106,7 @@ One `be` track runs inline in this worktree. There is no `contract` track and no
 
 ## Execution Context
 
-- Execution mode: PENDING (asked in the start bundle)
+- Execution mode: 1 (Full execution; user, start bundle 2026-12-23)
 - Transport: orca; Orchestrator: claude:claude-opus-5-5 (the user's chat session); Doc author: claude:sonnet; Doc reviewer: codex:gpt-6-luna, effort medium (cli row, read-only)
 - Main executor (contract; solo: also runs be): claude:sonnet; Parallel executors: every be and fe track = claude:sonnet
 - Code reviewer: codex:gpt-6-luna, effort medium (cli row, read-only). Fallback: agy gemini (cli, read-only, no-shell spec)
@@ -125,3 +125,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:sonnet | 2a667c6 → 770dc7b | feature-design step 6 part A (requirement files) | – | Every user answer is in the README; BR6–BR11 each have an AC; AC7, AC8, AC10 are the negative and boundary cases; no business rule invented; two ASSUMPTION rows. Copied from the SA hand-off note |
 | self-review ARC | – | claude:sonnet | 770dc7b → plan commit | feature-plan checklist and `references/plan-checks.md` | – | Every task has Owner, REQUIRED SKILL, Rules, Verification; no path in two tracks; every AC maps to a Verification (N1); no contract, key, table, or lock task needed; no migration number and no advisory lock used; greps for JPEG and PNG assertions outside `modules/me/` found none |
+| 2026-12-23 | orchestrator | start bundle | user approved docs and plan; mode 1 Full; createdb hris_webp_be(_test); Redis 6392 started | approved |

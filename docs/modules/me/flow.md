@@ -1,6 +1,6 @@
 # Me — image upload flow
 
-Status: implemented (own profile, photo, signature, JPEG and PNG output); planned (WebP image storage, `image-webp`)
+Status: implemented (own profile, photo, signature, JPEG and PNG output); planned (WebP image storage, `docs/plans/2026-12-22-image-webp.md`)
 Scope: the delta for `image-webp`. Other `me` flows are in the legacy doc
 `apps/api/docs/application/me/README.md`.
 

@@ -54,7 +54,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | - | [`docs/modules/rbac/`](../modules/rbac/README.md); [plan](../plans/2026-12-21-division-name-unique.md) approved 2026-12-21 (mode 1) (legacy: `apps/api/docs/application/rbac/`) |
 | Platform | User management | `user` | implemented | - | — (legacy: `apps/api/docs/application/user/`) |
 | Platform | Own profile, address, signature | `me` | implemented | - | — (legacy: `apps/api/docs/application/me/`) |
-| Platform | Store the profile photo as lossy WebP and the signature as lossless WebP | `me` | designed | ARC | [`2026-12-22-image-webp`](../plans/2026-12-22-image-webp.md) ([`docs/modules/me/`](../modules/me/README.md)) |
+| Platform | Store the profile photo as lossy WebP and the signature as lossless WebP | `me` | planned | BE | [`2026-12-22-image-webp`](../plans/2026-12-22-image-webp.md) ([`docs/modules/me/`](../modules/me/README.md)) |
 | Platform | Activity log | `activity-log` | implemented | - | — (legacy: `apps/api/docs/application/activity-log/`) |
 | Platform | Activity log bounded list count and stable order (#441) | `activity-log` | qa | QA | [`2026-11-25-activity-log-bounded-count`](../plans/2026-11-25-activity-log-bounded-count.md) |
 | Platform | Act-as: a granted account works as a lower-ranked account in the chosen Divisions, with the target's permissions | `act-as` | implemented | - | [`2026-11-17-act-as`](../plans/2026-11-17-act-as.md) ([`docs/modules/act-as/`](../modules/act-as/README.md)) |

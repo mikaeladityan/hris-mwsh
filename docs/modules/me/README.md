@@ -1,9 +1,9 @@
 # Me
 
-Status: implemented (own profile, photo, signature, JPEG and PNG output); planned (WebP image storage, `image-webp`)
+Status: implemented (own profile, photo, signature, JPEG and PNG output); planned (WebP image storage, `docs/plans/2026-12-22-image-webp.md`)
 Owner modules: backend `apps/api/internal/modules/me/`, contract `packages/contract/openapi/paths/me.yaml`, frontend `apps/web/src/features/me/`
 Base path: `/api/app/me`
-Plans: not written yet (`feature-plan` creates `docs/plans/2026-12-22-image-webp.md`)
+Plans: [2026-12-22-image-webp](../../plans/2026-12-22-image-webp.md) (approved 2026-12-23, mode 1)
 Design: [`flow.md`](flow.md) (image upload pipeline, planned)
 
 Legacy doc: `apps/api/docs/application/me/README.md`. This folder holds only the image upload
