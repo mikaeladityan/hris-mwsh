@@ -3478,6 +3478,11 @@ export interface components {
             /** @description A code or a name of the reference list `work_arrangement`. Used for a Talenta file only. */
             work_arrangement?: string;
         };
+        /**
+         * @description The status tab of the row list.
+         * @enum {string}
+         */
+        EmployeeImportRowFilter: "all" | "error" | "warning" | "duplicate" | "ready";
         /** @enum {string} */
         EmployeeImportRowState: "READY" | "DUPLICATE" | "ERROR";
         /** @enum {string} */
@@ -7919,7 +7924,8 @@ export interface operations {
     employeeImportListRows: {
         parameters: {
             query?: {
-                state?: "all" | "error" | "warning" | "duplicate" | "ready";
+                /** @description The status tab. The default is `all`. */
+                state?: components["schemas"]["EmployeeImportRowFilter"];
                 page?: number;
                 take?: number;
                 sortBy?: "row_number";
