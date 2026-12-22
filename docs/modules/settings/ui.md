@@ -6,7 +6,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/settings/`.
 
 This file comes first (`feature-design` step 3). `api.md` lists the endpoints that the `Elements`
 tables name; `data.md` holds the fields they show. Every item is `implemented (`docs/plans/2026-12-22-settings.md`)`,
-except a row that says `planned`. The menu "Data Master" (BR38–BR40) is planned (`docs/plans/2026-12-23-data-master-menu.md`).
+except a row that names another plan. The menu "Data Master" (BR38–BR40) is implemented (`docs/plans/2026-12-23-data-master-menu.md`).
 
 ## Screen design decisions
 
@@ -23,7 +23,7 @@ except a row that says `planned`. The menu "Data Master" (BR38–BR40) is planne
 | Workflow version form `/system-settings/workflows/$key/versions/new` | A maker writes ordered steps; rarely | Object page (create mode) | Page: line items (steps) | Ajukan (footer) | DS-F04 (line items) |
 | Templates `/system-settings/templates` | A maker finds one template; rarely | List report | – (template keys come from seeds) | none | DS-F02 |
 | Template detail `/system-settings/templates/$key` | A maker reads the versions, then adds one | Object page (display) | Side panel: 4 fields, one group | + Tambah Versi | DS-F04 |
-| Master data `/master-data/$list` | A master data administrator keeps companies, locations, and reference list items; monthly | List report; the lists of one group are tabs, and each tab is its own route | Side panel: at most 6 fields, one group | + Tambah <Objek>, beside the title | DS-F02, DS-F04, DS-L06; planned (`docs/plans/2026-12-23-data-master-menu.md`) |
+| Master data `/master-data/$list` | A master data administrator keeps companies, locations, and reference list items; monthly | List report; the lists of one group are tabs, and each tab is its own route | Side panel: at most 6 fields, one group | + Tambah <Objek>, beside the title | DS-F02, DS-F04, DS-L06; implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 | Company access dialog (Struktur Organisasi) | An account administrator sets the companies of one account; when staff join or move | Dialog with one multi-select field | Dialog by user decision D2; the editor opens from inside the Jabatan side panel, so a second side panel would stack | Simpan | D2; precedent `docs/modules/act-as/ui.md` → Dialog "Atur act-as" |
 
 Recommendation: keep the route `/system-settings`, rename its sidebar entry to "Pengaturan" (D3), and
@@ -102,7 +102,7 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/system-settings` (`app/(application)/system-settings/route.tsx`) | Shell: title "Pengaturan" and the tabs; the index redirects to the first allowed tab | `settings:read` (BR40) | – | planned (`docs/plans/2026-12-23-data-master-menu.md`): Data Master leaves the shell |
+| `/system-settings` (`app/(application)/system-settings/route.tsx`) | Shell: title "Pengaturan" and the tabs; the index redirects to the first allowed tab | `settings:read` (BR40) | – | implemented (`docs/plans/2026-12-23-data-master-menu.md`): Data Master leaves the shell |
 | `/system-settings/parameters` | Catalog list | `settings:read` | – | implemented |
 | `/system-settings/parameters/$key` | Parameter detail: versions and change history | `settings:read` | Tambah Versi, Koreksi, Batalkan Versi (`settings:manage`) | implemented |
 | `/system-settings/parameters/$key/versions/new` | Version form, create mode | `settings:manage` | Simpan or Ajukan (`settings:manage`) | implemented |
@@ -114,8 +114,8 @@ flowchart LR
 | `/system-settings/workflows/$key/versions/new` | Workflow version form | `settings:manage` | Ajukan (`settings:manage`) | implemented |
 | `/system-settings/templates` | Template list | `settings:read` | – | implemented |
 | `/system-settings/templates/$key` | Template detail and the version panel | `settings:read` | Tambah Versi (`settings:manage` + `company:access:all`: a template is global, BR27) | implemented |
-| `/master-data/$list` | One master data list with the tabs of its group (BR39) | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; Tambah and Hapus of a company also need `company:access:all`) | planned (`docs/plans/2026-12-23-data-master-menu.md`): new path, tabs instead of the select |
-| `/master-data/contract-types` (module `organization`) | Jenis Kontrak, a tab of Kontrak & Status | `master-data:manage` | `docs/modules/organization/ui.md` | planned (`docs/plans/2026-12-23-data-master-menu.md`) |
+| `/master-data/$list` | One master data list with the tabs of its group (BR39) | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; Tambah and Hapus of a company also need `company:access:all`) | implemented (`docs/plans/2026-12-23-data-master-menu.md`): new path, tabs instead of the select |
+| `/master-data/contract-types` (module `organization`) | Jenis Kontrak, a tab of Kontrak & Status | `master-data:manage` | `docs/modules/organization/ui.md` | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 | `/settings` (module `rbac`, existing) | Jabatan side panel, account rows: Company access dialog | `system:account:assign` | Simpan (`system:account:assign`) | implemented |
 
 `$list` takes one of `companies`, `locations`, `location-types`, `employee-types`, `work-arrangements`,

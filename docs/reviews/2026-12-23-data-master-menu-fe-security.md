@@ -11,7 +11,7 @@ Findings: none
 
 Remediation: none needed
 
-Re-review: pending the first scan
+Re-review: `security-quality: PASS (36 changed files, 1 security scope(s))`; `verify-greps: no hit (6a-6i, 445 added line(s))`
 
 Status: PASS
 
@@ -22,7 +22,7 @@ Status: PASS
 3. `/system-settings`: `SETTINGS_ENTRY_PERMS` holds `settings:read` only. The change makes the guard stricter: an account with only `master-data:manage` goes to `/` (BR40).
 4. Sidebar and "Cari menu": the branch "Data Master" needs `master-data:manage`, and `filterSidebarItems` drops the whole branch without it. The search reads the filtered tree only.
 
-No server function, service, or mutation changed. The Go API stays the authority: `apps/api/internal/modules/settings/routes.go:101-115` puts `RequirePerm(MasterDataManage)` on each of the 12 routes that the lists call.
+No server function, service, or mutation changed. The Go API stays the authority: `apps/api/internal/modules/settings/routes.go:101-115` puts `RequirePerm(MasterDataManage)` on each of the 12 routes that the lists call. The three write routes of Jenis Kontrak have the same key (`contract_type_routes.go:16-23`); its lookup needs an active session only (ADR 0036 decision 8).
 
 ## Checklist coverage
 

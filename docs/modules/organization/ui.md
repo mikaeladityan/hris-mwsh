@@ -13,7 +13,7 @@ All screens are backoffice screens (ADR 0037). Every item is `implemented`, exce
 | Change in place | None. Rows have no edit action (BR8) | Rows are history |
 | History lists | Shown in full, no paging | One employee has few rows |
 | Worklist `Kontrak Segera Habis` | Paged list, page size 25, URL filters | Grows with the workforce (list mode answer of design batch 1) |
-| Contract type master data | Tab `Jenis Kontrak` of the Data Master submenu `Kontrak & Status` at `/master-data/contract-types`; planned (`docs/plans/2026-12-23-data-master-menu.md`) | The user asked for a small Data Master screen; settings BR39 gives it a menu entry |
+| Contract type master data | Tab `Jenis Kontrak` of the Data Master submenu `Kontrak & Status` at `/master-data/contract-types`; implemented (`docs/plans/2026-12-23-data-master-menu.md`) | The user asked for a small Data Master screen; settings BR39 gives it a menu entry |
 | Primary action per screen | One per screen: `Tambah Penempatan`, `Tambah Kontrak`, `Simpan`, `Tambah Jenis Kontrak` | DS-F |
 
 ## Screen flow
@@ -40,7 +40,7 @@ Entry point: HR opens `/employee/$id` or `/organization/contracts/expiring`. An 
 | `/employee/$id/assignments/new` | Add assignment page | implemented |
 | `/employee/$id` (tab `Kontrak`) | Contract history and panel | implemented |
 | `/organization/contracts/expiring` | Worklist `Kontrak Segera Habis` | implemented |
-| `/master-data/contract-types` | Data Master `Jenis Kontrak` | planned (`docs/plans/2026-12-23-data-master-menu.md`): new path and tabs |
+| `/master-data/contract-types` | Data Master `Jenis Kontrak` | implemented (`docs/plans/2026-12-23-data-master-menu.md`): new path and tabs |
 
 ## Elements
 

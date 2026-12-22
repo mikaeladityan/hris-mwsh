@@ -91,3 +91,5 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 | T4 | fe | claude:claude-opus-5-6 | on `943b54b` | `test:logic` and `test:ui` (layout, rbac), `typecheck:heap`, browser on port 3011 (sidebar open, collapsed, mobile) | 0 | RED first: 19 tests failed; then 218 logic and 93 UI tests passed (the two suites together); no lesson |
 | T5 security | fe | claude:claude-opus-5-6 | `076c85d` | `frontend-security-review` | 0 | No finding; evidence `docs/reviews/2026-12-23-data-master-menu-fe-security.md`; each `Elements` row and matrix line checked |
 | T6 hand-off | fe | claude:claude-opus-5-6 | `076c85d` | – | – | Solo mode; next ARC (T7) |
+| T7 docs | docs | claude:claude-opus-5-6 | on `87a8c26` | `rg -n "planned .*2026-12-23-data-master-menu" docs/modules` | 1 | No row left; the PRD has no row for this menu change |
+| T8 hand-off | docs | claude:claude-opus-5-6 | this commit | – | – | Solo mode; next CODE review, then QA (T9) |

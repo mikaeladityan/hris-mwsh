@@ -200,9 +200,9 @@ Out of scope: see `Problem and impact` → Non-goals.
 | BR35 | Every parameter key that a feature module reads exists in the catalog seed. | Q15 | archtest | implemented |
 | BR36 | The catalog has no entry for an invariant of issue #11: evidence immutability, server time, separation of duties, mandatory audit, server-side authorization, the paid payroll snapshot, data holds, idempotency. | Issue #11 | code review | implemented |
 | BR37 | During act-as, a write that starts or decides an approval (a sensitive change, a workflow or template version, approve, reject) is refused. Other Settings writes run as the target; the history row also names the real actor. | Act-as BR7, BR12; D7 | service | implemented |
-| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens three submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status". The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | planned (`docs/plans/2026-12-23-data-master-menu.md`) |
-| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. | Q30; Q31 | web navigation | planned (`docs/plans/2026-12-23-data-master-menu.md`) |
-| BR40 | "Pengaturan" holds only Parameter, Persetujuan, Workflow, and Template. It opens only with `settings:read`. | Q30 | web navigation (UX only) | planned (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens three submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status". The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. | Q30; Q31 | web navigation | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR40 | "Pengaturan" holds only Parameter, Persetujuan, Workflow, and Template. It opens only with `settings:read`. | Q30 | web navigation (UX only) | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 
 ## Acceptance criteria
 
@@ -436,7 +436,7 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 
 ## Delta: Data Master menu
 
-Status: planned (`docs/plans/2026-12-23-data-master-menu.md`). Discovery 2026-12-23. This delta changes navigation only. It changes no API, contract, permission key, table, or form field.
+Status: implemented (`docs/plans/2026-12-23-data-master-menu.md`). Discovery 2026-12-23. This delta changes navigation only. It changes no API, contract, permission key, table, or form field.
 
 Problem and impact:
 - Problem: Data Master is the fifth tab of Pengaturan. Its lists sit behind the select "Daftar", so an administrator sees one list at a time. Jenis Kontrak has a page but no link.
@@ -446,7 +446,7 @@ Problem and impact:
 - Non-goals: new lists, new fields, a setup wizard, a new visual style, a change to Struktur Organisasi, and a new permission key.
 - Affected modules: `settings` (shell, routes, seven lists), `organization` (the Jenis Kontrak screen), `rbac` (two texts that name the old place).
 
-Findings:
+Findings (the code before this change, `e3ad584`):
 - The select "Daftar" holds seven lists (`apps/web/src/features/settings/settings-access.ts:31-39`).
 - Jenis Kontrak is a static route (`apps/web/src/app/(application)/system-settings/master-data/contract-types.tsx:8`). A link to it: not found in `apps/web/src`.
 - Jenis Kontrak renders its own title inside the Pengaturan shell, so the page has two `h1` titles (`apps/web/src/features/organization/components/contract-type-list.tsx:67`, `apps/web/src/features/settings/components/settings-shell.tsx:21`).
