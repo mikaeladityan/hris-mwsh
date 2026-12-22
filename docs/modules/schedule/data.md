@@ -85,9 +85,11 @@ Names only. The ledger assigns the numbers in the plan, from the registry in `.a
 |---|---|---|
 | `schedule idempotency request` | actor and key hash | every route with an idempotency key, first statement |
 | `schedule roster entries by company` | company | entry save, bulk fill, submit, lock, revision, correction, version edit that touches a shift (cross-roster double assignment, shift in use) |
-| `schedule roster by location and period` | location and period start (the roster chain) | roster create, bulk fill (one lock per period, taken in ascending period order), revision, lock, correction |
+| `schedule roster by location and period` | location and period start (the roster chain) | roster create, bulk fill (one lock per period, ascending, after the company lock), revision, lock, correction (each after the company lock) |
 
-Order: idempotency first, then the company lock, then the location lock. Each side effect (insert, notify) comes after its lock.
+Order (CHANGED, review d3-F1): idempotency first, then the company lock, then the chain locks. A chain lock is never taken before the company lock. Several chain locks are taken in ascending order of location and period start. Each side effect (insert, notify) comes after its locks.
+
+Every operation that writes entries, or reads entries or shifts to decide, takes the company lock first: entry save, bulk fill, roster create with `copy_previous`, submit, lock, revision, correction, and a version edit that touches a shift. A version edit takes the company lock of the pattern and no chain lock. The company lock already excludes every entry writer, because each of them takes it first, so no chain is relevant to the edit and no wait cycle is possible. A roster create without entries takes only the chain lock of its location and period.
 
 ## Settings keys
 

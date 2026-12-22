@@ -84,7 +84,7 @@ flowchart TD
   F --> Q["skip and count cells: attendance, missing shift code"]
 ```
 
-The whole request runs in one transaction. A dry run only counts and takes no write lock. "Ikut pola" removes the entry of the date (BR37).
+The whole request runs in one transaction: it takes the company lock first, then the chain locks in ascending order, and one failure in any period rolls back every period (AC83). A period in a state other than DRAFT or none is skipped, not failed (AC84). A dry run only counts and takes no write lock. "Ikut pola" removes the entry of the date (BR37).
 
 ## Copy previous (BR11)
 
