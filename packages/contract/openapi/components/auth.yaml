@@ -1,13 +1,22 @@
 # Schemas of /api/auth (packages/shared/src/auth/auth.schema.ts, apps/api/src/modules/auth/auth.service.ts).
 RequestLogin:
   type: object
+  description: >-
+    The lock keeps `email` required so that the Go callers still compile (L212). Task T49 makes `email` optional,
+    removes `format: email`, and requires exactly one of `identifier` and `email` (the service answers 422 otherwise).
+    `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58).
   required: [email, password]
   properties:
+    identifier:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: The login email, the employee number, or the username. The API lower-cases it. Not read before T41.
     email:
       type: string
       format: email
       maxLength: 100
-      description: The API lower-cases it.
+      description: The API lower-cases it. Deprecated alias of `identifier` after T49.
     password:
       type: string
       minLength: 1
@@ -40,6 +49,7 @@ AuthSessionUser:
       type: string
     email:
       type: string
+      description: T49 makes it nullable for a placeholder account (BR43).
     status:
       $ref: "./common.yaml#/Status"
     role:

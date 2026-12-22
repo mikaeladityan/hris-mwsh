@@ -9,6 +9,7 @@ export const PERMISSION_KEYS = [
   "employee:status:change",
   "employee:import",
   "employee:import:approve",
+  "employee:sensitive:read",
   "master-data:manage",
   "company:access:all",
   "system:division:manage",
@@ -91,6 +92,13 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     group: "employee",
     description: "Setujui atau tolak impor karyawan; baca semua batch impor di perusahaan yang diakses",
     level: "manage",
+    dependsOn: ["employee:read"],
+  },
+  {
+    key: "employee:sensitive:read",
+    group: "employee",
+    description: "Lihat dan ubah NIK dan alamat karyawan (data sensitif)",
+    level: "view",
     dependsOn: ["employee:read"],
   },
   {
@@ -198,6 +206,7 @@ export const PERMISSIONS = {
     statusChange: "employee:status:change",
     import: "employee:import",
     importApprove: "employee:import:approve",
+    sensitiveRead: "employee:sensitive:read",
   },
   masterData: {
     manage: "master-data:manage",

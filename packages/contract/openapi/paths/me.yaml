@@ -210,6 +210,59 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
+/api/app/me/username:
+  put:
+    operationId: meSetUsername
+    tags: [me]
+    summary: Set the username of the token account
+    description: >-
+      Own account only (BR59). 409 `USERNAME_TAKEN` when the username is taken, a retired username included. 409
+      `USERNAME_CHANGE_TOO_SOON` when the change interval of the Settings parameter
+      `employee.username.self_change_interval_days` has not passed; `details` holds `next_allowed_at`. 422 for a wrong
+      format or the shape of a generated employee number. During act-as it answers 403 `ACT_AS_BLOCKED`. One activity
+      line. The reply is the profile with the new `username`.
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/me.yaml#/RequestMeUsername"
+    responses:
+      "200":
+        description: The profile with the new username.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponseMeProfile"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
 /api/app/me/act-as:
   get:
     operationId: meActAsStatus

@@ -385,6 +385,60 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
+/api/app/users/{id}/username:
+  post:
+    operationId: userSetUsername
+    tags: [user]
+    summary: Set the username of a user
+    description: >-
+      HR sets the username without the change interval (BR59). 403 for the own account and during act-as. 404 outside
+      the company scope. 409 `USERNAME_TAKEN`. 422 for a wrong format. One activity line.
+    x-permission: "user:update"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/user.yaml#/RequestUserUsername"
+    responses:
+      "200":
+        description: The username changed.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/user.yaml#/ResponseSuccessFlag"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "409":
+        $ref: "../components/responses.yaml#/Conflict"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
 /api/app/users/{id}/hard:
   delete:
     operationId: userHardDelete

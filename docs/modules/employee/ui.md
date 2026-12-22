@@ -7,6 +7,8 @@ This file comes first (`feature-design` step 3). `api.md` lists the endpoints th
 tables name; `data.md` holds the fields they show. The tabs "Penempatan" and "Kontrak" belong to
 [`organization`](../organization/ui.md); this file holds the page that frames them. Every item is `implemented`, except the items marked `planned` (job `employee-import`: the import wizard, the batch list and detail, the entry in the list menu "Lainnya", and the account re-enable on the detail page). The design of the import follows the user decisions Q1–Q8 and the design batch 1 of 2026-12-22 (README → Import: clarifications).
 
+**Revision r2 (2026-12-23).** Changes of r2 are marked "(r2)" in place; the section "Revision r2 (planned)" at the end of "Elements" collects the new elements (Talenta parameters, sensitive data reveal, optional email, login field). Where an older line says 2 MiB, 500 rows, or 11 failure codes, r2 wins (5 MiB, 1,000 rows, 13 codes). Open questions Q5 to Q7 (README) can still change the login screen text and the FAILED page.
+
 ## Screen design decisions
 
 | Screen | Task (who, what, how often) | Floorplan | Create or edit | Primary action | Rule |
@@ -141,7 +143,7 @@ Batal @muted | Simpan @primary
 | Nama, tanggal, jenis kelamin, telepon, email | form fields | – | `employee:manage` | AC14, AC17 |
 | Simpan | – | `POST /api/app/employee/employees` (body has `idempotency_key`, one per page open) | `employee:manage` | AC11, AC12, AC13 |
 
-After Simpan, the page opens the detail with the message "Karyawan dibuat. Akun login memakai kata sandi default; minta karyawan
+The create form has no username field (r3): the server generates it (BR58) and the detail shows it. After Simpan, the page opens the detail with the message "Karyawan dibuat. Akun login memakai kata sandi default; minta karyawan
 masuk dan menggantinya." The page never shows the default password. The field order of the groups follows `docs/DESIGN.md` DS-O.
 Server errors map to fields: 409 email → Email, 422 → the named fields, 403 Jabatan → a form message (DS-M).
 The button is disabled while the request runs; a lost answer shows the uncertain-outcome state of ADR 0015 (DS-M07), and
@@ -170,9 +172,70 @@ Akun: Email | Status Akun @table
 
 | Alert "Akun dinonaktifkan" (planned) | Shown when `account.locked_for_default_password` is true: "Akun login dinonaktifkan karena kata sandi default tidak diganti dalam batas waktu. Aktifkan kembali agar karyawan dapat masuk." (warning `Alert`, DS-M01) | – | `employee:read` | AC79 |
 | Group "Akun", fields "Batas Ganti Kata Sandi" and "Status Akun" (planned) | `account.password_change_due_at` (a date; empty when no flag or the account is not ACTIVE), `account.status` | `GET /api/app/employee/employees/:id` | `employee:read` | AC76, AC77 |
+| Isi Email (r5 new, d5a-F1; secondary button in group "Akun", shown only when the account email is a placeholder; opens a small dialog with one field "Email" and the buttons Batal and Simpan) | – | `POST /api/app/employee/employees/:id/account/email`; success toast "Email akun disimpan; karyawan harus masuk ulang"; errors: 409 "Email sudah dipakai." on the field, 422 "Email tidak valid." on the field; the button is hidden for the actor's own employee | `employee:manage` | AC119–AC121 |
 | Aktifkan Kembali Akun (planned; secondary button in group "Akun", shown only when the account is locked and the employee is ACTIVE) | – | `POST /api/app/employee/employees/:id/account/reactivate`; success toast "Akun diaktifkan kembali"; no confirm dialog (a routine, reversible action, DS-M03) | `employee:manage` | AC79, AC80 |
 
 A final employee shows no Ubah Data and no Ubah Status. A 404 shows the standard not-found page (BR14). When the employee is SUSPENDED and the account carries the BR37 mark, the button stays hidden and the Alert says that the employee state must be ACTIVE first (AC80).
+
+### Revision r2 elements (planned)
+
+**Create form `/employee/new` (r2).** The field "Email" in the group "Akun Login" is optional. Label "Email (opsional)". Helper text: "Kosongkan bila karyawan belum punya email. Karyawan masuk dengan nomor karyawan." An empty email makes an account with a hidden placeholder (BR43). The server error "email dipakai" still maps to the field; the domain `no-email.invalid` maps to the field with "Email tidak valid." (AC88). The required mark of Email leaves `form-config`.
+
+**Detail `/employee/$id` (r2).**
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Group "Data Pribadi" (more fields) | `birth_place`, `religion`, `marital_status`, `blood_type` (Indonesian labels of the fixed lists), `grade`, `employee_class`, `job_level`, `resign_date` (only when set), `nik_masked` (for example `************0001`). No address | `GET /api/app/employee/employees/:id` | `employee:read` | AC90 |
+| Account Username field **(r3 new)** | `account.username` (read only text in group "Akun", always shown; helper "Dibuat otomatis dari nama.") | same | `employee:read` | AC131 |
+| Ubah Username (r3 new; secondary button next to the field; dialog with one field "Username", helper "3 sampai 30 karakter: huruf kecil dan angka, diawali huruf.", buttons Batal and Simpan; hidden for the actor's own employee) | – | `POST /api/app/users/:id/username`; toast "Username disimpan"; field errors: 409 "Username sudah dipakai." and 422 "Username tidak valid." | `user:update` | AC130 |
+| Profile page `/me` (module `me`, touched, r3 new): field "Username" with the button "Ubah Username" | `me.username`, `me.username_next_change_at` | `PUT /api/app/me/username`; the dialog is the same as above; when `username_next_change_at` is in the future the button is disabled and the helper says "Username dapat diubah lagi pada <tanggal>."; 409 too soon shows the same text; the toast after a save says "Username disimpan; masuk berikutnya memakai username baru" | any signed-in account (own row) | AC129 |
+| Account Email field | `account.email`; for a placeholder the field shows "—" and the helper "Masuk dengan nomor karyawan." | same | `employee:read` | AC88 |
+| Tampilkan Data Sensitif (secondary button in the group "Data Pribadi"; hidden without the key) | After a click: `nik`, `address_id_card`, `address_residential` show in place. The values hide again after 60 seconds, on tab change, or on leaving the page; the browser keeps them in memory only (no cache entry, no URL). The toast says nothing; the server writes one activity line per click | `GET /api/app/employee/employees/:id/sensitive` | `employee:sensitive:read` | AC90 |
+| Badge "Nonaktif (impor)" | Shown for an INACTIVE employee that has `resign_date` | – | `employee:read` | AC95 |
+
+The Edit data panel (r2) gets the fields `birth_place`, `religion`, `marital_status`, `blood_type`, `grade`, `employee_class`, `job_level`, `phone`, `personal_email`, and the other fields as before. The fields NIK, "Alamat KTP", and "Alamat Domisili" show in the panel only for a holder of `employee:manage` and `employee:sensitive:read`; they load through the reveal call first, so the person sees what the person overwrites (BR44). Without the key the panel does not show them (AC91).
+
+**Login `/login` (module `auth`, touched, r2; r3 changed).** The field label "Email" becomes "Email, nomor karyawan, atau username" (r3; the base has no copywriting rules, so plain Indonesian). The error message is one text: "Email, nomor karyawan, atau kata sandi salah." (BR43; the same text for both causes). The browser autofill keeps `autocomplete="username"`.
+
+**Import wizard, step 1 Unggah (r2).**
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Rules alert (changed) | The column list (27 columns), the file limit 5 MiB, `max_rows` (1,000), the `#` comment rule, and "Anda juga dapat mengunggah ekspor Talenta (35 kolom). Format dikenali dari baris judul." | `GET /api/app/employee/import/config` | `employee:import` | AC46, AC47, AC93 |
+| Parameters of a Talenta file: Perusahaan (select), Mode Kerja (select) | Both show only after the browser has read the first line of the chosen file and found the Talenta headers of `config` (a UX hint; the server decides). Perusahaan lists the companies of the uploader; Mode Kerja lists the reference items. Both are required for a Talenta file (the Unggah button stays disabled until both are set, with the reason shown) | `GET /api/app/settings/lookups/companies`, `.../reference-lists/work_arrangement`; the values go in the multipart fields of `POST .../import/batches` | `employee:import` | AC93 |
+| Table "Nilai yang sah" (more) | Besides the master data of the earlier text: a note "Posisi yang belum ada akan dibuat di divisi yang sudah ada." and the fixed lists with their accepted texts (agama, status pernikahan, golongan darah, jenis kelamin; the value table of README → Import revision r2) | `GET .../config` and the existing lookups | none (lookups) | AC94, AC50 |
+| Warning about the sensitive columns | "File memuat NIK dan alamat. File tidak disimpan; baris dihapus saat batch selesai atau dalam 7 hari." (info `Alert`; the number of days comes from `config`) | – | `employee:import` | AC75, AC92 |
+
+**Import wizard, step 2 Periksa (r2).** The summary shows the detected format ("Templat HRIS" or "Ekspor Talenta"). The row table columns become: Baris, Nama (tidied), Nomor (the file number, or "Otomatis"), NIK (masked), Perusahaan, Status, Catatan. Counts: Total, Siap, Duplikat, Peringatan, Error, and "Karyawan nonaktif" (rows with a Resign Date). Row issues use fixed Indonesian messages, never a cell value, for example "Nomor karyawan memakai format nomor otomatis.", "Divisi tidak ditemukan.", "Jabatan baru akan dibuat." (warning), "Nilai agama tidak dikenal; kolom dikosongkan." (warning), "Atasan tidak ditemukan; kolom dikosongkan." (warning), "Tanggal keluar sebelum tanggal masuk.", "Awali telepon dengan angka atau + diikuti angka." A section "Posisi dan jabatan baru" lists each new position and Jabatan (names only, with the count of rows that use it). It shows when `new_position_count` or `new_jabatan_count` is above 0. If the uploader lacks `system:position:manage` or `system:role:manage`, a row that needs a creation shows the error "Anda tidak punya izin membuat posisi atau jabatan." (BR50).
+
+**Import wizard, step 3 Ajukan (r2).** The summary adds: "Posisi baru N, Jabatan baru N (tanpa hak akses)", "Karyawan nonaktif (resign) N", and "Nomor dari file N, nomor otomatis N". The acknowledge checkbox counts warning rows and new Jabatan together.
+
+**Batch detail (r2).** After PUBLISHED, REJECTED, CANCELLED, or EXPIRED the row tabs are hidden and the Alert says "Baris sudah dihapus saat batch selesai." (the earlier text "sesuai masa simpan" is replaced; AC104). The counts group stays. For STAGED and SUBMITTED a line says "Batch kedaluwarsa bila tidak ada tindakan dalam N hari." (`expiry_days` from the detail response). The approve dialog adds: "N posisi dan N jabatan baru akan dibuat tanpa hak akses." when the counts are above 0, and "N karyawan nonaktif akan dibuat." when there are resign rows. After FAILED the rows are deleted too (user answer Q6 = A): the page shows the counts, the failure message, and the failed row number only.
+
+**Credential download (r2b, BR55).** For the uploader only (`uploaded_by_me` and `employee:import`), a PUBLISHED batch whose `credentials_available` is true shows a group "Kata sandi awal" with a warning `Alert` and one button:
+
+```wireframe
+Kata Sandi Awal @primary
+Daftar kata sandi awal tersedia satu kali. Simpan di tempat aman dan bagikan langsung ke karyawan. @muted
+Unduh Daftar (sekali) @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Credential file columns (r3 changed) | The downloaded CSV has the columns: Nomor Karyawan, Nama Lengkap, Username, Kata Sandi Awal, Aktif Mulai. The screen shows no username or password | – | `employee:import` (uploader) | AC126, AC131 |
+| Alert "Kata sandi awal" | "Daftar ini hanya dapat diunduh satu kali dan kedaluwarsa dalam N jam setelah batch selesai. Setelah itu kata sandi tidak dapat ditampilkan lagi; gunakan reset kata sandi di menu Pengguna." (warning `Alert`; N is `credential_ttl_hours` from the detail response) | – | `employee:import` (uploader) | AC115, AC116 |
+| Unduh Daftar (sekali) (secondary button) | – | A confirm dialog first (DS-M03: an action that cannot be repeated): "Unduh daftar kata sandi awal? Daftar hanya bisa diunduh satu kali." Buttons "Unduh" and "Batal". On "Unduh" the BFF file route streams `GET /api/app/employee/import/batches/:id/credentials` as a download; after success the page reloads the detail and the group shows "Daftar sudah diunduh." | `employee:import` (uploader) | AC115 |
+| After the download or the expiry | "Daftar kata sandi awal sudah diunduh atau kedaluwarsa. Gunakan reset kata sandi untuk karyawan yang belum masuk." (info `Alert`) | – | same | AC116 |
+| Failure | A 404 or a 500 on the download shows the same Alert with the reset advice; no password ever shows on the page, in a toast, or in the URL | – | same | AC117, AC118 |
+
+Other readers (a holder of either key who did not upload the batch, and an approver) see no group "Kata sandi awal" and no download button (AC116). The approve dialog adds one line: "Setiap akun mendapat kata sandi acak sendiri. Pengunggah mengunduh daftarnya satu kali setelah batch selesai." The first-login screen is unchanged: a flagged account sees only `/me/change-password` and the sidebar and every other route stay out of reach (BR54, AC114); a direct call of another page or route sends the session back to that screen, and the API answers 403 (AC112).
+
+Failure messages added (r2):
+
+| `failed_code` | Message (Indonesian) |
+|---|---|
+| `NUMBER_TAKEN` | "Nomor karyawan dari file ini sudah dipakai karyawan lain." |
+| `JABATAN_CREATE_FORBIDDEN` | "Pengunggah tidak lagi punya izin membuat posisi atau jabatan." |
 
 ### Edit data panel
 
@@ -372,6 +435,9 @@ Role × action. A system position passes every check; it is not listed.
 | edit data (`employee:manage`) | deny | allow | deny | deny | deny | deny | deny |
 | change state (`employee:status:change`) | deny | deny | allow | deny | deny | deny | deny |
 | re-enable an account (`employee:manage`) | deny | allow | deny | deny | deny | deny | deny |
+| reveal NIK and addresses (`employee:sensitive:read`, r2, planned) | deny | deny | deny | deny | deny | deny | deny |
+| edit NIK and addresses (`employee:manage` and `employee:sensitive:read`, r2, planned) | deny | deny | deny | deny | deny | deny | deny |
+| create a position and a Jabatan through an import row (`system:position:manage` and `system:role:manage` of the uploader, r2, planned) | deny | deny | deny | deny | deny | deny | deny |
 | status reasons list (`master-data:manage`) | deny | deny | deny | allow | deny | deny | deny |
 | download template, upload, submit (`employee:import`) | deny | deny | deny | deny | allow | deny | deny |
 | read every batch of the companies in scope (`employee:import` or `employee:import:approve`) | deny | deny | deny | deny | allow | allow | deny |
@@ -379,7 +445,7 @@ Role × action. A system position passes every check; it is not listed.
 | approve or reject a batch (`employee:import:approve`) | deny | deny | deny | deny | deny | allow | deny |
 | change own password (none) | allow | allow | allow | allow | allow | allow | allow |
 
-The columns "Import uploader" and "Import approver" are roles that hold the key shown, plus `employee:read` (a dependency of both keys). One account may hold both keys; then it also approves its own batch (user decision Q3: RBAC only). A role that holds several keys sees the union. The HR operator also needs the keys of the Jabatan that the new account gets (BR13 of `organization`).
+The three r2 rows show `deny` for every role of the table on purpose: no role of the table holds these keys; the deployment grants them to a Jabatan (an HR operator that must edit NIK holds both keys). A system position passes. The columns "Import uploader" and "Import approver" are roles that hold the key shown, plus `employee:read` (a dependency of both keys). One account may hold both keys; then it also approves its own batch (user decision Q3: RBAC only). A role that holds several keys sees the union. The HR operator also needs the keys of the Jabatan that the new account gets (BR13 of `organization`).
 
 ## List state in the URL (FD04)
 
@@ -408,6 +474,9 @@ Import screens (planned):
 | edit data | `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `personal_email` | 422 → fields; 409 final state → message | implemented |
 | change state | `to_status`, `reason_id`, `note` | 422 → fields; 409 → message and reload | implemented |
 | change password | `current_password`, `new_password` | 422 → fields | implemented |
+| create (r2) | The same fields; `email` is optional (empty string becomes no email); 422 for the domain `no-email.invalid` → `email` | – | planned |
+| edit data (r2) | Adds `birth_place`, `religion`, `marital_status`, `blood_type`, `grade`, `employee_class`, `job_level`, and (with the key) `nik`, `address_id_card`, `address_residential`; NIK: 16 digits | 403 sensitive without key → form message; 422 → fields | planned |
+| import upload (r2) | Adds `company_code` and `work_arrangement` for a Talenta file; the size limit is 5 MiB; 400 `IMPORT_PARAMETERS_REQUIRED` → the two selects | as the row below | planned |
 | import upload | `file` (one CSV; the form schema holds extension and size checks as UX only) | 400 header → form message with the header name; 413 → message with the limit; 422 → none (the row errors show in step 2) | planned |
 | import submit | `content_hash`, `warnings_acknowledged` | 409 → message and reload; 422 → message | planned |
 | import approve | `content_hash` | 409 → message and reload; 403 → message | planned |

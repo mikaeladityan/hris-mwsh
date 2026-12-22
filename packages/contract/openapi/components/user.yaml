@@ -15,6 +15,10 @@ ResponseUser:
       $ref: "./common.yaml#/Guid"
     email:
       type: string
+      description: T49 makes it nullable for a placeholder account (BR43).
+    username:
+      type: [string, "null"]
+      description: The current username, or null (BR58). The field is optional and absent on an older reply.
     status:
       $ref: "./common.yaml#/Status"
     is_restricted:
@@ -161,6 +165,17 @@ ResponseSuccessFlag:
     success:
       type: boolean
       enum: [true]
+
+RequestUserUsername:
+  type: object
+  required: [username]
+  additionalProperties: false
+  properties:
+    username:
+      type: string
+      minLength: 3
+      maxLength: 30
+      description: Same format as `RequestMeUsername` (BR58).
 
 RequestActAsGrant:
   type: object

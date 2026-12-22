@@ -11,6 +11,50 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type BloodType string
+
+const (
+	BloodTypeA  BloodType = "A"
+	BloodTypeB  BloodType = "B"
+	BloodTypeAB BloodType = "AB"
+	BloodTypeO  BloodType = "O"
+)
+
+func (e *BloodType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = BloodType(s)
+	case string:
+		*e = BloodType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for BloodType: %T", src)
+	}
+	return nil
+}
+
+type NullBloodType struct {
+	BloodType BloodType
+	Valid     bool // Valid is true if BloodType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullBloodType) Scan(value interface{}) error {
+	if value == nil {
+		ns.BloodType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.BloodType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullBloodType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.BloodType), nil
+}
+
 type EmployeeImportRowState string
 
 const (
@@ -52,6 +96,48 @@ func (ns NullEmployeeImportRowState) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.EmployeeImportRowState), nil
+}
+
+type EmployeeImportSource string
+
+const (
+	EmployeeImportSourceHRISTEMPLATE EmployeeImportSource = "HRIS_TEMPLATE"
+	EmployeeImportSourceTALENTA      EmployeeImportSource = "TALENTA"
+)
+
+func (e *EmployeeImportSource) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmployeeImportSource(s)
+	case string:
+		*e = EmployeeImportSource(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmployeeImportSource: %T", src)
+	}
+	return nil
+}
+
+type NullEmployeeImportSource struct {
+	EmployeeImportSource EmployeeImportSource
+	Valid                bool // Valid is true if EmployeeImportSource is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmployeeImportSource) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmployeeImportSource, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmployeeImportSource.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmployeeImportSource) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmployeeImportSource), nil
 }
 
 type EmployeeImportStatus string
@@ -238,6 +324,93 @@ func (ns NullLogActivities) Value() (driver.Value, error) {
 	return string(ns.LogActivities), nil
 }
 
+type LoginIdentifierKind string
+
+const (
+	LoginIdentifierKindEMAIL          LoginIdentifierKind = "EMAIL"
+	LoginIdentifierKindEMPLOYEENUMBER LoginIdentifierKind = "EMPLOYEE_NUMBER"
+	LoginIdentifierKindUSERNAME       LoginIdentifierKind = "USERNAME"
+)
+
+func (e *LoginIdentifierKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = LoginIdentifierKind(s)
+	case string:
+		*e = LoginIdentifierKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for LoginIdentifierKind: %T", src)
+	}
+	return nil
+}
+
+type NullLoginIdentifierKind struct {
+	LoginIdentifierKind LoginIdentifierKind
+	Valid               bool // Valid is true if LoginIdentifierKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullLoginIdentifierKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.LoginIdentifierKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.LoginIdentifierKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullLoginIdentifierKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.LoginIdentifierKind), nil
+}
+
+type MaritalStatus string
+
+const (
+	MaritalStatusSINGLE   MaritalStatus = "SINGLE"
+	MaritalStatusMARRIED  MaritalStatus = "MARRIED"
+	MaritalStatusDIVORCED MaritalStatus = "DIVORCED"
+	MaritalStatusWIDOWED  MaritalStatus = "WIDOWED"
+)
+
+func (e *MaritalStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = MaritalStatus(s)
+	case string:
+		*e = MaritalStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for MaritalStatus: %T", src)
+	}
+	return nil
+}
+
+type NullMaritalStatus struct {
+	MaritalStatus MaritalStatus
+	Valid         bool // Valid is true if MaritalStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullMaritalStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.MaritalStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.MaritalStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullMaritalStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.MaritalStatus), nil
+}
+
 type NotificationType string
 
 const (
@@ -277,6 +450,53 @@ func (ns NullNotificationType) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.NotificationType), nil
+}
+
+type Religion string
+
+const (
+	ReligionISLAM     Religion = "ISLAM"
+	ReligionCHRISTIAN Religion = "CHRISTIAN"
+	ReligionCATHOLIC  Religion = "CATHOLIC"
+	ReligionHINDU     Religion = "HINDU"
+	ReligionBUDDHIST  Religion = "BUDDHIST"
+	ReligionCONFUCIAN Religion = "CONFUCIAN"
+	ReligionOTHERS    Religion = "OTHERS"
+)
+
+func (e *Religion) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Religion(s)
+	case string:
+		*e = Religion(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Religion: %T", src)
+	}
+	return nil
+}
+
+type NullReligion struct {
+	Religion Religion
+	Valid    bool // Valid is true if Religion is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullReligion) Scan(value interface{}) error {
+	if value == nil {
+		ns.Religion, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Religion.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullReligion) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Religion), nil
 }
 
 type STATUS string
@@ -642,6 +862,7 @@ type Account struct {
 	MustChangePassword         bool
 	DefaultPasswordSince       pgtype.Timestamptz
 	LockedForDefaultPasswordAt pgtype.Timestamptz
+	UsernameChangedAt          pgtype.Timestamptz
 }
 
 type AccountCompany struct {
@@ -710,20 +931,31 @@ type Division struct {
 }
 
 type Employee struct {
-	ID             string
-	EmployeeNumber string
-	CompanyID      string
-	AccountID      pgtype.Text
-	Status         EmployeeStatus
-	FullName       string
-	PreferredName  pgtype.Text
-	BirthDate      pgtype.Date
-	Gender         NullGender
-	Phone          pgtype.Text
-	PersonalEmail  pgtype.Text
-	JoinDate       pgtype.Date
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
+	ID                 string
+	EmployeeNumber     string
+	CompanyID          string
+	AccountID          pgtype.Text
+	Status             EmployeeStatus
+	FullName           string
+	PreferredName      pgtype.Text
+	BirthDate          pgtype.Date
+	Gender             NullGender
+	Phone              pgtype.Text
+	PersonalEmail      pgtype.Text
+	JoinDate           pgtype.Date
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	BirthPlace         pgtype.Text
+	Religion           NullReligion
+	MaritalStatus      NullMaritalStatus
+	BloodType          NullBloodType
+	Nik                pgtype.Text
+	AddressIDCard      pgtype.Text
+	AddressResidential pgtype.Text
+	Grade              pgtype.Text
+	EmployeeClass      pgtype.Text
+	JobLevel           pgtype.Text
+	ResignDate         pgtype.Date
 }
 
 type EmployeeAssignment struct {
@@ -773,66 +1005,102 @@ type EmployeeCreateRequest struct {
 }
 
 type EmployeeImportBatch struct {
-	ID                  string
-	Status              EmployeeImportStatus
-	UploaderAccountID   string
-	UploaderName        string
-	TemplateVersion     int32
-	ContentHash         string
-	TotalRows           int32
-	ReadyRows           int32
-	DuplicateRows       int32
-	WarningRows         int32
-	ErrorRows           int32
-	CreatedCount        int32
-	WarningsAckAt       pgtype.Timestamptz
-	WarningsAckBy       pgtype.Text
-	SubmittedAt         pgtype.Timestamptz
-	SubmittedBy         pgtype.Text
-	DecidedByAccountID  pgtype.Text
-	DecidedByName       pgtype.Text
-	DecidedAt           pgtype.Timestamptz
-	DecisionReason      pgtype.Text
-	ApprovedContentHash pgtype.Text
-	PublishStartedAt    pgtype.Timestamptz
-	PublishFinishedAt   pgtype.Timestamptz
-	FailedRowNumber     pgtype.Int4
-	FailedCode          pgtype.Text
-	RowsPurgedAt        pgtype.Timestamptz
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
+	ID                       string
+	Status                   EmployeeImportStatus
+	UploaderAccountID        string
+	UploaderName             string
+	TemplateVersion          int32
+	SourceFormat             EmployeeImportSource
+	BatchCompanyID           pgtype.Text
+	DefaultWorkArrangementID pgtype.Text
+	ContentHash              string
+	TotalRows                int32
+	ReadyRows                int32
+	DuplicateRows            int32
+	WarningRows              int32
+	ErrorRows                int32
+	CreatedCount             int32
+	NewPositionCount         int32
+	NewJabatanCount          int32
+	WarningsAckAt            pgtype.Timestamptz
+	WarningsAckBy            pgtype.Text
+	SubmittedAt              pgtype.Timestamptz
+	SubmittedBy              pgtype.Text
+	DecidedByAccountID       pgtype.Text
+	DecidedByName            pgtype.Text
+	DecidedAt                pgtype.Timestamptz
+	DecisionReason           pgtype.Text
+	ApprovedContentHash      pgtype.Text
+	PublishStartedAt         pgtype.Timestamptz
+	PublishFinishedAt        pgtype.Timestamptz
+	FailedRowNumber          pgtype.Int4
+	FailedCode               pgtype.Text
+	RowsPurgedAt             pgtype.Timestamptz
+	CreatedAt                pgtype.Timestamptz
+	UpdatedAt                pgtype.Timestamptz
+}
+
+type EmployeeImportCredential struct {
+	BatchID      string
+	Ciphertext   []byte
+	AccountCount int32
+	CreatedAt    pgtype.Timestamptz
 }
 
 type EmployeeImportRow struct {
-	ID                string
-	BatchID           string
-	RowNumber         int32
-	State             EmployeeImportRowState
-	HasWarning        bool
-	Issues            []byte
-	CompanyCode       pgtype.Text
-	FullName          pgtype.Text
-	PreferredName     pgtype.Text
-	Email             pgtype.Text
-	JoinDate          pgtype.Text
-	BirthDate         pgtype.Text
-	Gender            pgtype.Text
-	Phone             pgtype.Text
-	PersonalEmail     pgtype.Text
-	DivisionName      pgtype.Text
-	PositionName      pgtype.Text
-	LocationCode      pgtype.Text
-	EmployeeType      pgtype.Text
-	WorkArrangement   pgtype.Text
-	ManagerNumber     pgtype.Text
-	CompanyID         pgtype.Text
-	DivisionID        pgtype.Text
-	PositionID        pgtype.Text
-	LocationID        pgtype.Text
-	EmployeeTypeID    pgtype.Text
-	WorkArrangementID pgtype.Text
-	ManagerID         pgtype.Text
-	EmployeeID        pgtype.Text
+	ID                  string
+	BatchID             string
+	RowNumber           int32
+	State               EmployeeImportRowState
+	HasWarning          bool
+	Issues              []byte
+	CompanyCode         pgtype.Text
+	EmployeeNumber      pgtype.Text
+	FullName            pgtype.Text
+	PreferredName       pgtype.Text
+	Email               pgtype.Text
+	JoinDate            pgtype.Text
+	ResignDate          pgtype.Text
+	BirthDate           pgtype.Text
+	BirthPlace          pgtype.Text
+	Gender              pgtype.Text
+	Religion            pgtype.Text
+	MaritalStatus       pgtype.Text
+	BloodType           pgtype.Text
+	Nik                 pgtype.Text
+	Phone               pgtype.Text
+	PersonalEmail       pgtype.Text
+	AddressIDCard       pgtype.Text
+	AddressResidential  pgtype.Text
+	DivisionName        pgtype.Text
+	PositionName        pgtype.Text
+	LocationCode        pgtype.Text
+	EmployeeType        pgtype.Text
+	WorkArrangement     pgtype.Text
+	ManagerNumber       pgtype.Text
+	Grade               pgtype.Text
+	EmployeeClass       pgtype.Text
+	JobLevel            pgtype.Text
+	FullNameTidy        pgtype.Text
+	PreferredNameTidy   pgtype.Text
+	BirthPlaceTidy      pgtype.Text
+	PositionTidy        pgtype.Text
+	GenderValue         NullGender
+	ReligionValue       NullReligion
+	MaritalStatusValue  NullMaritalStatus
+	BloodTypeValue      NullBloodType
+	EmployeeNumberValue pgtype.Text
+	CreatesPosition     bool
+	CreatesJabatan      bool
+	IsResigned          bool
+	CompanyID           pgtype.Text
+	DivisionID          pgtype.Text
+	PositionID          pgtype.Text
+	LocationID          pgtype.Text
+	EmployeeTypeID      pgtype.Text
+	WorkArrangementID   pgtype.Text
+	ManagerID           pgtype.Text
+	EmployeeID          pgtype.Text
 }
 
 type EmployeeNumberCounter struct {
@@ -873,6 +1141,14 @@ type LoggingActivity struct {
 	Activity    LogActivities
 	Description string
 	CreatedAt   pgtype.Timestamp
+}
+
+type LoginIdentifier struct {
+	Identifier string
+	Kind       LoginIdentifierKind
+	AccountID  string
+	CreatedAt  pgtype.Timestamptz
+	RetiredAt  pgtype.Timestamptz
 }
 
 type Notification struct {
