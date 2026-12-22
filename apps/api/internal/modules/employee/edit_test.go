@@ -111,12 +111,16 @@ func TestE_AC_AMissingKeyKeepsTheValueAndANullClearsAnOptionalField(t *testing.T
 	e := h.created(h.body())
 	token := h.managerToken()
 
-	rec := h.patch(token, e.Id, `{"phone":null,"gender":"MALE"}`)
+	wantStatus(t, h.patch(token, e.Id, `{"preferred_name":"Bud"}`), http.StatusOK)
+	rec := h.patch(token, e.Id, `{"preferred_name":null,"gender":"MALE"}`)
 	wantStatus(t, rec, http.StatusOK)
 	var out contract.ResponseEmployee
 	strictData(t, rec, &out)
-	if out.Phone != nil {
-		t.Fatalf("phone = %v, want cleared", *out.Phone)
+	if out.PreferredName != nil {
+		t.Fatalf("preferred name = %v, want cleared", *out.PreferredName)
+	}
+	if out.Phone == nil {
+		t.Fatal("phone = nil, want it kept: the key was missing")
 	}
 	if out.Gender == nil || string(*out.Gender) != "MALE" {
 		t.Fatalf("gender = %v, want MALE", out.Gender)

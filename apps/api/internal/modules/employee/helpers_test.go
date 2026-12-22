@@ -127,7 +127,7 @@ func newEnv(t *testing.T) *env {
 	}
 	dbtest.SeedBase(t, pool, nil)
 
-	svc := employee.NewService(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, defaultPassword,
+	svc := employee.NewService(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta", defaultPassword,
 		hrsettings.NewPolicy(settings.NewReader()))
 	e := &env{t: t, pool: pool, svc: svc}
 	e.actor = auth.User{ID: "acc", Email: "acc@example.test", Perms: []string{rbac.EmployeeManage, rbac.CompanyAccessAll}}

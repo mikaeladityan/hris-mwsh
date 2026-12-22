@@ -20,7 +20,7 @@ func (s *Service) FormConfig(ctx context.Context) (contract.ResponseEmployeeForm
 	if _, err := requestUser(ctx); err != nil {
 		return contract.ResponseEmployeeFormConfig{}, err
 	}
-	extra, err := s.hr.RequiredFields(ctx, s.pool, dateOf(s.now()))
+	extra, err := s.hr.RequiredFields(ctx, s.pool, s.businessDate())
 	if err != nil {
 		return contract.ResponseEmployeeFormConfig{}, fmt.Errorf("employee: read required fields: %w", err)
 	}

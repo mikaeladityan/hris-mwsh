@@ -28,6 +28,8 @@ type Service struct {
 	activity *activity.Writer
 	// now is the clock; a test fixes it.
 	now func() time.Time
+	// zone is the zone of the business date when no location gives one (BUSINESS_TIME_ZONE).
+	zone *time.Location
 	// defaultPassword is the one password of every new account (BR10, BR11). It never reaches the database
 	// or a log: Create hashes it.
 	defaultPassword string
@@ -37,16 +39,32 @@ type Service struct {
 	placement *placement.Writer
 }
 
-// NewService returns the Service. now is the clock (nil means time.Now).
-func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, defaultPassword string, hr *hrsettings.Policy) *Service {
+// defaultBusinessZone is the zone of platform/config when BUSINESS_TIME_ZONE is not set.
+const defaultBusinessZone = "Asia/Jakarta"
+
+// NewService returns the Service. now is the clock (nil means time.Now). zoneName is the IANA zone of the
+// business date when no location gives one (BUSINESS_TIME_ZONE; empty means Asia/Jakarta; platform/config
+// checked it).
+func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zoneName, defaultPassword string, hr *hrsettings.Policy) *Service {
 	if now == nil {
 		now = time.Now
 	}
+	if zoneName == "" {
+		zoneName = defaultBusinessZone
+	}
+	zone, err := time.LoadLocation(zoneName)
+	if err != nil {
+		zone = time.UTC
+	}
 	return &Service{
-		pool: pool, log: log, activity: activity.New(pool, log), now: now,
+		pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone,
 		defaultPassword: defaultPassword, hr: hr, placement: placement.New(hr, now),
 	}
 }
+
+// businessDate is today as a calendar date in the business zone, for a read that has no location. A create
+// uses the zone of its location (create.go); the server zone never counts.
+func (s *Service) businessDate() time.Time { return dateOf(s.now().In(s.zone)) }
 
 // inTx runs fn in one transaction with the generated queries bound to it.
 func (s *Service) inTx(ctx context.Context, fn func(tx pgx.Tx, q *store.Queries) error) error {

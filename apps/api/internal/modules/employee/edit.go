@@ -20,6 +20,33 @@ const employeeNotFound = "Karyawan tidak ditemukan"
 // editFields are the personal fields that an edit can change, in the order of the activity line.
 var editFields = []string{"full_name", "preferred_name", "birth_date", "gender", "phone", "personal_email"}
 
+// checkNoRequiredFieldCleared keeps the minimum data (BR9): an edit answers 422 when it clears a field of the
+// Settings list `employee.required_fields`. The full name is the one always-required field that an edit can
+// touch; Edit refuses a blank one. A field that the body leaves out is not checked, so an employee that already
+// lacks a field can still edit another one.
+func (s *Service) checkNoRequiredFieldCleared(ctx context.Context, tx pgx.Tx, in contract.RequestEmployeeUpdate, present map[string]bool) error {
+	cleared := map[string]bool{
+		"birth_date":     present["birth_date"] && in.BirthDate == nil,
+		"gender":         present["gender"] && in.Gender == nil,
+		"phone":          present["phone"] && strings.TrimSpace(deref(in.Phone)) == "",
+		"personal_email": present["personal_email"] && strings.TrimSpace(string(deref(in.PersonalEmail))) == "",
+	}
+	required, err := s.hr.RequiredFields(ctx, tx, s.businessDate())
+	if err != nil {
+		return fmt.Errorf("employee: read required fields: %w", err)
+	}
+	var issues []httpx.Issue
+	for _, field := range required {
+		if cleared[field] {
+			issues = append(issues, httpx.Issue{Code: codeRequiredFieldEmpty, Path: []any{field}, Message: "Kolom ini wajib diisi"})
+		}
+	}
+	if len(issues) > 0 {
+		return httpx.Validation("Validasi gagal", issues)
+	}
+	return nil
+}
+
 // Edit changes the personal data of an employee (BR21). `present` names the keys that the body held: a present
 // key with a null value clears an optional field, a missing key keeps the value. A final employee answers 409
 // (BR7). The log line holds the number, the id, and the field names, never a value (BR17).
@@ -51,6 +78,10 @@ func (s *Service) Edit(ctx context.Context, id string, in contract.RequestEmploy
 		}
 		if row.Status == store.EmployeeStatusINACTIVE || row.Status == store.EmployeeStatusCANCELLED {
 			return httpx.Conflict("Data karyawan yang sudah berstatus akhir tidak dapat diubah", "", nil)
+		}
+
+		if err := s.checkNoRequiredFieldCleared(ctx, tx, in, present); err != nil {
+			return err
 		}
 
 		if err := q.UpdateEmployeePersonal(ctx, store.UpdateEmployeePersonalParams{
@@ -89,7 +120,7 @@ func (s *Service) Edit(ctx context.Context, id string, in contract.RequestEmploy
 		if err := s.activity.LogTx(ctx, tx, activity.Update, description); err != nil {
 			return err
 		}
-		out, err = s.viewOn(ctx, q, id, pgDate(dateOf(s.now())))
+		out, err = s.viewOn(ctx, q, id, pgDate(s.businessDate()))
 		return err
 	})
 	if err != nil {

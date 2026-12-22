@@ -20,7 +20,7 @@ const editBodyLimit = 64 * 1024
 // authenticate, requireActive, the permission check, the request validator, and the handler. So 401 comes
 // before 403, and 403 before 422 (S01).
 func Register(mux *http.ServeMux, d deps.Deps) {
-	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.NewAccountDefaultPassword, hrsettings.NewPolicy(settings.NewReader()))
+	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Config.NewAccountDefaultPassword, hrsettings.NewPolicy(settings.NewReader()))
 	h := handler{svc: svc}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {

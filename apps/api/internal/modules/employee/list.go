@@ -39,7 +39,7 @@ func (s *Service) List(ctx context.Context, q listQuery) (contract.ResponseEmplo
 		ids = []string{}
 	}
 	namePattern, numberPattern := searchPatterns(q.Search)
-	today := pgDate(dateOf(s.now()))
+	today := pgDate(s.businessDate())
 	queries := store.New(s.pool)
 
 	rows, err := queries.ListEmployees(ctx, store.ListEmployeesParams{

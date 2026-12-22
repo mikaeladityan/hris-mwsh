@@ -39,7 +39,10 @@ type httpEnv struct {
 	tokens  *auth.Tokens
 }
 
-func newHTTPEnv(t *testing.T) *httpEnv {
+func newHTTPEnv(t *testing.T) *httpEnv { return newHTTPEnvAt(t, clock) }
+
+// newHTTPEnvAt is newHTTPEnv with the clock of the module under test.
+func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 	t.Helper()
 	e := newEnv(t)
 	tk, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
@@ -57,8 +60,8 @@ func newHTTPEnv(t *testing.T) *httpEnv {
 	guard := middleware.NewGuard(middleware.GuardOptions{DB: e.pool, Tokens: tk, ActAs: platformrbac.NewActAsStore(nil)})
 	mux := httpx.NewRouter()
 	employee.Register(mux, deps.Deps{
-		Pool: e.pool, Config: config.Config{NewAccountDefaultPassword: defaultPassword}, Tokens: tk, Guard: guard,
-		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: clock,
+		Pool: e.pool, Config: config.Config{NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta"}, Tokens: tk, Guard: guard,
+		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
 	})
 	// The contract requires GUIDs for the division and the position; the service tests use plain ids.
 	e.division = queryString(t, e.pool, `INSERT INTO divisions (id, name, slug, updated_at)

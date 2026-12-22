@@ -20,7 +20,7 @@ func (s *Service) Get(ctx context.Context, id string) (contract.ResponseEmployee
 	if err != nil {
 		return contract.ResponseEmployee{}, err
 	}
-	out, err := s.viewOn(ctx, store.New(s.pool), id, pgDate(dateOf(s.now())))
+	out, err := s.viewOn(ctx, store.New(s.pool), id, pgDate(s.businessDate()))
 	if errors.Is(err, errEmployeeGone) {
 		return contract.ResponseEmployee{}, notFound(employeeNotFound)
 	}
