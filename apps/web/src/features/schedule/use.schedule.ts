@@ -1,4 +1,6 @@
+import { useCallback, useMemo } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -11,8 +13,14 @@ import type {
     QueryScheduleRosterDetailDTO,
     QueryScheduleRosterListDTO,
 } from "@/lib/contract-types";
+import { useDebouncedUrlInput } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
-import { scheduleQueries } from "./schedule.queries";
+import { scheduleQueries, SCHEDULE_LIST_TAKE } from "./schedule.queries";
+import { toSchedulePatternQuery, type QuerySchedulePattern } from "./schedule.schema";
+
+// `useSearch` resolves `from` against the route ID (group included); `useNavigate` against the fullPath (group stripped).
+const PATTERN_ROUTE_ID = "/(application)/schedule/patterns/";
+const PATTERN_ROUTE_PATH = "/schedule/patterns/";
 
 // Every read waits for its permission key (L073). The API `RequirePerm` stays the authority.
 // "Jadwal Saya" is self-service: it has no permission key and waits only for the signed-in account (S01 exception).
@@ -78,4 +86,66 @@ export function useMySchedule(params: QueryMeScheduleDTO = {}) {
     const user = useAtomValue(currentUserAtom);
     const options = scheduleQueries.mine(user?.id ?? "", params);
     return useQuery({ ...options, queryFn: user ? options.queryFn : skipToken });
+}
+
+/** The pattern list page with derived totals for the list component. */
+export function useSchedulePatternQuery(params: QuerySchedulePattern) {
+    const q = useSchedulePatterns(toSchedulePatternQuery(params));
+    return {
+        items: q.data?.items ?? [],
+        total: q.data?.total ?? 0,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+        refetch: q.refetch,
+    };
+}
+
+// ── TableState — URL state via TanStack Router (FD04) ─────────────────────────
+export function useSchedulePatternTableState() {
+    const navigate = useNavigate({ from: PATTERN_ROUTE_PATH });
+    const search = useSearch({ from: PATTERN_ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QuerySchedulePattern>) =>
+            navigate({
+                from: PATTERN_ROUTE_PATH,
+                search: (prev: QuerySchedulePattern) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const commitSearch = useCallback(
+        (value: string) => {
+            void patch({ search: value || undefined, page: 1 });
+        },
+        [patch],
+    );
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+
+    const queryParams = useMemo<QuerySchedulePattern>(
+        () => ({
+            take: search.take ?? SCHEDULE_LIST_TAKE,
+            page: search.page ?? 1,
+            search: search.search,
+            pattern_type: search.pattern_type,
+            company_id: search.company_id,
+            active: search.active,
+            sortBy: search.sortBy,
+            sortOrder: search.sortOrder,
+        }),
+        [search],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        page: queryParams.page ?? 1,
+        take: queryParams.take ?? SCHEDULE_LIST_TAKE,
+        setPage: (page: number) => patch({ page }),
+        setType: (pattern_type?: QuerySchedulePattern["pattern_type"]) => patch({ pattern_type, page: 1 }),
+        setCompany: (company_id?: string) => patch({ company_id, page: 1 }),
+        setActive: (active?: boolean) => patch({ active, page: 1 }),
+        setSort: (sortBy?: QuerySchedulePattern["sortBy"], sortOrder?: QuerySchedulePattern["sortOrder"]) => patch({ sortBy, sortOrder, page: 1 }),
+    };
 }

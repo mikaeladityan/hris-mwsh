@@ -34,6 +34,8 @@ import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
+import { Route as applicationSchedulePatternsIndexRouteImport } from './app/(application)/schedule/patterns/index'
+import { Route as applicationSchedulePatternsNewRouteImport } from './app/(application)/schedule/patterns/new'
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
 import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
@@ -182,6 +184,18 @@ const applicationOrganizationContractsExpiringRoute =
     path: '/organization/contracts/expiring',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationSchedulePatternsIndexRoute =
+  applicationSchedulePatternsIndexRouteImport.update({
+    id: '/schedule/patterns/',
+    path: '/schedule/patterns/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSchedulePatternsNewRoute =
+  applicationSchedulePatternsNewRouteImport.update({
+    id: '/schedule/patterns/new',
+    path: '/schedule/patterns/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSystemSettingsApprovalsIndexRoute =
   applicationSystemSettingsApprovalsIndexRouteImport.update({
     id: '/approvals/',
@@ -280,8 +294,10 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/me/': typeof employeeMeIndexRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
+  '/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
   '/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
@@ -316,8 +332,10 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/me': typeof employeeMeIndexRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
+  '/schedule/patterns': typeof applicationSchedulePatternsIndexRoute
   '/system-settings/approvals': typeof applicationSystemSettingsApprovalsIndexRoute
   '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
   '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
@@ -356,8 +374,10 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(employee)/me/': typeof employeeMeIndexRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
+  '/(application)/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
+  '/(application)/schedule/patterns/': typeof applicationSchedulePatternsIndexRoute
   '/(application)/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
   '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
   '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
@@ -395,8 +415,10 @@ export interface FileRouteTypes {
     | '/user/'
     | '/me/'
     | '/organization/contracts/expiring'
+    | '/schedule/patterns/new'
     | '/system-settings/approvals/$changeId'
     | '/employee/$id/'
+    | '/schedule/patterns/'
     | '/system-settings/approvals/'
     | '/system-settings/parameters/'
     | '/system-settings/templates/'
@@ -431,8 +453,10 @@ export interface FileRouteTypes {
     | '/user'
     | '/me'
     | '/organization/contracts/expiring'
+    | '/schedule/patterns/new'
     | '/system-settings/approvals/$changeId'
     | '/employee/$id'
+    | '/schedule/patterns'
     | '/system-settings/approvals'
     | '/system-settings/parameters'
     | '/system-settings/templates'
@@ -470,8 +494,10 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(employee)/me/'
     | '/(application)/organization/contracts/expiring'
+    | '/(application)/schedule/patterns/new'
     | '/(application)/system-settings/approvals/$changeId'
     | '/(application)/employee/$id/'
+    | '/(application)/schedule/patterns/'
     | '/(application)/system-settings/approvals/'
     | '/(application)/system-settings/parameters/'
     | '/(application)/system-settings/templates/'
@@ -670,6 +696,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationOrganizationContractsExpiringRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/schedule/patterns/': {
+      id: '/(application)/schedule/patterns/'
+      path: '/schedule/patterns'
+      fullPath: '/schedule/patterns/'
+      preLoaderRoute: typeof applicationSchedulePatternsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/schedule/patterns/new': {
+      id: '/(application)/schedule/patterns/new'
+      path: '/schedule/patterns/new'
+      fullPath: '/schedule/patterns/new'
+      preLoaderRoute: typeof applicationSchedulePatternsNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/system-settings/approvals/': {
       id: '/(application)/system-settings/approvals/'
       path: '/approvals'
@@ -818,7 +858,9 @@ interface applicationRouteRouteChildren {
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
+  applicationSchedulePatternsNewRoute: typeof applicationSchedulePatternsNewRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
+  applicationSchedulePatternsIndexRoute: typeof applicationSchedulePatternsIndexRoute
   applicationEmployeeIdAssignmentsNewRoute: typeof applicationEmployeeIdAssignmentsNewRoute
 }
 
@@ -839,7 +881,9 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
+  applicationSchedulePatternsNewRoute: applicationSchedulePatternsNewRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
+  applicationSchedulePatternsIndexRoute: applicationSchedulePatternsIndexRoute,
   applicationEmployeeIdAssignmentsNewRoute:
     applicationEmployeeIdAssignmentsNewRoute,
 }

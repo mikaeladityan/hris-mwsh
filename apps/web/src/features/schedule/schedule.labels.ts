@@ -1,4 +1,14 @@
-import type { ScheduleCalendarEffectDTO, SchedulePlanStatusDTO } from "@/lib/contract-types";
+import type { ScheduleCalendarEffectDTO, SchedulePatternTypeDTO, SchedulePlanStatusDTO } from "@/lib/contract-types";
+
+/** The type of a work pattern (BR1). */
+export const PATTERN_TYPE_LABELS: Record<SchedulePatternTypeDTO, string> = {
+    FIXED: "Tetap",
+    FLEXIBLE: "Fleksibel",
+    SHIFT: "Shift",
+};
+
+/** The status of a work pattern: the `active` flag. */
+export const PATTERN_ACTIVE_LABELS = { true: "Aktif", false: "Nonaktif" } as const;
 
 /** The status label of one day of "Jadwal Saya". Every NO_SCHEDULE_MATCH reason shows "Belum ada jadwal" (ui.md → Jadwal Saya, BR6). */
 export const PLAN_STATUS_LABELS: Record<SchedulePlanStatusDTO, string> = {
