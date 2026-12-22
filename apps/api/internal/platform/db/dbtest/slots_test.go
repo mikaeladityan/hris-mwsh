@@ -1,6 +1,7 @@
 package dbtest_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -61,6 +62,54 @@ func TestRedisSlotsAreNotShared(t *testing.T) {
 		if !listed[slot] {
 			t.Errorf("Redis slot %d (%s) is not in the list of dbtest.go", slot, pkg)
 		}
+	}
+}
+
+// TestMaxRedisSlotMatchesDocs checks that `maxRedisSlot`, the "0 to N" text of the slot list, and
+// the Redis doc comment name the same limit, that no listed slot is above that limit, and that
+// base 32 plus the limit stays below the 64 indexes of the test Redis. It does not require every
+// slot up to the limit to be listed: free slots are expected. TestRedisSlotsAreNotShared checks
+// that every slot in use is listed.
+func TestMaxRedisSlotMatchesDocs(t *testing.T) {
+	raw, err := os.ReadFile("dbtest.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	m := regexp.MustCompile(`(?m)^const maxRedisSlot = (\d+)`).FindStringSubmatch(src)
+	if m == nil {
+		t.Fatal("const maxRedisSlot not found in dbtest.go")
+	}
+	maxSlot, _ := strconv.Atoi(m[1])
+	for _, text := range []string{
+		fmt.Sprintf("one slot per package, 0 to %d)", maxSlot),
+		fmt.Sprintf("(slot 0 to %d)", maxSlot),
+		fmt.Sprintf("the highest slot, %d,", maxSlot),
+	} {
+		if !strings.Contains(src, text) {
+			t.Errorf("dbtest.go does not contain %q: update the comments to match maxRedisSlot = %d", text, maxSlot)
+		}
+	}
+	for slot := range listedSlots(t) {
+		if slot > maxSlot {
+			t.Errorf("listed slot %d is above maxRedisSlot %d", slot, maxSlot)
+		}
+	}
+	// The one list of documented bases. This test checks the list against the "Documented bases"
+	// sentence of dbtest.go and against the 64-index limit. It does not read the docs: review keeps
+	// the lists of AGENTS.md, worktree-env.md, and docs/ai-development-flow.md equal to this one.
+	const redisDatabases = 64
+	documentedBases := []int{1, 2, 32}
+	names := make([]string, len(documentedBases))
+	for i, base := range documentedBases {
+		names[i] = strconv.Itoa(base)
+		if base < 1 || base+maxSlot >= redisDatabases {
+			t.Errorf("base %d plus maxRedisSlot %d reaches index %d; the test Redis has %d indexes (base must be 1 or more)",
+				base, maxSlot, base+maxSlot, redisDatabases)
+		}
+	}
+	if want := "Documented bases: " + strings.Join(names, ", ") + "."; !strings.Contains(src, want) {
+		t.Errorf("dbtest.go does not contain %q: update the comment to match the list of bases", want)
 	}
 }
 
