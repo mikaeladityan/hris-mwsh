@@ -106,6 +106,90 @@ func (q *Queries) EmployeeNumberExists(ctx context.Context, employeeNumber strin
 	return found, err
 }
 
+const findImportManagers = `-- name: FindImportManagers :many
+SELECT e.id, e.company_id, e.employee_number, lower(btrim(e.full_name))::text AS name
+FROM employees e
+WHERE e.employee_number = ANY($1::text[]) OR lower(btrim(e.full_name)) = ANY($2::text[])
+`
+
+type FindImportManagersParams struct {
+	Numbers []string
+	Names   []string
+}
+
+type FindImportManagersRow struct {
+	ID             string
+	CompanyID      string
+	EmployeeNumber string
+	Name           string
+}
+
+// BR51: the employees that a manager cell can name, by employee number or, for a Talenta file, by full name.
+// The caller keeps the ones of the row company.
+func (q *Queries) FindImportManagers(ctx context.Context, arg FindImportManagersParams) ([]FindImportManagersRow, error) {
+	rows, err := q.db.Query(ctx, findImportManagers, arg.Numbers, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FindImportManagersRow{}
+	for rows.Next() {
+		var i FindImportManagersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.EmployeeNumber,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const findNameBirthMatches = `-- name: FindNameBirthMatches :many
+SELECT DISTINCT e.company_id, lower(btrim(e.full_name))::text AS name, e.birth_date::date AS birth_date
+FROM employees e
+WHERE e.birth_date IS NOT NULL AND e.company_id = ANY($1::text[])
+  AND lower(btrim(e.full_name)) = ANY($2::text[])
+`
+
+type FindNameBirthMatchesParams struct {
+	CompanyIds []string
+	Names      []string
+}
+
+type FindNameBirthMatchesRow struct {
+	CompanyID string
+	Name      string
+	BirthDate pgtype.Date
+}
+
+// BR34: the employees that have the same full name (without case) and birth date as a row of the same company.
+func (q *Queries) FindNameBirthMatches(ctx context.Context, arg FindNameBirthMatchesParams) ([]FindNameBirthMatchesRow, error) {
+	rows, err := q.db.Query(ctx, findNameBirthMatches, arg.CompanyIds, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FindNameBirthMatchesRow{}
+	for rows.Next() {
+		var i FindNameBirthMatchesRow
+		if err := rows.Scan(&i.CompanyID, &i.Name, &i.BirthDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const finishResignedEmployee = `-- name: FinishResignedEmployee :execrows
 UPDATE employees SET status = 'INACTIVE', resign_date = $1::date, updated_at = now()
 WHERE id = $2 AND status = 'ACTIVE'
@@ -617,6 +701,77 @@ func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) 
 	return id, err
 }
 
+const insertImportBatch = `-- name: InsertImportBatch :one
+
+INSERT INTO employee_import_batches (
+    reference, status, uploader_account_id, uploader_name, template_version, source_format, batch_company_id,
+    default_work_arrangement_id, content_hash, total_rows, ready_rows, duplicate_rows, warning_rows, error_rows,
+    new_position_count, new_jabatan_count, resign_count, file_number_count, auto_number_count, updated_at)
+VALUES (
+    $1, 'STAGED', $2, $3, $4, $5::employee_import_source,
+    $6::text, $7::text, $8,
+    $9, $10, $11, $12, $13,
+    $14, $15, $16, $17, $18, now())
+ON CONFLICT (reference) DO NOTHING
+RETURNING id, created_at, updated_at
+`
+
+type InsertImportBatchParams struct {
+	Reference                string
+	UploaderAccountID        string
+	UploaderName             string
+	TemplateVersion          int32
+	SourceFormat             EmployeeImportSource
+	BatchCompanyID           pgtype.Text
+	DefaultWorkArrangementID pgtype.Text
+	ContentHash              string
+	TotalRows                int32
+	ReadyRows                int32
+	DuplicateRows            int32
+	WarningRows              int32
+	ErrorRows                int32
+	NewPositionCount         int32
+	NewJabatanCount          int32
+	ResignCount              int32
+	FileNumberCount          int32
+	AutoNumberCount          int32
+}
+
+type InsertImportBatchRow struct {
+	ID        string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+// ── import: the upload service (flow.md → Upload and staging sequence; plan T12) ─────────────────────
+// The batch row of a new upload, STAGED. A taken reference inserts nothing (no row): the caller makes a new one and
+// tries again, so a unique violation never aborts the transaction (D03).
+func (q *Queries) InsertImportBatch(ctx context.Context, arg InsertImportBatchParams) (InsertImportBatchRow, error) {
+	row := q.db.QueryRow(ctx, insertImportBatch,
+		arg.Reference,
+		arg.UploaderAccountID,
+		arg.UploaderName,
+		arg.TemplateVersion,
+		arg.SourceFormat,
+		arg.BatchCompanyID,
+		arg.DefaultWorkArrangementID,
+		arg.ContentHash,
+		arg.TotalRows,
+		arg.ReadyRows,
+		arg.DuplicateRows,
+		arg.WarningRows,
+		arg.ErrorRows,
+		arg.NewPositionCount,
+		arg.NewJabatanCount,
+		arg.ResignCount,
+		arg.FileNumberCount,
+		arg.AutoNumberCount,
+	)
+	var i InsertImportBatchRow
+	err := row.Scan(&i.ID, &i.CreatedAt, &i.UpdatedAt)
+	return i, err
+}
+
 const insertImportCredentials = `-- name: InsertImportCredentials :exec
 INSERT INTO employee_import_credentials (batch_id, ciphertext, account_count)
 VALUES ($1, $2, $3)
@@ -631,6 +786,18 @@ type InsertImportCredentialsParams struct {
 // The encrypted credential file (BR55): AES-256-GCM output, one row for each batch, in the publish transaction.
 func (q *Queries) InsertImportCredentials(ctx context.Context, arg InsertImportCredentialsParams) error {
 	_, err := q.db.Exec(ctx, insertImportCredentials, arg.BatchID, arg.Ciphertext, arg.AccountCount)
+	return err
+}
+
+const insertImportRows = `-- name: InsertImportRows :exec
+INSERT INTO employee_import_rows
+SELECT (jsonb_populate_recordset(NULL::employee_import_rows, $1::jsonb)).*
+`
+
+// Every staged row of the batch in one statement (D09): the rows come as one JSON array whose keys are the column
+// names, so the statement has no parameter per cell. The caller sets id and batch_id on each element.
+func (q *Queries) InsertImportRows(ctx context.Context, rows []byte) error {
+	_, err := q.db.Exec(ctx, insertImportRows, rows)
 	return err
 }
 
@@ -921,34 +1088,24 @@ func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([
 }
 
 const listImportRowCells = `-- name: ListImportRowCells :many
-SELECT row_number, company_code, full_name, preferred_name, email, join_date, birth_date, gender, phone, personal_email,
-       division_name, position_name, location_code, employee_type, work_arrangement, manager_number
+SELECT row_number,
+       jsonb_build_array(company_code, employee_number, full_name, preferred_name, email, join_date, resign_date,
+                         birth_date, birth_place, gender, religion, marital_status, blood_type, nik, phone,
+                         personal_email, address_id_card, address_residential, division_name, position_name,
+                         location_code, employee_type, work_arrangement, manager_number, grade, employee_class,
+                         job_level)::jsonb AS cells
 FROM employee_import_rows
 WHERE batch_id = $1
 ORDER BY row_number
 `
 
 type ListImportRowCellsRow struct {
-	RowNumber       int32
-	CompanyCode     pgtype.Text
-	FullName        pgtype.Text
-	PreferredName   pgtype.Text
-	Email           pgtype.Text
-	JoinDate        pgtype.Text
-	BirthDate       pgtype.Text
-	Gender          pgtype.Text
-	Phone           pgtype.Text
-	PersonalEmail   pgtype.Text
-	DivisionName    pgtype.Text
-	PositionName    pgtype.Text
-	LocationCode    pgtype.Text
-	EmployeeType    pgtype.Text
-	WorkArrangement pgtype.Text
-	ManagerNumber   pgtype.Text
+	RowNumber int32
+	Cells     []byte
 }
 
-// Every row of the batch with its raw cells in the order of the spec enum EmployeeImportColumn. The content
-// hash is computed from these (api.md); DUPLICATE rows are part of it.
+// Every row of the batch with its 27 raw cells in the order of the spec enum EmployeeImportColumn, as one JSON
+// array (a SQL NULL is a JSON null). The content hash is computed from these (api.md); DUPLICATE rows are part of it.
 func (q *Queries) ListImportRowCells(ctx context.Context, batchID string) ([]ListImportRowCellsRow, error) {
 	rows, err := q.db.Query(ctx, listImportRowCells, batchID)
 	if err != nil {
@@ -958,24 +1115,7 @@ func (q *Queries) ListImportRowCells(ctx context.Context, batchID string) ([]Lis
 	items := []ListImportRowCellsRow{}
 	for rows.Next() {
 		var i ListImportRowCellsRow
-		if err := rows.Scan(
-			&i.RowNumber,
-			&i.CompanyCode,
-			&i.FullName,
-			&i.PreferredName,
-			&i.Email,
-			&i.JoinDate,
-			&i.BirthDate,
-			&i.Gender,
-			&i.Phone,
-			&i.PersonalEmail,
-			&i.DivisionName,
-			&i.PositionName,
-			&i.LocationCode,
-			&i.EmployeeType,
-			&i.WorkArrangement,
-			&i.ManagerNumber,
-		); err != nil {
+		if err := rows.Scan(&i.RowNumber, &i.Cells); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -990,7 +1130,7 @@ const listImportRowsForPublish = `-- name: ListImportRowsForPublish :many
 SELECT id, row_number, company_id, division_id, position_id, location_id, employee_type_id, work_arrangement_id,
        manager_id,
        COALESCE(full_name_tidy, full_name) AS full_name, COALESCE(preferred_name_tidy, preferred_name) AS preferred_name,
-       email, join_date, birth_date, gender, phone, personal_email,
+       email, join_date, birth_date, COALESCE(gender_value::text, '')::text AS gender, phone, personal_email,
        employee_number_value, resign_date, is_resigned,
        COALESCE(birth_place_tidy, birth_place) AS birth_place,
        religion_value, marital_status_value, blood_type_value,
@@ -1016,7 +1156,7 @@ type ListImportRowsForPublishRow struct {
 	Email               pgtype.Text
 	JoinDate            pgtype.Text
 	BirthDate           pgtype.Text
-	Gender              pgtype.Text
+	Gender              string
 	Phone               pgtype.Text
 	PersonalEmail       pgtype.Text
 	EmployeeNumberValue pgtype.Text
@@ -1292,6 +1432,136 @@ func (q *Queries) NextEmployeeNumber(ctx context.Context, companyID string) (int
 	var last_value int32
 	err := row.Scan(&last_value)
 	return last_value, err
+}
+
+const resolveImportMasterData = `-- name: ResolveImportMasterData :many
+SELECT 'COMPANY'::text AS kind, c.id, c.id AS company_id, c.code, c.legal_name AS name
+FROM companies c
+WHERE c.active AND c.code = ANY($1::text[])
+UNION ALL
+SELECT 'DIVISION'::text, d.id, ''::text, ''::text, d.name
+FROM divisions d
+WHERE d.deleted_at IS NULL AND lower(btrim(d.name)) = ANY($2::text[])
+UNION ALL
+SELECT 'LOCATION'::text, l.id, l.company_id, l.code, l.name
+FROM locations l
+WHERE l.active AND l.company_id IN (SELECT id FROM companies WHERE code = ANY($1::text[]))
+  AND (lower(l.code) = ANY($3::text[]) OR lower(btrim(l.name)) = ANY($3::text[]))
+UNION ALL
+SELECT 'EMPLOYEE_TYPE'::text, r.id, ''::text, r.code, r.name
+FROM reference_list_items r
+WHERE r.kind = 'employee_type' AND r.active
+  AND (lower(r.code) = ANY($4::text[]) OR lower(btrim(r.name)) = ANY($4::text[]))
+UNION ALL
+SELECT 'WORK_ARRANGEMENT'::text, r.id, ''::text, r.code, r.name
+FROM reference_list_items r
+WHERE r.kind = 'work_arrangement' AND r.active
+  AND (lower(r.code) = ANY($5::text[]) OR lower(btrim(r.name)) = ANY($5::text[]))
+`
+
+type ResolveImportMasterDataParams struct {
+	CompanyCodes        []string
+	DivisionNames       []string
+	LocationKeys        []string
+	EmployeeTypeKeys    []string
+	WorkArrangementKeys []string
+}
+
+type ResolveImportMasterDataRow struct {
+	Kind      string
+	ID        string
+	CompanyID string
+	Code      string
+	Name      string
+}
+
+// The master data that the rows name, in one read (BR28, D09): the companies by code, the visible divisions by
+// name, the locations of those companies by code or name, and the employee types and work arrangements by code or
+// name. Every key is lower case (the company code is upper case). The caller keeps the match that it needs.
+func (q *Queries) ResolveImportMasterData(ctx context.Context, arg ResolveImportMasterDataParams) ([]ResolveImportMasterDataRow, error) {
+	rows, err := q.db.Query(ctx, resolveImportMasterData,
+		arg.CompanyCodes,
+		arg.DivisionNames,
+		arg.LocationKeys,
+		arg.EmployeeTypeKeys,
+		arg.WorkArrangementKeys,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResolveImportMasterDataRow{}
+	for rows.Next() {
+		var i ResolveImportMasterDataRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.CompanyID,
+			&i.Code,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resolvePositionsAndJabatan = `-- name: ResolvePositionsAndJabatan :many
+SELECT p.id AS position_id, p.name AS position_name, p.is_system,
+       COALESCE(r.id, '')::text AS role_id, COALESCE(r.division_id, '')::text AS division_id,
+       COALESCE(r.slug, '')::text AS role_slug, COALESCE(r.permissions, '{}')::text[] AS permissions
+FROM positions p
+LEFT JOIN roles r ON r.position_id = p.id AND r.division_id = ANY($1::text[])
+WHERE lower(btrim(p.name)) = ANY($2::text[])
+`
+
+type ResolvePositionsAndJabatanParams struct {
+	DivisionIds []string
+	Names       []string
+}
+
+type ResolvePositionsAndJabatanRow struct {
+	PositionID   string
+	PositionName string
+	IsSystem     bool
+	RoleID       string
+	DivisionID   string
+	RoleSlug     string
+	Permissions  []string
+}
+
+// The positions that the rows name (by name, without case) and the Jabatan of each in the divisions of the rows
+// (BR50). A position with no Jabatan in those divisions comes once with an empty role id.
+func (q *Queries) ResolvePositionsAndJabatan(ctx context.Context, arg ResolvePositionsAndJabatanParams) ([]ResolvePositionsAndJabatanRow, error) {
+	rows, err := q.db.Query(ctx, resolvePositionsAndJabatan, arg.DivisionIds, arg.Names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResolvePositionsAndJabatanRow{}
+	for rows.Next() {
+		var i ResolvePositionsAndJabatanRow
+		if err := rows.Scan(
+			&i.PositionID,
+			&i.PositionName,
+			&i.IsSystem,
+			&i.RoleID,
+			&i.DivisionID,
+			&i.RoleSlug,
+			&i.Permissions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setImportRowEmployee = `-- name: SetImportRowEmployee :execrows

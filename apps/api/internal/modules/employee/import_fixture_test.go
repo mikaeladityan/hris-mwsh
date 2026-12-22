@@ -88,6 +88,7 @@ func (e *env) ensureImportSettings() {
 	e.t.Helper()
 	for key, value := range map[string]string{
 		"employee.import.max_rows": "1000", "employee.import.expiry_days": "7", "employee.password_change.deadline_days": "30",
+		"employee.import.max_new_positions": "20",
 	} {
 		mustExec(e.t, e.pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
 			SELECT $1::text, 'global', $2::jsonb, '2020-01-01', now()
@@ -148,7 +149,7 @@ func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 			e.division, positionCell, company[r.company].locationCode, "TEST_ET", "FULL_WFO", managerNumber,
 		}
 		all = append(all, staged{cells: cells, row: r})
-		hashed = append(hashed, append([]any{i + 1}, cells[:]...))
+		hashed = append(hashed, append([]any{i + 1}, widenCells(cells, r)...))
 		batch.emails = append(batch.emails, r.email)
 	}
 	hash := testContentHash(hashed)
@@ -191,6 +192,17 @@ func (e *env) approvedBatch(rows ...fixtureRow) importBatch {
 			nz(r.nik), nz(r.addressIDCard), nz(r.addressRes), nz(r.grade), nz(r.class), nz(r.jobLevel), nz(r.newPosition))
 	}
 	return batch
+}
+
+// widenCells turns the 15 cells that the fixture inserts into the 27 raw cells of the content hash, in the order of
+// the spec enum EmployeeImportColumn. The cells that the fixture sets by an UPDATE come from the row; the others
+// are null, as in the table.
+func widenCells(c [15]any, r fixtureRow) []any {
+	return []any{
+		c[0], nz(r.number), c[1], c[2], c[3], c[4], nz(r.resign), c[5], nz(r.birthPlace), c[6], nil, nil, nil,
+		nz(r.nik), c[7], c[8], nz(r.addressIDCard), nz(r.addressRes), c[9], c[10], c[11], c[12], c[13], c[14],
+		nz(r.grade), nz(r.class), nz(r.jobLevel),
+	}
 }
 
 // testContentHash follows the text of api.md: the SHA-256 of the canonical JSON of the tuples (row number and

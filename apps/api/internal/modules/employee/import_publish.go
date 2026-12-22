@@ -2,9 +2,6 @@ package employee
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -33,36 +30,6 @@ var defaultImportLimits = importLimits{lockTimeout: 10 * time.Second, statementT
 
 // errImportBatchGone means that the batch row of the job does not exist. A retry cannot fix it.
 var errImportBatchGone = errors.New("employee import: the batch does not exist")
-
-// importContentHash is the content hash of the staged rows (api.md): the SHA-256 of the JSON of the tuples
-// [row number, every raw cell as a JSON string or null], one tuple per row in row order, cells in the order of
-// the spec enum EmployeeImportColumn. The staging stores it; the publish recomputes it and compares (BR31, BR33).
-func importContentHash(rows []store.ListImportRowCellsRow) string {
-	tuples := make([][]any, 0, len(rows))
-	for _, r := range rows {
-		tuples = append(tuples, []any{
-			r.RowNumber,
-			cell(r.CompanyCode), cell(r.FullName), cell(r.PreferredName), cell(r.Email), cell(r.JoinDate),
-			cell(r.BirthDate), cell(r.Gender), cell(r.Phone), cell(r.PersonalEmail), cell(r.DivisionName),
-			cell(r.PositionName), cell(r.LocationCode), cell(r.EmployeeType), cell(r.WorkArrangement), cell(r.ManagerNumber),
-		})
-	}
-	raw, err := json.Marshal(tuples)
-	if err != nil {
-		// Strings, nulls, and numbers always marshal.
-		panic(fmt.Sprintf("employee import: marshal the hash tuples: %v", err))
-	}
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
-
-// cell is one raw cell for the hash: a string, or nil for an empty cell.
-func cell(t pgtype.Text) any {
-	if !t.Valid {
-		return nil
-	}
-	return t.String
-}
 
 // publishImportBatch is the publish of flow.md → Submit, approve, and publish sequence, rules 1 to 5, 7, 10, 11.
 // One transaction holds every row of the batch: any error rolls all of it back, so no employee, account, or
@@ -187,7 +154,11 @@ func (s *Service) recheckImportBatch(ctx context.Context, tx pgx.Tx, q *store.Qu
 	if err != nil {
 		return auth.User{}, fmt.Errorf("employee import: read the row cells: %w", err)
 	}
-	if hash := importContentHash(cells); !batch.ApprovedContentHash.Valid || hash != batch.ApprovedContentHash.String || hash != batch.ContentHash {
+	hash, err := importContentHashOfStored(cells)
+	if err != nil {
+		return auth.User{}, err
+	}
+	if !batch.ApprovedContentHash.Valid || hash != batch.ApprovedContentHash.String || hash != batch.ContentHash {
 		return auth.User{}, batchFailure(contract.EmployeeImportFailureCONTENTCHANGED)
 	}
 
@@ -361,8 +332,9 @@ func importCreateRequest(r store.ListImportRowsForPublishRow) (contract.RequestE
 		}
 		in.BirthDate = &openapi_types.Date{Time: birth}
 	}
-	if r.Gender.Valid {
-		gender := contract.Gender(strings.ToUpper(r.Gender.String))
+	// The mapped value of BR45 (the staging stores MALE or FEMALE, or nothing), never the raw cell.
+	if r.Gender != "" {
+		gender := contract.Gender(strings.ToUpper(r.Gender))
 		if !gender.Valid() {
 			return contract.RequestEmployeeCreate{}, createExtras{}, errors.New("the gender is not a known value")
 		}

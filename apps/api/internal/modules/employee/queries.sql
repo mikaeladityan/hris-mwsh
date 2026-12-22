@@ -292,7 +292,7 @@ WHERE id = @id AND status = @from_status::employee_import_status;
 SELECT id, row_number, company_id, division_id, position_id, location_id, employee_type_id, work_arrangement_id,
        manager_id,
        COALESCE(full_name_tidy, full_name) AS full_name, COALESCE(preferred_name_tidy, preferred_name) AS preferred_name,
-       email, join_date, birth_date, gender, phone, personal_email,
+       email, join_date, birth_date, COALESCE(gender_value::text, '')::text AS gender, phone, personal_email,
        employee_number_value, resign_date, is_resigned,
        COALESCE(birth_place_tidy, birth_place) AS birth_place,
        religion_value, marital_status_value, blood_type_value,
@@ -332,10 +332,14 @@ DELETE FROM employee_import_rows WHERE batch_id = @batch_id;
 SELECT employee_number FROM employees WHERE employee_number = ANY(@numbers::text[]);
 
 -- name: ListImportRowCells :many
--- Every row of the batch with its raw cells in the order of the spec enum EmployeeImportColumn. The content
--- hash is computed from these (api.md); DUPLICATE rows are part of it.
-SELECT row_number, company_code, full_name, preferred_name, email, join_date, birth_date, gender, phone, personal_email,
-       division_name, position_name, location_code, employee_type, work_arrangement, manager_number
+-- Every row of the batch with its 27 raw cells in the order of the spec enum EmployeeImportColumn, as one JSON
+-- array (a SQL NULL is a JSON null). The content hash is computed from these (api.md); DUPLICATE rows are part of it.
+SELECT row_number,
+       jsonb_build_array(company_code, employee_number, full_name, preferred_name, email, join_date, resign_date,
+                         birth_date, birth_place, gender, religion, marital_status, blood_type, nik, phone,
+                         personal_email, address_id_card, address_residential, division_name, position_name,
+                         location_code, employee_type, work_arrangement, manager_number, grade, employee_class,
+                         job_level)::jsonb AS cells
 FROM employee_import_rows
 WHERE batch_id = @batch_id
 ORDER BY row_number;
@@ -355,6 +359,80 @@ FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
 WHERE a.id = @id;
+
+-- ── import: the upload service (flow.md → Upload and staging sequence; plan T12) ─────────────────────
+
+-- name: InsertImportBatch :one
+-- The batch row of a new upload, STAGED. A taken reference inserts nothing (no row): the caller makes a new one and
+-- tries again, so a unique violation never aborts the transaction (D03).
+INSERT INTO employee_import_batches (
+    reference, status, uploader_account_id, uploader_name, template_version, source_format, batch_company_id,
+    default_work_arrangement_id, content_hash, total_rows, ready_rows, duplicate_rows, warning_rows, error_rows,
+    new_position_count, new_jabatan_count, resign_count, file_number_count, auto_number_count, updated_at)
+VALUES (
+    @reference, 'STAGED', @uploader_account_id, @uploader_name, @template_version, @source_format::employee_import_source,
+    sqlc.narg(batch_company_id)::text, sqlc.narg(default_work_arrangement_id)::text, @content_hash,
+    @total_rows, @ready_rows, @duplicate_rows, @warning_rows, @error_rows,
+    @new_position_count, @new_jabatan_count, @resign_count, @file_number_count, @auto_number_count, now())
+ON CONFLICT (reference) DO NOTHING
+RETURNING id, created_at, updated_at;
+
+-- name: InsertImportRows :exec
+-- Every staged row of the batch in one statement (D09): the rows come as one JSON array whose keys are the column
+-- names, so the statement has no parameter per cell. The caller sets id and batch_id on each element.
+INSERT INTO employee_import_rows
+SELECT (jsonb_populate_recordset(NULL::employee_import_rows, @rows::jsonb)).*;
+
+-- name: ResolveImportMasterData :many
+-- The master data that the rows name, in one read (BR28, D09): the companies by code, the visible divisions by
+-- name, the locations of those companies by code or name, and the employee types and work arrangements by code or
+-- name. Every key is lower case (the company code is upper case). The caller keeps the match that it needs.
+SELECT 'COMPANY'::text AS kind, c.id, c.id AS company_id, c.code, c.legal_name AS name
+FROM companies c
+WHERE c.active AND c.code = ANY(@company_codes::text[])
+UNION ALL
+SELECT 'DIVISION'::text, d.id, ''::text, ''::text, d.name
+FROM divisions d
+WHERE d.deleted_at IS NULL AND lower(btrim(d.name)) = ANY(@division_names::text[])
+UNION ALL
+SELECT 'LOCATION'::text, l.id, l.company_id, l.code, l.name
+FROM locations l
+WHERE l.active AND l.company_id IN (SELECT id FROM companies WHERE code = ANY(@company_codes::text[]))
+  AND (lower(l.code) = ANY(@location_keys::text[]) OR lower(btrim(l.name)) = ANY(@location_keys::text[]))
+UNION ALL
+SELECT 'EMPLOYEE_TYPE'::text, r.id, ''::text, r.code, r.name
+FROM reference_list_items r
+WHERE r.kind = 'employee_type' AND r.active
+  AND (lower(r.code) = ANY(@employee_type_keys::text[]) OR lower(btrim(r.name)) = ANY(@employee_type_keys::text[]))
+UNION ALL
+SELECT 'WORK_ARRANGEMENT'::text, r.id, ''::text, r.code, r.name
+FROM reference_list_items r
+WHERE r.kind = 'work_arrangement' AND r.active
+  AND (lower(r.code) = ANY(@work_arrangement_keys::text[]) OR lower(btrim(r.name)) = ANY(@work_arrangement_keys::text[]));
+
+-- name: ResolvePositionsAndJabatan :many
+-- The positions that the rows name (by name, without case) and the Jabatan of each in the divisions of the rows
+-- (BR50). A position with no Jabatan in those divisions comes once with an empty role id.
+SELECT p.id AS position_id, p.name AS position_name, p.is_system,
+       COALESCE(r.id, '')::text AS role_id, COALESCE(r.division_id, '')::text AS division_id,
+       COALESCE(r.slug, '')::text AS role_slug, COALESCE(r.permissions, '{}')::text[] AS permissions
+FROM positions p
+LEFT JOIN roles r ON r.position_id = p.id AND r.division_id = ANY(@division_ids::text[])
+WHERE lower(btrim(p.name)) = ANY(@names::text[]);
+
+-- name: FindNameBirthMatches :many
+-- BR34: the employees that have the same full name (without case) and birth date as a row of the same company.
+SELECT DISTINCT e.company_id, lower(btrim(e.full_name))::text AS name, e.birth_date::date AS birth_date
+FROM employees e
+WHERE e.birth_date IS NOT NULL AND e.company_id = ANY(@company_ids::text[])
+  AND lower(btrim(e.full_name)) = ANY(@names::text[]);
+
+-- name: FindImportManagers :many
+-- BR51: the employees that a manager cell can name, by employee number or, for a Talenta file, by full name.
+-- The caller keeps the ones of the row company.
+SELECT e.id, e.company_id, e.employee_number, lower(btrim(e.full_name))::text AS name
+FROM employees e
+WHERE e.employee_number = ANY(@numbers::text[]) OR lower(btrim(e.full_name)) = ANY(@names::text[]);
 
 -- name: ListStatusHistory :many
 SELECT h.id, h.from_status, h.to_status, h.reason_id, r.name AS reason_name, h.note, h.actor_name, h.created_at

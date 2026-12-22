@@ -120,7 +120,11 @@ func TestImportPublishMeasure(t *testing.T) {
 			"081234567890", fmt.Sprintf("pm%d@test.local", i), e.division, e.position, s.locationCode, "TEST_ET", "FULL_WFO", manager,
 		}
 		rows = append(rows, staged{cells: cells, site: s})
-		tuples = append(tuples, append([]any{i}, cells[:]...))
+		wide := widenCells(cells, fixtureRow{})
+		if i%measureResignEvery == 0 {
+			wide[6] = "2024-06-30" // the resign_date cell, set by the UPDATE below
+		}
+		tuples = append(tuples, append([]any{i}, wide...))
 	}
 	hash := testContentHash(tuples)
 	batchID := queryString(t, e.pool, `INSERT INTO employee_import_batches (
