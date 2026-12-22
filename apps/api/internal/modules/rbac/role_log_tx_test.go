@@ -1,6 +1,10 @@
 package rbac_test
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 // BR-L8, S02 (security review T20, finding 2): PATCH /rbac/accounts/{id}/role writes its log row in the
 // transaction of the Role change, tagged with the companies of the account.
@@ -13,7 +17,10 @@ func TestBRL8_TheRoleChangeRowCarriesTheCompaniesOfTheAccount(t *testing.T) {
 
 	got := queryString(t, w.e.pool, `SELECT string_agg(COALESCE(company_id, '<none>'), ',' ORDER BY company_id) FROM logging_activities
 		WHERE description LIKE 'Akun %ditetapkan ke jabatan%'`)
-	if want := w.x + "," + w.y; got != want {
+	// The query orders by company id, and the ids are random: order the expected pair the same way.
+	pair := []string{w.x, w.y}
+	slices.Sort(pair)
+	if want := strings.Join(pair, ","); got != want {
 		t.Fatalf("role change rows carry %q, want one row for each company of the account (%q)", got, want)
 	}
 }

@@ -114,6 +114,31 @@ describe("API_PATHS", () => {
   });
 });
 
+describe("createApiClient: a text/csv body (calendar source upload, C-AC49)", () => {
+  it("sends the text as the body with Content-Type text/csv, and keeps the allowlist", async () => {
+    const { client, fetchSpy } = setup(() => envelope({ id: "r1" }, 201));
+    const csv = "date,kind,name\n2027-01-01,NATIONAL_HOLIDAY,Tahun Baru\n";
+    const data = await client.call("/api/app/calendar/source/csv", "post", { accessToken: "t", clientIp: "1.1.1.1", textBody: csv });
+    expect(data).toEqual({ id: "r1" });
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(String(url)).toBe(`${API_URL}/api/app/calendar/source/csv`);
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBe(csv);
+    expect(headersOf(init).get("Content-Type")).toBe("text/csv");
+    expect(headersOf(init).get("Authorization")).toBe("Bearer t");
+
+    await expect(
+      client.call("/api/app/calendar/source/csv", "get" as never, { clientIp: "1.1.1.1", textBody: csv }),
+    ).rejects.toBeInstanceOf(ApiPathError);
+  });
+
+  it("sends no Content-Type of its own for a call without a text body", async () => {
+    const { client, fetchSpy } = setup();
+    await client.call("/api/app/users", "get", { accessToken: "t", clientIp: "1.1.1.1" });
+    expect(headersOf(fetchSpy.mock.calls[0][1]).get("Content-Type")).toBeNull();
+  });
+});
+
 describe("X-Client-IP syntax (T21 finding 9, BR7)", () => {
   it("sends X-Client-IP only for a valid IPv4 or IPv6 address", async () => {
     for (const ip of ["203.0.113.9", "2001:db8::1"]) {

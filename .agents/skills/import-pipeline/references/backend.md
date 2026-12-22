@@ -18,6 +18,11 @@ apps/api/internal/modules/<module>/
 └─ import_test.go
 ```
 
+An import with its own job and cache may become the sub-package `modules/<module>/importer/` (rule A01,
+ADR 0038). It imports only the module `core/` and `store/`, never the module root, and the module
+`routes.go` mounts its routes. The archtest rules `subpackage-imports-core-and-store-only` and
+`subpackage-is-private-to-module` check this. Give its DB tests their own `dbtest` slot.
+
 A module never imports another module. Shared parse helpers live in `apps/api/internal/platform/`
 (A08, `AGENTS.md` → Coding guidelines 3): the planned `csvimport` and `importrun` packages
 (`docs/modules/import-platform/api.md`). Use them in place of the steps "Preview" 1 to 5 and the

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 )
@@ -167,6 +168,44 @@ func TestLoadAppliesDefaults(t *testing.T) {
 	}
 	if cfg.RedisHost != "127.0.0.1" || cfg.RedisPort != 6379 || cfg.RedisDB != 0 {
 		t.Fatalf("redis defaults wrong: %s:%d/%d", cfg.RedisHost, cfg.RedisPort, cfg.RedisDB)
+	}
+}
+
+// C-BR21, D01: the holiday source is process configuration. It is empty by default (not configured), the timeout is
+// 10s, and the size cap is 1 MiB. A value out of range stops the load.
+func TestLoadHolidaySource(t *testing.T) {
+	setRequired(t)
+	for _, name := range []string{"HOLIDAY_SOURCE_BASE_URL", "HOLIDAY_SOURCE_TIMEOUT", "HOLIDAY_SOURCE_MAX_BYTES"} {
+		t.Setenv(name, "")
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.HolidaySourceURL != "" || cfg.HolidaySourceTimeout != 10*time.Second || cfg.HolidaySourceMaxBytes != 1048576 {
+		t.Fatalf("defaults = %q, %s, %d", cfg.HolidaySourceURL, cfg.HolidaySourceTimeout, cfg.HolidaySourceMaxBytes)
+	}
+
+	t.Setenv("HOLIDAY_SOURCE_BASE_URL", "https://calendar.example.test/public/basic.ics")
+	t.Setenv("HOLIDAY_SOURCE_TIMEOUT", "30s")
+	t.Setenv("HOLIDAY_SOURCE_MAX_BYTES", "2097152")
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.HolidaySourceURL != "https://calendar.example.test/public/basic.ics" || cfg.HolidaySourceTimeout != 30*time.Second || cfg.HolidaySourceMaxBytes != 2097152 {
+		t.Fatalf("values = %q, %s, %d", cfg.HolidaySourceURL, cfg.HolidaySourceTimeout, cfg.HolidaySourceMaxBytes)
+	}
+
+	for name, value := range map[string]string{
+		"HOLIDAY_SOURCE_TIMEOUT": "0s", "HOLIDAY_SOURCE_MAX_BYTES": "10",
+	} {
+		t.Setenv(name, value)
+		if _, err := config.Load(); err == nil {
+			t.Errorf("%s=%s: Load succeeded, want an error", name, value)
+		}
+		t.Setenv("HOLIDAY_SOURCE_TIMEOUT", "10s")
+		t.Setenv("HOLIDAY_SOURCE_MAX_BYTES", "1048576")
 	}
 }
 

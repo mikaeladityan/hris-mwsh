@@ -1,0 +1,426 @@
+# Schemas of the Privacy notice module (docs/modules/privacy-notice/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names; parity compares them (D06).
+# A list puts `items`, `total`, `page`, `take`, and `query` inside `data` (the repo list shape, ADR 0026).
+# The lock is additive: a new response field is optional.
+
+# ----- Enums -----
+PrivacyNoticeStatus:
+  type: string
+  enum: [DRAFT, IN_REVIEW, PUBLISHED]
+
+PrivacyNoticeStepStatus:
+  type: string
+  enum: [WAITING, APPROVED, REJECTED, SKIPPED]
+
+PrivacyNoticeDecisionKind:
+  type: string
+  enum: [APPROVED, REJECTED]
+
+# Not a database enum: the two tabs of the version list.
+PrivacyNoticeScope:
+  type: string
+  enum: [all, waiting_me]
+
+# ----- Small shared shapes -----
+PrivacyNoticeTitle:
+  type: string
+  minLength: 1
+  maxLength: 200
+
+PrivacyNoticeBody:
+  type: string
+  minLength: 1
+  maxLength: 20000
+  description: Plain text. The service refuses a NUL byte (BR20); the spec has no pattern because Go RE2 has no `\u` escape.
+
+PrivacyNoticeContentHash:
+  type: string
+  pattern: "^[0-9a-f]{64}$"
+  description: The SHA-256 of the title and the body, 64 lower-case hexadecimal characters.
+
+PrivacyNoticeIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+PrivacyNoticeNamedRef:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+
+PrivacyNoticeApprovalStep:
+  type: object
+  required: [step_order, approver_permission, escalation_permission, time_limit_hours]
+  properties:
+    step_order:
+      type: integer
+      minimum: 1
+    approver_permission:
+      type: string
+    escalation_permission:
+      type: [string, "null"]
+    time_limit_hours:
+      type: [integer, "null"]
+      minimum: 1
+
+PrivacyNoticeApprovalWarning:
+  type: object
+  required: [code, step_order]
+  properties:
+    code:
+      type: string
+      enum: [NO_ACTIVE_HOLDER]
+    step_order:
+      type: integer
+      minimum: 1
+
+PrivacyNoticeApprovalFlow:
+  type: object
+  description: The preview of the effective `privacy_notice.publication` workflow for a draft (ADR 0038).
+  required: [steps, warnings]
+  properties:
+    steps:
+      type: array
+      items:
+        $ref: "#/PrivacyNoticeApprovalStep"
+    warnings:
+      type: array
+      items:
+        $ref: "#/PrivacyNoticeApprovalWarning"
+
+# ----- Version -----
+RequestPrivacyNoticeVersionCreate:
+  type: object
+  required: [title, body, company_ids, employee_type_ids, category_ids]
+  additionalProperties: false
+  properties:
+    title:
+      $ref: "#/PrivacyNoticeTitle"
+    body:
+      $ref: "#/PrivacyNoticeBody"
+    company_ids:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items:
+        $ref: "./common.yaml#/Guid"
+    employee_type_ids:
+      type: array
+      maxItems: 50
+      description: An empty list means all employee types.
+      items:
+        $ref: "./common.yaml#/Guid"
+    category_ids:
+      type: array
+      maxItems: 20
+      description: At least one category is needed at submit (api.md endpoint 6), not at save.
+      items:
+        $ref: "./common.yaml#/Guid"
+
+RequestPrivacyNoticeVersionUpdate:
+  type: object
+  description: Any field of the create body. Only a draft can change (409 `NOT_DRAFT`).
+  minProperties: 1
+  additionalProperties: false
+  properties:
+    title:
+      $ref: "#/PrivacyNoticeTitle"
+    body:
+      $ref: "#/PrivacyNoticeBody"
+    company_ids:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items:
+        $ref: "./common.yaml#/Guid"
+    employee_type_ids:
+      type: array
+      maxItems: 50
+      items:
+        $ref: "./common.yaml#/Guid"
+    category_ids:
+      type: array
+      maxItems: 20
+      items:
+        $ref: "./common.yaml#/Guid"
+
+RequestPrivacyNoticeSubmit:
+  type: object
+  required: [idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/PrivacyNoticeIdempotencyKey"
+
+RequestPrivacyNoticeReject:
+  type: object
+  required: [reason]
+  additionalProperties: false
+  properties:
+    reason:
+      type: string
+      minLength: 1
+      maxLength: 500
+
+ResponsePrivacyNoticeVersionListItem:
+  type: object
+  required:
+    - id
+    - version_no
+    - title
+    - status
+    - material
+    - companies
+    - current_step
+    - published_at
+    - ack_count
+    - audience_count
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    version_no:
+      type: [integer, "null"]
+      minimum: 1
+      description: Null for a draft that was never submitted.
+    title:
+      type: string
+    status:
+      $ref: "#/PrivacyNoticeStatus"
+    material:
+      type: [boolean, "null"]
+      description: Null until the first submit.
+    companies:
+      type: array
+      items:
+        $ref: "#/PrivacyNoticeNamedRef"
+    current_step:
+      type: [integer, "null"]
+      minimum: 1
+    published_at:
+      type: [string, "null"]
+      format: date-time
+    ack_count:
+      type: integer
+      minimum: 0
+    audience_count:
+      type: [integer, "null"]
+      minimum: 0
+      description: Set for a published version only.
+
+PrivacyNoticeCounts:
+  type: object
+  required: [waiting_me]
+  properties:
+    waiting_me:
+      type: integer
+      minimum: 0
+
+ResponsePrivacyNoticeVersionList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, counts, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponsePrivacyNoticeVersionListItem"
+        counts:
+          $ref: "#/PrivacyNoticeCounts"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponsePrivacyNoticeStep:
+  type: object
+  description: A step of the current round.
+  required: [round, step_order, approver_permission, status, due_at, decided_by, decided_at]
+  properties:
+    round:
+      type: integer
+      minimum: 1
+    step_order:
+      type: integer
+      minimum: 1
+    approver_permission:
+      type: string
+    status:
+      $ref: "#/PrivacyNoticeStepStatus"
+    due_at:
+      type: [string, "null"]
+      format: date-time
+    decided_by:
+      oneOf:
+        - $ref: "#/PrivacyNoticeNamedRef"
+        - type: "null"
+    decided_at:
+      type: [string, "null"]
+      format: date-time
+
+ResponsePrivacyNoticeHistory:
+  type: object
+  description: A decision of any round (BR22).
+  required: [round, step_order, actor, decision, reason, decided_at]
+  properties:
+    round:
+      type: integer
+      minimum: 1
+    step_order:
+      type: integer
+      minimum: 1
+    actor:
+      oneOf:
+        - $ref: "#/PrivacyNoticeNamedRef"
+        - type: "null"
+    decision:
+      $ref: "#/PrivacyNoticeDecisionKind"
+    reason:
+      type: [string, "null"]
+    decided_at:
+      type: string
+      format: date-time
+
+PrivacyNoticeAckSummary:
+  type: object
+  required: [ack_count, audience_count, not_acknowledged_count]
+  properties:
+    ack_count:
+      type: integer
+      minimum: 0
+    audience_count:
+      type: integer
+      minimum: 0
+    not_acknowledged_count:
+      type: integer
+      minimum: 0
+
+ResponsePrivacyNoticeVersion:
+  allOf:
+    - $ref: "#/ResponsePrivacyNoticeVersionListItem"
+    - type: object
+      required:
+        - body
+        - author
+        - submitted_at
+        - content_hash
+        - employee_types
+        - categories
+        - steps
+        - history
+        - approval_flow
+        - ack
+        - can_decide
+      properties:
+        body:
+          type: string
+        author:
+          oneOf:
+            - $ref: "#/PrivacyNoticeNamedRef"
+            - type: "null"
+        submitted_at:
+          type: [string, "null"]
+          format: date-time
+        content_hash:
+          oneOf:
+            - $ref: "#/PrivacyNoticeContentHash"
+            - type: "null"
+        employee_types:
+          type: array
+          description: An empty list means all employee types.
+          items:
+            $ref: "#/PrivacyNoticeNamedRef"
+        categories:
+          type: array
+          items:
+            $ref: "#/PrivacyNoticeNamedRef"
+        steps:
+          type: array
+          items:
+            $ref: "#/ResponsePrivacyNoticeStep"
+        history:
+          type: array
+          items:
+            $ref: "#/ResponsePrivacyNoticeHistory"
+        approval_flow:
+          oneOf:
+            - $ref: "#/PrivacyNoticeApprovalFlow"
+            - type: "null"
+          description: The preview for a draft; null for a version that is not a draft.
+        ack:
+          oneOf:
+            - $ref: "#/PrivacyNoticeAckSummary"
+            - type: "null"
+          description: Set for a published version only.
+        can_decide:
+          type: boolean
+
+# ----- Self-service (the shell banner and the notice page) -----
+PrivacyNoticeCurrentVersion:
+  type: object
+  required: [id, version_no, title, body, published_at, content_hash]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    version_no:
+      type: integer
+      minimum: 1
+    title:
+      type: string
+    body:
+      type: string
+    published_at:
+      type: string
+      format: date-time
+    content_hash:
+      $ref: "#/PrivacyNoticeContentHash"
+
+ResponseMePrivacyNotice:
+  type: object
+  description: >-
+    `applicable` is false for an account with no employee. The button is allowed only when `required` is true and
+    `compliant` is false (BR15).
+  required: [applicable, required, compliant, required_version_id, version, acknowledged_at]
+  properties:
+    applicable:
+      type: boolean
+    required:
+      type: boolean
+    compliant:
+      type: boolean
+    required_version_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    version:
+      oneOf:
+        - $ref: "#/PrivacyNoticeCurrentVersion"
+        - type: "null"
+    acknowledged_at:
+      type: [string, "null"]
+      format: date-time
+
+RequestMePrivacyNoticeAcknowledgement:
+  type: object
+  description: The body has no employee id. An unknown field answers 422 (BR12).
+  required: [version_id, content_hash]
+  additionalProperties: false
+  properties:
+    version_id:
+      $ref: "./common.yaml#/Guid"
+    content_hash:
+      $ref: "#/PrivacyNoticeContentHash"
+
+ResponseMePrivacyNoticeAcknowledgement:
+  type: object
+  required: [id, version_id, content_hash, acknowledged_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    version_id:
+      $ref: "./common.yaml#/Guid"
+    content_hash:
+      $ref: "#/PrivacyNoticeContentHash"
+    acknowledged_at:
+      type: string
+      format: date-time

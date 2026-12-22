@@ -44,6 +44,8 @@ export type CallOptions<P extends ApiPath, M extends MethodsOf<P>> = {
   body?: JsonBodyOf<Operation<P, M>>;
   /** A multipart body (a file upload). The wrapper sets no `Content-Type`: `fetch` adds the boundary. Not with `body`. */
   formData?: FormData;
+  /** A `text/csv` body (the holiday source upload, `calendar/api.md` endpoint 18). Not with `body` or `formData`. */
+  textBody?: string;
 };
 
 export type ApiClientDeps = {
@@ -108,11 +110,12 @@ export function createApiClient(deps: ApiClientDeps) {
       if (isIP(options.clientIp) !== 0) headers.set(BFF_CLIENT_IP_HEADER, options.clientIp);
       if (options.accessToken) headers.set("Authorization", `Bearer ${options.accessToken}`);
       if (hasBody) headers.set("Content-Type", "application/json");
+      else if (options.textBody !== undefined) headers.set("Content-Type", "text/csv");
 
       return doFetch(url.toString(), {
         method: method.toUpperCase(),
         headers,
-        body: hasBody ? JSON.stringify(options.body) : options.formData,
+        body: hasBody ? JSON.stringify(options.body) : (options.textBody ?? options.formData),
         redirect: "error",
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
