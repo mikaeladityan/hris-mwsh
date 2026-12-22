@@ -54,7 +54,7 @@ Notifikasi @title
 | Empty | "Belum ada notifikasi." | - | - | - |
 | Load error | "Notifikasi gagal dimuat." with `Coba lagi` | refetch the list | - | - |
 
-## Web Push device control (planned)
+## Web Push device control
 
 Added by the Web Push job (plan: [2026-12-22-web-push](../../plans/2026-12-22-web-push.md)). The control sits in the footer of the popover
 `Notifikasi`. It is not a page and not a dialog. Requirements: BR36, BR45, BR46. Client code: `apps/web/src/features/me/notification/`
@@ -99,7 +99,7 @@ flowchart LR
 | on | This browser has a row of this account | text "Notifikasi perangkat aktif." and the button `Matikan Notifikasi Perangkat` |
 
 Toasts: success on enable "Notifikasi perangkat diaktifkan."; success on disable "Notifikasi perangkat dimatikan.";
-error "Notifikasi perangkat gagal diaktifkan. Coba lagi."; device limit "Batas 10 perangkat tercapai. Matikan notifikasi di perangkat lain."; key
+error "Notifikasi perangkat gagal diaktifkan. Coba lagi."; device limit "Batas 3 perangkat tercapai. Matikan notifikasi di perangkat lain."; key
 mismatch "Pengaturan notifikasi berubah. Muat ulang halaman, lalu coba lagi."
 
 ```wireframe

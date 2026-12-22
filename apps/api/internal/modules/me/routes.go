@@ -9,13 +9,22 @@ package me
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
-type handler struct{ svc *service }
+type handler struct {
+	svc *service
+	// vapidPublicKey, reader, and zone serve GET /push/config and the register route. An empty key or a
+	// nil reader means push is off.
+	vapidPublicKey string
+	reader         *settings.Reader
+	zone           *time.Location
+}
 
 // decodeBody reads a JSON body that the request validator accepted already.
 func decodeBody(r *http.Request, into any) error {
@@ -31,7 +40,10 @@ func decodeBody(r *http.Request, into any) error {
 // act-as-capability, the body limit), the request validator, the handler. The validator never runs before
 // the 401 of authenticate or the 403 of a guard.
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := &handler{svc: newService(d)}
+	h := &handler{svc: newService(d), vapidPublicKey: d.Config.VAPIDPublicKey, zone: pushZone(d.Config.BusinessTimeZone)}
+	if d.Pusher != nil {
+		h.reader = d.Pusher.Reader
+	}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, guards ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive}, guards...)
@@ -42,6 +54,8 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	capability := d.Guard.RequireActAsCapability
 	photoBody := middleware.BodyLimit(maxPhotoBody, "Ukuran multipart foto melebihi batas")
 	signatureBody := middleware.BodyLimit(maxSignatureBody, "Ukuran multipart tanda tangan melebihi batas")
+	pushBody := middleware.BodyLimit(maxPushBody, "Ukuran body langganan notifikasi melebihi batas")
+	pushRegisterLimit := middleware.RateLimit(pushRegisterLimiter(d))
 
 	route("GET /api/app/me", h.getProfile)
 	route("PATCH /api/app/me", h.updateProfile, forbid)
@@ -68,4 +82,9 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET /api/app/me/signature", h.getSignature)
 	route("POST /api/app/me/signature", h.uploadSignature, forbid, signatureBody)
 	route("DELETE /api/app/me/signature", h.deleteSignature, forbid)
+
+	route("GET /api/app/me/push/config", h.pushConfig)
+	route("PUT /api/app/me/push/subscriptions", h.registerPush, forbid, pushRegisterLimit, pushBody)
+	route("GET /api/app/me/push/subscriptions/{endpoint_hash}", h.getPushSubscription)
+	route("DELETE /api/app/me/push/subscriptions/{endpoint_hash}", h.deletePushSubscription, forbid)
 }

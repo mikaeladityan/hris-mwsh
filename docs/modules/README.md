@@ -15,7 +15,7 @@ them in full.
 | `settings` | implemented | Business parameters with scoped, effective-dated versions; maker–checker; approval workflows; templates; master data (companies, locations, reference lists); company access (ADR 0035, ADR 0036) | [`settings/`](settings/README.md) |
 | `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
 | `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/` |
-| `me/notification` | implemented; Web Push designed, planned (Full tier) | Topbar bell: own notifications, unread count, mark read; modules write through `platform/notify`. Web Push adds a device notification: subscriptions, River send jobs, Settings parameters | [`notification/`](notification/README.md) |
+| `me/notification` | implemented (with Web Push) | Topbar bell: own notifications, unread count, mark read; modules write through `platform/notify`. Web Push adds a device notification: subscriptions, River send jobs, Settings parameters | [`notification/`](notification/README.md) |
 | `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/`; new: [`activity-log/`](activity-log/README.md) (365-day retention, manual clean limit: implemented) |
 | `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |

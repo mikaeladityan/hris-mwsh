@@ -39,7 +39,7 @@ state.
 
 The in-app write runs in the writer's transaction and needs no job. Web Push adds two River jobs (below).
 
-## Web Push flows (planned)
+## Web Push flows
 
 ### Verified protocol facts (from the RFC text, 2026-12-22)
 
@@ -109,8 +109,8 @@ No job is inserted when the list `notification.push_types` is empty or lacks the
 
 | Name | Job kind constant (`platform/jobs/jobs.go`) | Args (J04: ids only) | Trigger | Unique rule / idempotency | Retry | Status |
 |---|---|---|---|---|---|---|
-| Push fan-out | `notification_push_fanout` | `notification_ids` | `InsertAndPush`, same transaction | none needed: it only inserts send jobs, and the send jobs are unique | River default | planned |
-| Push send | `notification_push_send` | `notification_id`, `subscription_id` | the fan-out worker | River unique by args (J03): one push per notification and subscription | River default back-off, `MaxAttempts` set in the plan; the worker cancels at the deadline | planned |
+| Push fan-out | `notification_push_fanout` | `notification_ids` | `InsertAndPush`, same transaction | none needed: it only inserts send jobs, and the send jobs are unique | River default | implemented |
+| Push send | `notification_push_send` | `notification_id`, `subscription_id` | the fan-out worker | River unique by args (J03): one push per notification and subscription | River default back-off, `MaxAttempts` set in the plan; the worker cancels at the deadline | implemented |
 
 Deadline: `notification.created_at + notification.push_ttl_seconds`. A job that wakes after the deadline ends with `river.JobCancel` and one `slog` line (J05).
 The `TTL` header is the seconds left to the deadline, at least 1. `Urgency` is `normal` (A5). No `Topic`: each notification shows on its own.

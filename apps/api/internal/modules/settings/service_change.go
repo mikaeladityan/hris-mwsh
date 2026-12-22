@@ -158,7 +158,15 @@ func (s *Service) notifyTemplate(ctx context.Context, tx pgx.Tx, q *store.Querie
 		return err
 	}
 	title := truncateRunes(renderTemplate(tpl.Title, vars), 200)
-	return notify.Insert(ctx, tx, accountIDs, title, renderTemplate(tpl.Body, vars), link)
+	// A nil pusher writes the rows only: the process has no VAPID keys or no River client (BR42).
+	return s.pusher.InsertAndPush(ctx, tx, today, accountIDs, title, renderTemplate(tpl.Body, vars), link)
+}
+
+// WithPusher sets the pusher that adds a push job to each notification (BR34). It returns the service.
+// A nil pusher is valid: the notifications are written and no push work exists.
+func (s *Service) WithPusher(p *notify.Pusher) *Service {
+	s.pusher = p
+	return s
 }
 
 // effectiveTemplate loads the notification template text that is in force on the business day.

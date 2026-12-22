@@ -441,7 +441,7 @@ export interface paths {
         get?: never;
         /**
          * Register or refresh the Web Push subscription of this browser
-         * @description Upsert by endpoint. A repeat of an own endpoint answers 200 and changes only the keys and `updated_at`. An endpoint that another account owns moves to the caller. A new endpoint for an account that holds 10 other subscriptions answers 422 `PUSH_DEVICE_LIMIT`. An `application_server_key` that differs from the configured VAPID public key answers 422 `PUSH_KEY_MISMATCH`. The route has a per-account rate limit (429).
+         * @description Upsert by endpoint. A repeat of an own endpoint answers 200 and changes only the keys and `updated_at`. An endpoint that another account owns moves to the caller. A new endpoint for an account that holds 3 other subscriptions answers 422 `PUSH_DEVICE_LIMIT`. An `application_server_key` that differs from the configured VAPID public key answers 422 `PUSH_KEY_MISMATCH`. The route has a per-account rate limit (429).
          */
         put: operations["meRegisterPushSubscription"];
         post?: never;
@@ -3570,7 +3570,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
-            /** @description The body failed validation (`VALIDATION_ERROR`, with `details`), the account holds 10 other subscriptions (`PUSH_DEVICE_LIMIT`), or the `application_server_key` differs from the configured VAPID public key (`PUSH_KEY_MISMATCH`). */
+            /** @description The body failed validation (`VALIDATION_ERROR`, with `details`), the account holds 3 other subscriptions (`PUSH_DEVICE_LIMIT`), or the `application_server_key` differs from the configured VAPID public key (`PUSH_KEY_MISMATCH`). */
             422: {
                 headers: {
                     [name: string]: unknown;
