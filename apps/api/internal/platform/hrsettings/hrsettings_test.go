@@ -33,7 +33,7 @@ var wantSeeds = map[string]string{
 	"employee.password_change.deadline_days":      `30`,
 	"employee.username.self_change_interval_days": `90`,
 	"employee.number.format":                      `{"width":4}`,
-	"employee.required_fields":                    `{"fields":["birth_date","phone","personal_email"]}`,
+	"employee.required_fields":                    `{"fields":["birth_date","phone"]}`,
 	"organization.assignment.priority":            `{"PRIMARY":1,"TEMPORARY":2,"BUSINESS_TRAVEL":3}`,
 	"organization.contract.expiry_window_days":    `30`,
 	"organization.assignment.backdate_max_days":   `90`,
@@ -181,7 +181,7 @@ func TestPolicyReadsTheEmployeeNumberWidthAndTheRequiredFields(t *testing.T) {
 		t.Fatalf("number width = %d, err = %v; want 4", got, err)
 	}
 	fields, err := p.RequiredFields(ctx, pool, on)
-	if err != nil || strings.Join(fields, ",") != "birth_date,phone,personal_email" {
+	if err != nil || strings.Join(fields, ",") != "birth_date,phone" {
 		t.Fatalf("required fields = %v, err = %v; want the seed list", fields, err)
 	}
 

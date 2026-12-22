@@ -281,7 +281,7 @@ func TestE_AC14_TheFormConfigListsTheAlwaysRequiredFieldsAndTheSettingsList(t *t
 	strictData(t, rec, &out)
 	always := []string{"company_id", "full_name", "join_date", "division_id", "position_id",
 		"location_id", "employee_type_id", "work_arrangement_id"}
-	for _, field := range append(always, "birth_date", "phone", "personal_email") {
+	for _, field := range append(always, "birth_date", "phone") {
 		if !slices.Contains(out.RequiredFields, field) {
 			t.Fatalf("required_fields = %v, want %q in it", out.RequiredFields, field)
 		}

@@ -140,7 +140,7 @@ func RegisterCatalog(reg *settings.Registry) error {
 			ValueSchema: json.RawMessage(`{"type":"object","required":["fields"],"additionalProperties":false,` +
 				`"properties":{"fields":{"type":"array","uniqueItems":true,` +
 				`"items":{"enum":["birth_date","gender","phone","personal_email"]}}}}`),
-			FirstValue:  json.RawMessage(`{"fields":["birth_date","phone","personal_email"]}`),
+			FirstValue:  json.RawMessage(`{"fields":["birth_date","phone"]}`),
 			ScopeLevels: global,
 		},
 		{

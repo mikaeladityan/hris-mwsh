@@ -490,6 +490,37 @@ func TestStageImportTalenta(t *testing.T) {
 	wantCode(t, err, http.StatusBadRequest, employee.CodeImportHeaderInvalid)
 }
 
+// BR9, BR43, BR45: the default seed of `employee.required_fields` has no personal email, so a Talenta row with no
+// email and no personal email passes the required check. The list set here equals the catalog seed, which
+// `hrsettings_test.go` pins; a template database seeded before the change would keep the old stored value.
+func TestStageImportTalentaRowWithoutEmailPassesTheDefaultRequiredFields(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+	e.setSetting("employee.required_fields", `{"fields":["birth_date","phone"]}`)
+
+	header := employee.TalentaHeaders()
+	row := map[string]string{
+		"Employee ID": "TAL-NOEMAIL", "Full Name": "Tika Wulandari", "Organization": e.division, "Job Position": e.position,
+		"Join Date": "2026-12-22", "Status Employee": "TEST_ET", "Birth Date": "1992-02-02", "Mobile Phone": "081234567890",
+		"Branch Name": "LMDL",
+	}
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	_ = w.Write(header)
+	record := make([]string, len(header))
+	for i, h := range header {
+		record[i] = row[h]
+	}
+	_ = w.Write(record)
+	w.Flush()
+
+	batch, err := e.svc.StageImport(ctx, employee.StageImportInput{File: buf.Bytes(), CompanyCode: "mdl", WorkArrangement: "full_wfo"})
+	if err != nil {
+		t.Fatalf("talenta upload: %v", err)
+	}
+	e.wantRow(e.stagedRows(batch.Id), 1, "READY", "", "")
+}
+
 // AC97, AC98, AB29: the creation of positions and Jabatan at preview. No key is an error; the keys give warnings and
 // the flags; a missing division is an error; the limit counts new position names; a name that matches an existing
 // position (without case) creates nothing.
