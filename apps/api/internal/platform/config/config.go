@@ -58,6 +58,11 @@ type Config struct {
 	// LogValue leave it out, and a refusal names the variable, never the value.
 	NewAccountDefaultPassword string `env:"NEW_ACCOUNT_DEFAULT_PASSWORD"`
 
+	// ImportCredentialKey is the key that encrypts the credential file of an import (employee BR55): 32 bytes in
+	// standard base64. The API and the worker need it: Load requires it. No log or error holds it (S03): String and
+	// LogValue leave it out, and a refusal names the variable, never the value.
+	ImportCredentialKey string `env:"IMPORT_CREDENTIAL_KEY"`
+
 	// CORSOrigins is the comma-separated list of origins that the origin guard of refresh and logout
 	// accepts (x-guards: origin). Read it through AllowedOrigins.
 	CORSOrigins string `env:"CORS_ORIGINS"`
@@ -91,6 +96,9 @@ type Config struct {
 func (c Config) PushEnabled() bool { return c.VAPIDPublicKey != "" }
 
 const minBFFSecretLen = 32
+
+// importCredentialKeyBytes is the size of the key of the credential file (AES-256).
+const importCredentialKeyBytes = 32
 
 var pasetoKeyPattern = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 
@@ -170,6 +178,9 @@ func (c Config) validate() error {
 	}
 	if c.S3PresignedTTLSec <= 0 {
 		return fmt.Errorf("S3_PRESIGNED_TTL_SEC must be positive")
+	}
+	if key, err := base64.StdEncoding.DecodeString(c.ImportCredentialKey); err != nil || len(key) != importCredentialKeyBytes {
+		return fmt.Errorf("IMPORT_CREDENTIAL_KEY is required: it must be %d bytes encoded as standard base64", importCredentialKeyBytes)
 	}
 	if err := c.checkDefaultPassword(); err != nil {
 		return err

@@ -24,17 +24,20 @@ func TestMain(m *testing.M) {
 	os.Exit(dbtest.Run(m, "hrsettings"))
 }
 
-// The nine keys and their first values (plan N8 and the employee-import plan T8, start bundle of 2026-12-22).
+// The twelve keys and their first values (plan N8 and the employee-import plan T8 rework, r2 of 2026-12-23).
 var wantSeeds = map[string]string{
-	"employee.import.max_rows":                   `500`,
-	"employee.import.retention_days":             `30`,
-	"employee.password_change.deadline_days":     `30`,
-	"employee.number.format":                     `{"width":4}`,
-	"employee.required_fields":                   `{"fields":["birth_date","phone","personal_email"]}`,
-	"organization.assignment.priority":           `{"PRIMARY":1,"TEMPORARY":2,"BUSINESS_TRAVEL":3}`,
-	"organization.contract.expiry_window_days":   `30`,
-	"organization.assignment.backdate_max_days":  `90`,
-	"organization.contract.fixed_term_max_years": `5`,
+	"employee.import.max_rows":                    `1000`,
+	"employee.import.expiry_days":                 `7`,
+	"employee.import.max_new_positions":           `20`,
+	"employee.import.credential_ttl_hours":        `24`,
+	"employee.password_change.deadline_days":      `30`,
+	"employee.username.self_change_interval_days": `90`,
+	"employee.number.format":                      `{"width":4}`,
+	"employee.required_fields":                    `{"fields":["birth_date","phone","personal_email"]}`,
+	"organization.assignment.priority":            `{"PRIMARY":1,"TEMPORARY":2,"BUSINESS_TRAVEL":3}`,
+	"organization.contract.expiry_window_days":    `30`,
+	"organization.assignment.backdate_max_days":   `90`,
+	"organization.contract.fixed_term_max_years":  `5`,
 }
 
 func registry(t *testing.T) *settings.Registry {
@@ -48,14 +51,18 @@ func registry(t *testing.T) *settings.Registry {
 
 func compact(s string) string { return strings.NewReplacer(" ", "", "\n", "", "\t", "").Replace(s) }
 
-// BR19, BR25: the catalog holds exactly the nine keys, each with its seed, a global scope, and no approval flow.
-func TestRegisterCatalogHoldsTheNineKeysWithTheirSeeds(t *testing.T) {
+// BR19, BR25: the catalog holds exactly the twelve keys, each with its seed, a global scope, and no approval flow.
+// The key of r1, employee.import.retention_days, is gone (BR36 r2: no retention window).
+func TestRegisterCatalogHoldsTheTwelveKeysWithTheirSeeds(t *testing.T) {
 	got := map[string]settings.Parameter{}
 	for _, p := range registry(t).Parameters() {
 		got[p.Key.String()] = p
 	}
 	if len(got) != len(wantSeeds) {
 		t.Fatalf("parameters = %d, want %d", len(got), len(wantSeeds))
+	}
+	if _, ok := got["employee.import.retention_days"]; ok {
+		t.Fatal("employee.import.retention_days is still in the catalog, want it removed")
 	}
 	for key, seed := range wantSeeds {
 		p, ok := got[key]
@@ -82,7 +89,10 @@ func TestE_AC31_O_AC36_TheArchtestNamesAKeyThatTheCatalogLacks(t *testing.T) {
 		{"employee.number.format", "KeyEmployeeNumberFormat"},
 		{"organization.contract.expiry_window_days", "KeyContractExpiryWindowDays"},
 		{"employee.import.max_rows", "KeyEmployeeImportMaxRows"},
-		{"employee.import.retention_days", "KeyEmployeeImportRetentionDays"},
+		{"employee.import.expiry_days", "KeyEmployeeImportExpiryDays"},
+		{"employee.import.max_new_positions", "KeyEmployeeImportMaxNewPositions"},
+		{"employee.import.credential_ttl_hours", "KeyEmployeeImportCredentialTTLHours"},
+		{"employee.username.self_change_interval_days", "KeyEmployeeUsernameSelfChangeIntervalDays"},
 		{"employee.password_change.deadline_days", "KeyEmployeePasswordChangeDeadlineDays"},
 	} {
 		clean := t.TempDir()
@@ -208,7 +218,8 @@ func TestPolicyFailsClosedWhenNoValueExists(t *testing.T) {
 	}
 }
 
-// The bounds of settings/README.md: max_rows 1 to 2000, retention_days 1 to 365, deadline_days 1 to 365.
+// The bounds of settings/README.md: max_rows 1 to 2000, expiry_days 1 to 30, max_new_positions 0 to 200,
+// credential_ttl_hours 1 to 72, deadline_days 1 to 365, username interval 0 to 365.
 // The catalog refuses a first value outside them, so a deployment cannot start with a wrong seed, and the
 // value schema that Settings uses for every later write is the same schema.
 func TestImportParametersRefuseAValueOutsideTheirBounds(t *testing.T) {
@@ -221,8 +232,11 @@ func TestImportParametersRefuseAValueOutsideTheirBounds(t *testing.T) {
 		min, max int
 	}{
 		{"employee.import.max_rows", 1, 2000},
-		{"employee.import.retention_days", 1, 365},
+		{"employee.import.expiry_days", 1, 30},
+		{"employee.import.max_new_positions", 0, 200},
+		{"employee.import.credential_ttl_hours", 1, 72},
 		{"employee.password_change.deadline_days", 1, 365},
+		{"employee.username.self_change_interval_days", 0, 365},
 	} {
 		p, ok := byKey[c.key]
 		if !ok {
@@ -253,7 +267,7 @@ func TestImportParametersRefuseAValueOutsideTheirBounds(t *testing.T) {
 	}
 }
 
-// A second run of the catalog sync writes no second version of the three new keys: the first value is written once.
+// A second run of the catalog sync writes no second version of the six keys: the first value is written once.
 func TestImportParametersGetOneVersionAndASecondSyncWritesNoMore(t *testing.T) {
 	_, pool := policyFixture(t) // the fixture ran the first sync
 	ctx := context.Background()
@@ -268,7 +282,11 @@ func TestImportParametersGetOneVersionAndASecondSyncWritesNoMore(t *testing.T) {
 	if got.SeededParameterVersions != 0 {
 		t.Fatalf("second sync seeded %d versions, want 0", got.SeededParameterVersions)
 	}
-	for _, key := range []string{"employee.import.max_rows", "employee.import.retention_days", "employee.password_change.deadline_days"} {
+	for _, key := range []string{
+		"employee.import.max_rows", "employee.import.expiry_days", "employee.import.max_new_positions",
+		"employee.import.credential_ttl_hours", "employee.password_change.deadline_days",
+		"employee.username.self_change_interval_days",
+	} {
 		var n int
 		if err := pool.QueryRow(ctx, `SELECT count(*) FROM settings_parameter_versions WHERE parameter_key = $1`, key).Scan(&n); err != nil {
 			t.Fatal(err)
@@ -279,33 +297,46 @@ func TestImportParametersGetOneVersionAndASecondSyncWritesNoMore(t *testing.T) {
 	}
 }
 
-// BR19 pattern: the Policy reads the three new numbers from Settings and holds no default. With no version, each read is an error.
+// BR19 pattern: the Policy reads the six numbers from Settings and holds no default. With no version, each read is an error.
 func TestPolicyReadsTheImportAndDeadlineNumbersAndFailsClosed(t *testing.T) {
 	p, pool := policyFixture(t)
 	ctx := context.Background()
 	on := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
 
-	if got, err := p.ImportMaxRows(ctx, pool, on); err != nil || got != 500 {
-		t.Fatalf("import max rows = %d, err = %v; want 500", got, err)
-	}
-	if got, err := p.ImportRetentionDays(ctx, pool, on); err != nil || got != 30 {
-		t.Fatalf("import retention days = %d, err = %v; want 30", got, err)
-	}
-	if got, err := p.PasswordDeadlineDays(ctx, pool, on); err != nil || got != 30 {
-		t.Fatalf("password deadline days = %d, err = %v; want 30", got, err)
+	for _, c := range []struct {
+		name string
+		read func(*hrsettings.Policy) (int, error)
+		want int
+	}{
+		{"import max rows", func(p *hrsettings.Policy) (int, error) { return p.ImportMaxRows(ctx, pool, on) }, 1000},
+		{"import expiry days", func(p *hrsettings.Policy) (int, error) { return p.ImportExpiryDays(ctx, pool, on) }, 7},
+		{"import max new positions", func(p *hrsettings.Policy) (int, error) { return p.ImportMaxNewPositions(ctx, pool, on) }, 20},
+		{"import credential ttl hours", func(p *hrsettings.Policy) (int, error) { return p.ImportCredentialTTLHours(ctx, pool, on) }, 24},
+		{"password deadline days", func(p *hrsettings.Policy) (int, error) { return p.PasswordDeadlineDays(ctx, pool, on) }, 30},
+		{"username self change interval days", func(p *hrsettings.Policy) (int, error) { return p.UsernameSelfChangeIntervalDays(ctx, pool, on) }, 90},
+	} {
+		if got, err := c.read(p); err != nil || got != c.want {
+			t.Fatalf("%s = %d, err = %v; want %d", c.name, got, err, c.want)
+		}
 	}
 
 	if _, err := pool.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key LIKE 'employee.%'`); err != nil {
 		t.Fatal(err)
 	}
 	fresh := hrsettings.NewPolicy(settings.NewReader())
-	if _, err := fresh.ImportMaxRows(ctx, pool, on); err == nil {
-		t.Fatal("import max rows: want an error when no value exists")
-	}
-	if _, err := fresh.ImportRetentionDays(ctx, pool, on); err == nil {
-		t.Fatal("import retention days: want an error when no value exists")
-	}
-	if _, err := fresh.PasswordDeadlineDays(ctx, pool, on); err == nil {
-		t.Fatal("password deadline days: want an error when no value exists")
+	for _, c := range []struct {
+		name string
+		read func(*hrsettings.Policy) (int, error)
+	}{
+		{"import max rows", func(p *hrsettings.Policy) (int, error) { return p.ImportMaxRows(ctx, pool, on) }},
+		{"import expiry days", func(p *hrsettings.Policy) (int, error) { return p.ImportExpiryDays(ctx, pool, on) }},
+		{"import max new positions", func(p *hrsettings.Policy) (int, error) { return p.ImportMaxNewPositions(ctx, pool, on) }},
+		{"import credential ttl hours", func(p *hrsettings.Policy) (int, error) { return p.ImportCredentialTTLHours(ctx, pool, on) }},
+		{"password deadline days", func(p *hrsettings.Policy) (int, error) { return p.PasswordDeadlineDays(ctx, pool, on) }},
+		{"username self change interval days", func(p *hrsettings.Policy) (int, error) { return p.UsernameSelfChangeIntervalDays(ctx, pool, on) }},
+	} {
+		if _, err := c.read(fresh); err == nil {
+			t.Fatalf("%s: want an error when no value exists", c.name)
+		}
 	}
 }
