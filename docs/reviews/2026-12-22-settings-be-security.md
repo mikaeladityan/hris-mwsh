@@ -182,6 +182,6 @@ New nit found while testing item 1 (not fixed, no double effect):
 
 Remediation: items 1, 2 and 4 fixed and tested. Item 3 and item 6 are open as 🟢 nits with a proposal. No 🔴 and no 🟡 finding exists.
 
-Re-review: scan `bun run check:security -- --base d6d69ec --head HEAD`, exit 0: `security-quality: PASS`. After the fixes: `bun run --cwd apps/api gate` exit 0; `go test -race -count=1 ./internal/modules/settings/... ./internal/modules/rbac/... ./cmd/worker/... ./internal/app/...` exit 0; `bun run --cwd apps/api typecheck` exit 0; `bun run check:parity` exit 0.
+Re-review: scan `bun run check:security -- --base d6d69ec --head HEAD`, exit 0: `security-quality: PASS (76 changed files, 1 security scope(s))`. After the fixes: `bun run --cwd apps/api gate` exit 0; `go test -race -count=1 ./internal/modules/settings/... ./internal/modules/rbac/... ./cmd/worker/... ./internal/app/...` exit 0; `bun run --cwd apps/api typecheck` exit 0; `bun run check:parity` exit 0.
 
 Status: PASS
