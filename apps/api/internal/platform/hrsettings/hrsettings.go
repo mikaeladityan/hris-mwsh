@@ -1,5 +1,5 @@
-// Package hrsettings holds the six Settings parameters of the hr-core job (employee and organization) and the
-// Policy that reads them. It is a platform package, so the employee and organization modules both use it
+// Package hrsettings holds the nine Settings parameters of the hr-core and employee-import jobs (employee and
+// organization) and the Policy that reads them. It is a platform package, so the employee and organization modules both use it
 // with no module-to-module import (A02, A04, A08). The code holds no value (BR25): every number below is a
 // first value that the catalog sync writes once, and HR changes it in Settings.
 package hrsettings
@@ -15,8 +15,14 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
-// The six keys. Each is declared in RegisterCatalog (BR35).
+// The nine keys. Each is declared in RegisterCatalog (BR35).
 var (
+	// KeyEmployeeImportMaxRows is the most data rows that one employee import file may hold (employee BR24).
+	KeyEmployeeImportMaxRows = settings.NewKey("employee.import.max_rows")
+	// KeyEmployeeImportRetentionDays is how many days a final import batch keeps its staged rows (employee BR36).
+	KeyEmployeeImportRetentionDays = settings.NewKey("employee.import.retention_days")
+	// KeyEmployeePasswordChangeDeadlineDays is how many days an account may keep the default password (employee BR37).
+	KeyEmployeePasswordChangeDeadlineDays = settings.NewKey("employee.password_change.deadline_days")
 	// KeyEmployeeNumberFormat is {"width": 1..9}: the digits of the per-company sequence of an employee number.
 	KeyEmployeeNumberFormat = settings.NewKey("employee.number.format")
 	// KeyEmployeeRequiredFields is {"fields": [...]}: the optional employee fields that a create needs.
@@ -36,6 +42,42 @@ var (
 func RegisterCatalog(reg *settings.Registry) error {
 	global := []settings.ScopeLevel{settings.LevelGlobal}
 	params := []settings.Parameter{
+		{
+			Key:         KeyEmployeeImportMaxRows,
+			OwnerModule: "employee",
+			Name:        "Batas baris impor karyawan",
+			Description: "Jumlah baris data paling banyak dalam satu berkas impor karyawan.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "rows",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":2000}`),
+			Limits:      json.RawMessage(`{"min":1,"max":2000}`),
+			FirstValue:  json.RawMessage(`500`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyEmployeeImportRetentionDays,
+			OwnerModule: "employee",
+			Name:        "Masa simpan baris impor karyawan",
+			Description: "Jumlah hari baris sementara dari batch impor yang sudah selesai disimpan sebelum dihapus.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "days",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":365}`),
+			Limits:      json.RawMessage(`{"min":1,"max":365}`),
+			FirstValue:  json.RawMessage(`30`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyEmployeePasswordChangeDeadlineDays,
+			OwnerModule: "employee",
+			Name:        "Batas hari ganti password default",
+			Description: "Jumlah hari paling lama akun boleh memakai password default sebelum akun dinonaktifkan.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "days",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":365}`),
+			Limits:      json.RawMessage(`{"min":1,"max":365}`),
+			FirstValue:  json.RawMessage(`30`),
+			ScopeLevels: global,
+		},
 		{
 			Key:         KeyEmployeeNumberFormat,
 			OwnerModule: "employee",
@@ -157,6 +199,22 @@ func (p *Policy) FixedTermMaxYears(ctx context.Context, d placement.DBTX, busine
 // ExpiryWindowDays returns W of organization BR22.
 func (p *Policy) ExpiryWindowDays(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
 	return p.integer(ctx, d, KeyContractExpiryWindowDays, businessDate)
+}
+
+// ImportMaxRows returns the row limit of one import file (employee BR24). A missing value is an error: the code
+// holds no default (BR19).
+func (p *Policy) ImportMaxRows(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeeImportMaxRows, businessDate)
+}
+
+// ImportRetentionDays returns the days that a final import batch keeps its staged rows (employee BR36).
+func (p *Policy) ImportRetentionDays(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeeImportRetentionDays, businessDate)
+}
+
+// PasswordDeadlineDays returns the days that an account may keep the default password (employee BR37).
+func (p *Policy) PasswordDeadlineDays(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyEmployeePasswordChangeDeadlineDays, businessDate)
 }
 
 // NumberWidth returns the digits of the per-company sequence of an employee number (employee BR3). A missing
