@@ -107,7 +107,7 @@ func (s *Service) decide(ctx context.Context, id string, decision approval.Decis
 		if err != nil {
 			return err
 		}
-		rows, err := q.ListStepsOfRound(ctx, store.ListStepsOfRoundParams{VersionID: id, Round: int32(v.SubmitRound)})
+		rows, err := q.ListStepsOfRound(ctx, store.ListStepsOfRoundParams{VersionID: id, Round: int32(v.SubmitRound)}) //nolint:gosec // the submit round is a small count of submits
 		if err != nil {
 			return err
 		}
@@ -137,7 +137,7 @@ func (s *Service) decide(ctx context.Context, id string, decision approval.Decis
 			return mapAdvanceError(err)
 		}
 
-		round := int32(v.SubmitRound)
+		round := int32(v.SubmitRound) //nolint:gosec // the submit round is a small count of submits
 		status, kind, label := store.PrivacyNoticeStepStatusAPPROVED, store.PrivacyNoticeDecisionKindAPPROVED, decisionLabelApproved
 		if decision == approval.DecisionReject {
 			status, kind, label = store.PrivacyNoticeStepStatusREJECTED, store.PrivacyNoticeDecisionKindREJECTED, decisionLabelRejected
@@ -232,7 +232,7 @@ func (s *Service) finishPublish(ctx context.Context, tx pgx.Tx, q *store.Queries
 // key (BR17). A step with no holder any more sends none: the escalation covers it.
 func (s *Service) openNextStep(ctx context.Context, tx pgx.Tx, q *store.Queries, v Version, round int32, next int,
 	rows []store.ListStepsOfRoundRow, vars map[string]string, today time.Time) error {
-	if _, err := q.StartStep(ctx, store.StartStepParams{VersionID: v.ID, Round: round, StepOrder: int16(next)}); err != nil {
+	if _, err := q.StartStep(ctx, store.StartStepParams{VersionID: v.ID, Round: round, StepOrder: int16(next)}); err != nil { //nolint:gosec // a step order is 1 to 3
 		return fmt.Errorf("start step %d: %w", next, err)
 	}
 	var nextRow store.ListStepsOfRoundRow

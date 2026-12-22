@@ -296,7 +296,7 @@ func (s *Service) ListSourceRuns(ctx context.Context) ([]SourceRun, error) {
 // ListSourceDays returns the days of the latest SUCCEEDED run that covers the year. A year that no run covers has no
 // day.
 func (s *Service) ListSourceDays(ctx context.Context, year int) ([]SourceDayRow, error) {
-	rows, err := store.New(s.pool).ListSourceDaysOfYear(ctx, int16(year))
+	rows, err := store.New(s.pool).ListSourceDaysOfYear(ctx, int16(year)) //nolint:gosec // a year is 2000 to 2100 (BR30)
 	if err != nil {
 		return nil, fmt.Errorf("list source days of %d: %w", year, err)
 	}

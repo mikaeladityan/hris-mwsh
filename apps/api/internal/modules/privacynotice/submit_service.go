@@ -282,12 +282,12 @@ func (s *Service) materialCodes(ctx context.Context, tx pgx.Tx, today time.Time)
 
 // insertStepRows copies the steps of the workflow version for one round in one statement (D09).
 func insertStepRows(ctx context.Context, q *store.Queries, versionID string, round int32, steps []approval.Step, authorID string) error {
-	arg := store.InsertStepsParams{VersionID: versionID, Round: round, FirstOrder: int16(steps[0].Order), AuthorAccountID: authorID}
+	arg := store.InsertStepsParams{VersionID: versionID, Round: round, FirstOrder: int16(steps[0].Order), AuthorAccountID: authorID} //nolint:gosec // a step order is 1 to 3
 	for _, st := range steps {
-		arg.StepOrders = append(arg.StepOrders, int16(st.Order))
+		arg.StepOrders = append(arg.StepOrders, int16(st.Order)) //nolint:gosec // a step order is 1 to 3
 		arg.ApproverPermissions = append(arg.ApproverPermissions, st.ApproverPermission)
 		arg.EscalationPermissions = append(arg.EscalationPermissions, st.EscalationPermission)
-		arg.TimeLimitHours = append(arg.TimeLimitHours, int32(st.TimeLimitHours))
+		arg.TimeLimitHours = append(arg.TimeLimitHours, int32(st.TimeLimitHours)) //nolint:gosec // a time limit is a few hundred hours at most
 	}
 	if err := q.InsertSteps(ctx, arg); err != nil {
 		return fmt.Errorf("insert steps: %w", err)
@@ -301,14 +301,14 @@ func (s *Service) insertEscalationJob(ctx context.Context, tx pgx.Tx, q *store.Q
 	if s.jobs == nil || step.TimeLimitHours <= 0 {
 		return nil
 	}
-	due, err := q.GetStepDue(ctx, store.GetStepDueParams{VersionID: versionID, Round: round, StepOrder: int16(step.Order)})
+	due, err := q.GetStepDue(ctx, store.GetStepDueParams{VersionID: versionID, Round: round, StepOrder: int16(step.Order)}) //nolint:gosec // a step order is 1 to 3
 	if err != nil {
 		return fmt.Errorf("get step due time: %w", err)
 	}
 	if !due.Valid {
 		return nil
 	}
-	_, err = s.jobs.InsertTx(ctx, tx, StepEscalationArgs{VersionID: versionID, Round: round, StepOrder: int32(step.Order)},
+	_, err = s.jobs.InsertTx(ctx, tx, StepEscalationArgs{VersionID: versionID, Round: round, StepOrder: int32(step.Order)}, //nolint:gosec // a step order is 1 to 3
 		&river.InsertOpts{ScheduledAt: due.Time})
 	if err != nil {
 		return fmt.Errorf("insert escalation job: %w", err)

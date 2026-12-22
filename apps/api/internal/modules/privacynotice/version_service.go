@@ -478,7 +478,7 @@ func (s *Service) ListVersions(ctx context.Context, in ListVersionsInput) (Versi
 	rows, err := q.ListVersions(ctx, store.ListVersionsParams{
 		ScopeAll: scope.All, ScopeCompanyIds: scopeIDs, Status: status, CompanyID: db.TextFromPtr(in.CompanyID), Search: search,
 		WaitingOnly: in.WaitingMe, AccountID: user.ID, HeldKeys: held,
-		PageOffset: int32((page - 1) * take), PageSize: int32(take),
+		PageOffset: int32((page - 1) * take), PageSize: int32(take), //nolint:gosec // the list window is capped by httpx.MaxListWindow
 	})
 	if err != nil {
 		return VersionList{}, err

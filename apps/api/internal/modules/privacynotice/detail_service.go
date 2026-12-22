@@ -121,7 +121,7 @@ func (s *Service) GetDetail(ctx context.Context, id string) (Detail, error) {
 	// every round.
 	var rows []store.ListStepsForDetailRow
 	if v.SubmitRound > 0 {
-		rows, err = q.ListStepsForDetail(ctx, store.ListStepsForDetailParams{VersionID: id, Round: int32(v.SubmitRound)})
+		rows, err = q.ListStepsForDetail(ctx, store.ListStepsForDetailParams{VersionID: id, Round: int32(v.SubmitRound)}) //nolint:gosec // the submit round is a small count of submits
 		if err != nil {
 			return Detail{}, err
 		}

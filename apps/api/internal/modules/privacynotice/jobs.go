@@ -144,7 +144,7 @@ func (s *Service) notifyChunk(ctx context.Context, versionID, title, cursor stri
 func (s *Service) escalateStep(ctx context.Context, args StepEscalationArgs) error {
 	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		permission, err := q.EscalateStep(ctx, store.EscalateStepParams{VersionID: args.VersionID, Round: args.Round, StepOrder: int16(args.StepOrder)})
+		permission, err := q.EscalateStep(ctx, store.EscalateStepParams{VersionID: args.VersionID, Round: args.Round, StepOrder: int16(args.StepOrder)}) //nolint:gosec // a step order is 1 to 3
 		if isNoRows(err) {
 			return nil
 		}

@@ -106,7 +106,7 @@ func (s *Service) ListChanges(ctx context.Context, in ChangeListInput) (ChangeLi
 		return ChangeListPage{}, fmt.Errorf("count changes: %w", err)
 	}
 	rows, err := q.ListChangeWorklist(ctx, store.ListChangeWorklistParams{
-		Scope: in.Scope, SkipRows: int32((in.Page - 1) * in.Take), TakeRows: int32(in.Take),
+		Scope: in.Scope, SkipRows: int32((in.Page - 1) * in.Take), TakeRows: int32(in.Take), //nolint:gosec // the list window is capped by httpx.MaxListWindow
 		AccountID: user.ID, IsSystem: user.IsSystem, Perms: perms, Now: now, AllCompanies: scope.All, CompanyIds: companyIDs,
 	})
 	if err != nil {

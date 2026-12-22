@@ -24,9 +24,8 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-// redisSlot is the Redis slot of this package (dbtest.go lists it as 18). The route tests need no Redis: the Guard
-// has no act-as store here and the module has no limiter. A test that calls dbtest.Redis uses this slot.
-const redisSlot = 18
+// The route tests need no Redis: the Guard has no act-as store here and the module has no limiter. A test that
+// calls dbtest.Redis takes the slot 18 of this package (the list in dbtest.go).
 
 const testKeyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 

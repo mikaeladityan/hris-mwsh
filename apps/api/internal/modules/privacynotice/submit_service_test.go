@@ -544,8 +544,8 @@ func TestSubmitParallelCallsHaveOneEffect_PAC34(t *testing.T) {
 	})
 	var failed, won int
 	for _, err := range results {
-		switch {
-		case err == nil:
+		switch err {
+		case nil:
 			won++
 		default:
 			wantApp(t, err, 409, "NOT_DRAFT")

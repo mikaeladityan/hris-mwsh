@@ -422,7 +422,7 @@ func groupEntries(rows []store.ListLiveEntryScopesRow) []liveEntry {
 }
 
 func itemParams(changeID string, seq int, it changeItem) store.InsertChangeItemParams {
-	p := store.InsertChangeItemParams{ChangeID: changeID, Seq: int16(seq), Action: store.CalendarChangeAction(it.Action), EmployeeTypeIds: it.EmployeeTypes}
+	p := store.InsertChangeItemParams{ChangeID: changeID, Seq: int16(seq), Action: store.CalendarChangeAction(it.Action), EmployeeTypeIds: it.EmployeeTypes} //nolint:gosec // seq is 1 to 100 (BR22)
 	if p.EmployeeTypeIds == nil {
 		p.EmployeeTypeIds = []string{}
 	}
@@ -457,14 +457,14 @@ func timeArg(clock string) pgtype.Time {
 // stepParams copies one step of the workflow. Only the current step (the first) has a due time.
 func stepParams(changeID, makerID string, step approval.Step, first bool, now time.Time) store.InsertChangeStepParams {
 	p := store.InsertChangeStepParams{
-		ChangeID: changeID, StepOrder: int16(step.Order), ApproverPermission: step.ApproverPermission,
+		ChangeID: changeID, StepOrder: int16(step.Order), ApproverPermission: step.ApproverPermission, //nolint:gosec // a step order is a small count of steps
 		MakerAccountID: pgtype.Text{String: makerID, Valid: makerID != ""}, // a SYNC request has no maker (BR36)
 	}
 	if step.EscalationPermission != "" {
 		p.EscalationPermission = pgtype.Text{String: step.EscalationPermission, Valid: true}
 	}
 	if step.TimeLimitHours > 0 {
-		p.TimeLimitHours = pgtype.Int4{Int32: int32(step.TimeLimitHours), Valid: true}
+		p.TimeLimitHours = pgtype.Int4{Int32: int32(step.TimeLimitHours), Valid: true} //nolint:gosec // a time limit is a few hundred hours at most
 		if first {
 			p.DueAt = pgtype.Timestamptz{Time: now.Add(time.Duration(step.TimeLimitHours) * time.Hour), Valid: true}
 		}

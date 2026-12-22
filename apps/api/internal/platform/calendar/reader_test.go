@@ -36,7 +36,6 @@ type env struct {
 	companyA string
 	locA     string
 	locB     string
-	changeID string
 	dayType  string
 	typeFT   string // employee type "Tetap"
 	typePT   string // employee type "Kontrak"

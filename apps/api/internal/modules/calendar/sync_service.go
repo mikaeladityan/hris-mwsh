@@ -147,8 +147,8 @@ func (s *Service) PromoteSnapshot(ctx context.Context, in PromoteInput) (Promote
 		}
 
 		n, err := q.FinishSourceRun(ctx, store.FinishSourceRunParams{
-			FinishedAt: pgtype.Timestamptz{Time: s.now(), Valid: true}, RowsFetched: int32(res.DaysRead), RequestsCreated: int32(res.RequestsCreated),
-			SkippedOverrides: int32(res.SkippedOverrides), SkippedPast: int32(res.SkippedPast), ID: res.RunID,
+			FinishedAt: pgtype.Timestamptz{Time: s.now(), Valid: true}, RowsFetched: int32(res.DaysRead), RequestsCreated: int32(res.RequestsCreated), //nolint:gosec // counts of at most 100 days a year and the requests of them
+			SkippedOverrides: int32(res.SkippedOverrides), SkippedPast: int32(res.SkippedPast), ID: res.RunID, //nolint:gosec // counts of at most 100 days a year
 		})
 		if err != nil {
 			return fmt.Errorf("finish run %s: %w", res.RunID, err)
@@ -206,7 +206,7 @@ func normalizeSnapshot(in PromoteInput) ([]SourceDay, []int32, error) {
 		}
 		d.Date, d.Name = civilDate(d.Date), name
 		key := d.Date.Format(time.DateOnly)
-		if old, ok := byDate[key]; ok && !(old.Kind == SourceKindCollective && d.Kind == SourceKindNational) {
+		if old, ok := byDate[key]; ok && (old.Kind != SourceKindCollective || d.Kind != SourceKindNational) {
 			continue
 		}
 		byDate[key] = d

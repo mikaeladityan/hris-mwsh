@@ -420,7 +420,7 @@ func (s *Service) ListCalendars(ctx context.Context, in ListCalendarsInput) (Cal
 	}
 	rows, err := q.ListCalendars(ctx, store.ListCalendarsParams{
 		Today: dateArg(s.businessToday()), ScopeAll: scope.All, ScopeCompanyIds: scopeIDs, CompanyID: db.TextFromPtr(in.CompanyID),
-		Active: active, Search: search, PageOffset: int32((page - 1) * take), PageSize: int32(take),
+		Active: active, Search: search, PageOffset: int32((page - 1) * take), PageSize: int32(take), //nolint:gosec // the list window is capped by httpx.MaxListWindow
 	})
 	if err != nil {
 		return CalendarList{}, err

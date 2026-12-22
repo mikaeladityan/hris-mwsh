@@ -121,7 +121,7 @@ func (n *notifier) scheduleEscalation(ctx context.Context, tx pgx.Tx, changeID s
 	if n.jobs == nil || step.EscalationPermission == nil || step.DueAt == nil {
 		return nil
 	}
-	_, err := n.jobs.InsertTx(ctx, tx, StepEscalationArgs{ChangeID: changeID, StepOrder: int32(step.Order)}, &river.InsertOpts{ScheduledAt: *step.DueAt})
+	_, err := n.jobs.InsertTx(ctx, tx, StepEscalationArgs{ChangeID: changeID, StepOrder: int32(step.Order)}, &river.InsertOpts{ScheduledAt: *step.DueAt}) //nolint:gosec // a step order is a small count of steps
 	if err != nil {
 		return fmt.Errorf("insert escalation job: %w", err)
 	}
