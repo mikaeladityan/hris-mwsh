@@ -117,7 +117,7 @@ Not checked line by line in this launch. The T14 to T17 tasks each ran a table o
 - A07 Authentication / API2: not found. Wrong password 401, limiter 429, one credential type for `/api/app/*` (no new route group). The company access change applies on the next request because the scope reads Postgres each time (ADR 0035 §4).
 - A08 Data integrity: not found. History rows are append-only (trigger, BR20). Apply of an approved change runs in the transaction of the last decision. Every mutating handler writes the activity log in the same transaction (S02, table above); the rbac PUT writes none on replay. The two jobs insert with `InsertTx` and use unique args (J02, J09).
 - A09 Logging and alerting: not found. Activity log and notifications carry no password, no value of a parameter, and no token. User text reaches the log writer, which strips control characters. Alerting on 5xx and auth failures has no rule; the 429 of the limiter logs a warning in production.
-- A10 Exceptional conditions: not found. `AppError` is used for every business error. An unexpected error returns the 500 envelope with no internal text. A job with a payload that cannot work is cancelled (J06). A replay whose result is gone answers 409 (`errReplayGone`). The only unmapped case is the BE-1 nit.
+- A10 Exceptional conditions: not found. `AppError` is used for every business error. An unexpected error returns the 500 envelope with no internal text. A job with a payload that cannot work is cancelled (J06). A replay whose result is gone answers 409 (`errReplayGone`). The BE-1 case is mapped to 409 in the Continuation; the deadlock case of nit 6 stays.
 - API3 Object properties: not found. Handlers bind the generated request types. Maker, status, step, actor and timestamps are server fields. Responses are mapped contract types with no credential field.
 - API4 Resource consumption: not found. Lists are paged with `CheckListWindow` (10 000) and a `LIMIT` in each query. The spec holds `maxLength` and `maxItems` (parity gate green). Search has no ILIKE pattern. The rbac PUT has a body limit. Jobs work in batches of 500 and stop on context end. The database has no `statement_timeout` (known gap, S22).
 - API9 Inventory: not found. Every route is in the OpenAPI spec; `check:parity` reports 0 error and 0 warn.
@@ -162,8 +162,26 @@ All findings are 🟢 nit. None blocks the gate.
 
 Findings: 5 nits (🟢), no 🔴 and no 🟡; rules S11 and D14 (item 1), D12 (item 2), S05 (item 3). Listed above.
 
-Remediation: the five nits stay open as proposals for the continuation launch. The orchestrator decides which to apply. No 🔴 and no 🟡 finding exists.
+Dispositions (orchestrator): items 1, 2 and 4 accepted and fixed (see Continuation). Item 3 stays a forward note for the task that enables the `employee` scope. Item 5: no action; the equal answer for a missing and an out-of-scope company is the security property, and the shorter text `Perusahaan tidak ditemukan` stays.
 
-Re-review: not needed (0 findings above nit). Scan `bun run check:security -- --base d6d69ec --head HEAD`, exit 0: `security-quality: PASS (75 changed files, 1 security scope(s))`.
+## Continuation
+
+Fixes of the accepted nits. Each fix has its test and its commit. RED means the new test failed on the old code.
+
+| Item | Fix | Test | RED | Commit |
+| --- | --- | --- | --- | --- |
+| 4 (`jobs.go`) | `expireCron` is `0 * * * *`. The `CRON_TZ=Asia/Jakarta` part is removed, so no zone is hard-coded. | `TestExpiryCronNamesNoTimeZone` (`jobs_test.go`); `TestExpiryJobHasOneFixedPeriodicJobThatRunsEveryHour` stays green | `expire cron "CRON_TZ=Asia/Jakarta 0 * * * *" names a time zone` | `dd776a6` |
+| 2 (`queries.sql` `EscalateChangeStep`) | The query already required `status = 'pending'`. It now reads the change row through a CTE with `FOR SHARE`, so an expiry or a decision in flight finishes first and the status is read again. | `TestEscalationSendsNothingForAnExpiredChange` (sequential: expire, then escalate, zero notices); `TestEscalationWaitsForAnExpiryInFlightAndSendsNothing` (an uncommitted expiry, then the escalation, zero notices) | The sequential test passed on the old code, because the status condition was already there. The in-flight test failed: `target has 1 notifications for a change that expired first, want 0` | `ee73b65` |
+| 1 (`idempotency.go`, `service_account_companies.go`) | A unique violation on `settings_requests_pkey` in `finish` (settings) and in `InsertCompanyAccessRequest` (rbac) answers 409 `IDEMPOTENCY_KEY_REUSED`. The two lock namespaces stay separate. | `TestOneKeyOnASettingsRouteAndTheRbacRouteInParallelAnswers409NotAnError` (`internal/app`, 40 rounds, one company create and one company access PUT per key: one success and one 409 every round) | `round 1: status 500, want 2xx or 409 IDEMPOTENCY_KEY_REUSED` | `680a192` |
+
+The test of item 1 sits in `internal/app`, the one package that mounts both modules (A02: a module never imports another module). It passed in four runs after the fix.
+
+New nit found while testing item 1 (not fixed, no double effect):
+
+6. 🟢 `apps/api/internal/modules/rbac/service_account_companies.go:139` and `apps/api/internal/modules/settings/idempotency.go` (S11, D14): when the actor is also the target account of the rbac PUT, and the same key arrives at a settings route at the same time, Postgres detects a deadlock (SQLSTATE 40P01) and one request answers 500. The rbac route holds a row lock on the target account; the settings insert takes a foreign-key share lock on the same account row while the other insert waits on the primary key. The client can send a retry. Proposal: take the settings request lock after the account lock in one order, or map `40P01` to a retryable 409. It needs a client that reuses one key on two endpoints at once for its own account, so the order of effort is low.
+
+Remediation: items 1, 2 and 4 fixed and tested. Item 3 and item 6 are open as 🟢 nits with a proposal. No 🔴 and no 🟡 finding exists.
+
+Re-review: scan `bun run check:security -- --base d6d69ec --head HEAD`, exit 0: `security-quality: PASS`. After the fixes: `bun run --cwd apps/api gate` exit 0; `go test -race -count=1 ./internal/modules/settings/... ./internal/modules/rbac/... ./cmd/worker/... ./internal/app/...` exit 0; `bun run --cwd apps/api typecheck` exit 0; `bun run check:parity` exit 0.
 
 Status: PASS
