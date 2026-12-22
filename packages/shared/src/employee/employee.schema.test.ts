@@ -39,8 +39,31 @@ test("create: the required fields pass and the optional fields become null", () 
     gender: null,
     phone: null,
     personal_email: null,
+    birth_place: null,
+    religion: null,
+    marital_status: null,
+    blood_type: null,
     manager_id: null,
   });
+});
+
+test("create: the personal lists accept a listed value and an empty select; an unlisted value fails", () => {
+  const values = RequestEmployeeCreateSchema.parse({ ...createBody, religion: "OTHERS", marital_status: "", blood_type: "AB" });
+  const body = toRequestEmployeeCreate(values);
+  expect(body.religion).toBe("OTHERS");
+  expect(body.marital_status).toBeNull();
+  expect(body.blood_type).toBe("AB");
+  expect(RequestEmployeeCreateSchema.safeParse({ ...createBody, religion: "OTHER" }).success).toBe(false);
+  expect(RequestEmployeeCreateSchema.safeParse({ ...createBody, blood_type: "A+" }).success).toBe(false);
+});
+
+test("update: the NIK is 16 digits, an empty NIK clears it, and the sensitive fields map to the wire keys", () => {
+  expect(RequestEmployeeUpdateSchema.safeParse({ nik: "123" }).success).toBe(false);
+  expect(RequestEmployeeUpdateSchema.safeParse({ nik: "12345678901234567" }).success).toBe(false);
+  const values = RequestEmployeeUpdateSchema.parse({ nik: "3201010101010001", address_id_card: "", grade: "G3" });
+  expect(JSON.stringify(toRequestEmployeeUpdate(values))).toBe('{"grade":"G3","nik":"3201010101010001","address_id_card":null}');
+  const cleared = RequestEmployeeUpdateSchema.parse({ nik: "" });
+  expect(JSON.stringify(toRequestEmployeeUpdate(cleared))).toBe('{"nik":null}');
 });
 
 test("create: an empty optional text becomes null and a filled one stays", () => {

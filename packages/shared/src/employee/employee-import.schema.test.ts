@@ -11,15 +11,22 @@ import {
 } from "./employee-import.schema.ts";
 
 describe("FormEmployeeImportUploadSchema (AC47 UX side)", () => {
-  test("a CSV file within 2 MiB passes", () => {
+  test("a CSV file within 5 MiB passes", () => {
     expect(FormEmployeeImportUploadSchema.safeParse({ file: { name: "karyawan.CSV", size: 1024 } }).success).toBe(true);
     expect(FormEmployeeImportUploadSchema.safeParse({ file: { name: "a.csv", size: EMPLOYEE_IMPORT_MAX_FILE_BYTES } }).success).toBe(true);
   });
 
-  test("an XLSX file, an empty file, and a file over 2 MiB fail", () => {
+  test("an XLSX file, an empty file, and a file over 5 MiB fail", () => {
     expect(FormEmployeeImportUploadSchema.safeParse({ file: { name: "a.xlsx", size: 10 } }).success).toBe(false);
     expect(FormEmployeeImportUploadSchema.safeParse({ file: { name: "a.csv", size: 0 } }).success).toBe(false);
     expect(FormEmployeeImportUploadSchema.safeParse({ file: { name: "a.csv", size: EMPLOYEE_IMPORT_MAX_FILE_BYTES + 1 } }).success).toBe(false);
+  });
+
+  test("the Talenta parameters are optional and bounded", () => {
+    const file = { name: "talenta.csv", size: 10 };
+    expect(FormEmployeeImportUploadSchema.safeParse({ file, company_code: "MDL", work_arrangement: "WFO" }).success).toBe(true);
+    expect(FormEmployeeImportUploadSchema.safeParse({ file, company_code: "X".repeat(21) }).success).toBe(false);
+    expect(FormEmployeeImportUploadSchema.safeParse({ file, work_arrangement: "X".repeat(101) }).success).toBe(false);
   });
 
   test("a missing file or a non-file value fails", () => {

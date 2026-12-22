@@ -5,8 +5,8 @@ import type { ContractSchema } from "../lib/contract.js";
 // types come from `@hris/contract`. Messages are Indonesian (FU08). The file checks are UX only: the API checks the
 // size, the content type, and the headers again (BR24, BR26).
 
-/** The file limit of BR24 (2 MiB). It copies `max_file_bytes` of the import config; the API is the authority. */
-export const EMPLOYEE_IMPORT_MAX_FILE_BYTES = 2 * 1024 * 1024;
+/** The file limit of BR24 (5 MiB). It copies `max_file_bytes` of the import config; the API is the authority. */
+export const EMPLOYEE_IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 const ContentHashSchema = z
   .string({ message: "Hash isi harus berupa teks" })
@@ -26,7 +26,11 @@ export const FormEmployeeImportUploadSchema = z.object({
     .custom<{ name: string; size: number }>(isFileLike, "File wajib dipilih")
     .refine((file) => file.name.toLowerCase().endsWith(".csv"), "File harus berformat CSV")
     .refine((file) => file.size > 0, "File kosong")
-    .refine((file) => file.size <= EMPLOYEE_IMPORT_MAX_FILE_BYTES, "File melebihi 2 MiB"),
+    .refine((file) => file.size <= EMPLOYEE_IMPORT_MAX_FILE_BYTES, "File melebihi 5 MiB"),
+  // A Talenta file needs both values (BR45). The screen shows them after it reads the headers; the API refuses a
+  // Talenta file without them (400 `IMPORT_PARAMETERS_REQUIRED`).
+  company_code: z.string({ message: "Kode perusahaan harus berupa teks" }).max(20, "Kode perusahaan maksimal 20 karakter").optional(),
+  work_arrangement: z.string({ message: "Pola kerja harus berupa teks" }).max(100, "Pola kerja maksimal 100 karakter").optional(),
 });
 export type FormEmployeeImportUploadValues = z.input<typeof FormEmployeeImportUploadSchema>;
 

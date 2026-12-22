@@ -13,6 +13,18 @@ export const EmployeeStatuses = [
   "CANCELLED",
 ] as const satisfies readonly ContractSchema<"EmployeeStatus">[];
 export const Genders = ["MALE", "FEMALE"] as const satisfies readonly ContractSchema<"Gender">[];
+export const Religions = [
+  "ISLAM",
+  "CHRISTIAN",
+  "CATHOLIC",
+  "HINDU",
+  "BUDDHIST",
+  "CONFUCIAN",
+  "OTHERS",
+] as const satisfies readonly ContractSchema<"Religion">[];
+export const MaritalStatuses = ["SINGLE", "MARRIED", "DIVORCED", "WIDOWED"] as const satisfies readonly ContractSchema<"MaritalStatus">[];
+export const BloodTypes = ["A", "B", "AB", "O"] as const satisfies readonly ContractSchema<"BloodType">[];
+export const EmployeeImportSources = ["HRIS_TEMPLATE", "TALENTA"] as const satisfies readonly ContractSchema<"EmployeeImportSource">[];
 export const EmployeeImportStatuses = [
   "STAGED",
   "SUBMITTED",
@@ -38,6 +50,37 @@ export const EmployeeImportFailures = [
   "TIMEOUT",
   "LOCK_TIMEOUT",
   "INTERNAL",
+  "NUMBER_TAKEN",
+  "JABATAN_CREATE_FORBIDDEN",
 ] as const satisfies readonly ContractSchema<"EmployeeImportFailure">[];
+export const EmployeeImportColumns = [
+  "company_code",
+  "employee_number",
+  "full_name",
+  "preferred_name",
+  "email",
+  "join_date",
+  "resign_date",
+  "birth_date",
+  "birth_place",
+  "gender",
+  "religion",
+  "marital_status",
+  "blood_type",
+  "nik",
+  "phone",
+  "personal_email",
+  "address_id_card",
+  "address_residential",
+  "division",
+  "position",
+  "location_code",
+  "employee_type",
+  "work_arrangement",
+  "manager_number",
+  "grade",
+  "employee_class",
+  "job_level",
+] as const satisfies readonly ContractSchema<"EmployeeImportColumn">[];
 export const ContractCategories = ["PERMANENT", "FIXED_TERM", "OTHER"] as const satisfies readonly ContractSchema<"ContractCategory">[];
 export const LogActivities = ["CREATE", "UPDATE", "DELETE", "CLEAN", "LOGIN", "LOGOUT"] as const satisfies readonly ContractSchema<"LogActivity">[];

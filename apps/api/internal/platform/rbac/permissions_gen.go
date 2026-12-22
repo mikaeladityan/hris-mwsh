@@ -14,6 +14,7 @@ const (
 	EmployeeStatusChange  = "employee:status:change"
 	EmployeeImport        = "employee:import"
 	EmployeeImportApprove = "employee:import:approve"
+	EmployeeSensitiveRead = "employee:sensitive:read"
 	MasterDataManage      = "master-data:manage"
 	CompanyAccessAll      = "company:access:all"
 	SystemDivisionManage  = "system:division:manage"
@@ -39,6 +40,7 @@ var Keys = []string{
 	EmployeeStatusChange,
 	EmployeeImport,
 	EmployeeImportApprove,
+	EmployeeSensitiveRead,
 	MasterDataManage,
 	CompanyAccessAll,
 	SystemDivisionManage,
@@ -74,6 +76,7 @@ var Catalog = []Entry{
 	{EmployeeStatusChange, "employee", "Ubah status kepegawaian karyawan", "manage", []string{EmployeeRead}},
 	{EmployeeImport, "employee", "Unduh template, unggah, ajukan, dan batalkan impor karyawan; baca semua batch impor di perusahaan yang diakses", "manage", []string{EmployeeRead}},
 	{EmployeeImportApprove, "employee", "Setujui atau tolak impor karyawan; baca semua batch impor di perusahaan yang diakses", "manage", []string{EmployeeRead}},
+	{EmployeeSensitiveRead, "employee", "Lihat dan ubah NIK dan alamat karyawan (data sensitif)", "view", []string{EmployeeRead}},
 	{MasterDataManage, "masterData", "Kelola data master: perusahaan, lokasi, dan daftar referensi", "full", nil},
 	{CompanyAccessAll, "company", "Akses semua perusahaan", "full", nil},
 	{SystemDivisionManage, "system", "Kelola divisi", "full", nil},

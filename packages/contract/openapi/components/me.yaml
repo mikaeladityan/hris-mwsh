@@ -32,6 +32,19 @@ RequestMePassword:
       minLength: 8
       maxLength: 128
 
+RequestMeUsername:
+  type: object
+  required: [username]
+  additionalProperties: false
+  properties:
+    username:
+      type: string
+      minLength: 3
+      maxLength: 30
+      description: >-
+        3 to 30 characters, `a-z` and `0-9` only, the first a letter (BR58). The service lower-cases it and refuses
+        the shape of a generated employee number with 422.
+
 ResponseMeProfile:
   type: object
   required: [account, profile]
@@ -45,6 +58,14 @@ ResponseMeProfile:
         email:
           type: string
           format: email
+          description: T49 makes it nullable for a placeholder account (BR43).
+        username:
+          type: [string, "null"]
+          description: The current username, or null when the account has none (BR58). The field is optional and absent on an older reply.
+        username_next_change_at:
+          type: [string, "null"]
+          format: date-time
+          description: The time from which the account may change its username again, or null (BR59). The field is optional and absent on an older reply.
         status:
           $ref: "./common.yaml#/Status"
         role:

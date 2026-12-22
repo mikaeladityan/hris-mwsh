@@ -48,6 +48,12 @@ permissions:
     level: manage
     depends_on:
       - "employee:read"
+  - key: "employee:sensitive:read"
+    group: employee
+    description: "Lihat dan ubah NIK dan alamat karyawan (data sensitif)"
+    level: view
+    depends_on:
+      - "employee:read"
   - key: "master-data:manage"
     group: masterData
     description: "Kelola data master: perusahaan, lokasi, dan daftar referensi"

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EmployeeStatuses, Genders } from "../enums.js";
+import { BloodTypes, EmployeeStatuses, Genders, MaritalStatuses, Religions } from "../enums.js";
 import type { ContractSchema } from "../lib/contract.js";
 import {
   CHANGED_FIELD_MESSAGE,
@@ -25,6 +25,20 @@ const PreferredNameSchema = optionalText("Nama panggilan", 100);
 const PhoneSchema = optionalText("Nomor telepon", 20);
 const PersonalEmailSchema = z.union([z.literal(""), EmailSchema]);
 const BirthDateSchema = z.union([z.literal(""), EmployeeDateSchema]);
+// Personal columns of BR49. An empty select value is "" in the form and `null` on the wire.
+const BirthPlaceSchema = optionalText("Tempat lahir", 100);
+const ReligionSchema = z.union([z.literal(""), z.enum(Religions, { message: "Agama tidak valid" })]);
+const MaritalStatusSchema = z.union([z.literal(""), z.enum(MaritalStatuses, { message: "Status pernikahan tidak valid" })]);
+const BloodTypeSchema = z.union([z.literal(""), z.enum(BloodTypes, { message: "Golongan darah tidak valid" })]);
+const GradeSchema = optionalText("Grade", 50);
+const EmployeeClassSchema = optionalText("Kelas", 50);
+const JobLevelSchema = optionalText("Level jabatan", 50);
+// Sensitive columns (BR44): the API needs `employee:sensitive:read` for them. A NIK is 16 digits.
+const NikSchema = z.union([z.literal(""), z.string({ message: "NIK harus berupa teks" }).regex(/^[0-9]{16}$/, "NIK harus 16 digit angka")]);
+const AddressSchema = (label: string) => optionalText(label, 500);
+
+const enumOrNull = <T extends string>(value: T | "" | undefined): T | null | undefined =>
+  value === undefined ? undefined : value === "" ? null : value;
 
 // ----- Create: one transaction writes the employee, the account, and the first primary assignment -----
 // The employee number is not a field (BR3). `.strict()` makes an unknown key fail.
@@ -39,6 +53,10 @@ export const RequestEmployeeCreateSchema = z
     personal_email: PersonalEmailSchema.optional(),
     join_date: EmployeeDateSchema,
     email: EmailSchema,
+    birth_place: BirthPlaceSchema.optional(),
+    religion: ReligionSchema.optional(),
+    marital_status: MaritalStatusSchema.optional(),
+    blood_type: BloodTypeSchema.optional(),
     division_id: EmployeeGuidSchema,
     position_id: EmployeeGuidSchema,
     location_id: EmployeeGuidSchema,
@@ -61,6 +79,10 @@ export const toRequestEmployeeCreate = (values: z.output<typeof RequestEmployeeC
     personal_email: emptyToNull(values.personal_email) ?? null,
     join_date: values.join_date,
     email: values.email,
+    birth_place: emptyToNull(values.birth_place) ?? null,
+    religion: enumOrNull(values.religion) ?? null,
+    marital_status: enumOrNull(values.marital_status) ?? null,
+    blood_type: enumOrNull(values.blood_type) ?? null,
     division_id: values.division_id,
     position_id: values.position_id,
     location_id: values.location_id,
@@ -80,6 +102,16 @@ export const RequestEmployeeUpdateBaseSchema = z
     gender: GenderSchema.optional(),
     phone: PhoneSchema.optional(),
     personal_email: PersonalEmailSchema.optional(),
+    birth_place: BirthPlaceSchema.optional(),
+    religion: ReligionSchema.optional(),
+    marital_status: MaritalStatusSchema.optional(),
+    blood_type: BloodTypeSchema.optional(),
+    grade: GradeSchema.optional(),
+    employee_class: EmployeeClassSchema.optional(),
+    job_level: JobLevelSchema.optional(),
+    nik: NikSchema.optional(),
+    address_id_card: AddressSchema("Alamat KTP").optional(),
+    address_residential: AddressSchema("Alamat domisili").optional(),
   })
   .strict();
 export const RequestEmployeeUpdateSchema = RequestEmployeeUpdateBaseSchema.refine(hasChangedField, CHANGED_FIELD_MESSAGE);
@@ -93,6 +125,16 @@ export const toRequestEmployeeUpdate = (values: z.output<typeof RequestEmployeeU
     gender: values.gender,
     phone: emptyToNull(values.phone),
     personal_email: emptyToNull(values.personal_email),
+    birth_place: emptyToNull(values.birth_place),
+    religion: enumOrNull(values.religion),
+    marital_status: enumOrNull(values.marital_status),
+    blood_type: enumOrNull(values.blood_type),
+    grade: emptyToNull(values.grade),
+    employee_class: emptyToNull(values.employee_class),
+    job_level: emptyToNull(values.job_level),
+    nik: emptyToNull(values.nik),
+    address_id_card: emptyToNull(values.address_id_card),
+    address_residential: emptyToNull(values.address_residential),
   }) satisfies ContractSchema<"RequestEmployeeUpdate">;
 
 // ----- Status change (BR5, BR6, BR12) -----
