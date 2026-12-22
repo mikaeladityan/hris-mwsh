@@ -174,16 +174,23 @@ const versionContent = (value: {
       };
 
 // ----- Pattern create -----
-export const RequestSchedulePatternCreateBaseSchema = z
+// The form schema holds every field the user edits and no idempotency key (the hook adds it at submit). The base
+// stays unrefined for `.pick` and `.extend`; the refined schema is the resolver of the form (FF02).
+export const SchedulePatternFormBaseSchema = z
   .object({
     name: z.string({ message: "Nama pola harus berupa teks" }).min(1, "Nama pola wajib diisi").max(100, "Nama pola maksimal 100 karakter"),
     company_id: ScheduleGuidSchema,
     pattern_type: z.enum(SchedulePatternTypes, { message: "Tipe pola tidak valid" }),
     valid_from: ScheduleDateSchema,
     ...versionContentFields,
-    idempotency_key: ScheduleIdempotencyKeySchema,
   })
   .strict();
+export const SchedulePatternFormSchema = SchedulePatternFormBaseSchema.superRefine(versionContentIssues);
+export type SchedulePatternFormValues = z.input<typeof SchedulePatternFormSchema>;
+
+export const RequestSchedulePatternCreateBaseSchema = SchedulePatternFormBaseSchema.extend({
+  idempotency_key: ScheduleIdempotencyKeySchema,
+}).strict();
 export const RequestSchedulePatternCreateSchema = RequestSchedulePatternCreateBaseSchema.superRefine(versionContentIssues);
 export type RequestSchedulePatternCreateFormValues = z.input<typeof RequestSchedulePatternCreateSchema>;
 
@@ -210,14 +217,19 @@ export const toRequestSchedulePatternUpdate = (values: z.output<typeof RequestSc
   ({ name: values.name, active: values.active }) satisfies ContractSchema<"RequestSchedulePatternUpdate">;
 
 // ----- Version create and edit. The type comes from the pattern, so the form carries it (not sent). -----
-export const RequestScheduleVersionCreateBaseSchema = z
+export const ScheduleVersionFormBaseSchema = z
   .object({
     pattern_type: z.enum(SchedulePatternTypes, { message: "Tipe pola tidak valid" }),
     valid_from: ScheduleDateSchema,
     ...versionContentFields,
-    idempotency_key: ScheduleIdempotencyKeySchema,
   })
   .strict();
+export const ScheduleVersionFormSchema = ScheduleVersionFormBaseSchema.superRefine(versionContentIssues);
+export type ScheduleVersionFormValues = z.input<typeof ScheduleVersionFormSchema>;
+
+export const RequestScheduleVersionCreateBaseSchema = ScheduleVersionFormBaseSchema.extend({
+  idempotency_key: ScheduleIdempotencyKeySchema,
+}).strict();
 export const RequestScheduleVersionCreateSchema = RequestScheduleVersionCreateBaseSchema.superRefine(versionContentIssues);
 export type RequestScheduleVersionCreateFormValues = z.input<typeof RequestScheduleVersionCreateSchema>;
 export const toRequestScheduleVersionCreate = (values: z.output<typeof RequestScheduleVersionCreateSchema>): ContractSchema<"RequestScheduleVersionCreate"> =>
