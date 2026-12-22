@@ -162,3 +162,43 @@ UPDATE schedule_shifts SET name = sqlc.arg(name)::text, updated_at = now() WHERE
 
 -- name: DeleteShift :exec
 DELETE FROM schedule_shifts WHERE id = sqlc.arg(id)::text;
+
+-- ── assignments (BR3) ─────────────────────────────────────────────────────────
+
+-- name: TargetInCompany :one
+-- True when a location or an employee belongs to the company (BR3: the target is in the company of the pattern).
+SELECT CASE sqlc.arg(target_level)::text
+         WHEN 'LOCATION' THEN EXISTS (SELECT 1 FROM locations WHERE id = sqlc.arg(target_id)::text AND company_id = sqlc.arg(company_id)::text)
+         WHEN 'EMPLOYEE' THEN EXISTS (SELECT 1 FROM employees WHERE id = sqlc.arg(target_id)::text AND company_id = sqlc.arg(company_id)::text)
+         ELSE true
+       END AS ok;
+
+-- name: InsertAssignment :one
+INSERT INTO schedule_assignments (company_id, pattern_id, target_level, location_id, division_id, position_id,
+                                  employee_type_id, employee_id, period, updated_at)
+VALUES (sqlc.arg(company_id)::text, sqlc.arg(pattern_id)::text, sqlc.arg(target_level)::schedule_target_level,
+        sqlc.narg(location_id)::text, sqlc.narg(division_id)::text, sqlc.narg(position_id)::text,
+        sqlc.narg(employee_type_id)::text, sqlc.narg(employee_id)::text,
+        daterange(sqlc.arg(valid_from)::date, sqlc.narg(valid_until)::date), now())
+RETURNING id;
+
+-- name: CloseOpenAssignment :exec
+-- Closes the live open-ended row of the target at the new start date (BR3). Another overlap stays and the
+-- exclusion constraint refuses the insert (23P01).
+UPDATE schedule_assignments
+SET period = daterange(lower(period), sqlc.arg(valid_until)::date), updated_at = now()
+WHERE company_id = sqlc.arg(company_id)::text AND target_key = sqlc.arg(target_key)::text
+  AND cancelled_at IS NULL AND upper_inf(period) AND lower(period) < sqlc.arg(valid_until)::date;
+
+-- name: LockAssignment :one
+SELECT id, company_id, lower(period)::date AS valid_from, upper(period)::date AS valid_until, cancelled_at
+FROM schedule_assignments WHERE id = sqlc.arg(id)::text FOR UPDATE;
+
+-- name: EndAssignment :exec
+UPDATE schedule_assignments SET period = daterange(lower(period), sqlc.arg(valid_until)::date), updated_at = now()
+WHERE id = sqlc.arg(id)::text;
+
+-- name: CancelAssignment :exec
+UPDATE schedule_assignments
+SET cancelled_at = now(), cancel_reason = sqlc.arg(reason)::text, cancelled_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
+WHERE id = sqlc.arg(id)::text;

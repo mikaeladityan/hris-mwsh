@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelAssignment = `-- name: CancelAssignment :exec
+UPDATE schedule_assignments
+SET cancelled_at = now(), cancel_reason = $1::text, cancelled_by_account_id = $2::text, updated_at = now()
+WHERE id = $3::text
+`
+
+type CancelAssignmentParams struct {
+	Reason    string
+	AccountID string
+	ID        string
+}
+
+func (q *Queries) CancelAssignment(ctx context.Context, arg CancelAssignmentParams) error {
+	_, err := q.db.Exec(ctx, cancelAssignment, arg.Reason, arg.AccountID, arg.ID)
+	return err
+}
+
 const cancelVersion = `-- name: CancelVersion :exec
 UPDATE schedule_pattern_versions
 SET cancelled_at = now(), cancel_reason = $1::text,
@@ -29,6 +46,26 @@ func (q *Queries) CancelVersion(ctx context.Context, arg CancelVersionParams) er
 	return err
 }
 
+const closeOpenAssignment = `-- name: CloseOpenAssignment :exec
+UPDATE schedule_assignments
+SET period = daterange(lower(period), $1::date), updated_at = now()
+WHERE company_id = $2::text AND target_key = $3::text
+  AND cancelled_at IS NULL AND upper_inf(period) AND lower(period) < $1::date
+`
+
+type CloseOpenAssignmentParams struct {
+	ValidUntil pgtype.Date
+	CompanyID  string
+	TargetKey  string
+}
+
+// Closes the live open-ended row of the target at the new start date (BR3). Another overlap stays and the
+// exclusion constraint refuses the insert (23P01).
+func (q *Queries) CloseOpenAssignment(ctx context.Context, arg CloseOpenAssignmentParams) error {
+	_, err := q.db.Exec(ctx, closeOpenAssignment, arg.ValidUntil, arg.CompanyID, arg.TargetKey)
+	return err
+}
+
 const deleteDays = `-- name: DeleteDays :exec
 DELETE FROM schedule_pattern_days WHERE version_id = $1::text
 `
@@ -44,6 +81,21 @@ DELETE FROM schedule_shifts WHERE id = $1::text
 
 func (q *Queries) DeleteShift(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, deleteShift, id)
+	return err
+}
+
+const endAssignment = `-- name: EndAssignment :exec
+UPDATE schedule_assignments SET period = daterange(lower(period), $1::date), updated_at = now()
+WHERE id = $2::text
+`
+
+type EndAssignmentParams struct {
+	ValidUntil pgtype.Date
+	ID         string
+}
+
+func (q *Queries) EndAssignment(ctx context.Context, arg EndAssignmentParams) error {
+	_, err := q.db.Exec(ctx, endAssignment, arg.ValidUntil, arg.ID)
 	return err
 }
 
@@ -106,6 +158,47 @@ func (q *Queries) GetRequest(ctx context.Context, arg GetRequestParams) (GetRequ
 	var i GetRequestRow
 	err := row.Scan(&i.RequestHash, &i.ResultType, &i.ResultID)
 	return i, err
+}
+
+const insertAssignment = `-- name: InsertAssignment :one
+INSERT INTO schedule_assignments (company_id, pattern_id, target_level, location_id, division_id, position_id,
+                                  employee_type_id, employee_id, period, updated_at)
+VALUES ($1::text, $2::text, $3::schedule_target_level,
+        $4::text, $5::text, $6::text,
+        $7::text, $8::text,
+        daterange($9::date, $10::date), now())
+RETURNING id
+`
+
+type InsertAssignmentParams struct {
+	CompanyID      string
+	PatternID      string
+	TargetLevel    ScheduleTargetLevel
+	LocationID     pgtype.Text
+	DivisionID     pgtype.Text
+	PositionID     pgtype.Text
+	EmployeeTypeID pgtype.Text
+	EmployeeID     pgtype.Text
+	ValidFrom      pgtype.Date
+	ValidUntil     pgtype.Date
+}
+
+func (q *Queries) InsertAssignment(ctx context.Context, arg InsertAssignmentParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertAssignment,
+		arg.CompanyID,
+		arg.PatternID,
+		arg.TargetLevel,
+		arg.LocationID,
+		arg.DivisionID,
+		arg.PositionID,
+		arg.EmployeeTypeID,
+		arg.EmployeeID,
+		arg.ValidFrom,
+		arg.ValidUntil,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertDay = `-- name: InsertDay :exec
@@ -492,6 +585,32 @@ func (q *Queries) ListVersions(ctx context.Context, patternID string) ([]ListVer
 	return items, nil
 }
 
+const lockAssignment = `-- name: LockAssignment :one
+SELECT id, company_id, lower(period)::date AS valid_from, upper(period)::date AS valid_until, cancelled_at
+FROM schedule_assignments WHERE id = $1::text FOR UPDATE
+`
+
+type LockAssignmentRow struct {
+	ID          string
+	CompanyID   string
+	ValidFrom   pgtype.Date
+	ValidUntil  pgtype.Date
+	CancelledAt pgtype.Timestamptz
+}
+
+func (q *Queries) LockAssignment(ctx context.Context, id string) (LockAssignmentRow, error) {
+	row := q.db.QueryRow(ctx, lockAssignment, id)
+	var i LockAssignmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.ValidFrom,
+		&i.ValidUntil,
+		&i.CancelledAt,
+	)
+	return i, err
+}
+
 const lockVersion = `-- name: LockVersion :one
 SELECT v.id, v.pattern_id, v.pattern_type::text AS pattern_type, p.company_id, lower(v.period)::date AS valid_from,
        upper(v.period)::date AS valid_to, v.cancelled_at, v.row_version,
@@ -582,6 +701,30 @@ SELECT pg_advisory_xact_lock(7309001::int, hashtext($1::text))
 func (q *Queries) TakeIdempotencyLock(ctx context.Context, requestKey string) error {
 	_, err := q.db.Exec(ctx, takeIdempotencyLock, requestKey)
 	return err
+}
+
+const targetInCompany = `-- name: TargetInCompany :one
+
+SELECT CASE $1::text
+         WHEN 'LOCATION' THEN EXISTS (SELECT 1 FROM locations WHERE id = $2::text AND company_id = $3::text)
+         WHEN 'EMPLOYEE' THEN EXISTS (SELECT 1 FROM employees WHERE id = $2::text AND company_id = $3::text)
+         ELSE true
+       END AS ok
+`
+
+type TargetInCompanyParams struct {
+	TargetLevel string
+	TargetID    string
+	CompanyID   string
+}
+
+// ── assignments (BR3) ─────────────────────────────────────────────────────────
+// True when a location or an employee belongs to the company (BR3: the target is in the company of the pattern).
+func (q *Queries) TargetInCompany(ctx context.Context, arg TargetInCompanyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, targetInCompany, arg.TargetLevel, arg.TargetID, arg.CompanyID)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
 }
 
 const updatePattern = `-- name: UpdatePattern :one
