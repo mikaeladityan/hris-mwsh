@@ -76,6 +76,12 @@ paths:
     $ref: "./paths/me.yaml#/~1api~1app~1me~1notifications~1unread-count"
   "/api/app/me/notifications/{slug}/read":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1notifications~1{slug}~1read"
+  "/api/app/me/push/config":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1push~1config"
+  "/api/app/me/push/subscriptions":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1push~1subscriptions"
+  "/api/app/me/push/subscriptions/{endpoint_hash}":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1push~1subscriptions~1{endpoint_hash}"
   "/api/app/me/signature":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1signature"
   "/api/app/users":
