@@ -234,3 +234,282 @@ SA hand-off (no screens, so it follows the Ready stop):
 
 - Claude `--max-budget-usd` cap for the `claude:sonnet` be worker — owner: user, blocks: the
   first worker launch (`orchestrator` O0).
+
+---
+
+# Change 2026-12-23: session persistence (long-lived and secure)
+
+Status: discovery written, **not Ready** (open questions in `Open questions (session persistence)`).
+Branch `feature/session-persistence`. Tier: **Full** (goose migration, contract change, auth and
+security change, API and web tracks; `AGENTS.md` → Fast path triggers). A security review runs in the
+building session (flow §7). Plan: [2026-12-23-session-persistence](../../plans/2026-12-23-session-persistence.md).
+Design: [flow.md](flow.md) → Session persistence, [data.md](data.md) → Device sessions, [api.md](api.md).
+Row IDs of this change carry the prefix `SP-` so they do not clash with BR1–BR8 above.
+
+The sections above describe the refresh token retention change. Its code paths (Prisma, BullMQ)
+are the old TypeScript API. The Go API replaced them (ADR 0031). This change cites the Go code.
+
+## SP Problem and impact
+
+- Request (user, 2026-12-23): "pastikan refresh token kalau bisa user jangan sampai terlogout ya tapi
+  pastikan tetap aman dan tidak ada celah sesuaikan standar production grades".
+- Who has it: every employee. Employees use the installed PWA on a phone (employee shell) every day
+  for attendance. A forced sign-in on a phone costs time and, at shift start, can make a person late.
+- Outcome: a person who uses the app stays signed in until a defined absolute maximum. The session
+  ends earlier only for a security reason, and the person sees why.
+- Success signal: no forced sign-in in the audited paths of `SP Codebase findings` → "Where a user is logged out today"
+  that are not a security event (L1–L3); every security event ends the right sessions (AC rows).
+- Non-goals: MFA (open PRD row; step-up here is a password entry, as in the settings module Q7);
+  a "remember me" checkbox; SSO or OIDC sessions (that module is removed); an admin "end all sessions of user X"
+  screen (suspend and password reset already end every session); new-device sign-in alerts (later);
+  offline attendance queue behavior (attendance module not built; see AB14).
+- Affected: `auth` (login, refresh, logout), `me` (change password, new session routes), `user`
+  and `rbac` (revocation sites), `settings` (two keys), `notification` (one event), web BFF
+  (`session*.server.ts`, shell, one profile screen), contract (`packages/contract/openapi/`).
+
+## SP Codebase findings
+
+Facts first. Each line has its source. Labels: **[Certain]** read in code, **[Likely]** inferred.
+
+### Lifetimes today
+
+| Item | Value | Where |
+|---|---|---|
+| Access token (PASETO v3.local) | 900 s, env `ACCESS_TOKEN_TTL_SEC` | `apps/api/internal/platform/config/config.go:68` |
+| Refresh token | 2,592,000 s = 30 days, env `REFRESH_TOKEN_TTL_SEC`; a rotation sets a new 30 days | `config.go:69`, `modules/auth/service.go:refreshExpiry` |
+| BFF session key (Redis) | TTL = refresh expiry; every refresh writes it again, so the TTL slides | `apps/web/src/lib/session.server.ts` → `write` |
+| Session cookie `__Host-hris_session` | `Max-Age` = refresh lifetime at **sign-in**; refresh never writes the cookie again | `features/auth/auth-session.server.ts:53`; `session.server.ts` → `withFreshTokens` has no cookie access **[Certain]** |
+| Act-as token | at most 60 minutes, never refreshed | `docs/architecture/0007-act-as-session-token.md` |
+| Refresh row retention | 30 days after `expires_at` | README BR1 |
+
+### Where a user is logged out today
+
+| # | Case | Cause in code | Security event? |
+|---|---|---|---|
+| L1 | Day 30 after sign-in, although the user is active | The cookie `Max-Age` is fixed at sign-in. The server side slides, so the browser is the only absolute limit **[Certain]**. The limit is accidental and not configured | No |
+| L2 | A refresh succeeds at the API, but the BFF never stores the answer | The API rotates in its transaction (`service.go` → `Refresh`). A lost response, a BFF crash, a Redis write error, or a restart before `write` leaves the old refresh token in Redis. The next refresh presents a rotated token. `RevokeCurrentRefreshToken` returns 0 rows and the code revokes the whole family. There is no grace time **[Certain]** | No (a false positive) |
+| L3 | Redis loses the session key | The session exists only in Redis. A restart without persistence, a flush, or an eviction logs out every user at once. Production Redis settings are not in the repo **[Likely]** | No |
+| L4 | The user changes the password | `changePassword` revokes every refresh row and stamps the account (`modules/me/profile.go:171-177`). It ends the current device too **[Certain]** | Yes, but the current device does not need to end |
+| L5 | A role change or an assignment | Revokes refresh rows and stamps the account (`flow.md` → Access token check) **[Certain]** | Yes; only the access token must end (see BR SP-BR12) |
+| L6 | Suspend, delete, admin password reset | Same revocation, correct | Yes |
+| L7 | Reuse of a rotated token | Family revoked, 401 "Refresh token reuse detected" (`service.go` → `Refresh`) | Yes, if it is a real theft |
+| L8 | An API 401 on any call | `settleFailure` ends the session at once, with no refresh-and-retry (`session-call.server.ts` → `settleFailure`) **[Certain]** | Depends |
+
+L1, L2, L3 are the "surprise" logouts. L4 and L5 end more than needed.
+
+### Idle, absolute, rotation, reuse, revoke
+
+- Idle timeout: none as a rule. The effect is "30 days without a refresh". Refresh happens at most
+  every 15 minutes of use, so idle is measured in refresh steps **[Certain]**.
+- Absolute maximum: none on the server. A stolen family that refreshes at least once every 30 days lives
+  forever **[Certain]** (OWASP ASVS requires an absolute maximum; see Practice).
+- Rotation: every refresh rotates (`RevokeCurrentRefreshToken` + new row + `replaced_by_id`), atomic under the
+  account lock (`LockAccountSessions`, D14) **[Certain]**.
+- Reuse detection: yes; no grace time; the whole family is revoked in the same transaction, but there is no event
+  for the user: no activity entry and no notification **[Certain]**.
+- Revoke paths and where they write: ADR 0010 and `flow.md` → Access token check table
+  (password change, password reset, role change, suspend, role assignment, logout, reuse, OIDC logout).
+  `authenticate` reads `accounts.sessions_revoked_at` and the family state on every request.
+- Device data: `refresh_tokens` has `user_agent` and `ip` per row and `family_id` per login. It has no
+  session table, no `last_seen_at`, no label, no way to list or end one device **[Certain]**
+  (`apps/api/migrations/00001_hris_init.sql:115`).
+- Rate limits: login 10 per email+IP and 30 per IP per 15 minutes (`service.go:29-32`); refresh 60 per minute per
+  identity with a 120 s block in production (`routes.go`). The approval password check has its own limiter
+  (settings module AB9).
+- CSRF and cookie: `__Host-`, `Secure`, `HttpOnly`, `Path=/`, `SameSite=Lax`; CSRF middleware checks `Sec-Fetch-Site`
+  then `Origin` for every non-safe request (`apps/web/src/start.ts`, `lib/csrf.ts`, ADR 0033 §2, §4) **[Certain]**.
+- Sign-in and act-as start rotate the session ID (`session.server.ts` → `rotate`) **[Certain]**.
+- Existing step-up: the settings approval asks the checker for the password (settings BR16); change password asks the
+  current password. There is no generic "recent authentication" mechanism **[Certain]**.
+- PWA: `apps/web/public/manifest.json` has `display: standalone`; `sw.js` exists for Web Push **[Certain]**.
+- Stale docs: this README, `flow.md`, and `data.md` cite Prisma and BullMQ files. The Go code replaced them.
+
+### Practice (sourced)
+
+- **Rotation and reuse.** For public clients, RFC 9700 asks for sender-constrained refresh tokens or
+  rotation with reuse detection. The RFC accepts that revocation on reuse can force the honest client to sign in again.
+  Source: [RFC 9700 §4.14.2](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) (wording checked through secondary
+  sources only [Likely]; ARC re-reads §4.14.2 before the design review).
+- **Grace time.** Auth0 and Okta offer a short leeway for the previous token, because a network failure, a crash, or a
+  failed store look like reuse. Okta allows 0–60 s; Auth0 documents that only the previous token gets the leeway.
+  Sources: [Auth0 configure refresh token rotation](https://auth0.com/docs/secure/tokens/refresh-tokens/configure-refresh-token-rotation.md),
+  [IETF OAuth WG thread on grace periods](https://mailarchive.ietf.org/arch/msg/oauth/X2S1otBruLSligdwp6vPs_WyZzo/),
+  [Auth0 support: reuse causes](https://support.auth0.com/center/s/article/troubleshoot-refresh-token-unknown-or-invalid-before-expiry-403-unknown-or-invalid-refresh-token).
+- **BFF.** The browser holds only a session cookie; tokens stay on the server (RFC 10017 §6.1, ADR 0033). XSS can
+  still act through the BFF (RFC 10017 §5.1.4). CSP and short access tokens stay required.
+- **Timeouts.** NIST SP 800-63B-4: an overall reauthentication timeout SHOULD be at most 30 days at AAL1 and 24 hours
+  at AAL2; an inactivity timeout is optional at AAL1 and SHOULD be at most 1 hour at AAL2; either timeout ends the session;
+  reauthentication resets both. Source: [NIST SP 800-63B-4 session](https://pages.nist.gov/800-63-4/sp800-63b/session),
+  [AAL](https://pages.nist.gov/800-63-4/sp800-63b/aal) (AAL2 numbers from a secondary summary **[Likely]**).
+  HRIS uses password only, so it is AAL1. A 90-day maximum **deviates** from the SHOULD. ASVS V7.1.1 asks to document
+  the timeouts and any deviation (this section is that record).
+- **ASVS.** ASVS 5.0 V7: document the idle and absolute timeouts (7.1.1), enforce an absolute maximum (7.3.2), end
+  sessions on credential change, show active sessions and let the user end them
+  ([OWASP ASVS](https://github.com/OWASP/ASVS), [Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html);
+  requirement numbers from secondary summaries **[Likely]**; ARC checks the 5.0 text).
+- **iOS PWA.** WebKit ITP caps script-writable storage and runs in Safari; Home Screen web apps are exempt from the
+  7-day removal, and a WebKit engineer stated that server-set first-party cookies have no expiry cap
+  ([WebKit CNAME cloaking post](https://webkit.org/blog/11338/cname-cloaking-and-web-privacy/),
+  [WebKit bug 237350](https://bugs.webkit.org/show_bug.cgi?id=237350)). No source names HttpOnly cookies of a Home Screen app
+  explicitly. **[Likely]** the cookie survives; QA must test it on a real iPhone (AC SP-AC20). The Home Screen app has its
+  own cookie jar, so the person signs in once inside the installed app.
+- **Android Chrome.** Chrome caps `Expires` and `Max-Age` at 400 days
+  ([Chrome blog](https://developer.chrome.com/blog/cookie-max-age-expires)). Our maximum is far below it.
+- **HR apps.** Mekari Account lets the company set a login session timeout
+  ([Mekari help](https://help-center.mekari.com/hc/en-us/articles/56332821943833)). No source states the exact Talenta
+  lifetimes or its refresh design. Treat any Talenta number as **[Guessing]**; this design does not copy one.
+
+### Weak points of the request
+
+1. **"Never log out" conflicts with an absolute maximum.** A session that never ends is a vulnerability (ASVS 7.3.2,
+   NIST). The design keeps a long maximum and removes only the surprise logouts. Say so to the user in the Ready question.
+2. **A longer life raises the value of a stolen phone or cookie.** Compensation: rotation with reuse detection, a device list,
+   remote logout, step-up for dangerous actions, revoke on credential events.
+3. **Device binding is weak on the web.** A browser cannot prove a hardware key without Device Bound Session Credentials,
+   which are not in iOS Safari **[Likely]**. "Device-bound" here means one session row per device, not a cryptographic bind.
+4. **Redis is a single point of loss for sessions** (L3). Without an ops answer, the "never logged out" goal can fail at a Redis restart.
+5. The grace time (SP-BR6) lets a thief who copied the token within 60 s obtain the replacement. The window is short
+   and equal to the thief's gain from holding the old token; accepted risk R1.
+6. No weak point found in the idea of a sliding session with an absolute maximum itself.
+
+## SP Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) |
+|---|---|---|---|
+| Any signed-in account (self) | List own sessions, end another own session, end all other own sessions, re-enter password (step-up) | none: self-service route of `internal/modules/me/` (S01, S05) | Own `account_id` only; a session of another account answers 404 |
+| Account under act-as | Nothing of these routes (`ForbidActAs`) | - | - |
+| Administrator with `settings:manage` | Change the two session Settings keys (a sensitive change, maker–checker) | `settings:manage` | Global scope only |
+| System | End sessions on idle, absolute, reuse, and revoke events; delete ended session rows after 30 days | none | all rows |
+
+## SP Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| SP-BR1 | A session ends when no refresh happens for `auth.session_idle_days` (default 30). | NIST 800-63B-4 inactivity; user request; Q2 | API | proposed |
+| SP-BR2 | A session ends `auth.session_absolute_days` after the password sign-in that created it (default 90), whatever the activity. Only a new password sign-in starts a new session. | ASVS V7.3.2; NIST overall timeout; Q1 | API | proposed |
+| SP-BR3 | Both values are Settings keys with hard limits in code: idle 1–90 days, absolute 7–180 days, idle at most absolute. A change applies at the next refresh of each session. Both keys are sensitive (maker–checker). | `docs/modules/settings/README.md` BR16; keep Settings small | Settings catalog + API | proposed |
+| SP-BR4 | Each refresh rotates the refresh token. The new token expires at the earlier of now + idle and the session absolute end. An access token never outlives the absolute end. | RFC 9700; BR4 above | API | proposed |
+| SP-BR5 | A rotated token presented after the grace time revokes the whole session (family), records `end_reason = REUSE`, writes an activity entry, and sends one notification to the account. The answer is 401. | RFC 9700 §4.14.2; today's reuse rule | API | proposed |
+| SP-BR6 | Grace: the previous token of a session, presented at most 60 s after its rotation and while its replacement is unused, gets 200 with a fresh access token and the same replacement refresh token. No new rotation, no revoke. Any older token is reuse. 60 s is a code invariant. | Okta 0–60 s; Auth0 leeway; L2 | API | proposed |
+| SP-BR7 | One password sign-in creates one device session row. The row holds the family, start time, `last_seen_at`, absolute end, device label, IP, and user agent. | ASVS session list | API | proposed |
+| SP-BR8 | An account lists only its own live sessions. The list marks the current one. A session of another account answers 404 (no ID oracle). | S05; IDOR | API | proposed |
+| SP-BR9 | Ending another own session, or all other own sessions, needs a password entry in the last 5 minutes (step-up). Ending the current session is logout and needs none. | ASVS 7.5.3; AB11 | API | proposed |
+| SP-BR10 | A password change ends every other session of the account and keeps the device that changed it: the same call returns a new session for it. The first-login change (BR23 of `me`) does the same. | ASVS credential change; L4; Q5 | API | proposed |
+| SP-BR11 | Admin password reset, suspend, delete, and deactivate end every session of the account. | Today's rule; ADR 0010 | API | implemented, adds `end_reason` |
+| SP-BR12 | A role change or role assignment invalidates the access tokens of the account, and keeps the sessions. The next refresh mints a token with the new role. The BFF refreshes once and retries when the API answers 401 on a live session. | L5; Q3 | API + BFF | proposed |
+| SP-BR13 | A step-up route needs `reauth_at` of the session within 5 minutes, else 403 `REAUTH_REQUIRED`. The password entry route is rate limited. First step-up routes: end other sessions, start act-as. | ASVS 7.5.3; Q4 | API | proposed |
+| SP-BR14 | Attendance and all other self-service read and write routes never need step-up. | The user's goal | API | proposed |
+| SP-BR15 | The cookie keeps its flags (`__Host-`, `Secure`, `HttpOnly`, `Path=/`, no `Domain`, `SameSite=Lax`). Its `Max-Age` is the time to the absolute end at sign-in. The BFF rotates the session ID at sign-in, act-as start, and act-as end. | ADR 0033 §2; L1 | BFF | proposed |
+| SP-BR16 | A refresh answer 401 ends the BFF session. A network error, timeout, or 5xx from the API keeps the session and answers 503 (retry). The BFF never destroys a session on a transient error. | L2; today's `isRejection` | BFF | implemented (`isRejection`), add test |
+| SP-BR17 | When a session ends, the next screen is the sign-in page with a reason notice: expired, ended from another device, password changed, security stop. | User request | API reason code + BFF + FE | proposed |
+| SP-BR18 | Session state in Redis must survive a Redis restart and must not be evicted: AOF on, `maxmemory-policy noeviction` (or no memory limit) for the BFF session database. | L3; Q ops | Ops, documented | proposed |
+| SP-BR19 | Rate limits: step-up entry 5 per 5 minutes per session; end-session routes 10 per minute per account; refresh and login stay as today. | ASVS; settings AB9 | API | proposed |
+| SP-BR20 | The activity log records: sign-in, logout, session ended by reason, reuse, remote end, step-up success and failure. It never records a token, a password, or a cookie value. | S02, S26 | API | proposed |
+| SP-BR21 | Ended session rows are deleted 30 days after they end, by the existing cleanup job. | D11; BR1 above | worker | proposed |
+| SP-BR22 | All session lists and end routes use the own token. Under act-as they answer 403 `ACT_AS_BLOCKED`. | act-as BR7 | API | proposed |
+
+## SP Acceptance criteria
+
+Examples use a sign-in at day 0 12:00 WIB, idle 30 days, absolute 90 days, grace 60 s.
+
+| ID | Rule | Given / when / then | Covered by |
+|---|---|---|---|
+| SP-AC1 | BR2 | Given a session that signed in at day 0, when a refresh happens at day 85, then the new refresh token expires at day 90 12:00 (earlier of day 115 and day 90) and its access token expires at day 85 + 15 min. | service test |
+| SP-AC2 | BR2 | Given the same session, when a refresh happens at day 89 23:50, then the access token expires at day 90 12:00, not at day 89 23:50 + 15 min. | service test |
+| SP-AC3 | BR2 | Given the same session, when a refresh happens at day 90 12:00:00.001, then the reply is 401 `SESSION_ABSOLUTE_EXPIRED`, the session has `end_reason ABSOLUTE`, and no new row exists. | service test |
+| SP-AC4 | BR1 | Given the last refresh at day 10, when the next refresh happens at day 40 12:00:00.001, then the reply is 401 `SESSION_IDLE_EXPIRED`. At day 39 it is 200. | service test |
+| SP-AC5 | BR3 | Given a Settings change of idle to 120 days, then the change is refused with 422. A change of absolute to 30 with idle 45 is refused with 422. | settings test |
+| SP-AC6 | BR6 | Given token T1 rotated to T2 at 12:00:00, when T1 is presented at 12:00:59, then the reply is 200, the replacement refresh token is the row of T2, and `refresh_tokens` has no new row. | service test |
+| SP-AC7 | BR6 | Given the same rotation, when T1 is presented at 12:01:00.001, then the reply is 401, the whole session is revoked, `end_reason REUSE`, one activity entry and one notification exist. | service test |
+| SP-AC8 | BR5, BR6 | Given T1 rotated to T2 and T2 rotated to T3, when T1 is presented 10 s after the first rotation, then it is reuse: the session is revoked (T1 is not the previous token). | service test |
+| SP-AC9 | BR16 | Given the API answers 503 or times out on a BFF refresh, then the BFF keeps the Redis key and the cookie and answers 503 `SESSION_BUSY`; the retry within 60 s succeeds through the grace rule. | BFF test + service test |
+| SP-AC10 | BR10 | Given sessions A, B, C of one account, when A changes the password, then B and C are ended with `end_reason PASSWORD_CHANGED`, A gets a new session in the reply, and A's old refresh token answers 401. | service test |
+| SP-AC11 | BR11 | Given an account with 3 sessions, when an administrator suspends it, then all 3 end with `end_reason ACCOUNT_INACTIVE` and each answers 401 within the request. | service test |
+| SP-AC12 | BR12 | Given a live session, when an administrator changes the role, then the old access token answers 401, the session stays live, and the BFF refresh then retry returns 200 with the new role in `/me`. | service test + BFF test |
+| SP-AC13 | BR7, BR8 | Given account X with 3 live sessions and 1 ended, and account Y with 1 live session, when X lists, then X gets 3 rows, exactly one with `current: true`, and no row of Y. | route test |
+| SP-AC14 | BR8 | Given the ID of a session of Y, when X ends it, then the reply is 404 and Y's session stays live. | route test |
+| SP-AC15 | BR9, BR13 | Given a session with no step-up, when it ends another session, then the reply is 403 `REAUTH_REQUIRED`. After a correct password entry at 10:00:00, ending at 10:05:00 gives 200 and at 10:05:01 gives 403. | route test |
+| SP-AC16 | BR13, BR19 | Given 5 wrong password entries in 5 minutes, then the 6th answers 429 even with the right password; the session stays live. | QA black box (limiter off in test, L190) |
+| SP-AC17 | BR14 | Given a session older than 5 minutes with no step-up, when it calls a self-service read or an attendance route, then the reply is not `REAUTH_REQUIRED`. | route test |
+| SP-AC18 | BR22 | Given an act-as session, when it calls the list, end, or step-up route, then the reply is 403 `ACT_AS_BLOCKED`. | route test |
+| SP-AC19 | BR15, BR17 | Given a session ended by idle, when the user opens the app, then the sign-in page shows "Sesi Anda berakhir karena tidak dipakai. Masuk lagi untuk melanjutkan." and the cookie is cleared. | FE test + QA |
+| SP-AC20 | BR15 | Given a phone with the installed PWA (iOS 17 or later and Android Chrome), when the user signs in, closes the app, and opens it again after 8 days, then the user is still signed in. | QA black box on real devices |
+| SP-AC21 | BR18 | Given a Redis restart, when the user sends a request, then the session still exists. | QA black box (ops check) |
+| SP-AC22 | BR21 | Given an ended session row 30 days and 1 s old, when the cleanup runs, then the row is gone; a row 29 days old stays. | cleanup test |
+
+## SP Abuse cases
+
+Each row becomes a test (T11).
+
+| ID | Case | Attack | Expected result | Rule | Test |
+|---|---|---|---|---|---|
+| SP-AB1 | Replay of an old refresh token | Thief uses a token rotated more than 60 s ago | 401; session revoked; the user sees the security notice | SP-BR5 | SP-AC7 |
+| SP-AB2 | Replay inside the grace time | Thief uses the previous token within 60 s | 200 with the replacement; the next use of the old token after 60 s revokes. Accepted risk R1 | SP-BR6 | SP-AC6 |
+| SP-AB3 | Forced logout by a thief | Thief with an old token replays it to log the victim out | Possible by design (reuse rule). The victim signs in again; the attacker gains nothing | SP-BR5 | SP-AC7 |
+| SP-AB4 | Stolen session cookie | Thief holds the cookie of a phone | Works until the user ends the session in "Perangkat aktif", or the idle or absolute end. The thief cannot end other sessions or start act-as without the password | SP-BR9, SP-BR13 | SP-AC15 |
+| SP-AB5 | Session fixation | Attacker plants a session ID before sign-in | Sign-in creates a new ID and destroys the old key (no grace) | SP-BR15 | existing `auth-session` test |
+| SP-AB6 | IDOR on session end | Account X sends the ID of a session of Y | 404, nothing ends | SP-BR8 | SP-AC14 |
+| SP-AB7 | CSRF on end-session | A cross-site page posts the delete | Refused by the CSRF middleware (403); the route is not a GET | SP-BR15 | existing CSRF test + new route |
+| SP-AB8 | Step-up brute force | A cookie thief guesses the password at the step-up route | Limited to 5 per 5 minutes; failures logged | SP-BR19 | SP-AC16 |
+| SP-AB9 | Step-up bypass by act-as | An actor under act-as asks to end the target's sessions | 403 `ACT_AS_BLOCKED` | SP-BR22 | SP-AC18 |
+| SP-AB10 | Absolute maximum bypass | A session refreshes forever | Refused at day 90; the access token never outlives the absolute end | SP-BR2, SP-BR4 | SP-AC2, SP-AC3 |
+| SP-AB11 | Lock the owner out | A cookie thief ends the owner's other devices | Needs a password entry (step-up); without it 403 | SP-BR9 | SP-AC15 |
+| SP-AB12 | Two parallel refreshes | Two BFF requests refresh at once | The Redis lock and the account lock give one rotation; the second request reads the new tokens or gets the grace answer; no fork | SP-BR6 | race test |
+| SP-AB13 | Token or password in logs | A request body or error logs a secret | Never logged (S26; the credential paths omit bodies) | SP-BR20 | existing log test + new routes |
+| SP-AB14 | Silent loss of offline data | The PWA queues attendance offline; the session ended | Out of scope until the attendance module exists. The attendance design must keep queued records and ask for sign-in, not drop them | non-goal | attendance design |
+| SP-AB15 | Role downgrade stays active | A user keeps old permissions after a role change | The old access token answers 401 at once; the new token has the new role | SP-BR12 | SP-AC12 |
+| SP-AB16 | Stale session after reset | An admin resets a password; the old device keeps working | All sessions end (SP-BR11) | SP-BR11 | SP-AC11 |
+
+Accepted risk R1: the grace time of 60 s (SP-AB2). Accepted risk R2: a thief with a live cookie reads data until the
+user ends the session (SP-AB4); the idle, absolute, and device list controls bound it.
+
+## SP Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | `SP Problem and impact` |
+| C2 | Actors, permissions, scope | Clear | `SP Actors and permissions`; self-service route, no key (S01, S05) |
+| C3 | Scope and non-goals | Clear | `SP Problem and impact` |
+| C4 | Rules and examples | Partial | SP-BR1–22 and SP-AC1–22 written; numbers wait for Q1–Q5 |
+| C5 | Data, lifecycle, delete strategy | Clear | [data.md](data.md) → Device sessions; SP-BR21 |
+| C6 | States and transitions | Clear | [flow.md](flow.md) → Session lifecycle |
+| C7 | UX flow and list mode | Partial | List is short (a few rows): no paging, no infinite list; `ui.md` follows Ready |
+| C8 | Edge, failure, and abuse cases | Clear | SP-AB1–16 |
+| C9 | Integrations and background work | Clear | Cleanup job extended; one notification event; Redis durability (SP-BR18) |
+| C10 | Non-functional, privacy, compliance | Partial | IP and user agent are personal data (UU 27/2022); Redis settings unknown (ops question) |
+| C11 | Impact on modules and the contract | Clear | `SP Problem and impact` → Affected; [api.md](api.md) |
+| C12 | Terminology | Partial | New term "Perangkat aktif" (UI) and "device session" (code term for a family); user approves at Ready |
+| C13 | Completion signal | Clear | SP-AC1–22 |
+
+## SP Clarifications
+
+### Session 2026-12-23
+
+- Request → "pastikan refresh token kalau bisa user jangan sampai terlogout ya tapi pastikan tetap aman dan tidak ada celah
+  sesuaikan standar production grades" (user). Context: installed PWA, daily attendance.
+- Coordinator brief → Tier Full with a security review; docs only; no push (coordinator).
+
+## SP Open questions (session persistence)
+
+Five questions for the user. Each has a recommendation. Until the user answers, each item stays an `ASSUMPTION` with its default.
+
+| # | Question | Options | Recommendation | Why it matters |
+|---|---|---|---|---|
+| Q1 | Absolute maximum session life? | **90 days** · 30 days · 180 days | **90 days [Likely]**. A daily-use app on an owned phone, plus the compensating controls. 30 days matches NIST AAL1 SHOULD and makes people sign in monthly. 180 days doubles the exposure of a stolen cookie. Deviation from NIST is documented here (ASVS 7.1.1) | Directly decides how often an employee signs in |
+| Q2 | Idle timeout (no use)? | **30 days** · 14 days · 60 days | **30 days [Likely]**. Covers a leave of two weeks. Shorter ends sessions of people on leave; longer helps a thief who waits | Decides sign-in after leave |
+| Q3 | Role change: what happens to the user's sessions? | **Soft: access token ends, session stays, new role at next refresh** · Hard: sign out everywhere (today) | **Soft [Likely]**. Same security (the old permissions stop at once), and no forced sign-in on a promotion or transfer | Fewer surprise logouts |
+| Q4 | Which actions need the password again (step-up, 5 minutes)? | **End other sessions + start act-as** · add export of personal data and email change · only end other sessions | **First option [Likely]**. Keeps attendance and normal work free of prompts (SP-BR14). ARC lists the other dangerous routes in the plan; the user adds more later | Balance between friction and safety |
+| Q5 | Password change: the current device? | **Stay signed in with a new session; end all others** · sign out everywhere (today) | **Stay signed in [Likely]**. ASVS asks to end the other sessions, not the one in the person's hand | Fewer surprise logouts |
+
+Questions for ops (not the user's product choice; the answer sets SP-BR18):
+
+- O1: What runs production Redis (managed or self-hosted)? Is AOF on, and what is `maxmemory-policy`? If unknown, treat as unsafe
+  until checked. Owner: user or ops. Blocks: QA of SP-AC21.
+- O2: Does the web server (BFF) run as more than one instance? It changes nothing in the design (the lock is in Redis), but QA must
+  test two instances for SP-AB12.
+
+## SP Ready
+
+Not Ready. Waiting for Q1–Q5.
+
+SP assumptions until answered: Q1 = 90 days, Q2 = 30 days, Q3 = soft, Q4 = end other sessions and act-as start, Q5 = stay signed in.

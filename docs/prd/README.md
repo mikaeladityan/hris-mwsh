@@ -49,6 +49,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 |---|---|---|---|---|---|
 | Platform | Authentication and sessions (PASETO, refresh cookie) | `auth` | implemented | - | [`docs/modules/auth/`](../modules/auth/README.md) (legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`) |
 | Platform | Refresh token retention: daily cleanup of expired `refresh_tokens` rows | `auth` | implemented | - | [`2026-11-16-refresh-token-retention`](../plans/2026-11-16-refresh-token-retention.md) ([`docs/modules/auth/`](../modules/auth/README.md)) |
+| Platform | Session persistence: sliding session with idle and absolute limits, refresh rotation with a grace time, "Perangkat aktif" list with remote logout, step-up password entry. Input: user request 2026-12-23 (installed PWA, daily attendance). | `auth`, `me`, `settings` | idea | SA | [`2026-12-23-session-persistence`](../plans/2026-12-23-session-persistence.md) ([`docs/modules/auth/`](../modules/auth/README.md)) |
 | Platform | Data retention: rolling 365-day activity log | `activity-log` | implemented | - | — |
 | Platform | Backend in Go (`net/http`) and the web app as a BFF with a Redis session | all | implemented | - | [`2026-12-21-be-golang-bff`](../plans/2026-12-21-be-golang-bff.md) |
 | Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | - | [`docs/modules/rbac/`](../modules/rbac/README.md); [plan](../plans/2026-12-21-division-name-unique.md) approved 2026-12-21 (mode 1) (legacy: `apps/api/docs/application/rbac/`) |
