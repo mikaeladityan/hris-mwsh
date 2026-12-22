@@ -147,6 +147,26 @@ func TestReadColumnAndCellCeilings(t *testing.T) {
 	}
 }
 
+// S22, S26: a header name comes from the file. The detail cuts it, drops control characters, and lists few names.
+func TestReadHeaderDetailIsBounded(t *testing.T) {
+	long := strings.Repeat("x", 4000)
+	_, err := Read(strings.NewReader("CODE,NAME,"+long+",bad\x1b[31mname\n1,2,3,4\n"), testSpec, testLimits)
+	fe := fileErrorOf(t, err, 400, CodeHeaderInvalid)
+	if len(fe.Detail) > 200 || strings.ContainsRune(fe.Detail, 0x1b) {
+		t.Fatalf("detail = %q (len %d)", fe.Detail, len(fe.Detail))
+	}
+
+	cols := make([]string, 40)
+	for i := range cols {
+		cols[i] = "H" + strings.Repeat("a", i)
+	}
+	_, err = Read(strings.NewReader(strings.Join(cols, ",")+"\n"+strings.Repeat("v,", 39)+"v\n"), testSpec, testLimits)
+	fe = fileErrorOf(t, err, 400, CodeHeaderInvalid)
+	if !strings.Contains(fe.Detail, "and 30 more") {
+		t.Fatalf("detail = %q", fe.Detail)
+	}
+}
+
 // AC4
 func TestReadHeaderInvalid(t *testing.T) {
 	t.Run("missing required", func(t *testing.T) {

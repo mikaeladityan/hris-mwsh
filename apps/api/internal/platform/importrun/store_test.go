@@ -430,6 +430,22 @@ func TestFail(t *testing.T) {
 	}
 }
 
+// E04: the failed code reaches the client, so Fail stores a fixed code only.
+func TestFailStoresOnlyAFixedCode(t *testing.T) {
+	seedOwners(t)
+	s, _ := newStore(t)
+	ctx := context.Background()
+	for _, in := range []string{"", "pq: duplicate key value violates unique constraint", "invalid_payload"} {
+		run := activeRun(t, s, 2, 1)
+		if err := s.Fail(ctx, run.ID, in); err != nil {
+			t.Fatal(err)
+		}
+		if got := stateOf(t, s, run.ID); got.FailedCode != importrun.FailedInternal {
+			t.Fatalf("Fail(%q) stored %q, want INTERNAL", in, got.FailedCode)
+		}
+	}
+}
+
 // BR15: the table CHECK keeps the payload out of a final state, even for a direct write.
 func TestTableChecks(t *testing.T) {
 	seedOwners(t)

@@ -307,13 +307,16 @@ func (s *Store) Complete(ctx context.Context, id string, result json.RawMessage)
 }
 
 // Fail moves queued or active to failed with a fixed code and clears the payload (BR14,
-// BR15). A run that is already final stays as it is, and Fail returns nil.
+// BR15). Only FailedInvalidPayload and FailedInternal are stored; any other code is stored
+// as FailedInternal. A run that is already final stays as it is, and Fail returns nil.
 func (s *Store) Fail(ctx context.Context, id, code string) error {
 	pgID, ok := parseID(id)
 	if !ok {
 		return ErrNotFound
 	}
-	if code == "" {
+	// The code reaches the client in the status body. Only the two fixed codes pass; any other
+	// value, such as an error text, becomes INTERNAL (E04).
+	if code != FailedInvalidPayload {
 		code = FailedInternal
 	}
 	_, err := store.New(s.db).FailImportRun(ctx, store.FailImportRunParams{

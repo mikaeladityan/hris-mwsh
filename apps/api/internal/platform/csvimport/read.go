@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -236,20 +237,20 @@ func matchHeader(cells []string, spec Spec) ([]string, *FileError) {
 			bad = append(bad, "(empty header)")
 			continue
 		case !known && !spec.AllowUnknown:
-			bad = append(bad, cell)
+			bad = append(bad, shortName(cell))
 			continue
 		case !known:
 			name = cell
 		}
 		if seen[key] {
-			bad = append(bad, "duplicate "+name)
+			bad = append(bad, "duplicate "+shortName(name))
 			continue
 		}
 		seen[key] = true
 		headers[i] = name
 	}
 	if len(bad) > 0 {
-		return nil, &FileError{Status: 400, Code: CodeHeaderInvalid, Detail: strings.Join(bad, ", ")}
+		return nil, &FileError{Status: 400, Code: CodeHeaderInvalid, Detail: joinNames(bad)}
 	}
 
 	var missing []string
@@ -259,7 +260,35 @@ func matchHeader(cells []string, spec Spec) ([]string, *FileError) {
 		}
 	}
 	if len(missing) > 0 {
-		return nil, &FileError{Status: 400, Code: CodeHeaderInvalid, Detail: "missing " + strings.Join(missing, ", ")}
+		return nil, &FileError{Status: 400, Code: CodeHeaderInvalid, Detail: "missing " + joinNames(missing)}
 	}
 	return headers, nil
+}
+
+const (
+	maxDetailNames     = 10
+	maxDetailNameRunes = 64
+)
+
+// shortName makes a header name that is safe to put in an error detail. The name comes from
+// the file: it is cut to maxDetailNameRunes and loses its control characters (S22, S26).
+func shortName(name string) string {
+	clean := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
+	if r := []rune(clean); len(r) > maxDetailNameRunes {
+		clean = string(r[:maxDetailNameRunes]) + "..."
+	}
+	return clean
+}
+
+// joinNames lists at most maxDetailNames names, so a file of 100 bad headers gives a short detail.
+func joinNames(names []string) string {
+	if len(names) <= maxDetailNames {
+		return strings.Join(names, ", ")
+	}
+	return strings.Join(names[:maxDetailNames], ", ") + fmt.Sprintf(", and %d more", len(names)-maxDetailNames)
 }
