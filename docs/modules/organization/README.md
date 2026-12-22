@@ -298,7 +298,7 @@ Acceptance criteria:
 | AC47 | BR29 | Given type "Kontrak" (FIXED_TERM) that a contract uses, when mode `update` sends category `Tetap`, then the preview rejects that row with the text of the manual 409 (a contract that appears after the preview makes it `failed` in the job), and `default_months` of the same row does not change. Given an unused type, then the category changes. | `/master-data/import/contract-types` | service test |
 | AC48 | BR30 | Given an account without `master-data:manage`, then each route answers 403 (401 without a session). Given an import, then no row of `employee_contracts` changes. | – | route test |
 
-QA scope: black box AC45–AC48 and the shared cases of `settings` AC62–AC85 for this list; white box BR27–BR30.
+QA scope: black box AC45–AC48 and the shared cases of `settings` AC62–AC88 for this list; white box BR27–BR30.
 
 Abuse cases: AB13 | Category switch by import | An administrator changes the category of a used type to escape the cap of BR19 | Row refused (BR29) | AC47 | planned. The shared abuse cases are `settings` AB13–AB20.
 

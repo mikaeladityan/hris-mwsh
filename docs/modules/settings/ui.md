@@ -659,15 +659,15 @@ Kembali ke daftar @secondary
 | Notice for `assignment-types` | text of BR58 | – | – | AC79 |
 | Buttons "Unggah Ulang", "Impor Berkas Baru", "Kembali ke daftar" | – | navigate or reset the wizard | – | – |
 
-States: Unggah "Belum ada berkas."; uploading shows "Memproses…" on the button; an upload error (400, 413) shows an inline alert with the message and keeps the Unggah step; a 409 on execute shows "Impor ini sudah dijalankan."; a `failed` run shows the fixed reason (from `failed_code`) and says that earlier chunks can already be written; an expired review (400) shows "Pratinjau kedaluwarsa. Unggah berkas lagi." A status error shows `RetryAlert` ("Status impor tidak dapat dimuat…") and polling stops on 401, 403, and 429.
+States: Unggah "Belum ada berkas."; uploading shows "Memproses…" on the button; an upload error (400, 413) shows an inline alert with the message and keeps the Unggah step; a 409 on execute shows "Impor ini sudah dijalankan."; a `failed` run shows the fixed reason (from `failed_code`) and says "Sebagian data mungkin sudah tersimpan. Unggah berkas lagi dengan mode Lewati." (the result is empty, so no counts show); an execute error 500 keeps the Pratinjau step and the button works again (AC86); an expired review (400) shows "Pratinjau kedaluwarsa. Unggah berkas lagi." A status error shows `RetryAlert` ("Status impor tidak dapat dimuat…") and polling stops on 401, 403, and 429.
 
 Texts are Indonesian (DS-W); the exact wording follows `docs/DESIGN.md` → Screen Patterns (DS-W) at build time.
 
-Permission matrix (rows added to the Data Master matrix):
+Permission matrix (rows added to the Data Master matrix). It covers the pages `/master-data/import/$list` and `/master-data/import/contract-types` and the settings and organization API routes. The division and position import (`/settings/import/$target`, module `rbac`) has its own matrix with the keys `system:division:manage` and `system:position:manage`: [`rbac/ui.md`](../rbac/ui.md) → Import.
 
 | Action (permission) | Master data admin | Master data admin without `company:access:all` | Settings maker or checker | Other account |
 |---|---|---|---|---|
-| Open the import page, download the template, upload, execute, read the status of a list except companies (`master-data:manage`) | allow | allow | deny | deny |
-| The same for companies (`master-data:manage` and `company:access:all`) | allow | deny | deny | deny |
+| Open the import page, download the template, upload, execute, read the status of a settings list or contract types except companies (`master-data:manage`) | allow | allow | deny | deny |
+| The same for companies: the page, and each of the four API routes (`master-data:manage` and `company:access:all`, checked by the route guard and by a service check as the manual create, AC88) | allow | deny | deny | deny |
 
 `<Can>` and the route guard hide the button and refuse the page; `RequirePerm` in the API is the authority.

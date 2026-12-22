@@ -144,7 +144,7 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules:
 |---|---|---|---|---|---|
 | GET | `/api/app/settings/master-data/import/{list}/template` | `master-data:manage` (+ `company:access:all` for `companies`) | Button "Unduh Templat CSV" | CSV, BOM, CRLF; header row and one `#CONTOH` row (`ServeTemplate`); no activity line | AC63, AC77 |
 | POST | `/api/app/settings/master-data/import/{list}/preview` | same | Unggah step | Multipart `file`. The review: 201 `ImportPreview` extended with `actions` (`create`, `update`, `skip` counts of the valid rows). The issues hold the first 200 with the exact total; `KEY_EXISTS` is a `WARNING`. The valid rows are stored in `import_runs.payload` for 30 minutes. 400 file or header; 413 size or rows | AC64, AC70, AC71, AC76, AC85 |
-| POST | `/api/app/settings/master-data/import/{list}/execute` | same | "Jalankan Impor" after the confirm | Body `import_id`, `mode` = `skip` or `update`. 202 `ImportEnqueued`. 404 foreign or unknown `import_id`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 when `valid_rows` is 0; 409 when the run is not `previewed` (a second execute) | AC65, AC66, AC74, AC84 |
+| POST | `/api/app/settings/master-data/import/{list}/execute` | same | "Jalankan Impor" after the confirm | Body `import_id`, `mode` = `skip` or `update`. 202 `ImportEnqueued`. Reply mapping in check order (BR59): 404 unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed`; 400 `IMPORT_PREVIEW_EXPIRED` when the preview expired; 400 `ErrNoValidRows` of the platform when `valid_rows` is 0; 500 with the run still `previewed` when the enqueue transaction fails (BR52) | AC65, AC66, AC74, AC84 |
 | GET | `/api/app/settings/master-data/import/{list}/status/{import_id}` | same | Loader and result | `ImportRunStatus`: `state`, `progress` 0–100, `total_rows`, `failed_code` (fixed code), `result` (`ImportRunResult` extended with `rejected`). Uploader only, else 404; a `previewed` run is 404 | AC72, AC75, AC78 |
 
 No route returns a preview by id: the review stays in the page state. The page keeps `import_id` in its URL search once the job starts, so a reload resumes the polling (`ui.md` → Import). A finished run is readable for 7 days.
@@ -168,7 +168,8 @@ Import error cases (`code` of the error body; texts are fixed Indonesian message
 | Status | `code` | When |
 |---|---|---|
 | 400 | `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID` | Not a CSV, empty after the comment rows, wrong cell count; unknown, missing, or repeated header (names it) |
-| 400 | `IMPORT_PREVIEW_EXPIRED` | Execute for an `import_id` whose preview expired (30 minutes), and execute with 0 valid rows |
+| 400 | `IMPORT_PREVIEW_EXPIRED` | Execute for a `previewed` run whose preview expired (30 minutes). It is not used for 0 valid rows |
+| 400 | platform code of `ErrNoValidRows` | Execute for a run with 0 valid rows (platform BR21; the UI disables the button, so this is the API guard) |
 | 403 | `FORBIDDEN` | Missing key (BR53) |
 | 404 | `NOT_FOUND` | Unknown `{list}`; a preview or status of another account (BR54) |
 | 409 | `CONFLICT` | Execute of a run that is not `previewed`: a second execute (BR52, BR59) |

@@ -56,7 +56,7 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules:
 |---|---|---|---|---|---|
 | GET | `/contract-types/import/template` | `master-data:manage` | Button "Unduh Templat" | CSV, BOM, CRLF; header `name`, `category`, `default_months`; one `#CONTOH` row | AC48 |
 | POST | `/contract-types/import/preview` | `master-data:manage` | Upload step | Multipart `file`; 201 with the shared preview reply (the review); key = `name` (BR27) | AC45, AC46 |
-| POST | `/contract-types/import/execute` | `master-data:manage` | "Jalankan Impor" | Body `import_id`, `mode`; 202; 409 when the run is not `previewed` | AC45, AC47 |
+| POST | `/contract-types/import/execute` | `master-data:manage` | "Jalankan Impor" | Body `import_id`, `mode`; 202; error mapping as `settings/api.md` | AC45, AC47 |
 | GET | `/contract-types/import/status/{import_id}` | `master-data:manage` | Loader and result | Uploader only, else 404 | AC48 |
 
 The static segment `import` does not clash with `/contract-types/{id}`: the import paths have more segments and the `PATCH` and `DELETE` of `{id}` use other methods and depth.

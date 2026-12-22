@@ -14,11 +14,11 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules:
 |---|---|---|---|---|---|
 | GET | `/divisions/import/template` | `system:division:manage` | "Impor Divisi" page | Header `name`, `parent_path`; one `#CONTOH` row | AC17 |
 | POST | `/divisions/import/preview` | `system:division:manage` | Upload step | Multipart `file`; 201 shared preview reply (review); valid-row actions `create` and `skip` only (no `update`) | AC12, AC13, AC14, AC16 |
-| POST | `/divisions/import/execute` | `system:division:manage` | "Jalankan Impor" | Body `import_id` (no `mode`); 202; 400 `IMPORT_PREVIEW_EXPIRED`; 409 when the run is not `previewed` | AC12 |
+| POST | `/divisions/import/execute` | `system:division:manage` | "Jalankan Impor" | Body `import_id` (no `mode`); 202; error mapping as `settings/api.md` (404, 409, 400 expired, 400 no valid rows) | AC12 |
 | GET | `/divisions/import/status/{import_id}` | `system:division:manage` | Loader and result | Uploader only | AC17 |
 | GET | `/positions/import/template` | `system:position:manage` | "Impor Posisi" page | Header `name`, `is_cross_division`; one `#CONTOH` row | AC17 |
 | POST | `/positions/import/preview` | `system:position:manage` | Upload step | As above; key = `name` | AC15 |
-| POST | `/positions/import/execute` | `system:position:manage` | "Jalankan Impor" | Body `import_id`; 202; 409 when the run is not `previewed` | AC15 |
+| POST | `/positions/import/execute` | `system:position:manage` | "Jalankan Impor" | Body `import_id`; 202; error mapping as `settings/api.md` | AC15 |
 | GET | `/positions/import/status/{import_id}` | `system:position:manage` | Loader and result | Uploader only | AC17 |
 
 Route clash check: the new literal paths must not clash with `/divisions/{id}/visibility`, `/divisions/{id}/hard`, or `/positions/{id}` in the Go mux. The route registration test of the `be` task covers it.
