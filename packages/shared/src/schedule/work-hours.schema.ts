@@ -64,6 +64,8 @@ export const toWorkHoursPatternRequest = (group: WorkHoursGroup, companyId: stri
     pattern_type: group.pattern_type,
     valid_from: group.valid_from,
     days: group.days,
+    cycle_weeks: group.cycle_weeks,
+    cycle_anchor: group.cycle_anchor,
     shifts: group.shifts,
     substitute_start: group.substitute_start,
     substitute_end: group.substitute_end,

@@ -3730,6 +3730,8 @@ export interface components {
         SchedulePlanReason: "NO_ASSIGNMENT" | "NO_ROSTER_ENTRY" | "NO_PATTERN_VERSION" | "OUTSIDE_EMPLOYMENT" | "HALF_DAY_NO_OVERLAP" | "NO_HOURS_FOR_MODE";
         /** @description A local time, `HH:MM` (24 hours), with no zone. */
         ScheduleTime: string;
+        /** @enum {string} */
+        SchedulePatternType: "FIXED" | "FLEXIBLE" | "SHIFT";
         /**
          * @description The Tempat Kerja of an entry or a Siklus cell (BR46). WFO is the office and WFA is any other place.
          * @enum {string}
@@ -3744,7 +3746,7 @@ export interface components {
             id: components["schemas"]["Guid"];
             name: string;
         };
-        /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. */
+        /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence for the work date (A12). */
         SchedulePlannedWork: {
             work_date: components["schemas"]["ScheduleDate"];
             status: components["schemas"]["SchedulePlanStatus"];
@@ -3758,8 +3760,14 @@ export interface components {
             break_minutes: number | null;
             break_paid: boolean | null;
             holiday_work: boolean;
-            window_before_minutes: number | null;
-            window_after_minutes: number | null;
+            /** @description The type of the pattern that gave the hours (S4). Null when no pattern day answered. Attendance reads it to pick the reference times of a day (BR13 of attendance). */
+            pattern_type?: components["schemas"]["SchedulePatternType"] | null;
+            /** @description FLEXIBLE only (S4): the earliest start of the day. Null for FIXED, SHIFT, and a day that no FLEXIBLE row answered. */
+            start_window_earliest?: components["schemas"]["ScheduleTime"] | null;
+            /** @description FLEXIBLE only (S4). The latest start of the day, which is the reference start of a late judgement. Null otherwise. */
+            start_window_latest?: components["schemas"]["ScheduleTime"] | null;
+            /** @description FLEXIBLE only (S4). The minimum work duration of the day (`min_work_minutes`). Null otherwise. */
+            required_minutes?: number | null;
             assignment_id: components["schemas"]["Guid"] | null;
             pattern_version_id: components["schemas"]["Guid"] | null;
             roster_entry_id: components["schemas"]["Guid"] | null;
@@ -3767,6 +3775,8 @@ export interface components {
             revision_no: number | null;
             calendar_entry_ids: components["schemas"]["Guid"][];
             settings_version_ids: components["schemas"]["Guid"][];
+            /** @description The week of the pattern cycle that gave the hours (BR61). Null when no pattern day answered. */
+            cycle_week?: number | null;
             /** @description The planned work place (BR46, BR47). Null when none is planned. */
             work_mode?: components["schemas"]["ScheduleWorkMode"] | null;
             work_mode_source?: components["schemas"]["ScheduleWorkModeSource"];
@@ -3799,8 +3809,6 @@ export interface components {
             from: components["schemas"]["ScheduleDate"];
             days: components["schemas"]["ResponseMeScheduleDay"][];
         };
-        /** @enum {string} */
-        SchedulePatternType: "FIXED" | "FLEXIBLE" | "SHIFT";
         ResponseSchedulePatternListItem: {
             id: components["schemas"]["Guid"];
             name: string;
@@ -3818,6 +3826,8 @@ export interface components {
         /** @description One weekday row of a FIXED or FLEXIBLE version (BR1). Weekday 1 is Monday and 7 is Sunday. A day off holds no time and no break. A FIXED working day holds `start_time` and `end_time`. A FLEXIBLE working day holds the start range (`earliest_start`, `latest_start`), the core hours, and `min_work_minutes`. */
         ScheduleDay: {
             weekday: number;
+            /** @description The week of the cycle that this row belongs to (BR61). Absent means 1. It never exceeds the `cycle_weeks` of the version (422 `VALIDATION_ERROR`). */
+            week_no?: number;
             is_day_off: boolean;
             start_time: components["schemas"]["ScheduleTime"] | null;
             end_time: components["schemas"]["ScheduleTime"] | null;
@@ -3829,6 +3839,13 @@ export interface components {
             break_minutes: number;
             break_paid: boolean;
         };
+        /**
+         * @description The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1 (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+         * @default 1
+         */
+        SchedulePatternCycleWeeks: number;
+        /** @description A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor. */
+        SchedulePatternCycleAnchor: components["schemas"]["ScheduleDate"] | null;
         /** @description One shift of a SHIFT version (BR1). The code is unique in the version. A version edit matches a stored shift by its code; a used shift never changes (BR38, 422 `SHIFT_IN_USE`). A shift that ends on the next day sets `ends_next_day` and ends before it starts. */
         ScheduleShiftInput: {
             code: string;
@@ -3839,13 +3856,16 @@ export interface components {
             break_minutes: number;
             break_paid: boolean;
         };
-        /** @description It creates the pattern and its first version in one transaction. A FIXED or FLEXIBLE pattern sends seven `days`; a SHIFT pattern sends `shifts` (at least one) and no `days`. `valid_from` has not begun (BR2). Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`. */
+        /** @description It creates the pattern and its first version in one transaction. A FIXED or FLEXIBLE pattern sends seven `days` for each week of the cycle (BR61; `cycle_weeks` 1 is seven rows); a SHIFT pattern sends `shifts` (at least one) and no `days`. `valid_from` has not begun (BR2). Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`. */
         RequestSchedulePatternCreate: {
             name: string;
             company_id: components["schemas"]["Guid"];
             pattern_type: components["schemas"]["SchedulePatternType"];
             valid_from: components["schemas"]["ScheduleDate"];
+            /** @description Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
             days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
             shifts?: components["schemas"]["ScheduleShiftInput"][];
             substitute_start?: components["schemas"]["ScheduleTime"] | null;
             substitute_end?: components["schemas"]["ScheduleTime"] | null;
@@ -3882,6 +3902,8 @@ export interface components {
             cancelled_at: string | null;
             cancel_reason: string | null;
             row_version: components["schemas"]["ScheduleRowVersion"];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
             days: components["schemas"]["ScheduleDay"][];
             shifts: components["schemas"]["ScheduleShift"][];
         };
@@ -3906,7 +3928,10 @@ export interface components {
         /** @description It adds a version and closes the open version at `valid_from` (BR2). `valid_from` is after today in the zone of every active location of the company and after the start of the previous live version. */
         RequestScheduleVersionCreate: {
             valid_from: components["schemas"]["ScheduleDate"];
+            /** @description Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
             days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
             shifts?: components["schemas"]["ScheduleShiftInput"][];
             substitute_start?: components["schemas"]["ScheduleTime"] | null;
             substitute_end?: components["schemas"]["ScheduleTime"] | null;
@@ -3916,7 +3941,10 @@ export interface components {
         RequestScheduleVersionUpdate: {
             row_version: components["schemas"]["ScheduleRowVersion"];
             valid_from: components["schemas"]["ScheduleDate"];
+            /** @description Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1. */
             days?: components["schemas"]["ScheduleDay"][];
+            cycle_weeks?: components["schemas"]["SchedulePatternCycleWeeks"];
+            cycle_anchor?: components["schemas"]["SchedulePatternCycleAnchor"];
             shifts?: components["schemas"]["ScheduleShiftInput"][];
             substitute_start?: components["schemas"]["ScheduleTime"] | null;
             substitute_end?: components["schemas"]["ScheduleTime"] | null;

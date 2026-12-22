@@ -180,6 +180,8 @@ Floorplan: object page (create). Title "Atur Jam Kerja". A group is a card. Foot
 Atur Jam Kerja @primary
 Perusahaan (hidden when one) | Pengaturan Lanjutan @muted
 Kelompok 1: Nama Pola | Tipe (Jam Tetap, Shift) @table
+Berbeda per minggu (switch) | Berulang setiap: 2 3 4 minggu | Senin Minggu ke-1 @muted
+Minggu 1 | Minggu 2 | Minggu 3 | Minggu 4 (tabs, shown when the switch is on)
 Hari Kerja: Sen Sel Rab Kam Jum Sab Min | Jam Mulai | Jam Selesai | Istirahat (menit) | Berbayar
 + Tambah Hari Berbeda @muted
 Berlaku untuk: Seluruh Perusahaan, Lokasi, Divisi, Posisi, Tipe Karyawan, Karyawan | Target | Mulai Berlaku
@@ -191,6 +193,7 @@ Batal @muted | Tambah Pola Kerja @primary
 |---|---|---|---|---|
 | Perusahaan | active companies in the access list; hidden and preset when there is one | `GET /api/app/settings/lookups/companies` (existing) | active account | AC30 |
 | Group fields | `name`, `pattern_type` FIXED or SHIFT, work days (chips; default Monday to Friday), `start_time`, `end_time`, `break_minutes`, `break_paid`. The break default comes from Settings `schedule.pattern.default_break` (BR59) and shows at once | – | `schedule:manage` | AC123, AC125 |
+| `Berbeda per minggu` (BR61) | A switch for a group of type Jam Tetap (not Shift). Off: one set of days, `cycle_weeks` 1, as before. On: a choice "Berulang setiap" 2, 3, or 4 minggu (the bound of the contract is 4), the date "Senin Minggu ke-1" (a Monday; default: the Monday on or after the start date; any other weekday is refused with "Tanggal minggu ke-1 harus hari Senin"), and one tab for each week ("Minggu 1" to "Minggu 4"). Each tab holds the work days and the different-day rows of that week. `Salin dari Minggu 1` fills a tab from week 1. A tab with an error shows a mark. Turning the switch off after the user filled week 2 asks to confirm ("Isi minggu lain akan dihapus."). The page names the rule once: "Pola ini berulang setiap N minggu, mulai Senin dd/mm/yyyy." Under the start date the form shows which week the date falls in, for example "Senin 03/05/2027 jatuh di Minggu 2" (the shared function `scheduleCycleWeekOf`, the same rule as the reader; AC143). The rotation never resets per month. The form of a new version and the in-place edit prefill "Senin Minggu ke-1" with the anchor of the previous live version, so the phase continues; HR may pick another Monday. A new version may change the hours, change N, or set the switch off (N = 1, no alternation; AC143) | – | `schedule:manage` | AC138, AC139 |
 | `Tambah Hari Berbeda` | one more row: day chips, start, end, break (for example Saturday 09:00–15:30). A day belongs to one row only | – | `schedule:manage` | AC123 |
 | Shift list (type Shift) | per shift: code, name, start, end, ends next day, break minutes, break paid; `Tambah Shift`. Hours and break are in the same row | – | `schedule:manage` | AC3, AC123 |
 | Berlaku untuk | level and one or more targets (multi-select combobox; none for the company level); the lookups of "Penetapan Pola" | same lookups as the assignment panel | active account; employees: `schedule:manage` | AC123 |
@@ -487,7 +490,7 @@ No personal data goes into a URL (FS11).
 
 | Form | Fields (form schema in `packages/shared/src/schedule/`) | Idempotency key | Server errors mapped |
 |---|---|---|---|
-| Atur Jam Kerja (UX delta) | `company_id`, `groups[]` (`name`, `pattern_type`, `days[]`, `shifts[]`, `target_level`, `target_ids[]`, `valid_from`) | yes: one form key; the BFF derives a key per group and per step (BR57) | per group: 409 `PATTERN_NAME_TAKEN` → name; 409 `ASSIGNMENT_OVERLAP` and 422 `START_BEGUN` → the group start date; 422 → field by path |
+| Atur Jam Kerja (UX delta) | `company_id`, `groups[]` (`name`, `pattern_type`, `cycle_weeks`, `cycle_anchor`, `days[]` with `week_no`, `shifts[]`, `target_level`, `target_ids[]`, `valid_from`) | yes: one form key; the BFF derives a key per group and per step (BR57) | per group: 409 `PATTERN_NAME_TAKEN` → name; 409 `ASSIGNMENT_OVERLAP` and 422 `START_BEGUN` → the group start date; 422 → field by path |
 | Pattern create (Pengaturan Lanjutan) and version add | `name`, `company_id`, `pattern_type`, `valid_from`, `days[]` or `shifts[]`, `substitute_start`, `substitute_end` | yes (FS10) | 409 `PATTERN_NAME_TAKEN` → name; 422 → field by path |
 | Assignment | `pattern_id`, `target_level`, `target_id`, `valid_from`, `valid_until` | yes | 409 `ASSIGNMENT_OVERLAP` → valid_from; 422 `START_BEGUN` → valid_from |
 | Entries save | `entries[]` (each with `work_mode` and `wfa_area_id` when set), `row_version` | yes (BR32): a retry after a lost answer returns the stored result | 422 `DUPLICATE_ENTRY` → page `Alert`; 422 `NO_SHIFT_LIST` → the cell; 409 `STALE_VERSION` → page `Alert` "Jadwal berubah" with `Muat Ulang`; 409 `DOUBLE_ASSIGNMENT` → the cell; 409 `ROSTER_EXISTS` at the first save → reload the board |

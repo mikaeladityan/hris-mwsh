@@ -60,6 +60,31 @@ ALTER TABLE "schedule_roster_entries" ADD CONSTRAINT "schedule_roster_entries_sh
 -- The RESTRICT check of an item delete reads this FK column (D02).
 CREATE INDEX "schedule_roster_entries_wfa_area_id_idx" ON "schedule_roster_entries" ("wfa_area_id") WHERE "wfa_area_id" IS NOT NULL;
 
+-- BR61: a FIXED or FLEXIBLE version repeats every N weeks (cycle_weeks 1 to 4; 1 is every week, as before). Each
+-- weekday row carries its week number. The reader picks the week as ((date - cycle_anchor) div 7) mod cycle_weeks + 1,
+-- so the anchor is a Monday (day 1 of week 1) and each version keeps its own anchor. A SHIFT version has one week.
+-- Every old version and day row gets cycle_weeks 1 and week_no 1 (the defaults), so old rows keep their meaning.
+ALTER TABLE "schedule_pattern_versions" ADD COLUMN "cycle_weeks" SMALLINT NOT NULL DEFAULT 1;
+ALTER TABLE "schedule_pattern_versions" ADD COLUMN "cycle_anchor" DATE;
+ALTER TABLE "schedule_pattern_versions" ADD CONSTRAINT "schedule_pattern_versions_cycle_weeks_check" CHECK ("cycle_weeks" BETWEEN 1 AND 4);
+ALTER TABLE "schedule_pattern_versions" ADD CONSTRAINT "schedule_pattern_versions_cycle_anchor_check" CHECK (
+    ("cycle_weeks" = 1) = ("cycle_anchor" IS NULL) AND ("cycle_anchor" IS NULL OR extract(isodow FROM "cycle_anchor") = 1)
+);
+ALTER TABLE "schedule_pattern_versions" ADD CONSTRAINT "schedule_pattern_versions_cycle_type_check" CHECK ("pattern_type" <> 'SHIFT' OR "cycle_weeks" = 1);
+-- Composite FK target of the days: a day row holds the cycle length of its version, so week_no <= cycle_weeks is
+-- checked by the database (a CHECK cannot read another table).
+ALTER TABLE "schedule_pattern_versions" ADD CONSTRAINT "schedule_pattern_versions_id_type_cycle_weeks_key" UNIQUE ("id", "pattern_type", "cycle_weeks");
+
+ALTER TABLE "schedule_pattern_days" ADD COLUMN "week_no" SMALLINT NOT NULL DEFAULT 1;
+ALTER TABLE "schedule_pattern_days" ADD COLUMN "cycle_weeks" SMALLINT NOT NULL DEFAULT 1;
+ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_version_fkey";
+ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_pkey";
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_pkey" PRIMARY KEY ("version_id", "week_no", "weekday");
+-- ON UPDATE RESTRICT: a change of cycle_weeks needs the days of the version removed first (the service replaces
+-- the days in one transaction: delete, update the version, insert).
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_version_fkey" FOREIGN KEY ("version_id", "pattern_type", "cycle_weeks") REFERENCES "schedule_pattern_versions"("id", "pattern_type", "cycle_weeks") ON DELETE CASCADE ON UPDATE RESTRICT;
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_week_no_check" CHECK ("week_no" BETWEEN 1 AND 4 AND "week_no" <= "cycle_weeks");
+
 -- BR52: Siklus, a template of N weeks of one team at one location. Deactivated, never deleted (AC129).
 -- Actor columns hold the account id with no FK, as in 00022.
 CREATE TABLE "schedule_cycles" (
@@ -137,8 +162,10 @@ BEGIN
         OR EXISTS (SELECT 1 FROM "schedule_rosters" WHERE "pattern_version_id" IS NULL)
         OR EXISTS (SELECT 1 FROM "schedule_roster_warn_reasons" WHERE "rule_code"::text IN ('MODE_ON_DAY_OFF', 'MODE_ARRANGEMENT_MISMATCH', 'EMPTY_WORK_MODE'))
         OR EXISTS (SELECT 1 FROM "reference_list_items" WHERE "kind" = 'wfa_area')
+        OR EXISTS (SELECT 1 FROM "schedule_pattern_versions" WHERE "cycle_weeks" > 1)
+        OR EXISTS (SELECT 1 FROM "schedule_pattern_days" WHERE "week_no" > 1)
     THEN
-        RAISE EXCEPTION 'Down of 00024 refused: schedule cycles, work mode entries, rosters without a shift list, new warn reasons, or Area WFA items exist';
+        RAISE EXCEPTION 'Down of 00024 refused: schedule cycles, work mode entries, rosters without a shift list, new warn reasons, Area WFA items, or pattern versions with more than one week exist';
     END IF;
 END
 $$;
@@ -147,6 +174,20 @@ $$;
 DROP TABLE IF EXISTS "schedule_cycle_cells";
 DROP TABLE IF EXISTS "schedule_cycle_members";
 DROP TABLE IF EXISTS "schedule_cycles";
+
+ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_week_no_check";
+ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_version_fkey";
+ALTER TABLE "schedule_pattern_days" DROP CONSTRAINT "schedule_pattern_days_pkey";
+ALTER TABLE "schedule_pattern_days" DROP COLUMN "cycle_weeks";
+ALTER TABLE "schedule_pattern_days" DROP COLUMN "week_no";
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_pkey" PRIMARY KEY ("version_id", "weekday");
+ALTER TABLE "schedule_pattern_days" ADD CONSTRAINT "schedule_pattern_days_version_fkey" FOREIGN KEY ("version_id", "pattern_type") REFERENCES "schedule_pattern_versions"("id", "pattern_type") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "schedule_pattern_versions" DROP CONSTRAINT "schedule_pattern_versions_id_type_cycle_weeks_key";
+ALTER TABLE "schedule_pattern_versions" DROP CONSTRAINT "schedule_pattern_versions_cycle_type_check";
+ALTER TABLE "schedule_pattern_versions" DROP CONSTRAINT "schedule_pattern_versions_cycle_anchor_check";
+ALTER TABLE "schedule_pattern_versions" DROP CONSTRAINT "schedule_pattern_versions_cycle_weeks_check";
+ALTER TABLE "schedule_pattern_versions" DROP COLUMN "cycle_anchor";
+ALTER TABLE "schedule_pattern_versions" DROP COLUMN "cycle_weeks";
 
 DROP INDEX IF EXISTS "schedule_roster_entries_wfa_area_id_idx";
 ALTER TABLE "schedule_roster_entries" DROP CONSTRAINT "schedule_roster_entries_shift_version_check";

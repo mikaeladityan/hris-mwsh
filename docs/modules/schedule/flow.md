@@ -242,7 +242,7 @@ One River job: the assignment import (BR43, kind constant in `apps/api/internal/
 
 ## Attendance port (BR34)
 
-Before a save, a revision lock, or a correction commits, the service collects the entries that differ from the saved set. It calls the attendance port once for all employee-and-date pairs, after the company and chain locks. A pair with attendance answers 422 `ATTENDANCE_EXISTS` and the transaction rolls back. Today the default port answers none. The `attendance` module implements the port later (ASSUMPTION A10).
+Before a save, a revision lock, or a correction commits, the service collects the entries that differ from the saved set. After the company and chain locks it takes the **exclusive employee lock** of `platform/plannedwork` (namespace `7_311_001`) for every employee of that set, in ascending employee id, in one statement (change request S2). Then it calls the attendance port once for all employee-and-date pairs. A pair with attendance answers 422 `ATTENDANCE_EXISTS` and the transaction rolls back. A clock-in of `attendance` takes the shared lock of the same employee, so a save and a clock-in of one employee never run at the same time: the later one sees the result of the earlier one (AC144). The same lock step runs in the bulk fill (real request), the copy, the lock of a revision, the correction, and the generation of a Siklus. Today the default port answers none. The `attendance` module implements the port later (ASSUMPTION A10, closed by S2).
 
 ## Cross-module calls
 
