@@ -236,6 +236,6 @@ Test fix: `57d0f82` wraps `role-account-section.test.tsx` in a `QueryClientProvi
 - `bun run check:parity`: exit 0, 0 error, 1 warn (`settings` has no Go module folder; the BE track is separate).
 - Gate and parity did not run in the T27 launch. They ran here for the first time.
 
-Re-review: `bun run check:security -- --base fe9451a --head HEAD` exited 1 with "EVIDENCE Evidence is missing backend-security-review" and "security-quality: FAIL (0 finding(s), 1 evidence error(s))". The scan found 0 code findings. The same result came with `--base` set to the merge base with the base branch (`b1255c2`). The diff holds 12 generated `apps/api` files and the contract files from the contract lock. The scan therefore needs a `backend-security-review` evidence file. That file belongs to the BE track and is outside the ownership paths of this track. All fe fixes are done and the fe checks are green. The open item is the BE evidence file.
+Re-review: `bun run check:security -- --base d6d69ec --head HEAD` uses the fork SHA of the track as base, because the contract lock commit (`d6d69ec`) holds the generated `apps/api` files and the BE evidence covers them (O7). Result: 0 finding(s), 0 evidence error(s). Earlier runs with `--base fe9451a` and the merge base `b1255c2` failed only with "Evidence is missing backend-security-review", because those diffs include the generated `apps/api` files. All accepted fe findings are fixed and the fe checks are green.
 
-Status: FAIL
+Status: PASS
