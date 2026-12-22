@@ -17,6 +17,13 @@ var (
 	// KeyCalendarSourceDayTypes maps each source day kind to the code of a day type (calendar BR23). The code holds no
 	// day type code (BR21); an empty or partial map makes a sync end FAILED with DAY_TYPE_MISSING.
 	KeyCalendarSourceDayTypes = settings.NewKey("calendar.source_day_types")
+	// KeyCalendarImportMaxRows is the row cap of one entry CSV import (calendar BR45). A file above it is refused.
+	KeyCalendarImportMaxRows = settings.NewKey("calendar.import.max_rows")
+	// KeyCalendarImportMaxItems is the cap of rows for one calendar in one import (calendar BR45). Rows above it
+	// are ITEM_LIMIT errors.
+	KeyCalendarImportMaxItems = settings.NewKey("calendar.import.max_items")
+	// KeyCalendarImportMaxFileKiB is the size cap of one entry CSV import file, in KiB (calendar BR45).
+	KeyCalendarImportMaxFileKiB = settings.NewKey("calendar.import.max_file_kib")
 )
 
 // Process and template keys of the calendar module.
@@ -75,6 +82,42 @@ func registerCalendar(reg *settings.Registry) error {
 				`"properties":{"NATIONAL_HOLIDAY":{"type":"string","minLength":1,"maxLength":50},"COLLECTIVE_LEAVE":{"type":"string","minLength":1,"maxLength":50}}}`),
 			// The first two seed items of 00017 (calendar BR23).
 			FirstValue:  json.RawMessage(`{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyCalendarImportMaxRows,
+			OwnerModule: "calendar",
+			Name:        "Batas baris impor hari (CSV)",
+			Description: "Jumlah baris data terbanyak dalam satu berkas impor hari kalender. Berkas yang lebih besar ditolak.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "rows",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":2000}`),
+			Limits:      json.RawMessage(`{"min":1,"max":2000}`),
+			FirstValue:  json.RawMessage(`500`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyCalendarImportMaxItems,
+			OwnerModule: "calendar",
+			Name:        "Batas hari per kalender dalam satu impor",
+			Description: "Jumlah baris terbanyak untuk satu kalender dalam satu impor. Baris di atas batas ini menjadi galat ITEM_LIMIT.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "items",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":1,"maximum":100}`),
+			Limits:      json.RawMessage(`{"min":1,"max":100}`),
+			FirstValue:  json.RawMessage(`100`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyCalendarImportMaxFileKiB,
+			OwnerModule: "calendar",
+			Name:        "Batas ukuran berkas impor hari (CSV)",
+			Description: "Ukuran terbesar berkas impor hari kalender, dalam KiB. Berkas yang lebih besar ditolak.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "KiB",
+			ValueSchema: json.RawMessage(`{"type":"integer","minimum":16,"maximum":2048}`),
+			Limits:      json.RawMessage(`{"min":16,"max":2048}`),
+			FirstValue:  json.RawMessage(`256`),
 			ScopeLevels: global,
 		},
 	}
