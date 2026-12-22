@@ -1,8 +1,9 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api-error";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import { errorAtom } from "@/shared/store";
 
 // The multi-select (cmdk) observes its list size and scrolls items into view.
@@ -39,12 +40,16 @@ const LOADED = {
     ],
 };
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
 function renderDialog(onClose = vi.fn()) {
     const store = createStore();
     render(
-        <JotaiProvider store={store}>
-            <CompanyAccessDialog account={ACCOUNT} open onClose={onClose} />
-        </JotaiProvider>,
+        <QueryClientProvider client={queryClient}>
+            <JotaiProvider store={store}>
+                <CompanyAccessDialog account={ACCOUNT} open onClose={onClose} />
+            </JotaiProvider>
+        </QueryClientProvider>,
     );
     return { store, onClose };
 }
@@ -127,6 +132,35 @@ describe("CompanyAccessDialog (AC38)", () => {
 
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(store.get(errorAtom).message).toBe("Anda tidak punya akses untuk mengatur akses perusahaan.");
+    });
+
+    it("shows the uncertain outcome after a lost answer, freezes the field, and resends the same body (DS-M07)", async () => {
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        hooks.replace.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+        const { onClose } = renderDialog();
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(screen.getByRole("combobox").matches(":disabled")).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["rbac.account"], type: "all" });
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onClose).toHaveBeenCalled());
+        expect(hooks.replace.mutateAsync.mock.calls[1]).toEqual(hooks.replace.mutateAsync.mock.calls[0]);
+    });
+
+    it("asks before it closes while the outcome is uncertain", async () => {
+        hooks.replace.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+        const { onClose } = renderDialog();
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+
+        expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it("closes with a toast on a 403 when it saves", async () => {

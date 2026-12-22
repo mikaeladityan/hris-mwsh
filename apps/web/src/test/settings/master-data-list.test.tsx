@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -6,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import type { MasterDataList as MasterDataListKey } from "@/features/settings/settings-access";
-import { ApiClientError } from "@/lib/api-error";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import type { ResponseSettingsCompanyDTO, ResponseSettingsLocationDTO, ResponseSettingsReferenceItemDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -81,13 +82,17 @@ const GROUP_ADMIN = [PERMISSIONS.masterData.manage, PERMISSIONS.company.accessAl
 const onSearchChange = vi.fn();
 const onListChange = vi.fn();
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
 function renderList(list: MasterDataListKey, permissions: string[], search: { active?: boolean; search?: string; company_id?: string } = {}) {
     const store = createStore();
     store.set(currentUserAtom, user(permissions));
     render(
-        <JotaiProvider store={store}>
-            <MasterDataList list={list} search={{ active: true, ...search }} onSearchChange={onSearchChange} onListChange={onListChange} />
-        </JotaiProvider>,
+        <QueryClientProvider client={queryClient}>
+            <JotaiProvider store={store}>
+                <MasterDataList list={list} search={{ active: true, ...search }} onSearchChange={onSearchChange} onListChange={onListChange} />
+            </JotaiProvider>
+        </QueryClientProvider>,
     );
 }
 
@@ -288,6 +293,24 @@ describe("Locations list: Perusahaan filter (security review F2)", () => {
         renderList("locations", ADMIN, { company_id: ID });
 
         expect(next).toHaveBeenCalled();
+    });
+});
+
+describe("Master data panel: uncertain outcome (DS-M07)", () => {
+    it("offers Periksa Data after a lost answer and reloads the master data (security review F3)", async () => {
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        hooks.form.createCompany!.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+        renderList("companies", GROUP_ADMIN);
+        fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+
+        fill(/Kode/, "C09");
+        fill(/Nama/, "Perusahaan Baru");
+        fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
+
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["settings.master-data"], type: "all" });
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     });
 });
 

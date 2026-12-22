@@ -1,4 +1,5 @@
 import { useState, type MutableRefObject, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,8 @@ import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { errorAtom } from "@/shared/store";
 import { CloseUncertainDialog, UncertainOutcomeNotice, useUncertainWrite } from "@/features/settings/components/uncertain-outcome";
 import { reportSettingsWriteError } from "@/features/settings/components/write-error";
+import { invalidateKeys } from "@/features/rbac/rbac-keys";
+import { MASTER_DATA_DEPENDENTS } from "@/features/settings/settings-keys";
 import { DUPLICATE_CODE_MESSAGE } from "../master-data.labels";
 
 interface Props<TValues extends FieldValues> {
@@ -33,6 +36,7 @@ interface Props<TValues extends FieldValues> {
 export function MasterDataPanelFrame<TValues extends FieldValues>({
     title, description, form, codeField, pending, submitLabel, send, onClose, requestClose, children,
 }: Props<TValues>) {
+    const qc = useQueryClient();
     const setToast = useSetAtom(errorAtom);
     const write = useUncertainWrite<TValues>();
     const [confirmClose, setConfirmClose] = useState(false);
@@ -63,7 +67,7 @@ export function MasterDataPanelFrame<TValues extends FieldValues>({
             </SheetHeader>
             <Form methods={form} noValidate onSubmit={form.handleSubmit(submit)} className="flex min-h-0 flex-1 flex-col">
                 <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-                    {write.isUncertain && <UncertainOutcomeNotice />}
+                    {write.isUncertain && <UncertainOutcomeNotice onCheck={() => invalidateKeys(qc, MASTER_DATA_DEPENDENTS)} />}
                     <fieldset disabled={write.isUncertain} className="flex flex-col gap-4">
                         {children}
                     </fieldset>

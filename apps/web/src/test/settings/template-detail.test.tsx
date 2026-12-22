@@ -1,11 +1,12 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
-import { ApiClientError } from "@/lib/api-error";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import type { ResponseSettingsTemplateDetailDTO, ResponseSettingsTemplateVersionListDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -77,13 +78,17 @@ const user = (permissions: string[]): AuthUser => ({
 const READER = [PERMISSIONS.settings.read];
 const MAKER = [PERMISSIONS.settings.read, PERMISSIONS.settings.manage];
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
 function renderDetail(permissions: string[]) {
     const store = createStore();
     store.set(currentUserAtom, user(permissions));
     render(
-        <JotaiProvider store={store}>
-            <TemplateDetail templateKey={DETAIL.key} />
-        </JotaiProvider>,
+        <QueryClientProvider client={queryClient}>
+            <JotaiProvider store={store}>
+                <TemplateDetail templateKey={DETAIL.key} />
+            </JotaiProvider>
+        </QueryClientProvider>,
     );
 }
 
@@ -189,6 +194,21 @@ describe("Template version panel (AC30)", () => {
         await waitFor(() =>
             expect(hooks.navigate).toHaveBeenCalledWith({ to: "/system-settings/approvals/$changeId", params: { changeId: CHANGE_ID } }),
         );
+    });
+
+    it("offers Periksa Data after a lost answer and reloads the template data (DS-M07)", async () => {
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        hooks.create.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+        renderDetail(MAKER);
+        openPanel();
+
+        fillPanel();
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["settings.template"], type: "all" });
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     });
 
     it("maps a 422 on an unknown placeholder to the body field (AC30)", async () => {

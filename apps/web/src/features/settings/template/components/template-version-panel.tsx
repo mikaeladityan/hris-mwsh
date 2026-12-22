@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useSetAtom } from "jotai";
@@ -16,6 +17,8 @@ import type { ResponseSettingsTemplateDetailDTO } from "@/lib/contract-types";
 import { errorAtom } from "@/shared/store";
 import { CloseUncertainDialog, UncertainOutcomeNotice, useUncertainWrite } from "@/features/settings/components/uncertain-outcome";
 import { reportSettingsWriteError } from "@/features/settings/components/write-error";
+import { invalidateKeys } from "@/features/rbac/rbac-keys";
+import { SETTINGS_KEYS } from "@/features/settings/settings-keys";
 import { useFormTemplateVersion } from "../use.template";
 
 const PanelSchema = RequestSettingsTemplateVersionSchema.omit({ idempotency_key: true });
@@ -50,6 +53,7 @@ function PanelBody({
     requestClose: React.MutableRefObject<() => void>;
 }) {
     const navigate = useNavigate();
+    const qc = useQueryClient();
     const setToast = useSetAtom(errorAtom);
     const { create } = useFormTemplateVersion();
     const write = useUncertainWrite<PanelValues>();
@@ -91,7 +95,7 @@ function PanelBody({
             </SheetHeader>
             <Form methods={form} noValidate onSubmit={form.handleSubmit(submit)} className="flex min-h-0 flex-1 flex-col">
                 <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-                    {write.isUncertain && <UncertainOutcomeNotice />}
+                    {write.isUncertain && <UncertainOutcomeNotice onCheck={() => invalidateKeys(qc, [SETTINGS_KEYS.template, SETTINGS_KEYS.approval])} />}
                     <fieldset disabled={write.isUncertain} className="flex flex-col gap-4">
                         <InputForm name="title" control={form.control} label="Judul" required maxLength={200} autoComplete="off" error={errors.title} />
                         <div className="flex flex-col gap-1.5">
