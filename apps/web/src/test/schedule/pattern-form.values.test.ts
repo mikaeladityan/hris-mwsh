@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
     emptyDay,
-    KEY_PLACEHOLDER,
     patternFormDefaults,
     PatternFormSchema,
     shiftsForType,
@@ -28,7 +27,7 @@ describe("patternFormDefaults", () => {
         expect(defaults.pattern_type).toBe("FIXED");
         expect(defaults.days?.map((day) => [day.weekday, day.is_day_off])).toEqual([[1, false], [2, false], [3, false], [4, false], [5, false], [6, true], [7, true]]);
         expect(defaults.shifts).toEqual([]);
-        expect(defaults.idempotency_key).toBe(KEY_PLACEHOLDER);
+        expect(defaults).not.toHaveProperty("idempotency_key");
     });
 });
 

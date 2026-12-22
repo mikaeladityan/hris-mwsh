@@ -16,7 +16,7 @@ import type {
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
 import { scheduleQueries, SCHEDULE_LIST_TAKE } from "./schedule.queries";
-import { toSchedulePatternQuery, type QuerySchedulePattern } from "./schedule.schema";
+import { toSchedulePatternQuery, type QuerySchedulePatternDTO } from "@hris/shared/schedule/pattern-query.schema";
 
 // `useSearch` resolves `from` against the route ID (group included); `useNavigate` against the fullPath (group stripped).
 const PATTERN_ROUTE_ID = "/(application)/schedule/patterns/";
@@ -89,7 +89,7 @@ export function useMySchedule(params: QueryMeScheduleDTO = {}) {
 }
 
 /** The pattern list page with derived totals for the list component. */
-export function useSchedulePatternQuery(params: QuerySchedulePattern) {
+export function useSchedulePatternQuery(params: QuerySchedulePatternDTO) {
     const q = useSchedulePatterns(toSchedulePatternQuery(params));
     return {
         items: q.data?.items ?? [],
@@ -106,10 +106,10 @@ export function useSchedulePatternTableState() {
     const navigate = useNavigate({ from: PATTERN_ROUTE_PATH });
     const search = useSearch({ from: PATTERN_ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QuerySchedulePattern>) =>
+        (next: Partial<QuerySchedulePatternDTO>) =>
             navigate({
                 from: PATTERN_ROUTE_PATH,
-                search: (prev: QuerySchedulePattern) => ({ ...prev, ...next }),
+                search: (prev: QuerySchedulePatternDTO) => ({ ...prev, ...next }),
             }),
         [navigate],
     );
@@ -122,7 +122,7 @@ export function useSchedulePatternTableState() {
     );
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const queryParams = useMemo<QuerySchedulePattern>(
+    const queryParams = useMemo<QuerySchedulePatternDTO>(
         () => ({
             take: search.take ?? SCHEDULE_LIST_TAKE,
             page: search.page ?? 1,
@@ -143,9 +143,9 @@ export function useSchedulePatternTableState() {
         page: queryParams.page ?? 1,
         take: queryParams.take ?? SCHEDULE_LIST_TAKE,
         setPage: (page: number) => patch({ page }),
-        setType: (pattern_type?: QuerySchedulePattern["pattern_type"]) => patch({ pattern_type, page: 1 }),
+        setType: (pattern_type?: QuerySchedulePatternDTO["pattern_type"]) => patch({ pattern_type, page: 1 }),
         setCompany: (company_id?: string) => patch({ company_id, page: 1 }),
         setActive: (active?: boolean) => patch({ active, page: 1 }),
-        setSort: (sortBy?: QuerySchedulePattern["sortBy"], sortOrder?: QuerySchedulePattern["sortOrder"]) => patch({ sortBy, sortOrder, page: 1 }),
+        setSort: (sortBy?: QuerySchedulePatternDTO["sortBy"], sortOrder?: QuerySchedulePatternDTO["sortOrder"]) => patch({ sortBy, sortOrder, page: 1 }),
     };
 }

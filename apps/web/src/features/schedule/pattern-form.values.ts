@@ -1,20 +1,19 @@
+import type { z } from "zod";
+import { timeOrNull } from "@hris/shared/schedule/common.schema";
 import {
-    RequestSchedulePatternCreateSchema,
-    toRequestSchedulePatternCreate,
-    type RequestSchedulePatternCreateFormValues,
+    SchedulePatternFormSchema,
+    ScheduleVersionFormSchema,
+    toScheduleDay,
+    toScheduleShift,
     type ScheduleDayFormValues,
+    type SchedulePatternFormValues,
     type ScheduleShiftFormValues,
 } from "@hris/shared/schedule/pattern.schema";
 import type { SchedulePatternCreateCommand } from "./use.schedule-form";
 
-/**
- * The form schema is the shared create schema. Zod 4 forbids `.omit()` on a refined schema, so the form holds a
- * placeholder `idempotency_key` that passes the UUID check. The session command adds the real key per attempt (FS10, FS12),
- * and `toPatternCreateCommand` drops the placeholder. Ask for an exported content refinement in `@hris/shared` to remove this.
- */
-export const PatternFormSchema = RequestSchedulePatternCreateSchema;
-export type PatternFormValues = RequestSchedulePatternCreateFormValues;
-export const KEY_PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
+/** The form schema is the shared one. It has no `idempotency_key`: the session command adds one per attempt (FS10, FS12). */
+export const PatternFormSchema = SchedulePatternFormSchema;
+export type PatternFormValues = SchedulePatternFormValues;
 
 /** The fields that the pattern form and the version form share: the day rows, the shift rows, and the substitute hours. */
 export type VersionContentValues = Pick<PatternFormValues, "pattern_type" | "days" | "shifts" | "substitute_start" | "substitute_end">;
@@ -58,7 +57,6 @@ export const patternFormDefaults = (): PatternFormValues => ({
     shifts: [],
     substitute_start: "",
     substitute_end: "",
-    idempotency_key: KEY_PLACEHOLDER,
 });
 
 /** The shift rows after a type change: type Shift starts with one empty row, any other type holds none. */
@@ -67,9 +65,25 @@ export const shiftsForType = (type: PatternFormValues["pattern_type"], current: 
     return current && current.length > 0 ? current : [emptyShift()];
 };
 
-/** The wire command without the key the form never owns. The unused rows of the other types are not sent. */
+/** The wire fields of the days or shifts. The unused rows of the other types are not sent. */
+export function versionContentCommand(values: z.output<typeof ScheduleVersionFormSchema>) {
+    return values.pattern_type === "SHIFT"
+        ? { shifts: (values.shifts ?? []).map(toScheduleShift) }
+        : {
+              days: (values.days ?? []).map(toScheduleDay),
+              substitute_start: timeOrNull(values.substitute_start),
+              substitute_end: timeOrNull(values.substitute_end),
+          };
+}
+
+/** The wire command without the key the form never owns. */
 export function toPatternCreateCommand(values: PatternFormValues): SchedulePatternCreateCommand {
-    const { idempotency_key, ...command } = toRequestSchedulePatternCreate(PatternFormSchema.parse(values));
-    void idempotency_key;
-    return command;
+    const parsed = PatternFormSchema.parse(values);
+    return {
+        name: parsed.name,
+        company_id: parsed.company_id,
+        pattern_type: parsed.pattern_type,
+        valid_from: parsed.valid_from,
+        ...versionContentCommand(parsed),
+    };
 }

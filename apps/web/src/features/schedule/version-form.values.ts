@@ -1,21 +1,19 @@
 import {
-    RequestScheduleVersionCreateSchema,
     RequestScheduleVersionUpdateSchema,
-    toRequestScheduleVersionCreate,
+    ScheduleVersionFormSchema,
     toRequestScheduleVersionUpdate,
-    type RequestScheduleVersionCreateFormValues,
     type RequestScheduleVersionUpdateFormValues,
     type ScheduleDayFormValues,
+    type ScheduleVersionFormValues,
 } from "@hris/shared/schedule/pattern.schema";
 import type { RequestScheduleVersionUpdateDTO, SchedulePatternTypeDTO, ScheduleVersionDTO } from "@/lib/contract-types";
-import { emptyDay, KEY_PLACEHOLDER, type VersionContentValues } from "./pattern-form.values";
+import { emptyDay, versionContentCommand, type VersionContentValues } from "./pattern-form.values";
 import type { ScheduleVersionCreateCommand } from "./use.schedule-form";
 
-// Same placeholder rule as `pattern-form.values.ts`: the create schema is refined, so the form keeps a valid placeholder
-// `idempotency_key` and the command drops it.
-export const VersionCreateSchema = RequestScheduleVersionCreateSchema;
+// The create form has no `idempotency_key`: the session command adds one per attempt (FS10, FS12).
+export const VersionCreateSchema = ScheduleVersionFormSchema;
 export const VersionUpdateSchema = RequestScheduleVersionUpdateSchema;
-export type VersionCreateValues = RequestScheduleVersionCreateFormValues;
+export type VersionCreateValues = ScheduleVersionFormValues;
 export type VersionUpdateValues = RequestScheduleVersionUpdateFormValues;
 
 /** The current version of a pattern: the live one, else the newest one that is not cancelled (`versions` is newest first). */
@@ -69,7 +67,6 @@ export function versionContent(version: ScheduleVersionDTO | undefined, type: Sc
 export const versionCreateDefaults = (current: ScheduleVersionDTO | undefined, type: SchedulePatternTypeDTO): VersionCreateValues => ({
     ...versionContent(current, type),
     valid_from: "",
-    idempotency_key: KEY_PLACEHOLDER,
 });
 
 /** "Ubah Versi": the saved values of an unbegun version, with its `row_version` guard (D12). */
@@ -84,9 +81,8 @@ export const usedShiftCodes = (version: ScheduleVersionDTO): ReadonlySet<string>
     new Set(version.shifts.filter((shift) => shift.used).map((shift) => shift.code));
 
 export function toVersionCreateCommand(values: VersionCreateValues): ScheduleVersionCreateCommand {
-    const { idempotency_key, ...command } = toRequestScheduleVersionCreate(VersionCreateSchema.parse(values));
-    void idempotency_key;
-    return command;
+    const parsed = VersionCreateSchema.parse(values);
+    return { valid_from: parsed.valid_from, ...versionContentCommand(parsed) };
 }
 
 export const toVersionUpdateRequest = (values: VersionUpdateValues): RequestScheduleVersionUpdateDTO =>
