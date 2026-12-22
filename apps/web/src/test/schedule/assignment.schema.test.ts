@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { QueryScheduleAssignmentSchema, toScheduleAssignmentQuery } from "@/features/schedule/schedule.schema";
+import { QueryScheduleAssignmentSchema, toScheduleAssignmentQuery } from "@hris/shared/schedule/assignment-query.schema";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import type { RouterContext } from "@/app/__root";
 import { requirePermission } from "@/features/auth/require-permission";
 import { AssignmentList } from "@/features/schedule/components/assignment-list";
-import { QueryScheduleAssignmentSchema } from "@/features/schedule/schedule.schema";
+import { QueryScheduleAssignmentSchema } from "@hris/shared/schedule/assignment-query.schema";
 import { parseListSearch } from "@/lib/list-search";
 import { PERMISSIONS } from "@/shared/permissions";
 

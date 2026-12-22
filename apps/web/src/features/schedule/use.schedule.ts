@@ -16,7 +16,7 @@ import type {
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { PERMISSIONS } from "@/shared/permissions";
 import { scheduleQueries, SCHEDULE_LIST_TAKE } from "./schedule.queries";
-import { toScheduleAssignmentQuery, type QueryScheduleAssignment } from "./schedule.schema";
+import { toScheduleAssignmentQuery, type QueryScheduleAssignmentDTO } from "@hris/shared/schedule/assignment-query.schema";
 import { toSchedulePatternQuery, type QuerySchedulePatternDTO } from "@hris/shared/schedule/pattern-query.schema";
 
 // `useSearch` resolves `from` against the route ID (group included); `useNavigate` against the fullPath (group stripped).
@@ -154,7 +154,7 @@ export function useSchedulePatternTableState() {
 }
 
 /** The assignment list page with derived totals for the list component. */
-export function useScheduleAssignmentQuery(params: QueryScheduleAssignment) {
+export function useScheduleAssignmentQuery(params: QueryScheduleAssignmentDTO) {
     const q = useScheduleAssignments(toScheduleAssignmentQuery(params));
     return {
         items: q.data?.items ?? [],
@@ -171,10 +171,10 @@ export function useScheduleAssignmentTableState() {
     const navigate = useNavigate({ from: ASSIGNMENT_ROUTE_PATH });
     const search = useSearch({ from: ASSIGNMENT_ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryScheduleAssignment>) =>
+        (next: Partial<QueryScheduleAssignmentDTO>) =>
             navigate({
                 from: ASSIGNMENT_ROUTE_PATH,
-                search: (prev: QueryScheduleAssignment) => ({ ...prev, ...next }),
+                search: (prev: QueryScheduleAssignmentDTO) => ({ ...prev, ...next }),
             }),
         [navigate],
     );
@@ -187,7 +187,7 @@ export function useScheduleAssignmentTableState() {
     );
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const queryParams = useMemo<QueryScheduleAssignment>(
+    const queryParams = useMemo<QueryScheduleAssignmentDTO>(
         () => ({
             take: search.take ?? SCHEDULE_LIST_TAKE,
             page: search.page ?? 1,
@@ -207,7 +207,7 @@ export function useScheduleAssignmentTableState() {
         take: queryParams.take ?? SCHEDULE_LIST_TAKE,
         setPage: (page: number) => patch({ page }),
         setPattern: (pattern_id?: string) => patch({ pattern_id, page: 1 }),
-        setLevel: (target_level?: QueryScheduleAssignment["target_level"]) => patch({ target_level, page: 1 }),
-        setStatus: (status?: QueryScheduleAssignment["status"]) => patch({ status, page: 1 }),
+        setLevel: (target_level?: QueryScheduleAssignmentDTO["target_level"]) => patch({ target_level, page: 1 }),
+        setStatus: (status?: QueryScheduleAssignmentDTO["status"]) => patch({ status, page: 1 }),
     };
 }
