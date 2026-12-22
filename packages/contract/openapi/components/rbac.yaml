@@ -398,3 +398,75 @@ RequestRbacAccountCompanies:
         $ref: "./common.yaml#/Guid"
     idempotency_key:
       $ref: "./common.yaml#/Guid"
+
+# Import of divisions and positions (docs/modules/rbac/api.md → Import). Create-only: no `mode`, no `update` count.
+RequestRbacImportPreview:
+  type: object
+  required: [file]
+  properties:
+    file:
+      type: string
+      format: binary
+      description: One CSV file. Divisions have `name`, `parent_path`. Positions have `name`, `is_cross_division`.
+
+RequestRbacImportExecute:
+  type: object
+  required: [import_id]
+  additionalProperties: false
+  properties:
+    import_id:
+      $ref: "./common.yaml#/Guid"
+
+ResponseRbacImportPreview:
+  description: The shared review (`ImportPreview`) with the counts of what execute would do with the valid rows.
+  allOf:
+    - $ref: "./import.yaml#/ImportPreview"
+    - type: object
+      required: [actions]
+      properties:
+        actions:
+          type: object
+          required: [create, skip]
+          properties:
+            create:
+              type: integer
+              minimum: 0
+            skip:
+              type: integer
+              minimum: 0
+
+ResponseRbacImportRunResult:
+  description: The shared result (`ImportRunResult`) with the count of rows that the review rejected.
+  allOf:
+    - $ref: "./import.yaml#/ImportRunResult"
+    - type: object
+      required: [rejected]
+      properties:
+        rejected:
+          type: integer
+          minimum: 0
+          description: The `error_rows` of the review. These rows were never written.
+
+ResponseRbacImportStatus:
+  type: object
+  required: [import_id, state, progress, total_rows, failed_code, result]
+  properties:
+    import_id:
+      $ref: "./common.yaml#/Guid"
+    state:
+      $ref: "./import.yaml#/ImportRunState"
+    progress:
+      type: integer
+      minimum: 0
+      maximum: 100
+    total_rows:
+      type: integer
+      minimum: 0
+    failed_code:
+      type: [string, "null"]
+      description: A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`.
+    result:
+      oneOf:
+        - $ref: "#/ResponseRbacImportRunResult"
+        - type: "null"
+      description: The result of a finished run. It is null while the run is queued or active.

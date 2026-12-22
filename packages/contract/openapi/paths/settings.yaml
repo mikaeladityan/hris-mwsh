@@ -1150,6 +1150,153 @@
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
 
+/api/app/settings/master-data/import/{list}/template:
+  get:
+    operationId: settingsImportTemplate
+    tags: [settings]
+    summary: Download the CSV template of a Data Master list
+    description: >-
+      The reply is a CSV file, not the JSON envelope: BOM, CRLF, the header row of the list, and one `#CONTOH` note
+      row. It writes no activity line. For `companies` the service also needs `company:access:all` and answers 403
+      without it (BR27). An unknown `{list}` answers 404.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: list, in: path, required: true, schema: { $ref: "../components/settings.yaml#/SettingsImportList" } }
+    responses:
+      "200":
+        description: The template file.
+        headers:
+          Content-Disposition: { schema: { type: string }, description: "`attachment` with the file name." }
+        content:
+          text/csv:
+            schema: { type: string }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/master-data/import/{list}/preview:
+  post:
+    operationId: settingsImportPreview
+    tags: [settings]
+    summary: Review a CSV file of a Data Master list
+    description: >-
+      Multipart body with the field `file`. The route reads and checks the whole file in the request and writes no
+      master data row. It stores the valid rows as a run in `import_runs` for 30 minutes (BR50). The issues hold the
+      first 200 rows with the exact total; an existing key is a `WARNING` `KEY_EXISTS` and counts as valid. 400
+      `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID` for a bad file or header. 413 `IMPORT_FILE_TOO_LARGE` or
+      `IMPORT_ROW_LIMIT` over the limits (BR43). For `companies` the service also needs `company:access:all` and
+      answers 403 without it. The columns of each list are in `docs/modules/settings/api.md` → Import columns.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: list, in: path, required: true, schema: { $ref: "../components/settings.yaml#/SettingsImportList" } }
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsImportPreview" }
+    responses:
+      "201":
+        description: The review of the file.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsImportPreview" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/master-data/import/{list}/execute:
+  post:
+    operationId: settingsImportExecute
+    tags: [settings]
+    summary: Run the import of a reviewed file
+    description: >-
+      Moves the run from `previewed` to `queued`, adds the unique River job, and writes the activity line in one
+      transaction (BR52, BR55). Only the valid rows are written (BR51). Replies in check order (BR59): 404 for an
+      unknown, foreign, or other-list `import_id`; 409 when the run is not `previewed` (a second execute); 400
+      `IMPORT_PREVIEW_EXPIRED` when the preview is older than 30 minutes; 400 for a run with no valid row; 500 with
+      the run still `previewed` when the enqueue fails. For `companies` the service also needs `company:access:all`
+      and answers 403 without it.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: list, in: path, required: true, schema: { $ref: "../components/settings.yaml#/SettingsImportList" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsImportExecute" }
+    responses:
+      "202":
+        description: The run is queued.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/import.yaml#/ImportEnqueued" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/master-data/import/{list}/status/{import_id}:
+  get:
+    operationId: settingsImportStatus
+    tags: [settings]
+    summary: Read the progress and the result of an import
+    description: >-
+      Only the account that uploaded the file reads the run; any other account, an unknown id, another list, and a
+      run that is still `previewed` answer 404 (BR54). A finished run stays readable for 7 days. For `companies` the
+      service also needs `company:access:all` and answers 403 without it.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: list, in: path, required: true, schema: { $ref: "../components/settings.yaml#/SettingsImportList" } }
+      - { name: import_id, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The state of the run.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsImportStatus" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
 /api/app/settings/scope-targets:
   get:
     operationId: settingsListScopeTargets

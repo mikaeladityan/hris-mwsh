@@ -234,6 +234,23 @@ export type ResponseContractTypeListDTO = Schema<"ResponseContractTypeList">;
 export type ResponseOrganizationLookupItemDTO = Schema<"ResponseOrganizationLookupItem">;
 export type ResponseOrganizationLookupListDTO = Schema<"ResponseOrganizationLookupList">;
 
+// ── Master data import (docs/plans/2026-12-23-master-data-import.md) ──
+export type SettingsImportListDTO = Schema<"SettingsImportList">;
+export type SettingsImportModeDTO = Schema<"SettingsImportMode">;
+export type RequestSettingsImportExecuteDTO = Schema<"RequestSettingsImportExecute">;
+export type ResponseSettingsImportPreviewDTO = Schema<"ResponseSettingsImportPreview">;
+export type ResponseSettingsImportRunResultDTO = Schema<"ResponseSettingsImportRunResult">;
+export type ResponseSettingsImportStatusDTO = Schema<"ResponseSettingsImportStatus">;
+export type OrganizationImportModeDTO = Schema<"OrganizationImportMode">;
+export type RequestOrganizationImportExecuteDTO = Schema<"RequestOrganizationImportExecute">;
+export type ResponseOrganizationImportPreviewDTO = Schema<"ResponseOrganizationImportPreview">;
+export type ResponseOrganizationImportRunResultDTO = Schema<"ResponseOrganizationImportRunResult">;
+export type ResponseOrganizationImportStatusDTO = Schema<"ResponseOrganizationImportStatus">;
+export type RequestRbacImportExecuteDTO = Schema<"RequestRbacImportExecute">;
+export type ResponseRbacImportPreviewDTO = Schema<"ResponseRbacImportPreview">;
+export type ResponseRbacImportRunResultDTO = Schema<"ResponseRbacImportRunResult">;
+export type ResponseRbacImportStatusDTO = Schema<"ResponseRbacImportStatus">;
+
 // ── Import platform (shared schemas, no path) ──
 export type ImportIssueSeverityDTO = Schema<"ImportIssueSeverity">;
 export type ImportRowIssueDTO = Schema<"ImportRowIssue">;
