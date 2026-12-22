@@ -29,6 +29,10 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         id: "company-access", module: "company", label: "Pengaturan — Akses Perusahaan", breadcrumb: ["Pengaturan", "Akses Perusahaan"], exact: ["company:access:all"],
         description: "Mengakses data semua perusahaan, termasuk perusahaan yang ditambahkan kemudian.",
     },
+    {
+        id: "employee", module: "employee", family: "management", label: "Karyawan", breadcrumb: ["Karyawan", "Data Karyawan"], prefixes: ["employee:"],
+        description: "Melihat, mengelola data, dan mengubah status karyawan beserta penempatan dan kontraknya.",
+    },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];
 

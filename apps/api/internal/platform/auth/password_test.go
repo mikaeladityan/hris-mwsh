@@ -1,0 +1,47 @@
+package auth_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+)
+
+// PasswordPolicyViolations is the one policy of a new password (BR11): the length of the contract (8 to 128
+// characters) and the four character classes. The change-password route and the start check of the default
+// password call it.
+func TestPasswordPolicyViolations(t *testing.T) {
+	const (
+		tooShort = "Password harus memiliki minimal 8 karakter"
+		tooLong  = "Password harus memiliki maksimal 128 karakter"
+		upper    = "Password harus memiliki setidaknya satu huruf besar"
+		lower    = "Password harus memiliki setidaknya satu huruf kecil"
+		digit    = "Password harus memiliki setidaknya satu angka"
+		special  = "Password harus memiliki setidaknya satu karakter spesial"
+	)
+	long := func(n int) string { return "Aa1!" + strings.Repeat("x", n-4) }
+	for _, tc := range []struct {
+		name, password string
+		want           []string
+	}{
+		{"passes", "Password1!", nil},
+		{"exactly 8 characters passes", "Passw0r!", nil},
+		{"7 characters is too short", "Passw0!", []string{tooShort}},
+		{"exactly 128 characters passes", long(128), nil},
+		{"129 characters is too long", long(129), []string{tooLong}},
+		{"the length counts characters, not bytes", "Pässw0r!", nil},
+		{"short and without a digit", "Pass!", []string{tooShort, digit}},
+		{"empty breaks every rule", "", []string{tooShort, upper, lower, digit, special}},
+		{"no upper case", "password1!", []string{upper}},
+		{"no lower case", "PASSWORD1!", []string{lower}},
+		{"no digit", "Password!!", []string{digit}},
+		{"no special", "Password11", []string{special}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := auth.PasswordPolicyViolations(tc.password); !slices.Equal(got, tc.want) {
+				t.Fatalf("PasswordPolicyViolations(%q) = %q, want %q", tc.password, got, tc.want)
+			}
+		})
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -107,7 +108,7 @@ func (g *Guard) Authenticate(next http.Handler) http.Handler {
 		if state.Revoked || !state.FamilyLive {
 			return invalidToken()
 		}
-		ctx = auth.WithAccount(ctx, auth.Account{ID: accountID, Status: string(state.Status)})
+		ctx = auth.WithAccount(ctx, auth.Account{ID: accountID, Status: string(state.Status), MustChangePassword: state.MustChangePassword})
 
 		var user auth.User
 		if claims.Act != nil {
@@ -196,6 +197,19 @@ func (g *Guard) endLogged(ctx context.Context, actorID, actorEmail, targetEmail,
 	}
 }
 
+// CodePasswordChangeRequired is the error code of a route that a flagged account may not call (employee BR23).
+const CodePasswordChangeRequired = "PASSWORD_CHANGE_REQUIRED"
+
+// MustChangeAllowlist is the one list of the routes that an account with the flag "must change password" may
+// call (employee/api.md → Allowlist, BR23). Each entry is the mux pattern of the route. RequireActive answers
+// 403 PASSWORD_CHANGE_REQUIRED for every other route. The other routes of the document list (GET /api/auth/me,
+// POST /api/auth/refresh, POST /api/auth/logout) are outside /api/app and never run RequireActive. A route joins
+// this list only with a change to the table in api.md; the archtest mustchange_test.go keeps both in step.
+var MustChangeAllowlist = []string{
+	"PATCH /api/app/me/password",
+	"GET /api/app/me",
+}
+
 // RequireActive answers 403 for any account status but ACTIVE. The status of the token account
 // comes from Authenticate; this middleware reads it again only when the user is not that account
 // (act-as: the target).
@@ -207,20 +221,26 @@ func (g *Guard) RequireActive(next http.Handler) http.Handler {
 			return httpx.Unauthorized("", "")
 		}
 		status := ""
+		mustChange := false
 		if checked, found := auth.AccountFrom(ctx); found && checked.ID == user.ID {
-			status = checked.Status
+			status, mustChange = checked.Status, checked.MustChangePassword
 		} else {
-			s, err := g.q.GetAccountStatus(ctx, user.ID)
+			row, err := g.q.GetAccountStatus(ctx, user.ID)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return httpx.Unauthorized("Account not found", "")
 			}
 			if err != nil {
 				return fmt.Errorf("require active: %w", err)
 			}
-			status = string(s)
+			status, mustChange = string(row.Status), row.MustChangePassword
 		}
 		if status != string(store.STATUSACTIVE) {
 			return httpx.Forbidden("Account is not active", "")
+		}
+		// BR23: deny by default. Only the routes of MustChangeAllowlist pass while the flag is true. A route
+		// with no matched pattern (r.Pattern empty) is not on the list either.
+		if mustChange && !slices.Contains(MustChangeAllowlist, r.Pattern) {
+			return httpx.Forbidden("Anda harus mengganti password sebelum melanjutkan", CodePasswordChangeRequired)
 		}
 		next.ServeHTTP(w, r)
 		return nil

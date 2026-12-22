@@ -11,7 +11,8 @@ SELECT u.id AS user_id,
        r.slug AS role_slug,
        d.name AS division_name, d.slug AS division_slug,
        p.name AS position_name, p.slug AS position_slug,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       a.must_change_password
 FROM users u
 JOIN accounts a ON a.id = u.account_id
 JOIN roles r ON r.id = a.role_id
@@ -45,11 +46,13 @@ WHERE id = sqlc.arg(id);
 SELECT pg_advisory_xact_lock(7302001, hashtext(sqlc.arg(account_id)::text));
 
 -- name: GetAccountPassword :one
-SELECT password FROM accounts WHERE id = $1;
+-- The hash and the flag "must change password" (employee BR23), read under the account session lock.
+SELECT password, must_change_password FROM accounts WHERE id = $1;
 
 -- name: SetAccountPassword :exec
+-- A new password always clears the flag: the account chose it, so it is no longer the default (BR23).
 UPDATE accounts
-SET password = sqlc.arg(password), updated_at = (now() AT TIME ZONE 'UTC')
+SET password = sqlc.arg(password), must_change_password = false, updated_at = (now() AT TIME ZONE 'UTC')
 WHERE id = sqlc.arg(id);
 
 -- name: RevokeAccountRefreshTokens :exec

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { useSetAtom } from "jotai";
 import type { QuerySettingsMasterDataSearchDTO } from "@hris/shared/settings/search.schema";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import type { ReferenceMasterDataList } from "@/features/settings/settings-access";
 import { errorAtom } from "@/shared/store";
 import type { ResponseSettingsCompanyDTO, ResponseSettingsLocationDTO, ResponseSettingsReferenceItemDTO } from "@/lib/contract-types";
 import { MASTER_DATA_CONFIG } from "../master-data.labels";
@@ -125,7 +126,7 @@ export function LocationsView({ search, canCreate, onCreate, onEdit, onReset }: 
     );
 }
 
-export function ReferenceItemsView({ list, search, canCreate, onCreate, onEdit, onReset }: ViewProps & { list: "location-types" | "employee-types" }) {
+export function ReferenceItemsView({ list, search, canCreate, onCreate, onEdit, onReset }: ViewProps & { list: ReferenceMasterDataList }) {
     const { kind = "", object } = MASTER_DATA_CONFIG[list];
     const feed = useReferenceItemList(kind, textFilter(search));
     const { updateItem, removeItem } = useActionMasterData();

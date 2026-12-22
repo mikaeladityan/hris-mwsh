@@ -107,6 +107,13 @@ WHERE r.division_id = $1;
 -- name: CountRolesInDivision :one
 SELECT count(*)::int AS total FROM roles WHERE division_id = $1;
 
+-- name: CountAssignmentsInDivision :one
+-- Every row, cancelled rows included: the RESTRICT foreign key keeps the history (D13).
+SELECT count(*)::int AS total FROM employee_assignments WHERE division_id = $1;
+
+-- name: CountAssignmentsInPosition :one
+SELECT count(*)::int AS total FROM employee_assignments WHERE position_id = $1;
+
 -- name: DeleteDivision :execrows
 DELETE FROM divisions WHERE id = $1;
 

@@ -522,6 +522,90 @@ test("the settings route file still needs RequirePerm somewhere when it has look
     ]);
 });
 
+// The route file scan covers every `*routes.go` and `route.go` of a module, and the lookup exception is a short
+// list of (route file, GET prefix) pairs: settings (ADR 0036 decision 8) and organization (BR24).
+const ORG_ROUTES = "apps/api/internal/modules/organization/routes.go";
+const ORG_TYPE_ROUTES = "apps/api/internal/modules/organization/contract_type_routes.go";
+
+test("a route file named foo_routes.go without RequirePerm is scanned and flagged", async () => {
+    const file = "apps/api/internal/modules/organization/foo_routes.go";
+    const root = await fixture({
+        [file]:
+            'func registerFoo(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/organization/foo", httpx.Chain(httpx.Handler(h.foo), d.Guard.Authenticate, d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [file])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 1 }),
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("an organization lookup GET with Authenticate and RequireActive passes", async () => {
+    const root = await fixture({
+        [ORG_TYPE_ROUTES]:
+            'func registerContractTypeRoutes(mux *http.ServeMux, d deps.Deps, h handler) {\n' +
+            '\tmux.Handle("POST /api/app/organization/contract-types", httpx.Chain(httpx.Handler(h.create),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(rbac.MasterDataManage), d.Validate))\n' +
+            '\tmux.Handle("GET /api/app/organization/lookups/contract-types", httpx.Chain(httpx.Handler(h.lookup),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [ORG_TYPE_ROUTES])).toEqual([]);
+});
+
+test("an organization lookup with POST, or without RequireActive, is flagged", async () => {
+    const root = await fixture({
+        [ORG_ROUTES]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("POST /api/app/organization/lookups/divisions", httpx.Chain(httpx.Handler(h.x),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\tmux.Handle("GET /api/app/organization/lookups/positions", httpx.Chain(httpx.Handler(h.y),\n' +
+            '\t\td.Guard.Authenticate, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.EmployeeRead)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [ORG_ROUTES])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+        expect.objectContaining({ rule: "BSEC001", line: 4 }),
+    ]);
+});
+
+test("a non-lookup organization GET without RequirePerm is flagged", async () => {
+    const root = await fixture({
+        [ORG_ROUTES]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/organization/employees/{id}/assignments", httpx.Chain(httpx.Handler(h.list),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.EmployeeRead)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [ORG_ROUTES])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("the settings prefix is not an exception for the organization module, and the reverse", async () => {
+    const root = await fixture({
+        [ORG_ROUTES]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.x),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.EmployeeRead)\n' +
+            '}\n',
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/organization/lookups/divisions", httpx.Chain(httpx.Handler(h.x),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [ORG_ROUTES, SETTINGS_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
 test("a lookup prefix in another module still needs RequirePerm", async () => {
     const root = await fixture({
         [USER_ROUTE]:

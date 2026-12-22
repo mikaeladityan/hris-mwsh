@@ -1,0 +1,51 @@
+package employee
+
+import (
+	"net/http"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+)
+
+const basePath = "/api/app/employee"
+
+// editBodyLimit caps the body of an edit at 64 KiB.
+const editBodyLimit = 64 * 1024
+
+// Register mounts the module routes on the mux. Each route has its method and chains, in this order:
+// authenticate, requireActive, the permission check, the request validator, and the handler. So 401 comes
+// before 403, and 403 before 422 (S01).
+func Register(mux *http.ServeMux, d deps.Deps) {
+	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Config.NewAccountDefaultPassword, hrsettings.NewPolicy(settings.NewReader()))
+	h := handler{svc: svc}
+
+	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
+		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm}, extra...)
+		chain = append(chain, d.Validate)
+		mux.Handle(pattern, httpx.Chain(httpx.Handler(fn), chain...))
+	}
+
+	read := middleware.RequirePerm(rbac.EmployeeRead)
+	manage := middleware.RequirePerm(rbac.EmployeeManage)
+	route("GET "+basePath+"/form-config", h.getFormConfig, manage)
+	route("GET "+basePath+"/employees", h.list, read)
+	route("POST "+basePath+"/employees", h.create, manage)
+	route("GET "+basePath+"/employees/{id}", h.get, read)
+	// A body limit of 64 KiB: the edit has six short fields (S06).
+	route("PATCH "+basePath+"/employees/{id}", h.update, manage, middleware.BodyLimit(editBodyLimit, "Employee edit body exceeds 64 KiB"))
+	route("GET "+basePath+"/employees/{id}/status-history", h.statusHistory, read)
+
+	// A state change refuses act-as (x-guards: forbid-act-as). ForbidActAs runs before the permission check: an
+	// act-as token carries the permissions of the target account, which may lack the key, and the guard must
+	// answer ACT_AS_BLOCKED first. The key is its own, so `employee:manage` alone cannot move a state (S14).
+	statusChange := middleware.RequirePerm(rbac.EmployeeStatusChange)
+	noActAs := func(perm httpx.Middleware) httpx.Middleware {
+		return func(next http.Handler) http.Handler { return middleware.ForbidActAs(perm(next)) }
+	}
+	route("POST "+basePath+"/employees/{id}/status", h.changeStatus, noActAs(statusChange),
+		middleware.BodyLimit(editBodyLimit, "Employee status body exceeds 64 KiB"))
+}

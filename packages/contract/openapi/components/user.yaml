@@ -45,6 +45,14 @@ ResponseUser:
           type: [string, "null"]
         whatsapp:
           type: [string, "null"]
+    employee_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+      description: The employee that owns the account. It is absent or null for other accounts.
+    employee_number:
+      type: [string, "null"]
+      description: The employee number of the owning employee. It is absent or null for other accounts.
     created_at:
       type: string
       format: date-time

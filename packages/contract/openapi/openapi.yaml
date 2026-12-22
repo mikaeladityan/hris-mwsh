@@ -31,6 +31,10 @@ tags:
     description: Parameters, versions, pending changes, workflows, templates, master data, and lookups.
   - name: user
     description: User management and act-as grants.
+  - name: employee
+    description: Employee records, account creation, and the employment state.
+  - name: organization
+    description: Assignments, contracts, contract types, and the division and position lookups.
 security:
   - bearerAuth: []
 paths:
@@ -188,6 +192,36 @@ paths:
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1lookups~1locations"
   "/api/app/settings/lookups/reference-lists/{kind}":
     $ref: "./paths/settings.yaml#/~1api~1app~1settings~1lookups~1reference-lists~1{kind}"
+  "/api/app/employee/employees":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees"
+  "/api/app/employee/employees/{id}":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}"
+  "/api/app/employee/employees/{id}/status":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1status"
+  "/api/app/employee/employees/{id}/status-history":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1status-history"
+  "/api/app/employee/form-config":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1form-config"
+  "/api/app/organization/employees/{id}/assignments":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1employees~1{id}~1assignments"
+  "/api/app/organization/assignments/{id}/cancel":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1assignments~1{id}~1cancel"
+  "/api/app/organization/employees/{id}/contracts":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1employees~1{id}~1contracts"
+  "/api/app/organization/contracts/{id}/cancel":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contracts~1{id}~1cancel"
+  "/api/app/organization/contracts/expiring":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contracts~1expiring"
+  "/api/app/organization/lookups/contract-types":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1contract-types"
+  "/api/app/organization/contract-types":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types"
+  "/api/app/organization/contract-types/{id}":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1contract-types~1{id}"
+  "/api/app/organization/lookups/divisions":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1divisions"
+  "/api/app/organization/lookups/positions":
+    $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1positions"
 components:
   securitySchemes:
     bearerAuth:

@@ -147,6 +147,30 @@ Keys and order of the RBAC module: `apps/api/internal/modules/rbac/helpers.go` (
 position order, RBAC grant). A new lock key goes into that order, and into the lock list of the module docs (L061).
 Postgres releases the lock at commit or rollback. A session-scoped advisory lock is not allowed: the pool reuses the connection.
 
+### Lock namespace registry
+
+Every advisory lock uses its own first key (namespace). One namespace belongs to one lock purpose. Two
+features never share a namespace. Register a new namespace in this table in the same commit as its code.
+In the code, write a one-line comment that names the namespace and points to this registry. Do not list the
+other holders in a code comment.
+
+| Namespace | Holder | Purpose | Second key |
+| --- | --- | --- | --- |
+| `7_301_001` | `modules/rbac` | Division tree | none |
+| `7_301_002` | `modules/rbac` | Position order | none |
+| `7_301_003` | `modules/rbac`, `modules/user`, `platform/accountadmin` | RBAC grant | none |
+| `7_302_001` | `modules/auth`, `modules/me`, `modules/rbac`, `platform/accountadmin` | Account session (ADR 0010) | account id |
+| `7_302_002` | `modules/me` | Web Push device cap per account | account id |
+| `7_303_001` | `modules/settings` | Idempotency request | request key |
+| `7_303_002` | `modules/settings` | Parameter scope | parameter key and scope target |
+| `7_303_003` | `modules/settings` | Workflow process | workflow target key |
+| `7_304_001` | `modules/rbac` | Company access request | request key |
+| `7_305_001` | `platform/placement` | Company lock of the manager cycle check (lock step 2) | company id |
+| `7_306_001` | `modules/organization` | Idempotency request | request key |
+| `7_307_001` | `modules/employee` | Idempotency request of the create (lock step 1) | request key |
+
+The next free namespace is `7_308_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
+
 ## Read-only snapshot for reports
 
 When one report reads several statements over rows that writers change, run them in one transaction:

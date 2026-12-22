@@ -20,6 +20,39 @@ sql:
         emit_json_tags: false
   - engine: postgresql
     schema: migrations
+    queries: internal/platform/accountadmin/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/accountadmin/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/placement/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/placement/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/employee/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/employee/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
     queries: internal/modules/auth/queries.sql
     gen:
       go:
@@ -47,6 +80,17 @@ sql:
       go:
         package: store
         out: internal/modules/rbac/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/organization/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/organization/store
         sql_package: pgx/v5
         emit_interface: false
         emit_empty_slices: true

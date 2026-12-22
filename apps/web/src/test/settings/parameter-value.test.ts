@@ -90,12 +90,13 @@ describe("validateValue (type and required only)", () => {
 describe("allowedScopeLevels (AC44)", () => {
     const all = ["global", "company", "location", "division", "position", "employee_type", "employee"] as const;
 
-    it("hides Global, Divisi, Posisi, Tipe Karyawan and Karyawan without company:access:all", () => {
-        expect(allowedScopeLevels([...all], false)).toEqual(["company", "location"]);
+    // An employee belongs to one company, so the level Karyawan is bound to one company (settings/flow.md → Scope write rule; E-AC29).
+    it("hides Global, Divisi, Posisi, and Tipe Karyawan without company:access:all; Karyawan stays", () => {
+        expect(allowedScopeLevels([...all], false)).toEqual(["company", "location", "employee"]);
     });
 
-    it("keeps every level except Karyawan with company:access:all", () => {
-        expect(allowedScopeLevels([...all], true)).toEqual(["global", "company", "location", "division", "position", "employee_type"]);
+    it("keeps every level, Karyawan included, with company:access:all", () => {
+        expect(allowedScopeLevels([...all], true)).toEqual(["global", "company", "location", "division", "position", "employee_type", "employee"]);
     });
 });
 

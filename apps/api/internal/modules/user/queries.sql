@@ -5,16 +5,19 @@
 
 -- name: ListUsers :many
 -- One page of the user list. The actor and the developer Role are left out. `search` is a LIKE pattern
--- that the caller escaped; NULL means no filter.
+-- that the caller escaped; NULL means no filter. The employee columns are NULL for an account with no employee
+-- (employees.account_id is unique, so the join adds no row).
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       e.id AS employee_id, e.employee_number
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id <> sqlc.arg(actor_id)::text
   AND r.slug <> 'developer'
   AND (sqlc.narg(status)::"STATUS" IS NULL OR a.status = sqlc.narg(status)::"STATUS")
@@ -49,12 +52,14 @@ WHERE a.id <> sqlc.arg(actor_id)::text
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       e.id AS employee_id, e.employee_number
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id = sqlc.arg(id)::text;
 
 -- name: ListRoleOptions :many
@@ -92,14 +97,6 @@ SELECT DISTINCT account_id FROM act_as_grant_divisions WHERE account_id = ANY(sq
 -- RBAC_GRANT: the lock that every Role writer takes.
 SELECT pg_advisory_xact_lock(7301003::bigint);
 
--- name: LockAccountSessions :exec
--- D14: one lock per account for everything that creates or revokes its refresh tokens. Take it FIRST in a
--- transaction, before RBAC_GRANT and before any row write (a reverse order deadlocked with refresh, 40P01).
-SELECT pg_advisory_xact_lock(7302001::int, hashtext(sqlc.arg(account_id)::text));
-
--- name: LockAccountRow :one
-SELECT id FROM accounts WHERE id = sqlc.arg(id)::text FOR UPDATE;
-
 -- ── account reads for the rules ───────────────────────────────────────────────
 
 -- name: GetAccountAccess :one
@@ -111,6 +108,10 @@ JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
 WHERE a.id = sqlc.arg(id)::text;
 
+-- name: AccountBelongsToEmployee :one
+-- BR13: an account that an employee owns is managed from the employee, not from the User menu.
+SELECT EXISTS (SELECT 1 FROM employees WHERE account_id = sqlc.arg(account_id)::text);
+
 -- name: ReadActorAccess :one
 -- Spec §8: the actor's access comes from the database, never from the token claims.
 SELECT a.status, r.permissions, p.is_system AS position_is_system
@@ -119,20 +120,7 @@ JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
 WHERE a.id = sqlc.arg(id)::text;
 
--- name: GetRoleForAssignment :one
-SELECT r.id, r.slug, r.permissions, d.deleted_at AS division_deleted_at, p.is_system AS position_is_system
-FROM roles r
-JOIN divisions d ON d.id = r.division_id
-JOIN positions p ON p.id = r.position_id
-WHERE r.id = sqlc.arg(id)::text;
-
 -- ── writes ────────────────────────────────────────────────────────────────────
-
--- name: InsertAccount :one
-INSERT INTO accounts (id, email, password, status, role_id, created_at, updated_at)
-VALUES (gen_random_uuid()::text, sqlc.arg(email), sqlc.arg(password), 'ACTIVE', sqlc.arg(role_id),
-        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
-RETURNING id;
 
 -- name: InsertUserProfile :exec
 INSERT INTO users (id, account_id, first_name, last_name, created_at, updated_at)
@@ -155,23 +143,8 @@ UPDATE accounts SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(
 -- name: UpdateAccountRole :execrows
 UPDATE accounts SET role_id = sqlc.arg(role_id), updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
 
--- name: UpdateAccountStatus :execrows
-UPDATE accounts SET status = sqlc.arg(status)::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
-
 -- name: UpdateAccountPassword :execrows
 UPDATE accounts SET password = sqlc.arg(password) WHERE id = sqlc.arg(id)::text;
-
--- name: RevokeRefreshTokens :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = sqlc.arg(account_id)::text AND revoked_at IS NULL;
-
--- name: StampAccountRevocation :execrows
--- BR3: the revocation time comes from the Postgres clock, and the trigger keeps it from going down. Call it in the
--- transaction that holds the account lock, after the write of that transaction (L168).
-UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = sqlc.arg(id)::text;
-
--- name: DeleteSuspendedAccount :execrows
--- The status is checked again in the statement: a parallel unsuspend must not purge an active account (TOCTOU).
-DELETE FROM accounts WHERE id = sqlc.arg(id)::text AND status = 'SUSPENDED';
 
 -- ── act-as grant ──────────────────────────────────────────────────────────────
 

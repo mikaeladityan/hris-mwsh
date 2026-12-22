@@ -35,6 +35,21 @@ func TestDeleteMapsTheRestrictForeignKeyErrorTo409(t *testing.T) {
 				 VALUES (gen_random_uuid()::text, 'fk-div-role', $1, $2, '{}'::text[], now() AT TIME ZONE 'UTC')`,
 				[]any{division, f.PositionID}
 		}},
+		{"division with a new assignment", func(e *env) (string, string, []any) {
+			f := e.fixture("fk-asg-div", fixtureOptions{})
+			division := e.division("Kosong Penugasan", "fk-asg-div-empty", "", false)
+			r := e.assignmentRefs("fkdiv")
+			return divBase + "/" + division + "/hard", assignmentSQL,
+				[]any{r.employee, division, f.PositionID, r.location, r.employeeType, r.assignmentType, r.workArrangement}
+		}},
+		{"position with a new assignment", func(e *env) (string, string, []any) {
+			f := e.fixture("fk-asg-pos", fixtureOptions{})
+			rank := 30_001
+			position := e.position("Kosong Penugasan", "fk-asg-pos-free", &rank, false)
+			r := e.assignmentRefs("fkpos")
+			return posBase + "/" + position, assignmentSQL,
+				[]any{r.employee, f.DivisionID, position, r.location, r.employeeType, r.assignmentType, r.workArrangement}
+		}},
 		{"division with a new sub-division", func(e *env) (string, string, []any) {
 			division := e.division("Kosong Anak", "fk-div-parent", "", false)
 			return divBase + "/" + division + "/hard",

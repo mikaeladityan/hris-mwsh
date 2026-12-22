@@ -169,7 +169,7 @@ Table: Cakupan | Nilai | Berlaku Mulai | Berlaku Sampai | Status | Diubah Oleh |
 |---|---|---|---|---|
 | Header and key facts | `key`, `name`, `value_type`, `sensitive`, `owner_module`, `unit`, `limits`, `scope_levels` | `GET /api/app/settings/parameters/:key` | `settings:read` | AC1 |
 | Versi table row | `scope.level`, `scope.target_name`, `value` (formatted by type and unit), `effective_from`, `effective_to` (empty = "Tanpa batas"), `status` (Terjadwal, Berlaku, Berakhir), `created_by.name`, `pending_change_id` (badge "Menunggu persetujuan") | `GET /api/app/settings/parameters/:key/versions?scope_level&scope_id&status&page&take` | `settings:read` | AC16, AC18, AC19, AC20 |
-| Level, Target, Status filters | Level options from `scope_levels`, without "Karyawan" until the Employee record module exists; Target from the scope target search | filter → same endpoint; Target: `GET /api/app/settings/scope-targets?level&search&page&take` | `settings:read` | AC32 |
+| Level, Target, Status filters | Level options from `scope_levels`, including "Karyawan" (a company-bound level); Target from the scope target search | filter → same endpoint; Target: `GET /api/app/settings/scope-targets?level&search&page&take` | `settings:read` | AC32 |
 | + Tambah Versi | – | → Version form (new) | `settings:manage` | AC19 |
 | Row menu "Koreksi" (status Terjadwal only, no pending change) | – | → Version form (edit) | `settings:manage` | AC17 |
 | Row menu "Batalkan Versi" (status Terjadwal only, no pending change) | – | → Cancel version dialog | `settings:manage` | AC18 |
@@ -195,12 +195,12 @@ Batal @muted | Simpan or Ajukan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Level (select) | the entry's `scope_levels`; "Global", "Divisi", "Posisi", and "Tipe Karyawan" only with `company:access:all` (`flow.md` → Scope write rule); "Karyawan" hidden until the Employee record module exists | – | `settings:manage` | AC5, AC33, AC44 |
+| Level (select) | the entry's `scope_levels`; "Global", "Divisi", "Posisi", and "Tipe Karyawan" only with `company:access:all` (`flow.md` → Scope write rule); "Karyawan" is shown (a company-bound level, like "Perusahaan" and "Lokasi") | – | `settings:manage` | AC5, AC33, AC44 |
 | Target (combobox, server search) | `id`, `name`, `company_name` of the scope targets in the actor's access list | `GET /api/app/settings/scope-targets?level&search&page&take` | `settings:read` | AC32 |
 | Nilai (fields from the JSON Schema of the entry) | `value_schema`, `unit`; one control per type: number input, text input, switch, select for `enum`, a field group for an object | – | `settings:manage` | AC3, AC4 |
 | Berlaku Mulai (date picker) | earliest allowed date `earliest_effective_from` (the latest local "today" over the active locations) | – | `settings:manage` | AC14, AC15 |
 | Alasan (textarea, required) | – | – | `settings:manage` | AC26 |
-| Dampak (read-only section) | `account_count` (division and position scopes), or the note "Jumlah karyawan tersedia setelah modul Data Karyawan dibuat" (company, location, employee type scopes); `affected_versions[]` (`effective_from`, `effective_to`, `value`, `change`: Diakhiri or Diganti) | `GET /api/app/settings/parameters/:key/impact?scope_level&scope_id&effective_from&version_id` | `settings:manage` | AC39, AC40 |
+| Dampak (read-only section) | `account_count` (division and position scopes), or `employee_count` (company, location, employee type scopes); `affected_versions[]` (`effective_from`, `effective_to`, `value`, `change`: Diakhiri or Diganti) | `GET /api/app/settings/parameters/:key/impact?scope_level&scope_id&effective_from&version_id` | `settings:manage` | AC39, AC40 |
 | Simpan (entry not sensitive) | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | new: `POST /api/app/settings/parameters/:key/versions`; edit: `PUT /api/app/settings/parameters/:key/versions/:versionId`; body `idempotency_key` | `settings:manage` | AC16, AC19 |
 | Ajukan (entry sensitive) | same body | same endpoints; the reply is a pending change, and the screen opens its Approval detail | `settings:manage` | AC20 |
 | Batal | – | leave; "Buang perubahan?" when the form changed (DS-O05) | – | – |

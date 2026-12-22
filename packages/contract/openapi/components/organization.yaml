@@ -1,0 +1,386 @@
+# Schemas of the Organization module (docs/modules/organization/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names; parity compares them.
+# Dates are `YYYY-MM-DD` strings. An assignment `end_date` is the first day that the row no longer applies
+# (period `[from, to)`). A contract `last_day` is its last day, included. `null` means no end.
+
+# ----- Enums -----
+ContractCategory:
+  type: string
+  enum: [PERMANENT, FIXED_TERM, OTHER]
+
+# ----- Small shared shapes -----
+OrganizationDate:
+  type: string
+  format: date
+  description: A calendar date, `YYYY-MM-DD`.
+
+OrganizationIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+OrganizationReason:
+  type: string
+  minLength: 1
+  maxLength: 500
+  description: The reason of a cancel. It is required (BR10).
+
+OrganizationNamedRef:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+
+OrganizationManagerRef:
+  type: object
+  required: [id, employee_number, full_name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    full_name:
+      type: string
+
+OrganizationCancelInfo:
+  type: object
+  required: [cancelled_at, reason]
+  properties:
+    cancelled_at:
+      type: string
+      format: date-time
+    reason:
+      type: string
+
+# ----- Assignment -----
+RequestAssignmentCreate:
+  type: object
+  description: >-
+    It adds an assignment row and closes the live row of the same type (BR8). The priority is read from
+    Settings, never from the body.
+  required:
+    - assignment_type_id
+    - start_date
+    - division_id
+    - position_id
+    - location_id
+    - employee_type_id
+    - work_arrangement_id
+    - idempotency_key
+  additionalProperties: false
+  properties:
+    assignment_type_id:
+      $ref: "./common.yaml#/Guid"
+    start_date:
+      $ref: "#/OrganizationDate"
+    end_date:
+      oneOf:
+        - $ref: "#/OrganizationDate"
+        - type: "null"
+    division_id:
+      $ref: "./common.yaml#/Guid"
+    position_id:
+      $ref: "./common.yaml#/Guid"
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    employee_type_id:
+      $ref: "./common.yaml#/Guid"
+    work_arrangement_id:
+      $ref: "./common.yaml#/Guid"
+    manager_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    idempotency_key:
+      $ref: "#/OrganizationIdempotencyKey"
+
+RequestAssignmentCancel:
+  type: object
+  required: [reason]
+  additionalProperties: false
+  properties:
+    reason:
+      $ref: "#/OrganizationReason"
+
+ResponseAssignment:
+  type: object
+  required:
+    - id
+    - employee_id
+    - assignment_type
+    - priority
+    - start_date
+    - end_date
+    - division
+    - position
+    - location
+    - employee_type
+    - work_arrangement
+    - manager
+    - decided_by_name
+    - cancelled
+    - created_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    assignment_type:
+      $ref: "#/OrganizationNamedRef"
+    priority:
+      type: integer
+      minimum: 1
+      description: The priority that the row stored at the write (BR2).
+    start_date:
+      $ref: "#/OrganizationDate"
+    end_date:
+      oneOf:
+        - $ref: "#/OrganizationDate"
+        - type: "null"
+    division:
+      $ref: "#/OrganizationNamedRef"
+    position:
+      $ref: "#/OrganizationNamedRef"
+    location:
+      $ref: "#/OrganizationNamedRef"
+    employee_type:
+      $ref: "#/OrganizationNamedRef"
+    work_arrangement:
+      $ref: "#/OrganizationNamedRef"
+    manager:
+      oneOf:
+        - $ref: "#/OrganizationManagerRef"
+        - type: "null"
+    decided_by_name:
+      type: string
+    cancelled:
+      oneOf:
+        - $ref: "#/OrganizationCancelInfo"
+        - type: "null"
+    created_at:
+      type: string
+      format: date-time
+
+ResponseAssignmentList:
+  type: object
+  description: The history of an employee, newest start first. With `as_of`, only the rows whose period holds that date.
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseAssignment"
+
+# ----- Contract type -----
+RequestContractTypeCreate:
+  type: object
+  required: [name, category]
+  additionalProperties: false
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    category:
+      $ref: "#/ContractCategory"
+    default_months:
+      type: [integer, "null"]
+      minimum: 1
+      maximum: 1200
+
+RequestContractTypeUpdate:
+  type: object
+  minProperties: 1
+  additionalProperties: false
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    category:
+      $ref: "#/ContractCategory"
+    default_months:
+      type: [integer, "null"]
+      minimum: 1
+      maximum: 1200
+    active:
+      type: boolean
+
+ResponseContractType:
+  type: object
+  required: [id, name, category, default_months, active]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    category:
+      $ref: "#/ContractCategory"
+    default_months:
+      type: [integer, "null"]
+    active:
+      type: boolean
+
+ResponseContractTypeList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseContractType"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ----- Contract -----
+RequestContractCreate:
+  type: object
+  description: >-
+    It adds a contract row. A FIXED_TERM type needs `last_day`, or `default_months` of the type fills it (BR18).
+    A live contract with no end is closed the day before `start_date` (BR20).
+  required: [contract_type_id, contract_number, start_date, idempotency_key]
+  additionalProperties: false
+  properties:
+    contract_type_id:
+      $ref: "./common.yaml#/Guid"
+    contract_number:
+      type: string
+      minLength: 1
+      maxLength: 100
+    start_date:
+      $ref: "#/OrganizationDate"
+    last_day:
+      oneOf:
+        - $ref: "#/OrganizationDate"
+        - type: "null"
+    idempotency_key:
+      $ref: "#/OrganizationIdempotencyKey"
+
+RequestContractCancel:
+  type: object
+  required: [reason]
+  additionalProperties: false
+  properties:
+    reason:
+      $ref: "#/OrganizationReason"
+
+ResponseContract:
+  type: object
+  required:
+    - id
+    - employee_id
+    - contract_type
+    - category
+    - contract_number
+    - start_date
+    - last_day
+    - cancelled
+    - created_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    contract_type:
+      $ref: "#/OrganizationNamedRef"
+    category:
+      $ref: "#/ContractCategory"
+    contract_number:
+      type: string
+    start_date:
+      $ref: "#/OrganizationDate"
+    last_day:
+      oneOf:
+        - $ref: "#/OrganizationDate"
+        - type: "null"
+    cancelled:
+      oneOf:
+        - $ref: "#/OrganizationCancelInfo"
+        - type: "null"
+    created_at:
+      type: string
+      format: date-time
+
+ResponseContractList:
+  type: object
+  description: All contract rows of an employee, newest start first.
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseContract"
+
+ResponseExpiringContract:
+  type: object
+  required: [id, employee_id, employee_number, full_name, company, contract_type, contract_number, last_day, days_left]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    full_name:
+      type: string
+    company:
+      type: object
+      required: [id, code, name]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        code:
+          type: string
+        name:
+          type: string
+    contract_type:
+      $ref: "#/OrganizationNamedRef"
+    contract_number:
+      type: string
+    last_day:
+      $ref: "#/OrganizationDate"
+    days_left:
+      type: integer
+      description: Days from today to `last_day`. It is zero on the last day.
+
+ResponseExpiringContractList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseExpiringContract"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ----- Lookups of division and position (BR35; no key, four-field shape) -----
+ResponseOrganizationLookupItem:
+  type: object
+  description: Only these three fields leave the lookup routes. A position lookup holds no rank and no permission data.
+  required: [id, name, active]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    active:
+      type: boolean
+
+ResponseOrganizationLookupList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseOrganizationLookupItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"

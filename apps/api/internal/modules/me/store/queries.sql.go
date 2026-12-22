@@ -262,14 +262,20 @@ func (q *Queries) GetAccountEmail(ctx context.Context, id string) (string, error
 }
 
 const getAccountPassword = `-- name: GetAccountPassword :one
-SELECT password FROM accounts WHERE id = $1
+SELECT password, must_change_password FROM accounts WHERE id = $1
 `
 
-func (q *Queries) GetAccountPassword(ctx context.Context, id string) (string, error) {
+type GetAccountPasswordRow struct {
+	Password           string
+	MustChangePassword bool
+}
+
+// The hash and the flag "must change password" (employee BR23), read under the account session lock.
+func (q *Queries) GetAccountPassword(ctx context.Context, id string) (GetAccountPasswordRow, error) {
 	row := q.db.QueryRow(ctx, getAccountPassword, id)
-	var password string
-	err := row.Scan(&password)
-	return password, err
+	var i GetAccountPasswordRow
+	err := row.Scan(&i.Password, &i.MustChangePassword)
+	return i, err
 }
 
 const getActAsTarget = `-- name: GetActAsTarget :one
@@ -368,7 +374,8 @@ SELECT u.id AS user_id,
        r.slug AS role_slug,
        d.name AS division_name, d.slug AS division_slug,
        p.name AS position_name, p.slug AS position_slug,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       a.must_change_password
 FROM users u
 JOIN accounts a ON a.id = u.account_id
 JOIN roles r ON r.id = a.role_id
@@ -378,21 +385,22 @@ WHERE u.account_id = $1
 `
 
 type GetProfileRow struct {
-	UserID       string
-	AccountID    string
-	Email        string
-	Status       STATUS
-	CreatedAt    pgtype.Timestamp
-	RoleSlug     string
-	DivisionName string
-	DivisionSlug string
-	PositionName string
-	PositionSlug string
-	FirstName    string
-	LastName     pgtype.Text
-	Photo        pgtype.Text
-	Phone        pgtype.Text
-	Whatsapp     pgtype.Text
+	UserID             string
+	AccountID          string
+	Email              string
+	Status             STATUS
+	CreatedAt          pgtype.Timestamp
+	RoleSlug           string
+	DivisionName       string
+	DivisionSlug       string
+	PositionName       string
+	PositionSlug       string
+	FirstName          string
+	LastName           pgtype.Text
+	Photo              pgtype.Text
+	Phone              pgtype.Text
+	Whatsapp           pgtype.Text
+	MustChangePassword bool
 }
 
 // Queries of the `me` module: the self-service routes under /api/app/me. Every query takes the
@@ -419,6 +427,7 @@ func (q *Queries) GetProfile(ctx context.Context, accountID string) (GetProfileR
 		&i.Photo,
 		&i.Phone,
 		&i.Whatsapp,
+		&i.MustChangePassword,
 	)
 	return i, err
 }
@@ -835,7 +844,7 @@ func (q *Queries) RevokeAccountRefreshTokens(ctx context.Context, accountID stri
 
 const setAccountPassword = `-- name: SetAccountPassword :exec
 UPDATE accounts
-SET password = $1, updated_at = (now() AT TIME ZONE 'UTC')
+SET password = $1, must_change_password = false, updated_at = (now() AT TIME ZONE 'UTC')
 WHERE id = $2
 `
 
@@ -844,6 +853,7 @@ type SetAccountPasswordParams struct {
 	ID       string
 }
 
+// A new password always clears the flag: the account chose it, so it is no longer the default (BR23).
 func (q *Queries) SetAccountPassword(ctx context.Context, arg SetAccountPasswordParams) error {
 	_, err := q.db.Exec(ctx, setAccountPassword, arg.Password, arg.ID)
 	return err

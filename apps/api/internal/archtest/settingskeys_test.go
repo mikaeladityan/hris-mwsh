@@ -61,6 +61,18 @@ func TestSettingsKeysResolvesVariablesPerPackage(t *testing.T) {
 	}
 }
 
+// A package that imports platform/settings under another name is checked too: the rule matches the import
+// path, not the name. The fixture declares two keys (a variable and an inline call) and reads a third.
+func TestSettingsKeysSeesTheImportUnderAnyName(t *testing.T) {
+	vs, err := archtest.CheckSettingsKeys(fixture("alias"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 1 || vs[0].To != "test.alias_missing" {
+		t.Fatalf("violations = %+v, want one for test.alias_missing", vs)
+	}
+}
+
 func TestSettingsKeysReportsAMissingRoot(t *testing.T) {
 	if _, err := archtest.CheckSettingsKeys(fixture("absent")); err == nil {
 		t.Fatal("a missing root must be an error")

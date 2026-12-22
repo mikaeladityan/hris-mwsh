@@ -28,8 +28,18 @@ export const SETTINGS_TABS: readonly SettingsTab[] = [
 ];
 
 /** The `$list` values of `/system-settings/master-data/$list`. */
-export const MASTER_DATA_LISTS = ["companies", "locations", "location-types", "employee-types"] as const;
+export const MASTER_DATA_LISTS = [
+    "companies",
+    "locations",
+    "location-types",
+    "employee-types",
+    "work-arrangements",
+    "assignment-types",
+    "status-change-reasons",
+] as const;
 export type MasterDataList = (typeof MASTER_DATA_LISTS)[number];
+/** The lists that are reference list kinds (BR30): they share one view, one panel, and one form. */
+export type ReferenceMasterDataList = Exclude<MasterDataList, "companies" | "locations">;
 
 export function isMasterDataList(value: string): value is MasterDataList {
     return (MASTER_DATA_LISTS as readonly string[]).includes(value);

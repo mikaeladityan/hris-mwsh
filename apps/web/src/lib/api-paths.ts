@@ -84,6 +84,21 @@ const API_PATH_METHODS: Record<ApiPath, readonly HttpMethod[]> = {
   "/api/app/settings/lookups/companies": ["get"],
   "/api/app/settings/lookups/locations": ["get"],
   "/api/app/settings/lookups/reference-lists/{kind}": ["get"],
+  "/api/app/employee/employees": ["get", "post"],
+  "/api/app/employee/employees/{id}": ["get", "patch"],
+  "/api/app/employee/employees/{id}/status": ["post"],
+  "/api/app/employee/employees/{id}/status-history": ["get"],
+  "/api/app/employee/form-config": ["get"],
+  "/api/app/organization/employees/{id}/assignments": ["get", "post"],
+  "/api/app/organization/assignments/{id}/cancel": ["post"],
+  "/api/app/organization/employees/{id}/contracts": ["get", "post"],
+  "/api/app/organization/contracts/{id}/cancel": ["post"],
+  "/api/app/organization/contracts/expiring": ["get"],
+  "/api/app/organization/lookups/contract-types": ["get"],
+  "/api/app/organization/contract-types": ["post"],
+  "/api/app/organization/contract-types/{id}": ["patch", "delete"],
+  "/api/app/organization/lookups/divisions": ["get"],
+  "/api/app/organization/lookups/positions": ["get"],
 };
 
 export const API_PATHS: readonly ApiPath[] = Object.keys(API_PATH_METHODS) as ApiPath[];

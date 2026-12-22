@@ -10,6 +10,12 @@ func errUserNotFound() *httpx.AppError { return httpx.NotFound("User tidak ditem
 
 func httpxConflict(message string) *httpx.AppError { return httpx.Conflict(message, "", nil) }
 
+// errManagedByEmployee is BR13: the account belongs to an employee, so its Jabatan, status, and delete come
+// from the employee. A password reset stays allowed.
+func errManagedByEmployee() *httpx.AppError {
+	return httpx.Conflict("Akun ini dikelola dari data karyawan", "ACCOUNT_MANAGED_BY_EMPLOYEE", nil)
+}
+
 func errSelfManage() *httpx.AppError {
 	return httpx.Forbidden("Tidak dapat mengelola akun sendiri", "")
 }

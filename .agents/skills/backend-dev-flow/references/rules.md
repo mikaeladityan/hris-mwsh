@@ -150,7 +150,7 @@ Read the detail file for the reasons, examples, and the correct pattern.
 
 | ID | Rule | Enforced by |
 |---|---|---|
-| S01 | MUST put `middleware.RequirePerm(key)` (or `RequireAnyPerm`) on every module route, after `Authenticate` and `RequireActive`, before `d.Validate`. The spec names the key in `x-permission`. Exceptions: the self-service routes of `apps/api/internal/modules/me/` (`x-permission: "-"`), the public routes of `auth`, and the three Settings lookup routes `GET /api/app/settings/lookups/...` (`Authenticate` and `RequireActive`, no key; ADR 0036 §8) | `sec` (BSEC001) + test (T02) + review |
+| S01 | MUST put `middleware.RequirePerm(key)` (or `RequireAnyPerm`) on every module route, after `Authenticate` and `RequireActive`, before `d.Validate`. The spec names the key in `x-permission`. Exceptions: the self-service routes of `apps/api/internal/modules/me/` (`x-permission: "-"`), the public routes of `auth`, and the three Settings lookup routes `GET /api/app/settings/lookups/...` (`Authenticate` and `RequireActive`, no key; ADR 0036 §8), and the organization lookups `GET /api/app/organization/lookups/...` (`Authenticate` and `RequireActive`, no key; BR24 of `organization`) | `sec` (BSEC001) + test (T02) + review |
 | S02 | MUST write the activity log on every mutating handler after the service succeeds (`activity.Writer`). A document with history also writes its change row in the same transaction | review + test |
 | S03 | MUST NOT log secrets, tokens, passwords, cookies, or a request body. Log ids, counts, and outcomes as `slog` attributes | review |
 | S04 | MUST read secrets from the environment through `config.Load()` only. Never commit `.env*` files with values | review |

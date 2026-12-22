@@ -1,0 +1,362 @@
+# Schemas of the Employee module (docs/modules/employee/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names (data.md → Enums); parity compares them.
+# Dates are `YYYY-MM-DD` strings. An empty optional value is `null`. The employee number never appears in a
+# request body (BR3); the default password never appears in any response (BR10).
+
+# ----- Enums -----
+EmployeeStatus:
+  type: string
+  enum: [DRAFT, PRE_ONBOARDING, ACTIVE, SUSPENDED, OFFBOARDING, INACTIVE, CANCELLED]
+
+Gender:
+  type: string
+  enum: [MALE, FEMALE]
+
+# ----- Small shared shapes -----
+EmployeeDate:
+  type: string
+  format: date
+  description: A calendar date, `YYYY-MM-DD`.
+
+EmployeeIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+EmployeeNamedRef:
+  type: object
+  description: The id and the name of a division, position, location, or reference list item.
+  required: [id, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+
+EmployeeCompanyRef:
+  type: object
+  required: [id, code, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    name:
+      type: string
+
+EmployeeManagerRef:
+  type: object
+  required: [id, employee_number, full_name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    full_name:
+      type: string
+
+EmployeeAccountSummary:
+  type: object
+  description: The account of the employee. It is null for a CANCELLED employee.
+  required: [id, email, status]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    email:
+      type: string
+      format: email
+    status:
+      $ref: "./common.yaml#/Status"
+
+EmployeePrimaryAssignment:
+  type: object
+  description: The effective primary assignment of the employee on the date of the read (organization BR4).
+  required: [id, start_date, end_date, division, position, location, employee_type, work_arrangement, manager]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    start_date:
+      $ref: "#/EmployeeDate"
+    end_date:
+      oneOf:
+        - $ref: "#/EmployeeDate"
+        - type: "null"
+    division:
+      $ref: "#/EmployeeNamedRef"
+    position:
+      $ref: "#/EmployeeNamedRef"
+    location:
+      $ref: "#/EmployeeNamedRef"
+    employee_type:
+      $ref: "#/EmployeeNamedRef"
+    work_arrangement:
+      $ref: "#/EmployeeNamedRef"
+    manager:
+      oneOf:
+        - $ref: "#/EmployeeManagerRef"
+        - type: "null"
+
+# ----- Requests -----
+RequestEmployeeCreate:
+  type: object
+  description: >-
+    It creates the employee, the profile, the account, the company access row, and the first primary assignment
+    in one transaction. A key that is not listed here answers 422. A required field that the Settings list
+    `employee.required_fields` adds answers 422 with the field names in `details`.
+  required:
+    - company_id
+    - full_name
+    - join_date
+    - email
+    - division_id
+    - position_id
+    - location_id
+    - employee_type_id
+    - work_arrangement_id
+    - idempotency_key
+  additionalProperties: false
+  properties:
+    company_id:
+      $ref: "./common.yaml#/Guid"
+    full_name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    preferred_name:
+      type: [string, "null"]
+      maxLength: 100
+    birth_date:
+      oneOf:
+        - $ref: "#/EmployeeDate"
+        - type: "null"
+    gender:
+      oneOf:
+        - $ref: "#/Gender"
+        - type: "null"
+    phone:
+      type: [string, "null"]
+      maxLength: 20
+    personal_email:
+      type: [string, "null"]
+      format: email
+      maxLength: 100
+    join_date:
+      $ref: "#/EmployeeDate"
+    email:
+      type: string
+      format: email
+      maxLength: 100
+      description: The login email of the new account.
+    division_id:
+      $ref: "./common.yaml#/Guid"
+    position_id:
+      $ref: "./common.yaml#/Guid"
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    employee_type_id:
+      $ref: "./common.yaml#/Guid"
+    work_arrangement_id:
+      $ref: "./common.yaml#/Guid"
+    manager_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    idempotency_key:
+      $ref: "#/EmployeeIdempotencyKey"
+
+RequestEmployeeUpdate:
+  type: object
+  description: >-
+    It edits personal data only (BR21). A body has at least one key. A missing key keeps the value; `null`
+    clears an optional field.
+  minProperties: 1
+  additionalProperties: false
+  properties:
+    full_name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    preferred_name:
+      type: [string, "null"]
+      maxLength: 100
+    birth_date:
+      oneOf:
+        - $ref: "#/EmployeeDate"
+        - type: "null"
+    gender:
+      oneOf:
+        - $ref: "#/Gender"
+        - type: "null"
+    phone:
+      type: [string, "null"]
+      maxLength: 20
+    personal_email:
+      type: [string, "null"]
+      format: email
+      maxLength: 100
+
+RequestEmployeeStatusChange:
+  type: object
+  required: [to_status, reason_id]
+  additionalProperties: false
+  properties:
+    to_status:
+      $ref: "#/EmployeeStatus"
+    reason_id:
+      $ref: "./common.yaml#/Guid"
+    note:
+      type: [string, "null"]
+      maxLength: 500
+
+# ----- Responses -----
+ResponseEmployeeListItem:
+  type: object
+  required:
+    - id
+    - employee_number
+    - full_name
+    - preferred_name
+    - company
+    - status
+    - join_date
+    - division
+    - position
+    - location
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    full_name:
+      type: string
+    preferred_name:
+      type: [string, "null"]
+    company:
+      $ref: "#/EmployeeCompanyRef"
+    status:
+      $ref: "#/EmployeeStatus"
+    join_date:
+      $ref: "#/EmployeeDate"
+    division:
+      oneOf:
+        - $ref: "#/EmployeeNamedRef"
+        - type: "null"
+    position:
+      oneOf:
+        - $ref: "#/EmployeeNamedRef"
+        - type: "null"
+    location:
+      oneOf:
+        - $ref: "#/EmployeeNamedRef"
+        - type: "null"
+
+ResponseEmployeeList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseEmployeeListItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseEmployee:
+  type: object
+  required:
+    - id
+    - employee_number
+    - company
+    - status
+    - full_name
+    - preferred_name
+    - birth_date
+    - gender
+    - phone
+    - personal_email
+    - join_date
+    - account
+    - primary_assignment
+    - created_at
+    - updated_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    company:
+      $ref: "#/EmployeeCompanyRef"
+    status:
+      $ref: "#/EmployeeStatus"
+    full_name:
+      type: string
+    preferred_name:
+      type: [string, "null"]
+    birth_date:
+      oneOf:
+        - $ref: "#/EmployeeDate"
+        - type: "null"
+    gender:
+      oneOf:
+        - $ref: "#/Gender"
+        - type: "null"
+    phone:
+      type: [string, "null"]
+    personal_email:
+      type: [string, "null"]
+    join_date:
+      $ref: "#/EmployeeDate"
+    account:
+      oneOf:
+        - $ref: "#/EmployeeAccountSummary"
+        - type: "null"
+    primary_assignment:
+      oneOf:
+        - $ref: "#/EmployeePrimaryAssignment"
+        - type: "null"
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+ResponseEmployeeStatusHistoryItem:
+  type: object
+  required: [id, from_status, to_status, reason, note, actor_name, created_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    from_status:
+      $ref: "#/EmployeeStatus"
+    to_status:
+      $ref: "#/EmployeeStatus"
+    reason:
+      $ref: "#/EmployeeNamedRef"
+    note:
+      type: [string, "null"]
+    actor_name:
+      type: string
+    created_at:
+      type: string
+      format: date-time
+
+ResponseEmployeeStatusHistory:
+  type: object
+  description: The full status history, newest first.
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseEmployeeStatusHistoryItem"
+
+ResponseEmployeeFormConfig:
+  type: object
+  description: The names of the fields that the create form requires (BR9).
+  required: [required_fields]
+  properties:
+    required_fields:
+      type: array
+      items:
+        type: string

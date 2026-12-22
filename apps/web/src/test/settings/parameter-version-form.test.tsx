@@ -180,21 +180,21 @@ describe("Version form: value fields (D4)", () => {
 });
 
 describe("Version form: level options (AC44)", () => {
-    it("hides Global, Divisi, Posisi, and Tipe Karyawan without company:access:all", () => {
+    it("hides Global, Divisi, Posisi, and Tipe Karyawan without company:access:all; Karyawan stays (E-AC29)", () => {
         renderForm(MAKER);
 
         fireEvent.click(screen.getByRole("combobox", { name: /Level/ }));
 
-        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Perusahaan", "Lokasi"]);
+        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["Perusahaan", "Lokasi", "Karyawan"]);
     });
 
-    it("offers every level except Karyawan with company:access:all", () => {
+    it("offers every level, Karyawan included, with company:access:all (E-AC29)", () => {
         renderForm(GROUP_MAKER);
 
         fireEvent.click(screen.getByRole("combobox", { name: /Level/ }));
 
         expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-            "Global", "Perusahaan", "Lokasi", "Divisi", "Posisi", "Tipe Karyawan",
+            "Global", "Perusahaan", "Lokasi", "Divisi", "Posisi", "Tipe Karyawan", "Karyawan",
         ]);
     });
 });
@@ -233,11 +233,12 @@ describe("Version form: Dampak (AC39, AC40)", () => {
         expect(screen.getByText("Diakhiri")).toBeTruthy();
     });
 
-    it("shows the Employee record note when the count is null", () => {
-        hooks.impact = { data: { account_count: null, affected_versions: [] }, isLoading: false, isError: false };
+    it("shows a note when the scope has neither count", () => {
+        hooks.impact = { data: { account_count: null, employee_count: null, affected_versions: [] }, isLoading: false, isError: false };
         renderForm(GROUP_MAKER);
 
-        expect(screen.getByText("Jumlah karyawan tersedia setelah modul Data Karyawan dibuat")).toBeTruthy();
+        expect(screen.getByText("Jumlah tidak tersedia untuk level ini")).toBeTruthy();
+        expect(screen.queryByText("Jumlah karyawan tersedia setelah modul Data Karyawan dibuat")).toBeNull();
     });
 
     it("keeps Simpan enabled when the impact fails to load (DS-O04)", () => {

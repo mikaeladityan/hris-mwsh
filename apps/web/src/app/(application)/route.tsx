@@ -19,7 +19,7 @@ export const Route = createFileRoute("/(application)")({
   // Shell terproteksi, dirender di SERVER (ADR 0033 §9, BR16). Tanpa cookie sesi, guard ini melempar redirect
   // sebelum HTML shell dikirim (AC18). Guard hanya UX; setiap server function memeriksa sesinya sendiri (BR4).
   beforeLoad: async ({ context, location }): Promise<undefined> => {
-    const outcome = await resolveShell(context.store, context.queryClient);
+    const outcome = await resolveShell(context.store, context.queryClient, location.pathname);
     // location.href = pathname + search string (relatif); location.search adalah objek ter-parse.
     if (outcome !== "ready") throw redirect(shellRedirect(outcome, location.href));
     return undefined;

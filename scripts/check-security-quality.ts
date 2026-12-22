@@ -33,14 +33,18 @@ const NO_PERMISSION_MODULES: ReadonlySet<string> = new Set(["auth", "me"]);
 const isGeneratedGo = (file: string): boolean =>
     file.includes("/store/") || file.startsWith("apps/api/internal/contract/");
 
-// The one named BSEC001 exception (ADR 0036 decision 8, S01): the Settings lookup routes need an active
-// session and no permission key. It holds for a direct registration of a GET pattern under the lookup
-// prefix, in the Settings route file only, and only when the chain still authenticates and requires an
-// active account. Any other registration, method, or module keeps the full check.
-const LOOKUP_ROUTE_FILE = "apps/api/internal/modules/settings/routes.go";
+// Named BSEC001 exceptions (S01): a lookup route needs an active session and no permission key. Each pair names
+// a module route file and the GET prefix that it may register without a key: settings (ADR 0036 decision 8) and
+// organization (BR24). The chain must still authenticate and require an active account. Any other
+// registration, method, file, or module keeps the full check.
+const NAMED_LOOKUPS: readonly { file: RegExp; prefix: string }[] = [
+    { file: /^apps\/api\/internal\/modules\/settings\/routes\.go$/, prefix: "/api/app/settings/lookups/" },
+    { file: /^apps\/api\/internal\/modules\/organization\/[^/]*routes\.go$/, prefix: "/api/app/organization/lookups/" },
+];
 const isNamedLookupException = (file: string, registration: string): boolean =>
-    file === LOOKUP_ROUTE_FILE &&
-    /^\w+\.Handle(?:Func)?\s*\(\s*"GET \/api\/app\/settings\/lookups\//.test(registration) &&
+    NAMED_LOOKUPS.some(({ file: pattern, prefix }) =>
+        pattern.test(file) &&
+        /^\w+\.Handle(?:Func)?\s*\(\s*"GET (\S+)/.exec(registration)?.[1]?.startsWith(prefix) === true) &&
     /\bAuthenticate\b/.test(registration) &&
     /\bRequireActive\b/.test(registration);
 
@@ -133,8 +137,8 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
 
     if (!file.endsWith(".go")) return findings; // SQL files are in scope for the evidence rule only.
 
-    // A module route file is `internal/modules/<module>/route.go` or `routes.go`.
-    const moduleRoute = /^apps\/api\/internal\/modules\/([^/]+)\/routes?\.go$/.exec(file);
+    // A module route file is `internal/modules/<module>/route.go` or any `*routes.go` directly under the module.
+    const moduleRoute = /^apps\/api\/internal\/modules\/([^/]+)\/(?:[^/]*routes|route)\.go$/.exec(file);
     if (moduleRoute && !NO_PERMISSION_MODULES.has(moduleRoute[1]!)) {
         const hasPermission = /Require(?:Any)?Perm\s*\(/;
         // A direct `mux.Handle("METHOD /path", …)` registration holds its whole chain, so it must name the
