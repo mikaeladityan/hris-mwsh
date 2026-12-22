@@ -240,7 +240,7 @@ func (s *Service) createImportRows(ctx context.Context, tx pgx.Tx, q *store.Quer
 		if err != nil {
 			return 0, &importFailure{code: contract.EmployeeImportFailureROWINVALID, rowNumber: int(r.RowNumber), cause: err}
 		}
-		id, err := s.createRecords(ctx, tx, q, uploader, in, strings.TrimSpace(in.FullName), passwordHash)
+		id, err := s.createRecords(ctx, tx, q, uploader, in, createExtras{}, strings.TrimSpace(in.FullName), passwordHash)
 		if err != nil {
 			if failure, ok := rowFailure(int(r.RowNumber), err); ok {
 				return 0, failure

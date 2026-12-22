@@ -22,6 +22,12 @@ func LoginIdentifier(_ IdentifierKind, value string) string {
 	return strings.ToLower(strings.TrimSpace(value))
 }
 
+// PlaceholderEmail returns the account email of an employee who has no real email: the employee number in lower
+// case at the reserved domain (BR43). The number is unique, so the placeholder is unique.
+func PlaceholderEmail(employeeNumber string) string {
+	return LoginIdentifier(KindEmployeeNumber, employeeNumber) + placeholderEmailDomain
+}
+
 // IsPlaceholderEmail reports whether an account email is the placeholder of an account that has no real email.
 // A placeholder has no EMAIL identifier row (BR43).
 func IsPlaceholderEmail(email string) bool {

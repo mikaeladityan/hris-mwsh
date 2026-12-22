@@ -278,7 +278,7 @@ func TestE_AC14_TheFormConfigListsTheAlwaysRequiredFieldsAndTheSettingsList(t *t
 	wantStatus(t, rec, http.StatusOK)
 	var out contract.ResponseEmployeeFormConfig
 	strictData(t, rec, &out)
-	always := []string{"company_id", "full_name", "join_date", "email", "division_id", "position_id",
+	always := []string{"company_id", "full_name", "join_date", "division_id", "position_id",
 		"location_id", "employee_type_id", "work_arrangement_id"}
 	for _, field := range append(always, "birth_date", "phone", "personal_email") {
 		if !slices.Contains(out.RequiredFields, field) {

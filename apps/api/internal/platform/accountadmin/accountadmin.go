@@ -100,6 +100,10 @@ func Create(ctx context.Context, d DBTX, in CreateInput) (string, error) {
 		Email: email, Password: in.PasswordHash, Status: store.STATUS(in.Status), RoleID: in.RoleID, MustChangePassword: in.MustChangePassword,
 	})
 	if db.ErrorCode(err) == pgUniqueViolation {
+		// A placeholder derives from the unique employee number, so its clash is a taken number (BR43, L381).
+		if IsPlaceholderEmail(email) {
+			return "", httpx.Conflict("Nomor karyawan sudah digunakan", "NUMBER_TAKEN", nil)
+		}
 		return "", httpx.Conflict("Email sudah digunakan", "", nil)
 	}
 	if err != nil {

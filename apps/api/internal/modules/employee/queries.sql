@@ -54,12 +54,32 @@ INSERT INTO account_companies (account_id, company_id) VALUES (@account_id, @com
 -- name: InsertEmployee :one
 INSERT INTO employees (
     employee_number, company_id, account_id, status, full_name, preferred_name,
-    birth_date, gender, phone, personal_email, join_date, updated_at)
+    birth_date, gender, phone, personal_email, join_date,
+    birth_place, religion, marital_status, blood_type, nik, address_id_card, address_residential,
+    grade, employee_class, job_level, resign_date, updated_at)
 VALUES (
     @employee_number, @company_id, @account_id, @status::employee_status, @full_name, sqlc.narg(preferred_name)::text,
     sqlc.narg(birth_date)::date, sqlc.narg(gender)::gender, sqlc.narg(phone)::text, sqlc.narg(personal_email)::text,
-    @join_date, now())
+    @join_date,
+    sqlc.narg(birth_place)::text, sqlc.narg(religion)::religion, sqlc.narg(marital_status)::marital_status,
+    sqlc.narg(blood_type)::blood_type, sqlc.narg(nik)::text, sqlc.narg(address_id_card)::text,
+    sqlc.narg(address_residential)::text, sqlc.narg(grade)::text, sqlc.narg(employee_class)::text,
+    sqlc.narg(job_level)::text, sqlc.narg(resign_date)::date, now())
 RETURNING id;
+
+-- name: FinishResignedEmployee :execrows
+-- BR46: the first assignment is written while the row is ACTIVE (placement refuses a final employee), then this
+-- statement moves the row to INACTIVE with its resign date. The status guard keeps it from touching another row.
+UPDATE employees SET status = 'INACTIVE', resign_date = @resign_date::date, updated_at = now()
+WHERE id = @id AND status = 'ACTIVE';
+
+-- name: EmployeeNumberExists :one
+-- The generator skip (BR42 item 4): a formatted number that an employee already holds is not used.
+SELECT EXISTS (SELECT 1 FROM employees WHERE employee_number = @employee_number) AS found;
+
+-- name: ListCompanyCodes :many
+-- Every company code, active or not: a file number must not have the shape of a generated number (BR42 item 3).
+SELECT code FROM companies;
 
 -- name: InsertStatusHistory :exec
 -- One history row (BR5, BR6): the first row of an employee comes from DRAFT. The actor name is stored (data.md).
@@ -72,6 +92,8 @@ VALUES (@employee_id, @from_status::employee_status, @to_status::employee_status
 -- name: GetEmployeeView :one
 SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth_date, e.gender,
        e.phone, e.personal_email, e.join_date, e.created_at, e.updated_at,
+       e.birth_place, e.religion, e.marital_status, e.blood_type, e.nik, e.grade, e.employee_class, e.job_level,
+       e.resign_date,
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
        COALESCE(a.status::text, '')::text AS account_status

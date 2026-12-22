@@ -60,6 +60,38 @@ func (q *Queries) CountEmployees(ctx context.Context, arg CountEmployeesParams) 
 	return count, err
 }
 
+const employeeNumberExists = `-- name: EmployeeNumberExists :one
+SELECT EXISTS (SELECT 1 FROM employees WHERE employee_number = $1) AS found
+`
+
+// The generator skip (BR42 item 4): a formatted number that an employee already holds is not used.
+func (q *Queries) EmployeeNumberExists(ctx context.Context, employeeNumber string) (bool, error) {
+	row := q.db.QueryRow(ctx, employeeNumberExists, employeeNumber)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
+const finishResignedEmployee = `-- name: FinishResignedEmployee :execrows
+UPDATE employees SET status = 'INACTIVE', resign_date = $1::date, updated_at = now()
+WHERE id = $2 AND status = 'ACTIVE'
+`
+
+type FinishResignedEmployeeParams struct {
+	ResignDate pgtype.Date
+	ID         string
+}
+
+// BR46: the first assignment is written while the row is ACTIVE (placement refuses a final employee), then this
+// statement moves the row to INACTIVE with its resign date. The status guard keeps it from touching another row.
+func (q *Queries) FinishResignedEmployee(ctx context.Context, arg FinishResignedEmployeeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishResignedEmployee, arg.ResignDate, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getCompanyForCreate = `-- name: GetCompanyForCreate :one
 
 SELECT id, code, legal_name, active FROM companies WHERE id = $1
@@ -141,6 +173,8 @@ const getEmployeeView = `-- name: GetEmployeeView :one
 
 SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth_date, e.gender,
        e.phone, e.personal_email, e.join_date, e.created_at, e.updated_at,
+       e.birth_place, e.religion, e.marital_status, e.blood_type, e.nik, e.grade, e.employee_class, e.job_level,
+       e.resign_date,
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
        COALESCE(a.status::text, '')::text AS account_status
@@ -163,6 +197,15 @@ type GetEmployeeViewRow struct {
 	JoinDate       pgtype.Date
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	BirthPlace     pgtype.Text
+	Religion       NullReligion
+	MaritalStatus  NullMaritalStatus
+	BloodType      NullBloodType
+	Nik            pgtype.Text
+	Grade          pgtype.Text
+	EmployeeClass  pgtype.Text
+	JobLevel       pgtype.Text
+	ResignDate     pgtype.Date
 	CompanyID      string
 	CompanyCode    string
 	CompanyName    string
@@ -188,6 +231,15 @@ func (q *Queries) GetEmployeeView(ctx context.Context, id string) (GetEmployeeVi
 		&i.JoinDate,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BirthPlace,
+		&i.Religion,
+		&i.MaritalStatus,
+		&i.BloodType,
+		&i.Nik,
+		&i.Grade,
+		&i.EmployeeClass,
+		&i.JobLevel,
+		&i.ResignDate,
 		&i.CompanyID,
 		&i.CompanyCode,
 		&i.CompanyName,
@@ -434,26 +486,43 @@ func (q *Queries) InsertCreateRequest(ctx context.Context, arg InsertCreateReque
 const insertEmployee = `-- name: InsertEmployee :one
 INSERT INTO employees (
     employee_number, company_id, account_id, status, full_name, preferred_name,
-    birth_date, gender, phone, personal_email, join_date, updated_at)
+    birth_date, gender, phone, personal_email, join_date,
+    birth_place, religion, marital_status, blood_type, nik, address_id_card, address_residential,
+    grade, employee_class, job_level, resign_date, updated_at)
 VALUES (
     $1, $2, $3, $4::employee_status, $5, $6::text,
     $7::date, $8::gender, $9::text, $10::text,
-    $11, now())
+    $11,
+    $12::text, $13::religion, $14::marital_status,
+    $15::blood_type, $16::text, $17::text,
+    $18::text, $19::text, $20::text,
+    $21::text, $22::date, now())
 RETURNING id
 `
 
 type InsertEmployeeParams struct {
-	EmployeeNumber string
-	CompanyID      string
-	AccountID      pgtype.Text
-	Status         EmployeeStatus
-	FullName       string
-	PreferredName  pgtype.Text
-	BirthDate      pgtype.Date
-	Gender         NullGender
-	Phone          pgtype.Text
-	PersonalEmail  pgtype.Text
-	JoinDate       pgtype.Date
+	EmployeeNumber     string
+	CompanyID          string
+	AccountID          pgtype.Text
+	Status             EmployeeStatus
+	FullName           string
+	PreferredName      pgtype.Text
+	BirthDate          pgtype.Date
+	Gender             NullGender
+	Phone              pgtype.Text
+	PersonalEmail      pgtype.Text
+	JoinDate           pgtype.Date
+	BirthPlace         pgtype.Text
+	Religion           NullReligion
+	MaritalStatus      NullMaritalStatus
+	BloodType          NullBloodType
+	Nik                pgtype.Text
+	AddressIDCard      pgtype.Text
+	AddressResidential pgtype.Text
+	Grade              pgtype.Text
+	EmployeeClass      pgtype.Text
+	JobLevel           pgtype.Text
+	ResignDate         pgtype.Date
 }
 
 func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) (string, error) {
@@ -469,6 +538,17 @@ func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) 
 		arg.Phone,
 		arg.PersonalEmail,
 		arg.JoinDate,
+		arg.BirthPlace,
+		arg.Religion,
+		arg.MaritalStatus,
+		arg.BloodType,
+		arg.Nik,
+		arg.AddressIDCard,
+		arg.AddressResidential,
+		arg.Grade,
+		arg.EmployeeClass,
+		arg.JobLevel,
+		arg.ResignDate,
 	)
 	var id string
 	err := row.Scan(&id)
@@ -527,6 +607,31 @@ func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfilePa
 		arg.Phone,
 	)
 	return err
+}
+
+const listCompanyCodes = `-- name: ListCompanyCodes :many
+SELECT code FROM companies
+`
+
+// Every company code, active or not: a file number must not have the shape of a generated number (BR42 item 3).
+func (q *Queries) ListCompanyCodes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCompanyCodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDueStarts = `-- name: ListDueStarts :many
