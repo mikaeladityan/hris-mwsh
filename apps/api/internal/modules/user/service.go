@@ -93,6 +93,18 @@ func assertInScope(ctx context.Context, db store.DBTX, actor auth.User, id strin
 	return scope, nil
 }
 
+// recheckScopeLocked locks the target account row and checks the scope again. Call it after the RBAC_GRANT lock, the
+// order that every Role writer keeps (D14). A company list replace holds the same row lock, so a replace that
+// commits while this write waits shows in the second check as a 404, and the write never lands on an account that
+// left the scope (D03).
+func recheckScopeLocked(ctx context.Context, tx pgx.Tx, actor auth.User, id string) error {
+	if _, err := store.New(tx).LockAccountRow(ctx, id); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("user: lock account row: %w", err)
+	}
+	_, err := assertInScope(ctx, tx, actor, id)
+	return err
+}
+
 // ── list and read ─────────────────────────────────────────────────────────────
 
 // listUsers returns one page of users. The flags of the page come from one batch, never a query per row (D09).
@@ -437,6 +449,9 @@ func updateProfile(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, 
 		if err := recheckManageableLocked(ctx, queries, id, actor.ID); err != nil {
 			return err
 		}
+		if err := recheckScopeLocked(ctx, tx, actor, id); err != nil {
+			return err
+		}
 		err = queries.UpsertUserProfile(ctx, store.UpsertUserProfileParams{
 			AccountID: id, FirstName: db.TextFromPtr(in.firstName), LastName: db.TextFromPtr(in.lastName), SetLastName: in.setLastName,
 		})
@@ -483,6 +498,9 @@ func changeRole(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id,
 		if err := accountadmin.LockRbacGrant(ctx, tx); err != nil {
 			return err
 		}
+		if err := recheckScopeLocked(ctx, tx, actor, id); err != nil {
+			return err
+		}
 		if err := accountadmin.AssertRoleAssignable(ctx, tx, actor.ID, id, roleID); err != nil {
 			return err
 		}
@@ -523,6 +541,9 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, i
 		if err := recheckManageableLocked(ctx, queries, id, actor.ID); err != nil {
 			return err
 		}
+		if err := recheckScopeLocked(ctx, tx, actor, id); err != nil {
+			return err
+		}
 		if err := assertNotEmployeeAccount(ctx, queries, id); err != nil {
 			return err
 		}
@@ -561,6 +582,9 @@ func resetPassword(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, 
 			return err
 		}
 		if err := recheckManageableLocked(ctx, queries, id, actor.ID); err != nil {
+			return err
+		}
+		if err := recheckScopeLocked(ctx, tx, actor, id); err != nil {
 			return err
 		}
 		n, err := queries.UpdateAccountPassword(ctx, store.UpdateAccountPasswordParams{Password: hash, ID: id})
@@ -613,6 +637,9 @@ func hardDelete(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, id 
 			return err
 		}
 		if err := recheckManageableLocked(ctx, store.New(tx), id, ""); err != nil {
+			return err
+		}
+		if err := recheckScopeLocked(ctx, tx, actor, id); err != nil {
 			return err
 		}
 		if err := assertNotEmployeeAccount(ctx, store.New(tx), id); err != nil {

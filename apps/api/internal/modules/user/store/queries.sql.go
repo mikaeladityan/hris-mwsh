@@ -93,7 +93,6 @@ func (q *Queries) DeleteGrantRows(ctx context.Context, accountID string) error {
 }
 
 const getAccountAccess = `-- name: GetAccountAccess :one
-
 SELECT a.id, a.status, r.slug AS role_slug, r.permissions, p.is_system AS position_is_system
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
@@ -109,7 +108,6 @@ type GetAccountAccessRow struct {
 	PositionIsSystem bool
 }
 
-// ── account reads for the rules ───────────────────────────────────────────────
 // The status and the protection facts of an account: its Role slug, whether its Position is a system one,
 // and the permission keys of its Role (the delegation rule of fetchManageable, S2-F2).
 func (q *Queries) GetAccountAccess(ctx context.Context, id string) (GetAccountAccessRow, error) {
@@ -593,6 +591,21 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAccountRow = `-- name: LockAccountRow :one
+
+SELECT id FROM accounts WHERE id = $1::text FOR UPDATE
+`
+
+// ── account reads for the rules ───────────────────────────────────────────────
+// Locks the target account row, after the RBAC_GRANT lock (D14). A company list replace takes the same row lock, so
+// the scope check that follows reads a list that no replace is changing (D03).
+func (q *Queries) LockAccountRow(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockAccountRow, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockDivisionsShared = `-- name: LockDivisionsShared :many

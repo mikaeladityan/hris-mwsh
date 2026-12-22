@@ -171,6 +171,11 @@ SELECT pg_advisory_xact_lock(7301003::bigint);
 
 -- ── account reads for the rules ───────────────────────────────────────────────
 
+-- name: LockAccountRow :one
+-- Locks the target account row, after the RBAC_GRANT lock (D14). A company list replace takes the same row lock, so
+-- the scope check that follows reads a list that no replace is changing (D03).
+SELECT id FROM accounts WHERE id = sqlc.arg(id)::text FOR UPDATE;
+
 -- name: GetAccountAccess :one
 -- The status and the protection facts of an account: its Role slug, whether its Position is a system one,
 -- and the permission keys of its Role (the delegation rule of fetchManageable, S2-F2).
