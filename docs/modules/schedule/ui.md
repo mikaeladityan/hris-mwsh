@@ -389,6 +389,36 @@ States: empty list "Belum ada siklus." with the action `Tambah Siklus`; with a f
 
 The layout `(employee)` is mobile-only. A top bar shows the page title and a bell with the unread count (BR35, NEW). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The landing page `/me/schedule` also has a card slot above the day cards, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
 
+### Kartu Pasang Aplikasi (employee shell, BR63)
+
+Task: an employee who opens the app in a browser tab learns once that the app can be installed, so that the employee opens the app from the home screen and does not open and close the browser. Pattern: an inline message strip (Fiori "message strip", HRIS block `Alert`, variant info) in the banner slot under the top bar. The strip is dismissible (it states no lasting status). One strip per page: the card shows only when no other banner is in the slot (the privacy notice banner wins).
+
+```wireframe
+Jadwal Saya @primary
+Pasang aplikasi di layar utama agar jadwal terbuka lebih cepat, tanpa membuka peramban. | Pasang Aplikasi @muted | Tutup @muted
+Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
+Jadwal @primary | Pengumuman @muted | Akun @muted
+```
+
+iOS Safari shows the steps instead of a button:
+
+```wireframe
+Jadwal Saya @primary
+Pasang aplikasi di layar utama: 1. Ketuk Bagikan (ikon kotak dengan panah ke atas). 2. Pilih Tambah ke Layar Utama (ikon tanda plus dalam kotak). 3. Ketuk Tambah. | Tutup @muted
+Hari ini, Senin 8 Mar | 10.00 - 19.00 | Istirahat 60 menit
+```
+
+| Element | Data shown or sent | Action | Condition | AC |
+|---|---|---|---|---|
+| Card (Android Chrome, Edge) | text "Pasang aplikasi di layar utama agar jadwal terbuka lebih cepat, tanpa membuka peramban."; the button `Pasang Aplikasi` | the button calls `prompt()` on the saved `beforeinstallprompt` event. "accepted": the card goes away. "dismissed": the card counts as closed for 14 days | the browser fired `beforeinstallprompt`, the display mode is not standalone, the card is not closed | AC151, AC152 |
+| Card (iOS Safari) | text "Pasang aplikasi di layar utama." and three numbered steps with two icons: Bagikan (share) and Tambah ke Layar Utama (plus in a square); no button, because iOS has no install prompt | none | iPhone or iPad with Safari (not another browser), display mode not standalone (`navigator.standalone` false), the card is not closed | AC153 |
+| `Tutup` (close icon, label "Tutup") | – | the card goes away and the app saves "closed until" = now + 14 days in `localStorage`. After that time the card can show again | – | AC154 |
+| Hide rules | – | the card never renders when `display-mode: standalone` matches or `navigator.standalone` is true; it hides at once on the event `appinstalled` and clears the saved "closed until" | – | AC152, AC154 |
+| Fallback | text "Buka menu peramban, lalu pilih Pasang aplikasi atau Tambahkan ke layar utama." | none | a Chromium browser on Android where `beforeinstallprompt` did not fire within the first 3 seconds of the page; the card is dismissible as above | AC155 |
+| Item "Pasang Aplikasi" on `/me` (Akun) | a row with the same action (the button on Android, the steps in a `Sheet` on iOS) | same as the card | the same conditions, except that it ignores "closed until" so an employee who closed the card can still find the action | AC154 |
+
+Where it shows: the landing page `/me/schedule` (the banner slot) and the item on `/me`. It does not show on other pages. The card renders after the page mounts on the client (no server markup, so no hydration mismatch and no flash on the installed app). The "closed until" value is the only data it stores: no account data, no token. The text is Indonesian (DS-W06 to DS-W11): the object "aplikasi", the verb "pasang". States: no loading state; no error state (a failed `prompt()` leaves the card as it was).
+
 ### Jadwal Saya `/me/schedule` (employee shell)
 
 Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; 14 day cards from today. A card slot sits above the day cards (NEW, review request d5): another module fills it. The `announcement` module puts at most 5 rows there (announcement BR29). This module only renders the slot and its place. An empty slot takes no space.
