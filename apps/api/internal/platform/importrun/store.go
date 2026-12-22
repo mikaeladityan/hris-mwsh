@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"math/bits"
 	"time"
 
 	"github.com/google/uuid"
@@ -354,17 +355,19 @@ func clampInt32(n int) int32 {
 
 // progressOf is done of total as a whole percent, rounded half up: 1 of 3 is 33, 2 of 3 is 67.
 func progressOf(done, total int) int {
-	if total <= 0 {
+	if total <= 0 || done <= 0 {
 		return 0
 	}
-	p := (done*200 + total) / (2 * total)
-	if p > 100 {
+	if done >= total {
 		return 100
 	}
-	if p < 0 {
-		return 0
-	}
-	return p
+	// 0 < done < total. The product done*200 can pass the int range for a huge input (D12), so
+	// compute (done*200 + total) / (2*total) in 128 bits. The result is below 100, so Div64 never panics.
+	hi, lo := bits.Mul64(uint64(done), 200)       //nolint:gosec // done > 0
+	lo, carry := bits.Add64(lo, uint64(total), 0) //nolint:gosec // total > 0
+	hi += carry
+	q, _ := bits.Div64(hi, lo, 2*uint64(total)) //nolint:gosec // total > 0, 2*total fits in uint64
+	return int(q)                               //nolint:gosec // q is at most 100
 }
 
 func parseID(id string) (pgtype.UUID, bool) {

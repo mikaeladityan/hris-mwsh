@@ -212,6 +212,8 @@ func TestEnqueueParallelHasOneWinner(t *testing.T) {
 	s, _ := newStore(t)
 	run := createRun(t, s, scopeA, 2, 1)
 
+	// Take the pool before the goroutines start: t.Fatal inside Pool(t) must not run in a goroutine.
+	pool := dbtest.Pool(t)
 	const callers = 8
 	var wg sync.WaitGroup
 	results := make(chan error, callers)
@@ -221,13 +223,16 @@ func TestEnqueueParallelHasOneWinner(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, err := s.Enqueue(context.Background(), dbtest.Pool(t), scopeA, run.ID, "update")
+			_, err := s.Enqueue(context.Background(), pool, scopeA, run.ID, "update")
 			results <- err
 		}()
 	}
 	close(start)
 	wg.Wait()
 	close(results)
+	if len(results) != callers {
+		t.Fatalf("got %d results, want %d", len(results), callers)
+	}
 
 	wins, conflicts := 0, 0
 	for err := range results {

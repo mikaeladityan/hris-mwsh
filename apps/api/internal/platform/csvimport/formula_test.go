@@ -73,7 +73,8 @@ func TestCheckRowPhoneInSignedColumn(t *testing.T) {
 }
 
 func TestCheckRowSignedColumnStillRefusesFormula(t *testing.T) {
-	cells := []string{"+cmd", "-1+cmd", "=1", "@x", "+", "-", "--", "+(1);x"}
+	// "+ 1" and "- 5": the sign must touch the number or phone value (BR7).
+	cells := []string{"+cmd", "-1+cmd", "=1", "@x", "+", "-", "--", "+(1);x", "+ 1", "- 5", "+ 62 812", "+.5", "+-5"}
 	for _, c := range cells {
 		issues := checkSource(t, "CODE,NAME,PHONE\nA,B,\""+c+"\"\n")
 		if issues.Total() != 1 {

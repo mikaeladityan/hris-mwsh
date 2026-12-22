@@ -60,6 +60,13 @@ func isNumberOrPhone(cell string) bool {
 	s := strings.TrimSpace(cell)
 	if s != "" && (s[0] == '+' || s[0] == '-') {
 		s = s[1:]
+		// The sign must touch the value: a digit or an opening bracket follows it (BR7).
+		if s == "" {
+			return false
+		}
+		if first := s[0]; (first < '0' || first > '9') && first != '(' {
+			return false
+		}
 	}
 	digits := 0
 	for _, r := range s {

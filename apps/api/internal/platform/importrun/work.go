@@ -3,6 +3,7 @@ package importrun
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/riverqueue/river"
@@ -34,6 +35,12 @@ func HandleWorkError(ctx context.Context, s *Store, runID string, attempt, maxAt
 	var cancelErr *rivertype.JobCancelError
 	if errors.As(err, &cancelErr) || errors.Is(err, ErrInvalidPayload) {
 		failErr := failFinal(ctx, s, runID, FailedInvalidPayload)
+		if failErr != nil && attempt < maxAttempts && ctx.Err() == nil {
+			// The failure is not recorded. A cancel would end the job and leave the run queued or
+			// active for ever (J05). Return a plain error, so River retries and the next attempt
+			// cancels and records again. The text of the cause stays; its cancel type does not.
+			return fmt.Errorf("importrun: record failure: %w (cause: %s)", failErr, err.Error())
+		}
 		if !errors.As(err, &cancelErr) {
 			err = river.JobCancel(err)
 		}
