@@ -121,7 +121,6 @@ func (q *Queries) CloseOpenWorkflowVersion(ctx context.Context, arg CloseOpenWor
 }
 
 const countAccountsInDivision = `-- name: CountAccountsInDivision :one
-
 WITH RECURSIVE tree AS (
     SELECT root.id FROM divisions root WHERE root.id = $1
     UNION
@@ -133,7 +132,6 @@ JOIN roles r ON r.id = a.role_id
 WHERE r.division_id IN (SELECT tree.id FROM tree)
 `
 
-// Impact (BR33) ----------------------------------------------------------------------------------------
 // Accounts whose Jabatan sits in the division or in one of its descendants (BR6, Q26).
 func (q *Queries) CountAccountsInDivision(ctx context.Context, divisionID string) (int32, error) {
 	row := q.db.QueryRow(ctx, countAccountsInDivision, divisionID)
@@ -159,14 +157,15 @@ func (q *Queries) CountAccountsWithPosition(ctx context.Context, positionID stri
 const countChanges = `-- name: CountChanges :one
 WITH ch AS (
     SELECT c.id, c.status, c.maker_id,
-           COALESCE(c.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(c.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (c.status = 'pending' AND cs.status = 'waiting' AND c.maker_id <> $3::text
             AND ($7::boolean
                  OR cs.approver_permission = ANY($8::text[])
                  OR (cs.escalated_at IS NOT NULL AND cs.escalation_permission = ANY($8::text[])))
-            AND (COALESCE(c.company_id, l.company_id) IS NOT NULL OR $5::boolean))::boolean AS assigned
+            AND (COALESCE(c.company_id, l.company_id, emp.company_id) IS NOT NULL OR $5::boolean))::boolean AS assigned
     FROM settings_changes c
     LEFT JOIN locations l ON l.id = c.location_id
+    LEFT JOIN employees emp ON emp.id = c.employee_id
     LEFT JOIN settings_change_steps cs ON cs.change_id = c.id AND cs.step_order = c.current_step
 )
 SELECT count(*)::int AS total
@@ -235,15 +234,83 @@ func (q *Queries) CountCompanies(ctx context.Context, arg CountCompaniesParams) 
 	return total, err
 }
 
+const countEmployeesAtLocation = `-- name: CountEmployeesAtLocation :one
+SELECT count(*)::int AS total
+FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND $1::text = (
+      SELECT a.location_id
+      FROM employee_assignments a
+      WHERE a.employee_id = e.id AND a.cancelled_at IS NULL AND a.period @> $2::date
+      ORDER BY a.priority DESC, lower(a.period) DESC
+      LIMIT 1)
+`
+
+type CountEmployeesAtLocationParams struct {
+	LocationID   string
+	BusinessDate pgtype.Date
+}
+
+// Employees whose effective assignment on the date sits at the location. The effective assignment is
+// the live one with the highest priority, the latest start breaking a tie (placement.GetEffectivePlacement).
+func (q *Queries) CountEmployeesAtLocation(ctx context.Context, arg CountEmployeesAtLocationParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countEmployeesAtLocation, arg.LocationID, arg.BusinessDate)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countEmployeesInCompany = `-- name: CountEmployeesInCompany :one
+
+SELECT count(*)::int AS total
+FROM employees
+WHERE company_id = $1 AND status <> 'CANCELLED'
+`
+
+// Impact (BR33) ----------------------------------------------------------------------------------------
+// Employees of the company, a CANCELLED one left out (employee BR1).
+func (q *Queries) CountEmployeesInCompany(ctx context.Context, companyID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countEmployeesInCompany, companyID)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countEmployeesOfType = `-- name: CountEmployeesOfType :one
+SELECT count(*)::int AS total
+FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND $1::text = (
+      SELECT a.employee_type_id
+      FROM employee_assignments a
+      WHERE a.employee_id = e.id AND a.cancelled_at IS NULL AND a.period @> $2::date
+      ORDER BY a.priority DESC, lower(a.period) DESC
+      LIMIT 1)
+`
+
+type CountEmployeesOfTypeParams struct {
+	EmployeeTypeID string
+	BusinessDate   pgtype.Date
+}
+
+// Same rule as CountEmployeesAtLocation, for the employee type of the effective assignment.
+func (q *Queries) CountEmployeesOfType(ctx context.Context, arg CountEmployeesOfTypeParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countEmployeesOfType, arg.EmployeeTypeID, arg.BusinessDate)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countHistory = `-- name: CountHistory :one
 SELECT count(*)::int AS total
 FROM settings_history h
 LEFT JOIN companies c ON h.scope_level = 'company' AND c.id = split_part(h.scope_key, ':', 2)
 LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scope_key, ':', 2)
+LEFT JOIN employees he ON h.scope_level = 'employee' AND he.id = split_part(h.scope_key, ':', 2)
 WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
   AND ($2::text IS NULL OR h.target_key = $2::text)
   AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
-       OR COALESCE(c.id, l.company_id) = ANY($4::text[]))
+       OR COALESCE(c.id, l.company_id, he.company_id) = ANY($4::text[]))
 `
 
 type CountHistoryParams struct {
@@ -441,6 +508,11 @@ FROM (
     SELECT i.id, i.name
     FROM reference_list_items i
     WHERE $1::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
+    UNION ALL
+    SELECT emp.id, emp.full_name
+    FROM employees emp
+    WHERE $1::text = 'employee' AND emp.status <> 'CANCELLED'
+      AND ($2::boolean OR emp.company_id = ANY($3::text[]))
 ) t
 WHERE ($4::text IS NULL OR strpos(lower(name), lower($4::text)) > 0)
 `
@@ -505,8 +577,9 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
-           COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (CASE
                 WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
                 WHEN ver.effective_from > $5::date THEN 'scheduled'
@@ -515,6 +588,7 @@ WITH v AS (
             END)::text AS status
     FROM settings_parameter_versions ver
     LEFT JOIN locations l ON l.id = ver.location_id
+    LEFT JOIN employees emp ON emp.id = ver.employee_id
     WHERE ver.parameter_key = $6
       AND ($7::settings_scope_level IS NULL OR ver.scope_level = $7::settings_scope_level)
 )
@@ -1023,6 +1097,33 @@ func (q *Queries) GetEffectiveWorkflowVersion(ctx context.Context, arg GetEffect
 	return i, err
 }
 
+const getEmployeeTarget = `-- name: GetEmployeeTarget :one
+SELECT id, full_name, company_id
+FROM employees
+WHERE id = $1 AND status <> 'CANCELLED'
+  AND ($2::boolean OR company_id = ANY($3::text[]))
+`
+
+type GetEmployeeTargetParams struct {
+	ID         string
+	ScopeAll   bool
+	CompanyIds []string
+}
+
+type GetEmployeeTargetRow struct {
+	ID        string
+	FullName  string
+	CompanyID string
+}
+
+// An employee is bound to its company: outside the company scope of the actor it is not found (BR26).
+func (q *Queries) GetEmployeeTarget(ctx context.Context, arg GetEmployeeTargetParams) (GetEmployeeTargetRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeTarget, arg.ID, arg.ScopeAll, arg.CompanyIds)
+	var i GetEmployeeTargetRow
+	err := row.Scan(&i.ID, &i.FullName, &i.CompanyID)
+	return i, err
+}
+
 const getLocation = `-- name: GetLocation :one
 SELECT l.id, l.code, l.name, l.time_zone, l.active, l.created_at, l.updated_at, l.updated_by,
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
@@ -1213,16 +1314,18 @@ func (q *Queries) GetTemplate(ctx context.Context, key string) (GetTemplateRow, 
 const getVersionHead = `-- name: GetVersionHead :one
 SELECT ver.id, ver.scope_level, ver.scope_key, ver.value, ver.effective_from, ver.effective_to,
        (ver.cancelled_at IS NOT NULL)::boolean AS cancelled,
-       COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+       COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
        COALESCE(CASE ver.scope_level
             WHEN 'company' THEN ver.company_id
             WHEN 'location' THEN ver.location_id
             WHEN 'division' THEN ver.division_id
             WHEN 'position' THEN ver.position_id
             WHEN 'employee_type' THEN ver.employee_type_id
+            WHEN 'employee' THEN ver.employee_id
         END, '')::text AS scope_id
 FROM settings_parameter_versions ver
 LEFT JOIN locations l ON l.id = ver.location_id
+LEFT JOIN employees emp ON emp.id = ver.employee_id
 WHERE ver.id = $1 AND ver.parameter_key = $2
 `
 
@@ -1290,13 +1393,13 @@ const insertChange = `-- name: InsertChange :one
 
 INSERT INTO settings_changes (
     target_type, target_key, target_version_id, action, scope_level,
-    company_id, location_id, division_id, position_id, employee_type_id,
+    company_id, location_id, division_id, position_id, employee_type_id, employee_id,
     effective_from, workflow_version_id, current_step, payload, impact, reason, maker_id, updated_at)
 VALUES (
     $1, $2, $3::text, $4, $5,
     $6::text, $7::text, $8::text,
-    $9::text, $10::text,
-    $11, $12, $13, $14, $15, $16, $17, now())
+    $9::text, $10::text, $11::text,
+    $12, $13, $14, $15, $16, $17, $18, now())
 RETURNING id
 `
 
@@ -1311,6 +1414,7 @@ type InsertChangeParams struct {
 	DivisionID        pgtype.Text
 	PositionID        pgtype.Text
 	EmployeeTypeID    pgtype.Text
+	EmployeeID        pgtype.Text
 	EffectiveFrom     pgtype.Date
 	WorkflowVersionID string
 	CurrentStep       int32
@@ -1333,6 +1437,7 @@ func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) (str
 		arg.DivisionID,
 		arg.PositionID,
 		arg.EmployeeTypeID,
+		arg.EmployeeID,
 		arg.EffectiveFrom,
 		arg.WorkflowVersionID,
 		arg.CurrentStep,
@@ -1459,12 +1564,13 @@ func (q *Queries) InsertNotificationBatch(ctx context.Context, arg InsertNotific
 
 const insertParameterVersion = `-- name: InsertParameterVersion :one
 INSERT INTO settings_parameter_versions (
-    parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id,
+    parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, employee_id,
     value, effective_from, effective_to, updated_at)
 VALUES (
     $1, $2, $3::text, $4::text,
     $5::text, $6::text, $7::text,
-    $8, $9, NULL, now())
+    $8::text,
+    $9, $10, NULL, now())
 RETURNING id
 `
 
@@ -1476,6 +1582,7 @@ type InsertParameterVersionParams struct {
 	DivisionID     pgtype.Text
 	PositionID     pgtype.Text
 	EmployeeTypeID pgtype.Text
+	EmployeeID     pgtype.Text
 	Value          []byte
 	EffectiveFrom  pgtype.Date
 }
@@ -1490,6 +1597,7 @@ func (q *Queries) InsertParameterVersion(ctx context.Context, arg InsertParamete
 		arg.DivisionID,
 		arg.PositionID,
 		arg.EmployeeTypeID,
+		arg.EmployeeID,
 		arg.Value,
 		arg.EffectiveFrom,
 	)
@@ -1743,16 +1851,17 @@ WITH ch AS (
     SELECT c.id, c.target_type, c.target_key, c.target_version_id, c.action, c.status, c.scope_level,
            c.effective_from, c.workflow_version_id, c.current_step, c.payload, c.impact, c.reason,
            c.maker_id, ma.email AS maker_email, c.submitted_at, c.decided_at,
-           COALESCE(c.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(c.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            COALESCE(CASE c.scope_level
                 WHEN 'company' THEN c.company_id
                 WHEN 'location' THEN c.location_id
                 WHEN 'division' THEN c.division_id
                 WHEN 'position' THEN c.position_id
                 WHEN 'employee_type' THEN c.employee_type_id
+                WHEN 'employee' THEN c.employee_id
             END, '')::text AS scope_id,
-           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, 'Global')::text AS scope_name,
-           COALESCE(co.legal_name, lc.legal_name, '')::text AS company_name,
+           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(co.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
            COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
            COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), ma.email)::text AS maker_name,
            (SELECT count(*)::int FROM settings_change_steps s WHERE s.change_id = c.id AND s.status <> 'skipped') AS step_count,
@@ -1761,7 +1870,7 @@ WITH ch AS (
             AND ($9::boolean
                  OR cs.approver_permission = ANY($10::text[])
                  OR (cs.escalated_at IS NOT NULL AND cs.escalation_permission = ANY($10::text[])))
-            AND (COALESCE(c.company_id, l.company_id) IS NOT NULL OR $5::boolean))::boolean AS assigned
+            AND (COALESCE(c.company_id, l.company_id, emp.company_id) IS NOT NULL OR $5::boolean))::boolean AS assigned
     FROM settings_changes c
     JOIN accounts ma ON ma.id = c.maker_id
     LEFT JOIN users mu ON mu.account_id = c.maker_id
@@ -1771,6 +1880,8 @@ WITH ch AS (
     LEFT JOIN divisions d ON d.id = c.division_id
     LEFT JOIN positions p ON p.id = c.position_id
     LEFT JOIN reference_list_items e ON e.kind = c.employee_type_kind AND e.id = c.employee_type_id
+    LEFT JOIN employees emp ON emp.id = c.employee_id
+    LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key
     LEFT JOIN workflow_processes wp ON c.target_type = 'workflow' AND wp.key = c.target_key
     LEFT JOIN templates t ON c.target_type = 'template' AND t.key = c.target_key
@@ -1957,7 +2068,7 @@ func (q *Queries) ListCompanies(ctx context.Context, arg ListCompaniesParams) ([
 const listHistory = `-- name: ListHistory :many
 SELECT h.id, h.change_id, h.target_type, h.target_key, h.version_id, h.action, h.scope_level, h.scope_label,
        split_part(h.scope_key, ':', 2)::text AS scope_id,
-       COALESCE(c.legal_name, lc.legal_name, '')::text AS company_name,
+       COALESCE(c.legal_name, lc.legal_name, hec.legal_name, '')::text AS company_name,
        h.old_value, h.new_value, h.effective_from, h.effective_to, h.reason,
        h.maker_id, h.maker_email,
        COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email)::text AS maker_name,
@@ -1968,12 +2079,14 @@ FROM settings_history h
 LEFT JOIN companies c ON h.scope_level = 'company' AND c.id = split_part(h.scope_key, ':', 2)
 LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scope_key, ':', 2)
 LEFT JOIN companies lc ON lc.id = l.company_id
+LEFT JOIN employees he ON h.scope_level = 'employee' AND he.id = split_part(h.scope_key, ':', 2)
+LEFT JOIN companies hec ON hec.id = he.company_id
 LEFT JOIN users mu ON mu.account_id = h.maker_id
 LEFT JOIN users cu ON cu.account_id = h.checker_id
 WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
   AND ($2::text IS NULL OR h.target_key = $2::text)
   AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
-       OR COALESCE(c.id, l.company_id) = ANY($4::text[]))
+       OR COALESCE(c.id, l.company_id, he.company_id) = ANY($4::text[]))
 ORDER BY h.created_at DESC, h.id ASC
 LIMIT $6::int OFFSET $5::int
 `
@@ -2353,6 +2466,12 @@ FROM (
     SELECT i.id, i.name, NULL::text
     FROM reference_list_items i
     WHERE $1::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
+    UNION ALL
+    SELECT emp.id, emp.full_name, ec.legal_name
+    FROM employees emp
+    JOIN companies ec ON ec.id = emp.company_id
+    WHERE $1::text = 'employee' AND emp.status <> 'CANCELLED'
+      AND ($2::boolean OR emp.company_id = ANY($3::text[]))
 ) t
 WHERE ($4::text IS NULL OR strpos(lower(name), lower($4::text)) > 0)
 ORDER BY name ASC, id ASC
@@ -2616,10 +2735,11 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
-           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, 'Global')::text AS scope_name,
-           COALESCE(c.legal_name, lc.legal_name, '')::text AS company_name,
-           COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(c.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
+           COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (CASE
                 WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
                 WHEN ver.effective_from > $7::date THEN 'scheduled'
@@ -2639,6 +2759,8 @@ WITH v AS (
     LEFT JOIN divisions d ON d.id = ver.division_id
     LEFT JOIN positions p ON p.id = ver.position_id
     LEFT JOIN reference_list_items e ON e.kind = ver.employee_type_kind AND e.id = ver.employee_type_id
+    LEFT JOIN employees emp ON emp.id = ver.employee_id
+    LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN LATERAL (
         SELECT sh.maker_id, sh.maker_email
         FROM settings_history sh

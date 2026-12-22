@@ -61,11 +61,11 @@ func (s *Service) submit(ctx context.Context, user auth.User, scope companyScope
 		if err != nil {
 			return fmt.Errorf("marshal impact: %w", err)
 		}
-		company, location, division, position, employeeType := nc.scope.params()
+		company, location, division, position, employeeType, employee := nc.scope.params()
 		id, err := q.InsertChange(ctx, store.InsertChangeParams{
 			TargetType: nc.targetType, TargetKey: nc.targetKey, TargetVersionID: optionalText(nc.targetVersionID),
 			Action: nc.action, ScopeLevel: nc.scope.level, CompanyID: company, LocationID: location, DivisionID: division,
-			PositionID: position, EmployeeTypeID: employeeType, EffectiveFrom: dateArg(nc.from), WorkflowVersionID: workflowID,
+			PositionID: position, EmployeeTypeID: employeeType, EmployeeID: employee, EffectiveFrom: dateArg(nc.from), WorkflowVersionID: workflowID,
 			CurrentStep: plan[first].row.StepOrder, Payload: payloadJSON, Impact: impactJSON, Reason: nc.reason, MakerID: user.ID,
 		})
 		if db.ErrorCode(err) == pgUniqueViolation && pgConstraint(err) == onePendingPerScope {
@@ -143,6 +143,12 @@ func (s *Service) governingCompany(ctx context.Context, q *store.Queries, target
 			return "", fmt.Errorf("get location: %w", err)
 		}
 		return loc.CompanyID, nil
+	case store.SettingsScopeLevelEmployee:
+		emp, err := q.GetEmployeeTarget(ctx, store.GetEmployeeTargetParams{ID: target.id, ScopeAll: true, CompanyIds: []string{}})
+		if err != nil {
+			return "", fmt.Errorf("get employee: %w", err)
+		}
+		return emp.CompanyID, nil
 	}
 	return "", nil
 }
