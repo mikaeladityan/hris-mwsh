@@ -1,6 +1,7 @@
 package hrsettings_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -435,8 +436,10 @@ func TestC_AC32_P_AC32_NoDayTypeOrCategoryCodeIsInProductionCode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(codes.FindAll(seed, -1)) != 2 {
-		t.Fatalf("positive control: 00017 must hold HOLIDAY_NATIONAL and NEW_PURPOSE once each")
+	// The Down section names the same codes to delete them; only the Up section seeds them.
+	up, _, _ := bytes.Cut(seed, []byte("-- +goose Down"))
+	if len(codes.FindAll(up, -1)) != 2 {
+		t.Fatalf("positive control: the Up section of 00017 must hold HOLIDAY_NATIONAL and NEW_PURPOSE once each")
 	}
 
 	for _, dir := range []string{
