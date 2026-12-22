@@ -18,10 +18,12 @@ import (
 
 const pgUniqueViolation = "23505"
 
-// The actions of announcement_requests that T13 writes (the CHECK of migration 00027). T14 adds expire and archive.
+// The actions of announcement_requests (the CHECK of migration 00027).
 const (
 	actionPublish  = "publish"
 	actionSchedule = "schedule"
+	actionExpire   = "expire"
+	actionArchive  = "archive"
 )
 
 // request is one transition that carries an `idempotency_key` (BR14, S11). The key is lower case in the lock, the
