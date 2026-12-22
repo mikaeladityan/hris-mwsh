@@ -15,7 +15,8 @@ const basePath = "/api/app/organization"
 // order: authenticate, requireActive, the permission check, the request validator, and the handler. So 401 comes
 // before 403, and 403 before 422 (S01). policy reads the Settings values of an assignment write (BR25).
 //
-// There is no edit route for an assignment (BR8, AC10): a PATCH or PUT on these paths is answered by the router.
+// There is no edit route for an assignment or a contract (BR8, BR20, AC10): a PATCH or PUT on these paths is
+// answered by the router.
 func Register(mux *http.ServeMux, d deps.Deps, policy Policy) {
 	h := handler{svc: NewService(d.Pool, d.Logger, policy, d.Now, d.Config.BusinessTimeZone)}
 
@@ -29,5 +30,8 @@ func Register(mux *http.ServeMux, d deps.Deps, policy Policy) {
 	route("GET "+basePath+"/employees/{id}/assignments", h.listAssignments, read)
 	route("POST "+basePath+"/employees/{id}/assignments", h.createAssignment, manage)
 	route("POST "+basePath+"/assignments/{id}/cancel", h.cancelAssignment, manage)
+	route("GET "+basePath+"/employees/{id}/contracts", h.listContracts, read)
+	route("POST "+basePath+"/employees/{id}/contracts", h.createContract, manage)
+	route("POST "+basePath+"/contracts/{id}/cancel", h.cancelContract, manage)
 	registerContractTypeRoutes(mux, d, h)
 }
