@@ -15,6 +15,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	settingsmod "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
+	settingsstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
 	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
@@ -39,23 +40,24 @@ func (c SyncCounts) changed() bool { return c.Inserted+c.Updated+c.Removed > 0 }
 // SyncResult is what one catalog sync did.
 type SyncResult struct {
 	Parameters, Processes, Templates SyncCounts
-	// SeededWorkflowVersions and SeededTemplateVersions count the first versions that the sync wrote.
-	SeededWorkflowVersions, SeededTemplateVersions int
+	// SeededWorkflowVersions, SeededTemplateVersions, and SeededParameterVersions count the first
+	// versions that the sync wrote.
+	SeededWorkflowVersions, SeededTemplateVersions, SeededParameterVersions int
 }
 
 // Changed reports whether the sync wrote anything. A second run on an unchanged registry reports false.
 func (r SyncResult) Changed() bool {
 	return r.Parameters.changed() || r.Processes.changed() || r.Templates.changed() ||
-		r.SeededWorkflowVersions > 0 || r.SeededTemplateVersions > 0
+		r.SeededWorkflowVersions > 0 || r.SeededTemplateVersions > 0 || r.SeededParameterVersions > 0
 }
 
 // String is the line that cmd/migrate prints.
 func (r SyncResult) String() string {
-	return fmt.Sprintf("catalog: parameters +%d ~%d -%d, processes +%d ~%d -%d, templates +%d ~%d -%d, seeded %d workflow and %d template versions",
+	return fmt.Sprintf("catalog: parameters +%d ~%d -%d, processes +%d ~%d -%d, templates +%d ~%d -%d, seeded %d workflow, %d template, and %d parameter versions",
 		r.Parameters.Inserted, r.Parameters.Updated, r.Parameters.Removed,
 		r.Processes.Inserted, r.Processes.Updated, r.Processes.Removed,
 		r.Templates.Inserted, r.Templates.Updated, r.Templates.Removed,
-		r.SeededWorkflowVersions, r.SeededTemplateVersions)
+		r.SeededWorkflowVersions, r.SeededTemplateVersions, r.SeededParameterVersions)
 }
 
 // SyncCatalog writes the registry to the database in one transaction (ADR 0036 §2, BR2). It inserts
@@ -73,7 +75,7 @@ func SyncCatalog(ctx context.Context, pool *pgxpool.Pool, reg *platformsettings.
 			return fmt.Errorf("catalog: lock: %w", err)
 		}
 		var err error
-		if result.Parameters, err = syncParameters(ctx, q, reg.Parameters()); err != nil {
+		if result.Parameters, result.SeededParameterVersions, err = syncParameters(ctx, tx, q, reg.Parameters(), day); err != nil {
 			return err
 		}
 		if result.Processes, result.SeededWorkflowVersions, err = syncProcesses(ctx, q, reg.Processes(), day); err != nil {
@@ -88,11 +90,12 @@ func SyncCatalog(ctx context.Context, pool *pgxpool.Pool, reg *platformsettings.
 	return result, nil
 }
 
-func syncParameters(ctx context.Context, q *store.Queries, want []platformsettings.Parameter) (SyncCounts, error) {
+func syncParameters(ctx context.Context, tx pgx.Tx, q *store.Queries, want []platformsettings.Parameter, day pgtype.Date) (SyncCounts, int, error) {
 	var counts SyncCounts
+	seeded := 0
 	stored, err := q.ListCatalogParameters(ctx)
 	if err != nil {
-		return counts, fmt.Errorf("catalog: list parameters: %w", err)
+		return counts, seeded, fmt.Errorf("catalog: list parameters: %w", err)
 	}
 	byKey := make(map[string]store.ListCatalogParametersRow, len(stored))
 	for _, row := range stored {
@@ -104,23 +107,29 @@ func syncParameters(ctx context.Context, q *store.Queries, want []platformsettin
 		args := parameterArgs(p)
 		row, exists := byKey[key]
 		delete(byKey, key)
-		if exists && parameterUnchanged(row, args) {
-			continue
-		}
-		if exists && !jsonEqual(row.ValueSchema, args.ValueSchema) {
-			if err := checkStoredVersions(ctx, q, key, args.ValueSchema); err != nil {
-				return counts, err
+		if !exists || !parameterUnchanged(row, args) {
+			if exists && !jsonEqual(row.ValueSchema, args.ValueSchema) {
+				if err := checkStoredVersions(ctx, q, key, args.ValueSchema); err != nil {
+					return counts, seeded, err
+				}
+			} else if _, err := compileSchema(key, args.ValueSchema); err != nil {
+				return counts, seeded, err
 			}
-		} else if _, err := compileSchema(key, args.ValueSchema); err != nil {
-			return counts, err
+			if err := q.UpsertCatalogParameter(ctx, args); err != nil {
+				return counts, seeded, fmt.Errorf("catalog: upsert parameter %q: %w", key, err)
+			}
+			if exists {
+				counts.Updated++
+			} else {
+				counts.Inserted++
+			}
 		}
-		if err := q.UpsertCatalogParameter(ctx, args); err != nil {
-			return counts, fmt.Errorf("catalog: upsert parameter %q: %w", key, err)
+		ok, err := seedFirstValue(ctx, tx, q, p, day)
+		if err != nil {
+			return counts, seeded, err
 		}
-		if exists {
-			counts.Updated++
-		} else {
-			counts.Inserted++
+		if ok {
+			seeded++
 		}
 	}
 
@@ -129,14 +138,38 @@ func syncParameters(ctx context.Context, q *store.Queries, want []platformsettin
 			continue
 		}
 		if err := removeEntry(ctx, q, store.SettingsTargetTypeParameter, row.Key); err != nil {
-			return counts, err
+			return counts, seeded, err
 		}
 		if err := q.DeleteCatalogParameter(ctx, row.Key); err != nil {
-			return counts, fmt.Errorf("catalog: remove parameter %q: %w", row.Key, err)
+			return counts, seeded, fmt.Errorf("catalog: remove parameter %q: %w", row.Key, err)
 		}
 		counts.Removed++
 	}
-	return counts, nil
+	return counts, seeded, nil
+}
+
+// seedFirstValue writes the first value of a parameter as a global version from the sync day. It
+// writes nothing when the entry has no first value or when any version or change already holds the
+// key, a cancelled version included: the seed runs once, like the first versions of a process (A12).
+func seedFirstValue(ctx context.Context, tx pgx.Tx, q *store.Queries, p platformsettings.Parameter, day pgtype.Date) (bool, error) {
+	if len(p.FirstValue) == 0 {
+		return false, nil
+	}
+	key := p.Key.String()
+	held, err := q.CountCatalogRowsHeld(ctx, store.CountCatalogRowsHeldParams{TargetType: store.SettingsTargetTypeParameter, TargetKey: key})
+	if err != nil {
+		return false, fmt.Errorf("catalog: count rows of parameter %q: %w", key, err)
+	}
+	if held > 0 {
+		return false, nil
+	}
+	_, err = settingsstore.New(tx).InsertParameterVersion(ctx, settingsstore.InsertParameterVersionParams{
+		ParameterKey: key, ScopeLevel: settingsstore.SettingsScopeLevelGlobal, Value: []byte(p.FirstValue), EffectiveFrom: day,
+	})
+	if err != nil {
+		return false, fmt.Errorf("catalog: seed the first value of parameter %q: %w", key, err)
+	}
+	return true, nil
 }
 
 func parameterArgs(p platformsettings.Parameter) store.UpsertCatalogParameterParams {

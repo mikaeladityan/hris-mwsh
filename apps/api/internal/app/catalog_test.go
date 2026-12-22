@@ -430,3 +430,106 @@ func TestProductionCatalogSeedsTheChangeApprovalWorkflow(t *testing.T) {
 		t.Fatalf("second run = %+v, %v; want no change", second, err)
 	}
 }
+
+// firstValueParameter is a non-sensitive parameter with a first value (DECISION A12).
+func firstValueParameter() settings.Parameter {
+	return settings.Parameter{
+		Key: settings.NewKey("test.first_ttl"), OwnerModule: "test", Name: "Name of test.first_ttl", ValueType: settings.ValueInteger,
+		Unit: "seconds", ValueSchema: json.RawMessage(`{"type":"integer","minimum":60}`), FirstValue: json.RawMessage(`86400`),
+		ScopeLevels: []settings.ScopeLevel{settings.LevelGlobal},
+	}
+}
+
+func TestCatalogSyncSeedsTheFirstValueOnce(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, []settings.Parameter{firstValueParameter()}, nil, nil)
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.SeededParameterVersions != 1 || !got.Changed() {
+		t.Fatalf("result = %+v, want one seeded parameter version", got)
+	}
+	var value string
+	var from time.Time
+	var level string
+	var company, location, division, position, employeeType *string
+	err = pool.QueryRow(context.Background(),
+		`SELECT value::text, effective_from, scope_level::text, company_id, location_id, division_id, position_id, employee_type_id
+		 FROM settings_parameter_versions WHERE parameter_key = 'test.first_ttl' AND cancelled_at IS NULL`).
+		Scan(&value, &from, &level, &company, &location, &division, &position, &employeeType)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value != "86400" || !from.Equal(catalogToday) || level != "global" ||
+		company != nil || location != nil || division != nil || position != nil || employeeType != nil {
+		t.Fatalf("version = value %s from %v level %s, want 86400 from the sync day at the global level", value, from, level)
+	}
+
+	// A second sync on a later day changes nothing (the seed runs once).
+	again, err := SyncCatalog(context.Background(), pool, reg, catalogToday.AddDate(0, 0, 3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Changed() {
+		t.Fatalf("second run = %+v, want no change", again)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM settings_parameter_versions`); n != 1 {
+		t.Fatalf("parameter versions = %d, want 1", n)
+	}
+}
+
+func TestCatalogSyncKeepsAnExistingVersionOverTheFirstValue(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	plain := firstValueParameter()
+	plain.FirstValue = nil
+	if _, err := SyncCatalog(context.Background(), pool, mustRegistry(t, []settings.Parameter{plain}, nil, nil), catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	insertGlobalVersion(t, pool, "test.first_ttl", `120`)
+
+	got, err := SyncCatalog(context.Background(), pool, mustRegistry(t, []settings.Parameter{firstValueParameter()}, nil, nil), catalogToday.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.SeededParameterVersions != 0 {
+		t.Fatalf("result = %+v, want no seed for a key with a version", got)
+	}
+	var value string
+	if err := pool.QueryRow(context.Background(), `SELECT value::text FROM settings_parameter_versions WHERE parameter_key = 'test.first_ttl'`).Scan(&value); err != nil {
+		t.Fatalf("exactly one version must remain: %v", err)
+	}
+	if value != "120" {
+		t.Fatalf("value = %s, want the stored 120", value)
+	}
+}
+
+// A cancelled version still counts as a version: an administrator who cancelled it is not overruled.
+func TestCatalogSyncDoesNotSeedAgainAfterACancelledVersion(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, []settings.Parameter{firstValueParameter()}, nil, nil)
+	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE settings_parameter_versions SET cancelled_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.SeededParameterVersions != 0 {
+		t.Fatalf("result = %+v, want no second seed", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM settings_parameter_versions`); n != 1 {
+		t.Fatalf("parameter versions = %d, want 1", n)
+	}
+}

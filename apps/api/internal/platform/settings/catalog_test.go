@@ -158,3 +158,47 @@ func TestRegistryRefusesAFirstVersionThatTheTablesRefuse(t *testing.T) {
 		}
 	}
 }
+
+// DECISION A12 (Web Push): a non-sensitive parameter may carry a first value.
+func TestRegistryAcceptsAFirstValueThatMeetsTheSchema(t *testing.T) {
+	p := validParameter("test.first")
+	p.FirstValue = json.RawMessage(`86400`)
+	reg := settings.NewRegistry()
+	if err := reg.AddParameter(p); err != nil {
+		t.Fatalf("AddParameter: %v", err)
+	}
+	if got := string(reg.Parameters()[0].FirstValue); got != `86400` {
+		t.Fatalf("FirstValue = %q, want it kept", got)
+	}
+}
+
+// DECISION A12: a sensitive key needs approval (Settings BR14), so a first value would be a bypass.
+func TestRegistryRefusesAFirstValueOnASensitiveKey(t *testing.T) {
+	p := validParameter("test.secret")
+	p.Sensitive = true
+	p.FirstValue = json.RawMessage(`5`)
+	err := settings.NewRegistry().AddParameter(p)
+	if err == nil || !strings.Contains(err.Error(), "sensitive") {
+		t.Fatalf("AddParameter err = %v, want a refusal that names a sensitive key", err)
+	}
+}
+
+func TestRegistryRefusesAFirstValueThatBreaksTheSchema(t *testing.T) {
+	notInteger := validParameter("test.one")
+	notInteger.FirstValue = json.RawMessage(`"text"`)
+	notJSON := validParameter("test.two")
+	notJSON.FirstValue = json.RawMessage(`{broken`)
+	for name, p := range map[string]settings.Parameter{"schema mismatch": notInteger, "not JSON": notJSON} {
+		if err := settings.NewRegistry().AddParameter(p); err == nil {
+			t.Fatalf("%s: AddParameter must fail", name)
+		}
+	}
+}
+
+func TestRegistryAcceptsAParameterWithoutAFirstValue(t *testing.T) {
+	sensitive := validParameter("test.secret")
+	sensitive.Sensitive = true
+	if err := settings.NewRegistry().AddParameter(sensitive); err != nil {
+		t.Fatalf("a sensitive key without a first value must stay valid: %v", err)
+	}
+}
