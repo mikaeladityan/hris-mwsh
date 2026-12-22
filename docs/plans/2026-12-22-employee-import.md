@@ -154,7 +154,7 @@ No QA track: deferred by the user (N11).
 - Review cap: until APPROVED. Execution scope: up to the fe track and O7 integration; O7b QA deferred by the user. Finish: push, draft PR, and a CI check. GitHub tracking: no. Team mode: solo. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - Verification: CI only (user decision 2026-12-23, temporary deviation). Every task still writes the tests its row names, with the AC IDs quoted, but no worker runs a local gate or test suite. A Verification line that names a gate or a suite reads "CI". Code generators for committed files (`sqlc generate`, the contract generators, `go mod tidy`) and `migrate` and `test:setup` still run, because later tasks need the schema. This deviates from the Definition of done in `AGENTS.md`, `feature-execute`, `backend-verify`, `frontend-verify`, and `branch-finish` §2; the user removes it later
 - QA report: deferred by the user (2026-12-22); planned file `docs/qa/2026-12-22-employee-import.md`
-- Contract SHA: `PENDING`; Fork SHA: `PENDING`; Base commit: `e3ad584` (origin/staging at the branch start)
+- Contract SHA: `42959d6`; Fork SHA: `42959d6` (the contract lock commit, `feat(employee-import): lock contract and migration`); Base commit: `e3ad584` (origin/staging at the branch start)
 - Environment per track:
   - contract (feature worktree `~/orca/workspaces/hris-mwsh/employee-import`): dev `hris_imp_contract`, test template `hris_imp_contract_test`, Redis server `127.0.0.1:6386` (test `REDIS_DB` 1, range 1-14; dev index 0), API port 3410
   - be (`feature/employee-import-be`): dev `hris_imp_be`, test template `hris_imp_be_test`, Redis `127.0.0.1:6386` (test `REDIS_DB` 1, dev index 0) after the contract track settles, API port 3420
