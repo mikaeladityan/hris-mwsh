@@ -164,6 +164,6 @@ Findings: 5 nits (🟢), no 🔴 and no 🟡; rules S11 and D14 (item 1), D12 (i
 
 Remediation: the five nits stay open as proposals for the continuation launch. The orchestrator decides which to apply. No 🔴 and no 🟡 finding exists.
 
-Re-review: not needed (0 findings above nit). The scan runs on the commit that adds this file.
+Re-review: not needed (0 findings above nit). Scan `bun run check:security -- --base d6d69ec --head HEAD`, exit 0: `security-quality: PASS (75 changed files, 1 security scope(s))`.
 
 Status: PASS
