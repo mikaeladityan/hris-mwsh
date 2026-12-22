@@ -17,13 +17,14 @@ SELECT a.status,
              AND r.account_id = a.id
              AND r.revoked_at IS NULL
              AND r.expires_at > (now() AT TIME ZONE 'UTC')
-       ))::boolean AS family_live
+       ))::boolean AS family_live,
+       a.must_change_password
 FROM accounts a
 WHERE a.id = sqlc.arg(account_id);
 
 -- name: GetAccountStatus :one
 -- requireActive for a user who is not the token account (act-as: the target).
-SELECT status FROM accounts WHERE id = $1;
+SELECT status, must_change_password FROM accounts WHERE id = $1;
 
 -- name: ReadActAsActor :one
 -- The actor of an act-as start: its status and Position (ADR 0007).

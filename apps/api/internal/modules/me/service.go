@@ -36,6 +36,9 @@ type service struct {
 	log      *slog.Logger
 	actAs    *rbac.ActAsStore
 	activity *activity.Writer
+	// defaultPassword is the password of every new account. It is compared with a new password and never
+	// stored, logged, or returned (S25).
+	defaultPassword string
 }
 
 func newService(d deps.Deps) *service {
@@ -47,6 +50,8 @@ func newService(d deps.Deps) *service {
 		now:     d.Now,
 		log:     d.Logger,
 		actAs:   rbac.NewActAsStore(d.Redis),
+
+		defaultPassword: d.Config.NewAccountDefaultPassword,
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -61,6 +66,30 @@ func newService(d deps.Deps) *service {
 func (s *service) q() *store.Queries { return store.New(s.pool) }
 
 func accountNotFound() error { return httpx.Unauthorized("Account not found", "") }
+
+// passwordIssue is one entry of `details` of a validation error: the `{ code, path, message }` shape of a zod issue.
+type passwordIssue struct {
+	Code    string `json:"code"`
+	Path    []any  `json:"path"`
+	Message string `json:"message"`
+}
+
+// checkNewPassword is the password policy of a new password (BR11, BR23, S03): the one function of
+// platform/auth, then the rule that the new password is not the default password of new accounts. Each broken
+// rule is one issue; the answer is 422. An empty defaultPassword skips the second rule (a test or a worker).
+func checkNewPassword(next, defaultPassword string) error {
+	var issues []passwordIssue
+	for _, message := range platformauth.PasswordPolicyViolations(next) {
+		issues = append(issues, passwordIssue{Code: "invalid_format", Path: []any{"new_password"}, Message: message})
+	}
+	if defaultPassword != "" && next == defaultPassword {
+		issues = append(issues, passwordIssue{Code: "custom", Path: []any{"new_password"}, Message: "Password baru tidak boleh sama dengan password awal"})
+	}
+	if len(issues) > 0 {
+		return httpx.Validation("Validasi gagal", issues)
+	}
+	return nil
+}
 
 func notFound(message string) error { return httpx.NotFound(message, "") }
 

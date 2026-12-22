@@ -109,15 +109,20 @@ func (q *Queries) FindActAsTarget(ctx context.Context, arg FindActAsTargetParams
 }
 
 const getAccountStatus = `-- name: GetAccountStatus :one
-SELECT status FROM accounts WHERE id = $1
+SELECT status, must_change_password FROM accounts WHERE id = $1
 `
 
+type GetAccountStatusRow struct {
+	Status             STATUS
+	MustChangePassword bool
+}
+
 // requireActive for a user who is not the token account (act-as: the target).
-func (q *Queries) GetAccountStatus(ctx context.Context, id string) (STATUS, error) {
+func (q *Queries) GetAccountStatus(ctx context.Context, id string) (GetAccountStatusRow, error) {
 	row := q.db.QueryRow(ctx, getAccountStatus, id)
-	var status STATUS
-	err := row.Scan(&status)
-	return status, err
+	var i GetAccountStatusRow
+	err := row.Scan(&i.Status, &i.MustChangePassword)
+	return i, err
 }
 
 const insertActivity = `-- name: InsertActivity :exec
@@ -543,7 +548,8 @@ SELECT a.status,
              AND r.account_id = a.id
              AND r.revoked_at IS NULL
              AND r.expires_at > (now() AT TIME ZONE 'UTC')
-       ))::boolean AS family_live
+       ))::boolean AS family_live,
+       a.must_change_password
 FROM accounts a
 WHERE a.id = $3
 `
@@ -555,9 +561,10 @@ type ReadAuthStateParams struct {
 }
 
 type ReadAuthStateRow struct {
-	Status     STATUS
-	Revoked    bool
-	FamilyLive bool
+	Status             STATUS
+	Revoked            bool
+	FamilyLive         bool
+	MustChangePassword bool
 }
 
 // BR4, BR4a, BR5 of ADR 0010: one statement answers whether an access token may pass. Postgres is the
@@ -569,7 +576,12 @@ type ReadAuthStateRow struct {
 func (q *Queries) ReadAuthState(ctx context.Context, arg ReadAuthStateParams) (ReadAuthStateRow, error) {
 	row := q.db.QueryRow(ctx, readAuthState, arg.IssuedAt, arg.FamilyID, arg.AccountID)
 	var i ReadAuthStateRow
-	err := row.Scan(&i.Status, &i.Revoked, &i.FamilyLive)
+	err := row.Scan(
+		&i.Status,
+		&i.Revoked,
+		&i.FamilyLive,
+		&i.MustChangePassword,
+	)
 	return i, err
 }
 

@@ -477,3 +477,106 @@ func TestRequireActAsCapability(t *testing.T) {
 	actTok := f.actAsToken(t, "bossacc", "midacc", s.SID, auth.IssueOptions{ExpiresAt: time.Now().Add(time.Hour)})
 	wantError(t, serve(h, get("/x", bearer(actTok)...)), 403, "ForbiddenError", "ACT_AS_BLOCKED", "Act-as tidak dapat dimulai dari sesi act-as")
 }
+
+// ── BR23: the flag "must change password" ────────────────────────────────────
+
+// mustChangeMux mounts every pattern behind Authenticate and RequireActive, as a module route does. The mux
+// sets r.Pattern, which RequireActive matches against the allowlist.
+func (f *fixture) mustChangeMux(patterns ...string) http.Handler {
+	mux := http.NewServeMux()
+	for _, p := range patterns {
+		mux.Handle(p, httpx.Chain(whoami(), f.guard.Authenticate, f.guard.RequireActive))
+	}
+	return mux
+}
+
+func setMustChange(t *testing.T, id string, flag bool) {
+	t.Helper()
+	if _, err := dbtest.Pool(t).Exec(context.Background(), `UPDATE accounts SET must_change_password = $2 WHERE id = $1`, id, flag); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func call(h http.Handler, method, path, token string) int {
+	return serve(h, request(method, path, "", bearer(token)...)).Code
+}
+
+// E-AC41 (BR23): an account with the flag that holds the key still gets 403 PASSWORD_CHANGE_REQUIRED on every
+// mutation route outside the allowlist, and the handler never runs.
+func TestE_AC41_FlaggedAccountIsRefusedOnEveryRouteOutsideTheAllowlist(t *testing.T) {
+	f := newFixture(t)
+	setMustChange(t, "midacc", true)
+	tok := f.access(t, "midacc")
+	routes := []struct{ pattern, method, path string }{
+		{"POST /api/app/employee/employees", http.MethodPost, "/api/app/employee/employees"},
+		{"POST /api/app/employee/employees/{id}/status", http.MethodPost, "/api/app/employee/employees/e1/status"},
+		{"PATCH /api/app/users/{id}/status", http.MethodPatch, "/api/app/users/u1/status"},
+		{"POST /api/app/me/addresses", http.MethodPost, "/api/app/me/addresses"},
+		{"GET /api/app/employee/employees", http.MethodGet, "/api/app/employee/employees"},
+		{"PATCH /api/app/me", http.MethodPatch, "/api/app/me"},
+	}
+	patterns := make([]string, len(routes))
+	for i, r := range routes {
+		patterns[i] = r.pattern
+	}
+	h := f.mustChangeMux(patterns...)
+	for _, r := range routes {
+		rec := serve(h, request(r.method, r.path, "", bearer(tok)...))
+		wantError(t, rec, 403, "ForbiddenError", "PASSWORD_CHANGE_REQUIRED", "")
+	}
+}
+
+// E-AC42 (BR23): the routes of the allowlist answer for a flagged account. The same account is refused on a
+// route that is not on the list, so the pass is the allowlist and not a missing check.
+func TestE_AC42_AllowlistRoutesPassForAFlaggedAccount(t *testing.T) {
+	f := newFixture(t)
+	setMustChange(t, "midacc", true)
+	tok := f.access(t, "midacc")
+	h := f.mustChangeMux("PATCH /api/app/me/password", "GET /api/app/me", "GET /api/app/me/addresses")
+
+	if code := call(h, http.MethodPatch, "/api/app/me/password", tok); code != 200 {
+		t.Fatalf("PATCH /api/app/me/password = %d", code)
+	}
+	if code := call(h, http.MethodGet, "/api/app/me", tok); code != 200 {
+		t.Fatalf("GET /api/app/me = %d", code)
+	}
+	if code := call(h, http.MethodGet, "/api/app/me/addresses", tok); code != 403 {
+		t.Fatalf("GET /api/app/me/addresses = %d, want 403 (not on the list)", code)
+	}
+	// The list holds exactly the two /api/app routes of employee/api.md; the three others never reach RequireActive.
+	want := []string{"PATCH /api/app/me/password", "GET /api/app/me"}
+	if got := middleware.MustChangeAllowlist; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("MustChangeAllowlist = %v, want %v", got, want)
+	}
+}
+
+// An account without the flag passes every route: the flag is the only reason for the refusal (E-AC36 control).
+func TestE_AC36_AccountWithoutTheFlagIsNotRefused(t *testing.T) {
+	f := newFixture(t)
+	tok := f.access(t, "midacc")
+	h := f.mustChangeMux("GET /api/app/employee/employees")
+	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 200 {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	setMustChange(t, "midacc", true)
+	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 403 {
+		t.Fatalf("flagged status = %d, want 403", code)
+	}
+	setMustChange(t, "midacc", false)
+	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 200 {
+		t.Fatalf("cleared status = %d, want 200", code)
+	}
+}
+
+// The flag of the target counts in an act-as session: the user of the request is the target.
+func TestRequireActiveAppliesTheFlagOfTheActAsTarget(t *testing.T) {
+	f := newFixture(t)
+	setMustChange(t, "midacc", true)
+	s := f.startActAs(t, "bossacc", "midacc")
+	tok := f.actAsToken(t, "bossacc", "midacc", s.SID, auth.IssueOptions{ExpiresAt: time.Now().Add(time.Hour)})
+	h := f.mustChangeMux("GET /api/app/employee/employees", "GET /api/app/me")
+	wantError(t, serve(h, request(http.MethodGet, "/api/app/employee/employees", "", bearer(tok)...)), 403, "ForbiddenError", "PASSWORD_CHANGE_REQUIRED", "")
+	if code := call(h, http.MethodGet, "/api/app/me", tok); code != 200 {
+		t.Fatalf("allowlist route = %d, want 200", code)
+	}
+}
