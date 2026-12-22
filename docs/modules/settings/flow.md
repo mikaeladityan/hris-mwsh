@@ -48,6 +48,16 @@ stateDiagram-v2
 For a sensitive entry, each of the three writes creates a pending change instead (BR14). The approval
 then runs the same transaction as the direct write.
 
+Lock order (D14). Every path takes its locks in this order, so no two paths wait on each other:
+
+1. The scope lock: `LockParameterScope` on `(key, scope_key)`, or the lock on the workflow process key or
+   the template key.
+2. The pending change row: the conditional `UPDATE` of `DecideChangeStep`, or the insert of a new change.
+
+An approval reads the change without a lock to learn its target and scope, takes lock 1, then runs
+`DecideChangeStep`. The expiry job and a reject take no scope lock; they change only the change row with a
+conditional `UPDATE … WHERE status = 'pending'`.
+
 ## Pending change lifecycle
 
 ```mermaid

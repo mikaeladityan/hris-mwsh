@@ -236,19 +236,21 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC31 | BR25 | Given checkers B and C hold the approver rule of step 1, when A submits a sensitive change, then B and C each get one notification and A gets none. | `/system-settings/approvals` | service test |
 | AC32 | BR26 | Given actor A has company X only, when A reads or submits a value for a location of company Y, then the reply is 404. | `/system-settings/parameters/$key` | service test |
 | AC33 | BR27 | Given actor A without the all-companies key, when A submits a global value, then the reply is 403. | `/system-settings/parameters/$key/versions/new` | service test |
-| AC34 | BR28 | Given actor G holds the all-companies key, when company Z is created after the grant, then G can read the values of Z. | - | service test |
+| AC34 | BR28 | Given actor G holds the all-companies key, when company Z is created after the grant, then G can read the values of Z and submit a value for the company scope Z. | - | service test |
 | AC35 | BR29 | Given a maker creates a location without a time zone, then the reply is 422. | `/system-settings/master-data/locations` | service test |
 | AC36 | BR30 | Given employee type code `PKWT` exists, when another item `PKWT` is created in the same list kind, then the reply is 409. | `/system-settings/master-data/employee-types` | service test |
 | AC37 | BR31 | Given a location that a version uses, when an administrator deletes it, then the reply is 409, and deactivate succeeds. | `/system-settings/master-data/locations` | service test |
 | AC38 | BR32 | Given account A has company X only, when A calls the companies lookup, then the reply lists X only. | `/settings` (dialog "Akses Perusahaan") | route test |
-| AC39 | BR33 | Given 4 accounts have a Jabatan in division D, when a maker previews a value for D, then the preview shows 4 and the versions that it ends. | `/system-settings/parameters/$key/versions/new` | service test |
+| AC39 | BR33 | Given 4 accounts have a Jabatan in division D, when a maker previews a value for D, then the preview shows 4 and the versions that it ends. Given 3 accounts hold position P, a preview for P shows 3. | `/system-settings/parameters/$key/versions/new` | service test |
 | AC40 | BR33 | Given a value for a location scope, when a maker previews it, then the preview says the count needs the Employee record module. | `/system-settings/parameters/$key/versions/new` | UI test |
 | AC41 | BR34 | Given a cached value, when a new version from tomorrow commits, then a read for tomorrow returns the new value. | - | reader test |
 | AC42 | BR35 | Given a module reads key `test.unknown` that the catalog seed lacks, when the archtest runs, then it fails and names the key. | - | archtest |
 | AC43 | BR36 | Given the catalog seed, when QA reads it, then no entry controls an invariant of BR36. | - | QA white box |
 | AC44 | BR27 | Given actor A without the all-companies key, when A submits a value for a division scope, then the reply is 403 and no version or pending change exists. | `/system-settings/parameters/$key/versions/new` | service test |
+| AC45 | BR26 | Given actor A has company X only, when A lists, edits, or deletes a location of company Y through master data, then the list leaves it out and each write answers 404. | `/system-settings/master-data/locations` | service test |
+| AC46 | BR26 | Given a pending change at a location scope of company Y, when actor A with company X only opens the worklist or the change detail, then the list leaves it out and the detail answers 404. | `/system-settings/approvals` | service test |
 
-QA scope: report needed: black box AC1–AC44, white box BR1–BR36.
+QA scope: report needed: black box AC1–AC46, white box BR1–BR36.
 
 ## Abuse cases
 
@@ -257,7 +259,7 @@ QA scope: report needed: black box AC1–AC44, white box BR1–BR36.
 | AB1 | Self-approval | The maker approves its own pending change through the API | 403; the change stays pending | BR15 | AC21 | planned |
 | AB2 | Approval race | Two checkers decide the same pending change in parallel | One decision; the other gets 409 | BR17 | AC24 | planned |
 | AB3 | Back-dated value | A maker sends a past start date through the API to change paid history | 422; no version | BR9, BR11 | AC14, AC17 | planned |
-| AB4 | Cross-scope write | An actor sends the id of a location or division scope of a company outside its list | 404; not in any list | BR26 | AC32 | planned |
+| AB4 | Cross-scope write | An actor sends the id of a location or division scope of a company outside its list | 404; not in any list | BR26 | AC32, AC45, AC46 | planned |
 | AB5 | Approval bypass by workflow edit | A maker removes an approval step and activates the workflow alone | The workflow change is a pending change; self-approval 403 | BR14, BR15 | service test | planned |
 | AB6 | Tampered value | The client sends a value outside the limits or of another type | 422 | BR3 | AC3, AC4 | planned |
 | AB7 | Double submit | The same change sent twice or in parallel | One version or one pending change; the second gets 409 or the same record | S11 | service test | planned |
@@ -274,7 +276,7 @@ QA scope: report needed: black box AC1–AC44, white box BR1–BR36.
 | C1 | Problem and outcome | Clear | User "no hardcode" (2026-12-22); issue #11 |
 | C2 | Actors, permissions, scope | Clear | Q5, Q9, Q10, Q11, Q21, Q24, Q27, Q29; S09 goes to an ADR before design |
 | C3 | Scope and non-goals | Clear | Q1, Q6, Q16, Q17, Q23, Q24 |
-| C4 | Rules and examples | Clear | BR1–BR36, AC1–AC44 |
+| C4 | Rules and examples | Clear | BR1–BR36, AC1–AC46 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR8, BR11, BR20, BR31; Q8 |
 | C6 | States and transitions | Clear | Version: scheduled → effective → ended; future: corrected or cancelled. Pending change: pending → approved, rejected, or expired (BR12–BR18) |
 | C7 | UX flow and list mode | Clear | Q18 (infinite), D3, D4; `ui.md` → Screen flow, Elements, States |
@@ -283,7 +285,7 @@ QA scope: report needed: black box AC1–AC44, white box BR1–BR36.
 | C10 | Non-functional, privacy, compliance | Partial | Audit (BR19, BR20); cache freshness (BR34). Volume limits come in design |
 | C11 | Impact on modules and the contract | Clear | Problem and impact → affected modules |
 | C12 | Terminology | Clear | Vocabulary table; product-context gets it after the plan approval (L549) |
-| C13 | Completion signal | Clear | AC1–AC44; QA scope line |
+| C13 | Completion signal | Clear | AC1–AC46; QA scope line |
 
 ## Clarifications
 
@@ -336,7 +338,7 @@ QA scope: report needed: black box AC1–AC44, white box BR1–BR36.
 
 ### Design session 2026-12-22
 
-- D5: Write rule for scopes not bound to one company → A: a value at the `global`, `division`, `position`, or `employee_type` scope needs `settings:manage` and `company:access:all`. A company administrator sets only `company` and `location` values (user). The reason: a division can serve several companies (Q9). BR27 and AC44 carry it.
+- D5: Write rule for scopes not bound to one company → A: a value at the `global`, `division`, `position`, or `employee_type` scope needs `settings:manage` and `company:access:all`. A company administrator sets only `company` and `location` values (user). The `employee` scope follows the employee's company, like `location` (BR26). The reason: a division can serve several companies (Q9). BR27 and AC44 carry it.
 - D6: Earliest start date → A: the day after the latest local date over the active locations, as BR9 says; "today" is refused (user). This corrects the wording "today or later" of Q8.
 - ASSUMPTION: Every Settings write answers 403 `ACT_AS_BLOCKED` during act-as, because a write can start an approval flow (act-as BR7) → `api.md`; the start bundle shows it.
 - ASSUMPTION: The reader has no cache in this job; BR34 holds because each read queries Postgres (ADR 0036 decision 4) → the scope line "A cache with invalidation" is met by the revisit trigger of ADR 0036; the start bundle shows it.

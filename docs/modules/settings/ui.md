@@ -235,7 +235,7 @@ memuat lagi saat gulir @muted
 |---|---|---|---|---|
 | Tab "Menunggu Saya" | changes whose current step the actor may decide, made by another account | `GET /api/app/settings/changes?status=pending&assigned_to_me=true&page&take` | `settings:approve` | AC21, AC31 |
 | Tab "Diajukan Saya" | the actor's own changes, every status | `GET /api/app/settings/changes?made_by_me=true&page&take` | `settings:manage` | AC20 |
-| Tab "Semua Menunggu" | every pending change in the actor's access list | `GET /api/app/settings/changes?status=pending&page&take` | `settings:read` | AC32 |
+| Tab "Semua Menunggu" | every pending change in the actor's access list | `GET /api/app/settings/changes?status=pending&page&take` | `settings:read` | AC32, AC46 |
 | Tab "Selesai" | approved, rejected, and expired changes | `GET /api/app/settings/changes?status=decided&page&take` | `settings:read` | AC25 |
 | Table row | `target_type` (Parameter, Workflow, Template), `target_key`, `target_name`, `action` (Buat, Koreksi, Batalkan), `scope`, `effective_from`, `maker.name`, `submitted_at`, `current_step` of `step_count`, `step_due_at`, `status` (Tab Selesai: Disetujui, Ditolak, Kedaluwarsa) | open → Approval detail | `settings:read` | AC28 |
 
@@ -389,7 +389,7 @@ memuat lagi saat gulir @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Table row, companies | `code`, `legal_name`, `active` | `GET /api/app/settings/companies?search&active&page&take` | `master-data:manage` | AC32, AC34 |
-| Table row, locations | `code`, `name`, `company.name`, `location_type.name`, `time_zone`, `active` | `GET /api/app/settings/locations?search&company_id&active&page&take` | `master-data:manage` | AC35 |
+| Table row, locations | `code`, `name`, `company.name`, `location_type.name`, `time_zone`, `active` | `GET /api/app/settings/locations?search&company_id&active&page&take` | `master-data:manage` | AC35, AC45 |
 | Table row, reference list | `code`, `name`, `sort_order`, `active` | `GET /api/app/settings/reference-lists/:kind/items?search&active&page&take` | `master-data:manage` | AC36 |
 | + Tambah | – | → Master data panel (create) | `master-data:manage`; on `companies` also `company:access:all` | AC33 |
 | Row menu "Ubah" | – | → Master data panel (edit) | `master-data:manage` | – |
@@ -449,12 +449,13 @@ keys. A system position passes every check; it is not listed.
 | Tab "Menunggu Saya" (`settings:approve`) | deny | deny | allow | deny | deny | deny | deny |
 | Approve or reject another account's change (`settings:approve`) | deny | deny | allow | deny | deny | deny | deny |
 | Approve or reject own change | deny | deny | deny | deny | deny | deny | deny |
-| Open Data Master; add, edit, deactivate, delete locations and list items (`master-data:manage`) | deny | deny | deny | allow | deny | deny | deny |
-| Add a company (`master-data:manage` + `company:access:all`) | deny | deny | deny | deny | deny | deny | deny |
+| Open Data Master; add, edit, deactivate, delete locations and list items of own companies (`master-data:manage`) | deny | deny | deny | allow | deny | deny | deny |
+| Edit, deactivate, or activate a company in own scope (`master-data:manage`) | deny | deny | deny | allow | deny | deny | deny |
+| Add or delete a company (`master-data:manage` + `company:access:all`) | deny | deny | deny | deny | deny | deny | deny |
 | Set the company access list of an account (`system:account:assign`) | deny | deny | deny | deny | deny | allow | deny |
-| Read companies, locations, and reference list items through lookups (none) | allow | allow | allow | allow | allow | allow | allow |
+| Read companies, locations, and reference list items through lookups (no key: an active session only, ADR 0036 decision 8) | allow | allow | allow | allow | allow | allow | allow |
 
-"Add a company" is `deny` for every listed actor because none of them holds both keys. An account with
+"Add or delete a company" is `deny` for every listed actor because none of them holds both keys. An account with
 `master-data:manage` and `company:access:all` gets `allow` (BR27, AC33).
 
 ## List loading mode (user decision, FD04)
@@ -514,9 +515,10 @@ whose answer was lost follows DS-M07 with "Kirim Ulang" and the same `idempotenc
 | Version form, Dampak | section skeleton | "Isi Level, Target, dan Berlaku Mulai untuk melihat dampak." | "Dampak gagal dimuat. Perubahan tetap bisa disimpan." | route guard |
 | Approvals, Menunggu Saya | table skeleton | "Tidak ada perubahan yang menunggu Anda" | "Persetujuan gagal dimuat." + "Coba Lagi" | tab hidden |
 | Approvals, other tabs | table skeleton | "Belum ada perubahan" | same | tab hidden |
-| Workflows, Templates | table skeleton | "Belum ada workflow" / "Belum ada template" + "Ditambahkan oleh modul fitur." | "… gagal dimuat." + "Coba Lagi" | route guard |
+| Workflows | table skeleton | "Belum ada workflow" + "Workflow ditambahkan oleh modul fitur."; with a search: "Workflow tidak ditemukan" + reset | "Workflow gagal dimuat." + "Coba Lagi" | route guard |
+| Templates | table skeleton | "Belum ada template" + "Template ditambahkan oleh modul fitur."; with a search or Jenis: "Template tidak ditemukan" + reset | "Template gagal dimuat." + "Coba Lagi" | route guard |
 | Master data | table skeleton | "Belum ada <objek>" + "+ Tambah" when allowed; with a filter: "<Objek> tidak ditemukan" + reset | "… gagal dimuat." + "Coba Lagi" | route guard |
-| Company access dialog | field skeleton | "Belum ada perusahaan. Tambahkan perusahaan di Pengaturan › Data Master." | "Akses perusahaan gagal dimuat." + "Coba Lagi" | row menu hidden |
+| Company access dialog | field skeleton | "Belum ada perusahaan. Tambahkan perusahaan di Pengaturan › Data Master." | "Akses perusahaan gagal dimuat." + "Coba Lagi" | row menu hidden; a 403 on open or save closes the dialog with the toast "Anda tidak punya akses untuk mengatur akses perusahaan." |
 
 Success toasts (DS-W03): "Versi dijadwalkan", "Versi dikoreksi", "Versi dibatalkan", "Perubahan diajukan",
 "Perubahan disetujui", "Perubahan ditolak", "<Objek> ditambahkan", "<Objek> disimpan", "<Objek>

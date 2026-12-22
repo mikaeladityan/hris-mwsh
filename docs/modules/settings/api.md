@@ -13,6 +13,10 @@ lookup routes have no `RequirePerm` (ADR 0036 decision 8).
 
 Company scope (ADR 0035): a company-bound row outside the actor's scope answers 404 and is left out of
 lists. Company-bound scopes are `company`, `location`, and later `employee`.
+This applies to every read and write of this module: catalog versions, history, pending changes, master
+data, scope targets, and lookups. A version, history row, or pending change at a scope not bound to one
+company (global, division, position, employee type) is readable by every holder of `settings:read`
+(`flow.md` → Scope write rule, column Read).
 
 Empty values: an open end date is `"effective_to": null`. A global scope is `"scope_id": null`. A missing
 optional `note` is a missing key.
