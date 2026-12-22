@@ -3,15 +3,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { bffCall } from "@/lib/session-context.server";
 import { requireSessionMiddleware } from "@/lib/session.middleware";
+import { parseWorkHoursInput } from "./work-hours.input";
 import { runWorkHours } from "./work-hours.run";
-import type { WorkHoursRequest } from "./work-hours.values";
-
-/** The browser sends bodies without keys; the API checks every value, so the validator keeps only the known fields. */
-const workHoursInput = (data: WorkHoursRequest): WorkHoursRequest => ({ form_key: data.form_key, groups: data.groups });
 
 export const scheduleWorkHoursFn = createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])
-  .validator(workHoursInput)
+  // The browser sends bodies without keys; the validator checks the shape and the size, the API checks every value.
+  .validator(parseWorkHoursInput)
   .handler(({ data, context }) =>
     runWorkHours(
       {

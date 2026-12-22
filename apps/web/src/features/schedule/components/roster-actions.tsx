@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { ResponseScheduleBoardDTO, ScheduleCellValueDTO, ScheduleFindingDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ScheduleReasonSchema } from "@hris/shared/schedule/common.schema";
+import { newAttemptKey } from "../attempt-key";
 import { useActionScheduleRoster } from "../use.schedule-roster-actions";
 
 interface Props {
@@ -117,6 +118,7 @@ const CORRECTION_KINDS = ["Libur", "WFO", "WFA", "Ikut Pola Kerja"] as const;
 /** `Ubah Satu Hari` of a Terkunci head: any date of the period, with a reason (BR18, AC35 to AC38). */
 function CorrectionDialog({ board, dates }: { board: ResponseScheduleBoardDTO; dates: readonly string[] }) {
     const { correct } = useActionScheduleRoster();
+    const [attempt] = useState(newAttemptKey);
     const [open, setOpen] = useState(false);
     const [employeeId, setEmployeeId] = useState("");
     const [date, setDate] = useState("");
@@ -154,7 +156,9 @@ function CorrectionDialog({ board, dates }: { board: ResponseScheduleBoardDTO; d
                 confirmDisabled={employeeId === "" || date === "" || value === null || reasonProblem(reason) !== null}
                 onConfirm={async () => {
                     if (board.id === null || value === null) return;
-                    await correct.mutateAsync({ id: board.id, body: { idempotency_key: crypto.randomUUID(), employee_id: employeeId, work_date: date, value, reason: reason.trim() } });
+                    const content = { employee_id: employeeId, work_date: date, value, reason: reason.trim() };
+                    await correct.mutateAsync({ id: board.id, body: { idempotency_key: attempt.keyFor({ id: board.id, ...content }), ...content } });
+                    attempt.reset();
                     setOpen(false);
                 }}
             >
@@ -234,6 +238,7 @@ function ConfirmAction({ label, title, description, run, pending, primary }: { l
  */
 export function RosterStateActions({ board, dirty, dates }: Props) {
     const { approve, lock, revise } = useActionScheduleRoster();
+    const [reviseAttempt] = useState(newAttemptKey);
     const id = board.id;
     if (id === null || board.status === "DRAFT") {
         return (
@@ -259,7 +264,11 @@ export function RosterStateActions({ board, dirty, dates }: Props) {
                 <Can perm={PERMISSIONS.schedule.rosterLock}>
                     <CorrectionDialog board={board} dates={dates} />
                     {board.is_current !== false && (
-                        <ConfirmAction label="Buat Revisi" title="Buat revisi jadwal?" description="Revisi baru dibuat sebagai Konsep dari jadwal yang terkunci." pending={revise.isPending} run={() => revise.mutateAsync({ id, key: crypto.randomUUID() })} primary />
+                        <ConfirmAction label="Buat Revisi" title="Buat revisi jadwal?" description="Revisi baru dibuat sebagai Konsep dari jadwal yang terkunci." pending={revise.isPending} run={async () => {
+                                const revised = await revise.mutateAsync({ id, key: reviseAttempt.keyFor({ id }) });
+                                reviseAttempt.reset();
+                                return revised;
+                            }} primary />
                     )}
                 </Can>
             )}

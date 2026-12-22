@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { DatePickerField } from "@/components/ui/form/date-picker";
 import type { ResponseScheduleBoardDTO } from "@/lib/contract-types";
+import { newAttemptKey } from "../attempt-key";
 import { addDays } from "../roster-fill.logic";
 import { useActionScheduleRosterFill } from "../use.schedule-roster-fill";
 
@@ -25,7 +26,7 @@ export function RosterCopyDialog({ open, onOpenChange, board, locationId, dirty,
     const { copy, copyFirst } = useActionScheduleRosterFill();
     const [source, setSource] = useState<string | null>(null);
     const chosen = source ?? addDays(board.period_start, -(Math.round((Date.parse(board.period_end) - Date.parse(board.period_start)) / 86_400_000) + 1));
-    const keyRef = useState(() => crypto.randomUUID())[0];
+    const [attempt] = useState(newAttemptKey);
 
     return (
         <ConfirmDialog
@@ -42,7 +43,7 @@ export function RosterCopyDialog({ open, onOpenChange, board, locationId, dirty,
             onConfirm={async () => {
                 const done =
                     board.id === null || board.row_version === null
-                        ? await copyFirst.mutateAsync({ location_id: locationId, period_start: board.period_start, copy_previous: true, source_period_start: chosen, idempotency_key: keyRef }).catch(() => null)
+                        ? await copyFirst.mutateAsync({ location_id: locationId, period_start: board.period_start, copy_previous: true, source_period_start: chosen, idempotency_key: attempt.keyFor({ locationId, period: board.period_start, chosen }) }).catch(() => null)
                         : await copy
                               .mutateAsync({
                                   id: board.id,
@@ -56,6 +57,7 @@ export function RosterCopyDialog({ open, onOpenChange, board, locationId, dirty,
                               })
                               .catch(() => null);
                 if (done) {
+                    attempt.reset();
                     onOpenChange(false);
                     onDone();
                 }

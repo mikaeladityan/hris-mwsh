@@ -1,4 +1,4 @@
-import { useMemo, useReducer, useRef, useState } from "react";
+import { useMemo, useReducer, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { Can } from "@/components/auth/can";
@@ -27,6 +27,7 @@ import {
     weekDates,
     type CycleHeader,
 } from "../cycle-form.values";
+import { newAttemptKey } from "../attempt-key";
 import { boardReducer, initialBoardState, type PaletteValue } from "../roster-board.cells";
 import { useScheduleBoard, useScheduleCycle } from "../use.schedule";
 import { useActionScheduleCycle } from "../use.schedule-cycle";
@@ -59,7 +60,7 @@ function CycleFormBody({ cycle, canWrite }: BodyProps) {
     const [areaId, setAreaId] = useState<string | null>(null);
     const [week, setWeek] = useState("1");
     const [showProblems, setShowProblems] = useState(false);
-    const key = useRef(crypto.randomUUID());
+    const [attempt] = useState(newAttemptKey);
     const [headerDirty, setHeaderDirty] = useState(false);
 
     // The board of the location at the anchor gives the member candidates, the shifts of the palette, and the Area WFA names.
@@ -86,8 +87,11 @@ function CycleFormBody({ cycle, canWrite }: BodyProps) {
     const save = async () => {
         setShowProblems(true);
         if (problems.size > 0) return;
-        const saved = cycle ? await replace.mutateAsync({ id: cycle.id, body: toCycleReplaceRequest(header, state.cells, cycle.row_version) }).catch(() => null) : await create.mutateAsync(toCycleCreateRequest(header, state.cells, key.current)).catch(() => null);
+        const saved = cycle
+            ? await replace.mutateAsync({ id: cycle.id, body: toCycleReplaceRequest(header, state.cells, cycle.row_version) }).catch(() => null)
+            : await create.mutateAsync(toCycleCreateRequest(header, state.cells, attempt.keyFor(toCycleReplaceRequest(header, state.cells, 0)))).catch(() => null);
         if (!saved) return;
+        attempt.reset();
         guard.leaving.current = true;
         void navigate({ to: "/schedule/cycles/$id", params: { id: saved.id } });
     };

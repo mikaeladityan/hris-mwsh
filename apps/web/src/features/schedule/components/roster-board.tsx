@@ -13,6 +13,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import type { ResponseScheduleBoardDTO } from "@/lib/contract-types";
 import { formatCalendarDate } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
+import { newAttemptKey } from "../attempt-key";
 import { boardReducer, cellsFromEntries, datesOf, initialBoardState, skippedRows, toEntryInputs, type PaletteValue } from "../roster-board.cells";
 import { ROSTER_STATUS_LABELS } from "../schedule.labels";
 import { hasBoardFilter, type RosterBoardFilters } from "../roster-board.search";
@@ -60,7 +61,8 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
     const cycle = useScheduleCycle(filters.cycle_id);
     const cycleMembers = useMemo(() => (filters.cycle_id && cycle.data ? new Set(cycle.data.members.map((member) => member.id)) : null), [filters.cycle_id, cycle.data]);
     const [skipped, setSkipped] = useState(0);
-    const keys = useRef({ create: crypto.randomUUID(), save: crypto.randomUUID() });
+    const createKey = useRef(crypto.randomUUID());
+    const [attempt] = useState(newAttemptKey);
 
     const dates = useMemo(() => datesOf(board.period_start, board.period_end), [board.period_start, board.period_end]);
     const periodDays = dates.length;
@@ -93,12 +95,15 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
 
     const submit = async () => {
         const scopeIds = filtered ? new Set(visible.map((employee) => employee.id)) : undefined;
+        const entries = toEntryInputs(state.cells, scopeIds);
+        const scope = scopeIds ? { employee_ids: [...scopeIds], versions: [...scopeIds].map((id) => ({ employee_id: id, version: board.employee_versions[id] ?? "" })) } : undefined;
         const result = await save
             .mutateAsync({
                 board: { id: board.id, row_version: board.row_version, period_start: board.period_start, location_id: locationId },
-                entries: toEntryInputs(state.cells, scopeIds),
-                keys: keys.current,
-                scope: scopeIds ? { employee_ids: [...scopeIds], versions: [...scopeIds].map((id) => ({ employee_id: id, version: board.employee_versions[id] ?? "" })) } : undefined,
+                entries,
+                // The create body never changes for this board; the save key follows the payload, so a changed body never reuses a key (FS10).
+                keys: { create: createKey.current, save: attempt.keyFor({ entries, scope, row_version: board.row_version }) },
+                scope,
             })
             .catch((error: { status?: number; body?: unknown }) => {
                 if (error.status === 409 && /STALE_SCOPE/.test(JSON.stringify(error.body ?? ""))) setStale(true);
@@ -106,7 +111,7 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
             });
         if (!result) return;
         guard.leaving.current = true;
-        keys.current = { create: crypto.randomUUID(), save: crypto.randomUUID() };
+        attempt.reset();
         onReload();
     };
 
