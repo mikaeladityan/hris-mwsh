@@ -75,7 +75,7 @@ Group `schedule`. The self-service route and the three lookups need no key.
 | 409 | `INVALID_STATE` | A transition from the wrong state (BR13) |
 | 409 | `DOUBLE_ASSIGNMENT` | The employee already has an entry on that date in another roster (BR12) |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | Same key, other payload (S11) |
-| 422 | `START_BEGUN` | A version or assignment starts on a begun date (BR2, BR3) |
+| 422 | `START_BEGUN` | A version or assignment starts on a begun date, an assignment ends on a begun date, or a begun assignment is cancelled. A begun assignment can still end on a date that has not begun (BR2, BR3, AC56) |
 | 422 | `VALIDATION_ERROR` | Field rules: type fields, times, shift flags, 7 days, `substitute_*` both or none |
 | 422 | `BLOCK_FINDINGS` | Submit with a BLOCK finding (BR15); `details` lists them |
 | 422 | `WARN_REASON_REQUIRED` | A fired WARN rule has no reason (BR15) |
