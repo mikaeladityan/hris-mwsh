@@ -174,6 +174,11 @@ WHERE a.id = $1;
 -- name: GetAccountEmail :one
 SELECT email FROM accounts WHERE id = $1;
 
+-- name: ListAccountCompanyIds :many
+-- The companies on the access list of one account: the tags of an act-as start or end entry (BR-L1, BR-L8). An
+-- account with an empty list gives no row, so the entry stays untagged.
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id;
+
 -- name: ListActAsTargets :many
 -- BR4, BR5, BR13: the accounts the actor may act as, in one paged query (D09). The condition is the one
 -- of FindActAsTarget in platform/db. A non-system actor with no rank or no covered Division gets no call.

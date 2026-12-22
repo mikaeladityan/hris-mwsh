@@ -562,6 +562,32 @@ func (q *Queries) InsertSignature(ctx context.Context, arg InsertSignatureParams
 	return i, err
 }
 
+const listAccountCompanyIds = `-- name: ListAccountCompanyIds :many
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id
+`
+
+// The companies on the access list of one account: the tags of an act-as start or end entry (BR-L1, BR-L8). An
+// account with an empty list gives no row, so the entry stays untagged.
+func (q *Queries) ListAccountCompanyIds(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountCompanyIds, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var company_id string
+		if err := rows.Scan(&company_id); err != nil {
+			return nil, err
+		}
+		items = append(items, company_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActAsTargets = `-- name: ListActAsTargets :many
 SELECT a.id, a.email, u.first_name, u.last_name, d.name AS division_name, p.name AS position_name
 FROM accounts a
