@@ -365,6 +365,22 @@ SA hand-off (2026-12-22, solo mode, one holder for all positions):
 - SA executor: claude:opus (this session).
 - GitHub: milestone #10; phase issues SA #67, ARC #68, BE #69, FE #70, QA #71.
 
+## Planned delta: employee scope (hr-core)
+
+Status: `planned`. Source: [`employee`](../employee/README.md) BR18–BR19 and [`organization`](../organization/README.md) BR25–BR26. No code exists yet. This delta does not change a BR or AC above until the plan of `hr-core` approves it.
+
+| Item | Delta |
+|---|---|
+| Column `employee_id` | New column on `settings_parameter_versions` and `settings_changes`, FK to `employees` (RESTRICT) |
+| Scope CHECK | The migration that refuses `scope_level = 'employee'` (`00003_settings.sql`) is replaced. The CHECK accepts `employee` only with `employee_id` set |
+| `scope_key` and EXCLUDE index | The generated column `scope_key` and the `EXCLUDE USING gist` index are rebuilt to include `employee_id` |
+| Reader subject | The subject has `employee_id`. Division, position, location, company, and employee type come from the effective assignment on the business date (organization BR26) |
+| Impact preview | The note "Jumlah karyawan tersedia setelah modul Data Karyawan dibuat" becomes `employee_count` for company, location, and employee type scopes |
+| Level select | "Karyawan" appears in the level options and the scope target search |
+| Master data `$list` | Three new values: `work-arrangements`, `assignment-types`, `status-change-reasons`, under the existing keys |
+| Parameter catalog | New keys: `employee.number.format`, `employee.required_fields`, `organization.assignment.priority`, `organization.contract.expiry_window_days`, `organization.assignment.backdate_max_days`, `organization.contract.fixed_term_max_years` |
+| `ui.md` | The lines that hide "Karyawan" (level filter, level select, impact note) change in the same plan |
+
 ## Open questions
 
 - None.

@@ -1,0 +1,100 @@
+# Employee — Data
+
+Source of truth after migration: the goose files in `apps/api/migrations/` and the sqlc queries in
+`apps/api/internal/modules/employee/queries.sql`. This file shows the tables and the decisions,
+not every column type. Global ERD: `apps/api/docs/DATABASE.md`. Tables of the assignments and contracts are in
+[`organization/data.md`](../organization/data.md). Every item is `planned`.
+
+## Model
+
+```mermaid
+erDiagram
+    COMPANIES ||--o{ EMPLOYEES : employs
+    ACCOUNTS ||--o| EMPLOYEES : "logs in as"
+    EMPLOYEES ||--o{ EMPLOYEE_STATUS_HISTORY : records
+    EMPLOYEES ||--o{ EMPLOYEE_CREATE_REQUESTS : "idempotency of"
+    REFERENCE_LIST_ITEMS ||--o{ EMPLOYEE_STATUS_HISTORY : "reason"
+    EMPLOYEES ||--o{ EMPLOYEE_ASSIGNMENTS : "see organization"
+    EMPLOYEES {
+        text id PK
+        text employee_number UK
+        text company_id FK
+        text account_id FK "unique, null only when CANCELLED"
+        enum status
+        date join_date
+    }
+    EMPLOYEE_STATUS_HISTORY {
+        text id PK
+        text employee_id FK
+        enum from_status
+        enum to_status
+        text reason_id FK
+    }
+```
+
+## Tables
+
+| Table | Purpose | Key constraints | Indexes | Migration file | Status |
+|---|---|---|---|---|---|
+| `employees` | The employee record (BR1–BR5, BR20) | PK `id`; `UNIQUE (employee_number)`; `UNIQUE (account_id)`; FK `company_id` RESTRICT; FK `account_id` RESTRICT; `CHECK (status = 'CANCELLED' OR account_id IS NOT NULL)`; no column for NIK, bank, tax, health, or salary | `(company_id, status)`; trigram GIN on `full_name`; `(join_date)` partial `WHERE status = 'PRE_ONBOARDING'` for the start job | `apps/api/migrations/<NNNNN>_employee.sql` | planned |
+| `employee_status_history` | Append-only status history (BR6) | FK `employee_id` RESTRICT; composite FK (`reason_kind`, `reason_id`) to `reference_list_items` with `CHECK (reason_kind = 'status_change_reason')`; trigger refuses UPDATE and DELETE (as `settings_history`); `actor_account_id` has no FK, with the actor name stored | `(employee_id, created_at DESC)` | same file | planned |
+| `employee_create_requests` | Idempotency of the create (S11, BR8) | `UNIQUE (actor_account_id, idempotency_key)`; `request_hash`; FK `employee_id` RESTRICT | the unique key | same file | planned |
+| `accounts` (existing, `user`) | Adds the flag `must_change_password boolean NOT NULL DEFAULT false` (BR10, BR23) | – | – | `apps/api/migrations/<NNNNN>_accounts_must_change_password.sql` | planned |
+| `employee_number_seq` | A Postgres sequence for the number (BR3) | – | – | same file as `employees` | planned |
+
+An account created by the User menu keeps the flag false. A password reset of the User menu does not set it.
+
+## Queries
+
+| Query (sqlc name) | Used by | Notes (lock, join, page) | Status |
+|---|---|---|---|
+| `ListEmployees`, `CountEmployees` | list | Joins the effective primary assignment as of today (organization table, read-only); `ANY(@company_ids)` for the scope; stable order tie-break by `id` (D10) | planned |
+| `GetEmployee` | detail, state change | Joins the account (email, status) | planned |
+| `LockEmployee` | state change | `FOR UPDATE` after the account session lock (lock order in `flow.md`) | planned |
+| `InsertEmployee`, `InsertCreateRequest` | create | `INSERT … ON CONFLICT DO NOTHING RETURNING` for the request row | planned |
+| `TransitionEmployee` | state change, start job | `UPDATE … SET status = @to WHERE id = @id AND status = @from` and a row count check (D12) | planned |
+| `InsertStatusHistory` | state change, start job | – | planned |
+| `ListStatusHistory` | tab Riwayat Status | One query, no loop (D09) | planned |
+| `ListEmployeesToStart` | start job | `WHERE status = 'PRE_ONBOARDING' AND join_date <= @today` | planned |
+| `NextEmployeeNumber` | create | `SELECT nextval('employee_number_seq')`; the service formats it with the prefix and width of the parameter | planned |
+
+## Enums
+
+| Database enum | Spec enum (`packages/contract/openapi/components/employee.yaml`) | Values | Status |
+|---|---|---|---|
+| `employee_status` | `EmployeeStatus` | `DRAFT`, `PRE_ONBOARDING`, `ACTIVE`, `SUSPENDED`, `OFFBOARDING`, `INACTIVE`, `CANCELLED` | planned |
+| `gender` | `Gender` | `MALE`, `FEMALE` | planned |
+
+`bun run check:parity` fails when the two lists differ. The gender values are an ASSUMPTION (A6 below); the plan confirms them.
+
+## Reference list kinds (Settings master data)
+
+| Kind | Seeds | Managed in | Status |
+|---|---|---|---|
+| `status_change_reason` | none by the product; the deployment adds its reasons. One technical item `START_DATE` ("Tanggal bergabung tiba") for the start job | Settings master data screen `status-change-reasons` | planned |
+
+## Normalization
+
+| Table | Determinants | Check | Form |
+|---|---|---|---|
+| `employees` | `id`, `employee_number`, `account_id` | Each column depends on the employee; the company name and the account email are read by join, not stored | BCNF |
+| `employee_status_history` | `id` | Reason name is read by join; actor name is stored because the actor may be deleted later | BCNF (one stored derived value, named) |
+| `employee_create_requests` | `(actor_account_id, idempotency_key)` | `request_hash` is derived and stored on purpose (S11) | BCNF |
+
+## Delete strategy (D11)
+
+| Table | Strategy | Archive / retention | Reason |
+|---|---|---|---|
+| `employees` | never hard delete; status `INACTIVE` or `CANCELLED` | kept; the retention window waits for OD-011 (HR, Legal) | Audit and later modules refer to the id |
+| `employee_status_history` | never (append-only, S17) | follows `employees` | Audit |
+| `employee_create_requests` | hard delete after 90 days by the existing retention pattern (plan task) | 90 days | A key older than a day is never replayed; the row only needs to outlive client retries |
+| `accounts` of a CANCELLED employee | hard delete in the state change transaction | – | The account never worked (BR12) |
+
+## Data rules
+
+- Exactly one account per employee, one employee per account: `UNIQUE (account_id)` and the CHECK above (BR1).
+- The number is unique: `UNIQUE (employee_number)`; no UPDATE path sets it (BR3).
+- The company never changes: no query updates `company_id` (BR4).
+- A transition is a conditional UPDATE; the history row is in the same transaction (D12, BR6).
+- The activity log line holds the number, the id, and field names only (BR17).
+- ASSUMPTION A6 (design): gender has the values MALE and FEMALE only, the minimum that the form and the contract need now. The plan confirms the set with HR. [Guessing]
