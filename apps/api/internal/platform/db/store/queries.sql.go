@@ -142,6 +142,31 @@ func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) 
 	return err
 }
 
+const insertActivityCompanies = `-- name: InsertActivityCompanies :exec
+INSERT INTO logging_activities (email, activity, description, company_id)
+SELECT $1, $2::"LogActivities", $3, c.company_id
+FROM unnest($4::text[]) AS c(company_id)
+`
+
+type InsertActivityCompaniesParams struct {
+	Email       string
+	Activity    LogActivities
+	Description string
+	CompanyIds  []string
+}
+
+// One activity log entry per company, in one statement (activity-log BR-L1, plan N4). The caller passes
+// distinct, non-empty company ids and cuts the description to the 255 characters of the column.
+func (q *Queries) InsertActivityCompanies(ctx context.Context, arg InsertActivityCompaniesParams) error {
+	_, err := q.db.Exec(ctx, insertActivityCompanies,
+		arg.Email,
+		arg.Activity,
+		arg.Description,
+		arg.CompanyIds,
+	)
+	return err
+}
+
 const insertNotification = `-- name: InsertNotification :many
 INSERT INTO notifications (id, slug, account_id, title, message, link)
 SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, $1::text, $2::text, $3::text

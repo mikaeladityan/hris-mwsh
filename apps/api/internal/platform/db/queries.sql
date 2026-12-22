@@ -62,6 +62,13 @@ WHERE a.id = sqlc.arg(target_id)
 INSERT INTO logging_activities (email, activity, description)
 VALUES (sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(description));
 
+-- name: InsertActivityCompanies :exec
+-- One activity log entry per company, in one statement (activity-log BR-L1, plan N4). The caller passes
+-- distinct, non-empty company ids and cuts the description to the 255 characters of the column.
+INSERT INTO logging_activities (email, activity, description, company_id)
+SELECT sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(description), c.company_id
+FROM unnest(sqlc.arg(company_ids)::text[]) AS c(company_id);
+
 -- name: ReadCompanyScope :many
 -- ADR 0035 §4: the company ids on the access list of one account (platform/rbac). The caller decides
 -- the all-companies case from the permission key and never reaches this query for it. An act-as

@@ -121,9 +121,17 @@ type ListActivityLogsParams struct {
 	Take     int32
 }
 
+type ListActivityLogsRow struct {
+	ID          int32
+	Email       string
+	Activity    LogActivities
+	Description string
+	CreatedAt   pgtype.Timestamp
+}
+
 // Newest first. The order ends with the unique id, so a page boundary never repeats or skips a row
 // with an equal created_at (BR7). The filters are optional: a NULL parameter turns its filter off.
-func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsParams) ([]LoggingActivity, error) {
+func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsParams) ([]ListActivityLogsRow, error) {
 	rows, err := q.db.Query(ctx, listActivityLogs,
 		arg.Activity,
 		arg.Email,
@@ -137,9 +145,9 @@ func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsPara
 		return nil, err
 	}
 	defer rows.Close()
-	items := []LoggingActivity{}
+	items := []ListActivityLogsRow{}
 	for rows.Next() {
-		var i LoggingActivity
+		var i ListActivityLogsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Email,
