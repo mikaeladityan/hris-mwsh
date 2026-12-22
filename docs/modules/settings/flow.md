@@ -57,6 +57,9 @@ Lock order (D14). Every path takes its locks in this order, so no two paths wait
 An approval reads the change without a lock to learn its target and scope, takes lock 1, then runs
 `DecideChangeStep`. The expiry job and a reject take no scope lock; they change only the change row with a
 conditional `UPDATE … WHERE status = 'pending'`.
+A reject and the expiry job wait on no lock after the change row, so they cannot close a wait cycle. When
+an approval holds the scope lock and waits on a change row that a reject holds, the reject commits first.
+The approval's `DecideChangeStep` then updates 0 rows and answers 409 (BR17).
 
 ## Pending change lifecycle
 
