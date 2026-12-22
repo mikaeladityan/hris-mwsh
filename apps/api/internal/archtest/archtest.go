@@ -39,6 +39,9 @@ const (
 	RuleStoreIsLowestLayer          = "store-is-lowest-layer"
 	RuleNothingImportsCmd           = "nothing-imports-cmd"
 	RuleNoHTTPFramework             = "no-http-framework"
+	// ADR 0038: sub-packages of a module.
+	RuleSubpackageImportsCoreAndStoreOnly = "subpackage-imports-core-and-store-only"
+	RuleSubpackageIsPrivateToModule       = "subpackage-is-private-to-module"
 )
 
 // frameworkPrefixes lists HTTP frameworks and routers outside net/http (BR11, AC12).
@@ -86,6 +89,23 @@ func moduleOf(modulePath, importPath string) string {
 	return name
 }
 
+// subOf returns the module and the sub-package name of an import path under internal/modules.
+// "x/internal/modules/employee/importer/x" has the module "employee" and the sub-package "importer".
+// The module root and an empty path give the sub-package "".
+func subOf(modulePath, importPath string) (module, sub string) {
+	module = moduleOf(modulePath, importPath)
+	if module == "" {
+		return "", ""
+	}
+	rest := strings.TrimPrefix(importPath, modulePath+"/internal/modules/"+module)
+	rest = strings.TrimPrefix(rest, "/")
+	sub, _, _ = strings.Cut(rest, "/")
+	return module, sub
+}
+
+// isSharedSub reports the sub-packages that every other sub-package of a module may import (ADR 0038).
+func isSharedSub(sub string) bool { return sub == "core" || sub == "store" }
+
 func isStore(modulePath, importPath string) bool {
 	rest := strings.TrimPrefix(importPath, modulePath+"/internal/modules/")
 	return strings.HasSuffix(rest, "/store")
@@ -120,6 +140,7 @@ func Check(modulePath string, pkgs []Package) []Violation {
 			if fromModule != "" && isStore(modulePath, p.ImportPath) && toModule == fromModule && !isStore(modulePath, imp) {
 				out = append(out, Violation{RuleStoreIsLowestLayer, p.ImportPath, imp})
 			}
+			out = append(out, subpackageViolations(modulePath, p.ImportPath, imp)...)
 			if (fromPlatform || fromModule != "") && under(modulePath, imp, "cmd") {
 				out = append(out, Violation{RuleNothingImportsCmd, p.ImportPath, imp})
 			}
@@ -132,6 +153,27 @@ func Check(modulePath string, pkgs []Package) []Violation {
 				out = append(out, Violation{RuleNoHTTPFramework, p.ImportPath, dep})
 			}
 		}
+	}
+	return out
+}
+
+// subpackageViolations applies the two sub-package rules of ADR 0038 to one import.
+func subpackageViolations(modulePath, from, imp string) []Violation {
+	fromModule, fromSub := subOf(modulePath, from)
+	toModule, toSub := subOf(modulePath, imp)
+	if toModule == "" {
+		return nil
+	}
+	var out []Violation
+	// A sub-package imports only the shared core and store of its module: not the root, not a sibling.
+	// A store has its own rule, store-is-lowest-layer.
+	if fromModule == toModule && fromSub != "" && fromSub != "store" && toSub != fromSub && !isSharedSub(toSub) {
+		out = append(out, Violation{RuleSubpackageImportsCoreAndStoreOnly, from, imp})
+	}
+	// Outside its module, only store is importable. The rule module-never-imports-module already
+	// flags another module; this rule also covers internal/app, cmd, and platform.
+	if fromModule != toModule && toSub != "" && toSub != "store" {
+		out = append(out, Violation{RuleSubpackageIsPrivateToModule, from, imp})
 	}
 	return out
 }
