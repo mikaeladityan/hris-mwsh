@@ -77,7 +77,7 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 
 | Element | Data shown | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
-| Table | Employee number, name, contract type, last day, days left | Open the employee | `GET /api/app/organization/organization/contracts/expiring` | `employee:read` | AC30–AC32 |
+| Table | Employee number, name, contract type, last day, days left | Open the employee | `GET /api/app/organization/contracts/expiring` | `employee:read` | AC30–AC32 |
 | Filters | Window in days (default W), company | Filter | same | `employee:read` | AC32 |
 
 ### Data Master `Jenis Kontrak`

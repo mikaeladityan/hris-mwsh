@@ -48,7 +48,8 @@ Requires the `btree_gist` extension (Settings already uses it for `settings_para
 | `ManagerChainCycle` | assignment create | `WITH RECURSIVE` up the manager chain on the start date; per-company advisory lock first | implemented |
 | `ListExpiringContracts`, `ListContractsExpiringIn` | worklist, job | `ANY(@company_ids)`; stable order by `last_day, id` | implemented |
 | `ListJabatanSyncCandidates` | sync job | Employees whose effective primary pair differs from the account Jabatan | implemented |
-| `LookupDivisions`, `LookupPositions` | lookups | Selects `id, name, active` only; the service leaves out protected positions (`rbac.IsProtectedRole`, BR24) | implemented |
+| `LookupDivisions` | lookups | Selects `id, name, active` only | implemented |
+| `LookupPositionRoles` | lookups | Selects the position `id, name` with each Role slug and its `is_system` flag, ordered by position; the service leaves out a position whose every Role is protected (`rbac.IsProtectedRole`, BR24) | implemented |
 
 ## Reference list kinds and Settings keys
 

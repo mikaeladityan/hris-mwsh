@@ -19,8 +19,8 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 | POST | `/contract-types` | `master-data:manage` | `Jenis Kontrak` panel | 201; 409 on duplicate name. There is no `GET /contract-types`: reads use the lookup above | AC22 |
 | PATCH | `/contract-types/{id}` | `master-data:manage` | `Jenis Kontrak` panel | 409 when the category changes and the type is used | AC22 |
 | DELETE | `/contract-types/{id}` | `master-data:manage` | `Jenis Kontrak` | 409 when used | AC23 |
-| GET | `/lookups/divisions` | none (active account) | Assignment page, `employee/ui.md` form | Fields: `id`, `name`, `active` only. Protected positions (`rbac.IsProtectedRole`: a developer Role or a system position) are left out (BR24) | AC35 |
-| GET | `/lookups/positions` | none (active account) | same | Same fields; no `rank`, no permission data | AC35 |
+| GET | `/lookups/divisions` | none (active account) | Assignment page, `employee/ui.md` form | Fields: `id`, `name`, `active` only | AC35 |
+| GET | `/lookups/positions` | none (active account) | same | Same fields; no `rank`, no permission data. A position whose every Role is protected (`rbac.IsProtectedRole`: the developer Role or a Role on a system position) is left out (BR24). A position with no Role stays | AC35 |
 
 There is no edit endpoint for an assignment or a contract (BR8, AC10).
 
