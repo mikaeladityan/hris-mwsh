@@ -1,16 +1,8 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { ChangePasswordPage } from "@/features/me/change-password/components/change-password-page";
 
-// Route shell (T33). Authenticated-only: the shell guard of `(application)/route.tsx` is the only guard (BR23).
-// T37 replaces the component with the form of `employee/ui.md`.
+// Authenticated-only: the shell guard of `(application)/route.tsx` is the only guard (BR23). A flagged session may
+// stay here; every other route sends it back (`resolveShell`).
 export const Route = createFileRoute("/(application)/change-password/")({
-    component: ChangePasswordShell,
+    component: ChangePasswordPage,
 });
-
-function ChangePasswordShell() {
-    return (
-        <section>
-            <h1>Ganti Kata Sandi</h1>
-            <Link to="/">Beranda</Link>
-        </section>
-    );
-}
