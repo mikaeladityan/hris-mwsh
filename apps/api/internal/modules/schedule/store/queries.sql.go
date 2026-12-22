@@ -170,6 +170,26 @@ func (q *Queries) CopyEntriesFromPrevious(ctx context.Context, arg CopyEntriesFr
 	return count, err
 }
 
+const copyRosterEntries = `-- name: CopyRosterEntries :exec
+INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, period_no, shift_id, pattern_version_id, is_day_off,
+                                     work_mode, wfa_area_id, updated_at)
+SELECT $1::text, x.employee_id, x.work_date, x.period_no, x.shift_id, x.pattern_version_id, x.is_day_off,
+       x.work_mode, x.wfa_area_id, now()
+FROM schedule_roster_entries x
+WHERE x.roster_id = $2::text
+`
+
+type CopyRosterEntriesParams struct {
+	RosterID string
+	SourceID string
+}
+
+// Copies every entry of the source revision into the new revision (BR16). Both rows hold the same pattern version.
+func (q *Queries) CopyRosterEntries(ctx context.Context, arg CopyRosterEntriesParams) error {
+	_, err := q.db.Exec(ctx, copyRosterEntries, arg.RosterID, arg.SourceID)
+	return err
+}
+
 const countAssignments = `-- name: CountAssignments :one
 SELECT count(*) FROM (
   SELECT (CASE WHEN a.cancelled_at IS NOT NULL THEN 'CANCELLED'
@@ -634,6 +654,60 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) er
 	return err
 }
 
+const insertRevision = `-- name: InsertRevision :one
+INSERT INTO schedule_rosters (location_id, period_start, period_end, revision_no, revision_kind, status, previous_revision_id,
+                              is_current, pattern_version_id, pattern_type, correction_reason, locked_at, locked_by_account_id,
+                              created_by_account_id, updated_by_account_id, updated_at)
+SELECT s.location_id, s.period_start, s.period_end,
+       (SELECT max(m.revision_no) + 1 FROM schedule_rosters m WHERE m.location_id = s.location_id AND m.period_start = s.period_start),
+       $1::text::schedule_revision_kind,
+       CASE WHEN $1::text = 'CORRECTION' THEN 'LOCKED' ELSE 'DRAFT' END::schedule_roster_status,
+       s.id, $1::text = 'CORRECTION', s.pattern_version_id, s.pattern_type,
+       NULLIF($2::text, ''),
+       CASE WHEN $1::text = 'CORRECTION' THEN now() END,
+       CASE WHEN $1::text = 'CORRECTION' THEN $3::text END,
+       $3::text, $3::text, now()
+FROM schedule_rosters s
+WHERE s.id = $4::text
+RETURNING id, revision_no, status::text AS status, is_current, row_version
+`
+
+type InsertRevisionParams struct {
+	Kind      string
+	Reason    string
+	AccountID string
+	SourceID  string
+}
+
+type InsertRevisionRow struct {
+	ID         string
+	RevisionNo int32
+	Status     string
+	IsCurrent  bool
+	RowVersion int32
+}
+
+// The next revision of the chain, a copy of the source head. A NORMAL revision is a DRAFT. A CORRECTION is LOCKED and
+// current at once and holds the reason (BR18); the caller clears the old current row first. The unique indexes of
+// one open revision and one current revision refuse a race (BR33).
+func (q *Queries) InsertRevision(ctx context.Context, arg InsertRevisionParams) (InsertRevisionRow, error) {
+	row := q.db.QueryRow(ctx, insertRevision,
+		arg.Kind,
+		arg.Reason,
+		arg.AccountID,
+		arg.SourceID,
+	)
+	var i InsertRevisionRow
+	err := row.Scan(
+		&i.ID,
+		&i.RevisionNo,
+		&i.Status,
+		&i.IsCurrent,
+		&i.RowVersion,
+	)
+	return i, err
+}
+
 const insertRoster = `-- name: InsertRoster :one
 INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, pattern_type, created_by_account_id,
                               updated_by_account_id, updated_at)
@@ -712,14 +786,16 @@ FROM (
     AND ($2::text = '' OR NOT EXISTS (
           SELECT 1 FROM schedule_roster_entries p
           WHERE p.roster_id = $2::text AND p.employee_id = x.employee_id AND p.work_date = x.work_date
-            AND p.is_day_off = x.is_day_off AND COALESCE(p.shift_id, '') = COALESCE(x.shift_id, '')))
+            AND p.period_no = x.period_no AND p.is_day_off = x.is_day_off AND COALESCE(p.shift_id, '') = COALESCE(x.shift_id, '')
+            AND p.work_mode IS NOT DISTINCT FROM x.work_mode AND COALESCE(p.wfa_area_id, '') = COALESCE(x.wfa_area_id, '')))
   UNION
   SELECT DISTINCT p.employee_id FROM schedule_roster_entries p
   WHERE $2::text <> '' AND p.roster_id = $2::text
     AND NOT EXISTS (
           SELECT 1 FROM schedule_roster_entries x
           WHERE x.roster_id = $1::text AND x.employee_id = p.employee_id AND x.work_date = p.work_date
-            AND x.is_day_off = p.is_day_off AND COALESCE(x.shift_id, '') = COALESCE(p.shift_id, ''))
+            AND x.period_no = p.period_no AND x.is_day_off = p.is_day_off AND COALESCE(x.shift_id, '') = COALESCE(p.shift_id, '')
+            AND x.work_mode IS NOT DISTINCT FROM p.work_mode AND COALESCE(x.wfa_area_id, '') = COALESCE(p.wfa_area_id, ''))
 ) a
 ON CONFLICT DO NOTHING
 RETURNING employee_id
@@ -2163,6 +2239,25 @@ func (q *Queries) LookupEmployees(ctx context.Context, arg LookupEmployeesParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const openRevisionOfChain = `-- name: OpenRevisionOfChain :one
+SELECT id FROM schedule_rosters
+WHERE location_id = $1::text AND period_start = $2::date
+  AND status IN ('DRAFT', 'SUBMITTED', 'APPROVED')
+`
+
+type OpenRevisionOfChainParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+// The one open revision (DRAFT, SUBMITTED, or APPROVED) of a chain (BR33).
+func (q *Queries) OpenRevisionOfChain(ctx context.Context, arg OpenRevisionOfChainParams) (string, error) {
+	row := q.db.QueryRow(ctx, openRevisionOfChain, arg.LocationID, arg.PeriodStart)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const previousRoster = `-- name: PreviousRoster :one

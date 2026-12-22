@@ -14,20 +14,21 @@ import (
 )
 
 const (
-	keyPeriodDays    = "schedule.roster.period_days"
-	keyStartWeekday  = "schedule.roster.start_weekday"
-	keyConflictRules = "schedule.conflict.rules"
-	keyWorkModeMap   = "schedule.work_mode.by_arrangement"
-	keyRestHours     = "schedule.rest.min_hours_between_shifts"
-	keyRestWindow    = "schedule.rest.weekly_window_days"
-	keyRestDaysOff   = "schedule.rest.weekly_days_off"
+	keyPeriodDays     = "schedule.roster.period_days"
+	keyStartWeekday   = "schedule.roster.start_weekday"
+	keyCorrectionDays = "schedule.roster.correction_max_days"
+	keyConflictRules  = "schedule.conflict.rules"
+	keyWorkModeMap    = "schedule.work_mode.by_arrangement"
+	keyRestHours      = "schedule.rest.min_hours_between_shifts"
+	keyRestWindow     = "schedule.rest.weekly_window_days"
+	keyRestDaysOff    = "schedule.rest.weekly_days_off"
 )
 
 // rosterSettings seeds the two period parameters: Monday start, and a period of 7 days, changed to 14 days from
 // changeFrom when it is not empty (AC31).
 func (e *env) rosterSettings(changeFrom string) {
 	e.t.Helper()
-	keys := []string{keyPeriodDays, keyStartWeekday, keyConflictRules, keyRestHours, keyRestWindow, keyRestDaysOff, keyWorkModeMap}
+	keys := []string{keyPeriodDays, keyStartWeekday, keyConflictRules, keyRestHours, keyRestWindow, keyRestDaysOff, keyWorkModeMap, keyCorrectionDays}
 	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = ANY($1::text[])`, keys)
 	e.exec(`DELETE FROM settings_parameters WHERE key = ANY($1::text[])`, keys)
 	for _, k := range keys {
@@ -47,6 +48,7 @@ func (e *env) rosterSettings(changeFrom string) {
 			VALUES ($1, 'global', $2::jsonb, $3::date, $4::date, now())`, key, value, from, end)
 	}
 	version(keyStartWeekday, "1", "2020-01-01", "")
+	version(keyCorrectionDays, "7", "2020-01-01", "")
 	version(keyWorkModeMap, "{}", "2020-01-01", "")
 	version(keyRestHours, "11", "2020-01-01", "")
 	version(keyRestWindow, "7", "2020-01-01", "")
