@@ -155,7 +155,6 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const buttonNames = () => screen.queryAllByRole("button").map((b) => b.textContent?.trim());
 const has = (name: string) => screen.queryByRole("button", { name }) !== null || screen.queryByRole("link", { name }) !== null;
 
 describe("header actions by status (DS-B01)", () => {
@@ -193,7 +192,10 @@ describe("header actions by status (DS-B01)", () => {
   it.each(["SUPERSEDED", "ARCHIVED"] as const)("a %s version shows no action", (status) => {
     mocks.detail = detailOf(versionOf(status));
     renderDetail();
-    expect(buttonNames().filter((name) => name && !/^v\d|Semua|Belum konfirmasi/.test(name))).toEqual([]);
+    // The table toolbar has its own buttons ("Kolom"); the header actions are the seven named ones.
+    for (const action of ["Terbitkan", "Ubah", "Hapus Draf", "Buat Koreksi", "Akhiri Sekarang", "Arsipkan", "Batalkan Jadwal"]) {
+      expect(has(action), action).toBe(false);
+    }
   });
 
   it("shows each action only with its key (FS01)", () => {

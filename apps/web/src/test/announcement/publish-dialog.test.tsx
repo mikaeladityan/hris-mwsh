@@ -38,6 +38,14 @@ import {
   REACKNOWLEDGE_WARNING,
 } from "@/features/announcement/components/publish-dialog";
 
+// The Radix dialog and radio group need these in jsdom.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+Element.prototype.scrollIntoView ??= () => undefined;
+
 const fakeWrite = () => ({
   submit: vi.fn().mockResolvedValue({ sent: true, response: {} }),
   resend: vi.fn().mockResolvedValue({ sent: true, response: {} }),
