@@ -678,6 +678,44 @@ func TestTheHistoryListShowsTheSnapshotAndHidesCompaniesOutOfScope(t *testing.T)
 	_ = global
 }
 
+// S05: the history list is fail-closed. A row of the `employee` level has no company link yet (the Employee
+// record module adds it), so only an actor with `company:access:all` sees it. The versions table refuses the
+// level; the history table accepts it, so the test writes the row directly.
+func TestAnEmployeeLevelHistoryRowIsVisibleOnlyWithTheAllCompaniesKey(t *testing.T) {
+	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
+	key := e.maxItems()
+	maker := e.maker()
+	companyX := e.company("CX", "Company X", true)
+	e.created(maker, key, e.versionBody("company", companyX, 6, "2027-04-01", "X change"))
+	if _, err := e.pool.Exec(context.Background(), `
+		INSERT INTO settings_history (target_type, target_key, action, scope_level, scope_key, scope_label, reason, maker_id, maker_email)
+		VALUES ('parameter', $1, 'create', 'employee', 'employee:5a1b2c3d-0000-4000-8000-0000000000e1', 'Employee row', 'Employee change', $2, $3)`,
+		key, maker.ID, maker.Email); err != nil {
+		t.Fatal(err)
+	}
+
+	reasonsOf := func(token string) (map[string]bool, int) {
+		rec := e.do(http.MethodGet, "/api/app/settings/history?target_type=parameter&target_key="+key, token, nil)
+		wantStatus(t, rec, http.StatusOK)
+		var list contract.ResponseSettingsHistoryList
+		strictData(t, rec, &list)
+		reasons := map[string]bool{}
+		for _, item := range list.Items {
+			reasons[item.Reason] = true
+		}
+		return reasons, int(list.Total)
+	}
+
+	scoped, scopedTotal := reasonsOf(e.companyMaker(companyX).Token)
+	if scoped["Employee change"] || !scoped["X change"] || scopedTotal != 1 {
+		t.Fatalf("company actor: reasons %v total %d, want the X change only", scoped, scopedTotal)
+	}
+	all, allTotal := reasonsOf(maker.Token)
+	if !all["Employee change"] || !all["X change"] || allTotal != 2 {
+		t.Fatalf("all-companies actor: reasons %v total %d, want both rows", all, allTotal)
+	}
+}
+
 // ---- Impact (BR33) ----------------------------------------------------------------------------------------------
 
 func impactPath(key, level, scopeID, from string) string {

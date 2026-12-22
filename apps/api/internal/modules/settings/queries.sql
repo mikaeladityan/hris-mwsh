@@ -352,7 +352,7 @@ SELECT id, parameter_key, scope_level, value, effective_from, effective_to, crea
 FROM v
 WHERE (sqlc.narg(scope_id)::text IS NULL OR scope_id = sqlc.narg(scope_id)::text)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
-  AND (sqlc.arg(scope_all)::boolean OR scope_level NOT IN ('company', 'location')
+  AND (sqlc.arg(scope_all)::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
        OR row_company_id = ANY(sqlc.arg(company_ids)::text[]))
 ORDER BY effective_from DESC, id ASC
 LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
@@ -383,7 +383,7 @@ SELECT count(*)::int AS total
 FROM v
 WHERE (sqlc.narg(scope_id)::text IS NULL OR scope_id = sqlc.narg(scope_id)::text)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
-  AND (sqlc.arg(scope_all)::boolean OR scope_level NOT IN ('company', 'location')
+  AND (sqlc.arg(scope_all)::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
        OR row_company_id = ANY(sqlc.arg(company_ids)::text[]));
 
 -- name: GetVersionHead :one
@@ -574,7 +574,7 @@ LEFT JOIN users mu ON mu.account_id = h.maker_id
 LEFT JOIN users cu ON cu.account_id = h.checker_id
 WHERE (sqlc.narg(target_type)::settings_target_type IS NULL OR h.target_type = sqlc.narg(target_type)::settings_target_type)
   AND (sqlc.narg(target_key)::text IS NULL OR h.target_key = sqlc.narg(target_key)::text)
-  AND (sqlc.arg(scope_all)::boolean OR h.scope_level NOT IN ('company', 'location')
+  AND (sqlc.arg(scope_all)::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
        OR COALESCE(c.id, l.company_id) = ANY(sqlc.arg(company_ids)::text[]))
 ORDER BY h.created_at DESC, h.id ASC
 LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
@@ -586,7 +586,7 @@ LEFT JOIN companies c ON h.scope_level = 'company' AND c.id = split_part(h.scope
 LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scope_key, ':', 2)
 WHERE (sqlc.narg(target_type)::settings_target_type IS NULL OR h.target_type = sqlc.narg(target_type)::settings_target_type)
   AND (sqlc.narg(target_key)::text IS NULL OR h.target_key = sqlc.narg(target_key)::text)
-  AND (sqlc.arg(scope_all)::boolean OR h.scope_level NOT IN ('company', 'location')
+  AND (sqlc.arg(scope_all)::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
        OR COALESCE(c.id, l.company_id) = ANY(sqlc.arg(company_ids)::text[]));
 
 -- Workflows (BR21, BR22) ---------------------------------------------------------------------------------
