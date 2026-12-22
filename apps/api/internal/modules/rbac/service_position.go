@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbacadmin"
 )
 
 // ListPositions lists the Positions by rank (system Positions, which have no rank, last) with the
@@ -58,35 +60,19 @@ func assertPositionNameFree(ctx context.Context, q *store.Queries, name string, 
 // CreatePosition adds a Position at the last rank, under the POSITION_ORDER lock.
 func (s *Service) CreatePosition(ctx context.Context, name string, crossDivision bool) (positionDTO, error) {
 	var out positionDTO
-	err := s.inTx(ctx, func(q *store.Queries) error {
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
 		if err := takeLock(ctx, q, lockPositionOrder); err != nil {
 			return err
 		}
-		if err := assertPositionNameFree(ctx, q, name, nil); err != nil {
-			return err
-		}
-		maxRank, err := q.MaxNonSystemPositionRank(ctx)
-		if err != nil {
-			return err
-		}
-		base := normalizeSlug(name)
-		taken, err := q.ListPositionSlugsWithPrefix(ctx, slugLookupPrefix(base, positionSlugMax))
-		if err != nil {
-			return err
-		}
-		id, err := q.InsertPosition(ctx, store.InsertPositionParams{
-			Name: name, Slug: nextAvailableSlug(base, taken, positionSlugMax),
-			Rank: pgtype.Int4{Int32: maxRank + 1, Valid: true}, IsCrossDivision: crossDivision,
-		})
+		// The create code is shared with the employee import (BR50 item 9).
+		id, err := rbacadmin.CreatePosition(ctx, tx, name, crossDivision)
 		if err != nil {
 			return err
 		}
 		out, err = getPosition(ctx, q, id)
 		return err
 	})
-	if db.ErrorCode(err) == pgUniqueViolation {
-		return positionDTO{}, conflict("Slug posisi sudah digunakan")
-	}
 	if err != nil {
 		return positionDTO{}, wrap("create position", err)
 	}
