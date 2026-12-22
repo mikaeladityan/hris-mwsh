@@ -97,7 +97,7 @@ func (s *Service) SaveEntries(ctx context.Context, rosterID string, in contract.
 		if err := q.DeleteRosterEntries(ctx, rosterID); err != nil {
 			return fmt.Errorf("clear entries: %w", err)
 		}
-		args.RosterID, args.PatternVersionID = rosterID, row.PatternVersionID
+		args.RosterID, args.PatternVersionID = rosterID, row.PatternVersionID.String
 		if len(args.EmployeeIds) > 0 {
 			if err := q.InsertRosterEntries(ctx, args); err != nil {
 				return fmt.Errorf("insert entries: %w", err)
@@ -131,7 +131,7 @@ func (s *Service) SaveEntries(ctx context.Context, rosterID string, in contract.
 func (s *Service) checkEntries(ctx context.Context, q *store.Queries, d store.DBTX, row store.LockRosterRow, companyID string,
 	entries []contract.ScheduleEntryInput) (store.InsertRosterEntriesParams, error) {
 	var args store.InsertRosterEntriesParams
-	shifts, err := q.ListShifts(ctx, row.PatternVersionID)
+	shifts, err := q.ListShifts(ctx, row.PatternVersionID.String)
 	if err != nil {
 		return args, fmt.Errorf("list shifts: %w", err)
 	}

@@ -361,9 +361,9 @@ func (e *env) seedEntry(versionID, shiftID, state, periodStart string) {
 	dbtest.SeedAccount(e.t, e.pool, account, "ACTIVE", "role")
 	emp := e.str(`INSERT INTO employees (employee_number, company_id, account_id, status, full_name, join_date, updated_at)
 		VALUES ($1, $2, $3, 'ACTIVE', 'Test', '2026-01-01', now()) RETURNING id`, fmt.Sprintf("EMP20260101%04d", e.seq), e.company, account)
-	roster := e.str(`INSERT INTO schedule_rosters (location_id, period_start, period_end, status, pattern_version_id, created_by_account_id,
-			updated_by_account_id, updated_at)
-		VALUES ($1, $2::date, $2::date + 6, $3::schedule_roster_status, $4, 'acc', 'acc', now()) RETURNING id`,
+	roster := e.str(`INSERT INTO schedule_rosters (location_id, period_start, period_end, status, pattern_version_id, pattern_type,
+			created_by_account_id, updated_by_account_id, updated_at)
+		VALUES ($1, $2::date, $2::date + 6, $3::schedule_roster_status, $4, 'SHIFT', 'acc', 'acc', now()) RETURNING id`,
 		e.location, periodStart, state, versionID)
 	e.exec(`INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
 		VALUES ($1, $2, $3::date, $4, $5, false, now())`, roster, emp, periodStart, shiftID, versionID)

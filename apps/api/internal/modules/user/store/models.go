@@ -362,14 +362,18 @@ func (ns NullScheduleRosterStatus) Value() (driver.Value, error) {
 type ScheduleRuleCode string
 
 const (
-	ScheduleRuleCodeEMPTYSHIFT        ScheduleRuleCode = "EMPTY_SHIFT"
-	ScheduleRuleCodeDOUBLEASSIGNMENT  ScheduleRuleCode = "DOUBLE_ASSIGNMENT"
-	ScheduleRuleCodeOVERLAP           ScheduleRuleCode = "OVERLAP"
-	ScheduleRuleCodeINACTIVEEMPLOYEE  ScheduleRuleCode = "INACTIVE_EMPLOYEE"
-	ScheduleRuleCodeWEEKLYOFFCOUNT    ScheduleRuleCode = "WEEKLY_OFF_COUNT"
-	ScheduleRuleCodeMINREST           ScheduleRuleCode = "MIN_REST"
-	ScheduleRuleCodeTIMEZONE          ScheduleRuleCode = "TIME_ZONE"
-	ScheduleRuleCodePLACEMENTMISMATCH ScheduleRuleCode = "PLACEMENT_MISMATCH"
+	ScheduleRuleCodeEMPTYSHIFT              ScheduleRuleCode = "EMPTY_SHIFT"
+	ScheduleRuleCodeDOUBLEASSIGNMENT        ScheduleRuleCode = "DOUBLE_ASSIGNMENT"
+	ScheduleRuleCodeOVERLAP                 ScheduleRuleCode = "OVERLAP"
+	ScheduleRuleCodeINACTIVEEMPLOYEE        ScheduleRuleCode = "INACTIVE_EMPLOYEE"
+	ScheduleRuleCodeWEEKLYOFFCOUNT          ScheduleRuleCode = "WEEKLY_OFF_COUNT"
+	ScheduleRuleCodeMINREST                 ScheduleRuleCode = "MIN_REST"
+	ScheduleRuleCodeTIMEZONE                ScheduleRuleCode = "TIME_ZONE"
+	ScheduleRuleCodePLACEMENTMISMATCH       ScheduleRuleCode = "PLACEMENT_MISMATCH"
+	ScheduleRuleCodeMODEWITHOUTHOURS        ScheduleRuleCode = "MODE_WITHOUT_HOURS"
+	ScheduleRuleCodeMODEONDAYOFF            ScheduleRuleCode = "MODE_ON_DAY_OFF"
+	ScheduleRuleCodeMODEARRANGEMENTMISMATCH ScheduleRuleCode = "MODE_ARRANGEMENT_MISMATCH"
+	ScheduleRuleCodeEMPTYWORKMODE           ScheduleRuleCode = "EMPTY_WORK_MODE"
 )
 
 func (e *ScheduleRuleCode) Scan(src interface{}) error {
@@ -451,6 +455,48 @@ func (ns NullScheduleTargetLevel) Value() (driver.Value, error) {
 		return nil, nil
 	}
 	return string(ns.ScheduleTargetLevel), nil
+}
+
+type ScheduleWorkMode string
+
+const (
+	ScheduleWorkModeWFO ScheduleWorkMode = "WFO"
+	ScheduleWorkModeWFA ScheduleWorkMode = "WFA"
+)
+
+func (e *ScheduleWorkMode) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = ScheduleWorkMode(s)
+	case string:
+		*e = ScheduleWorkMode(s)
+	default:
+		return fmt.Errorf("unsupported scan type for ScheduleWorkMode: %T", src)
+	}
+	return nil
+}
+
+type NullScheduleWorkMode struct {
+	ScheduleWorkMode ScheduleWorkMode
+	Valid            bool // Valid is true if ScheduleWorkMode is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullScheduleWorkMode) Scan(value interface{}) error {
+	if value == nil {
+		ns.ScheduleWorkMode, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.ScheduleWorkMode.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullScheduleWorkMode) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.ScheduleWorkMode), nil
 }
 
 type SettingsChangeAction string
@@ -1046,6 +1092,36 @@ type ScheduleAssignment struct {
 	UpdatedAt            pgtype.Timestamptz
 }
 
+type ScheduleCycle struct {
+	ID                 string
+	LocationID         string
+	Name               string
+	Weeks              int32
+	AnchorDate         pgtype.Date
+	Active             bool
+	RowVersion         int32
+	CreatedByAccountID string
+	UpdatedByAccountID string
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
+type ScheduleCycleCell struct {
+	CycleID     string
+	EmployeeID  string
+	DayNo       int32
+	ShiftCode   pgtype.Text
+	IsDayOff    bool
+	WorkMode    NullScheduleWorkMode
+	WfaAreaID   pgtype.Text
+	WfaAreaKind pgtype.Text
+}
+
+type ScheduleCycleMember struct {
+	CycleID    string
+	EmployeeID string
+}
+
 type SchedulePattern struct {
 	ID          string
 	CompanyID   string
@@ -1108,8 +1184,8 @@ type ScheduleRoster struct {
 	Status               ScheduleRosterStatus
 	PreviousRevisionID   pgtype.Text
 	IsCurrent            bool
-	PatternVersionID     string
-	PatternType          SchedulePatternType
+	PatternVersionID     pgtype.Text
+	PatternType          NullSchedulePatternType
 	CorrectionReason     pgtype.Text
 	ReturnReason         pgtype.Text
 	SettingsUsed         []byte
@@ -1132,10 +1208,13 @@ type ScheduleRosterEntry struct {
 	EmployeeID       string
 	WorkDate         pgtype.Date
 	ShiftID          pgtype.Text
-	PatternVersionID string
+	PatternVersionID pgtype.Text
 	IsDayOff         bool
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	WorkMode         NullScheduleWorkMode
+	WfaAreaID        pgtype.Text
+	WfaAreaKind      pgtype.Text
 }
 
 type ScheduleRosterNotice struct {

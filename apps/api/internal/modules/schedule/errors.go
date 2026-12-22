@@ -71,7 +71,9 @@ func invalid(field, message string) *httpx.AppError {
 
 // clockMinutes parses a local time "HH:MM" into minutes after midnight.
 func clockMinutes(hhmm string) (int, bool) {
-	t, err := time.Parse("15:04", hhmm)
+	// time.TimeOnly is the layout with seconds, so the text gets a zero seconds part; the length check
+	// keeps the input at exactly HH:MM.
+	t, err := time.Parse(time.TimeOnly, hhmm+":00")
 	if err != nil || len(hhmm) != 5 {
 		return 0, false
 	}

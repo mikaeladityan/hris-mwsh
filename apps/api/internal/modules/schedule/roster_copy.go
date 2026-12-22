@@ -58,7 +58,7 @@ func copyPreviousInto(ctx context.Context, q *store.Queries, rosterID, locationI
 		seen := map[string]bool{}
 		for _, r := range rows {
 			report.Skipped = append(report.Skipped, contract.ScheduleSkippedEntry{
-				EmployeeId: r.EmployeeID, WorkDate: openapi_types.Date{Time: r.WorkDate.Time}, Reason: contract.SHIFTNOTINVERSION,
+				EmployeeId: r.EmployeeID, WorkDate: openapi_types.Date{Time: r.WorkDate.Time}, Reason: contract.ScheduleSkipReasonSHIFTNOTINVERSION,
 			})
 			if !seen[r.Code] {
 				seen[r.Code] = true
@@ -122,7 +122,7 @@ func (s *Service) CopyPrevious(ctx context.Context, id string, in contract.Reque
 		if err := q.DeleteRosterEntries(ctx, id); err != nil {
 			return fmt.Errorf("clear entries: %w", err)
 		}
-		if report, err = copyPreviousInto(ctx, q, id, row.LocationID, row.PeriodStart.Time, row.PeriodEnd.Time, row.PatternVersionID); err != nil {
+		if report, err = copyPreviousInto(ctx, q, id, row.LocationID, row.PeriodStart.Time, row.PeriodEnd.Time, row.PatternVersionID.String); err != nil {
 			return err
 		}
 		if _, err := q.TouchRoster(ctx, store.TouchRosterParams{ID: id, AccountID: user.ID}); err != nil {

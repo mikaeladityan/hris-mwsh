@@ -129,7 +129,7 @@ func (s *Service) findingsOf(ctx context.Context, d store.DBTX, head store.GetRo
 }
 
 func minutesOf(hhmmss string) int {
-	t, err := time.Parse("15:04:05", hhmmss)
+	t, err := time.Parse(time.TimeOnly, hhmmss)
 	if err != nil {
 		return 0
 	}

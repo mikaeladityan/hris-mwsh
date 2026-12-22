@@ -41,7 +41,7 @@ func entryAnswer(a Answer, e store.ListEffectiveRosterEntriesRow) Answer {
 	a.Kind = KindShift
 	a.RosterEntryID = e.EntryID
 	a.RosterID = e.RosterID
-	a.PatternVersionID = e.PatternVersionID
+	a.PatternVersionID = e.PatternVersionID.String
 	a.RevisionNo = ptr(int(e.RevisionNo))
 	if e.IsDayOff {
 		a.Status = StatusDayOff

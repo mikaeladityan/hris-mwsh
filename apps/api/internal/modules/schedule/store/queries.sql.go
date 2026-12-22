@@ -431,7 +431,7 @@ type GetRosterRow struct {
 	Status           string
 	IsCurrent        bool
 	RowVersion       int32
-	PatternVersionID string
+	PatternVersionID pgtype.Text
 	CorrectionReason pgtype.Text
 	ReturnReason     pgtype.Text
 	UpdatedAt        pgtype.Timestamptz
@@ -605,10 +605,10 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) er
 }
 
 const insertRoster = `-- name: InsertRoster :one
-INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, created_by_account_id,
+INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, pattern_type, created_by_account_id,
                               updated_by_account_id, updated_at)
 VALUES ($1::text, $2::date, $3::date, $4::text,
-        $5::text, $5::text, now())
+        'SHIFT', $5::text, $5::text, now())
 RETURNING id
 `
 
@@ -1781,7 +1781,7 @@ type LockRosterRow struct {
 	PeriodEnd        pgtype.Date
 	Status           string
 	RowVersion       int32
-	PatternVersionID string
+	PatternVersionID pgtype.Text
 	CompanyID        string
 }
 
@@ -1946,7 +1946,7 @@ type PreviousRosterParams struct {
 type PreviousRosterRow struct {
 	ID               string
 	PeriodStart      pgtype.Date
-	PatternVersionID string
+	PatternVersionID pgtype.Text
 }
 
 // The roster that ends the day before the period start: the current revision, else the highest one (BR11, BR33).

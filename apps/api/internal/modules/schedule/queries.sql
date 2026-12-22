@@ -320,10 +320,10 @@ LIMIT 1;
 SELECT count(*) FROM schedule_rosters WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date;
 
 -- name: InsertRoster :one
-INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, created_by_account_id,
+INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, pattern_type, created_by_account_id,
                               updated_by_account_id, updated_at)
 VALUES (sqlc.arg(location_id)::text, sqlc.arg(period_start)::date, sqlc.arg(period_end)::date, sqlc.arg(pattern_version_id)::text,
-        sqlc.arg(account_id)::text, sqlc.arg(account_id)::text, now())
+        'SHIFT', sqlc.arg(account_id)::text, sqlc.arg(account_id)::text, now())
 RETURNING id;
 
 -- name: GetRoster :one

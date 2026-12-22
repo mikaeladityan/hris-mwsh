@@ -42,7 +42,7 @@ func (s *Service) GetRoster(ctx context.Context, id string) (contract.ResponseSc
 		PeriodStart: openapi_types.Date{Time: head.PeriodStart.Time}, PeriodEnd: openapi_types.Date{Time: head.PeriodEnd.Time},
 		RevisionNo: int(head.RevisionNo), RevisionKind: contract.ScheduleRevisionKind(head.RevisionKind),
 		Status: contract.ScheduleRosterStatus(head.Status), IsCurrent: head.IsCurrent, RowVersion: int(head.RowVersion),
-		PatternVersionId: head.PatternVersionID, CorrectionReason: emptyToNil(head.CorrectionReason.String),
+		PatternVersionId: emptyToNil(head.PatternVersionID.String), CorrectionReason: emptyToNil(head.CorrectionReason.String),
 		ReturnReason: emptyToNil(head.ReturnReason.String), UpdatedByName: emptyToNil(head.UpdatedByName),
 		UpdatedAt:    jsontime.Time(head.UpdatedAt.Time),
 		CalendarDays: []contract.ScheduleCalendarDay{}, Findings: []contract.ScheduleFinding{},
@@ -57,7 +57,7 @@ func (s *Service) GetRoster(ctx context.Context, id string) (contract.ResponseSc
 }
 
 func (s *Service) fillRoster(ctx context.Context, q *store.Queries, head store.GetRosterRow, out *contract.ResponseScheduleRoster) error {
-	shifts, err := q.ListShifts(ctx, head.PatternVersionID)
+	shifts, err := q.ListShifts(ctx, head.PatternVersionID.String)
 	if err != nil {
 		return fmt.Errorf("list shifts: %w", err)
 	}
@@ -74,9 +74,9 @@ func (s *Service) fillRoster(ctx context.Context, q *store.Queries, head store.G
 	if err != nil {
 		return fmt.Errorf("list board: %w", err)
 	}
-	out.Employees = make([]contract.ScheduleEmployeeRef, 0, len(board))
+	out.Employees = make([]contract.ScheduleBoardEmployee, 0, len(board))
 	for _, e := range board {
-		out.Employees = append(out.Employees, contract.ScheduleEmployeeRef{Id: e.ID, EmployeeNumber: e.EmployeeNumber, Name: e.FullName})
+		out.Employees = append(out.Employees, contract.ScheduleBoardEmployee{Id: e.ID, EmployeeNumber: e.EmployeeNumber, Name: e.FullName})
 	}
 	entries, err := q.ListRosterEntries(ctx, head.ID)
 	if err != nil {

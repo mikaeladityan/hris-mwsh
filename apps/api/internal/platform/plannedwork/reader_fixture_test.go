@@ -195,8 +195,8 @@ func (f *fixture) assign(companyID, patternID, level, target, from, to string) s
 func (f *fixture) roster(locationID, periodStart, periodEnd, versionID, status string, revisionNo int, current bool, previous string) string {
 	f.t.Helper()
 	return f.str(`INSERT INTO schedule_rosters (location_id, period_start, period_end, revision_no, status, previous_revision_id, is_current,
-			pattern_version_id, created_by_account_id, updated_by_account_id, updated_at)
-		VALUES ($1, $2::date, $3::date, $4, $5::schedule_roster_status, NULLIF($6, ''), $7, $8, 'acc', 'acc', now()) RETURNING id`,
+			pattern_version_id, pattern_type, created_by_account_id, updated_by_account_id, updated_at)
+		VALUES ($1, $2::date, $3::date, $4, $5::schedule_roster_status, NULLIF($6, ''), $7, $8, 'SHIFT', 'acc', 'acc', now()) RETURNING id`,
 		locationID, periodStart, periodEnd, revisionNo, status, previous, current, versionID)
 }
 

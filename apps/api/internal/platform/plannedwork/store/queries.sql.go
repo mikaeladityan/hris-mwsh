@@ -273,7 +273,7 @@ type ListEffectiveRosterEntriesRow struct {
 	EntryID          string
 	RosterID         string
 	RevisionNo       int32
-	PatternVersionID string
+	PatternVersionID pgtype.Text
 	IsDayOff         bool
 	EndsNextDay      bool
 	ShiftCode        string
