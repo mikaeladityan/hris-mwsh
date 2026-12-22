@@ -36,4 +36,5 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST "+basePath+"/assignments/{id}/end", h.endAssignment, manage)
 	route("POST "+basePath+"/assignments/{id}/cancel", h.cancelAssignment, manage)
 	route("GET "+basePath+"/lookups/employees", h.lookupEmployees, manage)
+	route("GET "+basePath+"/lookups/pattern-defaults", h.lookupPatternDefaults, manage)
 }

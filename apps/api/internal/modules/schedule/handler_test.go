@@ -27,6 +27,7 @@ const (
 	apiPatterns    = "/api/app/schedule/patterns"
 	apiAssignments = "/api/app/schedule/assignments"
 	apiLookup      = "/api/app/schedule/lookups/employees"
+	apiDefaults    = "/api/app/schedule/lookups/pattern-defaults"
 )
 
 // httpEnv mounts the module as cmd/api does: the real Guard, the real request validator, and the response validator
@@ -116,6 +117,7 @@ func (e *httpEnv) routes() []struct{ method, path, body string } {
 		{"POST", apiAssignments + "/" + id + "/end", `{}`},
 		{"POST", apiAssignments + "/" + id + "/cancel", `{}`},
 		{"GET", apiLookup, ""},
+		{"GET", apiDefaults, ""},
 	}
 }
 
@@ -146,7 +148,7 @@ func TestRoutesRequirePermission(t *testing.T) {
 		if rec := e.send(r.method, r.path, none, r.body); rec.Code != http.StatusForbidden {
 			t.Errorf("no key: %s %s = %d, want 403", r.method, r.path, rec.Code)
 		}
-		if r.method != "GET" || r.path == apiLookup {
+		if r.method != "GET" || r.path == apiLookup || r.path == apiDefaults {
 			if rec := e.send(r.method, r.path, read, r.body); rec.Code != http.StatusForbidden {
 				t.Errorf("read key: %s %s = %d, want 403", r.method, r.path, rec.Code)
 			}
