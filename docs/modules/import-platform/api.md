@@ -44,8 +44,8 @@ Uses `pgx` and sqlc (`platform/importrun/queries.sql`, entry in `apps/api/sqlc.y
 | Symbol | Purpose | Rule |
 |---|---|---|
 | `Store` with `NewStore(pool)` | All queries take a `store.DBTX`, so a module service can pass a transaction | D03 |
-| `Store.Create(ctx, q, CreateParams) (Run, error)` | Insert a `previewed` run: `Module`, `ImportType`, `OwnerEmail`, `TotalRows`, `ChunkTotal` (the number of spans of BR13), `Preview`, `Payload` (raw JSON of the valid rows), `PayloadHash`. Sets `expires_at` to now + 30 minutes | BR10, BR15, BR16 |
-| `Store.Get(ctx, q, Scope{Module, ImportType, OwnerEmail}, id) (Run, error)` | Returns `ErrNotFound` for a missing id, another owner, another module, or another type | BR10 |
+| `Store.Create(ctx, q, CreateParams) (Run, error)` | Insert a `previewed` run: `Module`, `ImportType`, `OwnerAccountID`, `TotalRows`, `ChunkTotal` (the number of spans of BR13), `Preview`, `Payload` (raw JSON of the valid rows), `PayloadHash`. Sets `expires_at` to now + 30 minutes | BR10, BR15, BR16 |
+| `Store.Get(ctx, q, Scope{Module, ImportType, OwnerAccountID}, id) (Run, error)` | Returns `ErrNotFound` for a missing id, another owner, another module, or another type | BR10 |
 | `Store.Enqueue(ctx, tx, scope, id, mode) (Run, error)` | Conditional `previewed → queued`. Returns `ErrNotPreviewed` when the run is in another state, `ErrExpired` when `expires_at` passed, `ErrNoValidRows` when `total_rows` is 0 (BR21, 400). The module calls it in the same transaction as `Jobs.InsertTx` and `audit.LogTx` | BR11 |
 | `Store.Start(ctx, id)` | `queued → active`; `active` stays | BR12 |
 | `RunChunks(ctx, pool, store, run, spans []Span, write ChunkWriter) error` | Loops from `run.ChunksDone` to the last span. Per span: `db.InTx` → `write(ctx, tx, span)` → `AdvanceTx(tx, id, chunksDone+1, progress)`. Progress is `chunksDone * 100 / ChunkTotal`. The module builds `spans` from the stored payload in a fixed order, so a retry rebuilds the same spans. Stops with the context error and leaves the run `active` for the retry | BR13, BR24 |
@@ -56,10 +56,10 @@ Uses `pgx` and sqlc (`platform/importrun/queries.sql`, entry in `apps/api/sqlc.y
 | `ToStatus(Run) contract.ImportRunStatus` | Builds the shared status body. Returns `ErrNotFound` for `previewed` | BR12 |
 | `RegisterCleanup(workers *river.Workers, pool, log) []*river.PeriodicJob` | The daily job `import_run_cleanup` (kind `jobs.KindImportRunCleanup`). It deletes expired `previewed` runs and finished runs older than 7 days, in batches | BR16 |
 
-A module keeps: its job args (`ImportID`, `ActorEmail`; `river:"unique"` on `ImportID`; the kind in `platform/jobs/jobs.go`), its worker, and its bulk write. The worker pattern:
+A module keeps: its job args (`ImportID`, `ActorAccountID`; `river:"unique"` on `ImportID`; the kind in `platform/jobs/jobs.go`), its worker, and its bulk write. The worker pattern:
 
-1. Refuse empty `ImportID` or `ActorEmail` with `river.JobCancel`.
-2. `Store.Get` with the actor email; `Start`.
+1. Refuse empty `ImportID` or `ActorAccountID` with `river.JobCancel`.
+2. `Store.Get` with the actor account id; `Start`.
 3. Decode `run.Payload` into the module row type. A bad payload is `INVALID_PAYLOAD`.
 4. `RunChunks` with the module spans (`FixedSpans`, or one span per group) and the module writer.
 5. `Complete` with the module result. Insert one sheet resync job when the module mirrors to Sheets.

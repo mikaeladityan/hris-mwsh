@@ -49,7 +49,7 @@ Steps and rules:
 1. The preview parses the whole file in the API request. It is bounded by `MaxBytes` and `MaxRows`, so the work is short (BR2). The heavy work, the write, runs in the job (BR11).
 2. The preview stores the valid rows in `import_runs.payload`. Rows with an `ERROR` issue are not stored. Execute is refused when `valid_rows` is 0 (400).
 3. Execute is one transaction. The conditional update, the job insert, and the activity line commit together or not at all (J02, S02). A second execute of the same `import_id`: the state is already `queued`, so `Enqueue` returns `ErrNotPreviewed`, the module returns 409. The unique job is the second guard (J03, BR11).
-4. The worker reads the run with the actor email of the job args and decodes the payload. A refusal is a `JobCancel` (BR14).
+4. The worker reads the run with the actor account id of the job args and decodes the payload. A refusal is a `JobCancel` (BR14).
 5. `RunChunks` writes span by span (a fixed-size span, or one span per group that the module builds from the payload). A crash or a retry restarts at `chunks_done` (BR13).
 6. After `completed`, the web invalidates the module list keys once per `import_id`. It does the same after `failed`, because earlier chunks are written.
 
