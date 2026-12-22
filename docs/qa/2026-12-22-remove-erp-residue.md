@@ -5,7 +5,7 @@
 - Module docs: the plan → Design (a repo-wide cleanup; no module behavior changes)
 - Tested code commit: `3af9d61`
 - QA holder: Mikael · Mode: solo
-- Result: PENDING (user black box sign-off)
+- Result: PASS
 
 The user asked for QA because visible text changed. Two visible texts change:
 
@@ -19,8 +19,8 @@ The user asked for QA because visible text changed. Two visible texts change:
 
 | ID | AC | Steps | Expected | Actual | Result | Evidence |
 |---|---|---|---|---|---|---|
-| BB1 | – (menu search hint) | Sign in. Select **Cari menu**, or press Ctrl+K or Cmd+K. Read the text under the title | "Ketik nama menu, misalnya pengguna atau jabatan." | PENDING | PENDING | User check in the browser |
-| BB2 | – (menu search) | In the same dialog, type "jabatan" | The Jabatan menu shows; selecting it opens the page | PENDING | PENDING | User check in the browser |
+| BB1 | – (menu search hint) | Sign in. Select **Cari menu**, or press Ctrl+K or Cmd+K. Read the text under the title | "Ketik nama menu, misalnya pengguna atau jabatan." | As expected | PASS | User check in the browser, 2026-12-22 ("BB lulus") |
+| BB2 | – (menu search) | In the same dialog, type "jabatan" | The Jabatan menu shows; selecting it opens the page | As expected | PASS | User check in the browser, 2026-12-22 ("BB lulus") |
 
 ## White box
 
@@ -54,4 +54,4 @@ The user asked for QA because visible text changed. Two visible texts change:
 ## Sign-off
 
 - QA: Mikael (white box by claude:claude-opus-5-5), 2026-12-22
-- Black box (solo mode: the user): PENDING
+- Black box (solo mode: the user): Mikael, 2026-12-22

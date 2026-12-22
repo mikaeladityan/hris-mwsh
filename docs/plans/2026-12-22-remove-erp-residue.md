@@ -69,4 +69,4 @@ A second sweep reads `outlet`, `fragrance`, `PPIC`, `CSCO`, `FG`, `RM`, `stock`,
 | verify | final | claude:opus-5-5 | 3af9d61 | `bun run check:security -- --base <merge-base> --head HEAD` | 0 | PASS (164 files, 2 scopes) |
 | review | T4 | codex:gpt-6-luna medium | b2b3510 | DESIGN review, 3 rounds | 0 | APPROVED; `docs/reviews/2026-12-22-remove-erp-residue-design.md` |
 | review | CODE | codex:gpt-6-luna medium | 3af9d61 | CODE review, 2 rounds | 0 | APPROVED; `docs/reviews/2026-12-22-remove-erp-residue-code.md` |
-| qa | – | claude:opus-5-5 | 3af9d61 | QA report | – | white box PASS; black box PENDING user; `docs/qa/2026-12-22-remove-erp-residue.md` |
+| qa | – | claude:opus-5-5 | 3af9d61 | QA report | – | white box PASS; black box PASS (user, 2026-12-22); `docs/qa/2026-12-22-remove-erp-residue.md` |
