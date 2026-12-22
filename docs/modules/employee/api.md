@@ -117,7 +117,7 @@ Account effects (changed, r2b): the row "Import publish job" of the table "Accou
 | 409 | `CONFLICT` | The credential download of a batch that is not PUBLISHED (AC116) | planned |
 | 500 | `INTERNAL` | The stored file does not decrypt (AC118) | planned |
 
-Other modules (r2b): `auth` login and refresh replies keep `must_change_password`; no new field. `me` `PATCH /api/app/me/password` stays the one call that clears the flag. A route test (AC112) closes the allowlist. Configuration: the API and the worker need `IMPORT_CREDENTIAL_KEY` (a new process variable, `.env.example` and the deployment documents change in the plan).
+Other modules (r2b): `auth` login and refresh replies keep `must_change_password`; no new field. `me` `PATCH /api/app/me/password` stays the one call that clears the flag. A route test (AC112) closes the allowlist. Configuration: `IMPORT_CREDENTIAL_KEY` is a new optional process variable (`.env.example` and the deployment documents change in the plan). With no key the credential download answers 503 `IMPORT_CREDENTIAL_KEY_MISSING`, and the publish job of a batch that creates accounts ends the batch as FAILED with the same code; a key that is set and invalid stops the start.
 
 The upload route keeps its own limit in `uploadPaths`, now 5 MiB plus the multipart envelope (S06). Row errors stay out of HTTP status codes.
 

@@ -147,7 +147,7 @@ func sessionUser(row store.GetSessionAccountRow) contract.AuthSessionUser {
 	}
 	return contract.AuthSessionUser{
 		Id:          row.ID,
-		Email:       row.Email,
+		Email:       &row.Email,
 		Status:      contract.Status(row.Status),
 		Role:        row.RoleSlug,
 		Position:    contract.MasterRef{Name: row.PositionName, Slug: row.PositionSlug},
@@ -261,7 +261,12 @@ func (s *service) Login(ctx context.Context, email, password string, dev Device)
 	if err := s.rdb.Del(ctx, attemptKey).Err(); err != nil {
 		s.log.WarnContext(ctx, "could not reset the login counter", "error", err.Error())
 	}
-	s.logActivity(ctx, session.User.Email, activity.Login, activityLogin)
+	// The login email is the actor name. A nil email (a placeholder account, T37) logs an empty actor until T41.
+	actor := ""
+	if session.User.Email != nil {
+		actor = *session.User.Email
+	}
+	s.logActivity(ctx, actor, activity.Login, activityLogin)
 	return session, nil
 }
 

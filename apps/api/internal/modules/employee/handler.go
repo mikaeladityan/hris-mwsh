@@ -106,6 +106,30 @@ func (h handler) update(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// getSensitive is GET /employees/{id}/sensitive (the reveal, BR44).
+func (h handler) getSensitive(w http.ResponseWriter, r *http.Request) error {
+	out, err := h.svc.RevealSensitive(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
+// setAccountEmail is POST /employees/{id}/account/email (BR56).
+func (h handler) setAccountEmail(w http.ResponseWriter, r *http.Request) error {
+	var in contract.RequestEmployeeAccountEmail
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		return httpx.HTTPException(http.StatusBadRequest, "Malformed JSON in request body")
+	}
+	out, err := h.svc.SetAccountEmail(r.Context(), r.PathValue("id"), in)
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
 // changeStatus is POST /employees/{id}/status.
 func (h handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 	var in contract.RequestEmployeeStatusChange

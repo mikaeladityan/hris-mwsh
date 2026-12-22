@@ -1,10 +1,10 @@
 package employee_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"sort"
 	"sync"
@@ -62,6 +62,7 @@ type env struct {
 	t    *testing.T
 	pool *pgxpool.Pool
 	svc  *employee.Service
+	logs *logBuffer
 	seq  int
 
 	actor              auth.User
@@ -72,6 +73,27 @@ type env struct {
 	workArrangement    string
 	inactiveWorkArr    string
 	division, position string
+}
+
+// testCredentialKey is the 32-byte key of the credential file in the tests (never a real key).
+var testCredentialKey = []byte("0123456789abcdef0123456789abcdef")
+
+// logBuffer captures the log lines of the service under test, so a test can scan them (AC117).
+type logBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *logBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *logBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 // seedVersions holds the global versions that the catalog sync wrote into the template database. The access
@@ -127,9 +149,11 @@ func newEnv(t *testing.T) *env {
 	}
 	dbtest.SeedBase(t, pool, nil)
 
-	svc := employee.NewService(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), clock, "Asia/Jakarta", defaultPassword,
+	logs := &logBuffer{}
+	svc := employee.NewService(pool, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})), clock, "Asia/Jakarta", defaultPassword,
 		hrsettings.NewPolicy(settings.NewReader()))
-	e := &env{t: t, pool: pool, svc: svc}
+	svc.SetImportCredentialKey(testCredentialKey)
+	e := &env{t: t, pool: pool, svc: svc, logs: logs}
 	e.actor = auth.User{ID: "acc", Email: "acc@example.test", Perms: []string{rbac.EmployeeManage, rbac.CompanyAccessAll}}
 
 	mustExec(t, pool, `INSERT INTO reference_list_kinds (kind) VALUES ('employee_type'), ('location_type') ON CONFLICT DO NOTHING`)
@@ -188,13 +212,20 @@ func (e *env) body() contract.RequestEmployeeCreate {
 	birth := date("1990-05-01")
 	phone := "081234567890"
 	personal := openapi_types.Email(fmt.Sprintf("personal%d@test.local", e.seq))
+	login := openapi_types.Email(fmt.Sprintf("new%d@test.local", e.seq))
 	return contract.RequestEmployeeCreate{
 		CompanyId: e.companyMDL, DivisionId: e.division, PositionId: e.position, LocationId: e.locMDL,
 		EmployeeTypeId: e.employeeType, WorkArrangementId: e.workArrangement,
-		Email:    openapi_types.Email(fmt.Sprintf("new%d@test.local", e.seq)),
+		Email:    &login,
 		FullName: "Budi Santoso", JoinDate: date("2026-12-22"), BirthDate: &birth, Phone: &phone, PersonalEmail: &personal,
 		IdempotencyKey: e.newKey(),
 	}
+}
+
+// emailOf makes the optional login email of a create request (T49).
+func emailOf(s string) *openapi_types.Email {
+	v := openapi_types.Email(s)
+	return &v
 }
 
 func (e *env) create(in contract.RequestEmployeeCreate) (contract.ResponseEmployee, error) {

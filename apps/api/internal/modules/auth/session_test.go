@@ -46,6 +46,34 @@ func TestLoginReturnsTokensAndRefreshCookie(t *testing.T) {
 	}
 }
 
+// T49 (N13): the body holds `identifier` and no `email`; the reader takes `identifier` first.
+func TestLoginAcceptsAnIdentifierWithoutEmail(t *testing.T) {
+	e := newEnv(t)
+	email := e.account("acc")
+
+	rec := e.post("/api/auth/login", map[string]string{"identifier": email, "password": password})
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	user := dataOf(t, rec)["user"].(map[string]any)
+	if user["email"] != email {
+		t.Fatalf("user = %v", user)
+	}
+}
+
+// T49 (N13): exactly one of `identifier` and `email`; the service answers 422 for none or both.
+func TestLoginNeedsExactlyOneOfIdentifierAndEmail(t *testing.T) {
+	e := newEnv(t)
+	email := e.account("acc")
+
+	none := e.post("/api/auth/login", map[string]string{"password": password})
+	wantError(t, none, 422, "ValidationError", "VALIDATION_ERROR", "")
+
+	both := e.post("/api/auth/login", map[string]string{"identifier": email, "email": email, "password": password})
+	wantError(t, both, 422, "ValidationError", "VALIDATION_ERROR", "")
+}
+
 // A form-style request must not be accepted as login input (CSRF-shaped login).
 func TestLoginRejectsAFormBody(t *testing.T) {
 	e := newEnv(t)

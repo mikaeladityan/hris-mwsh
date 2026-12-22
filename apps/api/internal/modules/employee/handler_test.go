@@ -209,7 +209,8 @@ func TestE_AC11_ACreateOverHTTPAnswers201AndTheResponseNeverHoldsTheDefaultPassw
 	if strings.Contains(rec.Body.String(), defaultPassword) {
 		t.Fatal("the response body holds the default password")
 	}
-	if strings.Contains(strings.ToLower(rec.Body.String()), "password") {
+	// The account summary holds password_change_due_at (a date, BR37); it must hold no password value or hash.
+	if body := strings.ToLower(rec.Body.String()); strings.Contains(body, `"password"`) || strings.Contains(body, "password_hash") || strings.Contains(rec.Body.String(), defaultPassword) {
 		t.Fatalf("the response body names a password field: %s", rec.Body.String())
 	}
 	if got := queryInt(t, h.pool, `SELECT count(*)::int FROM employees WHERE id = $1`, out.Id); got != 1 {
@@ -278,9 +279,9 @@ func TestE_AC14_TheFormConfigListsTheAlwaysRequiredFieldsAndTheSettingsList(t *t
 	wantStatus(t, rec, http.StatusOK)
 	var out contract.ResponseEmployeeFormConfig
 	strictData(t, rec, &out)
-	always := []string{"company_id", "full_name", "join_date", "email", "division_id", "position_id",
+	always := []string{"company_id", "full_name", "join_date", "division_id", "position_id",
 		"location_id", "employee_type_id", "work_arrangement_id"}
-	for _, field := range append(always, "birth_date", "phone", "personal_email") {
+	for _, field := range append(always, "birth_date", "phone") {
 		if !slices.Contains(out.RequiredFields, field) {
 			t.Fatalf("required_fields = %v, want %q in it", out.RequiredFields, field)
 		}

@@ -24,10 +24,18 @@ import (
 // accountRow is one account with its Role names and profile. ListUsers and GetUser return the same columns.
 type accountRow = store.GetUserRow
 
+// emailOrEmpty reads the nullable login email of a response (a placeholder account has none, BR43).
+func emailOrEmpty(email *string) string {
+	if email == nil {
+		return ""
+	}
+	return *email
+}
+
 func toUserDTO(row accountRow) contract.ResponseUser {
 	var out contract.ResponseUser
 	out.Id = row.ID
-	out.Email = row.Email
+	out.Email = &row.Email
 	out.Status = contract.Status(row.Status)
 	out.IsRestricted = rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem)
 	out.Role.Id = row.RoleID
@@ -284,6 +292,7 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 		}
 		id, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
 			Email: in.email, PasswordHash: hash, RoleID: in.roleID, Status: accountadmin.StatusActive,
+			FullName: fullNameOf(in.firstName, in.lastName),
 		})
 		if err != nil {
 			return err
@@ -295,6 +304,14 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 		return err
 	})
 	return out, err
+}
+
+// fullNameOf joins the profile names into the name that the generated username comes from (employee BR58).
+func fullNameOf(first string, last *string) string {
+	if last == nil {
+		return strings.TrimSpace(first)
+	}
+	return strings.TrimSpace(first + " " + *last)
 }
 
 type profileInput struct {

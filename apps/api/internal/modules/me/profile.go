@@ -7,7 +7,6 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me/store"
@@ -52,7 +51,7 @@ func (s *service) profile(ctx context.Context, accountID string) (contract.Respo
 func (s *service) toProfile(ctx context.Context, row store.GetProfileRow) (contract.ResponseMeProfile, error) {
 	var out contract.ResponseMeProfile
 	out.Account.Id = row.AccountID
-	out.Account.Email = openapi_types.Email(row.Email)
+	out.Account.Email = &row.Email
 	out.Account.Status = contract.Status(row.Status)
 	out.Account.CreatedAt = iso(row.CreatedAt)
 	out.Account.MustChangePassword = &row.MustChangePassword

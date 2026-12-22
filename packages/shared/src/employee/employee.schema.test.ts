@@ -49,6 +49,16 @@ test("create: the required fields pass and the optional fields become null", () 
   });
 });
 
+test("create: the login email is optional; a missing or empty one is left out of the body (T49, BR43)", () => {
+  const { email: _email, ...withoutEmail } = createBody;
+  const missing = RequestEmployeeCreateSchema.safeParse(withoutEmail);
+  expect(missing.success).toBe(true);
+  if (missing.success) expect(toRequestEmployeeCreate(missing.data).email).toBeUndefined();
+  const empty = RequestEmployeeCreateSchema.parse({ ...createBody, email: "" });
+  expect("email" in JSON.parse(JSON.stringify(toRequestEmployeeCreate(empty)))).toBe(false);
+  expect(RequestEmployeeCreateSchema.safeParse({ ...createBody, email: "bukan-email" }).success).toBe(false);
+});
+
 test("create: the personal lists accept a listed value and an empty select; an unlisted value fails", () => {
   const values = RequestEmployeeCreateSchema.parse({ ...createBody, religion: "OTHERS", marital_status: "", blood_type: "AB" });
   const body = toRequestEmployeeCreate(values);

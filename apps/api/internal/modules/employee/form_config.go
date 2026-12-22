@@ -10,7 +10,7 @@ import (
 // alwaysRequired are the fields that the create function always needs (BR9). They match the `required` list
 // of RequestEmployeeCreate. The idempotency key is not a form field, so it is not listed.
 var alwaysRequired = []string{
-	"company_id", "full_name", "join_date", "email", "division_id", "position_id",
+	"company_id", "full_name", "join_date", "division_id", "position_id",
 	"location_id", "employee_type_id", "work_arrangement_id",
 }
 

@@ -181,7 +181,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	h.activity.Log(r.Context(), activity.Create, "User created: "+created.Email+" ("+created.Role.Name+")")
+	h.activity.Log(r.Context(), activity.Create, "User created: "+emailOrEmpty(created.Email)+" ("+created.Role.Name+")")
 	httpx.WriteSuccess(w, http.StatusCreated, created)
 	return nil
 }

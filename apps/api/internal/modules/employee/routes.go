@@ -4,11 +4,9 @@ import (
 	"net/http"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 const basePath = "/api/app/employee"
@@ -20,7 +18,7 @@ const editBodyLimit = 64 * 1024
 // authenticate, requireActive, the permission check, the request validator, and the handler. So 401 comes
 // before 403, and 403 before 422 (S01).
 func Register(mux *http.ServeMux, d deps.Deps) {
-	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Config.NewAccountDefaultPassword, hrsettings.NewPolicy(settings.NewReader()))
+	svc := newServiceFromDeps(d)
 	h := handler{svc: svc}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
@@ -48,4 +46,8 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	}
 	route("POST "+basePath+"/employees/{id}/status", h.changeStatus, noActAs(statusChange),
 		middleware.BodyLimit(editBodyLimit, "Employee status body exceeds 64 KiB"))
+	// The reveal needs its own key (BR44). The email set refuses act-as and needs employee:manage (BR56).
+	route("GET "+basePath+"/employees/{id}/sensitive", h.getSensitive, middleware.RequirePerm(rbac.EmployeeSensitiveRead))
+	route("POST "+basePath+"/employees/{id}/account/email", h.setAccountEmail, noActAs(manage),
+		middleware.BodyLimit(editBodyLimit, "Account email body exceeds 64 KiB"))
 }

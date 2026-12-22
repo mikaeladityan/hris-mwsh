@@ -41,7 +41,7 @@ func TestE_AC11_TheDetailHoldsTheAccountSummaryAndTheEffectivePrimaryAssignment(
 	if got.Id != e.Id || got.EmployeeNumber != e.EmployeeNumber || got.Status != contract.EmployeeStatus("ACTIVE") || got.FullName != in.FullName {
 		t.Fatalf("detail = %+v, want the created employee %s", got, e.EmployeeNumber)
 	}
-	if got.Account == nil || string(got.Account.Email) != strings.ToLower(string(in.Email)) || got.Account.Status != contract.Status("ACTIVE") {
+	if got.Account == nil || got.Account.Email == nil || *got.Account.Email != strings.ToLower(string(*in.Email)) || got.Account.Status != contract.Status("ACTIVE") {
 		t.Fatalf("account summary = %+v, want the login email and ACTIVE", got.Account)
 	}
 	pa := got.PrimaryAssignment
@@ -49,7 +49,8 @@ func TestE_AC11_TheDetailHoldsTheAccountSummaryAndTheEffectivePrimaryAssignment(
 		pa.EmployeeType.Id != h.employeeType || pa.WorkArrangement.Id != h.workArrangement {
 		t.Fatalf("primary assignment = %+v, want the refs of the create request", pa)
 	}
-	if strings.Contains(rec.Body.String(), defaultPassword) || strings.Contains(strings.ToLower(rec.Body.String()), "password") {
+	// password_change_due_at is a date of the deadline (BR37); a password value or hash must never show.
+	if body := strings.ToLower(rec.Body.String()); strings.Contains(rec.Body.String(), defaultPassword) || strings.Contains(body, `"password"`) || strings.Contains(body, "password_hash") {
 		t.Fatalf("the detail names a password: %s", rec.Body.String())
 	}
 }

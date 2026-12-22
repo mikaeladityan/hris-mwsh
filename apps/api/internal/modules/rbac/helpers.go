@@ -1,13 +1,10 @@
 package rbac
 
 import (
-	"regexp"
-	"strconv"
-	"strings"
-
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbacadmin"
 )
 
 // Port of apps/api/src/lib/rbac/ (slug.ts, division-tree.ts, role-name.ts, locks.ts).
@@ -29,58 +26,18 @@ const (
 	divisionSlugMax    = 100
 	positionSlugMax    = 100
 	roleSlugMax        = 200
-	// slugSuffixRoom is the room that a slug lookup keeps for a "-N" suffix.
-	slugSuffixRoom = 8
 )
 
-var (
-	slugStrip  = regexp.MustCompile(`[^a-z0-9\s\v\p{Zs}\x{FEFF}\x{2028}\x{2029}-]`)
-	slugSpaces = regexp.MustCompile(`[\s\v\p{Zs}\x{FEFF}\x{2028}\x{2029}]+`)
-	slugDashes = regexp.MustCompile(`-+`)
-)
+// The slug rules live in platform/rbacadmin, which the employee import shares (BR50 item 9). These three names stay
+// so that the division code and the unit tests of this module read as before.
+func normalizeSlug(name string) string { return rbacadmin.NormalizeSlug(name) }
 
-// normalizeSlug is the slug of a name: lower case, ASCII letters and digits, one dash between words.
-func normalizeSlug(name string) string {
-	s := strings.ToLower(strings.TrimSpace(name))
-	s = slugStrip.ReplaceAllString(s, "")
-	s = slugSpaces.ReplaceAllString(s, "-")
-	return slugDashes.ReplaceAllString(s, "-")
-}
-
-// A name such as "Staff +" normalizes to "staff-"; both slug helpers must use "staff".
-func trimTrailingDashes(s string) string { return strings.TrimRight(s, "-") }
-
-// nextAvailableSlug returns base, or base-2, base-3, … the first value not in taken. It cuts base so
-// that the result fits maxLength (spec §3 rules 4 and 5).
 func nextAvailableSlug(base string, taken []string, maxLength int) string {
-	used := make(map[string]struct{}, len(taken))
-	for _, slug := range taken {
-		used[slug] = struct{}{}
-	}
-	clean := trimTrailingDashes(base)
-	for n := 1; ; n++ {
-		suffix := ""
-		if n > 1 {
-			suffix = "-" + strconv.Itoa(n)
-		}
-		cut := clean
-		if room := maxLength - len(suffix); len(cut) > room {
-			cut = cut[:room]
-		}
-		candidate := trimTrailingDashes(cut) + suffix
-		if _, found := used[candidate]; !found {
-			return candidate
-		}
-	}
+	return rbacadmin.NextAvailableSlug(base, taken, maxLength)
 }
 
-// slugLookupPrefix is the prefix of the query that loads the taken slugs for nextAvailableSlug.
 func slugLookupPrefix(base string, maxLength int) string {
-	clean := trimTrailingDashes(base)
-	if keep := max(1, maxLength-slugSuffixRoom); len(clean) > keep {
-		return clean[:keep]
-	}
-	return clean
+	return rbacadmin.SlugLookupPrefix(base, maxLength)
 }
 
 // parentRow is one Division with its parent. ParentID "" is a root.
