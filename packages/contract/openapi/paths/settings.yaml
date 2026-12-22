@@ -61,6 +61,7 @@
       "401": { $ref: "../components/responses.yaml#/Unauthorized" }
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
@@ -385,6 +386,7 @@
       "401": { $ref: "../components/responses.yaml#/Unauthorized" }
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
@@ -525,6 +527,7 @@
       "401": { $ref: "../components/responses.yaml#/Unauthorized" }
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
@@ -626,6 +629,7 @@
       "401": { $ref: "../components/responses.yaml#/Unauthorized" }
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
@@ -686,6 +690,7 @@
       "401": { $ref: "../components/responses.yaml#/Unauthorized" }
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
@@ -882,6 +887,7 @@
       "404": { $ref: "../components/responses.yaml#/NotFound" }
       "409": { $ref: "../components/responses.yaml#/Conflict" }
       "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
@@ -1008,6 +1014,7 @@
       "404": { $ref: "../components/responses.yaml#/NotFound" }
       "409": { $ref: "../components/responses.yaml#/Conflict" }
       "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
@@ -1137,6 +1144,7 @@
       "404": { $ref: "../components/responses.yaml#/NotFound" }
       "409": { $ref: "../components/responses.yaml#/Conflict" }
       "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

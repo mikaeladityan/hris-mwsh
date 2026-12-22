@@ -29,7 +29,7 @@ optional `note` is a missing key.
 | Method | Path | Purpose | Permission | Success | Errors |
 |---|---|---|---|---|---|
 | GET | `/api/app/settings/parameters` | Catalog list; `search`, `owner_module`, `sensitive`, `page`, `take` | `settings:read` | 200 | 401, 403, 422 |
-| GET | `/api/app/settings/parameters/{key}` | Catalog entry with `value_schema`, `limits`, `earliest_effective_from` | `settings:read` | 200 | 401, 403, 404 |
+| GET | `/api/app/settings/parameters/{key}` | Catalog entry with `value_schema`, `limits`, `earliest_effective_from` | `settings:read` | 200 | 401, 403, 404, 422 |
 | GET | `/api/app/settings/parameters/{key}/versions` | Versions; `scope_level`, `scope_id`, `status`, `page`, `take` | `settings:read` | 200 | 401, 403, 404, 422 |
 | GET | `/api/app/settings/parameters/{key}/impact` | Impact preview; `scope_level`, `scope_id`, `effective_from`, optional `version_id` (BR33) | `settings:manage` | 200 | 401, 403, 404, 422 |
 | POST | `/api/app/settings/parameters/{key}/versions` | New version (not sensitive: 201 version) or pending change (sensitive: 202 change) | `settings:manage` | 201, 202 | 401, 403, 404, 409, 422 |
@@ -45,7 +45,7 @@ changes `/history` (BR20, AC27).
 | Method | Path | Purpose | Permission | Success | Errors |
 |---|---|---|---|---|---|
 | GET | `/api/app/settings/changes` | Worklist; `status` (`pending`, `decided`), `assigned_to_me`, `made_by_me`, `page`, `take` | `settings:read`; `assigned_to_me` needs `settings:approve`, `made_by_me` needs `settings:manage` | 200 | 401, 403, 422 |
-| GET | `/api/app/settings/changes/{changeId}` | Detail with steps, impact snapshot, and `can_decide` | `settings:read` | 200 | 401, 403, 404 |
+| GET | `/api/app/settings/changes/{changeId}` | Detail with steps, impact snapshot, and `can_decide` | `settings:read` | 200 | 401, 403, 404, 422 |
 | POST | `/api/app/settings/changes/{changeId}/approve` | Approve the current step; body `password`, optional `note`, `idempotency_key` (BR16) | `settings:approve` | 200 | 401, 403, 404, 409, 422, 429 |
 | POST | `/api/app/settings/changes/{changeId}/reject` | Reject; body optional `note`, `idempotency_key` | `settings:approve` | 200 | 401, 403, 404, 409, 422 |
 
@@ -57,12 +57,12 @@ the account id; AB9). Its numbers come from the process environment with the oth
 | Method | Path | Purpose | Permission | Success | Errors |
 |---|---|---|---|---|---|
 | GET | `/api/app/settings/workflows` | Workflow processes | `settings:read` | 200 | 401, 403, 422 |
-| GET | `/api/app/settings/workflows/{key}` | Process with `approver_permissions`, `conditions`, `earliest_effective_from` | `settings:read` | 200 | 401, 403, 404 |
+| GET | `/api/app/settings/workflows/{key}` | Process with `approver_permissions`, `conditions`, `earliest_effective_from` | `settings:read` | 200 | 401, 403, 404, 422 |
 | GET | `/api/app/settings/workflows/{key}/versions` | Versions; `company_id`; the all-companies versions and those of companies in scope | `settings:read` | 200 | 401, 403, 404, 422 |
-| GET | `/api/app/settings/workflows/{key}/versions/{versionId}` | One version with its steps | `settings:read` | 200 | 401, 403, 404 |
+| GET | `/api/app/settings/workflows/{key}/versions/{versionId}` | One version with its steps | `settings:read` | 200 | 401, 403, 404, 422 |
 | POST | `/api/app/settings/workflows/{key}/versions` | Submit a new version for one company or, with `company:access:all`, for all companies (`company_id` null): always a pending change (Q28, BR22) | `settings:manage` | 202 | 401, 403, 404, 409, 422 |
 | GET | `/api/app/settings/templates` | Templates; `search`, `kind` | `settings:read` | 200 | 401, 403, 422 |
-| GET | `/api/app/settings/templates/{key}` | Template with `allowed_placeholders` | `settings:read` | 200 | 401, 403, 404 |
+| GET | `/api/app/settings/templates/{key}` | Template with `allowed_placeholders` | `settings:read` | 200 | 401, 403, 404, 422 |
 | GET | `/api/app/settings/templates/{key}/versions` | Versions with title and body | `settings:read` | 200 | 401, 403, 404, 422 |
 | POST | `/api/app/settings/templates/{key}/versions` | Submit a new version: always a pending change (Q28) | `settings:manage` | 202 | 401, 403, 404, 409, 422 |
 
@@ -73,15 +73,15 @@ the account id; AB9). Its numbers come from the process environment with the oth
 | GET | `/api/app/settings/companies` | Companies in scope; `search`, `active` | `master-data:manage` | 200 | 401, 403, 422 |
 | POST | `/api/app/settings/companies` | Create a company (BR27) | `master-data:manage` + `company:access:all` (service check) | 201 | 401, 403, 409, 422 |
 | PATCH | `/api/app/settings/companies/{id}` | Edit `legal_name` or `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
-| DELETE | `/api/app/settings/companies/{id}` | Delete an unused company (BR31) | `master-data:manage` + `company:access:all` | 204 | 401, 403, 404, 409 |
+| DELETE | `/api/app/settings/companies/{id}` | Delete an unused company (BR31) | `master-data:manage` + `company:access:all` | 204 | 401, 403, 404, 409, 422 |
 | GET | `/api/app/settings/locations` | Locations in scope; `search`, `company_id`, `active` | `master-data:manage` | 200 | 401, 403, 422 |
 | POST | `/api/app/settings/locations` | Create a location (BR29) | `master-data:manage` | 201 | 401, 403, 404, 409, 422 |
 | PATCH | `/api/app/settings/locations/{id}` | Edit `name`, `location_type_id`, `time_zone`, `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
-| DELETE | `/api/app/settings/locations/{id}` | Delete an unused location (BR31) | `master-data:manage` | 204 | 401, 403, 404, 409 |
+| DELETE | `/api/app/settings/locations/{id}` | Delete an unused location (BR31) | `master-data:manage` | 204 | 401, 403, 404, 409, 422 |
 | GET | `/api/app/settings/reference-lists/{kind}/items` | Items of one kind; `search`, `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
 | POST | `/api/app/settings/reference-lists/{kind}/items` | Create an item (BR30) | `master-data:manage` | 201 | 401, 403, 404, 409, 422 |
 | PATCH | `/api/app/settings/reference-lists/{kind}/items/{id}` | Edit `name`, `sort_order`, `active` | `master-data:manage` | 200 | 401, 403, 404, 422 |
-| DELETE | `/api/app/settings/reference-lists/{kind}/items/{id}` | Delete an unused item (BR31) | `master-data:manage` | 204 | 401, 403, 404, 409 |
+| DELETE | `/api/app/settings/reference-lists/{kind}/items/{id}` | Delete an unused item (BR31) | `master-data:manage` | 204 | 401, 403, 404, 409, 422 |
 
 A `code` is not editable after create: a version, a location, or an import may name it.
 
