@@ -89,7 +89,7 @@ Scope: accounts with an empty list, except system accounts, developer accounts, 
 | 1 | The system account | Names at least one holder of `company:access:all` (a group administrator) before the release. A system position already covers this |
 | 2 | The group administrator | Opens `/user`, picks the filter "Tanpa perusahaan", and sets the list of each account in "Akses Perusahaan" (module `rbac`) |
 | 3 | The group administrator | Done criterion: the filter "Tanpa perusahaan" shows 0 rows (AC24). Only then do the administrators of other companies start |
-| 4 | The group administrator | Asks each company administrator to confirm the list at the first login |
+| After release (follow-up, not part of done) | The group administrator | Asks each company administrator to confirm the list at the first login |
 
 Until step 2, a non-all administrator with an empty list sees no account and no log row. The release note says so. The
 count of accounts with an empty list is read from the development data in the plan (A4, L552).
