@@ -1,7 +1,6 @@
 package rbac
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -80,13 +79,10 @@ func (h handler) replaceAccountCompanies(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		return err
 	}
-	out, replayed, err := h.svc.ReplaceAccountCompanies(r.Context(), user, r.PathValue("id"), body.CompanyIDs, body.IdempotencyKey)
+	// The service writes the log rows in its transaction; a replay writes none.
+	out, _, err := h.svc.ReplaceAccountCompanies(r.Context(), user, r.PathValue("id"), body.CompanyIDs, body.IdempotencyKey)
 	if err != nil {
 		return err
-	}
-	if !replayed {
-		h.svc.logActivity(r.Context(), activity.Update,
-			fmt.Sprintf("Akses perusahaan akun %s diubah menjadi %d perusahaan", r.PathValue("id"), len(out.CompanyIDs)))
 	}
 	httpx.WriteSuccess(w, http.StatusOK, out)
 	return nil

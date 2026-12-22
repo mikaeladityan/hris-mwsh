@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -211,7 +212,21 @@ func (s *Service) ReplaceAccountCompanies(ctx context.Context, actor auth.User, 
 			return err
 		}
 		out, err = readAccountCompanies(ctx, q, accountID, scope)
-		return err
+		if err != nil {
+			return err
+		}
+		// One log row per company that the change touches: the list before and after, as a union (A5, activity-log
+		// flow). It is in this transaction, so a failed row rolls the change back (S02).
+		final, err := q.ListAccountCompanyIds(ctx, accountID)
+		if err != nil {
+			return err
+		}
+		touched := slices.Clone(current)
+		touched = append(touched, final...)
+		slices.Sort(touched)
+		touched = slices.Compact(touched)
+		return s.activity.LogTxCompanies(ctx, tx, touched, activity.Update,
+			fmt.Sprintf("Akses perusahaan akun %s diubah menjadi %d perusahaan", accountID, len(out.CompanyIDs)))
 	})
 	if err != nil {
 		return accountCompaniesDTO{}, false, wrap("replace account companies", err)

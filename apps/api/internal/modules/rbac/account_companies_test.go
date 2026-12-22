@@ -394,6 +394,86 @@ func TestAccountCompaniesActorCannotWidenItsOwnList(t *testing.T) {
 	}
 }
 
+// logTags reads the company tags of the log rows with the description prefix. An untagged row shows as "".
+func (s *companySetup) logTags(prefix string) []string {
+	s.e.t.Helper()
+	rows, err := s.e.pool.Query(context.Background(),
+		`SELECT COALESCE(company_id, '') FROM logging_activities WHERE description LIKE $1 ORDER BY company_id NULLS FIRST`, prefix+"%")
+	if err != nil {
+		s.e.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var tag string
+		if err := rows.Scan(&tag); err != nil {
+			s.e.t.Fatal(err)
+		}
+		out = append(out, tag)
+	}
+	return out
+}
+
+// AC-L1 (replace part), A5: Given the list {X} of an account, when an actor replaces it with {Y}, then the log holds
+// two rows: one for X and one for Y.
+func TestACL1_AReplaceWritesOneRowPerCompanyThatChanged(t *testing.T) {
+	s := newCompanySetup(t)
+	s.link(s.targetID, s.x)
+	prefix := "Akses perusahaan akun " + s.targetID
+
+	wantStatus(t, s.e.do("PUT", s.path(), s.assign, map[string]any{"company_ids": []string{s.y}, "idempotency_key": keyA}), 200)
+
+	want := []string{s.x, s.y}
+	sort.Strings(want)
+	if got := s.logTags(prefix); !slices.Equal(got, want) {
+		t.Fatalf("log tags = %v, want %v", got, want)
+	}
+	// A replay of the same key writes no row.
+	wantStatus(t, s.e.do("PUT", s.path(), s.assign, map[string]any{"company_ids": []string{s.y}, "idempotency_key": keyA}), 200)
+	if got := s.logTags(prefix); len(got) != 2 {
+		t.Fatalf("a replay wrote rows: %v", got)
+	}
+}
+
+// AC-L1: an account with no company before and after writes one untagged row.
+func TestACL1_AReplaceOfAnEmptyListWritesOneUntaggedRow(t *testing.T) {
+	s := newCompanySetup(t)
+
+	wantStatus(t, s.e.do("PUT", s.path(), s.assign, map[string]any{"company_ids": []string{}, "idempotency_key": keyA}), 200)
+
+	if got := s.logTags("Akses perusahaan akun " + s.targetID); !slices.Equal(got, []string{""}) {
+		t.Fatalf("log tags = %v, want one untagged row", got)
+	}
+}
+
+// AC-R1 (replace part), AC-L1: Given `hr` with {X} and `u-a` with {X}, when it replaces the list with {X}, then 200 and
+// one row tagged X. A forced failure of the log insert rolls the change back (S02).
+func TestACR1_AScopedReplaceLogsInItsTransactionAndRollsBackWithIt(t *testing.T) {
+	s := newCompanySetup(t)
+	token, _ := s.scopedActor(s.x)
+	s.link(s.targetID, s.x)
+	prefix := "Akses perusahaan akun " + s.targetID
+
+	wantStatus(t, s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.x}, "idempotency_key": keyA}), 200)
+	if got := s.logTags(prefix); !slices.Equal(got, []string{s.x}) {
+		t.Fatalf("log tags = %v, want [%s]", got, s.x)
+	}
+
+	mustExec(t, s.e.pool, `CREATE OR REPLACE FUNCTION fail_company_log() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced failure'; END $$`)
+	mustExec(t, s.e.pool, `CREATE TRIGGER fail_company_log BEFORE INSERT ON logging_activities FOR EACH ROW WHEN (NEW.description LIKE 'Akses perusahaan akun%') EXECUTE FUNCTION fail_company_log()`)
+	t.Cleanup(func() {
+		mustExec(t, s.e.pool, `DROP TRIGGER IF EXISTS fail_company_log ON logging_activities`)
+		mustExec(t, s.e.pool, `DROP FUNCTION IF EXISTS fail_company_log()`)
+	})
+	wantStatus(t, s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{}, "idempotency_key": keyB}), 500)
+	if got := s.linked(s.targetID); !sameIDs(got, s.x) {
+		t.Fatalf("a failed log row did not roll back the list: %v", got)
+	}
+	if n := queryInt(t, s.e.pool, `SELECT count(*)::int FROM settings_requests WHERE idempotency_key = $1`, keyB); n != 0 {
+		t.Fatalf("the key of a rolled-back request stayed: %d", n)
+	}
+}
+
 // T12-F1 (2d): the all-companies key keeps the full behavior.
 func TestAccountCompaniesAllKeyActorSetsAnyCompany(t *testing.T) {
 	s := newCompanySetup(t)

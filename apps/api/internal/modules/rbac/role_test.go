@@ -25,7 +25,7 @@ func roleEndpoints() []endpoint {
 // manager is an account whose Role holds system:role:manage and activity_log:read, in the database and in the token.
 func (e *env) manager() (token, roleID string) {
 	e.t.Helper()
-	perms := []string{rbac.SystemRoleManage, rbac.ActivityLogRead}
+	perms := []string{rbac.SystemRoleManage, rbac.ActivityLogRead, rbac.CompanyAccessAll}
 	f := e.fixture("manager", fixtureOptions{perms: perms})
 	id := e.account("manager@test.local", "ACTIVE", f.RoleID, "Manager")
 	return e.token(id, perms, false), f.RoleID
