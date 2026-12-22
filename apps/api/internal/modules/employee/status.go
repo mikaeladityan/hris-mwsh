@@ -101,14 +101,31 @@ func (s *Service) visibleState(ctx context.Context, user auth.User, id string) (
 }
 
 // checkRequiredFieldsPresent is the BR9 check of a move to ACTIVE: each field of the Settings list must be set.
+// It answers 422 with the missing field names.
 func (s *Service) checkRequiredFieldsPresent(ctx context.Context, tx pgx.Tx, q *store.Queries, id string) error {
+	missing, err := s.missingRequiredFields(ctx, tx, q, id)
+	if err != nil {
+		return err
+	}
+	var issues []httpx.Issue
+	for _, field := range missing {
+		issues = append(issues, httpx.Issue{Code: codeRequiredFieldEmpty, Path: []any{field}, Message: "Kolom ini wajib diisi"})
+	}
+	if len(issues) > 0 {
+		return httpx.Validation("Validasi gagal", issues)
+	}
+	return nil
+}
+
+// missingRequiredFields returns the names of the fields of the Settings list that the stored employee lacks.
+func (s *Service) missingRequiredFields(ctx context.Context, tx pgx.Tx, q *store.Queries, id string) ([]string, error) {
 	row, err := q.GetEmployeeView(ctx, id)
 	if err != nil {
-		return fmt.Errorf("employee: read employee: %w", err)
+		return nil, fmt.Errorf("employee: read employee: %w", err)
 	}
 	required, err := s.hr.RequiredFields(ctx, tx, s.businessDate())
 	if err != nil {
-		return fmt.Errorf("employee: read required fields: %w", err)
+		return nil, fmt.Errorf("employee: read required fields: %w", err)
 	}
 	have := map[string]bool{
 		"birth_date":     row.BirthDate.Valid,
@@ -116,16 +133,13 @@ func (s *Service) checkRequiredFieldsPresent(ctx context.Context, tx pgx.Tx, q *
 		"phone":          row.Phone.Valid && row.Phone.String != "",
 		"personal_email": row.PersonalEmail.Valid && row.PersonalEmail.String != "",
 	}
-	var issues []httpx.Issue
+	var missing []string
 	for _, field := range required {
 		if present, known := have[field]; known && !present {
-			issues = append(issues, httpx.Issue{Code: codeRequiredFieldEmpty, Path: []any{field}, Message: "Kolom ini wajib diisi"})
+			missing = append(missing, field)
 		}
 	}
-	if len(issues) > 0 {
-		return httpx.Validation("Validasi gagal", issues)
-	}
-	return nil
+	return missing, nil
 }
 
 // moveAccount applies the account effect of the new state (BR12). The caller holds the employee row (step 3).

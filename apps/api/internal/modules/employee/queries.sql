@@ -205,6 +205,14 @@ UPDATE employees SET
     updated_at = now()
 WHERE id = @id AND status = @from_status::employee_status;
 
+-- name: ListDueStarts :many
+-- The employees that the daily start job looks at (flow.md → Jobs): PRE_ONBOARDING with a join date that came.
+-- Keyset order by id, so a row that stays (a failed required-field check) is not read again in the same run.
+SELECT id FROM employees
+WHERE status = 'PRE_ONBOARDING' AND join_date <= @today::date AND id > @after_id::text
+ORDER BY id
+LIMIT @row_limit;
+
 -- name: ListStatusHistory :many
 SELECT h.id, h.from_status, h.to_status, h.reason_id, r.name AS reason_name, h.note, h.actor_name, h.created_at
 FROM employee_status_history h

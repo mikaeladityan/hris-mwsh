@@ -460,6 +460,41 @@ func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfilePa
 	return err
 }
 
+const listDueStarts = `-- name: ListDueStarts :many
+SELECT id FROM employees
+WHERE status = 'PRE_ONBOARDING' AND join_date <= $1::date AND id > $2::text
+ORDER BY id
+LIMIT $3
+`
+
+type ListDueStartsParams struct {
+	Today    pgtype.Date
+	AfterID  string
+	RowLimit int32
+}
+
+// The employees that the daily start job looks at (flow.md → Jobs): PRE_ONBOARDING with a join date that came.
+// Keyset order by id, so a row that stays (a failed required-field check) is not read again in the same run.
+func (q *Queries) ListDueStarts(ctx context.Context, arg ListDueStartsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listDueStarts, arg.Today, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEmployees = `-- name: ListEmployees :many
 
 SELECT e.id, e.employee_number, e.full_name, e.preferred_name, e.status, e.join_date,
