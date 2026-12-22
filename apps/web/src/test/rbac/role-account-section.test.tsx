@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +51,8 @@ const account = (n: number, company_access?: { all: boolean; count: number }) =>
     ...(company_access ? { company_access } : {}),
 });
 
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
 function renderSection(permissions: string[]) {
     const store = createStore();
     store.set(currentUserAtom, {
@@ -62,9 +65,11 @@ function renderSection(permissions: string[]) {
         profile: { first_name: "Admin", last_name: null, photo: null },
     });
     render(
-        <JotaiProvider store={store}>
-            <RoleAccountSection role={ROLE} />
-        </JotaiProvider>,
+        <QueryClientProvider client={queryClient}>
+            <JotaiProvider store={store}>
+                <RoleAccountSection role={ROLE} />
+            </JotaiProvider>
+        </QueryClientProvider>,
     );
 }
 
