@@ -278,6 +278,96 @@ func (q *Queries) ListActAsGrantDivisionIDs(ctx context.Context, accountID strin
 	return items, nil
 }
 
+const listApprovalKeyHolders = `-- name: ListApprovalKeyHolders :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND ($1::text IS NULL OR a.id <> $1::text)
+  AND (p.is_system OR $2::text = ANY(r.permissions))
+  AND (p.is_system OR $3::text = ANY(r.permissions)
+       OR (cardinality($4::text[]) > 0
+           AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) AS c(id)
+                           WHERE NOT EXISTS (SELECT 1 FROM account_companies ac
+                                             WHERE ac.account_id = a.id AND ac.company_id = c.id))))
+ORDER BY a.id ASC
+`
+
+type ListApprovalKeyHoldersParams struct {
+	ExcludeID  pgtype.Text
+	Permission string
+	AllKey     string
+	CompanyIds []string
+}
+
+// The active accounts that hold the key (a system position holds every key) and have every company of
+// the set in scope. `company:access:all` and a system position cover every company. An empty set is a
+// scope not bound to one company: only `company:access:all` or a system position qualify.
+func (q *Queries) ListApprovalKeyHolders(ctx context.Context, arg ListApprovalKeyHoldersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listApprovalKeyHolders,
+		arg.ExcludeID,
+		arg.Permission,
+		arg.AllKey,
+		arg.CompanyIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listApprovalWorkflowSteps = `-- name: ListApprovalWorkflowSteps :many
+SELECT step_order, approver_permission, escalation_permission, time_limit_hours
+FROM workflow_steps
+WHERE version_id = $1
+ORDER BY step_order ASC
+`
+
+type ListApprovalWorkflowStepsRow struct {
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+func (q *Queries) ListApprovalWorkflowSteps(ctx context.Context, versionID string) ([]ListApprovalWorkflowStepsRow, error) {
+	rows, err := q.db.Query(ctx, listApprovalWorkflowSteps, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListApprovalWorkflowStepsRow{}
+	for rows.Next() {
+		var i ListApprovalWorkflowStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.TimeLimitHours,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCatalogParameters = `-- name: ListCatalogParameters :many
 SELECT key, owner_module, name, description, value_type, unit, value_schema, limits, sensitive, scope_levels::text[] AS scope_levels
 FROM settings_parameters
@@ -650,6 +740,37 @@ func (q *Queries) ReadSettingsRevision(ctx context.Context) (ReadSettingsRevisio
 	row := q.db.QueryRow(ctx, readSettingsRevision)
 	var i ReadSettingsRevisionRow
 	err := row.Scan(&i.Revision, &i.Writer)
+	return i, err
+}
+
+const resolveApprovalWorkflowVersion = `-- name: ResolveApprovalWorkflowVersion :one
+
+SELECT id, company_id
+FROM workflow_versions
+WHERE process_key = $1 AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR effective_to > $2::date)
+  AND (company_id IS NULL OR company_id = $3::text)
+ORDER BY (company_id IS NULL) ASC
+LIMIT 1
+`
+
+type ResolveApprovalWorkflowVersionParams struct {
+	ProcessKey string
+	OnDate     pgtype.Date
+	CompanyID  pgtype.Text
+}
+
+type ResolveApprovalWorkflowVersionRow struct {
+	ID        string
+	CompanyID pgtype.Text
+}
+
+// Approval steps (ADR 0038, platform/approval) -----------------------------------------------------
+// The version of the company that is effective on the date, else the all-companies version (Settings BR22).
+func (q *Queries) ResolveApprovalWorkflowVersion(ctx context.Context, arg ResolveApprovalWorkflowVersionParams) (ResolveApprovalWorkflowVersionRow, error) {
+	row := q.db.QueryRow(ctx, resolveApprovalWorkflowVersion, arg.ProcessKey, arg.OnDate, arg.CompanyID)
+	var i ResolveApprovalWorkflowVersionRow
+	err := row.Scan(&i.ID, &i.CompanyID)
 	return i, err
 }
 

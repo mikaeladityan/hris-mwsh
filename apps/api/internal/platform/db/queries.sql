@@ -189,3 +189,39 @@ DELETE FROM templates WHERE key = $1;
 -- name: InsertSeedTemplateVersion :exec
 INSERT INTO template_versions (template_key, title, body, effective_from, updated_at)
 VALUES (sqlc.arg(template_key), sqlc.arg(title), sqlc.arg(body), sqlc.arg(effective_from), now());
+
+-- Approval steps (ADR 0038, platform/approval) -----------------------------------------------------
+
+-- name: ResolveApprovalWorkflowVersion :one
+-- The version of the company that is effective on the date, else the all-companies version (Settings BR22).
+SELECT id, company_id
+FROM workflow_versions
+WHERE process_key = @process_key AND cancelled_at IS NULL
+  AND effective_from <= @on_date::date AND (effective_to IS NULL OR effective_to > @on_date::date)
+  AND (company_id IS NULL OR company_id = sqlc.narg(company_id)::text)
+ORDER BY (company_id IS NULL) ASC
+LIMIT 1;
+
+-- name: ListApprovalWorkflowSteps :many
+SELECT step_order, approver_permission, escalation_permission, time_limit_hours
+FROM workflow_steps
+WHERE version_id = @version_id
+ORDER BY step_order ASC;
+
+-- name: ListApprovalKeyHolders :many
+-- The active accounts that hold the key (a system position holds every key) and have every company of
+-- the set in scope. `company:access:all` and a system position cover every company. An empty set is a
+-- scope not bound to one company: only `company:access:all` or a system position qualify.
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (sqlc.narg(exclude_id)::text IS NULL OR a.id <> sqlc.narg(exclude_id)::text)
+  AND (p.is_system OR sqlc.arg(permission)::text = ANY(r.permissions))
+  AND (p.is_system OR sqlc.arg(all_key)::text = ANY(r.permissions)
+       OR (cardinality(sqlc.arg(company_ids)::text[]) > 0
+           AND NOT EXISTS (SELECT 1 FROM unnest(sqlc.arg(company_ids)::text[]) AS c(id)
+                           WHERE NOT EXISTS (SELECT 1 FROM account_companies ac
+                                             WHERE ac.account_id = a.id AND ac.company_id = c.id))))
+ORDER BY a.id ASC;
