@@ -1,0 +1,1127 @@
+# Schemas of the Schedule module (docs/modules/schedule/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database name with the prefix `Schedule`; parity compares them.
+# Dates are `YYYY-MM-DD` strings. A period is half-open `[from, to)`: `valid_until` is the first day that the row no
+# longer applies; `null` means no end. Work times are local `HH:MM` strings in the zone of the location (BR1, BR7).
+
+# ----- Enums -----
+SchedulePatternType:
+  type: string
+  enum: [FIXED, FLEXIBLE, SHIFT]
+
+ScheduleTargetLevel:
+  type: string
+  enum: [COMPANY, LOCATION, DIVISION, POSITION, EMPLOYEE_TYPE, EMPLOYEE]
+
+ScheduleRosterStatus:
+  type: string
+  enum: [DRAFT, SUBMITTED, APPROVED, LOCKED]
+
+ScheduleRevisionKind:
+  type: string
+  enum: [NORMAL, CORRECTION]
+
+ScheduleRuleCode:
+  type: string
+  enum: [EMPTY_SHIFT, DOUBLE_ASSIGNMENT, OVERLAP, INACTIVE_EMPLOYEE, WEEKLY_OFF_COUNT, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH]
+
+ScheduleSeverity:
+  type: string
+  enum: [BLOCK, WARN]
+
+SchedulePlanStatus:
+  type: string
+  enum: [PLANNED, DAY_OFF, NO_SCHEDULE_MATCH, SCHEDULE_AMBIGUOUS, SUBSTITUTE_UNDEFINED]
+
+SchedulePlanReason:
+  type: string
+  description: >-
+    The reason of NO_SCHEDULE_MATCH (BR6) or, for HALF_DAY_NO_OVERLAP, of DAY_OFF (BR10, AC15).
+  enum: [NO_ASSIGNMENT, NO_ROSTER_ENTRY, NO_PATTERN_VERSION, OUTSIDE_EMPLOYMENT, HALF_DAY_NO_OVERLAP]
+
+ScheduleValidityStatus:
+  type: string
+  description: >-
+    The state of a version or an assignment on today's date: UPCOMING (not begun), ACTIVE, ENDED, or CANCELLED.
+    The server computes it; it is not stored.
+  enum: [UPCOMING, ACTIVE, ENDED, CANCELLED]
+
+ScheduleCalendarEffect:
+  type: string
+  enum: [OFF, WORK, HALF]
+
+ScheduleCellKind:
+  type: string
+  description: The value of a cell in a bulk fill or a correction. FOLLOW_PATTERN is "Ikut pola" (BR37).
+  enum: [SHIFT, DAY_OFF, FOLLOW_PATTERN]
+
+# ----- Small shared shapes -----
+ScheduleDate:
+  type: string
+  format: date
+  description: A calendar date, `YYYY-MM-DD`.
+
+ScheduleTime:
+  type: string
+  pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+  description: A local time, `HH:MM` (24 hours), with no zone.
+
+ScheduleIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+ScheduleReason:
+  type: string
+  minLength: 1
+  maxLength: 500
+
+ScheduleRowVersion:
+  type: integer
+  minimum: 1
+  description: The optimistic guard (D12). A different value answers 409 `STALE_VERSION`.
+
+ScheduleNamedRef:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+
+ScheduleLocationRef:
+  type: object
+  required: [id, code, name, time_zone, company_id]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    name:
+      type: string
+    time_zone:
+      type: string
+      description: IANA zone of the location (`locations.time_zone`).
+    company_id:
+      $ref: "./common.yaml#/Guid"
+
+ScheduleEmployeeRef:
+  type: object
+  required: [id, employee_number, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    name:
+      type: string
+
+# ----- Pattern: days and shifts -----
+ScheduleDay:
+  type: object
+  description: >-
+    One weekday row of a FIXED or FLEXIBLE version (BR1). Weekday 1 is Monday and 7 is Sunday. A day off holds
+    no time and no break. A FIXED working day holds `start_time` and `end_time`. A FLEXIBLE working day holds
+    the start range (`earliest_start`, `latest_start`), the core hours, and `min_work_minutes`.
+  required:
+    - weekday
+    - is_day_off
+    - start_time
+    - end_time
+    - earliest_start
+    - latest_start
+    - core_start
+    - core_end
+    - min_work_minutes
+    - break_minutes
+    - break_paid
+  additionalProperties: false
+  properties:
+    weekday:
+      type: integer
+      minimum: 1
+      maximum: 7
+    is_day_off:
+      type: boolean
+    start_time:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    end_time:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    earliest_start:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    latest_start:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    core_start:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    core_end:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    min_work_minutes:
+      oneOf: [{ type: integer, minimum: 1, maximum: 1440 }, { type: "null" }]
+    break_minutes:
+      type: integer
+      minimum: 0
+      maximum: 1440
+    break_paid:
+      type: boolean
+
+ScheduleShiftInput:
+  type: object
+  description: >-
+    One shift of a SHIFT version (BR1). The code is unique in the version. A version edit matches a stored shift by
+    its code; a used shift never changes (BR38, 422 `SHIFT_IN_USE`). A shift that ends on the next day sets
+    `ends_next_day` and ends before it starts.
+  required: [code, name, start_time, end_time, ends_next_day, break_minutes, break_paid]
+  additionalProperties: false
+  properties:
+    code:
+      type: string
+      minLength: 1
+      maxLength: 20
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    start_time:
+      $ref: "#/ScheduleTime"
+    end_time:
+      $ref: "#/ScheduleTime"
+    ends_next_day:
+      type: boolean
+    break_minutes:
+      type: integer
+      minimum: 0
+      maximum: 1440
+    break_paid:
+      type: boolean
+
+ScheduleShift:
+  allOf:
+    - $ref: "#/ScheduleShiftInput"
+    - type: object
+      required: [id, used]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        used:
+          type: boolean
+          description: True when the version has begun or an entry in any roster state refers to the shift (BR38).
+
+# ----- Pattern: requests -----
+RequestSchedulePatternCreate:
+  type: object
+  description: >-
+    It creates the pattern and its first version in one transaction. A FIXED or FLEXIBLE pattern sends seven
+    `days`; a SHIFT pattern sends `shifts` (at least one) and no `days`. `valid_from` has not begun (BR2).
+    Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+  required: [name, company_id, pattern_type, valid_from, idempotency_key]
+  additionalProperties: false
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    company_id:
+      $ref: "./common.yaml#/Guid"
+    pattern_type:
+      $ref: "#/SchedulePatternType"
+    valid_from:
+      $ref: "#/ScheduleDate"
+    days:
+      type: array
+      maxItems: 7
+      items:
+        $ref: "#/ScheduleDay"
+    shifts:
+      type: array
+      maxItems: 50
+      items:
+        $ref: "#/ScheduleShiftInput"
+    substitute_start:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    substitute_end:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    idempotency_key:
+      $ref: "#/ScheduleIdempotencyKey"
+
+RequestSchedulePatternUpdate:
+  type: object
+  description: The name and the active flag. The type and the company never change (BR1).
+  minProperties: 1
+  additionalProperties: false
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    active:
+      type: boolean
+
+RequestScheduleVersionCreate:
+  type: object
+  description: >-
+    It adds a version and closes the open version at `valid_from` (BR2). `valid_from` is after today in the zone of
+    every active location of the company and after the start of the previous live version.
+  required: [valid_from, idempotency_key]
+  additionalProperties: false
+  properties:
+    valid_from:
+      $ref: "#/ScheduleDate"
+    days:
+      type: array
+      maxItems: 7
+      items:
+        $ref: "#/ScheduleDay"
+    shifts:
+      type: array
+      maxItems: 50
+      items:
+        $ref: "#/ScheduleShiftInput"
+    substitute_start:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    substitute_end:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    idempotency_key:
+      $ref: "#/ScheduleIdempotencyKey"
+
+RequestScheduleVersionUpdate:
+  type: object
+  description: >-
+    A full replace of an unbegun version (BR2, AC74). `row_version` guards it (D12), so it has no idempotency key.
+    The end of the previous live version moves with `valid_from`.
+  required: [row_version, valid_from]
+  additionalProperties: false
+  properties:
+    row_version:
+      $ref: "#/ScheduleRowVersion"
+    valid_from:
+      $ref: "#/ScheduleDate"
+    days:
+      type: array
+      maxItems: 7
+      items:
+        $ref: "#/ScheduleDay"
+    shifts:
+      type: array
+      maxItems: 50
+      items:
+        $ref: "#/ScheduleShiftInput"
+    substitute_start:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    substitute_end:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+
+RequestScheduleVersionCancel:
+  type: object
+  required: [reason]
+  additionalProperties: false
+  properties:
+    reason:
+      $ref: "#/ScheduleReason"
+
+# ----- Pattern: responses -----
+ScheduleVersion:
+  type: object
+  required:
+    - id
+    - version_no
+    - valid_from
+    - valid_until
+    - status
+    - substitute_start
+    - substitute_end
+    - cancelled_at
+    - cancel_reason
+    - row_version
+    - days
+    - shifts
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    version_no:
+      type: integer
+      minimum: 1
+    valid_from:
+      $ref: "#/ScheduleDate"
+    valid_until:
+      oneOf: [{ $ref: "#/ScheduleDate" }, { type: "null" }]
+    status:
+      $ref: "#/ScheduleValidityStatus"
+    substitute_start:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    substitute_end:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    cancelled_at:
+      oneOf: [{ type: string, format: date-time }, { type: "null" }]
+    cancel_reason:
+      type: [string, "null"]
+    row_version:
+      $ref: "#/ScheduleRowVersion"
+    days:
+      type: array
+      items:
+        $ref: "#/ScheduleDay"
+    shifts:
+      type: array
+      items:
+        $ref: "#/ScheduleShift"
+
+ResponseSchedulePatternListItem:
+  type: object
+  required: [id, name, pattern_type, company, active, current_version_start, created_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    pattern_type:
+      $ref: "#/SchedulePatternType"
+    company:
+      $ref: "#/ScheduleNamedRef"
+    active:
+      type: boolean
+    current_version_start:
+      oneOf: [{ $ref: "#/ScheduleDate" }, { type: "null" }]
+    created_at:
+      type: string
+      format: date-time
+
+ResponseSchedulePatternList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSchedulePatternListItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseSchedulePattern:
+  type: object
+  required: [id, name, pattern_type, company, active, versions, created_at, updated_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    pattern_type:
+      $ref: "#/SchedulePatternType"
+    company:
+      $ref: "#/ScheduleNamedRef"
+    active:
+      type: boolean
+    versions:
+      type: array
+      description: Every version, newest first, with its days or shifts.
+      items:
+        $ref: "#/ScheduleVersion"
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+# ----- Assignment -----
+RequestScheduleAssignmentCreate:
+  type: object
+  description: >-
+    It assigns a pattern to one target for a period and closes the previous live row of the same target (BR3).
+    `target_id` is null for the level COMPANY (the company of the pattern); otherwise it is the id of the
+    location, division, position, employee type, or employee. `valid_from` has not begun (no backdate).
+    Rule errors: 409 `ASSIGNMENT_OVERLAP`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
+  required: [pattern_id, target_level, valid_from, idempotency_key]
+  additionalProperties: false
+  properties:
+    pattern_id:
+      $ref: "./common.yaml#/Guid"
+    target_level:
+      $ref: "#/ScheduleTargetLevel"
+    target_id:
+      oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
+    valid_from:
+      $ref: "#/ScheduleDate"
+    valid_until:
+      oneOf: [{ $ref: "#/ScheduleDate" }, { type: "null" }]
+    idempotency_key:
+      $ref: "#/ScheduleIdempotencyKey"
+
+RequestScheduleAssignmentEnd:
+  type: object
+  description: The first day that the assignment no longer applies. It has not begun.
+  required: [valid_until]
+  additionalProperties: false
+  properties:
+    valid_until:
+      $ref: "#/ScheduleDate"
+
+RequestScheduleAssignmentCancel:
+  type: object
+  required: [reason]
+  additionalProperties: false
+  properties:
+    reason:
+      $ref: "#/ScheduleReason"
+
+ResponseScheduleAssignment:
+  type: object
+  required:
+    - id
+    - pattern
+    - company
+    - target_level
+    - target
+    - valid_from
+    - valid_until
+    - status
+    - cancelled_at
+    - cancel_reason
+    - created_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    pattern:
+      type: object
+      required: [id, name, pattern_type]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        name:
+          type: string
+        pattern_type:
+          $ref: "#/SchedulePatternType"
+    company:
+      $ref: "#/ScheduleNamedRef"
+    target_level:
+      $ref: "#/ScheduleTargetLevel"
+    target:
+      $ref: "#/ScheduleNamedRef"
+    valid_from:
+      $ref: "#/ScheduleDate"
+    valid_until:
+      oneOf: [{ $ref: "#/ScheduleDate" }, { type: "null" }]
+    status:
+      $ref: "#/ScheduleValidityStatus"
+    cancelled_at:
+      oneOf: [{ type: string, format: date-time }, { type: "null" }]
+    cancel_reason:
+      type: [string, "null"]
+    created_at:
+      type: string
+      format: date-time
+
+ResponseScheduleAssignmentList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseScheduleAssignment"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseScheduleEmployeeLookupItem:
+  type: object
+  required: [id, employee_number, name, company_id]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    employee_number:
+      type: string
+    name:
+      type: string
+    company_id:
+      $ref: "./common.yaml#/Guid"
+
+ResponseScheduleEmployeeLookupList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseScheduleEmployeeLookupItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ----- Roster: shared shapes -----
+ScheduleCellValue:
+  type: object
+  description: The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF and FOLLOW_PATTERN.
+  required: [kind, shift_code]
+  additionalProperties: false
+  properties:
+    kind:
+      $ref: "#/ScheduleCellKind"
+    shift_code:
+      type: [string, "null"]
+      maxLength: 20
+
+ScheduleEntryInput:
+  type: object
+  description: One cell of the roster. `shift_code` null is an explicit day off. A cell "Ikut pola" has no entry (BR37).
+  required: [employee_id, work_date, shift_code]
+  additionalProperties: false
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    work_date:
+      $ref: "#/ScheduleDate"
+    shift_code:
+      type: [string, "null"]
+      maxLength: 20
+
+ScheduleEntry:
+  type: object
+  required: [employee_id, work_date, shift_id, shift_code, is_day_off]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    work_date:
+      $ref: "#/ScheduleDate"
+    shift_id:
+      oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
+    shift_code:
+      type: [string, "null"]
+    is_day_off:
+      type: boolean
+
+ScheduleFinding:
+  type: object
+  description: >-
+    A conflict finding that the server computes (BR14, BR15). `work_date` is null for WEEKLY_OFF_COUNT; then
+    `week_start` is the first day of the counted week.
+  required: [rule_code, severity, employee_id, work_date, week_start, message]
+  properties:
+    rule_code:
+      $ref: "#/ScheduleRuleCode"
+    severity:
+      $ref: "#/ScheduleSeverity"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    work_date:
+      oneOf: [{ $ref: "#/ScheduleDate" }, { type: "null" }]
+    week_start:
+      oneOf: [{ $ref: "#/ScheduleDate" }, { type: "null" }]
+    message:
+      type: string
+
+ScheduleWarnReason:
+  type: object
+  required: [rule_code, reason]
+  additionalProperties: false
+  properties:
+    rule_code:
+      $ref: "#/ScheduleRuleCode"
+    reason:
+      $ref: "#/ScheduleReason"
+
+ScheduleCalendarDay:
+  type: object
+  description: >-
+    A calendar day entry of the date for the location (BR8, BR22). The calendar module is not on this base:
+    the default reader answers none until `calendar` registers.
+  required: [work_date, calendar_entry_id, day_type_name, effect, work_from, work_until]
+  properties:
+    work_date:
+      $ref: "#/ScheduleDate"
+    calendar_entry_id:
+      $ref: "./common.yaml#/Guid"
+    day_type_name:
+      type: string
+    effect:
+      $ref: "#/ScheduleCalendarEffect"
+    work_from:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    work_until:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+
+ScheduleRevisionItem:
+  type: object
+  required: [id, revision_no, revision_kind, status, is_current, locked_by_name, locked_at, correction_reason]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    revision_no:
+      type: integer
+      minimum: 1
+    revision_kind:
+      $ref: "#/ScheduleRevisionKind"
+    status:
+      $ref: "#/ScheduleRosterStatus"
+    is_current:
+      type: boolean
+    locked_by_name:
+      type: [string, "null"]
+    locked_at:
+      oneOf: [{ type: string, format: date-time }, { type: "null" }]
+    correction_reason:
+      type: [string, "null"]
+
+# ----- Roster: requests -----
+RequestScheduleRosterCreate:
+  type: object
+  description: >-
+    Revision 1 of a location and a period start. `copy_previous` copies the entries of the previous period (BR11).
+    The start weekday is a Settings value (409 `ROSTER_EXISTS` when a roster of the chain is open or exists).
+  required: [location_id, period_start, idempotency_key]
+  additionalProperties: false
+  properties:
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    period_start:
+      $ref: "#/ScheduleDate"
+    copy_previous:
+      type: boolean
+      default: false
+    idempotency_key:
+      $ref: "#/ScheduleIdempotencyKey"
+
+RequestScheduleEntriesSave:
+  type: object
+  description: >-
+    It replaces all entries of a DRAFT roster (BR32). A retry with the same key and body returns the stored result.
+    Errors: 409 `STALE_VERSION`, `DOUBLE_ASSIGNMENT`, `IDEMPOTENCY_KEY_REUSED`; 422 `DUPLICATE_ENTRY`,
+    `ATTENDANCE_EXISTS`, `EMPLOYEE_COMPANY`.
+  required: [idempotency_key, row_version, entries]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/ScheduleIdempotencyKey"
+    row_version:
+      $ref: "#/ScheduleRowVersion"
+    entries:
+      type: array
+      maxItems: 4000
+      items:
+        $ref: "#/ScheduleEntryInput"
+
+RequestScheduleBulkFill:
+  type: object
+  description: >-
+    BR36. With `dry_run` it saves nothing and answers 200 with the counts. Otherwise it creates or fills one DRAFT
+    roster per period and answers 201. At most the Settings limit of periods (422 `RANGE_TOO_LONG`). An employee
+    outside the board list refuses the whole request (422 `EMPLOYEE_NOT_ON_BOARD`).
+  required: [idempotency_key, location_id, from_period_start, until_date, employee_ids, weekdays, value, dry_run]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/ScheduleIdempotencyKey"
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    from_period_start:
+      $ref: "#/ScheduleDate"
+    until_date:
+      $ref: "#/ScheduleDate"
+    employee_ids:
+      type: array
+      minItems: 1
+      maxItems: 500
+      items:
+        $ref: "./common.yaml#/Guid"
+    weekdays:
+      type: array
+      minItems: 1
+      maxItems: 7
+      items:
+        type: integer
+        minimum: 1
+        maximum: 7
+    value:
+      $ref: "#/ScheduleCellValue"
+    dry_run:
+      type: boolean
+
+RequestScheduleRosterCopyPrevious:
+  type: object
+  required: [row_version]
+  additionalProperties: false
+  properties:
+    row_version:
+      $ref: "#/ScheduleRowVersion"
+
+RequestScheduleRosterSubmit:
+  type: object
+  description: A reason for each fired WARN rule (BR15). 422 `BLOCK_FINDINGS` or `WARN_REASON_REQUIRED` refuses.
+  required: [row_version, warn_reasons]
+  additionalProperties: false
+  properties:
+    row_version:
+      $ref: "#/ScheduleRowVersion"
+    warn_reasons:
+      type: array
+      maxItems: 8
+      items:
+        $ref: "#/ScheduleWarnReason"
+
+RequestScheduleRosterReturn:
+  type: object
+  required: [reason]
+  additionalProperties: false
+  properties:
+    reason:
+      $ref: "#/ScheduleReason"
+
+RequestScheduleRosterRevision:
+  type: object
+  description: It copies the current LOCKED revision into a DRAFT revision (BR16). 409 `INVALID_STATE` without a current LOCKED revision, 409 `REVISION_OPEN` with an open one.
+  required: [idempotency_key]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/ScheduleIdempotencyKey"
+
+RequestScheduleRosterCorrection:
+  type: object
+  description: >-
+    It corrects one entry of a date that has begun, at most N days back (Settings), with a reason (BR18). The new
+    revision is LOCKED at once. Errors: 409 `REVISION_OPEN`; 422 `CORRECTION_WINDOW`, `ATTENDANCE_EXISTS`.
+  required: [idempotency_key, employee_id, work_date, value, reason]
+  additionalProperties: false
+  properties:
+    idempotency_key:
+      $ref: "#/ScheduleIdempotencyKey"
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    work_date:
+      $ref: "#/ScheduleDate"
+    value:
+      $ref: "#/ScheduleCellValue"
+    reason:
+      $ref: "#/ScheduleReason"
+
+# ----- Roster: responses -----
+ResponseScheduleRosterListItem:
+  type: object
+  required:
+    - id
+    - location
+    - period_start
+    - period_end
+    - revision_no
+    - revision_kind
+    - status
+    - is_current
+    - employee_count
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    location:
+      $ref: "#/ScheduleLocationRef"
+    period_start:
+      $ref: "#/ScheduleDate"
+    period_end:
+      $ref: "#/ScheduleDate"
+    revision_no:
+      type: integer
+      minimum: 1
+    revision_kind:
+      $ref: "#/ScheduleRevisionKind"
+    status:
+      $ref: "#/ScheduleRosterStatus"
+    is_current:
+      type: boolean
+    employee_count:
+      type: integer
+      minimum: 0
+
+ResponseScheduleRosterList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseScheduleRosterListItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseScheduleRoster:
+  type: object
+  required:
+    - id
+    - company
+    - location
+    - period_start
+    - period_end
+    - revision_no
+    - revision_kind
+    - status
+    - is_current
+    - row_version
+    - pattern_version_id
+    - shifts
+    - employees
+    - entries
+    - calendar_days
+    - findings
+    - warn_reasons
+    - revisions
+    - return_reason
+    - correction_reason
+    - updated_by_name
+    - updated_at
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    company:
+      $ref: "#/ScheduleNamedRef"
+    location:
+      $ref: "#/ScheduleLocationRef"
+    period_start:
+      $ref: "#/ScheduleDate"
+    period_end:
+      $ref: "#/ScheduleDate"
+    revision_no:
+      type: integer
+      minimum: 1
+    revision_kind:
+      $ref: "#/ScheduleRevisionKind"
+    status:
+      $ref: "#/ScheduleRosterStatus"
+    is_current:
+      type: boolean
+    row_version:
+      $ref: "#/ScheduleRowVersion"
+    pattern_version_id:
+      $ref: "./common.yaml#/Guid"
+    shifts:
+      type: array
+      description: The shift list of the SHIFT version of the roster.
+      items:
+        $ref: "#/ScheduleShift"
+    employees:
+      type: array
+      description: The employees of the board (placement at the location in the period, plus the added ones).
+      items:
+        $ref: "#/ScheduleEmployeeRef"
+    entries:
+      type: array
+      items:
+        $ref: "#/ScheduleEntry"
+    calendar_days:
+      type: array
+      items:
+        $ref: "#/ScheduleCalendarDay"
+    findings:
+      type: array
+      items:
+        $ref: "#/ScheduleFinding"
+    warn_reasons:
+      type: array
+      items:
+        $ref: "#/ScheduleWarnReason"
+    revisions:
+      type: array
+      description: Every revision of the chain, newest first.
+      items:
+        $ref: "#/ScheduleRevisionItem"
+    return_reason:
+      type: [string, "null"]
+    correction_reason:
+      type: [string, "null"]
+    updated_by_name:
+      type: [string, "null"]
+    updated_at:
+      type: string
+      format: date-time
+
+ResponseScheduleEntriesSaved:
+  type: object
+  description: The stored result of a save, replayed for a retry (BR32).
+  required: [row_version, findings]
+  properties:
+    row_version:
+      $ref: "#/ScheduleRowVersion"
+    findings:
+      type: array
+      items:
+        $ref: "#/ScheduleFinding"
+
+ResponseScheduleRosterState:
+  type: object
+  description: The roster after a state transition, a revision, or a correction.
+  required: [id, status, revision_no, is_current, row_version]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    status:
+      $ref: "#/ScheduleRosterStatus"
+    revision_no:
+      type: integer
+      minimum: 1
+    is_current:
+      type: boolean
+    row_version:
+      $ref: "#/ScheduleRowVersion"
+
+ScheduleSkippedPeriod:
+  type: object
+  required: [period_start, status]
+  properties:
+    period_start:
+      $ref: "#/ScheduleDate"
+    status:
+      oneOf: [{ $ref: "#/ScheduleRosterStatus" }, { type: "null" }]
+    open_revision:
+      type: boolean
+      description: True when the chain holds an open revision.
+
+ResponseScheduleBulkFill:
+  type: object
+  required:
+    - dry_run
+    - cells_to_change
+    - rosters_to_create
+    - skipped_attendance
+    - skipped_missing_shift
+    - skipped_periods
+    - roster_ids
+  properties:
+    dry_run:
+      type: boolean
+    cells_to_change:
+      type: integer
+      minimum: 0
+    rosters_to_create:
+      type: integer
+      minimum: 0
+    skipped_attendance:
+      type: integer
+      minimum: 0
+    skipped_missing_shift:
+      type: integer
+      minimum: 0
+    skipped_periods:
+      type: array
+      items:
+        $ref: "#/ScheduleSkippedPeriod"
+    roster_ids:
+      type: array
+      description: The rosters created or filled. Empty for a dry run.
+      items:
+        $ref: "./common.yaml#/Guid"
+
+ResponseScheduleEmployeeCandidateList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ScheduleEmployeeRef"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ----- Planned work (the reader answer) and "Jadwal Saya" -----
+SchedulePlannedWork:
+  type: object
+  description: >-
+    The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the
+    answer used. A field that does not apply is null.
+  required:
+    - work_date
+    - status
+    - reason
+    - time_zone
+    - local_start
+    - local_end
+    - starts_at
+    - ends_at
+    - planned_minutes
+    - break_minutes
+    - break_paid
+    - holiday_work
+    - window_before_minutes
+    - window_after_minutes
+    - assignment_id
+    - pattern_version_id
+    - roster_entry_id
+    - roster_id
+    - revision_no
+    - calendar_entry_ids
+    - settings_version_ids
+  properties:
+    work_date:
+      $ref: "#/ScheduleDate"
+    status:
+      $ref: "#/SchedulePlanStatus"
+    reason:
+      oneOf: [{ $ref: "#/SchedulePlanReason" }, { type: "null" }]
+    time_zone:
+      type: [string, "null"]
+    local_start:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    local_end:
+      oneOf: [{ $ref: "#/ScheduleTime" }, { type: "null" }]
+    starts_at:
+      oneOf: [{ type: string, format: date-time }, { type: "null" }]
+    ends_at:
+      oneOf: [{ type: string, format: date-time }, { type: "null" }]
+    planned_minutes:
+      type: [integer, "null"]
+    break_minutes:
+      type: [integer, "null"]
+    break_paid:
+      type: [boolean, "null"]
+    holiday_work:
+      type: boolean
+    window_before_minutes:
+      type: [integer, "null"]
+    window_after_minutes:
+      type: [integer, "null"]
+    assignment_id:
+      oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
+    pattern_version_id:
+      oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
+    roster_entry_id:
+      oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
+    roster_id:
+      oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
+    revision_no:
+      type: [integer, "null"]
+    calendar_entry_ids:
+      type: array
+      items:
+        $ref: "./common.yaml#/Guid"
+    settings_version_ids:
+      type: array
+      items:
+        $ref: "./common.yaml#/Guid"
+
+ResponseMeScheduleDay:
+  type: object
+  required: [planned, roster_status, calendar_days]
+  properties:
+    planned:
+      $ref: "#/SchedulePlannedWork"
+    roster_status:
+      description: The state of the roster that gave the entry of the day, or null when the pattern answered.
+      oneOf: [{ $ref: "#/ScheduleRosterStatus" }, { type: "null" }]
+    calendar_days:
+      type: array
+      items:
+        $ref: "#/ScheduleCalendarDay"
+
+ResponseMeSchedule:
+  type: object
+  description: >-
+    The own planned work for 14 days from `from` (BR22). An account without an employee gets an empty `days` list
+    and 200.
+  required: [from, days]
+  properties:
+    from:
+      $ref: "#/ScheduleDate"
+    days:
+      type: array
+      items:
+        $ref: "#/ResponseMeScheduleDay"
