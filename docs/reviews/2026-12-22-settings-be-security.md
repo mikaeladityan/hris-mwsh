@@ -150,7 +150,7 @@ Not checked line by line in this launch. The T14 to T17 tasks each ran a table o
 | `bun run --cwd apps/api typecheck` | 0 | go build ./... |
 | `bun run check:parity` | 0 | 0 error, 0 warn |
 
-## Findings
+## Findings list
 
 All findings are 🟢 nit. None blocks the gate.
 
@@ -159,6 +159,8 @@ All findings are 🟢 nit. None blocks the gate.
 3. 🟢 `apps/api/internal/modules/settings/queries.sql:582` (S05): history and version filters do not cover the future `employee` scope. Proposal: the task that enables the `employee` level adds its company filter.
 4. 🟢 `apps/api/internal/modules/settings/jobs.go:20` : the cron string names the zone `Asia/Jakarta` as a literal. The schedule is hourly at minute 0, so the zone has no effect. Proposal: drop `CRON_TZ=` from the string.
 5. 🟢 BE-4 message text differs from the orchestrator text (see BE-4). Proposal: align `api.md` and `ui.md` with the code text, or the reverse.
+
+Findings: 5 nits (🟢), no 🔴 and no 🟡; rules S11 and D14 (item 1), D12 (item 2), S05 (item 3). Listed above.
 
 Remediation: the five nits stay open as proposals for the continuation launch. The orchestrator decides which to apply. No 🔴 and no 🟡 finding exists.
 
