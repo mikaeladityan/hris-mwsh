@@ -127,3 +127,172 @@ Discovery rules BR1 and BR2 are in the plan.
   value when one word is on the list of BR2, in any case. Examples: `refreshToken`, `current_password`, and
   `client_secret` are hidden; `author` and `status` stay. The redaction is the second layer for the keys that
   other paths log.
+
+---
+
+# Session persistence (change 2026-12-23, proposed)
+
+Rules: README → `SP-BR1`–`SP-BR22`. Numbers below are the defaults of the assumptions Q1–Q5. This section
+replaces the Redis, Prisma, and BullMQ wording of the sections above where they disagree; the Go code is the truth.
+
+## Session lifecycle
+
+A **device session** is one refresh token family. It starts at a password sign-in. It ends once.
+
+```mermaid
+stateDiagram-v2
+    [*] --> live: password sign-in (new family, absolute end = now + absolute_days)
+    live --> live: refresh (rotate; refresh expiry = min(now + idle_days, absolute end))
+    live --> ended: logout (LOGOUT)
+    live --> ended: no refresh for idle_days (IDLE)
+    live --> ended: absolute end passed (ABSOLUTE)
+    live --> ended: rotated token replayed after the grace time (REUSE)
+    live --> ended: password changed on another device (PASSWORD_CHANGED)
+    live --> ended: suspend, delete, deactivate, admin reset (ACCOUNT_INACTIVE, ADMIN_RESET)
+    live --> ended: remote end from "Perangkat aktif" (REMOTE)
+    ended --> deleted: cleanup job, 30 days after ended_at
+```
+
+A role change does **not** end a session (SP-BR12, Q3 soft). A hard variant ends it with `ROLE_CHANGED`.
+
+| Transition | Who | Guard | Side effects |
+|---|---|---|---|
+| sign-in → live | account | password, active status, rate limit (today) | row in `auth_sessions`, first refresh row, activity `LOGIN` |
+| refresh | BFF for the session | token live, not idle, not past absolute, account active | rotate, `last_seen_at`, `last_ip`, new access token with `exp` ≤ absolute end |
+| IDLE, ABSOLUTE | API on a refresh; cleanup job for sessions nobody touches | time rules SP-BR1, SP-BR2 | `ended_at`, `end_reason`, family revoked |
+| REUSE | API on a refresh | token rotated, older than 60 s, or not the previous token | family revoked, activity, one notification to the account |
+| REMOTE | the account | step-up in the last 5 minutes; own session; not act-as | family revoked, `end_reason REMOTE`, activity |
+
+## Refresh with a grace time
+
+Today a replayed rotated token revokes the family at once (`service.go` → `Refresh`). The new rule keeps that,
+but forgives one retry of the **previous** token within 60 s. The first retry is the honest case: the API
+rotated, but the BFF did not store the answer (L2).
+
+```mermaid
+sequenceDiagram
+    participant F as BFF
+    participant A as API (Refresh)
+    participant D as Postgres
+    F->>A: refresh token T1
+    A->>D: lock account sessions
+    A->>D: load row of T1 and its session
+    alt session ended, absolute passed, or row expired
+        A-->>F: 401 with a reason code (IDLE, ABSOLUTE, ended)
+    else T1 live
+        A->>D: rotate: revoke T1, insert T2 (expiry = min(now + idle, absolute end))
+        A->>D: set last_seen_at, last_ip
+        A-->>F: access token, T2
+    else T1 rotated: revoked_at within 60 s, replaced_by is live and unused
+        A-->>F: new access token, T2 again (re-encrypted from the row; no rotation)
+    else T1 rotated, older than 60 s, or T2 already rotated
+        A->>D: revoke the family, end_reason REUSE
+        A-->>F: 401 SESSION_REUSE
+    end
+```
+
+- "Previous token" means: `revoked_at` is set, `replaced_by_id` is set, `revoked_at` is at most 60 s old, and the row named by
+  `replaced_by_id` has `revoked_at` null and `expires_at` in the future. If T2 was rotated to T3 already, T1 is the
+  second-to-last token: reuse (AC SP-AC8).
+- The grace answer reissues T2 by encrypting its stored `jti`, family, and `expires_at` again. `EncryptRefresh` takes the expiry as a
+  parameter for this (`platform/auth/tokens.go`). The answer opens no new row, so two parallel retries cannot fork the family (SP-AB12).
+- The whole decision runs in the transaction under `LockAccountSessions` (D14).
+- The grace window is a code invariant (60 s). No Settings key: a longer window is a security change, not a business choice.
+
+## Refresh at the BFF
+
+```mermaid
+sequenceDiagram
+    participant B as Browser (PWA)
+    participant F as BFF
+    participant R as Redis
+    participant A as API
+    B->>F: server function (cookie)
+    F->>R: read session by sha256(ID)
+    alt access token has less than 30 s
+        F->>R: SET NX refresh lock
+        F->>A: refresh
+        alt 200
+            F->>R: write tokens (TTL = refresh expiry)
+        else 401 with reason
+            F->>R: delete session
+            F-->>B: 401 + cleared cookie + reason
+        else timeout, network error, 5xx
+            F-->>B: 503 SESSION_BUSY (session and cookie stay; retry uses the grace rule)
+        end
+    end
+    F->>A: call with the access token
+    alt 401 and the session is a live own session (not act-as, not just refreshed)
+        F->>A: refresh once, store, retry the call once
+    end
+```
+
+- The 401-then-refresh-once step is new (SP-BR12). Today `settleFailure` ends the session on any 401. A second 401 after a fresh
+  refresh ends it. This step also covers the role change (soft) and a clock skew.
+- The cookie `Max-Age` equals the time to the absolute end at sign-in (`sessionExpiresIn` of the login answer). The BFF never rewrites it on refresh.
+  A session cookie older than the absolute end is dead on the server anyway.
+- The BFF refresh call uses a short timeout (5 s) and one retry with the **same** token. The grace rule makes that retry safe.
+
+## Credential and admin events
+
+| Event | Writes in one transaction (under the account lock) | After commit |
+|---|---|---|
+| Password change by the user (`me`) | new hash; every **other** session ended (`PASSWORD_CHANGED`); a new family and session row for this device; `sessions_revoked_at` stamped | the answer carries the new session; the BFF stores it and rotates the cookie ID; activity |
+| Admin password reset, suspend, delete, deactivate | all sessions ended (`ADMIN_RESET`, `ACCOUNT_INACTIVE`); `sessions_revoked_at` | notification none; activity (existing) |
+| Role change or assignment | `sessions_revoked_at` only (Q3 soft). The refresh rows stay live | the next call: 401, BFF refreshes once, the new token has the new role |
+| Remote end | the family revoked; `end_reason REMOTE` | activity |
+| Reuse | the family revoked; `end_reason REUSE` | one notification (web push and in-app) and activity |
+
+`sessions_revoked_at` keeps ADR 0010 meaning: an access token with `iat` at or before it answers 401. It is a mark on the
+account, not on a session. A password change stamps it too, so the access tokens of this device end as well; its new session
+has `iat` after the stamp (plan BR4b of the 2026-11-24 change).
+
+## Step-up (recent authentication)
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant F as BFF
+    participant A as API
+    B->>F: end another session
+    F->>A: DELETE /api/app/me/sessions/{id}
+    A-->>F: 403 REAUTH_REQUIRED
+    F-->>B: dialog "Masukkan kata sandi"
+    B->>F: password
+    F->>A: POST /api/app/me/reauth (keepSessionOn401)
+    A->>A: verify password, set auth_sessions.reauth_at = now (rate limited)
+    A-->>F: 200 valid_until = now + 5 min
+    F->>A: DELETE again
+    A-->>F: 200
+```
+
+- `reauth_at` is a column of the session row of the token's `fid`. The browser sends no proof; the API reads the row.
+- The middleware `RequireRecentAuth(5 min)` guards a route. It reads `reauth_at` of the token's session. A session without `fid` fails closed.
+- A wrong password answers 401 and keeps the session (the BFF flag `keepSessionOn401` exists for this case, `session-call.server.ts`).
+- The window is a code invariant (5 min). The first guarded routes: end another session, end all other sessions, start act-as.
+  Change password and settings approval keep their own password entry.
+
+## What the user sees when a session ends
+
+The API answers 401 with a stable `code` on the refresh. The BFF clears the cookie and the web app opens `/login?notice=<code>`. A fixed
+list of notices avoids any user text in the URL.
+
+| API code | `notice` | Indonesian text (draft; `ui.md` owns the final wording) |
+|---|---|---|
+| `SESSION_IDLE_EXPIRED` | `idle` | Sesi Anda berakhir karena tidak dipakai. Masuk lagi untuk melanjutkan. |
+| `SESSION_ABSOLUTE_EXPIRED` | `expired` | Sesi Anda sudah mencapai batas waktu. Masuk lagi untuk melanjutkan. |
+| `SESSION_REMOTE_ENDED` | `ended` | Sesi ini dihentikan dari perangkat lain. Masuk lagi untuk melanjutkan. |
+| `SESSION_PASSWORD_CHANGED` | `password-changed` | Kata sandi Anda diubah. Masuk lagi dengan kata sandi baru. |
+| `SESSION_REUSE` | `security` | Sesi dihentikan demi keamanan. Masuk lagi. Ganti kata sandi jika bukan Anda yang memakai perangkat ini. |
+| existing inactive account | `inactive` | (as built) |
+| no reason (Redis key gone) | `expired` | as `expired` |
+
+The page "Perangkat aktif" lives in the profile area of the employee shell and the administrator shell. It shows the device label, the place (IP),
+the start time, the last use, and the end of the session. It marks "Perangkat ini". It offers "Keluarkan" per row and "Keluarkan semua perangkat lain".
+
+## Redis durability (SP-BR18)
+
+The BFF session store is the only place that holds the raw refresh token (ADR 0033 §3). A lost key is a forced sign-in. Ops settings:
+AOF `appendonly yes` with `appendfsync everysec`, and `maxmemory-policy noeviction` for the session database. The plan adds a startup log line
+from the web server when `CONFIG GET maxmemory-policy` answers an evicting policy (a warning, not a block; managed Redis may deny the command).
+A fallback that stores an encrypted token copy in Postgres is **not** proposed: it doubles the token store and moves the secret into backups.

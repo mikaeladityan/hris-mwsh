@@ -313,6 +313,9 @@ L1, L2, L3 are the "surprise" logouts. L4 and L5 end more than needed.
 - Device data: `refresh_tokens` has `user_agent` and `ip` per row and `family_id` per login. It has no
   session table, no `last_seen_at`, no label, no way to list or end one device **[Certain]**
   (`apps/api/migrations/00001_hris_init.sql:115`).
+- **The BFF forwards no browser user agent.** `apps/web/src/lib/api.server.ts` sets no `User-Agent`; the API stores the
+  request user agent (`modules/auth/handler.go` → `device`), which is the BFF's HTTP client. So all stored user agents describe the server,
+  not the phone **[Certain]**. A "Perangkat aktif" list needs a forwarded header (api.md → OI3).
 - Rate limits: login 10 per email+IP and 30 per IP per 15 minutes (`service.go:29-32`); refresh 60 per minute per
   identity with a 120 s block in production (`routes.go`). The approval password check has its own limiter
   (settings module AB9).

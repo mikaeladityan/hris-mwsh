@@ -1,0 +1,71 @@
+# Auth — API (change 2026-12-23: session persistence, proposed)
+
+After the contract lock, the source of truth is the OpenAPI files `packages/contract/openapi/paths/auth.yaml` and
+`packages/contract/openapi/paths/me.yaml`. This file lists the delta: endpoints, guards, and error codes. It does not copy schema
+fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. The browser never calls these endpoints; the web server calls them
+with the BFF credential (ADR 0033). Status of every item: `proposed`.
+
+The existing endpoints `POST /api/auth/login`, `POST /api/auth/refresh`, `POST /api/auth/logout`, and `GET /api/auth/me` are in the legacy docs
+(`apps/api/docs/auth/`). This file names only what changes.
+
+## Changed endpoints
+
+| Method | Path | Change | Errors added |
+|---|---|---|---|
+| POST | `/api/auth/login` | Answer `AuthSession` gains `sessionExpiresIn` (seconds to the absolute end). `refreshTokenExpiresIn` becomes the refresh token life: the earlier of the idle limit and the absolute end. The BFF cookie `Max-Age` uses `sessionExpiresIn`. Creates the `auth_sessions` row | none |
+| POST | `/api/auth/refresh` | Same answer shape. Adds the grace rule (SP-BR6), the idle and absolute checks, and `last_seen_at`. A 401 body carries a stable `code` | 401 `SESSION_IDLE_EXPIRED`, `SESSION_ABSOLUTE_EXPIRED`, `SESSION_REUSE`, `SESSION_REMOTE_ENDED`, `SESSION_PASSWORD_CHANGED`, `SESSION_ENDED` (revoked, reason unknown). The existing messages ("Invalid refresh token", "Refresh token not recognized", "Refresh token expired") keep their text; the code is new |
+| POST | `/api/auth/logout` | Also sets `ended_at` and `end_reason LOGOUT` in the same transaction | none |
+| POST | `/api/app/me/password` | **Response changes** from the plain result to `AuthSession`: the new session of the device that changed the password (SP-BR10). The text of `me.yaml` says "revokes the other sessions"; the code revokes all (`modules/me/profile.go:171-177`). The new rule makes the text true | none |
+
+`ARC` re-reads the current `me.yaml` schema before the lock. The password route is a breaking response change for its one consumer, the BFF.
+
+## New endpoints (self-service, `modules/me/`)
+
+Route chain (S01 exception for `internal/modules/me/`): `Authenticate` → `RequireActive` → `ForbidActAs` → [`RequireRecentAuth`] → `Validate`. There is no `RequirePerm`:
+the routes touch only the rows of the token's account (S05). The browser sends no account ID.
+
+| Method | Path | Purpose | Guards | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/me/sessions` | List the live sessions of the account. Items: `id`, `device_label`, `ip`, `last_ip`, `started_at`, `last_seen_at`, `expires_at` (absolute end), `current`. Sorted by `last_seen_at` desc. No paging: an account has a handful of sessions (capped at 20 live, see below) | none beyond the chain | 200 | 401, 403 `ACT_AS_BLOCKED` |
+| POST | `/api/app/me/reauth` | Step-up. Body `password`. Sets `reauth_at` of the token's session | rate limit `auth-reauth`, 5 per 300 s per session | 200 `{ valid_until }` | 401 (wrong password; the BFF keeps the session), 403 `ACT_AS_BLOCKED`, 422, 429 |
+| DELETE | `/api/app/me/sessions/{id}` | End one other session of the account | `RequireRecentAuth(5 min)`; rate limit `auth-session-end`, 10 per 60 s per account | 200 `OkResult` | 401, 403 `REAUTH_REQUIRED`, 403 `ACT_AS_BLOCKED`, 404 (not found, ended, other account, or the current session), 429 |
+| DELETE | `/api/app/me/sessions` | End every other live session of the account (the current one stays) | same as above | 200 `{ ended: <count> }` | same as above |
+
+- The current session ends through `POST /api/auth/logout`. `DELETE .../sessions/{id}` with the current ID answers 404, so the list "Keluarkan" button is hidden on the current row.
+- A route that needs step-up adds the guard `x-guards: step-up` to the OpenAPI operation; `check-parity` reads it (to confirm with `ARC`).
+- The list has no cap rule in v1. The cap of live sessions per account is open item OI1.
+
+## Step-up on other routes
+
+`RequireRecentAuth(5 min)` also guards `POST /api/app/me/act-as/session` (start act-as) in `modules/me/`, per Q4. `ARC` lists any other route that Q4 adds. It answers
+403 `REAUTH_REQUIRED` with no side effect. The BFF shows the password dialog and repeats the call once.
+
+## Settings
+
+Two catalog entries in the settings module: `auth.session_idle_days`, `auth.session_absolute_days` ([data.md](data.md) → Settings keys). The auth module reads
+them through the platform settings reader (ADR 0036). It reads at sign-in (absolute end) and at each refresh (idle limit, absolute end of old sessions
+is the stored value, so a lowered key applies to new sign-ins and a lowered idle key applies at the next refresh).
+If the stored `absolute_expires_at` is later than `started_at + the current limit`, the earlier value wins (SP-BR3: a change applies at the next refresh).
+
+## Permission keys
+
+None. No `permissions.yaml` change. The two Settings keys use `settings:manage` of the settings module.
+
+## Activity log (S02)
+
+New entries, each with the account email and no secret (SP-BR20): `Session ended: <reason>`, `Session ended from another device`, `Step-up passed`, `Step-up failed`,
+`Refresh token reuse detected`. The existing `User logged in` and `User logged out` stay.
+
+## Notification
+
+One event `SESSION_REUSE_DETECTED` for the account (platform `notify`, web push and in-app): "Sesi di <device_label> dihentikan demi keamanan." The text has no IP.
+
+## Open items for ARC
+
+- OI1: the cap of live sessions per account (suggest 20) and what happens at the cap. Not in the first build unless `ARC` or the user asks.
+- OI2: whether `RefreshResult` carries the end reason in the body or in a header. Suggest the body `code`, as above.
+- OI3 (**blocker for the device list**, **[Certain]**): the BFF forwards no browser user agent. `apps/web/src/lib/api.server.ts` has no `User-Agent` header,
+  and `device()` in `modules/auth/handler.go` reads the request `User-Agent`, which is the BFF's own HTTP client. Today every `refresh_tokens.user_agent` holds the server
+  client name. "Perangkat aktif" would show the server, not the phone. The contract task must add a BFF header that carries the browser user agent
+  (for example `X-Client-User-Agent`; the API trusts it only on a request that passed the BFF credential, as it does for the client IP header, ADR 0033 §8) and the API
+  `device()` must read it. The grace rule does **not** compare user agents.
