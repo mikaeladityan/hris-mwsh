@@ -20,6 +20,7 @@ them in full.
 | `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) (company scope of the targets, BR15, implemented) |
 | `employee` | implemented | Employee record, number, state machine, account creation (`hr-core`; backoffice shell, [ADR 0037](../architecture/0037-two-shells-one-web-app.md)) | [`employee/`](employee/README.md) |
 | `organization` | implemented | Assignments, contracts, contract types, reporting line, division and position lookups (`hr-core`) | [`organization/`](organization/README.md) |
+| `attendance` | designed | Clock In and Clock Out with GPS, a live selfie, and server time; breaks; daily status and anomalies; corrections; versioned zones per work location; evidence retention; data pull. Employee pages are mobile only | [`attendance/`](attendance/README.md) (plan [2026-12-23-attendance](../plans/2026-12-23-attendance.md)) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |
 
 Cross-module docs in this folder:

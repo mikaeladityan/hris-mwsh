@@ -13,19 +13,22 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Decision | Choice | Reason |
 |---|---|---|
 | Task of `/me/attendance` | The employee records the start and the end of work, and a break, with one tap and a short check | Several times a day, on a phone, often outdoors |
-| Floorplan of `/me/attendance` | Overview page of the employee shell: one "today" card, one primary button, one row of secondary buttons | DS-F01. One screen, one floorplan |
-| Primary action | One primary per state: `Absen Masuk` before Clock In, `Absen Pulang` while at work. `Mulai Istirahat` and `Selesai Istirahat` are secondary | DS-B01. The state decides |
-| Punch steps | One full-screen flow in the same route, three steps: Lokasi (GPS reading), Foto (camera), Tinjau (summary and send). A progress line shows the step. `Kembali` returns, `Batal` leaves | The camera needs the whole screen. A step is a state, not a route, so a reload starts again and a challenge is never reused |
+| Phone only | Every employee screen is designed for one phone width (360 to 430 px). There is no desktop layout and no table. On a wide screen the shell keeps one centered column with a maximum width (ADR 0039 §1). The HR screens stay on the backoffice desktop layout | User instruction 2026-12-23; ADR 0039 |
+| Floorplan of `/me/attendance` | Fiori **object page** (a one-object page with a status header and sections), phone form: a header block, a "Jadwal Hari Ini" section, a "Waktu Hari Ini" section, and a sticky bottom action bar | DS-F01. One screen, one floorplan. The object is "today" |
+| Status header | The top block shows the day and date, the planned work (start to end, break minutes), the work mode chip (WFO or WFA, with the Area WFA name), the location, and the zone state (for WFO: "Titik absen siap", "Titik absen belum diatur", or after a punch the zone result: "Di dalam titik absen", "Di luar titik absen"; for WFA: "Bebas lokasi") | The employee sees the facts for the next decision at once |
+| Message strip | One strip under the header, at most one at a time, for a warning or a block reason (privacy notice, window not open, no network, uncertain answer, MISSING_CLOCK_OUT of yesterday). `Alert` component, one text, at most one link | DS-M02. Fiori message strip |
+| Primary action | One primary button in the sticky bottom bar above the bottom navigation: `Absen Masuk` before Clock In, `Absen Pulang` while at work, and none when the day is complete. `Mulai Istirahat` and `Selesai Istirahat` are secondary buttons in the "Waktu Hari Ini" section, not in the bar | DS-B01. The state decides. A thumb reaches the bar |
+| Punch steps | One full-screen flow in the same route, a short wizard of phone steps with a progress line "Langkah 1 dari 3": **Lokasi** (location check), **Foto** (selfie), **Konfirmasi** (summary: time to be recorded is the server time, the location result, the photo, and the primary `Kirim Absen`). A fourth step, **Catatan**, opens only when the server answers `NOTE_REQUIRED`: the note field, then `Kirim Absen` again. `Kembali` returns, `Batal` leaves. A step is a state, not a route, so a reload starts again and a challenge is never reused | The camera needs the whole screen. The client cannot know a flag before the server answers (T17), so the note step follows the first send. Open design question D7 |
 | GPS step | The screen asks for the challenge first, then reads the position. It shows the accuracy in meters and the text "Akurasi baik" or "Akurasi kurang baik, coba lagi" against the limit that the server returns. `Coba Lagi` repeats the reading | BR6, BR36. The limit is a Settings value: the screen never hard-codes 50 |
 | Selfie step | A live camera view and one shutter button. No file input, no gallery. `Ulangi Foto` retakes. The page holds the photo in memory only | BR37, AC49 |
-| Suspicious punch note | The server answers `NOTE_REQUIRED`. The same flow opens a bottom `Sheet` "Catatan Absen" with one required field (10 to 500 characters) and `Kirim Absen`. The text says "Lokasi kamu di luar titik absen" only for OUT_OF_ZONE. Another case says "Tulis catatan sebelum absen dikirim." and names nothing | BR48, T17, AC70. The screen never names a hidden flag |
+| Suspicious punch note | The server answers `NOTE_REQUIRED`. The same flow opens the fourth step "Catatan Absen" with one required field (10 to 500 characters) and `Kirim Absen`. The text says "Lokasi kamu di luar titik absen" only for OUT_OF_ZONE. Another case says "Tulis catatan sebelum absen dikirim." and names nothing | BR48, T17, AC70. The screen never names a hidden flag |
 | Early clock-out | A `ConfirmDialog` before the camera step: "Kamu pulang 30 menit lebih awal dari jadwal. Lanjut Absen Pulang?" with `Lanjut` and `Kembali`. It is a notice with the shortfall. It never says "denda" or "potongan" | Legacy §7.2; BR13, AC24 |
 | Lost answer | If the answer of a punch is lost, the screen shows an `Alert` "Absen belum diketahui berhasil atau tidak" with `Kirim Ulang` (same key, same photo) and a link `Ajukan Koreksi` | DS-M07. The idempotency key makes a resend safe (BR4) |
 | No network | `Alert` "Absen belum terkirim. Periksa jaringan lalu coba lagi." and the link `Ajukan Koreksi`. Nothing is queued or stored on the phone | BR31, AC42, AC73 |
 | Receipt | After success, the "today" card shows the time (local, server time), the work mode, and the zone result for WFO. A toast says "Absen masuk tercatat" | T14. The employee keeps a receipt |
 | Button off states | A disabled primary button always shows one reason line under it: no planned work, a day off, the window not open yet ("Absen masuk dibuka pukul 06:00"), no titik absen at the location, notice not acknowledged | BR1, BR3, BR12, BR26, AC14 |
 | Privacy gate | A banner in the banner slot "Baca pemberitahuan privasi dulu" links to `/me/privacy-notice` and the primary button is off with the reason | BR26 |
-| Month history | Employee shell page `/me/attendance/history`: a month select and one card per day (date, status, times, late or early minutes, flags that the employee may see). A tap opens a bottom `Sheet` with the day detail. Floorplan: list of cards, no paging (at most 62 cards a month) | A phone reads cards, not a table. Open design question D2 |
+| Month history | Employee shell page `/me/attendance/history`: Fiori **list report**, phone form: a month select (previous and next arrows), a one-line month summary, and a simple list with one row per day (date, status, times, late or early minutes). No table, no filter bar. A tap opens a bottom `Sheet` with the day detail. No paging (at most 62 rows a month) | A phone reads a list, not a table. Open design question D2 |
 | Day detail | Original and effective times, break total, own note, own selfie and map point (while they exist), and the link `Ajukan Koreksi` (to Permohonan). The own selfie is a short presigned URL | BR27, AC38 |
 | HR history | List report `/attendance/records`, paged (take 25), URL filters, a table with the identifier first (DS-G02). Above 2,000 matches the table does not show and an `Alert` asks to narrow the filter | BR28, AC39, user answer Q12 |
 | Record detail | Object page: key facts, a punches table (original and effective), breaks, corrections history, flags. Evidence opens only on `Lihat Bukti` | BR21, BR27, DS-F03 |
@@ -66,15 +69,15 @@ Employee shell, mobile only:
 
 ```mermaid
 flowchart LR
-  SC["/me/attendance Absensi"] -->|"Absen Masuk, Absen Pulang"| PF["Punch flow: Lokasi, Foto, Tinjau"]
-  PF -->|"NOTE_REQUIRED"| NS{{"Sheet Catatan Absen"}}
+  SC["/me/attendance Absensi"] -->|"Absen Masuk, Absen Pulang"| PF["Punch flow: Lokasi, Foto, Konfirmasi"]
+  PF -->|"NOTE_REQUIRED"| NS{{"Step Catatan Absen"}}
   NS -->|"Kirim Absen"| PF
   PF -->|"success"| SC
   PF -->|"error or lost answer"| AL{{"Alert Kirim Ulang or Ajukan Koreksi"}}
   AL -->|"Kirim Ulang"| PF
   SC -->|"Mulai Istirahat, Selesai Istirahat"| SC
   SC -->|"Riwayat"| HI["/me/attendance/history"]
-  HI -->|"day card"| DD{{"Sheet Rincian Hari"}}
+  HI -->|"day row"| DD{{"Sheet Rincian Hari"}}
   DD -->|"Ajukan Koreksi"| PM["Permohonan (other module)"]
   SC -->|"banner"| PN["/me/privacy-notice"]
 ```
@@ -117,46 +120,48 @@ Entry points: an employee opens `/me/attendance` from the bottom navigation item
 
 ### Absensi `/me/attendance`
 
-Floorplan: overview page of the employee shell (one card, one primary action).
+Floorplan: Fiori object page, phone form (status header, two sections, sticky bottom action bar).
 
 ```wireframe
 Absensi @primary
-Selasa 5 Jan 2027 | WFO · Office 1
+Selasa 5 Jan 2027 | WFO · Office 1 | Di dalam titik absen
+Pesan: Absen masuk dibuka pukul 06:00 @muted
 Jadwal 09:00 - 17:30 | Istirahat 60 menit
 Masuk 09:12 | Pulang - | Istirahat 0 menit
-Absen Pulang @primary
 Mulai Istirahat @muted | Riwayat @muted
+Absen Pulang @primary
 Beranda | Absensi | Pengumuman | Akun @muted
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Today card | planned start and end, work mode, Area WFA name, location name, status, times of the record, break total, late or early minutes, button state and its reason | load → `GET /api/app/attendance/me/today` | none (own rows) | AC1, AC2, AC14, AC46 |
-| `Absen Masuk` (primary) | – | challenge → `POST /api/app/attendance/me/challenges`, then `POST /api/app/attendance/me/clock-in` | none (own rows) | AC1, AC3, AC4, AC6, AC7, AC11 |
-| `Absen Pulang` (primary while at work) | shortfall text from the planned end | `POST /api/app/attendance/me/clock-out` | none (own rows) | AC16, AC19, AC20, AC81 |
+| Status header and sections | planned start and end, work mode, Area WFA name, location name, zone state, status, times of the record, break total, late or early minutes, button state and its reason | load → `GET /api/app/attendance/me/today` | none (own rows) | AC1, AC2, AC14, AC46 |
+| `Absen Masuk` (primary, sticky bottom bar) | – | challenge → `POST /api/app/attendance/me/challenges`, then `POST /api/app/attendance/me/clock-in` | none (own rows) | AC1, AC3, AC4, AC6, AC7, AC11 |
+| `Absen Pulang` (primary while at work, sticky bottom bar) | shortfall text from the planned end | `POST /api/app/attendance/me/clock-out` | none (own rows) | AC16, AC19, AC20, AC81 |
 | `Mulai Istirahat`, `Selesai Istirahat` | open break time, break total, allowance, BREAK_OVER minutes | `POST /api/app/attendance/me/breaks/start`, `POST /api/app/attendance/me/breaks/end` | none (own rows) | AC17, AC18, AC75 |
 | Punch flow, step Lokasi | accuracy, the limit | uses the challenge, no call | – | AC7, AC47 |
 | Punch flow, step Foto | camera preview (no file input) | – | – | AC49 |
-| Sheet Catatan Absen | the zone result text for OUT_OF_ZONE only | resend the same punch with `note` | none (own rows) | AC11, AC68, AC69, AC70 |
+| Punch flow, step Konfirmasi | server time rule, location result, photo | sends the punch (`POST .../clock-in` or `.../clock-out`) | none (own rows) | AC3, AC6 |
+| Punch flow, step Catatan (only after `NOTE_REQUIRED`) | the zone result text for OUT_OF_ZONE only | resend the same punch with `note` | none (own rows) | AC11, AC68, AC69, AC70 |
 | Alert no network or lost answer | – | `Kirim Ulang` repeats the call with the same key | none (own rows) | AC4, AC42, AC73 |
 | Banner privacy | – | link to `/me/privacy-notice` | none | AC36 |
 
 ### Riwayat Absensi saya `/me/attendance/history`
 
-Floorplan: list of cards.
+Floorplan: Fiori list report, phone form (a month select and a simple list, no table).
 
 ```wireframe
 Riwayat Absensi @primary
 Januari 2027 | < > @muted
 Selasa 5 Jan | Lengkap | 09:12 - 17:35
 Senin 4 Jan | Terlambat 12 menit | 09:12 - 17:30
-Day card @table
+Day rows @table
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Month select | month | filter → `GET /api/app/attendance/me/history?month` | none (own rows) | AC20 |
-| Day card | work date, status, effective in and out, late and early minutes, break total, anomaly names for BREAK_OVER and MISSING_CLOCK_OUT | open → Sheet | none (own rows) | AC17, AC22 |
+| Day row | work date, status, effective in and out, late and early minutes, break total, anomaly names for BREAK_OVER and MISSING_CLOCK_OUT | open → Sheet | none (own rows) | AC17, AC22 |
 | Sheet Rincian Hari | original and effective times, own note, own selfie and point while they exist | `GET /api/app/attendance/me/punches/{id}/evidence` | none (own rows) | AC25, AC38 |
 | `Ajukan Koreksi` | – | link to Permohonan (a disabled link with the text "Segera hadir" until Permohonan ships) | none | AC30, AC77 |
 
@@ -300,7 +305,7 @@ Roles come from `README.md` → Actors and permissions. A system position passes
 | `/attendance/geofences` | paged | 25 | – | 60 s | user answer Q12 |
 | `/attendance/geofence-exceptions` | paged | 25 | – | 60 s | user answer Q12 |
 | `/attendance/reports/corrections` | paged | 25 | – | 60 s | user answer Q12 |
-| `/me/attendance/history` | one month of cards, no paging | – | – | 30 s | open question D2 (recommended) |
+| `/me/attendance/history` | one month list, no paging | – | – | 30 s | open question D2 (recommended) |
 
 ## List state in the URL (FD04)
 
@@ -330,7 +335,7 @@ Every write form holds an `idempotency_key` made once per open form (`frontend-f
 | Screen | Empty | Loading | Error | No permission |
 |---|---|---|---|---|
 | `/me/attendance` | Text per case: "Hari ini libur. Tidak ada jadwal kerja.", "Belum ada jadwal untuk hari ini.", "Absen masuk dibuka pukul 06:00." | Skeleton card | Alert with `Muat Ulang` | the shell guard |
-| `/me/attendance/history` | "Belum ada absensi bulan ini." | Skeleton cards | Alert with `Muat Ulang` | the shell guard |
+| `/me/attendance/history` | "Belum ada absensi bulan ini." | Skeleton rows | Alert with `Muat Ulang` | the shell guard |
 | `/attendance/records` | "Tidak ada absensi untuk filter ini." | Table skeleton | Alert with `Muat Ulang` | route guard, then 403 text |
 | `/attendance/anomalies` | "Tidak ada anomali." | Table skeleton | Alert with `Muat Ulang` | same |
 | `/attendance/geofences` | "Belum ada titik absen. Buat versi pertama." | Table skeleton | Alert | same |
