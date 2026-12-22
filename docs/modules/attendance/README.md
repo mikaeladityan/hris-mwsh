@@ -1,6 +1,6 @@
 # Attendance
 
-Status: discovery in progress (2026-12-23, solo mode). Round 1 questions wait for the user. No design, no plan, no code yet.
+Status: discovery in progress (2026-12-23, solo mode). Round 1 is closed. Round 2 (design questions R2-Q1 to R2-Q5) waits for the user. No design, no plan, no code yet.
 **QA is mandatory for this module** (user decision 2026-12-23): black box per AC, white box per BR, every abuse case, and the full local verify before the merge. Security and best practice are mandatory too. See "Threat model".
 Owner modules (target): backend `apps/api/internal/modules/attendance/`, contract `packages/contract/openapi/paths/attendance.yaml`, form schemas `packages/shared/src/attendance/`, frontend `apps/web/src/features/attendance/`
 Base path (target): `/api/app/attendance`. The self-service routes of an employee go in module `me` (same rule as `GET /api/app/me/schedule`).
@@ -28,7 +28,9 @@ Payroll, leave, and overtime read the result.
   - The weekly grid, patterns, and the calendar (`schedule`, `calendar`).
   - The request workflow itself (Permohonan). Attendance applies an approved request.
   - A native app, face matching, and detection of mock location (Q11, legacy OD-02).
-  - Hardware machines and QR codes in the first slice (Q1).
+  - Hardware machines, QR codes, and a CSV import of punches (user answer Q1, 2026-12-23).
+  - A check that a WFA employee is "near the office". WFA is anywhere (user answer Q2).
+  - An offline punch queue (user answer Q10).
 - **Affected modules and data.** `schedule` (reader, port), `calendar` (reader), `organization` and Settings (locations, zone, geofence data, parameters), `employee` (account link, join and exit date), `privacy-notice`, `notification`, `activity-log`, `storage` (S3), `jobs` (River), Permohonan, `overtime`, `leave`, `payroll`. New data: attendance records, punches, geofences, corrections, retention marks.
 
 ## Codebase findings
@@ -102,8 +104,8 @@ Build attendance in four slices in this order. Each slice has its own plan:
 
 ## Weak points of the request
 
-1. **[Certain]** Offline conflicts with a user decision. Backlog row #54 was removed on 2026-12-23 ("a network failure goes through a manual attendance request", legacy ATT-17). The same day, the user wrote that the service worker comes with attendance. Q10 asks which one holds.
-2. **[Certain]** The geofence has no home. `locations` has no coordinates. The user decided "per work location", and the WFA area is a reference-list item that stores only an id (schedule BR49). A radius for "near Office 1 and Manukan" needs a zone table that can attach to a location or to a WFA area. Q2 asks.
+1. **[Certain]** Offline conflicts with a user decision. Backlog row #54 was removed on 2026-12-23 ("a network failure goes through a manual attendance request", legacy ATT-17). The same day, the user wrote that the service worker comes with attendance. Answered by the user (Q10): no offline queue, and the service worker caches only the shell.
+2. **[Certain]** The geofence has no home. `locations` has no coordinates. The user decided "per work location", and the WFA area is a reference-list item that stores only an id (schedule BR49). Answered by the user (Q2): WFA is anywhere, so only a WFO location needs zones. The table shape is R2-Q1.
 3. **[Certain]** A browser cannot detect fake GPS (native app only). The legacy left this open (OD-02). The product is a web app (ADR 0033). Any "anti-fake" rule is a flag for review and never a block. Q11 asks.
 4. **[Likely]** The legacy clock-out rule "until 06:00 next day" breaks a night shift that ends at 06:00: a punch at 06:10 would be refused. The legacy dropped midnight shifts (DIBUANG ATT-04). The user kept them in `schedule`. The cut-off must relate to the planned end. Q6 asks.
 5. **[Likely]** The legacy break rule (45 minutes for everyone, buttons) and the schedule design (break minutes per pattern, a paid flag, BR19, BR59) give two answers for "how long may a break be". Q7 asks.
@@ -157,7 +159,7 @@ Residual: Low, Medium, High after the control. "PWA limit" says what a web app c
 
 | ID | STRIDE | Threat | Control (rules) | PWA limit and residual | Options and recommendation |
 |---|---|---|---|---|---|
-| T1 | S | Mock location app, emulator, or rooted device gives false GPS | Accuracy limit (BR6); zone check (BR7 to BR9); impossible-travel flag (BR32); stale-location flag (BR36); review queue (BR20); evidence kept for review (BR25) | A web app cannot see the mock flag or the device state. Residual **High** for a determined user | (1) Flag and review (recommended). (2) Refuse on a signal: more false refusals from GPS drift. (3) Native wrapper with a device verdict: a later project |
+| T1 | S | Mock location app, emulator, or rooted device gives false GPS | Accuracy limit (BR6); zone check for WFO only (BR7); impossible-travel flag (BR32); stale-location flag (BR36); mandatory note on a flag (BR48); review queue (BR20); evidence kept for review (BR25) | A web app cannot see the mock flag or the device state. WFA is anywhere (user answer Q2), so a WFA day has no location check at all: GPS and selfie are evidence only. Residual **High** for a determined user | (1) Flag and review (recommended). (2) Refuse on a signal: more false refusals from GPS drift. (3) Native wrapper with a device verdict: a later project |
 | T2 | S | Browser geolocation override (DevTools sensors, an extension, a desktop browser) | Employee pages are mobile only (ADR 0039); desktop or unknown user agent gets the flag NON_MOBILE_AGENT (BR39); IP and GPS consistency signal (BR32) | The user agent and IP are spoofable. Residual **High** | Flag (recommended); refuse a non-mobile agent (breaks a tablet) |
 | T3 | S, T | Location replay: old valid coordinates, or coordinates captured at the office and sent from home | One-time server challenge per punch with a short life (BR36); the coordinates must be read after the challenge was issued (flag STALE_LOCATION) | The coordinates are sent by the client. A script that reads a fake fix after the challenge still passes. Residual **Medium** | Challenge plus flag (recommended); no challenge: simpler, replay is open |
 | T4 | S | Photo replay: the same photo twice, a photo of a photo, a screen | Camera capture only, no file input (BR6); checksum compare across all punches (BR37); evidence review by HR and the Atasan (BR27) | A virtual camera injects video and no web check catches it. A photo of a photo passes a simple check. Residual **Medium to High** | Exact-duplicate flag plus review (recommended). Liveness SDK: vendor claim, adds cost, does not stop injection |
@@ -173,6 +175,14 @@ Residual: Low, Medium, High after the control. "PWA limit" says what a web app c
 | T14 | R | An employee denies a punch ("I did not clock in") | The record stores server time, selfie, GPS, device id, IP; the employee sees a receipt; the log is append-only (BR5, BR21, BR43) | The evidence proves the account and the phone, not the person. Residual **Medium** | Keep the evidence for the dispute window (Q9) |
 | T15 | I | A leak through the history list, the anomaly list, or the export | Scope on every list; export has no selfie, GPS, or original time (BR28, BR29); formula escape | No limit. Residual **Low** | No option |
 | T16 | E | A user with a read key gets a write path (a missing `RequirePerm`) | Every route chains Authenticate, RequireActive, RequirePerm, Validate (S01); route test per key | No limit. Residual **Low** | Route parity test |
+
+Rows added after round 1 (2026-12-23):
+
+| ID | STRIDE | Threat | Control (rules) | PWA limit and residual | Options and recommendation |
+|---|---|---|---|---|---|
+| T17 | I | Probing: an attacker sends many punches to learn the detection thresholds from the answers | A generic `NOTE_REQUIRED` answer that names no hidden flag; the note stops a quiet retry; rate limit and attempt log (BR41, BR45, BR48) | An attacker can still compare the result across tries. Residual **Medium** | Generic answer (user answer Q3 adds the mandatory note); show the zone result only for OUT_OF_ZONE |
+| T18 | I | The service worker caches personal data, or one account sees the cache of another on a shared phone | The cache holds only the static shell; logout clears it (BR49); no punch is queued (BR31) | The browser owns Cache Storage; a bug in the worker source can leak. Residual **Low** | Shell-only cache (user answer Q10) |
+| T19 | T | A mandatory note is abused as a free text channel (script, very long text, a personal data dump) | Length range, escape on display, no HTML (BR48) | No limit. Residual **Low** | Text only |
 
 ### QA and verification are mandatory for this module
 
@@ -195,48 +205,50 @@ Status values: `proposed` means a default that waits for the answer of the quest
 | BR3 | Clock-in opens a Settings number of minutes before the planned start (first value 180) and closes at the planned end. Outside the window the answer is 422 and the screen points to a request. | legacy §7.1 (user decision); schedule BR20 | service + Settings | planned |
 | BR4 | One Clock In and one Clock Out per employee per work date. The same idempotency key returns the first result. A second Clock In with another key answers 409 with the first time. Parallel requests give one record. | legacy §7.1, §17; S11, D03 | DB unique + service | planned |
 | BR5 | A punch stores: server time, latitude, longitude, accuracy, a selfie object key and its checksum, the ids of the planned work answer that it used (schedule BR19), the geofence version, the work mode, and the zone result. The client sends coordinates and the photo only. It never sends a time or a result. | legacy §7.1; PRD row #23 (checksum) | service | planned |
-| BR6 | A punch needs GPS accuracy at or below a Settings limit (first value 50 m) and a selfie taken live. A gallery file is refused. The selfie is a private S3 object. | legacy §6.1, §7.1; `file-upload` | service + FE | proposed (Q1) |
+| BR6 | A punch needs GPS accuracy at or below a Settings limit (first value 50 m) and a selfie taken live. A gallery file is refused. The selfie is a private S3 object. | legacy §6.1, §7.1; `file-upload`; user answer Q1 | service + FE | planned |
 | BR7 | Work mode WFO: the GPS point must lie inside a zone of the active geofence version of the work location. A point exactly at the radius counts inside. | legacy §6.1; schedule BR47 | service | planned |
-| BR8 | Work mode WFA without an area: no zone check. Selfie and GPS are still stored. | schedule BR47; legacy §6.1 (flexible mode) | service | proposed (Q2) |
-| BR9 | Work mode WFA with an area: the GPS point must lie inside a zone of that area. | schedule BR47, BR49 | service | proposed (Q2) |
-| BR10 | A punch outside the zone is stored with the flag OUT_OF_ZONE and a request to the Atasan opens by itself, unless the Settings action of BR40 is REFUSE. | legacy §7.1; Talenta help center | service | proposed (Q3) |
-| BR11 | A geofence is a list of zones (name, latitude, longitude, radius in whole meters, 1 to 10,000, at most 100 per version). It is versioned by start date. A version that a punch used is locked. HR may give one employee another mode for a date range with a reason. An active exception wins. | legacy §6.1, §6.2; user decision 2026-12-23 | service + DB | proposed (Q2) |
-| BR12 | Without a planned work answer or without a geofence version, Clock In is not available. The screen says why. | legacy §7.1; OD-18 open | service | proposed (A1) |
-| BR13 | Late minutes = minutes from the planned start to the Clock In, rounded up, minus the tolerance. Early-leave minutes = minutes from the Clock Out to the planned end, rounded up, minus the tolerance. A negative result is zero. The tolerance is a Settings number (first value 0). | legacy §7.3; schedule BR20 | service | proposed (Q4) |
-| BR14 | A break uses Start Break and End Break after Clock In and before Clock Out. One break is open at a time. The total is shown. A total above the allowance sets the flag BREAK_OVER. Nothing is deducted. | legacy §7.4; schedule BR19 | service | proposed (Q7) |
-| BR15 | Clock-out closes at the planned end plus a Settings number of hours (first value 12) on the same occurrence. After it, the day gets the anomaly MISSING_CLOCK_OUT. Nothing closes the day by itself. | legacy §7.2; Eddy practice | service + job | proposed (Q6) |
+| BR8 | Work mode WFA: no zone check, anywhere. Selfie and GPS are still stored, and the checks of BR6 and BR36 to BR39 still run. | schedule BR47; user answer Q2 | service | planned |
+| BR9 | The Area WFA of the planned work answer (schedule BR49) is a label only. The punch stores the area id for history. The system never checks "near Office 1 and Manukan" and no zone belongs to an area. | schedule BR47, BR49; user answer Q2 | service | planned |
+| BR10 | A WFO punch outside the zone is stored with the flag OUT_OF_ZONE and a request to the Atasan opens by itself, unless the Settings action of BR40 is REFUSE. The note of BR48 is required. | legacy §7.1; Talenta help center; user answer Q3 | service | planned |
+| BR11 | A geofence belongs to one work location with WFO use. It is a list of zones (name, latitude, longitude, radius in whole meters, 1 to 10,000, at most 100 per version), versioned by start date. A version that a punch used is locked. HR may give one employee another mode for a date range with a reason (for example no zone check). An active exception wins. The table shape is a round 2 question (R2-Q1). | legacy §6.1, §6.2; user decision 2026-12-23 | service + DB | planned (shape: R2-Q1) |
+| BR12 | Without a planned work answer, Clock In is not available. A WFO day also needs a geofence version of the location, or an active exception. A WFA day needs no geofence. The screen says why. | legacy §7.1; OD-18 open; user answer Q2 | service | planned |
+| BR13 | Late minutes = minutes from the reference start to the Clock In, rounded up, minus the late tolerance. Early-leave minutes = minutes from the Clock Out to the reference end, rounded up, minus the early-leave tolerance. A negative result is zero. The two tolerances are two Settings numbers in minutes (first value 0 for both). For a FIXED or SHIFT answer the reference times are the planned start and end. For a FLEXIBLE pattern the reference start is the latest start of the start window that the reader gives, and the reference end is the Clock In plus the required hours (ASSUMPTION A5). | legacy §7.3; schedule BR20; user answer Q4 | service | planned (flexible detail: A5) |
+| BR14 | A break uses Start Break and End Break after Clock In and before Clock Out. One break is open at a time. The total is shown. The allowance is the break minutes of the planned work answer, or a Settings fallback (first value 45) when the pattern has none. HR can change the fallback and the pattern value in Settings and in the pattern. A total above the allowance sets the flag BREAK_OVER. Nothing is deducted. | legacy §7.4; schedule BR19, BR59; user answer Q7 | service | planned |
+| BR15 | Clock-out stays open until the Clock In window of the next planned work of the same employee opens (the next planned start minus the Clock In window of BR3). The cut-off is never before the planned end. When no next planned work exists within a Settings look-ahead (first value 14 days), the cut-off is the planned end plus a Settings number of hours (first value 12). A Clock Out is accepted while the server time is before the cut-off. From the cut-off, the day has the anomaly MISSING_CLOCK_OUT. Nothing closes the day by itself. | legacy §7.2; Eddy practice; user answer Q6 with ARC reading (confirm: R2-Q5) | service + job | proposed (R2-Q5) |
 | BR16 | A shift that crosses midnight is one occurrence on its start work date. Its Clock Out may have the next calendar date. Durations use UTC instants. | schedule BR7 | service | planned |
 | BR17 | When the calendar effect of the date is HALF, the planned window is the one that the reader gives. Late and early-leave are judged against it. | schedule BR10; calendar BR28 | reader | planned |
-| BR18 | On a day off, Clock In is not available. An overtime order opens it (the rule belongs to `overtime`; attendance reads the answer). | legacy §10 | service | proposed (Q5) |
+| BR18 | On a day off, Clock In is not available. An approved overtime order opens it. The order and its approval belong to `overtime`: an approver is a holder of a permission key (RBAC), and HR only reviews. Attendance reads the answer and gives effective times only. | legacy §10; user answer Q5 | service | planned |
 | BR19 | The daily status is a projection. A River job rebuilds it every 15 minutes and on each change of the day. A rebuild gives the same result as the live write. | legacy §7.6; issue #24 | job + service | planned |
 | BR20 | An anomaly has a kind (NOT_CLOCKED_IN, MISSING_CLOCK_OUT, LATE, EARLY_LEAVE, OUT_OF_ZONE, BREAK_OVER, BREAK_OPEN, ABSENT). It shows to the Atasan in scope and to HR until it is resolved. ABSENT is set by HR by hand. An anomaly never makes a deduction or a sanction. | legacy §7.6; issue #25 | service | planned |
 | BR21 | The original time of a punch never changes. The effective time starts equal and changes only by a correction. Every calculation uses the effective time. | legacy §7.5 | DB + service | planned |
 | BR22 | HR corrects the effective time, sets an absence, or closes a break, with a reason of 10 to 1,000 characters. The correction stores the value before, the value after, the reason, the actor, and the time. The out time must be after the in time. A break lies between in and out. No time lies in the future. HR cannot correct own attendance; Admin does. | legacy §8.3; user decision 2026-12-23 (#26) | service | planned |
-| BR23 | An employee request for a correction goes through Permohonan. The Atasan decides. A rejected request may be sent once more with more information; HR decides last. An approved request calls an attendance service that writes a correction with the source "request". | legacy §8.1, §8.2; user decision 2026-12-23 | Permohonan + service | proposed (Q8) |
+| BR23 | An employee request for a correction goes through Permohonan. The Atasan decides. A rejected request may be sent once more with more information; HR decides last. An approved request calls an attendance service that writes a correction with the source "request". A request is accepted until a Settings number of days after the work date (first value 7). | legacy §8.1, §8.2; user decision 2026-12-23; user answer Q8 | Permohonan + service | planned (contract: R2-Q3) |
 | BR24 | Attendance implements the port of `schedule`: for a batch of employee-and-date pairs, it answers which pairs have attendance. A pair has attendance when a punch or a correction exists. One call for a whole batch. A clock-in that runs in parallel with a roster save for the same pair gives one winner under a lock (the design assigns a namespace in the lock registry). | schedule BR34, AC69, AC70, A10 | port + lock | planned |
-| BR25 | A daily job deletes the selfie object and the GPS columns of a punch when its work date is more than 6 months ago (Settings value), unless an open request refers to the punch. Times, flags, and corrections stay. The job writes the activity log. | legacy §15.3; PRV-03, PRV-06 | River job | proposed (Q9) |
+| BR25 | A daily job deletes the selfie object and the GPS columns of a punch when its work date is more than 6 months ago (Settings value), unless an open request refers to the punch. Times, flags, and corrections stay. The job writes the activity log. | legacy §15.3; PRV-03, PRV-06; user answer Q9 | River job | planned |
 | BR26 | An employee with an unacknowledged privacy notice that requires it cannot clock in. The answer is 422 `PRIVACY_NOT_ACKNOWLEDGED` and the shell banner links to the notice. | PRD row `privacy-notice`; UU 27/2022 | service | proposed (A2) |
-| BR27 | An employee reads own selfie and GPS. HR and Admin read them by permission. The Atasan reads them for the requests and anomalies of employees in scope. Finance and IT never read them. Each opening by a person other than the owner writes the activity log. Another scope gives 404. | legacy §7.7, CAS-11; ADR 0035; S05 | service | proposed (Q9) |
+| BR27 | An employee reads own selfie and GPS. HR and Admin read them by permission. The Atasan reads them for the requests and anomalies of employees in scope. Finance and IT never read them. Each opening by a person other than the owner writes the activity log. Another scope gives 404. | legacy §7.7, CAS-11; ADR 0035; S05; user answer Q9 | service | planned |
 | BR28 | History is per month. Filters: employee, division, work mode, location, month. A manager sees the team in scope. HR and Admin see the company access list. A result above 2,000 rows shows a message to narrow the filter. | legacy §7.7; user decision (HR lists are paged) | service + FE | planned |
-| BR29 | The data pull covers up to 366 days, an optional division, in XLSX and PDF, for HR and Admin. It holds no selfie, no GPS, no original time. The export follows S18 (row cap, formula escape, activity log). | legacy §11.5; S18 | service | planned |
+| BR29 | The data pull covers up to 366 days and an optional division, for HR and Admin. The file format is CSV only (UTF-8 BOM, CRLF, formula escape; skill `export-csv`). A print PDF stays (skill `print-report`, grayscale rule DS-P01). Neither holds a selfie, GPS, or an original time. The export follows S18 (row cap, activity log). There is no XLSX. | legacy §11.5 (format changed by user answer Q12); S18 | service | planned |
 | BR30 | The code holds no business value. Settings category "Absensi" holds: clock-in window, accuracy limit, tolerance, break allowance fallback, clock-out cut-off hours, retention months, correction deadline days, status job interval, and the 2,000-row cap. The code keeps only enums, state rules, and invariants. | user decision "no hardcode"; Settings | catalog + archtest | planned |
-| BR31 | Network failure at clock-in: the employee sees the error and a link to a request. No offline queue exists. | PRD row #54 removed; legacy ATT-17 | FE | proposed (Q10) |
-| BR32 | Each punch also stores the client IP and the user agent. A job flags a pair of punches whose distance and time imply a speed above a Settings limit. The flag follows the action of BR40 (first value FLAG). | practice (consistency signals) | service + job | proposed (Q11) |
-| BR33 | A punch from a CSV or a machine import is stored with the source IMPORT, no selfie, no GPS, and the flag IMPORTED. It follows `/tmp/next/import-common.md` (review before execute, River job, template, formula guard). | user requirement 2026-12-23 (CSV import where it fits) | service + job | proposed (Q1) |
+| BR31 | Network failure at clock-in: the employee sees the error and a link to a request. No offline queue exists. Server time is official. | PRD row #54 removed; legacy ATT-17, §17; user answer Q10 | FE | planned |
+| BR32 | Each punch also stores the client IP and the user agent. A job flags a pair of punches whose distance and time imply a speed above a Settings limit. The flag follows the action of BR40 (first value FLAG). | practice (consistency signals); user answer Q3 | service + job | planned |
+| BR33 | WITHDRAWN (user answer Q1, 2026-12-23): no CSV or machine import of punches in this release. The number stays so that other rows keep their ids. | user answer Q1 | - | withdrawn |
 | BR34 | The activity log gets one line for every mutation: a correction, an absence, a geofence change, an exception, an evidence opening, a retention run. | S02 | handlers | planned |
 | BR35 | The employee clocks in for the own account only. The company access list limits the read side. A client cannot name another employee. | S01, S05 | handlers | planned |
-| BR36 | Before a punch, the client asks the server for a challenge: a random one-time value bound to the account, with a life of a Settings number of seconds (first value 120). The punch must carry it. A reused, expired, or foreign challenge gives 422 `CHALLENGE_INVALID`. The client reads the GPS after it got the challenge. A position time older than the challenge time, or more than a Settings skew in the future (first value 60 s), sets the flag STALE_LOCATION. | Threat T3, T7; practice (consistency signals) | service + Redis | proposed (Q3) |
-| BR37 | The selfie comes from the camera only; the capture page has no file input. The server stores the SHA-256 checksum. A checksum that already exists on another punch (the same or another account) sets the flag DUPLICATE_PHOTO on the later punch. No face matching runs. | Threat T4; legacy ATT-16, PRD #23 (checksum); UU 27/2022 | service + FE | proposed (Q11) |
-| BR38 | The client keeps a random device id and sends it with each punch. The server stores its hash, the first and last time seen, and the user agent. A device id not yet seen for the account sets NEW_DEVICE. A device id used by more than one account sets SHARED_DEVICE on the punches of both accounts. The id is not a device fingerprint and is not read from the hardware. | Threat T5; Shopl and Timeero practice | service | proposed (Q11) |
-| BR39 | A punch whose user agent is not a mobile browser sets the flag NON_MOBILE_AGENT. | Threat T2; ADR 0039 | service | proposed (Q3) |
-| BR40 | Each flag has a Settings action: FLAG or REFUSE. First value FLAG for every flag. REFUSE returns 422 `SUSPICIOUS_PUNCH` with the flag name. The flags are OUT_OF_ZONE, STALE_LOCATION, IMPLAUSIBLE_TRAVEL, DUPLICATE_PHOTO, NEW_DEVICE, SHARED_DEVICE, NON_MOBILE_AGENT. LOW_ACCURACY (BR6) and CHALLENGE_INVALID (BR36) are always refused. | Threat T1 to T5; user decision 2026-12-23 | service + Settings | proposed (Q3) |
-| BR41 | A refused punch writes an attempt row: account, time, reason, flag, IP, device hash. It stores no selfie. HR and the Atasan in scope see the count of refused attempts per employee and day. Attempt rows are kept for a Settings number of days (first value 90). | Threat T1, T13; S11 | service + job | proposed (Q3) |
+| BR36 | Before a punch, the client asks the server for a challenge: a random one-time value bound to the account, with a life of a Settings number of seconds (first value 120). The punch must carry it. A reused, expired, or foreign challenge gives 422 `CHALLENGE_INVALID`. The client reads the GPS after it got the challenge. A position time older than the challenge time, or more than a Settings skew in the future (first value 60 s), sets the flag STALE_LOCATION. | Threat T3, T7; practice (consistency signals); user answer Q3 | service + Redis | planned |
+| BR37 | The selfie comes from the camera only; the capture page has no file input. The server stores the SHA-256 checksum. A checksum that already exists on another punch (the same or another account) sets the flag DUPLICATE_PHOTO on the later punch. No face matching runs. | Threat T4; legacy ATT-16, PRD #23 (checksum); UU 27/2022; user answer Q11 | service + FE | planned |
+| BR38 | The client keeps a random device id and sends it with each punch. The server stores its hash, the first and last time seen, and the user agent. A device id not yet seen for the account sets NEW_DEVICE. A device id used by more than one account sets SHARED_DEVICE on the punches of both accounts. The id is not a device fingerprint and is not read from the hardware. | Threat T5; Shopl and Timeero practice; user answer Q11 | service | planned |
+| BR39 | A punch whose user agent is not a mobile browser sets the flag NON_MOBILE_AGENT. | Threat T2; ADR 0039; user answer Q3 | service | planned |
+| BR40 | Each flag has a Settings action: FLAG or REFUSE. First value FLAG for every flag. REFUSE returns 422 `SUSPICIOUS_PUNCH` with the flag name. The flags are OUT_OF_ZONE, STALE_LOCATION, IMPLAUSIBLE_TRAVEL, DUPLICATE_PHOTO, NEW_DEVICE, SHARED_DEVICE, NON_MOBILE_AGENT. LOW_ACCURACY (BR6) and CHALLENGE_INVALID (BR36) are always refused. | Threat T1 to T5; user answer Q3 | service + Settings | planned |
+| BR41 | A refused punch writes an attempt row: account, time, reason, flag, IP, device hash. It stores no selfie. HR and the Atasan in scope see the count of refused attempts per employee and day. Attempt rows are kept for a Settings number of days (first value 90). | Threat T1, T13; S11; user answer Q3 | service + job | planned |
 | BR42 | A correction sends the row version of the record. A stale version gives 409 `STALE_VERSION`. Two parallel corrections of one record give one winner. The retention job never deletes the evidence of a record with an open request or a running correction. A correction never fails because the evidence is gone. | Threat T8; D12 to D14 | service + DB lock | planned |
 | BR43 | The original columns of a punch are written once. The database refuses an UPDATE of them from the application role. A correction row is never updated or deleted. No route exists for either. | Threat T11; legacy §7.5 | DB + service | planned |
-| BR44 | A Settings number of corrections per actor per local day (first value 20) raises one notification to Admin when it is passed. The correction still saves. Admin reads a report of corrections by actor and month: count, reasons, and kinds. | Threat T11 | service + job | proposed (Q11) |
+| BR44 | A Settings number of corrections per actor per local day (first value 20) raises one notification to Admin when it is passed. The correction still saves. Admin reads a report of corrections by actor and month: count, reasons, and kinds. | Threat T11; user answer Q11 | service + job | planned |
 | BR45 | A selfie above 2 MiB gives 413. A route for punches has a rate limit per account (Settings, first value 20 a minute). Above it, 429. | legacy §7.1; Threat T13 | middleware | planned |
 | BR46 | The API refuses an unknown field in every attendance body with 422. The BFF sends only the fields of the contract. | Threat T9; OpenAPI contract (ADR 0032) | validator | planned |
 | BR47 | An object key is random and holds no employee id and no name. A presigned URL lives a Settings number of seconds (first value 60). The selfie and the GPS follow the data class of the platform row "Sensitive data protection" when it ships. Until then the bucket is private and no public URL exists. | Threat T10, T12; `file-upload`; UU 27/2022 | storage + Settings | planned |
+| BR48 | When a punch carries at least one flag whose Settings action is FLAG (BR40), the employee must type a note before the punch is stored (mandatory note, as in Talenta). The first submit answers 422 `NOTE_REQUIRED`, stores no punch, and keeps the challenge unused. The employee types the note (a Settings range, first values 10 to 500 characters) and sends again with the same idempotency key and challenge. The note is stored with the punch and shows to the Atasan, HR, and in the request of OUT_OF_ZONE. A punch with no flag may carry an optional note up to 500 characters. The answer names no flag except the location result that the screen already shows (the zone result, the map). It never names DUPLICATE_PHOTO, SHARED_DEVICE, NEW_DEVICE, or IMPLAUSIBLE_TRAVEL. | user answer Q3 (2026-12-23); Talenta help center; Threat T17 | service + FE | planned |
+| BR49 | The service worker caches only the static app shell (scripts, styles, icons, the manifest). It never caches an API response, a punch, a selfie, a GPS value, a challenge, or any page with personal data. A logout clears every cache of the origin. A cached shell never shows data of an earlier account. | user answer Q10; ADR 0039 §8; Threat T18 | FE + archtest | planned |
 
 ## Acceptance criteria
 
@@ -252,17 +264,19 @@ Setup used by the examples: employee Reffy, location "Office 1" (`Asia/Jakarta`)
 | AC6 | BR5 | Given a clock-in with coordinates and a photo, when it is stored, then the record holds the server time, the accuracy, the object key, the checksum, the pattern version id, the work mode, and the zone result. A body with `inside_zone: true` is refused with 422. | - | service test |
 | AC7 | BR6 | Given accuracy 50 m, when Reffy clocks in, then 201. Given accuracy 51 m, then 422 and the screen offers "Coba lagi". A photo that is not an image by magic bytes gives 422. | `/me/attendance` | service test |
 | AC8 | BR7 | Given WFO and a zone of 100 m, when the point is 100.0 m from C, then the result is IN_ZONE. At 100.5 m the result is OUT_OF_ZONE. | - | service test (fixed distances) |
-| AC9 | BR8 | Given WFA with no area and a point 40 km from Office 1, when Reffy clocks in, then 201, zone result NOT_CHECKED, and GPS and selfie are stored. | - | service test |
-| AC10 | BR9 | Given WFA with the area "Dekat Office 1 dan Manukan" and two zones, when the point is inside the second zone, then IN_ZONE. When it is outside both, then OUT_OF_ZONE. | - | service test |
-| AC11 | BR10 | Given WFO and a point outside the zone, when Reffy clocks in, then 201 with the flag OUT_OF_ZONE, and the Atasan gets one request and one notification. A second clock-out outside the zone adds no second request for the same day. | `/me/attendance` | service test |
+| AC9 | BR8 | Given WFA with no area and a point 40 km from Office 1, when Reffy clocks in, then 201, zone result NOT_CHECKED, and GPS and selfie are stored. The checks of accuracy and challenge still run: accuracy 51 m gives 422. | - | service test |
+| AC10 | BR9 | Given WFA with the area "Dekat Office 1 dan Manukan" and a point 40 km from both places, when Reffy clocks in, then 201 with no OUT_OF_ZONE flag and no note required. The record holds the area id. No zone exists for the area. | - | service test |
+| AC11 | BR10, BR48 | Given WFO and a point outside the zone, when Reffy clocks in with a note of 12 characters, then 201 with the flag OUT_OF_ZONE, the note is stored, and the Atasan gets one request and one notification. Two punches of the same day outside the zone (Clock In, Clock Out) give one request per punch, not more. | `/me/attendance` | service test |
 | AC12 | BR11 | Given a geofence version V1 that one punch used, when HR changes V1, then 409 and the message asks for a new version. Given V2 with a start date in the past, then 422. Given an exception with an end date before the start date, then 422. | `/attendance/geofences` | service test |
 | AC13 | BR11 | Given an active exception "flexible" for Reffy from 2027-01-04 to 2027-01-08 with a reason, when Reffy clocks in WFO 5 km away, then no zone check applies. On 2027-01-08 the exception is over at 00:00 of the end date, so the check applies again. | - | service test |
-| AC14 | BR12 | Given Reffy has no geofence version at the location and the work mode is WFO, when Reffy opens the clock-in screen, then the button is off and the text says that the location policy is missing. | `/me/attendance` | UI test |
-| AC15 | BR13 | Given tolerance 0, start 09:00, when Reffy clocks in at 09:00:00 then on time; at 09:00:30 then late 1 minute; at 09:12:00 then late 12 minutes. | - | service test |
-| AC16 | BR13 | Given end 17:30 and tolerance 0, when Reffy clocks out at 17:00:00, then early-leave 30 minutes. At 17:30:00 then none. | - | service test |
+| AC14 | BR12 | Given Reffy has no geofence version at the location and the work mode is WFO, when Reffy opens the clock-in screen, then the button is off and the text says that the location policy is missing. Given the work mode is WFA at the same location, then the button is on. | `/me/attendance` | UI test + service test |
+| AC15 | BR13 | Given late tolerance 0, start 09:00, when Reffy clocks in at 09:00:00 then on time; at 09:00:30 then late 1 minute; at 09:12:00 then late 12 minutes. Given late tolerance 5, then 09:12:00 gives late 7 minutes and 09:04:00 gives 0. | - | service test |
+| AC16 | BR13 | Given end 17:30 and early-leave tolerance 0, when Reffy clocks out at 17:00:00, then early-leave 30 minutes. At 17:30:00 then none. Given early-leave tolerance 10, then 17:00:00 gives 20 and 17:25:00 gives 0. The two tolerances are separate Settings values. | - | service test |
 | AC17 | BR14 | Given the allowance 60 minutes, when Reffy takes breaks of 35 and 30 minutes, then the total is 65 and BREAK_OVER shows 5 minutes. Given total 60, then no flag. | `/me/attendance` | service test |
 | AC18 | BR14 | Given a break is open, when Reffy starts another break, then 409. Given no Clock In, when Reffy starts a break, then 422. | - | service test |
-| AC19 | BR15 | Given end 17:30 and the cut-off 12 hours, when Reffy clocks out at 05:30 on 2027-01-06, then 201. At 05:31 then 422 and the day has MISSING_CLOCK_OUT. | - | service test |
+| AC19 | BR15 | Given end 17:30 on 2027-01-05, no planned work in the next 14 days, and the cut-off 12 hours (05:30 on 2027-01-06), when Reffy clocks out at 05:29:59, then 201. At 05:30:00 then 422 and the day has MISSING_CLOCK_OUT. | - | service test |
+| AC65 | BR15 | Given end 17:30 on 2027-01-05 and the next planned start 2027-01-06 09:00 with the Clock In window 180 minutes (it opens 06:00:00), when Reffy clocks out at 05:59:59, then 201. At 06:00:00 then 422 and the day has MISSING_CLOCK_OUT. A Clock In at 06:00:00 for the occurrence of 2027-01-06 gives 201. | - | service test (fake reader) |
+| AC66 | BR15, BR16 | Given a night shift 22:00 on 2027-01-04 to 06:00 on 2027-01-05 and the next planned start 2027-01-05 22:00 (the window opens 19:00), when Reffy clocks out on 2027-01-05 at 06:10, then 201. The legacy rule "until 06:00 next day" would refuse it. | - | service test (fake reader) |
 | AC20 | BR16 | Given a night shift 22:00 to 06:00 that starts on 2027-01-04, when Reffy clocks in 2027-01-04 22:03 and clocks out 2027-01-05 06:10, then both punches have the work date 2027-01-04 and the worked time is 487 minutes (22:03 to 06:10). | - | service test |
 | AC21 | BR17 | Given the calendar effect HALF with work-until 13:00, when Reffy clocks out at 12:30, then early-leave 30 minutes. | - | service test (fake reader) |
 | AC22 | BR19 | Given a day with a clock-in and no clock-out, when the job runs after the cut-off, then the status is MISSING_CLOCK_OUT. When the job runs twice, then the result is the same. A rebuild of a past day equals the stored status. | - | service test |
@@ -283,11 +297,12 @@ Setup used by the examples: employee Reffy, location "Office 1" (`Asia/Jakarta`)
 | AC37 | BR27 | Given an Atasan whose scope lacks Ragel, when the Atasan asks for the evidence of a record of Ragel, then 404. Given HR with `attendance:evidence:read`, then 200 and one activity log line with the actor and the record id. Given Finance, then 403. | - | service test |
 | AC38 | BR27 | Given Reffy opens own selfie, then the activity log gets no line. The URL of the selfie is a short presigned URL and does not work after its time to live. | - | service test |
 | AC39 | BR28 | Given HR opens the history with a filter that matches 2,001 rows, then the table does not show and the message asks to narrow the filter. With 2,000 rows the table shows. | `/attendance/records` | service + UI test |
-| AC40 | BR29 | Given a data pull for 366 days, then 202 and a file with no selfie, GPS, or original time column. Given 367 days, then 422. A cell that starts with `=` is escaped. | `/attendance/export` | service test |
+| AC40 | BR29 | Given a data pull for 366 days, then a CSV file (UTF-8 BOM, CRLF) with no selfie, GPS, or original time column. Given 367 days, then 422. A cell that starts with `=` is escaped. A request for the format XLSX gives 422. | `/attendance/export` | service test |
+| AC74 | BR29 | Given the print PDF of the same pull, then it holds the same columns, prints in grayscale (DS-P01), and has no selfie, GPS, or original time. An account without `attendance:export` gets 403 for both. | `/attendance/export` | service test + visual |
 | AC41 | BR30 | Given a search of `apps/api/internal/modules/attendance/` for the numbers 180, 50, 12, 45, 2000 as limits, then none is a literal; each comes from Settings. | - | archtest |
 | AC42 | BR31 | Given the phone has no network, when Reffy taps Clock In, then no record is queued. The screen says that the punch was not sent and links to a request. | `/me/attendance` | UI test |
 | AC43 | BR32 | Given two punches of one account 30 km apart within 10 minutes (a speed of 180 km/h) and a limit of 120 km/h, then the flag IMPLAUSIBLE_TRAVEL is set on the second punch and it stays accepted. | - | service test |
-| AC44 | BR33 | Given an import file with 3 valid rows, when HR runs the review and the execute, then 3 punches exist with the source IMPORT and the flag IMPORTED, and none has a selfie or GPS. A cell `=1+1` gives a row error. | `/attendance/import` | service test |
+| AC44 | BR33 | WITHDRAWN (user answer Q1). The number stays. | - | - |
 | AC45 | BR35 | Given a clock-in body with an `employee_id` of another employee, then 422. The record belongs to the token's employee. | - | service test |
 | AC46 | BR1 | Given Reffy has exit date 2027-01-04 (reader: OUTSIDE_EMPLOYMENT), when Reffy clocks in on 2027-01-05, then 422. | - | service test |
 | AC47 | BR36 | Given a challenge issued at 09:00:00 with a life of 120 seconds, when the punch arrives at 09:01:59, then 201. At 09:02:01 then 422 `CHALLENGE_INVALID`. A second punch with the same challenge gives 422. A challenge that belongs to Ragel, sent by Reffy, gives 422. | - | service test (fake clock) |
@@ -308,8 +323,19 @@ Setup used by the examples: employee Reffy, location "Office 1" (`Asia/Jakarta`)
 | AC62 | BR27 | Given a record id that does not exist and a record id out of scope, when an Atasan asks for each, then both answers are 404 with the same body. | - | service test |
 | AC63 | BR2 | Given the server instant 2027-01-05T02:12:00Z, the location in `Asia/Jakarta`, and a device that reports `Asia/Tokyo` (11:12), when Reffy clocks in, then the stored time is 02:12:00Z, the local time shown is 09:12, the work date is 2027-01-05, and the late minutes are 12. | - | service test |
 | AC64 | BR41 | Given attempt rows older than 90 days, when the job runs, then they are deleted. Rows of 89 days stay. | - | service test |
+| AC67 | BR13 | Given a FLEXIBLE pattern with the start window 08:00 to 10:00 and 8 required hours (ASSUMPTION A5), when Reffy clocks in at 10:10, then late 10 minutes. Given Clock In 08:30 and Clock Out 16:00, then early-leave 30 minutes (reference end 16:30). | - | service test (fake reader) |
+| AC68 | BR48 | Given WFO and a point outside the zone, when Reffy punches with no note, then 422 `NOTE_REQUIRED`, no punch row exists, and the challenge is still unused. When Reffy sends again with the same key and challenge and a note of 10 characters, then 201 and the note is stored. | `/me/attendance` | service test |
+| AC69 | BR48 | Given a flagged punch, when the note has 9 characters, then 422. At 500 characters then 201. At 501 then 422. Given an unflagged punch with no note, then 201. A note with `<script>` is stored as text and shown escaped. | `/me/attendance` | service test + UI test |
+| AC70 | BR48 | Given a punch whose only flag is DUPLICATE_PHOTO, when it is sent with no note, then 422 `NOTE_REQUIRED` and the body names no flag and no word "duplikat". Given IMPLAUSIBLE_TRAVEL, SHARED_DEVICE, or NEW_DEVICE, then the same body. The screen shows the zone result only for OUT_OF_ZONE. | - | service test |
+| AC71 | BR48, BR40 | Given the action of DUPLICATE_PHOTO is REFUSE, when a punch has that flag, then 422 `SUSPICIOUS_PUNCH`, no note path, one attempt row. | - | service test |
+| AC72 | BR49 | Given Reffy punches and logs out, when a test lists the Cache Storage of the origin, then it holds no entry for any `/api` or `/me` data request and no selfie, and the list is empty after logout. A second account that logs in on the same phone sees none of the data of Reffy. | `/me/attendance` | QA black box (browser) + archtest of the service worker source |
+| AC73 | BR31 | Given the phone is offline and the service worker serves the shell, when Reffy taps Clock In, then no request is queued, nothing is stored on the phone, and the screen says that the punch was not sent. | `/me/attendance` | QA black box (browser) |
+| AC75 | BR14 | Given the pattern has no break minutes and the Settings fallback is 45, when Reffy takes a break of 46 minutes, then BREAK_OVER shows 1 minute. Given the fallback is changed to 60 by HR in Settings, then 46 minutes gives no flag. | - | service test |
+| AC76 | BR18 | Given a day off with no approved order (fake overtime reader), when Reffy clocks in, then 422. Given an approved order 18:00 to 20:00, then Clock In opens 180 minutes before 18:00 (15:00:00) and 14:59:59 gives 422. | - | service test (fake reader) |
+| AC77 | BR23 | Given a work date 2027-01-05 and the deadline 7 days, when a request is sent on 2027-01-12 (zone of the location), then it is accepted. On 2027-01-13 then 422 `DEADLINE_PASSED`. HR may still correct directly. | - | service test (fake Permohonan) |
+| AC78 | BR9, BR12 | Given Reffy has WFA at Office 1 and the location has no geofence, when Reffy clocks in 30 km away with a selfie, then 201 with no flag and no note required. | - | service test |
 
-QA scope (mandatory for this module, see "QA and verification are mandatory"): black box AC1 to AC64, white box BR1 to BR47, every abuse case AB1 to AB24, and the QA report in `docs/qa/`. AC rows for 401 and 403 follow the endpoint list at design time (each route gets a 401 test, a 403 test where a key exists, and an own-row test for self-service). A 429 case is a QA black-box case (`middleware.RateLimit` is off under NODE_ENV=test).
+QA scope (mandatory for this module, see "QA and verification are mandatory"): black box AC1 to AC78, white box BR1 to BR49, every abuse case AB1 to AB28, and the QA report in `docs/qa/`. AC rows for 401 and 403 follow the endpoint list at design time (each route gets a 401 test, a 403 test where a key exists, and an own-row test for self-service). A 429 case is a QA black-box case (`middleware.RateLimit` is off under NODE_ENV=test).
 
 ## Abuse cases
 
@@ -338,8 +364,12 @@ The module touches scoped data, personal data, uploads, exports, and possibly im
 | AB22 | Id enumeration | An Atasan probes record ids | The same 404 for a missing id and an out-of-scope id | S09 | AC62 | planned |
 | AB23 | Time zone tamper | The device reports another zone or time | The server instant and the location zone decide | S10 | AC63, AC3 | planned |
 | AB24 | Key separation | HR with only the correct key reads evidence | 403 | S01 | AC61 | planned |
-| AB10 | Export abuse | A range above 366 days, a formula cell, an account without the key | 422 or 403; the cell is escaped | S18 | AC40 | planned |
-| AB11 | Import abuse | A formula cell, a file above the cap, another actor's `import_id` | Row error, 413, 404 | import-common | AC44 | planned (if Q1 = import) |
+| AB10 | Export abuse | A range above 366 days, a formula cell, an account without the key, a request for XLSX | 422 or 403; the cell is escaped | S18 | AC40, AC74 | planned |
+| AB11 | Import abuse | WITHDRAWN (no import in this release, user answer Q1) | - | - | - | withdrawn |
+| AB25 | Note bypass | A client omits the note on a flagged punch, sends a one-character note, or sends a note on a punch that the server did not flag to hide the flag | 422 `NOTE_REQUIRED` or 422 on the length; the server decides the flags, not the client | S10 | AC68, AC69 | planned |
+| AB26 | Flag probing | An attacker sends many punches to learn the thresholds from the answers | The answer is generic (`NOTE_REQUIRED`), names no hidden flag, and each refused or noted attempt is counted and rate limited | S11 | AC70 | planned, accepted residual |
+| AB27 | Service worker cache leak | A shared phone shows data of the earlier account from a cache, or the cache holds an API response | The cache holds only the static shell; logout clears it | S08 | AC72 | planned |
+| AB28 | Deadline bypass | A request for a punch 8 days after the work date | 422 `DEADLINE_PASSED`; HR corrects directly with a reason | S02 | AC77 | planned |
 | AB12 | Retention bypass | An old request is opened to keep evidence for ever | Evidence stays only while a request is open; the request has a decision deadline | S02 | AC35 | planned |
 
 ## SOP decisions
@@ -355,18 +385,18 @@ The module touches scoped data, personal data, uploads, exports, and possibly im
 | # | Category | Status | Source |
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | This file, "Problem and impact"; user decision 2026-12-23 |
-| C2 | Actors, permissions, scope | Partial | Key names are proposals. The Atasan evidence scope waits for Q9. ADR 0035 applies |
-| C3 | Scope and non-goals | Partial | Methods (Q1), reconciliation (A3), overtime split (Q5) |
-| C4 | Rules and examples | Partial | BR1 to BR47 with AC1 to AC64. Rules marked proposed wait for answers |
-| C5 | Data, lifecycle, delete strategy | Partial | Retention waits for Q9. Geofence home waits for Q2 |
-| C6 | States and transitions | Partial | Daily status and anomaly kinds are named. Their transitions come at design |
-| C7 | UX flow and list mode | Partial | Employee pages are mobile only (user). List mode per screen waits for Q12 |
-| C8 | Edge, failure, and abuse cases | Partial | AB1 to AB24 and the threat model T1 to T16. Offline (Q10) and the refuse-or-flag policy (Q3, Q11) wait |
-| C9 | Integrations and background work | Partial | River jobs, S3, Permohonan, port: named. Permohonan has no design yet |
-| C10 | Non-functional, privacy, compliance | Partial | UU 27/2022 reading is a practitioner source. Legal review is advised before production (Q9) |
-| C11 | Impact on modules and the contract | Partial | List in "Dependencies". The contract comes at design |
-| C12 | Terminology | Partial | New terms proposed: punch, work date, geofence zone, attendance record. They need approval for `docs/product-context.md` |
-| C13 | Completion signal | Clear | AC1 to AC64; QA is mandatory (see "QA and verification are mandatory") |
+| C2 | Actors, permissions, scope | Clear | User answers Q5, Q9; the key names are design work (not a question). ADR 0035 applies |
+| C3 | Scope and non-goals | Clear | User answers Q1, Q2, Q10, Q12; assumption A3 |
+| C4 | Rules and examples | Partial | BR1 to BR49 with AC1 to AC78. BR15 waits for R2-Q5; BR11 waits for R2-Q1 |
+| C5 | Data, lifecycle, delete strategy | Partial | Retention is Clear (Q9). The zone table shape waits for R2-Q1 |
+| C6 | States and transitions | Partial | Daily status and anomaly kinds are named. The status job and the cut-off wait for R2-Q5. Transitions come at design |
+| C7 | UX flow and list mode | Partial | Employee pages are mobile only (user). List mode: paged (user answer Q12). The list mode of the new screens is assumption A8 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1 to AB28 and the threat model T1 to T19; user answers Q3, Q10, Q11 |
+| C9 | Integrations and background work | Partial | River jobs, S3, port: named. The lock namespace waits for R2-Q2; the Permohonan contract for R2-Q3 |
+| C10 | Non-functional, privacy, compliance | Partial | Retention and access are Clear (Q9). The legal reading of UU 27/2022 is a practitioner source: Legal review before production (open item, not a question) |
+| C11 | Impact on modules and the contract | Partial | List in "Dependencies". The contract comes at design. The Settings keys wait for R2-Q4 |
+| C12 | Terminology | Partial | New terms proposed: punch, work date, geofence zone, attendance record, mandatory note. They need approval for `docs/product-context.md` (assumption A7) |
+| C13 | Completion signal | Clear | AC1 to AC78; QA is mandatory (see "QA and verification are mandatory") |
 
 ## Dependencies
 
@@ -375,14 +405,14 @@ The module touches scoped data, personal data, uploads, exports, and possibly im
 | Schedule reader `platform/plannedwork` | `feature/schedule` BR19, BR47 | designed, partly built | Planned start and end, break minutes, work mode, area id, ids to store. **The build waits for its contract lock.** |
 | Attendance port | schedule BR34 | designed | Attendance implements it (BR24) |
 | Calendar reader | `feature/calendar-privacy` BR12, BR13, BR28 | designed | Day effect OFF, WORK, HALF with bounds (through the schedule reader, schedule BR8 to BR10) |
-| Employee shell | ADR 0039 | designed on `feature/schedule` | Route group `(employee)`, bottom navigation, banner slot. The service worker belongs here (Q10) |
-| Location geofence | none | **missing** | Zones with coordinates and radius, per location and per WFA area (Q2) |
-| WFA area list | schedule BR49 | designed | A reference-list item id that a zone can point to |
+| Employee shell | ADR 0039 | designed on `feature/schedule` | Route group `(employee)`, bottom navigation, banner slot. The service worker (static shell cache only, BR49) belongs here |
+| Location geofence | none | **missing** | Zones with coordinates and radius, for WFO locations only (user answer Q2). Shape: R2-Q1 |
+| WFA area list | schedule BR49 | designed | A reference-list item id that the punch stores as a label. No zone |
 | Permohonan | schedule UX-Q7 | **no design, no PRD row on this branch** | Requests for a correction, a late reason, a forgotten punch, a device failure |
 | Overtime | PRD `overtime` rows | idea | Orders; attendance gives the worked time (Q5) |
 | Leave | PRD `leave` rows | idea | A day with approved leave is not an anomaly. Until `leave` exists, the day is judged by the schedule only (A4) |
 | Privacy notice | PRD row at `docs/prd/README.md:82` | idea | The acknowledgement state (BR26) |
-| CSV import platform | `feature/csv-import-platform` | designed | Reader, template, import run, components (Q1) |
+| CSV export and print | skills `export-csv`, `print-report` | implemented pattern | The data pull: CSV and a print PDF (BR29). No import platform is needed (user answer Q1) |
 | Settings | `docs/modules/settings/` | implemented | A category "Absensi"; scope levels company, location, division, employee |
 | Storage, River, activity log, notification | `apps/api/internal/platform/` | implemented | Selfie, jobs, audit, notices |
 
@@ -398,109 +428,114 @@ User decisions already on record (not asked again):
 - Corrections and one-day changes of an employee go through the Permohonan module (`/tmp/next/schedule-ux-answers.md` UX-Q7).
 - Cross-midnight shifts are kept in `schedule` (`/tmp/next/decisions-2026-12-23.md`).
 - Selfie and GPS retention of 6 months and the data pull are backlog rows (`docs/prd/README.md:96`, `:97`).
-- Every import needs a review step, a River job, a template, and a loader (`/tmp/next/import-common.md`).
+- The shared import rules (`/tmp/next/import-common.md`) do not apply: this release has no import (answer Q1).
+
+### Session 2026-12-23, round 1 answers (user; source `/tmp/next/decisions-2026-12-23.md`, section "Attendance round 1 answers")
+
+- Q1 Clock-in methods → GPS and a live selfie only. No machine CSV and no QR in this release. (user) → BR6, BR33 withdrawn.
+- Q2 WFA rule → WFA is always anywhere. The area is a label only; the system does not check "near office". (user) → BR8, BR9, BR11, BR12; the WFA zone is removed.
+- Q3 Suspicious punch → flag every signal; refuse only an accuracy over 50 m and a bad or reused challenge; OUT_OF_ZONE opens a request to the Atasan; each flag action is a Settings value. The user adds: when a punch is suspicious, the employee must type a note before the punch is sent, as in Talenta. (user) → BR10, BR36 to BR41, new BR48.
+- Q4 Tolerance → Settings minutes for late and for early leave, first value 0. A flexible pattern uses the start window. (user) → BR13, ASSUMPTION A5.
+- Q5 Overtime → from an order that the head approves through RBAC (the approver holds a permission key). HR only reviews. (user) → BR18.
+- Q6 Clock-out cut-off → the user asked "isn't it better at the time the clock-in opens?". ARC reading: Clock Out stays open until the Clock In window of the next planned work opens; with no next planned work, the planned end plus a Settings number of hours (first value 12). The user confirms in round 2. (user question and ARC reading) → BR15 (proposed), R2-Q5.
+- Q7 Breaks → break buttons. The allowance is the pattern break minutes with a Settings fallback of 45. HR changes these in Settings. Over the allowance: a flag, no deduction. (user) → BR14.
+- Q8 Corrections → Permohonan with a Settings deadline of 7 days. (user) → BR23.
+- Q9 Evidence → 6 months retention, restricted access, audited opening. (user) → BR25, BR27.
+- Q10 Offline → no offline queue. Server time is official. The service worker caches only the app shell. (user) → BR31, new BR49.
+- Q11 Fraud controls → device id and flags, manual review, an Admin alert above 20 HR corrections per day, no face matching. (user) → BR37, BR38, BR44.
+- Q12 Reports → monthly history, anomaly queue, and the data pull. The data pull is CSV only (no XLSX) and a print PDF stays. All lists are paged. (user) → BR28, BR29.
 
 Assumptions that apply until the user says otherwise (the start bundle shows them):
 
-- ASSUMPTION A1: Clock In needs a planned work day and a geofence for WFO (legacy OD-18 stays open) → no clock-in without a schedule.
+- ASSUMPTION A1: Clock In needs a planned work day (legacy OD-18 stays open) → no clock-in without a schedule. A WFO day also needs a geofence.
 - ASSUMPTION A2: The privacy notice blocks clock-in until acknowledged (BR26).
 - ASSUMPTION A3: Reconciliation with the legacy attendance system and pilot monitoring (PRD row `docs/prd/README.md:91`) wait for a cutover plan.
 - ASSUMPTION A4: Until `leave` exists, an approved leave does not change the daily status.
-
-Round 1 waits for the user. See "Open questions".
+- ASSUMPTION A5: For a FLEXIBLE pattern, late is judged from the latest start of the start window, and early leave from the Clock In plus the required hours (AC67). The reader fields are checked at design. [Guessing] on the exact fields.
+- ASSUMPTION A6: The mandatory note has a Settings range of 10 to 500 characters, as the legacy note limit (§7.1, 500) and the correction reason minimum (§8.3, 10). [Guessing] on the minimum.
 
 ## Ready
 
-Not ready. Round 1 is open.
+Not ready. Round 1 is closed. Round 2 (design questions) is open.
+
 
 ## Open questions
 
-Round 1 (12 questions in 5 groups). Each has options. The first option is the recommendation. Labels: **[Certain]**, **[Likely]**, **[Guessing]**.
+Round 1 is closed (2026-12-23). The answers are in "Clarifications". The round 1 question text is not kept here; the Q → A lines in "Clarifications" are the record.
 
-### Group A: how an employee clocks in
+### Round 2 (design questions, 2026-12-23)
 
-**Q1: Which clock-in methods does the first slice support?**
-Kenapa penting: QR and machine import add hardware and a second data path (source, no selfie, no GPS).
-1. GPS + live selfie only (recommended). It matches the legacy (§7.1), the user decision to drop the single primary device (#22), and a web app. A CSV import of punches is not in slice 2. [Likely]
-2. Option 1, plus a CSV import of punches (for example from a machine export or Talenta history). It follows `/tmp/next/import-common.md`. The rows get no selfie and no GPS (BR33).
-3. Option 1, plus a QR code per location that the employee scans. [Guessing] on fraud value: a photo of the QR works from home.
+Five questions. Each has options. The first option is the recommendation. Labels: **[Certain]**, **[Likely]**, **[Guessing]**. Round 2 closes the open Coverage rows C4 to C6, C9, C11. Two rows are assumptions and not questions: A7 (terms) and A8 (list mode of new screens).
 
-**Q2: What is the WFA rule, and where does a zone live?**
-Kenapa penting: Schedule stores only an area id (BR49). The rule and the data home change the table design and every WFA check.
-1. WFA with an area must be inside a zone of that area. WFA without an area has no zone check but GPS and selfie are stored. A zone is a new table that points to a location or to a Data Master `wfa_area` item (recommended). It fits the Thursday rule of FRM-IT-07 ("near Office 1 and Manukan") and legacy flexible mode. [Likely]
-2. WFA is always anywhere. The area is only a label for the employee. Simplest; the form rule "near Office" is not checked.
-3. WFA always needs an area. A WFA cell without an area is a schedule warning and attendance refuses the punch. Strictest; it blocks field staff.
-Sub-choice inside option 1: zone radius range. 1 to 10,000 m (legacy §6.1) or 50 to 1,000 m (Talenta). Default: legacy range, with a Settings maximum. [Guessing] on Talenta's real limits (two pages disagree).
+**R2-Q1: What is the shape of the zone data for WFO locations?**
+Kenapa penting: `locations` has no coordinates (`apps/api/migrations/00003_settings.sql:81`). The user decided "per work location" with versions and a per-employee exception (Q2 answer: WFA has no zone, so no zone belongs to a WFA area). The shape sets the migration and the check query.
+1. Three tables (recommended): a version row per location (`location_id`, `valid_from`, `valid_until`, no overlap by `EXCLUDE USING gist` as in `docs/modules/organization/data.md:32`), a zone row per version (`name`, `latitude`, `longitude`, `radius_m`), and an exception row per employee (`employee_id`, `valid_from`, `valid_until`, `mode`, `reason`). Latitude and longitude are `NUMERIC(9,6)` with range checks. The distance is computed in Go (haversine) and the check is a pure function with fixed test vectors. A used version is locked by a `RESTRICT` foreign key from the punch. It matches legacy §6.1, §6.2 (zones, version lock, exception) and BR11. [Likely]
+2. Columns on `locations` (one circle per location). Smallest change. It cannot hold a warehouse with two buildings, and the legacy export has locations with several zones (legacy decision OD-01: one setting may have several zones, for example 12 zones for one supervisor area). Versions would need another table anyway.
+3. Three tables as in option 1, plus PostGIS (`geography` and `ST_DWithin`). Index support for many zones. Needs the extension on every database and a deployment change; one zone list per location does not need it. [Guessing] on the production database permission.
+Sub-choice: the radius range. 1 to 10,000 m (legacy §6.1) as a Settings range (first value), or 50 to 1,000 m (Talenta help center; its pages disagree). Default: the legacy range, because a warehouse needs a large radius.
+Sub-choice: the exception `mode`. One value only: "no zone check" (legacy "flexible mode"). Default yes; a second mode has no source.
 
-**Q3: Does a suspicious punch get refused or flagged?**
-Kenapa penting: This is the main security choice. The signals are: outside the zone, a location older than the challenge, impossible travel between two punches, a photo that was used before, a new or shared device, and a non-mobile browser (BR36 to BR41). A refusal blocks an honest employee who has GPS drift. A flag lets a cheater work until someone reads it. A web app cannot prove a fake GPS (see "Threat model").
-1. Flag every signal and never refuse, except a bad accuracy (over 50 m) and a bad challenge (reused or expired), which are always refused. OUT_OF_ZONE also opens a request to the Atasan. Each flag has a Settings action, so HR can change one flag to REFUSE later without a new release (recommended). Legacy §7.1 and Talenta flag an out-of-zone punch; Eddy and Deputy mark a bad record instead of hiding it. [Likely]
-2. Refuse every signal. The employee must ask for a correction. Fewer false records; many more requests, and a refused honest employee has no punch at all. [Guessing] on the volume.
-3. Refuse OUT_OF_ZONE and IMPLAUSIBLE_TRAVEL (location signals), flag the rest (photo, device, browser). A middle way; GPS drift in a mall or a basement refuses honest people.
-Sub-choice: a refused attempt is stored in an attempt row with no selfie, kept 90 days (BR41). Default yes; the alternative is no record of a refusal.
+**R2-Q2: How do a clock-in and a roster save wait for each other (lock namespace)?**
+Kenapa penting: Schedule BR34 promises that a roster entry cannot change on a date with attendance (AC69, AC70). A clock-in and a save that run together can both succeed: under READ COMMITTED, the port read of the save does not see a punch that is not committed. Schedule leaves the answer to this module (schedule assumption A10). Lock rules: D12 to D14; the registry is `.agents/skills/backend-database/references/queries.md:150`. On `staging` the next free namespace is `7_308_001`. The schedule branch plans `7_309_001` to `7_309_003`. Other branches may take `7_308`: grep `*.go` and `queries.sql` for `730` before the code lands.
+1. A shared and exclusive pair on one new namespace (recommended, for example `7_310_001`), second key = employee id, one holder: `platform/plannedwork` (a helper, so both modules use it and no namespace has two features). A clock-in takes the shared lock `pg_advisory_xact_lock_shared` of its employee and then inserts the punch. A roster save, a lock of a revision, and a correction take the exclusive lock of every affected employee in ascending id order, after the company and chain locks, and before they call the port. The port then reads committed data. One winner per pair; a clock-in is blocked only while a save of the same employee runs. Cost: schedule adds one lock step and changes its lock order document; a save of 4,000 entries takes at most one lock per employee. It needs a change on `feature/schedule` (coordinator and ARC). [Likely]
+2. `SERIALIZABLE` isolation on both transactions with a retry on SQLSTATE 40001. No advisory lock and no namespace. PostgreSQL detects the read-write cycle and aborts one side. Cost: more retries under load, retry code in two modules, and a rule exception to review (the lock rows D12 to D14 expect a lock or an atomic update). [Guessing] on the retry rate.
+3. No lock. The punch stores the ids of the planned work answer that it used (BR5). A reconcile job flags a punch whose roster entry changed afterward (PLAN_CHANGED). No blocking; the promise of schedule AC69 holds only for the committed case and a short race stays open. Weakest integrity. Not recommended for this module.
+Sub-point: one-time challenge and idempotency key (BR4, BR36) use a Redis `SET NX` marker with compare-and-delete (lesson L364), not an advisory lock. This is a design detail and needs no answer.
 
-### Group B: time rules
+**R2-Q3: What is the contract between attendance and Permohonan?**
+Kenapa penting: Permohonan has no design (schedule UX-Q7). Attendance applies the result of a request and also needs to know when a request is open (retention, BR25). A wrong shape here blocks both modules.
+1. Two in-process ports in `platform/` (recommended), wired by `internal/app` (A08: `platform/` never imports `modules/`; A03: a module never imports another module). (a) `AttendanceRequestApplier`, declared by attendance, called by Permohonan inside its approval transaction: input = employee, work date, kind, proposed in and out times, reason, request id; output = the correction id. Kinds owned by attendance: `FORGOT_CLOCK_IN`, `FORGOT_CLOCK_OUT`, `DEVICE_OR_NETWORK_FAILURE`, `LATE_REASON`, `EARLY_LEAVE_REASON`, and `OUT_OF_ZONE_REVIEW` (created by attendance itself, BR10). One open request per employee, work date, and kind. The deadline of BR23 is checked by attendance. (b) `OpenRequestReader`, declared by attendance and answered by Permohonan: for a batch of punch ids, which have an open request (BR25). Approval and correction commit together: no state where a request is approved and the correction is missing. [Likely]
+2. An event through River: Permohonan writes an "approved" job, attendance consumes it. Loose coupling; approval and correction can differ for a time, a failed job leaves an approved request with no correction, and AC30 cannot be a single-transaction test.
+3. Attendance owns the request table and the Atasan screens (no Permohonan for attendance). It removes the dependency. The user decided on 2026-12-23 that corrections go through Permohonan; this option reverses it. Not recommended.
+Note: the contract above is a proposal. Permohonan's discovery must accept it. The coordinator confirms with that pipeline.
 
-**Q4: Is there a late tolerance or an early-leave tolerance?**
-Kenapa penting: It defines "late" for every report. Legacy has none and OD-17 (flexible window) is open there.
-1. One Settings number of minutes for each, first value 0, so the legacy behavior holds until HR sets a value. Judging uses the flexible start window that the reader returns for a FLEXIBLE pattern (recommended). [Likely]
-2. Strict, no tolerance and no Settings number (legacy §7.3, "no grace period").
-3. A tolerance with a monthly allowance (for example 3 late arrivals of 5 minutes). More HR value; more rules and no source.
+**R2-Q4: Which Settings keys does attendance add, and which need approval?**
+Kenapa penting: BR30 says the code holds no business value. The user said HR changes the pattern and break values flexibly in Settings. Keys and scope levels are a contract with `platform/settings` (ADR 0036). The planned Settings revision per module may rename them later.
+1. One key per value, prefix `attendance.`, category "Absensi" (recommended). The table below is the proposal. Scope levels: the time rules (tolerances, break fallback, clock-in window, cut-off) allow global, company, location, division, employee type, and employee. The security rules (the flag actions, challenge, accuracy limit, retention, alert limits) allow global and company only, so a division cannot weaken a fraud control. The security keys are sensitive: a change needs a maker-checker approval (Pending change). [Likely]
+2. Same keys, but all keys allow every scope level and none is sensitive. The most flexible; one division can switch a flag to FLAG-only or shorten retention. Not recommended for the security keys.
+3. Few object keys (for example one `attendance.rules` object). Fewer rows in the catalog; one edit changes several values and each version is harder to read. [Guessing] on the UI cost.
+Ownership note: schedule BR20 lists "attendance time window before and after the planned start" in its own Settings list, and its catalog names no key for it (the keys in the schedule design are `schedule.conflict.rules`, `schedule.cycle.max_weeks`, `schedule.import.*`, `schedule.pattern.default_break`, `schedule.work_mode.by_arrangement`). This proposal gives the window to attendance (`attendance.clock_in.window_before_minutes`) and asks schedule to drop it from BR20. One owner per key.
 
-**Q5: Where does overtime come from?**
-Kenapa penting: It decides whether attendance needs a link to an order and whether a day off can open clock-in.
-1. An order made by the Atasan (through Permohonan or the `overtime` module). HR verifies the intersection of the order and the punches. A day off opens clock-in only with an order. Attendance gives effective times only (recommended). Legacy §10; PRD rows `overtime`. Check PP 35/2021 Pasal 26: 4 h a day, 18 h a week; the check is a warning. [Likely]
-2. Derived from the schedule: any time after the planned end counts. No order. Fast; it pays late workers and breaks the legacy rule "a late clock-out without an order is not overtime".
-3. Both: a derived draft that the Atasan confirms after the fact. [Guessing] on the demand.
+| Key | Type and unit | First value | Scope levels | Sensitive | Rule |
+|---|---|---|---|---|---|
+| `attendance.clock_in.window_before_minutes` | integer, minutes | 180 | all | no | BR3, BR15 |
+| `attendance.gps.max_accuracy_meters` | integer, m | 50 | global, company | yes | BR6 |
+| `attendance.late.tolerance_minutes` | integer, minutes | 0 | all | no | BR13 |
+| `attendance.early_leave.tolerance_minutes` | integer, minutes | 0 | all | no | BR13 |
+| `attendance.break.fallback_allowance_minutes` | integer, minutes | 45 | all | no | BR14 |
+| `attendance.clock_out.cutoff_hours_after_end` | integer, hours | 12 | all | no | BR15 |
+| `attendance.clock_out.next_work_lookahead_days` | integer, days | 14 | all | no | BR15 |
+| `attendance.request.deadline_days` | integer, days | 7 | all | no | BR23 |
+| `attendance.evidence.retention_months` | integer, months | 6 | global, company | yes | BR25 |
+| `attendance.evidence.url_ttl_seconds` | integer, seconds | 60 | global, company | yes | BR47 |
+| `attendance.challenge.ttl_seconds` | integer, seconds | 120 | global, company | yes | BR36 |
+| `attendance.challenge.position_skew_seconds` | integer, seconds | 60 | global, company | yes | BR36 |
+| `attendance.flag.action` | object: flag code → `FLAG` or `REFUSE` | all `FLAG` | global, company | yes | BR40 |
+| `attendance.flag.travel_max_speed_kmh` | integer, km/h | 120 [Guessing] | global, company | yes | BR32 |
+| `attendance.note.length` | object `{min, max}` | `{10, 500}` (A6) | global, company | no | BR48 |
+| `attendance.attempt.retention_days` | integer, days | 90 | global, company | yes | BR41 |
+| `attendance.correction.alert_per_day` | integer, corrections | 20 | global, company | yes | BR44 |
+| `attendance.photo.max_bytes` | integer, bytes | 2,097,152 | global | no | BR45 |
+| `attendance.rate_limit.punch_per_minute` | integer, requests | 20 | global | no | BR45 |
+| `attendance.status.job_interval_minutes` | integer, minutes | 15 | global | no | BR19 |
+| `attendance.history.max_rows` | integer, rows | 2,000 | global | no | BR28 |
+| `attendance.export.max_days` | integer, days | 366 | global | no | BR29 |
+| `attendance.geofence.radius_range_meters` | object `{min, max}` | `{1, 10000}` | global | no | BR11 |
 
-**Q6: What closes a day without a clock-out, and until when can an employee clock out?**
-Kenapa penting: The legacy "06:00 next day" rule refuses a clock-out at 06:10 for a night shift 22:00 to 06:00 (Weak point 4).
-1. The cut-off is the planned end plus a Settings number of hours (first value 12). A day without a clock-out gets MISSING_CLOCK_OUT. No auto-close. Fix through a request or an HR correction (recommended). The 12 hours is [Guessing]: it approximates the legacy 06:00 for a day shift. Eddy moved from auto-close to a "missing" mark (practice).
-2. Keep the legacy rule: until 06:00 the next day, for every shift. A 22:00 to 06:00 shift needs a special case.
-3. Auto-close at the planned end plus the cut-off, with the planned end as the time. The record then looks complete; the bad hour data hides in payroll.
+The fixed values stay in code as invariants: the flag names, the flags that are always refused (`LOW_ACCURACY`, `CHALLENGE_INVALID`), the states, and the rule that an original time never changes.
 
-**Q7: How do breaks work?**
-Kenapa penting: Legacy gives 45 minutes to everyone with buttons. Schedule gives break minutes per pattern.
-1. Keep the buttons. The allowance is the break minutes of the planned work answer, or a Settings fallback of 45 when the pattern has none. Above it, a flag and no deduction (recommended). UU 13/2003 Pasal 79 asks at least 30 minutes after 4 hours of work (verify the article before design). [Likely]
-2. No buttons. A break is the pattern value and attendance does not track it. Simplest; the break-over flag is gone.
-3. Buttons and a fixed 45 minutes for all (legacy as is). Conflicts with a pattern of 60 minutes.
+**R2-Q5: Is this the cut-off rule for a Clock Out? (the confirmation of the Q6 reading)**
+Kenapa penting: You asked "isn't it better at the time the clock-in opens?". The ARC reading takes that literally: Clock Out stays open until the Clock In window of the next planned work opens. A literal reading has a weak point: a Friday shift with the next planned work on Monday keeps the day open for about three days. A Clock Out on Saturday gives a worked time of more than 40 hours and hides the anomaly until Monday morning. The cut-off also moves BR15 and the ACs AC19, AC65, AC66.
+1. The earlier of two instants (recommended): the next window opening, or the planned end plus a Settings number of hours (first value 12). The cut-off is never before the planned end. It keeps your idea for back-to-back work (the Clock In of the next occurrence is never blocked for long) and it caps a weekend. The formula is: cut-off = the later of (the planned end) and (the earlier of (the next window opening) and (the planned end plus 12 hours)). Examples: end 17:30 Friday, next work Monday 09:00 (window opens 06:00): cut-off Saturday 05:30. End 12:00, next work 13:00 the same day (window opens 10:00): cut-off 12:00, because it is never before the end. Night shift ending 06:00 with next work 22:00 the same day (window opens 19:00): cut-off 18:00 (06:00 plus 12 hours is earlier than 19:00). [Likely]
+2. The ARC reading as written: only the next window opening; the 12-hour value only when no next work exists. Exact to your sentence; the weekend case stays open for days.
+3. The legacy fixed rule "06:00 the next day" (legacy §7.2). It refuses a Clock Out at 06:10 after a night shift that ends 06:00. Not recommended.
+Sub-point (a): a Clock In for the next occurrence while the earlier one still has no Clock Out and its cut-off has not passed. Default: refused with a message and a link to a request ("lupa Clock Out"), because the earlier occurrence would stay open. The alternative closes the earlier one as MISSING_CLOCK_OUT at once and accepts the Clock In. Default keeps one open occurrence per employee.
+Sub-point (b): an early warning. Default: the anomaly `OPEN_PAST_END` (soft, only for the Atasan) appears at the planned end plus 2 hours (legacy §7.6 trigger), and `MISSING_CLOCK_OUT` (hard) appears at the cut-off. The alternative has only the hard anomaly.
+If you choose option 1, these rows change: BR15 (the earlier-of rule and the floor), AC19 (the cut-off is 05:30 in both cases), AC65 (next work 09:00: the cut-off is 05:30, not 06:00), and a new AC for the Friday to Monday case and for the floor.
 
-### Group C: corrections
+Assumptions added by round 2 (the start bundle shows them):
 
-**Q8: Which corrections go through Permohonan, and how long can an employee ask?**
-Kenapa penting: Attendance applies the result. The kinds and the deadline set the service contract with Permohonan.
-1. Permohonan carries: forgot Clock In, forgot Clock Out, device or network failure (with proposed times), and a reason for a late or early punch. OUT_OF_ZONE opens by itself. Field work uses `travel` and the leave type "tugas luar" (PRD `travel` row). The deadline is a Settings number of days from the work date (first value 7) until payroll has a period lock (recommended). Legacy §8.1 kinds; legacy deadline "until the period locks" has no meaning without payroll. The 7 days is [Guessing].
-2. Same kinds, no deadline. HR can always correct directly anyway. Risk: very old requests need old evidence that the retention job already removed.
-3. Only HR direct correction in the first slice. The employee asks HR by another channel. Permohonan comes later.
+- ASSUMPTION A7: The new terms "punch" (one Clock In, Clock Out, Start Break, or End Break event), "work date", "geofence zone", "attendance record", and "mandatory note" go into `docs/product-context.md` → Domain Vocabulary in the same commit as the design. The UI words stay Clock In, Clock Out, Mulai Istirahat, and Selesai Istirahat (legacy PRD §7.1, §7.4).
+- ASSUMPTION A8: Every list of the new screens (geofence versions, exceptions, history, anomaly queue, corrections report, refused attempts) is paged, 20 rows (user decision 2026-12-23: HR lists are paged). The employee month view on the phone is one list with a month switch. Any other mode needs your word.
 
-### Group D: privacy
-
-**Q9: How long is the evidence kept, and who sees it?**
-Kenapa penting: A selfie is biometric data (UU 27/2022). Retention and access are the main privacy controls.
-1. Delete selfie and GPS 6 months after the work date unless an open request refers to it. The employee, HR, and Admin read it by permission. The Atasan reads it only for a request or an anomaly of an employee in scope. Each opening by another person is audited. No face matching (recommended). Legacy §15.3, §7.7, PRV-03, PRV-06, CAS-11. [Likely] Ask Legal to review the biometric reading before production (same practice as the employee sensitive data).
-2. Same, but 3 months. Less data; less time to dispute a record.
-3. Same, but 12 months. [Guessing] No source; longer exposure.
-Sub-choice: the Atasan sees all selfies of the team in the history. Not recommended: it is not in the legacy.
-
-### Group E: offline, fraud signals, reports
-
-**Q10: What does the app do without a network, and does the service worker ship with attendance?**
-Kenapa penting: The user removed offline packages (#54) and also said the service worker comes with attendance. Both cannot hold in full.
-1. No offline queue. A failed punch shows an error and a link to a request. The service worker, if built, only caches the shell (recommended). Reason: server time is official (legacy §17); GPS needs a connection (Talenta); Safari on iOS has no Background Sync (caniuse). Matches the removal of #54. [Likely]
-2. A short offline queue: store the punch (selfie and GPS) on the phone and send when the app is open again. The server marks it LATE_SYNC and the time is the receive time, not the press time. Needs a rule for the real time (the device clock is not trusted) and a service worker.
-3. Full offline with the device time as a claim, reviewed by the Atasan. Highest fraud risk; [Guessing] on demand.
-
-**Q11: How do we handle buddy punching, a fake camera, and an HR insider?**
-Kenapa penting: A browser cannot detect mock location, a virtual camera, or who holds the phone (see "Threat model", T1, T4, T5, T11). Legacy OD-02 is open. A native app is out of scope.
-1. Device id with NEW_DEVICE and SHARED_DEVICE flags (BR38), a duplicate-photo flag (BR37), manual review of selfies by HR and the Atasan, no machine face matching, and an Admin alert when one HR user passes 20 corrections in a day (BR44) (recommended). Shopl and Timeero practice: device binding plus a manager review. [Likely] The 20 is [Guessing].
-2. Option 1, and HR must approve each new device before its first punch counts. Safer against sharing; more HR work and a delay for a lost or new phone.
-3. Option 1, plus a browser liveness SDK. A vendor claim, a cost, and a privacy review (biometric processing under UU 27/2022); it does not stop a virtual camera. [Guessing]
-4. Option 1, and a plan for a native wrapper (TWA or Capacitor) with a signed device verdict in a later project. The only route to detect mock location. Not part of this module; the user decides whether to start it.
-
-**Q12: Which reports and list modes does the first release need?**
-Kenapa penting: `AGENTS.md` asks for the list mode per screen. The data pull is a payroll input.
-1. Monthly history with filters (paged, 20 rows, 2,000-row cap), the anomaly queue (paged), and the data pull XLSX and PDF for HR and Admin (366 days, no evidence). No dashboard in slice 2 (recommended). Legacy §7.7, §11.5; HR lists are paged (user decision 2026-12-23). The employee month view on the phone is a list with a month switch.
-2. Option 1 plus a CSV export of the history (table reports). Needs the `table-reports` rules and the row cap.
-3. Option 1 plus a team dashboard (who is in today). [Guessing] on demand; Gadjian and Talenta have one.
-
-After round 1, the open Coverage rows and the design questions (zone table shape, lock namespace, Permohonan contract, Settings parameter keys) come in round 2.
+After round 2: the Ready stop. The Ready check also needs the legal review of UU 27/2022 for the selfie (an open item for Legal, not a question), and the confirmation of the Permohonan contract by its pipeline.
