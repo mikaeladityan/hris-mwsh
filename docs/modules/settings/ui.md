@@ -563,11 +563,11 @@ dinonaktifkan", "<Objek> dihapus", "Akses perusahaan disimpan".
 
 ## Import (Data Master) — planned
 
-Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR59. The same page serves the lists of `organization` (Jenis Kontrak, [`ui.md`](../organization/ui.md) → Import) and, with another route, the lists of `rbac` ([`ui.md`](../rbac/ui.md) → Import). The shared parts come from `apps/web/src/components/import/` (platform: `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors`; the step shell is need N7 of `flow.md`).
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR59. The same page serves the lists of `organization` (Jenis Kontrak, [`ui.md`](../organization/ui.md) → Import) and, with another route, the lists of `rbac` ([`ui.md`](../rbac/ui.md) → Import). The shared parts come from `apps/web/src/components/import/` (platform: `ImportWizard`, `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors`; need N7 of `flow.md`).
 
 ### Screen design decisions
 
-The parts (`TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors`, `ImportSteps`) and the step logic (`deriveImportStep`) come from the platform (`import-platform/ui.md` on `feature/csv-import-platform`). The module composes the page.
+The page body `ImportWizard`, its parts (`TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors`, `ImportSteps`), and the step logic (`deriveImportStep`) come from the platform (`apps/web/src/components/import/`; docs: [`import-platform`](../import-platform/README.md)). The module supplies the config, the hooks, and the slots of `ImportWizard`.
 
 | Decision | Choice | Reason |
 |---|---|---|

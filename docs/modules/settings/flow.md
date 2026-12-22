@@ -168,19 +168,19 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules:
 
 ### Parts of the shared platform that this job uses
 
-This job writes no parser, no template writer, no run store, no progress bar, and no upload control. It uses these parts of `feature/csv-import-platform` (read: `git show feature/csv-import-platform:docs/modules/import-platform/api.md`). The names are the design names of that platform; the contract task T4 and the first `be` and `fe` tasks match them to the merged code, and the behavior stays.
+This job writes no parser, no template writer, no run store, no progress bar, and no upload control. It uses these parts of the merged platform (PR #95; docs: [`import-platform`](../import-platform/README.md)). The names below match the code on `staging` (checked 2026-12-23).
 
 | Need | Platform part | Used for |
 |---|---|---|
-| N1 | `csvimport.Spec`, `ReadUpload`, `Read`, `Limits{MaxBytes, MaxRows}`: byte and row limit, BOM, separator, header check, `#` comment rows, blank rows | BR41, BR43 |
-| N2 | `csvimport.CheckRow`, `Issues` (first 200 kept, exact counters), `Issue{Row, Column, Code, Severity}`; the formula guard (`=`, `@`, tab, CR; `+` and `-` unless a number or a phone) | BR50, BR56 |
+| N1 | `csvimport.Spec`, `ReadUpload`, `Read`, `Limits{MaxBytes, MaxRows}` (`apps/api/internal/platform/csvimport/`): byte and row limit, BOM, separator, header check, `#` comment rows, blank rows | BR41, BR43 |
+| N2 | `csvimport.CheckRow`, `Issues` (`NewIssues`, first 200 kept, exact counters), `Issue{Row, Column, Code, Severity}`; the formula guard `CheckFormula` (`=`, `@`, tab, CR; `+` and `-` unless a number or a phone) | BR50, BR56 |
 | N3 | `csvimport.ServeTemplate` and `WriteTemplate`: BOM, CRLF, header row, `#` note rows | BR44 |
-| N4 | `importrun.Store` (`Create`, `Get` with owner scope, `Enqueue`, `Start`, `Complete`), table `import_runs` (platform migration 00029): preview 30 minutes, result 7 days, payload = valid rows | BR50, BR54, BR59 |
-| N5 | `importrun.RunChunks` (one transaction per chunk with the progress update, resume at `chunks_done`), `HandleWorkError`, `ToStatus`, the daily `import_run_cleanup` job | BR42, BR51 |
-| N6 | Contract components `ImportPreview`, `ImportRowIssue`, `ImportEnqueued`, `ImportRunStatus`, `ImportRunResult` (`components/import.yaml`) | `api.md` |
-| N7 | Web: `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors` (paged 20 per page), `deriveImportStep`; BFF helpers `handleCsvUpload`, `handleCsvDownload`, `uploadCsv`; `ImportSteps`; `importStatusPollInterval` | `ui.md` |
+| N4 | `importrun.Store` (`apps/api/internal/platform/importrun/`: `Create`, `Get` with owner scope `Scope`, `GetStatus`, `Enqueue`, `Start`, `AdvanceTx`, `Complete`, `Fail`), table `import_runs` (platform migration 00029): preview 30 minutes, result 7 days, payload = valid rows | BR50, BR54, BR59 |
+| N5 | `importrun.RunChunks` with `FixedSpans` and `ChunkWriter` (one transaction per chunk with the progress update, resume at `chunks_done`), `HandleWorkError`, `ToStatus`, the daily `import_run_cleanup` job (`RegisterCleanup`) | BR42, BR51 |
+| N6 | Contract components `ImportPreview`, `ImportRowIssue`, `ImportEnqueued`, `ImportRunStatus`, `ImportRunResult` (also `ImportSampleRow`, `ImportRunState`, `ImportIssueSeverity`) in `packages/contract/openapi/components/import.yaml` | `api.md` |
+| N7 | Web (`apps/web/src/components/import/`): `ImportWizard` (the page body), `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors` (paged 20 per page), `deriveImportStep`, `ImportSteps`, `importConfirmText`; `apps/web/src/lib/`: BFF helpers `handleCsvUpload` and `handleCsvDownload` (`import-file-route.server.ts`), `uploadCsv` (`import-upload.ts`), `importStatusPollInterval` (`import-status-poll.ts`) | `ui.md` |
 
-The platform gives no page shell. Each module composes its page from N7. This job composes three pages (settings, organization, rbac). Settings serves seven lists with one page and a per-list config.
+The platform gives a page body, `ImportWizard`, that takes slots (`uploadExtra`, `previewSummary`, `renderResult`). Each module supplies a config and its hooks. This job has three pages (settings, organization, rbac). Settings serves seven lists with one page and a per-list config.
 
 ### Steps
 
