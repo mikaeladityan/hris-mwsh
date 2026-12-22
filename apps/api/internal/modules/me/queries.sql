@@ -207,3 +207,41 @@ WHERE a.status = 'ACTIVE'
        OR u.first_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
        OR u.last_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
        OR a.email ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\');
+
+-- ---------------------------------------------------------------- Web Push subscriptions
+
+-- name: LockPushDevices :exec
+-- BR39, D14: the device cap is a count, so two registrations of one account take turns. Namespace 7302002 is
+-- new (7302001 is the account session lock); it never meets another key. Take it first in the transaction.
+SELECT pg_advisory_xact_lock(7302002, hashtext(sqlc.arg(account_id)::text));
+
+-- name: CountPushSubscriptionsExcept :one
+-- BR39: the devices of the account other than the endpoint that is being registered.
+SELECT count(*)::bigint FROM push_subscriptions
+WHERE account_id = sqlc.arg(account_id) AND endpoint_hash <> sqlc.arg(endpoint_hash);
+
+-- name: UpsertPushSubscription :one
+-- BR36, BR38: one row for each endpoint. A conflict on endpoint_hash moves the row to the caller and replaces
+-- the keys (S11 by natural key). `previous_account_id` is the owner before the statement: empty for a new
+-- endpoint, so the service writes the activity row only when the owner is new. The result has no endpoint and no key.
+WITH previous AS (
+    SELECT account_id FROM push_subscriptions WHERE endpoint_hash = sqlc.arg(endpoint_hash)
+)
+INSERT INTO push_subscriptions (account_id, endpoint, endpoint_hash, p256dh, auth, vapid_key_id, updated_at)
+VALUES (sqlc.arg(account_id), sqlc.arg(endpoint), sqlc.arg(endpoint_hash), sqlc.arg(p256dh), sqlc.arg(auth), sqlc.arg(vapid_key_id), now())
+ON CONFLICT (endpoint_hash) DO UPDATE SET
+    account_id = EXCLUDED.account_id,
+    p256dh = EXCLUDED.p256dh,
+    auth = EXCLUDED.auth,
+    vapid_key_id = EXCLUDED.vapid_key_id,
+    updated_at = now()
+RETURNING endpoint_hash, created_at, COALESCE((SELECT p.account_id FROM previous p), '')::text AS previous_account_id;
+
+-- name: GetPushSubscriptionByHash :one
+-- S05, BR48: an own row only. The columns are the summary; the endpoint and the keys never leave the table.
+SELECT endpoint_hash, created_at FROM push_subscriptions
+WHERE endpoint_hash = sqlc.arg(endpoint_hash) AND account_id = sqlc.arg(account_id);
+
+-- name: DeletePushSubscriptionByHash :execrows
+-- BR45: the same predicate as the status. Zero rows is a 404 (unknown hash or another account's row).
+DELETE FROM push_subscriptions WHERE endpoint_hash = sqlc.arg(endpoint_hash) AND account_id = sqlc.arg(account_id);

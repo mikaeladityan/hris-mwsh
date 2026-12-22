@@ -85,6 +85,24 @@ func (q *Queries) CountNotifications(ctx context.Context, accountID string) (int
 	return column_1, err
 }
 
+const countPushSubscriptionsExcept = `-- name: CountPushSubscriptionsExcept :one
+SELECT count(*)::bigint FROM push_subscriptions
+WHERE account_id = $1 AND endpoint_hash <> $2
+`
+
+type CountPushSubscriptionsExceptParams struct {
+	AccountID    string
+	EndpointHash string
+}
+
+// BR39: the devices of the account other than the endpoint that is being registered.
+func (q *Queries) CountPushSubscriptionsExcept(ctx context.Context, arg CountPushSubscriptionsExceptParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPushSubscriptionsExcept, arg.AccountID, arg.EndpointHash)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countUnreadNotifications = `-- name: CountUnreadNotifications :one
 SELECT count(*)::int FROM notifications WHERE account_id = $1 AND read_at IS NULL
 `
@@ -176,6 +194,24 @@ type DeleteAddressParams struct {
 
 func (q *Queries) DeleteAddress(ctx context.Context, arg DeleteAddressParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteAddress, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePushSubscriptionByHash = `-- name: DeletePushSubscriptionByHash :execrows
+DELETE FROM push_subscriptions WHERE endpoint_hash = $1 AND account_id = $2
+`
+
+type DeletePushSubscriptionByHashParams struct {
+	EndpointHash string
+	AccountID    string
+}
+
+// BR45: the same predicate as the status. Zero rows is a 404 (unknown hash or another account's row).
+func (q *Queries) DeletePushSubscriptionByHash(ctx context.Context, arg DeletePushSubscriptionByHashParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePushSubscriptionByHash, arg.EndpointHash, arg.AccountID)
 	if err != nil {
 		return 0, err
 	}
@@ -352,6 +388,29 @@ func (q *Queries) GetProfile(ctx context.Context, accountID string) (GetProfileR
 		&i.Phone,
 		&i.Whatsapp,
 	)
+	return i, err
+}
+
+const getPushSubscriptionByHash = `-- name: GetPushSubscriptionByHash :one
+SELECT endpoint_hash, created_at FROM push_subscriptions
+WHERE endpoint_hash = $1 AND account_id = $2
+`
+
+type GetPushSubscriptionByHashParams struct {
+	EndpointHash string
+	AccountID    string
+}
+
+type GetPushSubscriptionByHashRow struct {
+	EndpointHash string
+	CreatedAt    pgtype.Timestamptz
+}
+
+// S05, BR48: an own row only. The columns are the summary; the endpoint and the keys never leave the table.
+func (q *Queries) GetPushSubscriptionByHash(ctx context.Context, arg GetPushSubscriptionByHashParams) (GetPushSubscriptionByHashRow, error) {
+	row := q.db.QueryRow(ctx, getPushSubscriptionByHash, arg.EndpointHash, arg.AccountID)
+	var i GetPushSubscriptionByHashRow
+	err := row.Scan(&i.EndpointHash, &i.CreatedAt)
 	return i, err
 }
 
@@ -598,6 +657,19 @@ SELECT pg_advisory_xact_lock(7302001, hashtext($1::text))
 // first in a transaction, before any row write: refresh, logout, and every revocation take the same lock.
 func (q *Queries) LockAccountSessions(ctx context.Context, accountID string) error {
 	_, err := q.db.Exec(ctx, lockAccountSessions, accountID)
+	return err
+}
+
+const lockPushDevices = `-- name: LockPushDevices :exec
+
+SELECT pg_advisory_xact_lock(7302002, hashtext($1::text))
+`
+
+// ---------------------------------------------------------------- Web Push subscriptions
+// BR39, D14: the device cap is a count, so two registrations of one account take turns. Namespace 7302002 is
+// new (7302001 is the account session lock); it never meets another key. Take it first in the transaction.
+func (q *Queries) LockPushDevices(ctx context.Context, accountID string) error {
+	_, err := q.db.Exec(ctx, lockPushDevices, accountID)
 	return err
 }
 
@@ -850,4 +922,51 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertPushSubscription = `-- name: UpsertPushSubscription :one
+WITH previous AS (
+    SELECT account_id FROM push_subscriptions WHERE endpoint_hash = $3
+)
+INSERT INTO push_subscriptions (account_id, endpoint, endpoint_hash, p256dh, auth, vapid_key_id, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, now())
+ON CONFLICT (endpoint_hash) DO UPDATE SET
+    account_id = EXCLUDED.account_id,
+    p256dh = EXCLUDED.p256dh,
+    auth = EXCLUDED.auth,
+    vapid_key_id = EXCLUDED.vapid_key_id,
+    updated_at = now()
+RETURNING endpoint_hash, created_at, COALESCE((SELECT p.account_id FROM previous p), '')::text AS previous_account_id
+`
+
+type UpsertPushSubscriptionParams struct {
+	AccountID    string
+	Endpoint     string
+	EndpointHash string
+	P256dh       string
+	Auth         string
+	VapidKeyID   string
+}
+
+type UpsertPushSubscriptionRow struct {
+	EndpointHash      string
+	CreatedAt         pgtype.Timestamptz
+	PreviousAccountID string
+}
+
+// BR36, BR38: one row for each endpoint. A conflict on endpoint_hash moves the row to the caller and replaces
+// the keys (S11 by natural key). `previous_account_id` is the owner before the statement: empty for a new
+// endpoint, so the service writes the activity row only when the owner is new. The result has no endpoint and no key.
+func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (UpsertPushSubscriptionRow, error) {
+	row := q.db.QueryRow(ctx, upsertPushSubscription,
+		arg.AccountID,
+		arg.Endpoint,
+		arg.EndpointHash,
+		arg.P256dh,
+		arg.Auth,
+		arg.VapidKeyID,
+	)
+	var i UpsertPushSubscriptionRow
+	err := row.Scan(&i.EndpointHash, &i.CreatedAt, &i.PreviousAccountID)
+	return i, err
 }
