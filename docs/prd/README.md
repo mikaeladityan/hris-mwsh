@@ -115,7 +115,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Employee lifecycle | Cross-functional onboarding. Input: issue #49 (closed draft). Combine with the legacy simplification (legacy decision LIF-01; PRD §3.3): HR creates the employee, then creates the account by invite link; the system tracks no staged task per role. | `lifecycle` | idea | SA | — |
 | Employee lifecycle | Offboarding and immediate termination. Input: issue #51 (closed draft); legacy HRIS PRD §3.3; legacy decision LIF-03. | `lifecycle` | idea | SA | — |
 | Employee lifecycle | Light asset register. Input: issue #50 (closed draft); legacy HRIS PRD §13. | `asset` | idea | SA | — |
-| Employee lifecycle | Announcements with read acknowledgement. Input: issue #52 (closed draft); legacy HRIS PRD §14. | `announcement` | designed | ARC | — |
+| Employee lifecycle | Announcements with read acknowledgement. Input: issue #52 (closed draft); legacy HRIS PRD §14. | `announcement` | planned | ARC | [`2026-12-22-announcement`](../plans/2026-12-22-announcement.md); [`docs/modules/announcement/`](../modules/announcement/README.md) |
 | Employee lifecycle | Light disciplinary case management. Input: issue #53 (closed draft). Combine with the legacy position (legacy decisions DIS-01, DIS-02): no written sanction policy exists yet, so the legacy handled discipline outside HRIS. Discovery must decide the scope first. | `discipline` | idea | SA | — |
 
 ### Removed rows
