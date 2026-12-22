@@ -571,7 +571,7 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules:
 |---|---|---|
 | Page or dialog | A page: `/master-data/import/$list` | The preview shows up to 1,000 rows and a row error table; a side panel holds at most 6 fields (DS-F). The user can change this at the start bundle |
 | Where the entry sits | A secondary button "Impor CSV" in the title row of each tab, left of the primary "+ Tambah <Objek>" | One primary action per screen (DS-F02). The button opens the page of the open tab |
-| Floorplan | A wizard of four steps on one page: Unggah → Periksa → Proses → Hasil | One import has one flow; the step names show where the user is |
+| Floorplan | A wizard of four steps on one page, with the existing `ImportSteps` (`apps/web/src/components/import/import-steps.tsx`): 1. Unggah → 2. Pratinjau → 3. Jalankan → 4. Hasil | One import has one flow; the step names show where the user is. The component exists on `staging`; the platform may keep or replace it |
 | Template | Button "Unduh Templat" in the upload step, next to the upload control | User requirement |
 | Mode choice | A radio group in the preview step: "Lewati data yang sudah ada" (default), "Perbarui data yang sudah ada". Divisi and Posisi show no radio | BR45 |
 | Loader | `ImportProgress`: a progress bar with the label "Memproses impor… 40%" and the count of processed rows; the page stays open or can reload | User requirement; BR42 |
@@ -586,8 +586,8 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules:
 flowchart LR
     L["/master-data/$list (tab)"] -->|"Impor CSV"| U["Step 1 Unggah"]
     U -->|"Unduh Templat"| T[CSV file]
-    U -->|"file chosen"| P["Step 2 Periksa"]
-    P -->|"Mulai Impor"| R["Step 3 Proses (loader)"]
+    U -->|"file chosen"| P["Step 2 Pratinjau"]
+    P -->|"Mulai Impor"| R["Step 3 Jalankan (loader)"]
     P -->|"Ganti File"| U
     R -->|"completed or failed"| D["Step 4 Hasil"]
     D -->|"Kembali ke daftar"| L
@@ -598,11 +598,11 @@ Entry point: the master data administrator, from any tab of Data Master. The tab
 
 ### Import page `/master-data/import/$list`
 
-Floorplan: wizard page. Title "Impor <Objek>" (for example "Impor Lokasi"), a back link "Kembali ke <Objek>", the four steps in a stepper.
+Floorplan: wizard page. Title "Impor <Objek>" (for example "Impor Lokasi"), a back link "Kembali ke <Objek>", the four steps of `ImportSteps`.
 
 ```wireframe
 Impor Lokasi | Kembali ke Lokasi
-Unggah > Periksa > Proses > Hasil
+Unggah > Pratinjau > Jalankan > Hasil
 Impor Perusahaan dan Tipe Lokasi lebih dulu. @muted
 Unduh Templat @secondary
 Upload: Pilih file CSV atau seret ke sini (batas ukuran dan jumlah baris dari server)
@@ -611,7 +611,7 @@ Kolom wajib: company_code, code, name, location_type_code, time_zone @muted
 
 ```wireframe
 Impor Lokasi | Mulai Impor @primary
-Unggah > [Periksa] > Proses > Hasil
+Unggah > [Pratinjau] > Jalankan > Hasil
 Ringkasan: 120 baris | 100 dibuat | 15 diperbarui | 3 dilewati | 2 ditolak
 ( ) Lewati data yang sudah ada   (x) Perbarui data yang sudah ada
 Tampilkan: Semua | Bermasalah
@@ -621,7 +621,7 @@ Ganti File @secondary
 
 ```wireframe
 Impor Lokasi
-Unggah > Periksa > [Proses] > Hasil
+Unggah > Pratinjau > [Jalankan] > Hasil
 Memproses impor… 40%
 Progress bar @primary
 480 dari 1.000 baris diproses @muted
@@ -629,7 +629,7 @@ Progress bar @primary
 
 ```wireframe
 Impor Lokasi | Kembali ke daftar @primary
-Unggah > Periksa > Proses > [Hasil]
+Unggah > Pratinjau > Jalankan > [Hasil]
 Selesai: 100 dibuat | 15 diperbarui | 3 dilewati | 2 ditolak | 0 gagal
 Table: Baris | Status | Kode | Alasan @table
 Impor file lain @secondary
@@ -645,7 +645,7 @@ Impor file lain @secondary
 | Mode radio | `skip` or `update` | – (sent at execute) | same | AC65, AC66 |
 | Preview table | `row_number`, `action`, key columns, `errors[].message` | from the preview reply; filter "Bermasalah" is local | same | AC70, AC71 |
 | Button "Mulai Impor" | – | `POST /api/app/settings/master-data/import/{list}/execute` | same | AC74 |
-| Loader | `state`, `progress`, processed rows | `GET /api/app/settings/master-data/import/{list}/status/{import_id}` every 2 s until `completed` or `failed` | same | AC78 |
+| Loader | `state`, `progress`, processed rows | `GET /api/app/settings/master-data/import/{list}/status/{import_id}` every 1 s until `completed` or `failed` | same | AC78 |
 | Result counts and table | `created`, `updated`, `skipped`, `rejected`, `failed`; rows with `row_number`, key, reason | from the status reply | same | AC72, AC73, AC79 |
 | Notice for `assignment-types` | text of BR58 | – | – | AC79 |
 | Buttons "Kembali ke daftar", "Impor file lain" | – | navigate | – | – |
