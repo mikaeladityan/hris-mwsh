@@ -17,8 +17,10 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user"
@@ -27,6 +29,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/health"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
@@ -77,11 +80,12 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One reader for the process: it keeps the cache of the Settings versions (ADR 0036 §4).
+	settingsReader := platformsettings.NewReader()
 	d := deps.Deps{
 		Pool: p.Pool, Redis: p.Redis, Config: cfg, Logger: p.Logger, Jobs: p.Jobs, Storage: p.Storage,
-		// One reader for the process: it keeps the cache of the Settings versions (ADR 0036 §4).
 		// Without VAPID keys the pusher is off and a notification write inserts rows only (BR42).
-		Pusher: &notify.Pusher{Jobs: p.Jobs, Reader: platformsettings.NewReader(), Enabled: cfg.PushEnabled()},
+		Pusher: &notify.Pusher{Jobs: p.Jobs, Reader: settingsReader, Enabled: cfg.PushEnabled()},
 		Tokens: tokens, Validate: validate, Now: time.Now,
 		Guard: middleware.NewGuard(middleware.GuardOptions{
 			DB: p.Pool, Tokens: tokens, ActAs: platformrbac.NewActAsStore(p.Redis),
@@ -96,6 +100,9 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	user.Register(router, d)
 	master.Register(router, d)
 	settings.Register(router, d)
+	// The same reader serves the push sender and the organization policy, so both share one Settings cache.
+	organization.Register(router, d, hrsettings.NewPolicy(settingsReader))
+	employee.Register(router, d)
 	activitylog.Register(router, d)
 
 	root := http.NewServeMux()

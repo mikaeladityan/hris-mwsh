@@ -408,6 +408,14 @@ func (s *Service) HardDeleteDivision(ctx context.Context, id string) (divisionDT
 		if roles > 0 {
 			return conflict(fmt.Sprintf("Hapus %d jabatan dulu sebelum hapus divisi", roles))
 		}
+		// An assignment row of an employee keeps the Division (the RESTRICT foreign key is the backstop, D13).
+		assignments, err := q.CountAssignmentsInDivision(ctx, id)
+		if err != nil {
+			return err
+		}
+		if assignments > 0 {
+			return conflict(fmt.Sprintf("Divisi dipakai oleh %d penugasan karyawan", assignments))
+		}
 		deleted, err := q.DeleteDivision(ctx, id)
 		if err != nil {
 			return err
@@ -419,7 +427,7 @@ func (s *Service) HardDeleteDivision(ctx context.Context, id string) (divisionDT
 		return nil
 	})
 	if isReferencedViolation(err) {
-		return divisionDTO{}, conflict("Divisi masih dipakai oleh jabatan atau sub-divisi")
+		return divisionDTO{}, conflict("Divisi masih dipakai oleh jabatan, sub-divisi, atau penugasan karyawan")
 	}
 	if err != nil {
 		return divisionDTO{}, wrap("delete division", err)

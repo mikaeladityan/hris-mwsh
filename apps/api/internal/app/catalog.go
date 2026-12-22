@@ -19,6 +19,7 @@ import (
 	settingsstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -32,6 +33,9 @@ func NewCatalog() (*platformsettings.Registry, error) {
 	}
 	if err := me.RegisterCatalog(reg); err != nil {
 		return nil, fmt.Errorf("catalog: me module: %w", err)
+	}
+	if err := hrsettings.RegisterCatalog(reg); err != nil {
+		return nil, fmt.Errorf("catalog: hr-core parameters: %w", err)
 	}
 	return reg, nil
 }

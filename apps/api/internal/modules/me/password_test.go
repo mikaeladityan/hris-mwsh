@@ -1,12 +1,15 @@
 package me
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
 
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
 
 // Ported from me.route.test.ts and me.service.test.ts (changePassword), and from the password cases of
@@ -132,6 +135,171 @@ func TestChangePasswordRefusesABadBodyWith422(t *testing.T) {
 		{"new_password": "NewPassword2@"},
 	} {
 		wantError(t, e.as(tok, http.MethodPatch, passwordPath, body), 422, "ValidationError", "VALIDATION_ERROR")
+	}
+}
+
+// ── BR23: the first-login change of the default password ─────────────────────
+
+const defaultPassword = "Default-Pass-2026!"
+
+// flaggedEnv is an env whose config holds the default password, with one flagged account "f1" that signs in with
+// `password` (its stored hash), and a free account "p1".
+func flaggedEnv(t *testing.T) *env {
+	t.Helper()
+	e := newEnv(t)
+	e.d.Config.NewAccountDefaultPassword = defaultPassword
+	mux := httpx.NewRouter()
+	Register(mux, e.d)
+	e.h = dbtest.ValidateResponses(t, httpx.Base(httpx.Chain(mux, middleware.BFFCredential(testSecret), middleware.ClientIP())))
+	e.account("f1")
+	e.setPassword("f1")
+	mustExec(t, e.pool, `UPDATE accounts SET must_change_password = true WHERE id = 'f1'`)
+	e.account("p1")
+	e.setPassword("p1")
+	return e
+}
+
+func flagOf(e *env, id string) bool {
+	e.t.Helper()
+	return scanOne[bool](e.t, e.pool, `SELECT must_change_password FROM accounts WHERE id = $1`, id)
+}
+
+// E-AC36: an account with the flag is refused with 403 PASSWORD_CHANGE_REQUIRED outside the allowlist, and may
+// call the allowlist routes: change password and read the own profile (which shows the flag).
+func TestE_AC36_FlaggedAccountReachesOnlyTheAllowlist(t *testing.T) {
+	e := flaggedEnv(t)
+	tok := e.token("f1")
+
+	// PATCH /api/app/me stands for every route outside the list: its operation documents the 403 that the
+	// response validator of the test accepts (GET /api/app/me/addresses documents none).
+	wantError(t, e.as(tok, http.MethodPatch, "/api/app/me", map[string]any{"first_name": "Changed"}), 403, "ForbiddenError", "PASSWORD_CHANGE_REQUIRED")
+	profile := objectOf(t, e.as(tok, http.MethodGet, "/api/app/me", nil))
+	if got := profile["account"].(map[string]any)["must_change_password"]; got != true {
+		t.Fatalf("GET /api/app/me must_change_password = %v, want true", got)
+	}
+	wantStatus(t, e.as(tok, http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"}), 200)
+
+	free := objectOf(t, e.as(e.token("p1"), http.MethodGet, "/api/app/me", nil))
+	if got := free["account"].(map[string]any)["must_change_password"]; got != false {
+		t.Fatalf("free account must_change_password = %v, want false", got)
+	}
+}
+
+// E-AC41: a flagged account is refused on a mutation route, and nothing changes.
+func TestE_AC41_FlaggedAccountCannotMutateAndNothingChanges(t *testing.T) {
+	e := flaggedEnv(t)
+	tok := e.token("f1")
+
+	rec := e.as(tok, http.MethodPatch, "/api/app/me", map[string]any{"first_name": "Changed"})
+	wantError(t, rec, 403, "ForbiddenError", "PASSWORD_CHANGE_REQUIRED")
+	if got := scanOne[string](t, e.pool, `SELECT first_name FROM users WHERE account_id = 'f1'`); got != "First f1" {
+		t.Fatalf("first_name = %q, the refused call changed it", got)
+	}
+	wantError(t, e.as(tok, http.MethodPost, "/api/app/me/addresses", map[string]any{"label": "Home", "line1": "Jl. A", "city": "Jakarta"}), 403, "ForbiddenError", "PASSWORD_CHANGE_REQUIRED")
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM addresses`); n != 0 {
+		t.Fatalf("%d addresses, the refused call wrote one", n)
+	}
+}
+
+// E-AC37: the change clears the flag, ends the sessions, writes one log line, and the next login reaches the
+// routes that were refused.
+func TestE_AC37_FirstLoginChangeClearsTheFlag(t *testing.T) {
+	e := flaggedEnv(t)
+	dbtest.SeedRefreshToken(t, e.pool, "rt-f1", "f1", "fam-f1", time.Hour, false)
+	tok := e.token("f1")
+
+	wantStatus(t, e.as(tok, http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"}), 200)
+
+	if flagOf(e, "f1") {
+		t.Fatal("the flag stays true")
+	}
+	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM refresh_tokens WHERE account_id = 'f1' AND revoked_at IS NULL`); n != 0 {
+		t.Fatalf("%d refresh tokens stay live", n)
+	}
+	e.wantActivity("f1@example.test", "UPDATE", "password changed at first login")
+	time.Sleep(10 * time.Millisecond)
+	wantStatus(t, e.as(e.token("f1"), http.MethodPatch, "/api/app/me", map[string]any{"first_name": "Changed"}), 200)
+}
+
+// E-AC38: a new password that equals the default, or that breaks the policy, answers 422. The flag stays, the
+// hash stays, and nothing is logged.
+func TestE_AC38_RefusedNewPasswordKeepsTheFlag(t *testing.T) {
+	e := flaggedEnv(t)
+	before := hashOf(e, "f1")
+	tok := e.token("f1")
+
+	for name, next := range map[string]string{
+		"the default password":    defaultPassword,
+		"no upper case or symbol": "alllowercase1",
+		"no digit":                "Password!!",
+	} {
+		rec := e.as(tok, http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": next})
+		wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR")
+		if !flagOf(e, "f1") {
+			t.Fatalf("%s: the flag was cleared", name)
+		}
+	}
+	if hashOf(e, "f1") != before {
+		t.Fatal("the hash changed")
+	}
+	if len(e.activities()) != 0 {
+		t.Fatalf("a refused change wrote %v", e.activities())
+	}
+}
+
+// BR11: the policy is the same function for every account, not only a flagged one.
+func TestChangePasswordAppliesThePolicyToEveryAccount(t *testing.T) {
+	e := flaggedEnv(t)
+	before := hashOf(e, "p1")
+	rec := e.as(e.token("p1"), http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "alllowercase1"})
+	wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR")
+	if hashOf(e, "p1") != before {
+		t.Fatal("the hash changed")
+	}
+	// A free account that changes the password keeps the plain log line.
+	wantStatus(t, e.as(e.token("p1"), http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"}), 200)
+	e.wantActivity("p1@example.test", "UPDATE", "Changed account password")
+}
+
+// L381: a password change waits on the account session lock. The held lock stands for a refresh or a logout that
+// runs at the same time; the change starts after it commits, so the revocation covers every token it made.
+func TestChangePasswordWaitsOnTheAccountSessionLock(t *testing.T) {
+	e := flaggedEnv(t)
+	ctx := context.Background()
+	holder, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }()
+	if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(7302001, hashtext('f1'))`); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan int, 1)
+	go func() {
+		done <- e.as(e.token("f1"), http.MethodPatch, passwordPath, map[string]any{"current_password": password, "new_password": "NewPassword2@"}).Code
+	}()
+	select {
+	case code := <-done:
+		t.Fatalf("the change finished (%d) while another transaction held the session lock", code)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if !flagOf(e, "f1") {
+		t.Fatal("the flag cleared before the lock was free")
+	}
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case code := <-done:
+		if code != 200 {
+			t.Fatalf("status = %d after the lock was free", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the change never finished after the lock was free")
+	}
+	if flagOf(e, "f1") {
+		t.Fatal("the flag stays true")
 	}
 }
 

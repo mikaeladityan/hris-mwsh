@@ -312,10 +312,11 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
-           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, 'Global')::text AS scope_name,
-           COALESCE(c.legal_name, lc.legal_name, '')::text AS company_name,
-           COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(c.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
+           COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (CASE
                 WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
                 WHEN ver.effective_from > sqlc.arg(today)::date THEN 'scheduled'
@@ -335,6 +336,8 @@ WITH v AS (
     LEFT JOIN divisions d ON d.id = ver.division_id
     LEFT JOIN positions p ON p.id = ver.position_id
     LEFT JOIN reference_list_items e ON e.kind = ver.employee_type_kind AND e.id = ver.employee_type_id
+    LEFT JOIN employees emp ON emp.id = ver.employee_id
+    LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN LATERAL (
         SELECT sh.maker_id, sh.maker_email
         FROM settings_history sh
@@ -366,8 +369,9 @@ WITH v AS (
                 WHEN 'division' THEN ver.division_id
                 WHEN 'position' THEN ver.position_id
                 WHEN 'employee_type' THEN ver.employee_type_id
+                WHEN 'employee' THEN ver.employee_id
             END, '')::text AS scope_id,
-           COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (CASE
                 WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
                 WHEN ver.effective_from > sqlc.arg(today)::date THEN 'scheduled'
@@ -376,6 +380,7 @@ WITH v AS (
             END)::text AS status
     FROM settings_parameter_versions ver
     LEFT JOIN locations l ON l.id = ver.location_id
+    LEFT JOIN employees emp ON emp.id = ver.employee_id
     WHERE ver.parameter_key = @parameter_key
       AND (sqlc.narg(scope_level)::settings_scope_level IS NULL OR ver.scope_level = sqlc.narg(scope_level)::settings_scope_level)
 )
@@ -390,26 +395,29 @@ WHERE (sqlc.narg(scope_id)::text IS NULL OR scope_id = sqlc.narg(scope_id)::text
 -- The facts that a correct or a cancel decides on. `row_company_id` is null for a scope not bound to one company.
 SELECT ver.id, ver.scope_level, ver.scope_key, ver.value, ver.effective_from, ver.effective_to,
        (ver.cancelled_at IS NOT NULL)::boolean AS cancelled,
-       COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+       COALESCE(ver.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
        COALESCE(CASE ver.scope_level
             WHEN 'company' THEN ver.company_id
             WHEN 'location' THEN ver.location_id
             WHEN 'division' THEN ver.division_id
             WHEN 'position' THEN ver.position_id
             WHEN 'employee_type' THEN ver.employee_type_id
+            WHEN 'employee' THEN ver.employee_id
         END, '')::text AS scope_id
 FROM settings_parameter_versions ver
 LEFT JOIN locations l ON l.id = ver.location_id
+LEFT JOIN employees emp ON emp.id = ver.employee_id
 WHERE ver.id = @id AND ver.parameter_key = @parameter_key;
 
 -- name: InsertParameterVersion :one
 -- Exactly the column of the level is set; the scope CHECK of the table refuses any other mix.
 INSERT INTO settings_parameter_versions (
-    parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id,
+    parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, employee_id,
     value, effective_from, effective_to, updated_at)
 VALUES (
     @parameter_key, @scope_level, sqlc.narg(company_id)::text, sqlc.narg(location_id)::text,
     sqlc.narg(division_id)::text, sqlc.narg(position_id)::text, sqlc.narg(employee_type_id)::text,
+    sqlc.narg(employee_id)::text,
     @value, @effective_from, NULL, now())
 RETURNING id;
 
@@ -488,6 +496,12 @@ FROM (
     SELECT i.id, i.name, NULL::text
     FROM reference_list_items i
     WHERE sqlc.arg(level)::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
+    UNION ALL
+    SELECT emp.id, emp.full_name, ec.legal_name
+    FROM employees emp
+    JOIN companies ec ON ec.id = emp.company_id
+    WHERE sqlc.arg(level)::text = 'employee' AND emp.status <> 'CANCELLED'
+      AND (sqlc.arg(scope_all)::boolean OR emp.company_id = ANY(sqlc.arg(company_ids)::text[]))
 ) t
 WHERE (sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0)
 ORDER BY name ASC, id ASC
@@ -517,10 +531,53 @@ FROM (
     SELECT i.id, i.name
     FROM reference_list_items i
     WHERE sqlc.arg(level)::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
+    UNION ALL
+    SELECT emp.id, emp.full_name
+    FROM employees emp
+    WHERE sqlc.arg(level)::text = 'employee' AND emp.status <> 'CANCELLED'
+      AND (sqlc.arg(scope_all)::boolean OR emp.company_id = ANY(sqlc.arg(company_ids)::text[]))
 ) t
 WHERE (sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0);
 
+-- name: GetEmployeeTarget :one
+-- An employee is bound to its company: outside the company scope of the actor it is not found (BR26).
+SELECT id, full_name, company_id
+FROM employees
+WHERE id = @id AND status <> 'CANCELLED'
+  AND (sqlc.arg(scope_all)::boolean OR company_id = ANY(sqlc.arg(company_ids)::text[]));
+
 -- Impact (BR33) ----------------------------------------------------------------------------------------
+
+-- name: CountEmployeesInCompany :one
+-- Employees of the company, a CANCELLED one left out (employee BR1).
+SELECT count(*)::int AS total
+FROM employees
+WHERE company_id = @company_id AND status <> 'CANCELLED';
+
+-- name: CountEmployeesAtLocation :one
+-- Employees whose effective assignment on the date sits at the location. The effective assignment is
+-- the live one with the highest priority, the latest start breaking a tie (placement.GetEffectivePlacement).
+SELECT count(*)::int AS total
+FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND sqlc.arg(location_id)::text = (
+      SELECT a.location_id
+      FROM employee_assignments a
+      WHERE a.employee_id = e.id AND a.cancelled_at IS NULL AND a.period @> sqlc.arg(business_date)::date
+      ORDER BY a.priority DESC, lower(a.period) DESC
+      LIMIT 1);
+
+-- name: CountEmployeesOfType :one
+-- Same rule as CountEmployeesAtLocation, for the employee type of the effective assignment.
+SELECT count(*)::int AS total
+FROM employees e
+WHERE e.status <> 'CANCELLED'
+  AND sqlc.arg(employee_type_id)::text = (
+      SELECT a.employee_type_id
+      FROM employee_assignments a
+      WHERE a.employee_id = e.id AND a.cancelled_at IS NULL AND a.period @> sqlc.arg(business_date)::date
+      ORDER BY a.priority DESC, lower(a.period) DESC
+      LIMIT 1);
 
 -- name: CountAccountsInDivision :one
 -- Accounts whose Jabatan sits in the division or in one of its descendants (BR6, Q26).
@@ -559,7 +616,7 @@ VALUES (
 -- actor. The scope id comes from `scope_key` (`<level>:<id>`); the company of a location by join.
 SELECT h.id, h.change_id, h.target_type, h.target_key, h.version_id, h.action, h.scope_level, h.scope_label,
        split_part(h.scope_key, ':', 2)::text AS scope_id,
-       COALESCE(c.legal_name, lc.legal_name, '')::text AS company_name,
+       COALESCE(c.legal_name, lc.legal_name, hec.legal_name, '')::text AS company_name,
        h.old_value, h.new_value, h.effective_from, h.effective_to, h.reason,
        h.maker_id, h.maker_email,
        COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email)::text AS maker_name,
@@ -570,12 +627,14 @@ FROM settings_history h
 LEFT JOIN companies c ON h.scope_level = 'company' AND c.id = split_part(h.scope_key, ':', 2)
 LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scope_key, ':', 2)
 LEFT JOIN companies lc ON lc.id = l.company_id
+LEFT JOIN employees he ON h.scope_level = 'employee' AND he.id = split_part(h.scope_key, ':', 2)
+LEFT JOIN companies hec ON hec.id = he.company_id
 LEFT JOIN users mu ON mu.account_id = h.maker_id
 LEFT JOIN users cu ON cu.account_id = h.checker_id
 WHERE (sqlc.narg(target_type)::settings_target_type IS NULL OR h.target_type = sqlc.narg(target_type)::settings_target_type)
   AND (sqlc.narg(target_key)::text IS NULL OR h.target_key = sqlc.narg(target_key)::text)
   AND (sqlc.arg(scope_all)::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
-       OR COALESCE(c.id, l.company_id) = ANY(sqlc.arg(company_ids)::text[]))
+       OR COALESCE(c.id, l.company_id, he.company_id) = ANY(sqlc.arg(company_ids)::text[]))
 ORDER BY h.created_at DESC, h.id ASC
 LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
 
@@ -584,10 +643,11 @@ SELECT count(*)::int AS total
 FROM settings_history h
 LEFT JOIN companies c ON h.scope_level = 'company' AND c.id = split_part(h.scope_key, ':', 2)
 LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scope_key, ':', 2)
+LEFT JOIN employees he ON h.scope_level = 'employee' AND he.id = split_part(h.scope_key, ':', 2)
 WHERE (sqlc.narg(target_type)::settings_target_type IS NULL OR h.target_type = sqlc.narg(target_type)::settings_target_type)
   AND (sqlc.narg(target_key)::text IS NULL OR h.target_key = sqlc.narg(target_key)::text)
   AND (sqlc.arg(scope_all)::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
-       OR COALESCE(c.id, l.company_id) = ANY(sqlc.arg(company_ids)::text[]));
+       OR COALESCE(c.id, l.company_id, he.company_id) = ANY(sqlc.arg(company_ids)::text[]));
 
 -- Workflows (BR21, BR22) ---------------------------------------------------------------------------------
 
@@ -788,12 +848,12 @@ RETURNING id;
 -- name: InsertChange :one
 INSERT INTO settings_changes (
     target_type, target_key, target_version_id, action, scope_level,
-    company_id, location_id, division_id, position_id, employee_type_id,
+    company_id, location_id, division_id, position_id, employee_type_id, employee_id,
     effective_from, workflow_version_id, current_step, payload, impact, reason, maker_id, updated_at)
 VALUES (
     @target_type, @target_key, sqlc.narg(target_version_id)::text, @action, @scope_level,
     sqlc.narg(company_id)::text, sqlc.narg(location_id)::text, sqlc.narg(division_id)::text,
-    sqlc.narg(position_id)::text, sqlc.narg(employee_type_id)::text,
+    sqlc.narg(position_id)::text, sqlc.narg(employee_type_id)::text, sqlc.narg(employee_id)::text,
     @effective_from, @workflow_version_id, @current_step, @payload, @impact, @reason, @maker_id, now())
 RETURNING id;
 
@@ -813,16 +873,17 @@ WITH ch AS (
     SELECT c.id, c.target_type, c.target_key, c.target_version_id, c.action, c.status, c.scope_level,
            c.effective_from, c.workflow_version_id, c.current_step, c.payload, c.impact, c.reason,
            c.maker_id, ma.email AS maker_email, c.submitted_at, c.decided_at,
-           COALESCE(c.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(c.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            COALESCE(CASE c.scope_level
                 WHEN 'company' THEN c.company_id
                 WHEN 'location' THEN c.location_id
                 WHEN 'division' THEN c.division_id
                 WHEN 'position' THEN c.position_id
                 WHEN 'employee_type' THEN c.employee_type_id
+                WHEN 'employee' THEN c.employee_id
             END, '')::text AS scope_id,
-           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, 'Global')::text AS scope_name,
-           COALESCE(co.legal_name, lc.legal_name, '')::text AS company_name,
+           COALESCE(co.legal_name, l.name, d.name, p.name, e.name, emp.full_name, 'Global')::text AS scope_name,
+           COALESCE(co.legal_name, lc.legal_name, ec.legal_name, '')::text AS company_name,
            COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
            COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), ma.email)::text AS maker_name,
            (SELECT count(*)::int FROM settings_change_steps s WHERE s.change_id = c.id AND s.status <> 'skipped') AS step_count,
@@ -831,7 +892,7 @@ WITH ch AS (
             AND (sqlc.arg(is_system)::boolean
                  OR cs.approver_permission = ANY(sqlc.arg(perms)::text[])
                  OR (cs.escalated_at IS NOT NULL AND cs.escalation_permission = ANY(sqlc.arg(perms)::text[])))
-            AND (COALESCE(c.company_id, l.company_id) IS NOT NULL OR sqlc.arg(scope_all)::boolean))::boolean AS assigned
+            AND (COALESCE(c.company_id, l.company_id, emp.company_id) IS NOT NULL OR sqlc.arg(scope_all)::boolean))::boolean AS assigned
     FROM settings_changes c
     JOIN accounts ma ON ma.id = c.maker_id
     LEFT JOIN users mu ON mu.account_id = c.maker_id
@@ -841,6 +902,8 @@ WITH ch AS (
     LEFT JOIN divisions d ON d.id = c.division_id
     LEFT JOIN positions p ON p.id = c.position_id
     LEFT JOIN reference_list_items e ON e.kind = c.employee_type_kind AND e.id = c.employee_type_id
+    LEFT JOIN employees emp ON emp.id = c.employee_id
+    LEFT JOIN companies ec ON ec.id = emp.company_id
     LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key
     LEFT JOIN workflow_processes wp ON c.target_type = 'workflow' AND wp.key = c.target_key
     LEFT JOIN templates t ON c.target_type = 'template' AND t.key = c.target_key
@@ -863,14 +926,15 @@ LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
 -- name: CountChanges :one
 WITH ch AS (
     SELECT c.id, c.status, c.maker_id,
-           COALESCE(c.company_id, l.company_id, '')::text AS row_company_id,
+           COALESCE(c.company_id, l.company_id, emp.company_id, '')::text AS row_company_id,
            (c.status = 'pending' AND cs.status = 'waiting' AND c.maker_id <> sqlc.arg(user_id)::text
             AND (sqlc.arg(is_system)::boolean
                  OR cs.approver_permission = ANY(sqlc.arg(perms)::text[])
                  OR (cs.escalated_at IS NOT NULL AND cs.escalation_permission = ANY(sqlc.arg(perms)::text[])))
-            AND (COALESCE(c.company_id, l.company_id) IS NOT NULL OR sqlc.arg(scope_all)::boolean))::boolean AS assigned
+            AND (COALESCE(c.company_id, l.company_id, emp.company_id) IS NOT NULL OR sqlc.arg(scope_all)::boolean))::boolean AS assigned
     FROM settings_changes c
     LEFT JOIN locations l ON l.id = c.location_id
+    LEFT JOIN employees emp ON emp.id = c.employee_id
     LEFT JOIN settings_change_steps cs ON cs.change_id = c.id AND cs.step_order = c.current_step
 )
 SELECT count(*)::int AS total

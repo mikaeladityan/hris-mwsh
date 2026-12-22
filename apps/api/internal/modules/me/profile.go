@@ -55,6 +55,7 @@ func (s *service) toProfile(ctx context.Context, row store.GetProfileRow) (contr
 	out.Account.Email = openapi_types.Email(row.Email)
 	out.Account.Status = contract.Status(row.Status)
 	out.Account.CreatedAt = iso(row.CreatedAt)
+	out.Account.MustChangePassword = &row.MustChangePassword
 	out.Account.Role.Slug = row.RoleSlug
 	out.Account.Role.Name = row.DivisionName + roleNameSeparator + row.PositionName
 	out.Account.Role.Division = contract.MasterRef{Name: row.DivisionName, Slug: row.DivisionSlug}
@@ -146,12 +147,18 @@ func (s *service) deletePhoto(ctx context.Context, accountID string) error {
 // changePassword is the revocation site of the password: the new hash, the end of every refresh token, and the
 // account revocation time (BR3, ADR 0010) are one transaction under the account session lock (D14). The slow hash
 // runs before the lock.
-func (s *service) changePassword(ctx context.Context, accountID, current, next string) error {
+//
+// The new password passes the policy first (checkNewPassword, 422). The result says whether this change cleared
+// the flag "must change password" (the first-login change, BR23); the handler logs a different line for it.
+func (s *service) changePassword(ctx context.Context, accountID, current, next string) (firstLogin bool, err error) {
+	if err := checkNewPassword(next, s.defaultPassword); err != nil {
+		return false, err
+	}
 	newHash, err := platformauth.HashPassword(next)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockAccountSessions(ctx, accountID); err != nil {
 			return err
@@ -163,9 +170,10 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 		if err != nil {
 			return err
 		}
-		if valid, _ := platformauth.VerifyPassword(stored, current); !valid {
+		if valid, _ := platformauth.VerifyPassword(stored.Password, current); !valid {
 			return httpx.Unauthorized("Current password is incorrect", "")
 		}
+		firstLogin = stored.MustChangePassword
 		if err := q.SetAccountPassword(ctx, store.SetAccountPasswordParams{ID: accountID, Password: newHash}); err != nil {
 			return err
 		}
@@ -175,6 +183,10 @@ func (s *service) changePassword(ctx context.Context, accountID, current, next s
 		_, err = q.StampAccountRevocation(ctx, accountID)
 		return err
 	})
+	if err != nil {
+		return false, err
+	}
+	return firstLogin, nil
 }
 
 func (h *handler) getProfile(w http.ResponseWriter, r *http.Request) error {
@@ -248,10 +260,16 @@ func (h *handler) changePassword(w http.ResponseWriter, r *http.Request) error {
 	if err := decodeBody(r, &in); err != nil {
 		return err
 	}
-	if err := h.svc.changePassword(r.Context(), user.ID, in.CurrentPassword, in.NewPassword); err != nil {
+	firstLogin, err := h.svc.changePassword(r.Context(), user.ID, in.CurrentPassword, in.NewPassword)
+	if err != nil {
 		return err
 	}
-	h.svc.logActivity(r.Context(), activity.Update, "Changed account password")
+	// BR23: the first-login change writes one line of its own; no other line for the same call.
+	if firstLogin {
+		h.svc.logActivity(r.Context(), activity.Update, "password changed at first login")
+	} else {
+		h.svc.logActivity(r.Context(), activity.Update, "Changed account password")
+	}
 	httpx.WriteSuccess(w, http.StatusOK, contract.OkResult{Ok: true})
 	return nil
 }

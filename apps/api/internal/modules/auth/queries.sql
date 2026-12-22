@@ -19,7 +19,8 @@ SELECT a.id,
        d.slug AS division_slug,
        u.first_name,
        u.last_name,
-       u.photo
+       u.photo,
+       a.must_change_password
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
