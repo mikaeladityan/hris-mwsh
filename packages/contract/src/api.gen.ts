@@ -209,7 +209,7 @@ export interface paths {
         head?: never;
         /**
          * Change the password of the token account
-         * @description A wrong current password answers 401 (`Current password is incorrect`).
+         * @description A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password` and revokes the other sessions. The new password must differ from the default password (employee BR23). This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers while the flag is true.
          */
         patch: operations["meChangePassword"];
         trace?: never;
@@ -520,7 +520,7 @@ export interface paths {
         head?: never;
         /**
          * Change the Role of a user
-         * @description It revokes the refresh tokens of the user.
+         * @description It revokes the refresh tokens of the user. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
          */
         patch: operations["userChangeRole"];
         trace?: never;
@@ -540,7 +540,7 @@ export interface paths {
         head?: never;
         /**
          * Change the status of a user
-         * @description A suspend revokes the refresh tokens of the user.
+         * @description A suspend revokes the refresh tokens of the user. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
          */
         patch: operations["userChangeStatus"];
         trace?: never;
@@ -577,7 +577,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a suspended user for good
-         * @description The user must be SUSPENDED first (409 otherwise).
+         * @description The user must be SUSPENDED first (409 otherwise). An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
          */
         delete: operations["userHardDelete"];
         options?: never;
@@ -1498,6 +1498,326 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/employee/employees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the employees in scope
+         * @description `page × take` stays at or below 10,000. The default order is `employee_number`, then `id`. `search` matches the full name (trigram) or the number (prefix).
+         */
+        get: operations["employeeList"];
+        put?: never;
+        /**
+         * Create an employee
+         * @description One transaction writes the employee, the account (default password, `must_change_password` true), the company access row, and the first primary assignment (BR8, BR10). The reply is 201, also for a replay of the same `idempotency_key` with the same payload. The same key with another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. A company outside the access list answers 404. A missing required field answers 422 with the names in `details`. A sequence that passed the width of `employee.number.format` answers 422 `EMPLOYEE_NUMBER_EXHAUSTED`. The response never holds the default password.
+         */
+        post: operations["employeeCreate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/employees/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an employee
+         * @description The detail holds the account summary (email, status) and the effective primary assignment of today.
+         */
+        get: operations["employeeGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit the personal data of an employee
+         * @description Personal data only (BR21). A final employee (INACTIVE or CANCELLED) answers 409. The number, the company, the join date, and the status never change here.
+         */
+        patch: operations["employeeUpdate"];
+        trace?: never;
+    };
+    "/api/app/employee/employees/{id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the employment state
+         * @description One transaction changes the employment state and the account state (BR5, BR6, BR12). An invalid transition, an inactive reason, or a state that another request changed answers 409 or 422. A change of the own employee answers 403. During act-as it answers 403 `ACT_AS_BLOCKED`.
+         */
+        post: operations["employeeChangeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/employees/{id}/status-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the status history of an employee
+         * @description The full history, newest first. It is not paged.
+         */
+        get: operations["employeeListStatusHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/employee/form-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the required fields of the create form
+         * @description The always-required fields plus the Settings list `employee.required_fields` (BR9).
+         */
+        get: operations["employeeGetFormConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/employees/{id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the assignments of an employee
+         * @description Without `as_of`: the full history (live, closed, and cancelled rows), newest start first. With `as_of`: only the live and closed rows whose period holds that date; cancelled rows are left out.
+         */
+        get: operations["organizationListAssignments"];
+        put?: never;
+        /**
+         * Add an assignment to an employee
+         * @description It closes the previous live row of the same type (BR8). A replay of the same `idempotency_key` and payload answers the first result; another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409 `ASSIGNMENT_OVERLAP`, 409 `EMPLOYEE_FINAL`; 422 `NO_JABATAN_FOR_PAIR`, `PRIORITY_NOT_SET`, `MANAGER_CYCLE`, `INACTIVE_REFERENCE`, `BACKDATE_LIMIT`, `END_DATE_RULE`. A Jabatan that the actor cannot assign, or the own account, answers 403.
+         */
+        post: operations["organizationCreateAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/assignments/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel an assignment
+         * @description A row that is already cancelled answers 409.
+         */
+        post: operations["organizationCancelAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/employees/{id}/contracts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the contracts of an employee
+         * @description All rows, live and cancelled, newest start first.
+         */
+        get: operations["organizationListContracts"];
+        put?: never;
+        /**
+         * Add a contract to an employee
+         * @description A replay of the same `idempotency_key` and payload answers the first result; another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409 `CONTRACT_OVERLAP`, 409 `EMPLOYEE_FINAL`; 422 `FIXED_TERM_LIMIT`, `END_DATE_RULE`, `INACTIVE_REFERENCE`.
+         */
+        post: operations["organizationCreateContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contracts/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a contract
+         * @description A row that is already cancelled answers 409.
+         */
+        post: operations["organizationCancelContract"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contracts/expiring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the contracts that end soon
+         * @description Live contracts whose last day is within `within_days` of today, in the company scope of the actor. The default window is the Settings value `organization.contract.expiry_window_days`.
+         */
+        get: operations["organizationListExpiringContracts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/lookups/contract-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the contract types
+         * @description It needs an active session and no permission key (as the Settings lookups). It returns all types, active and inactive, with the fields `id`, `name`, `category`, `default_months`, and `active` only.
+         */
+        get: operations["organizationLookupContractTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contract-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a contract type
+         * @description A duplicate name (case-insensitive) answers 409. Reads use the lookup route.
+         */
+        post: operations["organizationCreateContractType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/contract-types/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a contract type
+         * @description A type that a contract uses answers 409 `CONTRACT_TYPE_IN_USE`.
+         */
+        delete: operations["organizationDeleteContractType"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a contract type
+         * @description A category change of a type that a contract uses answers 409 `CONTRACT_TYPE_IN_USE`. A duplicate name answers 409.
+         */
+        patch: operations["organizationUpdateContractType"];
+        trace?: never;
+    };
+    "/api/app/organization/lookups/divisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the divisions
+         * @description It needs an active session and no permission key. It returns `id`, `name`, and `active` only.
+         */
+        get: operations["organizationLookupDivisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/organization/lookups/positions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the positions
+         * @description It needs an active session and no permission key. It returns `id`, `name`, and `active` only; no rank, no permission data.
+         */
+        get: operations["organizationLookupPositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1538,6 +1858,8 @@ export interface components {
             permissions: string[];
             is_system: boolean;
             profile: components["schemas"]["AuthProfile"];
+            /** @description True while the account must change its default password (employee BR23). */
+            must_change_password?: boolean;
         };
         /** @description Data of a login or a refresh. The refresh token is also set in the refresh cookie. */
         AuthSession: {
@@ -1577,6 +1899,8 @@ export interface components {
                 permissions: string[];
                 is_system?: boolean;
                 profile: components["schemas"]["AuthProfile"];
+                /** @description True while the account must change its default password (employee BR23). */
+                must_change_password?: boolean;
                 created_at: string;
                 /** @description Feature flags by name. HRIS has no flag yet; the API omits the field. */
                 features?: {
@@ -1650,6 +1974,8 @@ export interface components {
                     position: components["schemas"]["MasterRef"];
                 };
                 created_at: string;
+                /** @description True while the account must change its default password (employee BR23). */
+                must_change_password?: boolean;
             };
             profile: {
                 first_name: string;
@@ -1793,6 +2119,10 @@ export interface components {
                 phone: string | null;
                 whatsapp: string | null;
             };
+            /** @description The employee that owns the account. It is absent or null for other accounts. */
+            employee_id?: components["schemas"]["Guid"] | null;
+            /** @description The employee number of the owning employee. It is absent or null for other accounts. */
+            employee_number?: string | null;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -2142,6 +2472,8 @@ export interface components {
         /** @description The impact preview (BR33). `account_count` is null for a scope level whose count needs the Employee record module. */
         ResponseSettingsImpact: {
             account_count: number | null;
+            /** @description The number of employees in the scope. It is null for a level that has no employee count. */
+            employee_count?: number | null;
             affected_versions: {
                 version_id: components["schemas"]["Guid"];
                 effective_from: components["schemas"]["SettingsDate"];
@@ -2440,6 +2772,282 @@ export interface components {
         };
         ResponseSettingsLookupList: components["schemas"]["PagedMeta"] & {
             items: components["schemas"]["ResponseSettingsLookupItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @enum {string} */
+        EmployeeStatus: "DRAFT" | "PRE_ONBOARDING" | "ACTIVE" | "SUSPENDED" | "OFFBOARDING" | "INACTIVE" | "CANCELLED";
+        EmployeeCompanyRef: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            name: string;
+        };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        EmployeeDate: string;
+        /** @description The id and the name of a division, position, location, or reference list item. */
+        EmployeeNamedRef: {
+            id: components["schemas"]["Guid"];
+            name: string;
+        };
+        ResponseEmployeeListItem: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            full_name: string;
+            preferred_name: string | null;
+            company: components["schemas"]["EmployeeCompanyRef"];
+            status: components["schemas"]["EmployeeStatus"];
+            join_date: components["schemas"]["EmployeeDate"];
+            division: components["schemas"]["EmployeeNamedRef"] | null;
+            position: components["schemas"]["EmployeeNamedRef"] | null;
+            location: components["schemas"]["EmployeeNamedRef"] | null;
+        };
+        ResponseEmployeeList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseEmployeeListItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @enum {string} */
+        Gender: "MALE" | "FEMALE";
+        /** @description It creates the employee, the profile, the account, the company access row, and the first primary assignment in one transaction. A key that is not listed here answers 422. A required field that the Settings list `employee.required_fields` adds answers 422 with the field names in `details`. */
+        RequestEmployeeCreate: {
+            company_id: components["schemas"]["Guid"];
+            full_name: string;
+            preferred_name?: string | null;
+            birth_date?: components["schemas"]["EmployeeDate"] | null;
+            gender?: components["schemas"]["Gender"] | null;
+            phone?: string | null;
+            /** Format: email */
+            personal_email?: string | null;
+            join_date: components["schemas"]["EmployeeDate"];
+            /**
+             * Format: email
+             * @description The login email of the new account.
+             */
+            email: string;
+            division_id: components["schemas"]["Guid"];
+            position_id: components["schemas"]["Guid"];
+            location_id: components["schemas"]["Guid"];
+            employee_type_id: components["schemas"]["Guid"];
+            work_arrangement_id: components["schemas"]["Guid"];
+            manager_id?: components["schemas"]["Guid"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description The account of the employee. It is null for a CANCELLED employee. */
+        EmployeeAccountSummary: {
+            id: components["schemas"]["Guid"];
+            /** Format: email */
+            email: string;
+            status: components["schemas"]["Status"];
+        };
+        EmployeeManagerRef: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            full_name: string;
+        };
+        /** @description The effective primary assignment of the employee on the date of the read (organization BR4). */
+        EmployeePrimaryAssignment: {
+            id: components["schemas"]["Guid"];
+            start_date: components["schemas"]["EmployeeDate"];
+            end_date: components["schemas"]["EmployeeDate"] | null;
+            division: components["schemas"]["EmployeeNamedRef"];
+            position: components["schemas"]["EmployeeNamedRef"];
+            location: components["schemas"]["EmployeeNamedRef"];
+            employee_type: components["schemas"]["EmployeeNamedRef"];
+            work_arrangement: components["schemas"]["EmployeeNamedRef"];
+            manager: components["schemas"]["EmployeeManagerRef"] | null;
+        };
+        ResponseEmployee: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            company: components["schemas"]["EmployeeCompanyRef"];
+            status: components["schemas"]["EmployeeStatus"];
+            full_name: string;
+            preferred_name: string | null;
+            birth_date: components["schemas"]["EmployeeDate"] | null;
+            gender: components["schemas"]["Gender"] | null;
+            phone: string | null;
+            personal_email: string | null;
+            join_date: components["schemas"]["EmployeeDate"];
+            account: components["schemas"]["EmployeeAccountSummary"] | null;
+            primary_assignment: components["schemas"]["EmployeePrimaryAssignment"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description It edits personal data only (BR21). A body has at least one key. A missing key keeps the value; `null` clears an optional field. */
+        RequestEmployeeUpdate: {
+            full_name?: string;
+            preferred_name?: string | null;
+            birth_date?: components["schemas"]["EmployeeDate"] | null;
+            gender?: components["schemas"]["Gender"] | null;
+            phone?: string | null;
+            /** Format: email */
+            personal_email?: string | null;
+        };
+        RequestEmployeeStatusChange: {
+            to_status: components["schemas"]["EmployeeStatus"];
+            reason_id: components["schemas"]["Guid"];
+            note?: string | null;
+        };
+        ResponseEmployeeStatusHistoryItem: {
+            id: components["schemas"]["Guid"];
+            from_status: components["schemas"]["EmployeeStatus"];
+            to_status: components["schemas"]["EmployeeStatus"];
+            reason: components["schemas"]["EmployeeNamedRef"];
+            note: string | null;
+            actor_name: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description The full status history, newest first. */
+        ResponseEmployeeStatusHistory: {
+            items: components["schemas"]["ResponseEmployeeStatusHistoryItem"][];
+        };
+        /** @description The names of the fields that the create form requires (BR9). */
+        ResponseEmployeeFormConfig: {
+            required_fields: string[];
+        };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        OrganizationDate: string;
+        OrganizationNamedRef: {
+            id: components["schemas"]["Guid"];
+            name: string;
+        };
+        OrganizationManagerRef: {
+            id: components["schemas"]["Guid"];
+            employee_number: string;
+            full_name: string;
+        };
+        OrganizationCancelInfo: {
+            /** Format: date-time */
+            cancelled_at: string;
+            reason: string;
+        };
+        ResponseAssignment: {
+            id: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            assignment_type: components["schemas"]["OrganizationNamedRef"];
+            /** @description The priority that the row stored at the write (BR2). */
+            priority: number;
+            start_date: components["schemas"]["OrganizationDate"];
+            end_date: components["schemas"]["OrganizationDate"] | null;
+            division: components["schemas"]["OrganizationNamedRef"];
+            position: components["schemas"]["OrganizationNamedRef"];
+            location: components["schemas"]["OrganizationNamedRef"];
+            employee_type: components["schemas"]["OrganizationNamedRef"];
+            work_arrangement: components["schemas"]["OrganizationNamedRef"];
+            manager: components["schemas"]["OrganizationManagerRef"] | null;
+            decided_by_name: string;
+            cancelled: components["schemas"]["OrganizationCancelInfo"] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description The history of an employee, newest start first. With `as_of`, only the rows whose period holds that date. */
+        ResponseAssignmentList: {
+            items: components["schemas"]["ResponseAssignment"][];
+        };
+        /** @description It adds an assignment row and closes the live row of the same type (BR8). The priority is read from Settings, never from the body. */
+        RequestAssignmentCreate: {
+            assignment_type_id: components["schemas"]["Guid"];
+            start_date: components["schemas"]["OrganizationDate"];
+            end_date?: components["schemas"]["OrganizationDate"] | null;
+            division_id: components["schemas"]["Guid"];
+            position_id: components["schemas"]["Guid"];
+            location_id: components["schemas"]["Guid"];
+            employee_type_id: components["schemas"]["Guid"];
+            work_arrangement_id: components["schemas"]["Guid"];
+            manager_id?: components["schemas"]["Guid"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description The reason of a cancel. It is required (BR10). */
+        OrganizationReason: string;
+        RequestAssignmentCancel: {
+            reason: components["schemas"]["OrganizationReason"];
+        };
+        /** @enum {string} */
+        ContractCategory: "PERMANENT" | "FIXED_TERM" | "OTHER";
+        ResponseContract: {
+            id: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            contract_type: components["schemas"]["OrganizationNamedRef"];
+            category: components["schemas"]["ContractCategory"];
+            contract_number: string;
+            start_date: components["schemas"]["OrganizationDate"];
+            last_day: components["schemas"]["OrganizationDate"] | null;
+            cancelled: components["schemas"]["OrganizationCancelInfo"] | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description All contract rows of an employee, newest start first. */
+        ResponseContractList: {
+            items: components["schemas"]["ResponseContract"][];
+        };
+        /** @description It adds a contract row. A FIXED_TERM type needs `last_day`, or `default_months` of the type fills it (BR18). A live contract with no end is closed the day before `start_date` (BR20). */
+        RequestContractCreate: {
+            contract_type_id: components["schemas"]["Guid"];
+            contract_number: string;
+            start_date: components["schemas"]["OrganizationDate"];
+            last_day?: components["schemas"]["OrganizationDate"] | null;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        RequestContractCancel: {
+            reason: components["schemas"]["OrganizationReason"];
+        };
+        ResponseExpiringContract: {
+            id: components["schemas"]["Guid"];
+            employee_id: components["schemas"]["Guid"];
+            employee_number: string;
+            full_name: string;
+            company: {
+                id: components["schemas"]["Guid"];
+                code: string;
+                name: string;
+            };
+            contract_type: components["schemas"]["OrganizationNamedRef"];
+            contract_number: string;
+            last_day: components["schemas"]["OrganizationDate"];
+            /** @description Days from today to `last_day`. It is zero on the last day. */
+            days_left: number;
+        };
+        ResponseExpiringContractList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseExpiringContract"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        ResponseContractType: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            category: components["schemas"]["ContractCategory"];
+            default_months: number | null;
+            active: boolean;
+        };
+        ResponseContractTypeList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseContractType"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        RequestContractTypeCreate: {
+            name: string;
+            category: components["schemas"]["ContractCategory"];
+            default_months?: number | null;
+        };
+        RequestContractTypeUpdate: {
+            name?: string;
+            category?: components["schemas"]["ContractCategory"];
+            default_months?: number | null;
+            active?: boolean;
+        };
+        /** @description Only these three fields leave the lookup routes. A position lookup holds no rank and no permission data. */
+        ResponseOrganizationLookupItem: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            active: boolean;
+        };
+        ResponseOrganizationLookupList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseOrganizationLookupItem"][];
             query: components["schemas"]["QueryEcho"];
         };
     };
@@ -6043,6 +6651,713 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeList: {
+        parameters: {
+            query?: {
+                search?: string;
+                company_id?: components["schemas"]["Guid"];
+                status?: components["schemas"]["EmployeeStatus"];
+                division_id?: components["schemas"]["Guid"];
+                location_id?: components["schemas"]["Guid"];
+                page?: number;
+                take?: number;
+                sortBy?: "employee_number" | "full_name" | "join_date" | "status";
+                sortOrder?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of employees. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeCreate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeCreate"];
+            };
+        };
+        responses: {
+            /** @description The new employee. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployee"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The employee. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployee"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated employee. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployee"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeChangeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestEmployeeStatusChange"];
+            };
+        };
+        responses: {
+            /** @description The employee with its new state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployee"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeListStatusHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeStatusHistory"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    employeeGetFormConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The field names. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseEmployeeFormConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationListAssignments: {
+        parameters: {
+            query?: {
+                as_of?: components["schemas"]["OrganizationDate"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The assignments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAssignmentList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationCreateAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description The new assignment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationCancelAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestAssignmentCancel"];
+            };
+        };
+        responses: {
+            /** @description The cancelled assignment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationListContracts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The contracts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseContractList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationCreateContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestContractCreate"];
+            };
+        };
+        responses: {
+            /** @description The new contract. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseContract"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationCancelContract: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestContractCancel"];
+            };
+        };
+        responses: {
+            /** @description The cancelled contract. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseContract"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationListExpiringContracts: {
+        parameters: {
+            query?: {
+                within_days?: number;
+                company_id?: components["schemas"]["Guid"];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of expiring contracts, ordered by last day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseExpiringContractList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationLookupContractTypes: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of contract types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseContractTypeList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationCreateContractType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestContractTypeCreate"];
+            };
+        };
+        responses: {
+            /** @description The new contract type. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseContractType"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationDeleteContractType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The contract type is gone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["MessageResult"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationUpdateContractType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestContractTypeUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated contract type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseContractType"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationLookupDivisions: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of divisions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOrganizationLookupList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    organizationLookupPositions: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of positions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseOrganizationLookupList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

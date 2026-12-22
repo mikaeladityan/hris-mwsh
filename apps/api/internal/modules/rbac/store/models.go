@@ -11,6 +11,95 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type EmployeeStatus string
+
+const (
+	EmployeeStatusDRAFT         EmployeeStatus = "DRAFT"
+	EmployeeStatusPREONBOARDING EmployeeStatus = "PRE_ONBOARDING"
+	EmployeeStatusACTIVE        EmployeeStatus = "ACTIVE"
+	EmployeeStatusSUSPENDED     EmployeeStatus = "SUSPENDED"
+	EmployeeStatusOFFBOARDING   EmployeeStatus = "OFFBOARDING"
+	EmployeeStatusINACTIVE      EmployeeStatus = "INACTIVE"
+	EmployeeStatusCANCELLED     EmployeeStatus = "CANCELLED"
+)
+
+func (e *EmployeeStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmployeeStatus(s)
+	case string:
+		*e = EmployeeStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmployeeStatus: %T", src)
+	}
+	return nil
+}
+
+type NullEmployeeStatus struct {
+	EmployeeStatus EmployeeStatus
+	Valid          bool // Valid is true if EmployeeStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmployeeStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmployeeStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmployeeStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmployeeStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmployeeStatus), nil
+}
+
+type Gender string
+
+const (
+	GenderMALE   Gender = "MALE"
+	GenderFEMALE Gender = "FEMALE"
+)
+
+func (e *Gender) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = Gender(s)
+	case string:
+		*e = Gender(s)
+	default:
+		return fmt.Errorf("unsupported scan type for Gender: %T", src)
+	}
+	return nil
+}
+
+type NullGender struct {
+	Gender Gender
+	Valid  bool // Valid is true if Gender is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullGender) Scan(value interface{}) error {
+	if value == nil {
+		ns.Gender, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.Gender.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullGender) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.Gender), nil
+}
+
 type LogActivities string
 
 const (
@@ -450,14 +539,15 @@ func (ns NullTemplateKind) Value() (driver.Value, error) {
 }
 
 type Account struct {
-	ID                string
-	Email             string
-	Password          string
-	Status            STATUS
-	RoleID            string
-	CreatedAt         pgtype.Timestamp
-	UpdatedAt         pgtype.Timestamp
-	SessionsRevokedAt pgtype.Timestamptz
+	ID                 string
+	Email              string
+	Password           string
+	Status             STATUS
+	RoleID             string
+	CreatedAt          pgtype.Timestamp
+	UpdatedAt          pgtype.Timestamp
+	SessionsRevokedAt  pgtype.Timestamptz
+	MustChangePassword bool
 }
 
 type AccountCompany struct {
@@ -496,6 +586,25 @@ type Company struct {
 	UpdatedBy pgtype.Text
 }
 
+type ContractExpiryNotice struct {
+	ID                 string
+	ContractID         string
+	LastDay            pgtype.Date
+	RecipientAccountID string
+	CreatedAt          pgtype.Timestamptz
+}
+
+type ContractType struct {
+	ID            string
+	Name          string
+	Category      string
+	DefaultMonths pgtype.Int4
+	Active        bool
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	UpdatedBy     pgtype.Text
+}
+
 type Division struct {
 	ID        string
 	Name      string
@@ -504,6 +613,87 @@ type Division struct {
 	CreatedAt pgtype.Timestamp
 	UpdatedAt pgtype.Timestamp
 	DeletedAt pgtype.Timestamp
+}
+
+type Employee struct {
+	ID             string
+	EmployeeNumber string
+	CompanyID      string
+	AccountID      pgtype.Text
+	Status         EmployeeStatus
+	FullName       string
+	PreferredName  pgtype.Text
+	BirthDate      pgtype.Date
+	Gender         NullGender
+	Phone          pgtype.Text
+	PersonalEmail  pgtype.Text
+	JoinDate       pgtype.Date
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type EmployeeAssignment struct {
+	ID                   string
+	EmployeeID           string
+	AssignmentTypeKind   string
+	AssignmentTypeID     string
+	DivisionID           string
+	PositionID           string
+	LocationID           string
+	EmployeeTypeKind     string
+	EmployeeTypeID       string
+	WorkArrangementKind  string
+	WorkArrangementID    string
+	ManagerID            pgtype.Text
+	Priority             int32
+	Period               pgtype.Range[pgtype.Date]
+	DecidedByAccountID   string
+	DecidedByName        string
+	CancelledAt          pgtype.Timestamptz
+	CancelReason         pgtype.Text
+	CancelledByAccountID pgtype.Text
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type EmployeeContract struct {
+	ID                   string
+	EmployeeID           string
+	ContractTypeID       string
+	Category             string
+	ContractNumber       string
+	Period               pgtype.Range[pgtype.Date]
+	CancelledAt          pgtype.Timestamptz
+	CancelReason         pgtype.Text
+	CancelledByAccountID pgtype.Text
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type EmployeeCreateRequest struct {
+	ActorAccountID string
+	IdempotencyKey string
+	RequestHash    []byte
+	EmployeeID     string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type EmployeeNumberCounter struct {
+	CompanyID string
+	LastValue int32
+}
+
+type EmployeeStatusHistory struct {
+	ID             string
+	EmployeeID     string
+	FromStatus     EmployeeStatus
+	ToStatus       EmployeeStatus
+	ReasonKind     string
+	ReasonID       string
+	Note           pgtype.Text
+	ActorAccountID pgtype.Text
+	ActorName      string
+	CreatedAt      pgtype.Timestamptz
 }
 
 type Location struct {
@@ -538,6 +728,15 @@ type Notification struct {
 	Link      pgtype.Text
 	ReadAt    pgtype.Timestamp
 	CreatedAt pgtype.Timestamp
+}
+
+type OrganizationRequest struct {
+	ActorAccountID string
+	IdempotencyKey string
+	RequestHash    []byte
+	ResultType     string
+	ResultID       string
+	CreatedAt      pgtype.Timestamptz
 }
 
 type Position struct {
@@ -605,7 +804,6 @@ type SettingsChange struct {
 	PositionID        pgtype.Text
 	EmployeeTypeKind  string
 	EmployeeTypeID    pgtype.Text
-	ScopeKey          pgtype.Text
 	EffectiveFrom     pgtype.Date
 	WorkflowVersionID string
 	CurrentStep       int32
@@ -617,6 +815,8 @@ type SettingsChange struct {
 	DecidedAt         pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
 	UpdatedAt         pgtype.Timestamptz
+	EmployeeID        pgtype.Text
+	ScopeKey          pgtype.Text
 }
 
 type SettingsChangeStep struct {
@@ -685,13 +885,14 @@ type SettingsParameterVersion struct {
 	PositionID       pgtype.Text
 	EmployeeTypeKind string
 	EmployeeTypeID   pgtype.Text
-	ScopeKey         pgtype.Text
 	Value            []byte
 	EffectiveFrom    pgtype.Date
 	EffectiveTo      pgtype.Date
 	CancelledAt      pgtype.Timestamptz
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	EmployeeID       pgtype.Text
+	ScopeKey         pgtype.Text
 }
 
 type SettingsRequest struct {

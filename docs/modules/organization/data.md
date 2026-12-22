@@ -28,7 +28,7 @@ erDiagram
 
 | Table | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `contract_types` | Contract type master data (BR16) | `UNIQUE (lower(name))`; `CHECK (category IN ('PERMANENT','FIXED_TERM','OTHER'))`; `CHECK (default_months IS NULL OR default_months > 0)`; trigger refuses a category change when a contract uses the type | – | planned |
+| `contract_types` | Contract type master data (BR16) | `UNIQUE (lower(name))`; `CHECK (category IN ('PERMANENT','FIXED_TERM','OTHER'))`; `CHECK (default_months IS NULL OR default_months > 0)`; `UNIQUE (id, category)`; the composite FK `employee_contracts (contract_type_id, category) → contract_types (id, category) ON UPDATE RESTRICT` refuses a category change of a used type (no trigger); the service maps SQLSTATE 23503 of that constraint to 409 `CONTRACT_TYPE_IN_USE` | – | planned |
 | `employee_assignments` | Assignment rows (BR1–BR10) | FK `employee_id`, `manager_id` (employees), `division_id`, `position_id`, `location_id`, `employee_type_id`, `work_arrangement_id`, `assignment_type_id` all RESTRICT; `CHECK (manager_id IS DISTINCT FROM employee_id)`; `EXCLUDE USING gist (employee_id WITH =, priority WITH =, period WITH &&) WHERE (cancelled_at IS NULL)`; `CHECK (cancelled_at IS NULL OR cancel_reason IS NOT NULL)`; column `decided_by_account_id` NOT NULL (the deciding actor, BR13) | `(employee_id, lower(period))`; `(manager_id)` | planned |
 | `employee_contracts` | Contract rows (BR17–BR20) | FK `employee_id`, `contract_type_id` RESTRICT; `category` snapshot; `EXCLUDE USING gist (employee_id WITH =, period WITH &&) WHERE (cancelled_at IS NULL)` with inclusive `'[]'` range; `CHECK` end date present when `category = 'FIXED_TERM'`; `UNIQUE (employee_id, contract_number)` | `(upper(period))` partial `WHERE cancelled_at IS NULL` for the job | planned |
 | `contract_expiry_notices` | Notification dedupe (BR22) | `UNIQUE (contract_id, last_day, recipient_account_id)` | the unique key | planned |
@@ -66,7 +66,7 @@ Requires the `btree_gist` extension (Settings already uses it for `settings_para
 | Table | Check | Form |
 |---|---|---|
 | `employee_assignments` | `priority` is a stored snapshot of a Settings value on purpose, so a later priority change does not move old rows (BR2, BR11) | BCNF with one named snapshot |
-| `employee_contracts` | `category` is a stored snapshot of the type; the freeze trigger keeps it equal | BCNF with one named snapshot |
+| `employee_contracts` | `category` is a stored snapshot of the type; the composite FK to `contract_types (id, category)` keeps it equal | BCNF with one named snapshot |
 | `contract_types` | Depends on `id` only | BCNF |
 
 ## Delete strategy (D11)

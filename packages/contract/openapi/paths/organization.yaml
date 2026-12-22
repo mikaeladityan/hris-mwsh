@@ -1,0 +1,451 @@
+# Paths of the Organization module (docs/modules/organization/api.md). Company scope: ADR 0035.
+# A row of an employee outside the company access list answers 404. There is no edit endpoint for an
+# assignment or a contract (BR8). The web server calls these paths with the BFF credential.
+
+/api/app/organization/employees/{id}/assignments:
+  get:
+    operationId: organizationListAssignments
+    tags: [organization]
+    summary: List the assignments of an employee
+    description: >-
+      Without `as_of`: the full history (live, closed, and cancelled rows), newest start first. With `as_of`: only
+      the live and closed rows whose period holds that date; cancelled rows are left out.
+    x-permission: "employee:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+      - { name: as_of, in: query, schema: { $ref: "../components/organization.yaml#/OrganizationDate" } }
+    responses:
+      "200":
+        description: The assignments.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseAssignmentList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: organizationCreateAssignment
+    tags: [organization]
+    summary: Add an assignment to an employee
+    description: >-
+      It closes the previous live row of the same type (BR8). A replay of the same `idempotency_key` and payload
+      answers the first result; another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409
+      `ASSIGNMENT_OVERLAP`, 409 `EMPLOYEE_FINAL`; 422 `NO_JABATAN_FOR_PAIR`, `PRIORITY_NOT_SET`, `MANAGER_CYCLE`,
+      `INACTIVE_REFERENCE`, `BACKDATE_LIMIT`, `END_DATE_RULE`. A Jabatan that the actor cannot assign, or the own
+      account, answers 403.
+    x-permission: "employee:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/organization.yaml#/RequestAssignmentCreate" }
+    responses:
+      "201":
+        description: The new assignment.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseAssignment" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/assignments/{id}/cancel:
+  post:
+    operationId: organizationCancelAssignment
+    tags: [organization]
+    summary: Cancel an assignment
+    description: A row that is already cancelled answers 409.
+    x-permission: "employee:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/organization.yaml#/RequestAssignmentCancel" }
+    responses:
+      "200":
+        description: The cancelled assignment.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseAssignment" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/employees/{id}/contracts:
+  get:
+    operationId: organizationListContracts
+    tags: [organization]
+    summary: List the contracts of an employee
+    description: All rows, live and cancelled, newest start first.
+    x-permission: "employee:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The contracts.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseContractList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: organizationCreateContract
+    tags: [organization]
+    summary: Add a contract to an employee
+    description: >-
+      A replay of the same `idempotency_key` and payload answers the first result; another payload answers 409
+      `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409 `CONTRACT_OVERLAP`, 409 `EMPLOYEE_FINAL`; 422 `FIXED_TERM_LIMIT`,
+      `END_DATE_RULE`, `INACTIVE_REFERENCE`.
+    x-permission: "employee:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/organization.yaml#/RequestContractCreate" }
+    responses:
+      "201":
+        description: The new contract.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseContract" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/contracts/{id}/cancel:
+  post:
+    operationId: organizationCancelContract
+    tags: [organization]
+    summary: Cancel a contract
+    description: A row that is already cancelled answers 409.
+    x-permission: "employee:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/organization.yaml#/RequestContractCancel" }
+    responses:
+      "200":
+        description: The cancelled contract.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseContract" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/contracts/expiring:
+  get:
+    operationId: organizationListExpiringContracts
+    tags: [organization]
+    summary: List the contracts that end soon
+    description: >-
+      Live contracts whose last day is within `within_days` of today, in the company scope of the actor.
+      The default window is the Settings value `organization.contract.expiry_window_days`.
+    x-permission: "employee:read"
+    parameters:
+      - { name: within_days, in: query, schema: { type: integer, minimum: 1, maximum: 365 } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    responses:
+      "200":
+        description: A page of expiring contracts, ordered by last day.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseExpiringContractList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/lookups/contract-types:
+  get:
+    operationId: organizationLookupContractTypes
+    tags: [organization]
+    summary: Look up the contract types
+    description: >-
+      It needs an active session and no permission key (as the Settings lookups). It returns all types, active
+      and inactive, with the fields `id`, `name`, `category`, `default_months`, and `active` only.
+    x-permission: "-"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of contract types.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseContractTypeList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/contract-types:
+  post:
+    operationId: organizationCreateContractType
+    tags: [organization]
+    summary: Create a contract type
+    description: A duplicate name (case-insensitive) answers 409. Reads use the lookup route.
+    x-permission: "master-data:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/organization.yaml#/RequestContractTypeCreate" }
+    responses:
+      "201":
+        description: The new contract type.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseContractType" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/contract-types/{id}:
+  patch:
+    operationId: organizationUpdateContractType
+    tags: [organization]
+    summary: Edit a contract type
+    description: A category change of a type that a contract uses answers 409 `CONTRACT_TYPE_IN_USE`. A duplicate name answers 409.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/organization.yaml#/RequestContractTypeUpdate" }
+    responses:
+      "200":
+        description: The updated contract type.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseContractType" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  delete:
+    operationId: organizationDeleteContractType
+    tags: [organization]
+    summary: Delete a contract type
+    description: A type that a contract uses answers 409 `CONTRACT_TYPE_IN_USE`.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The contract type is gone.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/common.yaml#/MessageResult" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/lookups/divisions:
+  get:
+    operationId: organizationLookupDivisions
+    tags: [organization]
+    summary: Look up the divisions
+    description: It needs an active session and no permission key. It returns `id`, `name`, and `active` only.
+    x-permission: "-"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of divisions.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseOrganizationLookupList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/organization/lookups/positions:
+  get:
+    operationId: organizationLookupPositions
+    tags: [organization]
+    summary: Look up the positions
+    description: It needs an active session and no permission key. It returns `id`, `name`, and `active` only; no rank, no permission data.
+    x-permission: "-"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of positions.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/organization.yaml#/ResponseOrganizationLookupList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

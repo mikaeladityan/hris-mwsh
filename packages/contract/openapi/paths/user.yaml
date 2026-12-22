@@ -235,7 +235,9 @@
     operationId: userChangeRole
     tags: [user]
     summary: Change the Role of a user
-    description: It revokes the refresh tokens of the user.
+    description: >-
+      It revokes the refresh tokens of the user. An account that an employee owns answers 409
+      `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
     x-permission: "user:update"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
@@ -286,7 +288,9 @@
     operationId: userChangeStatus
     tags: [user]
     summary: Change the status of a user
-    description: A suspend revokes the refresh tokens of the user.
+    description: >-
+      A suspend revokes the refresh tokens of the user. An account that an employee owns answers 409
+      `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
     x-permission: "user:update"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
@@ -384,7 +388,9 @@
     operationId: userHardDelete
     tags: [user]
     summary: Delete a suspended user for good
-    description: The user must be SUSPENDED first (409 otherwise).
+    description: >-
+      The user must be SUSPENDED first (409 otherwise). An account that an employee owns answers 409
+      `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
     x-permission: "user:delete"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
