@@ -311,6 +311,15 @@ SELECT (count(*) FILTER (WHERE NOT is_resigned))::int AS login_rows,
        (count(*) FILTER (WHERE is_resigned))::int AS resign_rows
 FROM employee_import_rows WHERE batch_id = @batch_id AND state = 'READY';
 
+-- name: LockImportCredentials :one
+-- The one-time download (BR55): the stored file of the batch, FOR UPDATE, so two parallel calls serialize on the row
+-- and only the first one reads it. Lock order: the batch row (step 0) comes first.
+SELECT ciphertext, account_count FROM employee_import_credentials WHERE batch_id = @batch_id FOR UPDATE;
+
+-- name: DeleteImportCredentials :execrows
+-- The download deletes the file in the transaction that decrypted it (BR55).
+DELETE FROM employee_import_credentials WHERE batch_id = @batch_id;
+
 -- name: InsertImportCredentials :exec
 -- The encrypted credential file (BR55): AES-256-GCM output, one row for each batch, in the publish transaction.
 INSERT INTO employee_import_credentials (batch_id, ciphertext, account_count)

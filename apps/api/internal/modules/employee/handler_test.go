@@ -2,6 +2,7 @@ package employee_test
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -70,7 +71,10 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 		t.Fatal(err)
 	}
 	employee.Register(mux, deps.Deps{
-		Pool: e.pool, Redis: redis, Jobs: jobsClient, Config: config.Config{NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta"}, Tokens: tk, Guard: guard,
+		Pool: e.pool, Redis: redis, Jobs: jobsClient, Config: config.Config{
+			NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta",
+			ImportCredentialKey: base64.StdEncoding.EncodeToString(testCredentialKey), // the HTTP service reads the credential file with the same key as e.svc
+		}, Tokens: tk, Guard: guard,
 		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
 	})
 	// The contract requires GUIDs for the division and the position; the service tests use plain ids.

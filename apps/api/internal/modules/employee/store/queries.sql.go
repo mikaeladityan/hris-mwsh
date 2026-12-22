@@ -136,6 +136,19 @@ func (q *Queries) CountImportRows(ctx context.Context, arg CountImportRowsParams
 	return count, err
 }
 
+const deleteImportCredentials = `-- name: DeleteImportCredentials :execrows
+DELETE FROM employee_import_credentials WHERE batch_id = $1
+`
+
+// The download deletes the file in the transaction that decrypted it (BR55).
+func (q *Queries) DeleteImportCredentials(ctx context.Context, batchID string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteImportCredentials, batchID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteImportRowsOfBatch = `-- name: DeleteImportRowsOfBatch :execrows
 DELETE FROM employee_import_rows WHERE batch_id = $1
 `
@@ -1898,6 +1911,24 @@ func (q *Queries) LockImportBatchForDecision(ctx context.Context, id string) (Em
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const lockImportCredentials = `-- name: LockImportCredentials :one
+SELECT ciphertext, account_count FROM employee_import_credentials WHERE batch_id = $1 FOR UPDATE
+`
+
+type LockImportCredentialsRow struct {
+	Ciphertext   []byte
+	AccountCount int32
+}
+
+// The one-time download (BR55): the stored file of the batch, FOR UPDATE, so two parallel calls serialize on the row
+// and only the first one reads it. Lock order: the batch row (step 0) comes first.
+func (q *Queries) LockImportCredentials(ctx context.Context, batchID string) (LockImportCredentialsRow, error) {
+	row := q.db.QueryRow(ctx, lockImportCredentials, batchID)
+	var i LockImportCredentialsRow
+	err := row.Scan(&i.Ciphertext, &i.AccountCount)
 	return i, err
 }
 

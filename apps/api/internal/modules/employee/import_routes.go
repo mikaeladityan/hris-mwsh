@@ -41,4 +41,8 @@ func registerImportRoutes(route routeFunc, h handler) {
 	route("POST "+importPath+"/batches/{id}/approve", h.importApprove, noActAs(decide), body)
 	route("POST "+importPath+"/batches/{id}/reject", h.importReject, noActAs(decide), body)
 	route("POST "+importPath+"/batches/{id}/cancel", h.importCancel, upload)
+
+	// The one-time credential download (plan T45, BR55): the uploader only, never under act-as. The guard runs before
+	// the permission check, as for the decisions.
+	route("GET "+importPath+"/batches/{id}/credentials", h.importCredentials, noActAs(upload))
 }
