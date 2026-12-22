@@ -57,8 +57,8 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 
 ## Execution Context
 
-- Plan approved: PENDING
-- Execution mode: PENDING
+- Plan approved: user, 2026-12-23 (start bundle; includes the round 2 fix of F2)
+- Execution mode: 1 (user, 2026-12-23)
 - Transport: inline
 - Orchestrator: none
 - Main executor: claude:claude-opus-5-6 (this session; user, 2026-12-23)
@@ -72,9 +72,9 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 - Team mode: solo
 - Positions: SA=solo; ARC=solo; BE=n/a; FE=solo; QA=solo
 - QA report: `docs/qa/2026-12-23-data-master-menu.md`
-- Visual check in the browser: PENDING (needs the user's yes)
-- Base commit: PENDING
-- Environment per track: PENDING
+- Visual check in the browser: yes (user, 2026-12-23): read only, local API, before and after screenshots, desktop and mobile
+- Base commit: `e3ad584` (`origin/staging`)
+- Environment per track: `fe`: this worktree; Vitest needs no database; the visual check uses Vite on port 3011 and the running local API on port 3000
 
 ## Ledger
 
@@ -85,3 +85,4 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 | review-PLAN | r1 | codex:gpt-6.3-astra high (cli, read-only) | `b8fc6ad` | record `docs/reviews/2026-12-23-data-master-menu-plan-r1.md` | 0 | REVISE: 1 high, 7 medium, 4 low; all accepted and fixed |
 | self-review SA | AC60, AC61 | claude:claude-opus-5-6 | `21744f5` | `feature-design` step 6 part A | 0 | Both ACs name a screen and a component test |
 | review-PLAN | r2 | codex:gpt-6.3-astra high (cli, read-only) | `21744f5` | record `docs/reviews/2026-12-23-data-master-menu-plan-r2.md` | 0 | REVISE: 1 medium, 3 low; all accepted and fixed. Round 2 is the last round on Standard, so no reviewer checked the fix of F2 (medium). The user decides in the start bundle |
+| baseline | fe | claude:claude-opus-5-6 | `e3ad584` code | `test:logic` (system-settings, employee, layout, rbac), `test:ui` (settings, organization, layout, rbac), `check-parity --strict` | 0 | 299 logic and 553 UI tests passed; parity 0 error |
