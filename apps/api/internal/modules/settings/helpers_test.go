@@ -44,19 +44,25 @@ type env struct {
 	pool    *pgxpool.Pool
 	handler http.Handler
 	tokens  *auth.Tokens
+	actAs   *platformrbac.ActAsStore
 	seq     *atomic.Int64
 	roleID  string
 }
 
 // newEnv resets the access tables and the master data this package writes, then mounts the module as
-// cmd/api does (chain order of internal/modules/doc.go).
-func newEnv(t *testing.T) *env {
+// cmd/api does (chain order of internal/modules/doc.go). The clock is the real one.
+func newEnv(t *testing.T) *env { return newEnvAt(t, time.Now) }
+
+// newEnvAt is newEnv with a fixed clock for the service (AC14, AC15, AC17).
+func newEnvAt(t *testing.T, now func() time.Time) *env {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, pool)
 	// The package shares one database clone. The versions, locations, companies, and items of earlier
-	// tests go first (foreign keys RESTRICT), then the fixture catalog rows.
+	// tests go first (foreign keys RESTRICT), then the fixture catalog rows. The history table refuses
+	// DELETE by trigger (BR20) but not TRUNCATE, so the reset empties it that way.
 	for _, sql := range []string{
+		`TRUNCATE settings_history`,
 		`DELETE FROM settings_parameter_versions`,
 		`DELETE FROM locations`,
 		`DELETE FROM companies`,
@@ -79,15 +85,14 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	guard := middleware.NewGuard(middleware.GuardOptions{
-		DB: pool, Tokens: tk, ActAs: platformrbac.NewActAsStore(dbtest.Redis(t, redisSlot)),
-	})
+	actAs := platformrbac.NewActAsStore(dbtest.Redis(t, redisSlot))
+	guard := middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: tk, ActAs: actAs})
 	mux := httpx.NewRouter()
 	settings.Register(mux, deps.Deps{
 		Pool: pool, Tokens: tk, Guard: guard, Validate: validate,
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: time.Now,
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
 	})
-	e := &env{t: t, pool: pool, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, seq: new(atomic.Int64)}
+	e := &env{t: t, pool: pool, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs, seq: new(atomic.Int64)}
 
 	division := queryString(t, pool, `INSERT INTO divisions (id, name, slug, updated_at)
 		VALUES (gen_random_uuid()::text, 'Test Division', 'test-division', now()) RETURNING id`)

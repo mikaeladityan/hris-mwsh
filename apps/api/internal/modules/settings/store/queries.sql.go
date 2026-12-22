@@ -30,6 +30,76 @@ func (q *Queries) ActiveReferenceItemExists(ctx context.Context, arg ActiveRefer
 	return found, err
 }
 
+const cancelVersion = `-- name: CancelVersion :exec
+UPDATE settings_parameter_versions
+SET cancelled_at = now(), updated_at = now()
+WHERE id = $1 AND cancelled_at IS NULL
+`
+
+func (q *Queries) CancelVersion(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, cancelVersion, id)
+	return err
+}
+
+const closeOpenVersion = `-- name: CloseOpenVersion :one
+UPDATE settings_parameter_versions
+SET effective_to = $1, updated_at = now()
+WHERE parameter_key = $2 AND scope_key = $3
+  AND cancelled_at IS NULL AND effective_to IS NULL AND effective_from < $1
+RETURNING id
+`
+
+type CloseOpenVersionParams struct {
+	EffectiveFrom pgtype.Date
+	ParameterKey  string
+	ScopeKey      pgtype.Text
+}
+
+// BR10: the open-ended version that starts before the new one ends on the new start date. A scope has
+// at most one open-ended live version, because two would overlap (BR8).
+func (q *Queries) CloseOpenVersion(ctx context.Context, arg CloseOpenVersionParams) (string, error) {
+	row := q.db.QueryRow(ctx, closeOpenVersion, arg.EffectiveFrom, arg.ParameterKey, arg.ScopeKey)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const countAccountsInDivision = `-- name: CountAccountsInDivision :one
+
+WITH RECURSIVE tree AS (
+    SELECT root.id FROM divisions root WHERE root.id = $1
+    UNION
+    SELECT d.id FROM divisions d JOIN tree t ON d.parent_id = t.id WHERE d.deleted_at IS NULL
+)
+SELECT count(*)::int AS total
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+WHERE r.division_id IN (SELECT tree.id FROM tree)
+`
+
+// Impact (BR33) ----------------------------------------------------------------------------------------
+// Accounts whose Jabatan sits in the division or in one of its descendants (BR6, Q26).
+func (q *Queries) CountAccountsInDivision(ctx context.Context, divisionID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countAccountsInDivision, divisionID)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countAccountsWithPosition = `-- name: CountAccountsWithPosition :one
+SELECT count(*)::int AS total
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+WHERE r.position_id = $1
+`
+
+func (q *Queries) CountAccountsWithPosition(ctx context.Context, positionID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countAccountsWithPosition, positionID)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countCompanies = `-- name: CountCompanies :one
 SELECT count(*)::int AS total
 FROM companies
@@ -53,6 +123,36 @@ func (q *Queries) CountCompanies(ctx context.Context, arg CountCompaniesParams) 
 		arg.CompanyIds,
 		arg.Active,
 		arg.Search,
+	)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countHistory = `-- name: CountHistory :one
+SELECT count(*)::int AS total
+FROM settings_history h
+LEFT JOIN companies c ON h.scope_level = 'company' AND c.id = split_part(h.scope_key, ':', 2)
+LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scope_key, ':', 2)
+WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
+  AND ($2::text IS NULL OR h.target_key = $2::text)
+  AND ($3::boolean OR h.scope_level NOT IN ('company', 'location')
+       OR COALESCE(c.id, l.company_id) = ANY($4::text[]))
+`
+
+type CountHistoryParams struct {
+	TargetType NullSettingsTargetType
+	TargetKey  pgtype.Text
+	ScopeAll   bool
+	CompanyIds []string
+}
+
+func (q *Queries) CountHistory(ctx context.Context, arg CountHistoryParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countHistory,
+		arg.TargetType,
+		arg.TargetKey,
+		arg.ScopeAll,
+		arg.CompanyIds,
 	)
 	var total int32
 	err := row.Scan(&total)
@@ -165,6 +265,29 @@ func (q *Queries) CountLookupReferenceItems(ctx context.Context, arg CountLookup
 	return total, err
 }
 
+const countParameters = `-- name: CountParameters :one
+SELECT count(*)::int AS total
+FROM settings_parameters
+WHERE ($1::text IS NULL
+       OR strpos(lower(name), lower($1::text)) > 0
+       OR strpos(lower(key), lower($1::text)) > 0)
+  AND ($2::text IS NULL OR owner_module = $2::text)
+  AND ($3::boolean IS NULL OR sensitive = $3::boolean)
+`
+
+type CountParametersParams struct {
+	Search      pgtype.Text
+	OwnerModule pgtype.Text
+	Sensitive   pgtype.Bool
+}
+
+func (q *Queries) CountParameters(ctx context.Context, arg CountParametersParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countParameters, arg.Search, arg.OwnerModule, arg.Sensitive)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countReferenceItems = `-- name: CountReferenceItems :one
 SELECT count(*)::int AS total
 FROM reference_list_items
@@ -183,6 +306,108 @@ type CountReferenceItemsParams struct {
 
 func (q *Queries) CountReferenceItems(ctx context.Context, arg CountReferenceItemsParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countReferenceItems, arg.Kind, arg.Active, arg.Search)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countScopeTargets = `-- name: CountScopeTargets :one
+SELECT count(*)::int AS total
+FROM (
+    SELECT c.id, c.legal_name AS name
+    FROM companies c
+    WHERE $1::text = 'company' AND c.active
+      AND ($2::boolean OR c.id = ANY($3::text[]))
+    UNION ALL
+    SELECT l.id, l.name
+    FROM locations l
+    WHERE $1::text = 'location' AND l.active
+      AND ($2::boolean OR l.company_id = ANY($3::text[]))
+    UNION ALL
+    SELECT d.id, d.name
+    FROM divisions d
+    WHERE $1::text = 'division' AND d.deleted_at IS NULL
+    UNION ALL
+    SELECT p.id, p.name
+    FROM positions p
+    WHERE $1::text = 'position'
+    UNION ALL
+    SELECT i.id, i.name
+    FROM reference_list_items i
+    WHERE $1::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
+) t
+WHERE ($4::text IS NULL OR strpos(lower(name), lower($4::text)) > 0)
+`
+
+type CountScopeTargetsParams struct {
+	Level      string
+	ScopeAll   bool
+	CompanyIds []string
+	Search     pgtype.Text
+}
+
+func (q *Queries) CountScopeTargets(ctx context.Context, arg CountScopeTargetsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countScopeTargets,
+		arg.Level,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Search,
+	)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countVersions = `-- name: CountVersions :one
+WITH v AS (
+    SELECT ver.scope_level,
+           COALESCE(CASE ver.scope_level
+                WHEN 'company' THEN ver.company_id
+                WHEN 'location' THEN ver.location_id
+                WHEN 'division' THEN ver.division_id
+                WHEN 'position' THEN ver.position_id
+                WHEN 'employee_type' THEN ver.employee_type_id
+            END, '')::text AS scope_id,
+           COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+           (CASE
+                WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
+                WHEN ver.effective_from > $5::date THEN 'scheduled'
+                WHEN ver.effective_to IS NOT NULL AND ver.effective_to <= $5::date THEN 'ended'
+                ELSE 'effective'
+            END)::text AS status
+    FROM settings_parameter_versions ver
+    LEFT JOIN locations l ON l.id = ver.location_id
+    WHERE ver.parameter_key = $6
+      AND ($7::settings_scope_level IS NULL OR ver.scope_level = $7::settings_scope_level)
+)
+SELECT count(*)::int AS total
+FROM v
+WHERE ($1::text IS NULL OR scope_id = $1::text)
+  AND ($2::text IS NULL OR status = $2::text)
+  AND ($3::boolean OR scope_level NOT IN ('company', 'location')
+       OR row_company_id = ANY($4::text[]))
+`
+
+type CountVersionsParams struct {
+	ScopeID      pgtype.Text
+	Status       pgtype.Text
+	ScopeAll     bool
+	CompanyIds   []string
+	Today        pgtype.Date
+	ParameterKey string
+	ScopeLevel   NullSettingsScopeLevel
+}
+
+func (q *Queries) CountVersions(ctx context.Context, arg CountVersionsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countVersions,
+		arg.ScopeID,
+		arg.Status,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Today,
+		arg.ParameterKey,
+		arg.ScopeLevel,
+	)
 	var total int32
 	err := row.Scan(&total)
 	return total, err
@@ -240,6 +465,40 @@ func (q *Queries) DeleteReferenceItem(ctx context.Context, arg DeleteReferenceIt
 	return result.RowsAffected(), nil
 }
 
+const findPreviousVersion = `-- name: FindPreviousVersion :one
+SELECT id, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = $1 AND scope_key = $2 AND id <> $3
+  AND cancelled_at IS NULL AND effective_to = $4::date
+LIMIT 1
+`
+
+type FindPreviousVersionParams struct {
+	ParameterKey string
+	ScopeKey     pgtype.Text
+	ID           string
+	Boundary     pgtype.Date
+}
+
+type FindPreviousVersionRow struct {
+	ID            string
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+}
+
+// The live version at the scope that ends where `boundary` starts: the one that BR10 closed (BR12).
+func (q *Queries) FindPreviousVersion(ctx context.Context, arg FindPreviousVersionParams) (FindPreviousVersionRow, error) {
+	row := q.db.QueryRow(ctx, findPreviousVersion,
+		arg.ParameterKey,
+		arg.ScopeKey,
+		arg.ID,
+		arg.Boundary,
+	)
+	var i FindPreviousVersionRow
+	err := row.Scan(&i.ID, &i.EffectiveFrom, &i.EffectiveTo)
+	return i, err
+}
+
 const getCompany = `-- name: GetCompany :one
 SELECT id, code, legal_name, active, created_at, updated_at, updated_by
 FROM companies
@@ -266,6 +525,24 @@ func (q *Queries) GetCompany(ctx context.Context, arg GetCompanyParams) (Company
 		&i.UpdatedAt,
 		&i.UpdatedBy,
 	)
+	return i, err
+}
+
+const getDivisionTarget = `-- name: GetDivisionTarget :one
+
+SELECT id, name FROM divisions WHERE id = $1 AND deleted_at IS NULL
+`
+
+type GetDivisionTargetRow struct {
+	ID   string
+	Name string
+}
+
+// Scope targets (BR26) --------------------------------------------------------------------------------
+func (q *Queries) GetDivisionTarget(ctx context.Context, id string) (GetDivisionTargetRow, error) {
+	row := q.db.QueryRow(ctx, getDivisionTarget, id)
+	var i GetDivisionTargetRow
+	err := row.Scan(&i.ID, &i.Name)
 	return i, err
 }
 
@@ -326,6 +603,59 @@ func (q *Queries) GetLocation(ctx context.Context, arg GetLocationParams) (GetLo
 	return i, err
 }
 
+const getParameter = `-- name: GetParameter :one
+SELECT key, owner_module, name, description, value_type, unit, value_schema, limits, sensitive, scope_levels::text[] AS scope_levels
+FROM settings_parameters
+WHERE key = $1
+`
+
+type GetParameterRow struct {
+	Key         string
+	OwnerModule string
+	Name        string
+	Description pgtype.Text
+	ValueType   SettingsValueType
+	Unit        pgtype.Text
+	ValueSchema []byte
+	Limits      []byte
+	Sensitive   bool
+	ScopeLevels []string
+}
+
+func (q *Queries) GetParameter(ctx context.Context, key string) (GetParameterRow, error) {
+	row := q.db.QueryRow(ctx, getParameter, key)
+	var i GetParameterRow
+	err := row.Scan(
+		&i.Key,
+		&i.OwnerModule,
+		&i.Name,
+		&i.Description,
+		&i.ValueType,
+		&i.Unit,
+		&i.ValueSchema,
+		&i.Limits,
+		&i.Sensitive,
+		&i.ScopeLevels,
+	)
+	return i, err
+}
+
+const getPositionTarget = `-- name: GetPositionTarget :one
+SELECT id, name FROM positions WHERE id = $1
+`
+
+type GetPositionTargetRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) GetPositionTarget(ctx context.Context, id string) (GetPositionTargetRow, error) {
+	row := q.db.QueryRow(ctx, getPositionTarget, id)
+	var i GetPositionTargetRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
 const getReferenceItem = `-- name: GetReferenceItem :one
 SELECT id, kind, code, name, sort_order, active, created_at, updated_at, updated_by
 FROM reference_list_items
@@ -378,6 +708,57 @@ func (q *Queries) GetSettingsRequest(ctx context.Context, arg GetSettingsRequest
 	return i, err
 }
 
+const getVersionHead = `-- name: GetVersionHead :one
+SELECT ver.id, ver.scope_level, ver.scope_key, ver.value, ver.effective_from, ver.effective_to,
+       (ver.cancelled_at IS NOT NULL)::boolean AS cancelled,
+       COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+       COALESCE(CASE ver.scope_level
+            WHEN 'company' THEN ver.company_id
+            WHEN 'location' THEN ver.location_id
+            WHEN 'division' THEN ver.division_id
+            WHEN 'position' THEN ver.position_id
+            WHEN 'employee_type' THEN ver.employee_type_id
+        END, '')::text AS scope_id
+FROM settings_parameter_versions ver
+LEFT JOIN locations l ON l.id = ver.location_id
+WHERE ver.id = $1 AND ver.parameter_key = $2
+`
+
+type GetVersionHeadParams struct {
+	ID           string
+	ParameterKey string
+}
+
+type GetVersionHeadRow struct {
+	ID            string
+	ScopeLevel    SettingsScopeLevel
+	ScopeKey      pgtype.Text
+	Value         []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	Cancelled     bool
+	RowCompanyID  string
+	ScopeID       string
+}
+
+// The facts that a correct or a cancel decides on. `row_company_id` is null for a scope not bound to one company.
+func (q *Queries) GetVersionHead(ctx context.Context, arg GetVersionHeadParams) (GetVersionHeadRow, error) {
+	row := q.db.QueryRow(ctx, getVersionHead, arg.ID, arg.ParameterKey)
+	var i GetVersionHeadRow
+	err := row.Scan(
+		&i.ID,
+		&i.ScopeLevel,
+		&i.ScopeKey,
+		&i.Value,
+		&i.EffectiveFrom,
+		&i.EffectiveTo,
+		&i.Cancelled,
+		&i.RowCompanyID,
+		&i.ScopeID,
+	)
+	return i, err
+}
+
 const insertCompany = `-- name: InsertCompany :one
 INSERT INTO companies (code, legal_name, updated_at, updated_by)
 VALUES ($1, $2, now(), $3)
@@ -426,6 +807,47 @@ func (q *Queries) InsertLocation(ctx context.Context, arg InsertLocationParams) 
 	return id, err
 }
 
+const insertParameterVersion = `-- name: InsertParameterVersion :one
+INSERT INTO settings_parameter_versions (
+    parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id,
+    value, effective_from, effective_to, updated_at)
+VALUES (
+    $1, $2, $3::text, $4::text,
+    $5::text, $6::text, $7::text,
+    $8, $9, NULL, now())
+RETURNING id
+`
+
+type InsertParameterVersionParams struct {
+	ParameterKey   string
+	ScopeLevel     SettingsScopeLevel
+	CompanyID      pgtype.Text
+	LocationID     pgtype.Text
+	DivisionID     pgtype.Text
+	PositionID     pgtype.Text
+	EmployeeTypeID pgtype.Text
+	Value          []byte
+	EffectiveFrom  pgtype.Date
+}
+
+// Exactly the column of the level is set; the scope CHECK of the table refuses any other mix.
+func (q *Queries) InsertParameterVersion(ctx context.Context, arg InsertParameterVersionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertParameterVersion,
+		arg.ParameterKey,
+		arg.ScopeLevel,
+		arg.CompanyID,
+		arg.LocationID,
+		arg.DivisionID,
+		arg.PositionID,
+		arg.EmployeeTypeID,
+		arg.Value,
+		arg.EffectiveFrom,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertReferenceItem = `-- name: InsertReferenceItem :one
 INSERT INTO reference_list_items (kind, code, name, sort_order, updated_at, updated_by)
 VALUES ($1, $2, $3, $4, now(), $5)
@@ -451,6 +873,66 @@ func (q *Queries) InsertReferenceItem(ctx context.Context, arg InsertReferenceIt
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertSettingsHistory = `-- name: InsertSettingsHistory :exec
+
+INSERT INTO settings_history (
+    change_id, target_type, target_key, version_id, action, scope_level, scope_key, scope_label,
+    old_value, new_value, effective_from, effective_to, reason,
+    maker_id, maker_email, checker_id, checker_email, actor_email)
+VALUES (
+    $1::text, $2, $3, $4::text, $5, $6, $7, $8,
+    $9::jsonb, $10::jsonb, $11::date, $12::date, $13,
+    $14, $15, $16::text, $17::text, $18::text)
+`
+
+type InsertSettingsHistoryParams struct {
+	ChangeID      pgtype.Text
+	TargetType    SettingsTargetType
+	TargetKey     string
+	VersionID     pgtype.Text
+	Action        SettingsChangeAction
+	ScopeLevel    SettingsScopeLevel
+	ScopeKey      string
+	ScopeLabel    string
+	OldValue      []byte
+	NewValue      []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	Reason        string
+	MakerID       string
+	MakerEmail    string
+	CheckerID     pgtype.Text
+	CheckerEmail  pgtype.Text
+	ActorEmail    pgtype.Text
+}
+
+// History (BR19, BR20) ----------------------------------------------------------------------------------
+// The only statement on `settings_history` besides the insert is the list. The table refuses UPDATE and
+// DELETE by trigger, and no query here names them.
+func (q *Queries) InsertSettingsHistory(ctx context.Context, arg InsertSettingsHistoryParams) error {
+	_, err := q.db.Exec(ctx, insertSettingsHistory,
+		arg.ChangeID,
+		arg.TargetType,
+		arg.TargetKey,
+		arg.VersionID,
+		arg.Action,
+		arg.ScopeLevel,
+		arg.ScopeKey,
+		arg.ScopeLabel,
+		arg.OldValue,
+		arg.NewValue,
+		arg.EffectiveFrom,
+		arg.EffectiveTo,
+		arg.Reason,
+		arg.MakerID,
+		arg.MakerEmail,
+		arg.CheckerID,
+		arg.CheckerEmail,
+		arg.ActorEmail,
+	)
+	return err
 }
 
 const insertSettingsRequest = `-- name: InsertSettingsRequest :exec
@@ -524,6 +1006,163 @@ func (q *Queries) ListCompanies(ctx context.Context, arg ListCompaniesParams) ([
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.UpdatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listHistory = `-- name: ListHistory :many
+SELECT h.id, h.change_id, h.target_type, h.target_key, h.version_id, h.action, h.scope_level, h.scope_label,
+       split_part(h.scope_key, ':', 2)::text AS scope_id,
+       COALESCE(c.legal_name, lc.legal_name, '')::text AS company_name,
+       h.old_value, h.new_value, h.effective_from, h.effective_to, h.reason,
+       h.maker_id, h.maker_email,
+       COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email)::text AS maker_name,
+       h.checker_id, h.checker_email,
+       COALESCE(NULLIF(btrim(cu.first_name || ' ' || COALESCE(cu.last_name, '')), ''), h.checker_email, '')::text AS checker_name,
+       h.created_at
+FROM settings_history h
+LEFT JOIN companies c ON h.scope_level = 'company' AND c.id = split_part(h.scope_key, ':', 2)
+LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scope_key, ':', 2)
+LEFT JOIN companies lc ON lc.id = l.company_id
+LEFT JOIN users mu ON mu.account_id = h.maker_id
+LEFT JOIN users cu ON cu.account_id = h.checker_id
+WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
+  AND ($2::text IS NULL OR h.target_key = $2::text)
+  AND ($3::boolean OR h.scope_level NOT IN ('company', 'location')
+       OR COALESCE(c.id, l.company_id) = ANY($4::text[]))
+ORDER BY h.created_at DESC, h.id ASC
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListHistoryParams struct {
+	TargetType NullSettingsTargetType
+	TargetKey  pgtype.Text
+	ScopeAll   bool
+	CompanyIds []string
+	RowOffset  int32
+	RowLimit   int32
+}
+
+type ListHistoryRow struct {
+	ID            string
+	ChangeID      pgtype.Text
+	TargetType    SettingsTargetType
+	TargetKey     string
+	VersionID     pgtype.Text
+	Action        SettingsChangeAction
+	ScopeLevel    SettingsScopeLevel
+	ScopeLabel    string
+	ScopeID       string
+	CompanyName   string
+	OldValue      []byte
+	NewValue      []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	Reason        string
+	MakerID       string
+	MakerEmail    string
+	MakerName     string
+	CheckerID     pgtype.Text
+	CheckerEmail  pgtype.Text
+	CheckerName   string
+	CreatedAt     pgtype.Timestamptz
+}
+
+// A row at the company or location scope leaves the list when its company is outside the scope of the
+// actor. The scope id comes from `scope_key` (`<level>:<id>`); the company of a location by join.
+func (q *Queries) ListHistory(ctx context.Context, arg ListHistoryParams) ([]ListHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listHistory,
+		arg.TargetType,
+		arg.TargetKey,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListHistoryRow{}
+	for rows.Next() {
+		var i ListHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ChangeID,
+			&i.TargetType,
+			&i.TargetKey,
+			&i.VersionID,
+			&i.Action,
+			&i.ScopeLevel,
+			&i.ScopeLabel,
+			&i.ScopeID,
+			&i.CompanyName,
+			&i.OldValue,
+			&i.NewValue,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+			&i.Reason,
+			&i.MakerID,
+			&i.MakerEmail,
+			&i.MakerName,
+			&i.CheckerID,
+			&i.CheckerEmail,
+			&i.CheckerName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveOpenVersions = `-- name: ListLiveOpenVersions :many
+SELECT id, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = $1 AND scope_key = $2
+  AND cancelled_at IS NULL AND effective_to IS NULL AND effective_from < $3::date
+ORDER BY effective_from ASC, id ASC
+`
+
+type ListLiveOpenVersionsParams struct {
+	ParameterKey  string
+	ScopeKey      pgtype.Text
+	EffectiveFrom pgtype.Date
+}
+
+type ListLiveOpenVersionsRow struct {
+	ID            string
+	Value         []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+}
+
+// Impact preview (BR33): the live open-ended versions at the scope that start before the given date.
+func (q *Queries) ListLiveOpenVersions(ctx context.Context, arg ListLiveOpenVersionsParams) ([]ListLiveOpenVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listLiveOpenVersions, arg.ParameterKey, arg.ScopeKey, arg.EffectiveFrom)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveOpenVersionsRow{}
+	for rows.Next() {
+		var i ListLiveOpenVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Value,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
 		); err != nil {
 			return nil, err
 		}
@@ -624,6 +1263,78 @@ func (q *Queries) ListLocations(ctx context.Context, arg ListLocationsParams) ([
 	return items, nil
 }
 
+const listParameters = `-- name: ListParameters :many
+
+SELECT key, owner_module, name, description, value_type, unit, limits, sensitive, scope_levels::text[] AS scope_levels
+FROM settings_parameters
+WHERE ($1::text IS NULL
+       OR strpos(lower(name), lower($1::text)) > 0
+       OR strpos(lower(key), lower($1::text)) > 0)
+  AND ($2::text IS NULL OR owner_module = $2::text)
+  AND ($3::boolean IS NULL OR sensitive = $3::boolean)
+ORDER BY key ASC
+LIMIT $5::int OFFSET $4::int
+`
+
+type ListParametersParams struct {
+	Search      pgtype.Text
+	OwnerModule pgtype.Text
+	Sensitive   pgtype.Bool
+	RowOffset   int32
+	RowLimit    int32
+}
+
+type ListParametersRow struct {
+	Key         string
+	OwnerModule string
+	Name        string
+	Description pgtype.Text
+	ValueType   SettingsValueType
+	Unit        pgtype.Text
+	Limits      []byte
+	Sensitive   bool
+	ScopeLevels []string
+}
+
+// Catalog (BR1, BR2) ---------------------------------------------------------------------------------
+// The catalog is read only here. The catalog sync of cmd/migrate writes it (ADR 0036 §2).
+// `scope_levels` is cast to text[]: pgx cannot scan an array of a custom enum.
+func (q *Queries) ListParameters(ctx context.Context, arg ListParametersParams) ([]ListParametersRow, error) {
+	rows, err := q.db.Query(ctx, listParameters,
+		arg.Search,
+		arg.OwnerModule,
+		arg.Sensitive,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListParametersRow{}
+	for rows.Next() {
+		var i ListParametersRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.OwnerModule,
+			&i.Name,
+			&i.Description,
+			&i.ValueType,
+			&i.Unit,
+			&i.Limits,
+			&i.Sensitive,
+			&i.ScopeLevels,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReferenceItems = `-- name: ListReferenceItems :many
 SELECT id, kind, code, name, sort_order, active, created_at, updated_at, updated_by
 FROM reference_list_items
@@ -678,6 +1389,230 @@ func (q *Queries) ListReferenceItems(ctx context.Context, arg ListReferenceItems
 		return nil, err
 	}
 	return items, nil
+}
+
+const listScopeTargets = `-- name: ListScopeTargets :many
+SELECT id, name, company_name
+FROM (
+    SELECT c.id, c.legal_name AS name, NULL::text AS company_name
+    FROM companies c
+    WHERE $1::text = 'company' AND c.active
+      AND ($2::boolean OR c.id = ANY($3::text[]))
+    UNION ALL
+    SELECT l.id, l.name, lc.legal_name
+    FROM locations l
+    JOIN companies lc ON lc.id = l.company_id
+    WHERE $1::text = 'location' AND l.active
+      AND ($2::boolean OR l.company_id = ANY($3::text[]))
+    UNION ALL
+    SELECT d.id, d.name, NULL::text
+    FROM divisions d
+    WHERE $1::text = 'division' AND d.deleted_at IS NULL
+    UNION ALL
+    SELECT p.id, p.name, NULL::text
+    FROM positions p
+    WHERE $1::text = 'position'
+    UNION ALL
+    SELECT i.id, i.name, NULL::text
+    FROM reference_list_items i
+    WHERE $1::text = 'employee_type' AND i.kind = 'employee_type' AND i.active
+) t
+WHERE ($4::text IS NULL OR strpos(lower(name), lower($4::text)) > 0)
+ORDER BY name ASC, id ASC
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListScopeTargetsParams struct {
+	Level      string
+	ScopeAll   bool
+	CompanyIds []string
+	Search     pgtype.Text
+	RowOffset  int32
+	RowLimit   int32
+}
+
+type ListScopeTargetsRow struct {
+	ID          string
+	Name        string
+	CompanyName pgtype.Text
+}
+
+// One level per call. Companies and locations follow the company scope of the actor; the other levels
+// are not bound to one company. Divisions that are deleted are left out.
+func (q *Queries) ListScopeTargets(ctx context.Context, arg ListScopeTargetsParams) ([]ListScopeTargetsRow, error) {
+	rows, err := q.db.Query(ctx, listScopeTargets,
+		arg.Level,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Search,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListScopeTargetsRow{}
+	for rows.Next() {
+		var i ListScopeTargetsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.CompanyName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVersions = `-- name: ListVersions :many
+WITH v AS (
+    SELECT ver.id, ver.parameter_key, ver.scope_level, ver.value, ver.effective_from, ver.effective_to,
+           ver.created_at, ver.updated_at,
+           COALESCE(CASE ver.scope_level
+                WHEN 'company' THEN ver.company_id
+                WHEN 'location' THEN ver.location_id
+                WHEN 'division' THEN ver.division_id
+                WHEN 'position' THEN ver.position_id
+                WHEN 'employee_type' THEN ver.employee_type_id
+            END, '')::text AS scope_id,
+           COALESCE(c.legal_name, l.name, d.name, p.name, e.name, 'Global')::text AS scope_name,
+           COALESCE(c.legal_name, lc.legal_name, '')::text AS company_name,
+           COALESCE(ver.company_id, l.company_id, '')::text AS row_company_id,
+           (CASE
+                WHEN ver.cancelled_at IS NOT NULL THEN 'cancelled'
+                WHEN ver.effective_from > $7::date THEN 'scheduled'
+                WHEN ver.effective_to IS NOT NULL AND ver.effective_to <= $7::date THEN 'ended'
+                ELSE 'effective'
+            END)::text AS status,
+           COALESCE(h.maker_id, '')::text AS maker_id,
+           COALESCE(NULLIF(btrim(mu.first_name || ' ' || COALESCE(mu.last_name, '')), ''), h.maker_email, '')::text AS maker_name
+    FROM settings_parameter_versions ver
+    LEFT JOIN companies c ON c.id = ver.company_id
+    LEFT JOIN locations l ON l.id = ver.location_id
+    LEFT JOIN companies lc ON lc.id = l.company_id
+    LEFT JOIN divisions d ON d.id = ver.division_id
+    LEFT JOIN positions p ON p.id = ver.position_id
+    LEFT JOIN reference_list_items e ON e.kind = ver.employee_type_kind AND e.id = ver.employee_type_id
+    LEFT JOIN LATERAL (
+        SELECT sh.maker_id, sh.maker_email
+        FROM settings_history sh
+        WHERE sh.version_id = ver.id AND sh.action = 'create'
+        ORDER BY sh.created_at ASC, sh.id ASC
+        LIMIT 1
+    ) h ON true
+    LEFT JOIN users mu ON mu.account_id = h.maker_id
+    WHERE ver.parameter_key = $8
+      AND ($9::text IS NULL OR ver.id = $9::text)
+      AND ($10::settings_scope_level IS NULL OR ver.scope_level = $10::settings_scope_level)
+)
+SELECT id, parameter_key, scope_level, value, effective_from, effective_to, created_at, updated_at,
+       scope_id, scope_name, company_name, status, maker_id, maker_name
+FROM v
+WHERE ($1::text IS NULL OR scope_id = $1::text)
+  AND ($2::text IS NULL OR status = $2::text)
+  AND ($3::boolean OR scope_level NOT IN ('company', 'location')
+       OR row_company_id = ANY($4::text[]))
+ORDER BY effective_from DESC, id ASC
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListVersionsParams struct {
+	ScopeID      pgtype.Text
+	Status       pgtype.Text
+	ScopeAll     bool
+	CompanyIds   []string
+	RowOffset    int32
+	RowLimit     int32
+	Today        pgtype.Date
+	ParameterKey string
+	VersionID    pgtype.Text
+	ScopeLevel   NullSettingsScopeLevel
+}
+
+type ListVersionsRow struct {
+	ID            string
+	ParameterKey  string
+	ScopeLevel    SettingsScopeLevel
+	Value         []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	ScopeID       string
+	ScopeName     string
+	CompanyName   string
+	Status        string
+	MakerID       string
+	MakerName     string
+}
+
+// One query for the version list and for one version by id (`version_id`). `status` is derived from
+// `cancelled_at` and the dates against `today`, the business date (data.md). A version at the company or
+// location scope leaves the list when its company is outside the scope of the actor (BR26).
+func (q *Queries) ListVersions(ctx context.Context, arg ListVersionsParams) ([]ListVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listVersions,
+		arg.ScopeID,
+		arg.Status,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.RowOffset,
+		arg.RowLimit,
+		arg.Today,
+		arg.ParameterKey,
+		arg.VersionID,
+		arg.ScopeLevel,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListVersionsRow{}
+	for rows.Next() {
+		var i ListVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParameterKey,
+			&i.ScopeLevel,
+			&i.Value,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ScopeID,
+			&i.ScopeName,
+			&i.CompanyName,
+			&i.Status,
+			&i.MakerID,
+			&i.MakerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockParameterScope = `-- name: LockParameterScope :exec
+
+SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))
+`
+
+type LockParameterScopeParams struct {
+	Namespace int32
+	LockKey   string
+}
+
+// Versions (BR8, BR10 to BR12) -----------------------------------------------------------------------
+// D14: the first lock of every writer of a version at one scope. The key joins the parameter key and the
+// scope key. A hash collision only makes two scopes wait for each other; it breaks nothing. It ends with the transaction.
+func (q *Queries) LockParameterScope(ctx context.Context, arg LockParameterScopeParams) error {
+	_, err := q.db.Exec(ctx, lockParameterScope, arg.Namespace, arg.LockKey)
+	return err
 }
 
 const lookupCompanies = `-- name: LookupCompanies :many
@@ -857,6 +1792,23 @@ func (q *Queries) LookupReferenceItems(ctx context.Context, arg LookupReferenceI
 	return items, nil
 }
 
+const maxLocalToday = `-- name: MaxLocalToday :one
+
+SELECT max(($1::timestamptz AT TIME ZONE time_zone)::date)::date AS local_today
+FROM locations
+WHERE active
+`
+
+// Business date (BR9, BR11; flow.md → Business dates and time zones) --------------------------------
+// The latest local date over the active locations, each in its own zone. NULL when no location is active:
+// the caller then uses the zone of the environment.
+func (q *Queries) MaxLocalToday(ctx context.Context, now pgtype.Timestamptz) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, maxLocalToday, now)
+	var local_today pgtype.Date
+	err := row.Scan(&local_today)
+	return local_today, err
+}
+
 const referenceKindExists = `-- name: ReferenceKindExists :one
 
 SELECT EXISTS (SELECT 1 FROM reference_list_kinds WHERE kind = $1) AS found
@@ -868,6 +1820,22 @@ func (q *Queries) ReferenceKindExists(ctx context.Context, kind string) (bool, e
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const setVersionEnd = `-- name: SetVersionEnd :exec
+UPDATE settings_parameter_versions
+SET effective_to = $1::date, updated_at = now()
+WHERE id = $2
+`
+
+type SetVersionEndParams struct {
+	EffectiveTo pgtype.Date
+	ID          string
+}
+
+func (q *Queries) SetVersionEnd(ctx context.Context, arg SetVersionEndParams) error {
+	_, err := q.db.Exec(ctx, setVersionEnd, arg.EffectiveTo, arg.ID)
+	return err
 }
 
 const takeRequestLock = `-- name: TakeRequestLock :exec
@@ -1002,4 +1970,21 @@ func (q *Queries) UpdateReferenceItem(ctx context.Context, arg UpdateReferenceIt
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const updateVersionBody = `-- name: UpdateVersionBody :exec
+UPDATE settings_parameter_versions
+SET value = $1, effective_from = $2, updated_at = now()
+WHERE id = $3 AND cancelled_at IS NULL
+`
+
+type UpdateVersionBodyParams struct {
+	Value         []byte
+	EffectiveFrom pgtype.Date
+	ID            string
+}
+
+func (q *Queries) UpdateVersionBody(ctx context.Context, arg UpdateVersionBodyParams) error {
+	_, err := q.db.Exec(ctx, updateVersionBody, arg.Value, arg.EffectiveFrom, arg.ID)
+	return err
 }

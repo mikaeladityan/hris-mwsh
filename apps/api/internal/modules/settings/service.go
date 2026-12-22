@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -24,11 +25,29 @@ type Service struct {
 	pool     *pgxpool.Pool
 	log      *slog.Logger
 	activity *activity.Writer
+	// now is the clock; a test fixes it (flow.md → Business dates and time zones).
+	now func() time.Time
+	// zone is the zone of the business date when no active location gives one (BUSINESS_TIME_ZONE).
+	zone *time.Location
 }
 
-// NewService returns the Service on the pool.
-func NewService(pool *pgxpool.Pool, log *slog.Logger) *Service {
-	return &Service{pool: pool, log: log, activity: activity.New(pool, log)}
+// defaultBusinessZone is the zone of platform/config when the variable is not set.
+const defaultBusinessZone = "Asia/Jakarta"
+
+// NewService returns the Service on the pool. now is the clock (nil means time.Now) and zoneName the
+// IANA zone of the fallback business date (empty means Asia/Jakarta; platform/config checked it).
+func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zoneName string) *Service {
+	if now == nil {
+		now = time.Now
+	}
+	if zoneName == "" {
+		zoneName = defaultBusinessZone
+	}
+	zone, err := time.LoadLocation(zoneName)
+	if err != nil {
+		zone = time.UTC
+	}
+	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone}
 }
 
 // Postgres error codes that the module maps to a client error.

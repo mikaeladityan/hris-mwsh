@@ -19,13 +19,28 @@ const basePath = "/api/app/settings"
 // requireActive, the permission check, the request validator, and the handler. So 401 comes before 403,
 // and 403 before 422 (S01).
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := handler{svc: NewService(d.Pool, d.Logger)}
+	h := handler{svc: NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone)}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm}, extra...)
 		chain = append(chain, d.Validate)
 		mux.Handle(pattern, httpx.Chain(httpx.Handler(fn), chain...))
 	}
+
+	// Catalog, versions, history, and scope targets. The catalog and the history have no write route
+	// (BR2, BR20): a write method on those paths is answered 405 by the router. The scope rules (ADR 0035,
+	// the scope write rule of flow.md) run in the service.
+	read := middleware.RequirePerm(rbac.SettingsRead)
+	manage := middleware.RequirePerm(rbac.SettingsManage)
+	route("GET "+basePath+"/parameters", h.listParameters, read)
+	route("GET "+basePath+"/parameters/{key}", h.getParameter, read)
+	route("GET "+basePath+"/parameters/{key}/versions", h.listVersions, read)
+	route("GET "+basePath+"/parameters/{key}/impact", h.getImpact, manage)
+	route("POST "+basePath+"/parameters/{key}/versions", h.createVersion, manage)
+	route("PUT "+basePath+"/parameters/{key}/versions/{versionId}", h.correctVersion, manage)
+	route("POST "+basePath+"/parameters/{key}/versions/{versionId}/cancel", h.cancelVersion, manage)
+	route("GET "+basePath+"/history", h.listHistory, read)
+	route("GET "+basePath+"/scope-targets", h.listScopeTargets, read)
 
 	// Master data. Company-bound rows follow the company scope of the actor in the service (ADR 0035).
 	// Creating or deleting a company also needs `company:access:all`, which the service checks (BR27).

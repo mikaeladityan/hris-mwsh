@@ -21,6 +21,7 @@ const (
 	resultCompany       = "company"
 	resultLocation      = "location"
 	resultReferenceItem = "reference_item"
+	resultVersion       = "version"
 )
 
 // request is one write that carries an `idempotency_key` (S11, AB7). The key is lower case in the
@@ -59,6 +60,13 @@ func (r request) begin(ctx context.Context, q *store.Queries) (*replayed, error)
 	}); err != nil {
 		return nil, fmt.Errorf("take request lock: %w", err)
 	}
+	return r.peek(ctx, q)
+}
+
+// peek reads the stored request without a lock. A write whose guards depend on the clock or on later
+// state calls it before those guards, so a replay returns the first result even when a guard would
+// now refuse the request (L232). The same lookup runs again under the lock in begin.
+func (r request) peek(ctx context.Context, q *store.Queries) (*replayed, error) {
 	row, err := q.GetSettingsRequest(ctx, store.GetSettingsRequestParams{AccountID: r.accountID, IdempotencyKey: r.key})
 	if isNoRows(err) {
 		return nil, nil
