@@ -95,10 +95,20 @@ func TestMaxRedisSlotMatchesDocs(t *testing.T) {
 			t.Errorf("listed slot %d is above maxRedisSlot %d", slot, maxSlot)
 		}
 	}
-	const redisDatabases, highBase = 64, 32
-	if highBase+maxSlot >= redisDatabases {
-		t.Errorf("base %d plus maxRedisSlot %d reaches index %d; the test Redis has %d indexes",
-			highBase, maxSlot, highBase+maxSlot, redisDatabases)
+	// The one list of documented bases. dbtest.go, AGENTS.md, worktree-env.md, and the flow doc name
+	// the same list; change them together.
+	const redisDatabases = 64
+	documentedBases := []int{1, 2, 32}
+	names := make([]string, len(documentedBases))
+	for i, base := range documentedBases {
+		names[i] = strconv.Itoa(base)
+		if base < 1 || base+maxSlot >= redisDatabases {
+			t.Errorf("base %d plus maxRedisSlot %d reaches index %d; the test Redis has %d indexes (base must be 1 or more)",
+				base, maxSlot, base+maxSlot, redisDatabases)
+		}
+	}
+	if want := "Documented bases: " + strings.Join(names, ", ") + "."; !strings.Contains(src, want) {
+		t.Errorf("dbtest.go does not contain %q: update the comment to match the list of bases", want)
 	}
 }
 

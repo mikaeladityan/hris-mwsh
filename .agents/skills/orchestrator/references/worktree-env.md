@@ -36,7 +36,8 @@ They load no `.env` file. A shell sources the file before the command. `test:set
    - The test Redis index of a package is `REDIS_DB` plus the slot of that package. The package
      comment of `dbtest` lists the slots (0 to 30). `REDIS_DB` is 1 or more, and `REDIS_DB` plus the
      highest slot stays below 64. The test Redis runs with `--databases 64` (the default is 16).
-     Use the base 1 for one worktree and the base 32 for a second worktree on the same server.
+     The documented bases are 1, 2, and 32. Use the base 1 for one worktree and the base 32 for a
+     second worktree on the same server. Base 2 overlaps base 1; never run both at once.
    - Before you assign a base index, run `redis-cli -n <n> dbsize` for each index of the range.
      Use the range only when every index is at 0 (L105). Tests flush their index.
    - Give the development `REDIS_DB` of a worktree an index outside every test range. A test flushes its index (L555).

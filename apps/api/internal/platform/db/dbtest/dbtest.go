@@ -26,8 +26,10 @@
 // A new package picks the next free slot and adds it here. TestRedisSlotsAreNotShared fails when
 // two packages use one slot or a slot is missing from this list. The test Redis runs with
 // `--databases 64` (the default is 16). REDIS_DB (the base in .env.test) plus the highest slot, 30,
-// must stay below 64. Use the base 1 (indexes 1 to 31) or the base 32 (indexes 32 to 62). Index 0
-// and index 63 stay free for the development Redis and the BFF session.
+// must stay below 64. Documented bases: 1, 2, 32. Base 1 uses indexes 1 to 31, base 2 uses 2 to 32,
+// and base 32 uses 32 to 62. Bases 1 and 2 overlap with each other and with 32: two runners on one
+// server need bases 31 or more apart (1 and 32). Index 0 and index 63 stay free for the
+// development Redis and the BFF session.
 //
 // Seed helpers (seed.go) insert the rows that most tests need: ResetAccessData first, then
 // SeedDivision, SeedPosition, SeedRole, SeedAccount, SeedActAsGrant, SeedRefreshToken.
