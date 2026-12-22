@@ -1,14 +1,28 @@
+import { useState } from "react";
+import { MoreHorizontal } from "lucide-react";
+import { Can } from "@/components/auth/can";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ResponseRoleDTO } from "@/lib/contract-types";
+import type { ResponseRbacAccountDTO, ResponseRoleDTO } from "@/lib/contract-types";
+import { PERMISSIONS } from "@/shared/permissions";
 import { useRbacAccounts } from "@/features/rbac/account/use.account";
 import { AccountAssignPicker, accountName } from "./account-assign-picker";
+import { CompanyAccessDialog } from "./company-access-dialog";
 
 // QueryRbacAccountSchema caps take at 100.
 const MAX_ROWS = 100;
 
+/** The badge text of an account row (ui.md → Company access dialog). */
+function companyAccessLabel({ all, count }: NonNullable<ResponseRbacAccountDTO["company_access"]>): string {
+    if (all) return "Semua perusahaan";
+    return count > 0 ? `${count} perusahaan` : "Belum ada perusahaan";
+}
+
 /** Render inside `<Can perm={PERMISSIONS.system.accountAssign}>`. */
 export function RoleAccountSection({ role }: { role: ResponseRoleDTO }) {
+    const [accessAccount, setAccessAccount] = useState<{ id: string; name: string } | null>(null);
     const accounts = useRbacAccounts({ role_id: role.id, page: 1, take: MAX_ROWS }, true);
     const items = accounts.data?.items ?? [];
     const total = accounts.data?.total ?? role.account_count;
@@ -37,9 +51,32 @@ export function RoleAccountSection({ role }: { role: ResponseRoleDTO }) {
             ) : (
                 <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
                     {items.map((account) => (
-                        <li key={account.id} className="flex min-w-0 flex-col px-3 py-2">
-                            <span className="truncate text-sm font-bold text-foreground">{accountName(account)}</span>
-                            <span className="truncate text-[11px] text-muted-foreground">{account.email}</span>
+                        <li key={account.id} className="flex min-w-0 items-center justify-between gap-2 px-3 py-2">
+                            <div className="flex min-w-0 flex-col">
+                                <span className="truncate text-sm font-bold text-foreground">{accountName(account)}</span>
+                                <span className="truncate text-[11px] text-muted-foreground">{account.email}</span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                                {account.company_access && (
+                                    <Badge variant="outline" className="text-[10px]">
+                                        {companyAccessLabel(account.company_access)}
+                                    </Badge>
+                                )}
+                                <Can perm={PERMISSIONS.system.accountAssign}>
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <Button type="button" size="icon" variant="ghost" aria-label="Aksi">
+                                                <MoreHorizontal className="size-4" aria-hidden />
+                                            </Button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="w-48">
+                                            <DropdownMenuItem onSelect={() => setAccessAccount({ id: account.id, name: accountName(account) })}>
+                                                Akses Perusahaan
+                                            </DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                </Can>
+                            </div>
                         </li>
                     ))}
                 </ul>
@@ -47,6 +84,7 @@ export function RoleAccountSection({ role }: { role: ResponseRoleDTO }) {
             {items.length > 0 && total > items.length && (
                 <p className="text-[11px] tabular-nums text-muted-foreground">Menampilkan {items.length} dari {total} akun.</p>
             )}
+            {accessAccount && <CompanyAccessDialog account={accessAccount} open onClose={() => setAccessAccount(null)} />}
         </section>
     );
 }

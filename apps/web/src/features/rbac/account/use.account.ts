@@ -58,7 +58,7 @@ export function useFormAccountCompanies() {
                 accountService.replaceCompanies(vars.id, { company_ids: vars.company_ids, idempotency_key }),
             ),
         onSuccess: () => {
-            setNotif({ title: "Akses Perusahaan", message: "Akses perusahaan akun disimpan." });
+            setNotif({ title: "Akses Perusahaan", message: "Akses perusahaan disimpan."});
             invalidateKeys(qc, [RBAC_KEYS.account]);
         },
     });
