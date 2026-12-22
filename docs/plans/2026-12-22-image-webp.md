@@ -41,7 +41,7 @@ Hand-off order: SA → ARC → BE → ARC (records). The `FE` and `QA` positions
 | Position | Holder | Tasks | Done when | Hand-off to |
 |---|---|---|---|---|
 | SA | Mikael | T1–T3 | Ready stop passed (2026-12-22); SA hand-off note with the self-review | ARC (Mikael) |
-| ARC | Mikael | T4–T6, T12–T13 | Start bundle approved, `self-review ARC` row, approval commit (Fork SHA). Records: module docs `implemented`, PRD row | BE (Mikael); after T13: `branch-finish`, then the user (end stop) |
+| ARC | Mikael | T4–T6, T12–T13 | Start bundle approved, `self-review ARC` row, approval commit (Fork SHA). Records: module docs `implemented`, PRD row | BE (Mikael); after T13: `branch-finish` (fresh verify), push, draft PR, CI check, then the user (end stop) |
 | BE | Mikael | T7–T11 | `be` tasks in the ledger, `go test -race`, `vulncheck`, API type check green, security evidence file, `self-review BE` row | ARC (Mikael) for records |
 | FE | n/a | – | No screen change | – |
 | QA | n/a | – | No QA task: the QA report is deferred by the user (2026-12-23) | – |
@@ -90,9 +90,9 @@ Notes (decisions a skill template cannot show):
   Do not delete a test: each rule it proved stays proved.
 - **N4 — one large backend task per launch (L215).** T7 and T8 each run in one worker launch. The inline run executes them in order.
 - **N5 — T7 decision branches.** Present code: no WebP encoder exists in `apps/api`. Rules for T7:
-  1. A `govulncheck` finding for the new module, or a failed metadata test (a `EXIF`, `XMP `, or `ICCP` chunk in the output), stops T7. The worker ends with Outcome: checkpoint and reports the finding. It makes no further commit and starts no T8 work.
-  2. The orchestrator asks the user with the `ask` options: another pinned version of `github.com/kolesa-team/go-webp/v2`, `github.com/mayahiro/go-webp` (pure Go, lossy and lossless, v0.4.0), or stay on JPEG and PNG (the change ends with no code).
-  3. A replacement encoder reruns every T7 check (the chunk list test, the alpha test, the size log, `-tags purego` when it applies, `vulncheck`, `check:audit`, `go mod tidy`, `typecheck`, `gate`) before T8 starts. The README, `flow.md`, and this plan then name the new encoder in one docs commit, and the PRD row stays `designed`.
+  1. **Encoder-specific failure: a replacement is allowed.** The failures are: a `govulncheck` finding for the pinned encoder, output with an `EXIF`, `XMP `, or `ICCP` chunk, a build that fails without cgo or libwebp, or a crash of the encoder. T7 stops. The worker ends with Outcome: checkpoint and reports the failure. It makes no further commit and starts no T8 work. The orchestrator asks the user with the `ask` options: another pinned version of `github.com/kolesa-team/go-webp/v2`, `github.com/mayahiro/go-webp` (pure Go, lossy and lossless, v0.4.0), or stay on JPEG and PNG (rule 2).
+  2. **Design-level failure: the work ends.** The failures are: no candidate encoder can meet AC4 and BR4 (the decoded size, the orientation result, or the RIFF chunk list rule cannot hold). T7 stops with Outcome: checkpoint, and the report proposes to stay on JPEG and PNG. No code lands: the worker reverts its uncommitted T7 changes, the module docs and the PRD row go back to the user for a decision, and T8 never starts.
+  3. A replacement encoder reruns the full T7 with the same AC4 and BR4 checks (the chunk list test, the decoded size and orientation test, the alpha test, the size log, `-tags purego` when it applies, `vulncheck`, `check:audit`, `go mod tidy`, `typecheck`, `gate`) before T8 starts. The README, `flow.md`, and this plan then name the new encoder in one docs commit, and the PRD row stays `designed`.
   4. A size log that shows WebP larger than the old output is not a stop. The worker reports it in the ledger.
 
 ## Ownership
