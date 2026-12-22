@@ -85,7 +85,7 @@ The shared per-employee lock belongs to `platform/plannedwork` (namespace `7_311
 |---|---|---|---|
 | 1 | Clock In (first punch of a record) | `pg_advisory_xact_lock_shared` of the employee | A roster save takes the exclusive lock. One winner per pair (BR24, AC33) |
 | 2 | Clock In | `INSERT ... ON CONFLICT DO NOTHING` on the record, then `SELECT ... FOR UPDATE` of the record | Parallel Clock In of one occurrence gives one record and one punch (AC5) |
-| 3 | Clock In of the next occurrence | Atomic `UPDATE` of the earlier open record (`CloseOpenRecordsBefore`) | Races with Clock Out of the earlier record. The loser sees zero rows (AC83) |
+| 3 | Clock In of the next occurrence | `SELECT ... FOR UPDATE` of every open record of the employee (work dates of yesterday, today, tomorrow), ordered by work date and occurrence number, then the atomic `UPDATE` of the earlier open record (`CloseOpenRecordsBefore`) | Two Clock In requests for different occurrences and a Clock Out of the earlier record serialize on the same ordered row locks. The loser of the Clock Out sees zero rows (AC83, AC86) |
 | 4 | Clock Out, breaks | Atomic `UPDATE` with the open-state condition. No employee lock | The roster cannot change after attendance exists (BR24) |
 | 5 | Correction | `SELECT ... FOR UPDATE` of the record, then the row version check | Two corrections give one winner (BR42, AC54) |
 | 6 | Retention job | `FOR UPDATE SKIP LOCKED` on the evidence rows, and a skip of a punch with an open request | A correction never fails for lost evidence (AC55) |

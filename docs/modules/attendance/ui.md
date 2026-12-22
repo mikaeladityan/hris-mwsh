@@ -41,7 +41,7 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Pengecualian | List report with a side panel `Tambah Pengecualian` (employee, from, until, reason) | 4 fields, DS-F04 |
 | Data pull | One page with a form (range, division). `Unduh CSV` is primary. `Cetak PDF` is secondary and opens the print host | BR29, S18 |
 | Correction report | List report for Admin: actor, month, count, kinds | BR44 |
-| List loading mode | All HR lists are paged (user answer Q12, A8). The employee history is a month of cards. Decision D2 is open | `AGENTS.md` → Open decisions |
+| List loading mode | All HR lists are paged (user answer Q12, A8). The employee history is a month list without paging (decision D2, closed) | `AGENTS.md` → Open decisions |
 | Messages | Success: toast (object plus passive verb). Field problem: at the field. A page state: `Alert`. A refused punch: `Alert` with the cause that the employee may know: accuracy, challenge, or "Absen ditolak. Hubungi HR." for any other refusal | DS-M01, T17 |
 
 ## Names (DS-W06 to DS-W11)
