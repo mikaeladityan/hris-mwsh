@@ -1,4 +1,4 @@
-import type { ResponseEmployeeImportConfigDTO } from "@/lib/contract-types";
+import type { ResponseEmployeeImportBatchDTO, ResponseEmployeeImportConfigDTO } from "@/lib/contract-types";
 
 /** The Indonesian name of each import column (`employee/ui.md` → Import wizard, step 1). The keys follow the contract enum. */
 export type ImportColumnKey = ResponseEmployeeImportConfigDTO["columns"][number]["key"];
@@ -75,6 +75,37 @@ export const IMPORT_FIXED_LISTS: readonly ImportFixedList[] = [
         entries: [{ stored: "A, B, AB, O", texts: ["A", "B", "AB", "O (tanda + atau - di belakang diabaikan)"] }],
     },
 ];
+
+/** The status of a batch as the list and the batch page show it. */
+export type ImportBatchStatus = ResponseEmployeeImportBatchDTO["status"];
+
+export const IMPORT_STATUS_LABELS: Readonly<Record<ImportBatchStatus, string>> = {
+    STAGED: "Belum Diajukan",
+    SUBMITTED: "Menunggu Persetujuan",
+    APPROVED: "Disetujui",
+    PUBLISHING: "Sedang Dipublikasikan",
+    PUBLISHED: "Selesai",
+    REJECTED: "Ditolak",
+    CANCELLED: "Dibatalkan",
+    FAILED: "Gagal",
+    EXPIRED: "Kedaluwarsa",
+};
+
+/** Colors come from the tokens of `styles.css` only (DS-C08): success, warning, destructive, and the neutral pair. */
+export const IMPORT_STATUS_STYLES: Readonly<Record<ImportBatchStatus, string>> = {
+    STAGED: "border-border bg-muted text-muted-foreground",
+    SUBMITTED: "border-warning/25 bg-warning/10 text-warning",
+    APPROVED: "border-success/25 bg-success/10 text-success",
+    PUBLISHING: "border-warning/25 bg-warning/10 text-warning",
+    PUBLISHED: "border-success/25 bg-success/10 text-success",
+    REJECTED: "border-destructive/25 bg-destructive/10 text-destructive",
+    CANCELLED: "border-border bg-muted text-muted-foreground",
+    FAILED: "border-destructive/25 bg-destructive/10 text-destructive",
+    EXPIRED: "border-border bg-muted text-muted-foreground",
+};
+
+/** The reference of a batch: "IMP-" and the first 8 characters of its id (`IMP-3F9A12BC`). The contract has no reference field. */
+export const importReference = (id: string): string => `IMP-${id.slice(0, 8).toUpperCase()}`;
 
 export const IMPORT_NEW_POSITION_NOTE = "Posisi yang belum ada akan dibuat di divisi yang sudah ada.";
 
