@@ -99,7 +99,7 @@ flowchart LR
 | on | This browser has a row of this account | text "Notifikasi perangkat aktif." and the button `Matikan Notifikasi Perangkat` |
 
 Toasts: success on enable "Notifikasi perangkat diaktifkan."; success on disable "Notifikasi perangkat dimatikan.";
-error "Notifikasi perangkat gagal diaktifkan. Coba lagi."; device limit "Batas 10 perangkat tercapai. Matikan notifikasi di perangkat lain."; key
+error "Notifikasi perangkat gagal diaktifkan. Coba lagi."; device limit "Batas 3 perangkat tercapai. Matikan notifikasi di perangkat lain."; key
 mismatch "Pengaturan notifikasi berubah. Muat ulang halaman, lalu coba lagi."
 
 ```wireframe

@@ -49,7 +49,7 @@ and no response carries the endpoint or a key (BR48, AB12).
 
 A missing field answers 422 `VALIDATION_ERROR` with the field. An empty string is as invalid as a missing key; JSON `null` is invalid.
 The response carries `endpoint_hash` and `created_at`. A repeat of an own endpoint answers 200 and changes only the keys and `updated_at`.
-A new endpoint for an account that holds 10 other subscriptions answers 422 `PUSH_DEVICE_LIMIT` (BR39). An endpoint that another account owns moves to the caller (BR38).
+A new endpoint for an account that holds 3 other subscriptions answers 422 `PUSH_DEVICE_LIMIT` (BR39). An endpoint that another account owns moves to the caller (BR38).
 The route has a per-account rate limit. QA tests the 429 case as a black-box step; `middleware.RateLimit` is off under `NODE_ENV=test`.
 
 ### Delete response
