@@ -165,6 +165,8 @@ Add to `docs/DESIGN.md` → Known Deviations, with counts from T3:
 
 Review round 1 (codex gpt-6-luna, REVISE, 4 findings c1-F1 to c1-F4) fixed in the commit after 4a21a24: `bun run check:skills` exit 0 (`0 error`); every `file:line` of the DS-W06 to DS-W11 Known Deviations rows re-read against the source.
 
+Review round 2 (codex, REVISE, 2 medium, 1 low) fixed in the commit after b682f85: `bun run check:skills` exit 0 (`0 error`).
+
 ## Record
 
 QA report: n/a — docs only, no behavior change.

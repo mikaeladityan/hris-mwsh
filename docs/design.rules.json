@@ -593,7 +593,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
       "enforcement": "review",
-      "message": "One business meaning has one name in every label, title, toast, and message. Use the DESIGN.md Glossary term and add a new term to it first. Do: 'Akun' (login record), 'Pengguna' (person profile), 'Karyawan'. Don't: 'User', 'Pegawai', 'Izin' for 'Hak Akses', 'Jabatan' for a Posisi, 'Posisi' for a Jabatan. A term in the Glossary keeps the meaning of docs/product-context.md."
+      "message": "One business meaning has one name in every label, title, toast, and message. Use the DESIGN.md Glossary term and add a new term to it first. Do: 'Akun' (login record), 'Pengguna' (profile of the person who uses an Akun, not the HR record), 'Karyawan' (HR record). Don't: 'User', 'Pegawai', 'Izin' for 'Hak Akses', 'Jabatan' for a Posisi, 'Posisi' for a Jabatan. A term in the Glossary keeps the meaning of docs/product-context.md."
     },
     {
       "id": "DS-W08",
@@ -625,7 +625,7 @@
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "The same event has the same wording on every screen: title is the action verb plus the object, toast is the object plus the passive verb with no 'berhasil' (Tambah/ditambahkan, Buat/dibuat, Ubah/diubah, Hapus/dihapus, Unggah/diunggah, Ajukan/diajukan, Setujui/disetujui, Tolak/ditolak, Batalkan/dibatalkan). Never 'Update' or 'Perbarui'. Do: 'Hapus Pengguna' with 'Pengguna dihapus'. Don't: 'Update Profil' with 'Profil berhasil diperbarui'; 'Hapus Permanen' (no object) with 'Pengguna dihapus secara permanen'."
+      "message": "The same event has the same wording on every screen. Covers titles and success toasts; an error message follows DS-W03 and DS-W09 ('Divisi tidak dapat dihapus. Pindahkan jabatan di dalamnya dahulu.'). Title is the action verb plus the object, toast is the object plus the passive verb with no 'berhasil' (Tambah/ditambahkan, Buat/dibuat, Ubah/diubah, Hapus/dihapus, Unggah/diunggah, Ajukan/diajukan, Setujui/disetujui, Tolak/ditolak, Batalkan/dibatalkan). Never 'Update' or 'Perbarui'. Do: 'Hapus Divisi' with 'Divisi dihapus'. Don't: 'Update Profil' with 'Profil berhasil diperbarui'; 'Hapus Permanen' (no object) with 'Divisi dihapus secara permanen'."
     }
   ]
 }

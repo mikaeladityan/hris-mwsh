@@ -730,8 +730,11 @@ screen that differs is a Known Deviation.
   "Email Address".
 - **DS-W07** One business meaning MUST have one name in every label, title,
   toast, and message. Use the Glossary term. Add a new term to the Glossary
-  before you use it. Do: "Akun" for the login record, "Karyawan" for the
-  person employed. Don't: "User" or "Pegawai" beside "Akun" and "Karyawan".
+  before you use it. Do: "Akun" for the login record, "Pengguna" for the
+  profile of the person who uses an Akun ("Profil Pengguna"), "Karyawan" for
+  the person employed ("Data Karyawan"). Don't: "User" or "Pegawai" beside
+  "Akun", "Pengguna", and "Karyawan". Pengguna is not Karyawan: one is the
+  login profile, the other is the HR record.
 - **DS-W08** User text MUST NOT show a developer word: ID, UUID, null,
   payload, field, endpoint, token, request, server, an HTTP status code, or an
   API key name. Use the business word. Do: "Isi nama depan atau nama belakang."
@@ -749,17 +752,20 @@ screen that differs is a Known Deviation.
   Do: "Isi email.", "Ubah Alamat". Don't: "Silakan isi email.", "Update Alamat".
   **HRIS:** "Memperbarui data…" stays as wait text for a refresh; it is not an
   edit label.
-- **DS-W11** The same event MUST have the same wording on every screen. The
+- **DS-W11** The same event MUST have the same wording on every screen. This
+  rule covers titles and success toasts. An error message follows DS-W03 and
+  DS-W09: "<Objek> tidak dapat <kata kerja>. <Langkah berikutnya>", for example
+  "Divisi tidak dapat dihapus. Pindahkan jabatan di dalamnya dahulu." The
   title is the action verb plus the object ("Ubah Divisi"). The toast is the
   object plus the verb in the passive form, with no "berhasil" ("Divisi
   diubah"). Pairs: Tambah → "ditambahkan", Buat → "dibuat", Ubah → "diubah",
   Hapus → "dihapus", Unggah → "diunggah", Ajukan → "diajukan", Setujui →
   "disetujui", Tolak → "ditolak", Batalkan → "dibatalkan". The edit verb is
   "Ubah", never "Update" or "Perbarui". Test: take the title, swap its verb
-  for the passive form, and you get the toast. Do: title "Hapus Pengguna",
-  toast "Pengguna dihapus". Don't: title "Update Profil" with toast "Profil
-  berhasil diperbarui"; title "Hapus Permanen" (no object) with toast
-  "Pengguna dihapus secara permanen" (a second wording for the same event).
+  for the passive form, and you get the toast. Do: title "Hapus Divisi",
+  toast "Divisi dihapus". Don't: title "Update Profil" with toast "Profil
+  berhasil diperbarui"; title "Hapus Permanen" (no object) with toast "Divisi
+  dihapus secara permanen" (a second wording for the same event).
 
 #### Glossary (UI terms)
 
@@ -778,7 +784,7 @@ sandi saat ini salah."
 | Meaning | UI term | Do not write |
 | --- | --- | --- |
 | Account (login record) | Akun | User, Account |
-| User (person profile) | Pengguna | User |
+| User (profile of the person who uses an Akun: name, photo, phone, address, signature; not the HR record) | Pengguna | User |
 | Employee | Karyawan | Pegawai, Staf |
 | Division (unit in the division tree) | Divisi | Departemen |
 | Position (level with a `rank`, can span divisions) | Posisi | Jabatan for a Posisi |
