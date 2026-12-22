@@ -42,15 +42,16 @@ export const isActAsAtom = atom((get) => !!get(actAsSessionAtom));
 export const permissionsAtom = atom((get) => get(currentUserAtom)?.permissions ?? []);
 
 /** True when the user bypasses every permission check (system position, wildcard perm, or super-admin role). */
-export const isSuperAdminAtom = atom((get) => {
-  const user = get(currentUserAtom);
+export function isSuperAdminUser(user: AuthUser | null): boolean {
   if (!user) return false;
   return (
     user.is_system === true ||
     (user.permissions ?? []).includes(WILDCARD_PERMISSION) ||
     SUPER_ADMIN_ROLES.includes(user.role)
   );
-});
+}
+
+export const isSuperAdminAtom = atom((get) => isSuperAdminUser(get(currentUserAtom)));
 
 /** A copy of the user without the `/me` feature flags: the flag is `false` until a `/me` answer sets it again. */
 const withoutFeatures = (user: AuthUser | null): AuthUser | null => {
