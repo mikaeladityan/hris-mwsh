@@ -304,7 +304,7 @@ func (e *env) seedActAsWorld() map[string]string {
 		if roleID == "" {
 			roleID = newID()
 			ids["role:"+divKey+posKey] = roleID
-			dbtest.SeedRole(e.t, e.pool, roleID, ids["div:"+divKey], ids["pos:"+posKey], []string{rbac.UserRead})
+			dbtest.SeedRole(e.t, e.pool, roleID, ids["div:"+divKey], ids["pos:"+posKey], []string{rbac.UserRead, rbac.CompanyAccessAll})
 		}
 		id := newID()
 		ids["acc:"+key] = id

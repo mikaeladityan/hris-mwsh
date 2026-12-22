@@ -34,7 +34,7 @@ func TestPositionRoutesAuth(t *testing.T) {
 func TestPositionReadAndCreateKeys(t *testing.T) {
 	e := newEnv(t)
 	assignOnly := e.staff(rbac.SystemAccountAssign)
-	roleManager := e.staff(rbac.SystemRoleManage)
+	roleManager := e.staffAll(rbac.SystemRoleManage)
 
 	// account:assign reads only.
 	wantStatus(t, e.do("GET", posBase, assignOnly, nil), 200)
@@ -50,7 +50,7 @@ func TestPositionReadAndCreateKeys(t *testing.T) {
 
 func TestPositionOrderBodyLimit(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	ids := make([]string, 3_000)
 	for i := range ids {
 		ids[i] = missingID
@@ -62,7 +62,7 @@ func TestPositionOrderBodyLimit(t *testing.T) {
 
 func TestPositionList(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	one, two := 1, 2
 	e.position("Second", "second", &two, false)
 	e.position("First", "first", &one, false)
@@ -108,7 +108,7 @@ func TestPositionListCountsRoles(t *testing.T) {
 
 func TestPositionCreate(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	rank := 7
 	e.position("Existing", "existing", &rank, false)
 
@@ -134,7 +134,7 @@ func TestPositionCreate(t *testing.T) {
 
 func TestPositionCreateConflictsAndSlugs(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	wantStatus(t, e.do("POST", posBase, manager, map[string]any{"name": "Lead"}), 201)
 	wantError(t, e.do("POST", posBase, manager, map[string]any{"name": "LEAD"}), 409, "ConflictError", "CONFLICT")
 
@@ -154,7 +154,7 @@ func TestPositionCreateConflictsAndSlugs(t *testing.T) {
 
 func TestPositionParallelCreatesGetDistinctRanks(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	a := e.sendAsync("POST", posBase, manager, map[string]any{"name": "Race A"})
 	b := e.sendAsync("POST", posBase, manager, map[string]any{"name": "Race B"})
 	ra, rb := await(t, a), await(t, b)
@@ -168,7 +168,7 @@ func TestPositionParallelCreatesGetDistinctRanks(t *testing.T) {
 
 func TestPositionUpdate(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	created := data(t, e.do("POST", posBase, manager, map[string]any{"name": "Rename Me"}))
 	id := str(created, "id")
 
@@ -196,7 +196,7 @@ func TestPositionUpdate(t *testing.T) {
 
 func TestPositionReorder(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	var ids []string
 	for _, name := range []string{"Aa", "Bb", "Cc"} {
 		ids = append(ids, str(data(t, e.do("POST", posBase, manager, map[string]any{"name": name})), "id"))
@@ -224,7 +224,7 @@ func TestPositionReorder(t *testing.T) {
 
 func TestPositionDelete(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	var ids []string
 	for _, name := range []string{"Del A", "Del B", "Del C"} {
 		ids = append(ids, str(data(t, e.do("POST", posBase, manager, map[string]any{"name": name})), "id"))
@@ -246,7 +246,7 @@ func TestPositionDelete(t *testing.T) {
 
 func TestPositionDeleteGuards(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	used := e.fixture("used", fixtureOptions{})
 	wantError(t, e.do("DELETE", posBase+"/"+used.PositionID, manager, nil), 409, "ConflictError", "CONFLICT")
 	system := queryString(t, e.pool, `SELECT id FROM positions WHERE slug = 'developer'`)
@@ -256,7 +256,7 @@ func TestPositionDeleteGuards(t *testing.T) {
 // S2-F5: a position order list over 500 ids is refused before any lookup. The contract has no maxItems (T23, ARC).
 func TestPositionOrderRefusesMoreThan500IDsBeforeAnyLookup(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemPositionManage)
+	manager := e.staffAll(rbac.SystemPositionManage)
 	ids := make([]string, 501)
 	for i := range ids {
 		ids[i] = fmt.Sprintf("00000000-0000-4000-8000-%012d", i) // distinct: the contract has uniqueItems

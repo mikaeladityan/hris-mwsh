@@ -35,7 +35,7 @@ var photoRules = imageRules{
 	tooLarge:   "Image too large",
 	dimensions: "Image dimensions too large",
 	maxSide:    512,
-	output:     formatJPEG,
+	output:     formatWebPLossy,
 }
 
 func (s *service) profile(ctx context.Context, accountID string) (contract.ResponseMeProfile, error) {

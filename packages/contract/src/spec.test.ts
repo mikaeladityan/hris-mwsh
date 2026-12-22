@@ -40,6 +40,16 @@ describe("bundled OpenAPI spec", async () => {
     }
   });
 
+  test("x-permission-also is a catalog key on an operation that has an x-permission key", () => {
+    for (const op of operations) {
+      if (op.permissionAlso === undefined) continue;
+      const label = `${op.method} ${op.path}`;
+      expect(typeof op.permissionAlso, label).toBe("string");
+      expect(keys.has(op.permissionAlso), `${label}: ${op.permissionAlso}`).toBe(true);
+      expect(op.permission, label).not.toBe("-");
+    }
+  });
+
   test("every operation documents the 401 response, except the public ones", () => {
     for (const op of operations) {
       if (op.security.length === 0) continue;

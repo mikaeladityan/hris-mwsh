@@ -640,7 +640,7 @@ func (s *Service) CreateVersion(ctx context.Context, key string, in versionInput
 		}
 		version := toVersion(row)
 		out = &versionOutcome{Version: &version}
-		return s.logActivity(ctx, tx, activity.Create, `Versi parameter "`+key+`" dibuat untuk cakupan `+row.ScopeName)
+		return s.logActivityFor(ctx, tx, row.RowCompanyID, activity.Create, `Versi parameter "`+key+`" dibuat untuk cakupan `+row.ScopeName)
 	})
 	if err != nil {
 		return versionOutcome{}, err
@@ -756,7 +756,7 @@ func (s *Service) CorrectVersion(ctx context.Context, key, versionID string, in 
 		}
 		version := toVersion(row)
 		out = &versionOutcome{Version: &version}
-		return s.logActivity(ctx, tx, activity.Update, `Versi parameter "`+key+`" diubah untuk cakupan `+row.ScopeName)
+		return s.logActivityFor(ctx, tx, row.RowCompanyID, activity.Update, `Versi parameter "`+key+`" diubah untuk cakupan `+row.ScopeName)
 	})
 	if err != nil {
 		return versionOutcome{}, err
@@ -837,7 +837,7 @@ func (s *Service) CancelVersion(ctx context.Context, key, versionID string, in c
 		}
 		version := toVersion(row)
 		out = &versionOutcome{Version: &version}
-		return s.logActivity(ctx, tx, activity.Update, `Versi parameter "`+key+`" dibatalkan untuk cakupan `+row.ScopeName)
+		return s.logActivityFor(ctx, tx, row.RowCompanyID, activity.Update, `Versi parameter "`+key+`" dibatalkan untuk cakupan `+row.ScopeName)
 	})
 	if err != nil {
 		return versionOutcome{}, err

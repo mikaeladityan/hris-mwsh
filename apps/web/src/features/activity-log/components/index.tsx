@@ -35,6 +35,8 @@ export function ActivityLogPage() {
     const items = data?.items ?? [];
     const total = data?.total ?? 0;
     const totalCapped = data?.total_capped ?? false;
+    // AC-L2: an empty list with no filter means no row inside the company scope of the reader (DS-G06).
+    const noRowInScope = !isLoading && !isError && items.length === 0 && total === 0 && !Object.values(filters).some(Boolean);
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -47,7 +49,8 @@ export function ActivityLogPage() {
                         Riwayat aktivitas sistem (login, perubahan data, pembersihan).
                     </p>
                 </div>
-                <Can perm={PERMISSIONS.activityLog.clean}>
+                {/* The clean deletes rows of every company, so it needs the all-key too (AC-L9, DS-O03). */}
+                <Can allOf={[PERMISSIONS.activityLog.clean, PERMISSIONS.company.accessAll]}>
                     <Button
                         variant="outline"
                         onClick={() => setCleanOpen(true)}
@@ -72,6 +75,8 @@ export function ActivityLogPage() {
                         <TableLoadError object="log aktivitas" onRetry={() => void refetch()} />
                     ) : isLoading ? (
                         <TableSkeleton />
+                    ) : noRowInScope ? (
+                        <p className="py-10 text-center text-sm text-muted-foreground">Tidak ada log pada perusahaan Anda.</p>
                     ) : (
                         <DataTable
                             tableId="activity-log-list"

@@ -27,8 +27,10 @@ WHERE a.id = sqlc.arg(account_id);
 SELECT status, must_change_password FROM accounts WHERE id = $1;
 
 -- name: ReadActAsActor :one
--- The actor of an act-as start: its status and Position (ADR 0007).
-SELECT a.status, p.is_system, p.rank
+-- The actor of an act-as start: its status, Position (ADR 0007), and whether it holds the all-companies
+-- scope (a system Position or the key company:access:all; ADR 0035 §3).
+SELECT a.status, p.is_system, p.rank,
+       COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
@@ -44,6 +46,8 @@ SELECT id, parent_id FROM divisions;
 -- BR4, BR5: the target of an act-as token when the actor may act as it, else no row. A system actor
 -- may act as any active non-system account except itself. Another actor needs a Position of a lower
 -- rank in a covered Division. The permission keys come from the database, never from the token (S05).
+-- Company scope (user BR5, act-as BR10): an actor without the all-companies scope needs a target whose
+-- company list is not empty, lies inside the actor list, and holds no all-companies key.
 SELECT a.email, r.slug AS role_slug, r.permissions
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
@@ -55,12 +59,48 @@ WHERE a.id = sqlc.arg(target_id)
   AND (
       sqlc.arg(actor_is_system)::boolean
       OR (r.division_id = ANY(sqlc.arg(division_ids)::text[]) AND p.rank > sqlc.narg(actor_rank)::int)
+  )
+  AND (
+      sqlc.arg(scope_all)::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+          AND NOT EXISTS (
+              SELECT 1 FROM account_companies ac
+              WHERE ac.account_id = a.id AND ac.company_id <> ALL(sqlc.arg(company_ids)::text[])
+          )
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+      )
   );
+
+-- name: TargetInCompanyScope :one
+-- The company part of FindActAsTarget alone, so a caller can tell a company refusal (404) from a rank or
+-- Division refusal (403). No row means that the account does not exist.
+SELECT (
+    sqlc.arg(scope_all)::boolean
+    OR (
+        EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+        AND NOT EXISTS (
+            SELECT 1 FROM account_companies ac
+            WHERE ac.account_id = a.id AND ac.company_id <> ALL(sqlc.arg(company_ids)::text[])
+        )
+        AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+    )
+)::bool AS in_scope
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+WHERE a.id = sqlc.arg(target_id)::text;
 
 -- name: InsertActivity :exec
 -- One activity log entry (platform/activity). The caller cuts the description to the 255 characters of the column.
 INSERT INTO logging_activities (email, activity, description)
 VALUES (sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(description));
+
+-- name: InsertActivityCompanies :exec
+-- One activity log entry per company, in one statement (activity-log BR-L1, plan N4). The caller passes
+-- distinct, non-empty company ids and cuts the description to the 255 characters of the column.
+INSERT INTO logging_activities (email, activity, description, company_id)
+SELECT sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(description), c.company_id
+FROM unnest(sqlc.arg(company_ids)::text[]) AS c(company_id);
 
 -- name: ReadCompanyScope :many
 -- ADR 0035 §4: the company ids on the access list of one account (platform/rbac). The caller decides

@@ -50,6 +50,45 @@ func TestCloneHasMigratedSchema(t *testing.T) {
 	}
 }
 
+// N2 / activity-log data.md: migration 00011 adds the nullable text column and 00012 builds the index
+// (company_id, created_at DESC, id DESC) with CREATE INDEX CONCURRENTLY. An INVALID index (a failed build)
+// would pass a name check, so the test reads indisvalid.
+func TestLoggingActivitiesHasTheCompanyColumnAndAValidIndex(t *testing.T) {
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+
+	var dataType, nullable string
+	err := pool.QueryRow(ctx, `
+		SELECT data_type, is_nullable FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = 'logging_activities' AND column_name = 'company_id'`).
+		Scan(&dataType, &nullable)
+	if err != nil {
+		t.Fatalf("column company_id: %v", err)
+	}
+	if dataType != "text" || nullable != "YES" {
+		t.Fatalf("company_id = %s nullable=%s, want text nullable", dataType, nullable)
+	}
+
+	var valid, ready bool
+	var def string
+	err = pool.QueryRow(ctx, `
+		SELECT i.indisvalid, i.indisready, pg_get_indexdef(i.indexrelid)
+		FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+		WHERE c.relname = 'logging_activities_company_created_idx'
+		  AND i.indrelid = 'logging_activities'::regclass`).Scan(&valid, &ready, &def)
+	if err != nil {
+		t.Fatalf("index logging_activities_company_created_idx: %v", err)
+	}
+	if !valid || !ready {
+		t.Fatalf("index indisvalid=%v indisready=%v, want both true (an INVALID index is a failed CONCURRENTLY build)", valid, ready)
+	}
+	for _, part := range []string{"company_id", "created_at DESC", "id DESC"} {
+		if !strings.Contains(def, part) {
+			t.Fatalf("index definition %q lacks %q", def, part)
+		}
+	}
+}
+
 func TestInTxCommitsOnNil(t *testing.T) {
 	pool := dbtest.Pool(t)
 	ctx := context.Background()
