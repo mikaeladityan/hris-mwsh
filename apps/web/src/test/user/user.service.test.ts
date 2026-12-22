@@ -39,6 +39,37 @@ describe("userService.list", () => {
     });
 });
 
+describe("userService.list company filter", () => {
+    it("AC22: sends without_company=true when the filter Tanpa perusahaan is on", async () => {
+        vi.mocked(fns.userListFn).mockResolvedValueOnce(ok({ items: [], total: 0, page: 1, take: 25 }));
+        await userService.list({ page: 1, take: 25, without_company: true });
+        expect(vi.mocked(fns.userListFn).mock.calls).toEqual([
+            [{ data: { query: { search: undefined, role_id: undefined, status: undefined, without_company: true, page: 1, take: 25 } } }],
+        ]);
+    });
+
+    it("AC22: leaves without_company out of the query when the filter is off", async () => {
+        vi.mocked(fns.userListFn).mockResolvedValueOnce(ok({ items: [], total: 0, page: 1, take: 25 }));
+        await userService.list({ page: 2, take: 25 });
+        const query = vi.mocked(fns.userListFn).mock.calls[0]?.[0].data.query;
+        expect(query?.without_company).toBeUndefined();
+        expect(query?.page).toBe(2);
+    });
+
+    it("AC21: returns company_all and company_count of each row unchanged", async () => {
+        const rows = [
+            { ...VALID_USER, company_all: true },
+            { ...VALID_USER, id: "00000000-0000-4000-8000-000000000003", company_all: false, company_count: 2 },
+        ];
+        vi.mocked(fns.userListFn).mockResolvedValueOnce(ok({ items: rows, total: 2, page: 1, take: 25 }));
+        const page = await userService.list({ page: 1, take: 25 });
+        expect(page.items.map((row) => [row.company_all, row.company_count])).toEqual([
+            [true, undefined],
+            [false, 2],
+        ]);
+    });
+});
+
 describe("userService.detail", () => {
     it("calls userDetailFn with the id", async () => {
         vi.mocked(fns.userDetailFn).mockResolvedValueOnce(ok(VALID_USER));
@@ -53,6 +84,28 @@ describe("userService.create", () => {
         vi.mocked(fns.userCreateFn).mockResolvedValueOnce(ok(VALID_USER));
         await userService.create(body as never);
         expect(fns.userCreateFn).toHaveBeenCalledWith({ data: { body } });
+    });
+});
+
+describe("userService.create company list", () => {
+    it("AC7: sends company_ids in the create body", async () => {
+        const body = {
+            email: "a@b.com",
+            password: "Passw0rd!",
+            role_id: "00000000-0000-4000-8000-000000000002",
+            first_name: "A",
+            company_ids: ["00000000-0000-4000-8000-0000000000c1", "00000000-0000-4000-8000-0000000000c2"],
+        };
+        vi.mocked(fns.userCreateFn).mockResolvedValueOnce(ok(VALID_USER));
+        await userService.create(body);
+        expect(vi.mocked(fns.userCreateFn).mock.calls).toEqual([[{ data: { body } }]]);
+    });
+
+    it("AC7: throws ApiClientError 404 when a company is out of scope", async () => {
+        vi.mocked(fns.userCreateFn).mockResolvedValueOnce({ ok: false, status: 404, message: "Perusahaan tidak ditemukan" } as never);
+        await expect(
+            userService.create({ email: "a@b.com", password: "Passw0rd!", role_id: "r", first_name: "A", company_ids: ["c"] }),
+        ).rejects.toMatchObject({ name: "ApiClientError", status: 404 });
     });
 });
 

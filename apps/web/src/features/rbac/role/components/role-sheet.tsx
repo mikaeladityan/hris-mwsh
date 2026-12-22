@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { requireCompanyAll } from "@/features/rbac/rbac-access";
 import { divisionPath, type DivisionNode } from "@/features/rbac/division/division-tree";
 import { useActionRole, useRole } from "../use.role";
 import { PermissionsDialog } from "./permissions-dialog";
@@ -87,7 +88,7 @@ function RoleSheetBody({ roleId, tree, onClose }: { roleId: string; tree: readon
                     ) : (
                         <>
                             <PermissionSummary permissions={role.permissions} />
-                            <Can perm={PERMISSIONS.system.roleManage}>
+                            <Can allOf={requireCompanyAll(PERMISSIONS.system.roleManage)}>
                                 <div className="flex flex-wrap gap-2">
                                     <Button type="button" size="sm" onClick={() => setEditor({ open: true, copy: false })}>
                                         <KeyRound className="size-4" aria-hidden />
@@ -115,7 +116,7 @@ function RoleSheetBody({ roleId, tree, onClose }: { roleId: string; tree: readon
                 </Can>
 
                 {!isSystem && (
-                    <Can perm={PERMISSIONS.system.roleManage}>
+                    <Can allOf={requireCompanyAll(PERMISSIONS.system.roleManage)}>
                         <section className="flex flex-col gap-2 border-t border-border pt-4">
                             <ConfirmDialog
                                 title="Hapus Jabatan"
