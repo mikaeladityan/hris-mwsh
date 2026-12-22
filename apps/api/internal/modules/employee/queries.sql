@@ -311,6 +311,26 @@ SELECT (count(*) FILTER (WHERE NOT is_resigned))::int AS login_rows,
        (count(*) FILTER (WHERE is_resigned))::int AS resign_rows
 FROM employee_import_rows WHERE batch_id = @batch_id AND state = 'READY';
 
+-- name: ListBatchesToExpire :many
+-- The cleanup job (BR36): the STAGED and SUBMITTED batches whose last update is at or before the cutoff (the run time minus expiry_days).
+-- Oldest first, so a capped page makes progress and the next run takes the rest.
+SELECT id FROM employee_import_batches
+WHERE status IN ('STAGED', 'SUBMITTED')
+  AND updated_at <= @cutoff::timestamptz
+ORDER BY updated_at, id
+LIMIT @row_limit;
+
+-- name: ExpireImportBatch :execrows
+-- One conditional move to EXPIRED (D12): the caller holds the batch row lock and checks the row count. The state and
+-- the age are checked again, so a decision that won the lock first is not overwritten.
+UPDATE employee_import_batches SET status = 'EXPIRED', rows_purged_at = now(), updated_at = now()
+WHERE id = @id AND status IN ('STAGED', 'SUBMITTED')
+  AND updated_at <= @cutoff::timestamptz;
+
+-- name: DeleteStaleImportCredentials :execrows
+-- BR55: the credential files that nobody downloaded within credential_ttl_hours. One statement that reads no ciphertext.
+DELETE FROM employee_import_credentials WHERE created_at <= @cutoff::timestamptz;
+
 -- name: LockImportCredentials :one
 -- The one-time download (BR55): the stored file of the batch, FOR UPDATE, so two parallel calls serialize on the row
 -- and only the first one reads it. Lock order: the batch row (step 0) comes first.

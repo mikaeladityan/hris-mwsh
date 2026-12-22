@@ -163,6 +163,19 @@ func (q *Queries) DeleteImportRowsOfBatch(ctx context.Context, batchID string) (
 	return result.RowsAffected(), nil
 }
 
+const deleteStaleImportCredentials = `-- name: DeleteStaleImportCredentials :execrows
+DELETE FROM employee_import_credentials WHERE created_at <= $1::timestamptz
+`
+
+// BR55: the credential files that nobody downloaded within credential_ttl_hours. One statement that reads no ciphertext.
+func (q *Queries) DeleteStaleImportCredentials(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStaleImportCredentials, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const employeeNumberExists = `-- name: EmployeeNumberExists :one
 SELECT EXISTS (SELECT 1 FROM employees WHERE employee_number = $1) AS found
 `
@@ -173,6 +186,27 @@ func (q *Queries) EmployeeNumberExists(ctx context.Context, employeeNumber strin
 	var found bool
 	err := row.Scan(&found)
 	return found, err
+}
+
+const expireImportBatch = `-- name: ExpireImportBatch :execrows
+UPDATE employee_import_batches SET status = 'EXPIRED', rows_purged_at = now(), updated_at = now()
+WHERE id = $1 AND status IN ('STAGED', 'SUBMITTED')
+  AND updated_at <= $2::timestamptz
+`
+
+type ExpireImportBatchParams struct {
+	ID     string
+	Cutoff pgtype.Timestamptz
+}
+
+// One conditional move to EXPIRED (D12): the caller holds the batch row lock and checks the row count. The state and
+// the age are checked again, so a decision that won the lock first is not overwritten.
+func (q *Queries) ExpireImportBatch(ctx context.Context, arg ExpireImportBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, expireImportBatch, arg.ID, arg.Cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const findImportManagers = `-- name: FindImportManagers :many
@@ -942,6 +976,41 @@ func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfilePa
 		arg.Phone,
 	)
 	return err
+}
+
+const listBatchesToExpire = `-- name: ListBatchesToExpire :many
+SELECT id FROM employee_import_batches
+WHERE status IN ('STAGED', 'SUBMITTED')
+  AND updated_at <= $1::timestamptz
+ORDER BY updated_at, id
+LIMIT $2
+`
+
+type ListBatchesToExpireParams struct {
+	Cutoff   pgtype.Timestamptz
+	RowLimit int32
+}
+
+// The cleanup job (BR36): the STAGED and SUBMITTED batches whose last update is at or before the cutoff (the run time minus expiry_days).
+// Oldest first, so a capped page makes progress and the next run takes the rest.
+func (q *Queries) ListBatchesToExpire(ctx context.Context, arg ListBatchesToExpireParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listBatchesToExpire, arg.Cutoff, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCompanyCodes = `-- name: ListCompanyCodes :many

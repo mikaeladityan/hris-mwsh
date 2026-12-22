@@ -62,23 +62,23 @@ func (w *StartWorker) Work(ctx context.Context, _ *river.Job[StartArgs]) error {
 // businessWIB is Asia/Jakarta: UTC+7 all year, no daylight saving time (J09).
 var businessWIB = time.FixedZone("WIB", 7*60*60)
 
-// startSchedule runs every day at 00:05 WIB, just after the join dates of the new day begin.
-type startSchedule struct{}
+// dailySchedule runs every day at a fixed time in WIB.
+type dailySchedule struct{ hour, minute int }
 
-// Next returns the first 00:05 WIB after current.
-func (startSchedule) Next(current time.Time) time.Time {
+// Next returns the first run time after current.
+func (d dailySchedule) Next(current time.Time) time.Time {
 	local := current.In(businessWIB)
-	next := time.Date(local.Year(), local.Month(), local.Day(), 0, 5, 0, 0, businessWIB)
+	next := time.Date(local.Year(), local.Month(), local.Day(), d.hour, d.minute, 0, 0, businessWIB)
 	if !next.After(local) {
 		next = next.AddDate(0, 0, 1)
 	}
 	return next
 }
 
-// StartSchedule is the schedule of the start job.
-func StartSchedule() river.PeriodicSchedule { return startSchedule{} }
+// StartSchedule is the schedule of the start job: every day at 00:05 WIB, just after the join dates of the new day begin.
+func StartSchedule() river.PeriodicSchedule { return dailySchedule{hour: 0, minute: 5} }
 
-// RegisterJobs adds the start worker and the import publish worker to workers and returns the periodic jobs. The
+// RegisterJobs adds the start worker, the import publish worker, and the import cleanup worker to workers and returns the periodic jobs. The
 // publish job has no periodic entry: the approve call inserts it. cmd/worker passes the result to
 // jobs.NewWorkerClient (J01, J07).
 func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, error) {
@@ -89,10 +89,18 @@ func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, er
 	if err := river.AddWorkerSafely(workers, NewImportPublishWorker(svc)); err != nil {
 		return nil, fmt.Errorf("employee: register import publish worker: %w", err)
 	}
+	if err := river.AddWorkerSafely(workers, NewImportCleanupWorker(svc)); err != nil {
+		return nil, fmt.Errorf("employee: register import cleanup worker: %w", err)
+	}
 	job := river.NewPeriodicJob(
 		StartSchedule(),
 		func() (river.JobArgs, *river.InsertOpts) { return StartArgs{}, nil },
 		&river.PeriodicJobOpts{ID: startJobID},
 	)
-	return []*river.PeriodicJob{job}, nil
+	cleanup := river.NewPeriodicJob(
+		ImportCleanupSchedule(),
+		func() (river.JobArgs, *river.InsertOpts) { return ImportCleanupArgs{}, nil },
+		&river.PeriodicJobOpts{ID: importCleanupJobID},
+	)
+	return []*river.PeriodicJob{job, cleanup}, nil
 }

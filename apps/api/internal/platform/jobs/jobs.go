@@ -32,6 +32,8 @@ const (
 	KindEmployeeStart = "employee_start"
 	// KindEmployeeImportPublish creates the employees of one approved import batch in one transaction (employee BR32).
 	KindEmployeeImportPublish = "employee_import_publish"
+	// KindEmployeeImportCleanup expires the idle import batches and deletes the stale credential files (employee BR36, BR55).
+	KindEmployeeImportCleanup = "employee_import_cleanup"
 	// KindOrganizationJabatanSyncgives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
 	KindOrganizationJabatanSync = "organization_jabatan_sync"
 	// KindOrganizationContractExpiry warns the HR accounts about contracts that end soon (organization BR22).
