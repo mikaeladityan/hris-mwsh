@@ -84,6 +84,9 @@ func TestAC66_AnApprovedBatchOfThreeRowsCreatesThreeEmployeesWithAccountsAndOneP
 	if got.status != "PUBLISHED" || got.created != 3 || got.failedCode != "" {
 		t.Fatalf("batch = %+v, want PUBLISHED with created 3", got)
 	}
+	if !got.purged {
+		t.Fatal("rows_purged_at is empty on a PUBLISHED batch, want the purge time (BR36)")
+	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_batches WHERE id = $1 AND publish_started_at IS NOT NULL AND publish_finished_at IS NOT NULL`, b.id); n != 1 {
 		t.Fatal("the batch holds no publish start and finish time")
 	}
@@ -139,6 +142,9 @@ func TestAC67_ARowThatFailsAtPublishFailsTheWholeBatchAndCreatesNothing(t *testi
 	got := e.batchState(b.id)
 	if got.status != "FAILED" || got.failedCode != "LOCATION_INVALID" || got.failedRow != 3 || got.created != 0 {
 		t.Fatalf("batch = %+v, want FAILED, LOCATION_INVALID, row 3, created 0", got)
+	}
+	if !got.purged {
+		t.Fatal("rows_purged_at is empty on a FAILED batch, want the purge time (BR36)")
 	}
 	e.wantNothingCreated(before, map[string]int{e.companyMDL: counter})
 	line := strings.Join(e.activityLines(), "\n")

@@ -241,14 +241,15 @@ func (e *env) numberOf(email string) string {
 type batchState struct {
 	status, failedCode            string
 	failedRow, created, duplicate int
+	purged                        bool // rows_purged_at is set (BR36: the staged rows are gone)
 }
 
 func (e *env) batchState(id string) batchState {
 	e.t.Helper()
 	var s batchState
 	if err := e.pool.QueryRow(context.Background(), `SELECT status::text, COALESCE(failed_code, ''), COALESCE(failed_row_number, 0),
-			created_count, duplicate_rows FROM employee_import_batches WHERE id = $1`, id).
-		Scan(&s.status, &s.failedCode, &s.failedRow, &s.created, &s.duplicate); err != nil {
+			created_count, duplicate_rows, rows_purged_at IS NOT NULL FROM employee_import_batches WHERE id = $1`, id).
+		Scan(&s.status, &s.failedCode, &s.failedRow, &s.created, &s.duplicate, &s.purged); err != nil {
 		e.t.Fatal(err)
 	}
 	return s

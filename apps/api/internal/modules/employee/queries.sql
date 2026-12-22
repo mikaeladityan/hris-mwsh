@@ -273,7 +273,8 @@ FOR UPDATE;
 
 -- name: TransitionImportBatch :execrows
 -- One conditional move of the state (D12); the caller checks the row count. created_count, failed_code, and
--- failed_row_number change only when given. The time columns follow the target state.
+-- failed_row_number change only when given. The time columns follow the target state. PUBLISHED and FAILED stamp
+-- rows_purged_at: the caller deletes the staged rows in the same transaction (BR36).
 UPDATE employee_import_batches SET
     status = @to_status::employee_import_status,
     created_count = COALESCE(sqlc.narg(created_count)::int, created_count),
@@ -281,6 +282,7 @@ UPDATE employee_import_batches SET
     failed_row_number = COALESCE(sqlc.narg(failed_row_number)::int, failed_row_number),
     publish_started_at = CASE WHEN @to_status::employee_import_status = 'PUBLISHING' THEN now() ELSE publish_started_at END,
     publish_finished_at = CASE WHEN @to_status::employee_import_status IN ('PUBLISHED', 'FAILED') THEN now() ELSE publish_finished_at END,
+    rows_purged_at = CASE WHEN @to_status::employee_import_status IN ('PUBLISHED', 'FAILED') THEN now() ELSE rows_purged_at END,
     updated_at = now()
 WHERE id = @id AND status = @from_status::employee_import_status;
 
