@@ -1,0 +1,112 @@
+# Plan: session persistence (long-lived, secure sessions)
+
+Date: 2026-12-23 · Branch: `feature/session-persistence` (flow §2.0, base `staging`) · Tier: Full
+Modules: [auth](../modules/auth/README.md) (also touches `me`, `user`, `rbac`, `settings`, `notification`, web BFF)
+
+Status: **DRAFT. Not approved.** The Ready stop has not passed: Q1–Q5 of the module README are open. Tasks use the
+assumed defaults (90 days absolute, 30 days idle, soft role change, step-up for end-other-sessions and act-as start,
+stay signed in after a password change). An answer that differs changes T4, T7, T8 only in the numbers named below.
+
+## Change brief
+
+Employees use the installed PWA every day. Today they can be signed out without a security reason: the cookie ends 30 days after sign-in
+(L1), a lost refresh answer revokes the family (L2), Redis loss ends every session (L3), and a password or role change ends the device in use
+(L4, L5). The server also has **no absolute limit**: a stolen family that refreshes lives forever.
+
+This change:
+1. Adds `auth_sessions` (one row per sign-in) with an absolute end, a refresh with an idle limit, and a 60 s grace for the previous refresh token.
+2. Adds the list "Perangkat aktif", remote end, and a step-up password entry (5 min) for dangerous actions.
+3. Keeps the current device signed in on a password change and on a role change; ends other sessions only for a real security event.
+4. Fixes the BFF: no session loss on a transient error, one refresh-and-retry on 401, the cookie `Max-Age` from the absolute end, a forwarded browser user agent, reason notices at sign-in.
+5. Writes the Redis durability requirement (ops).
+
+Design: [README SP-BR1–22](../modules/auth/README.md), [flow.md](../modules/auth/flow.md) → Session persistence, [data.md](../modules/auth/data.md) → Device sessions, [api.md](../modules/auth/api.md).
+Codebase findings: README → `SP Codebase findings`.
+
+Non-goals: MFA, remember-me, new-device alerts, admin "end all sessions of user X", offline attendance queue, device-bound keys (DBSC), a Postgres copy of the BFF session.
+
+## Per position
+
+Solo mode: one developer holds every position. Each boundary is still a hand-off row.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | PENDING | T1–T3 | Ready stop passed (Q1–Q5 answered); `ui.md` written; SA hand-off note | ARC |
+| ARC | PENDING | T4–T6, T14–T15 | Start bundle approved; contract commit with `packages/contract gate` green; hand-off SHA. Records | BE, FE; then QA |
+| BE | PENDING | T7–T10 | `be` tasks in the ledger; Go tests green; security checklist | ARC |
+| FE | PENDING | T11–T13 | `fe` tasks in the ledger; web tests green; security checklist | ARC |
+| QA | PENDING | T16–T19 | CODE review `APPROVED` by another model family; QA report PASS; real-device checks | User |
+
+The full gate runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/auth/README.md` (SP-BR, SP-AC, SP-AB) | `feature-discovery`, `module-documentation` | – | Ready stop recorded after Q1–Q5 | – |
+| T1b | docs | SA | ui | `docs/modules/auth/ui.md`: screen "Perangkat aktif", the step-up dialog, the login notices, the list state when the account has one session | `frontend-design`, `module-documentation` | DS-F, DS-G, DS-M | `ui.md` committed before the plan is approved; wording in Indonesian per DS-W | T1 |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every SP-BR has an SP-AC, every SP-AC with a boundary or negative case | T1b |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note; SA stops | T2 |
+| T4 | contract | ARC | migration, contract | `apps/api/migrations/<NNNNN>_auth_sessions.sql` (table, indexes, CHECKs, backfill per data.md); `packages/contract/openapi/paths/auth.yaml` (`sessionExpiresIn`, 401 codes); `paths/me.yaml` (sessions list, delete, delete-all, reauth; password answers `AuthSession`; `x-guards: step-up`); `components/*.yaml`; the settings catalog entries `auth.session_idle_days`, `auth.session_absolute_days`; the BFF header `X-Client-User-Agent` (api.md → OI3); regenerated Go and TS types (ADR 0032); `packages/shared` form schema for the step-up password | `backend-endpoint`, `backend-database`, `backend-auth` | S01, S05, D01, D11, ADR 0032 | `bun run --cwd packages/contract gate`; `bun run --cwd apps/api gate` (`sqlc diff`); `bun scripts/check-parity.ts --strict`; migration runs forward on a clone and `DROP TABLE` rolls back | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC` before the start bundle: every endpoint has a consumer; ARC re-reads RFC 9700 §4.14.2 and ASVS 5.0 V7 text (marked secondary in the README) and fixes the wording | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Hand-off: contract SHA to BE and FE | T4, T5 |
+| T7 | be | BE | service | `apps/api/internal/modules/auth/{queries.sql,store/,service.go}`: session row at login; idle, absolute, grace, reuse in `Refresh`; `end_reason` at every revoke; cleanup extension; `apps/api/internal/platform/auth/tokens.go` (`EncryptRefresh` takes the expiry); `modules/me/profile.go` (`changePassword`: end others, new session); `modules/user/`, `modules/rbac/account` (revoke sites write `end_reason`; role change stamps only, Q3); settings reader call; reuse notification producer; `device()` reads the forwarded user agent; device label function; tests next to each | `backend-module`, `backend-database`, `backend-testing`, `backend-auth`, `backend-jobs` | A01–A05, D03, D14, S02, S26, J01 | `go test -race` for `modules/auth`, `modules/me`, `modules/user`, `modules/rbac`; SP-AC1–SP-AC4, SP-AC6–SP-AC8, SP-AC10–SP-AC12, SP-AC22 each a named test; a race test for two parallel refreshes (SP-AB12) | T6 |
+| T8 | be | BE | endpoint | `apps/api/internal/modules/me/{routes,handler}*.go` (sessions list, end one, end all others, reauth); `RequireRecentAuth` middleware in `platform/httpx/middleware/`; `ForbidActAs` on the new routes and on act-as start; rate limiters `auth-reauth`, `auth-session-end`; `apps/api/internal/app/app.go` | `backend-endpoint`, `backend-auth`, `backend-testing` | S01, S05, S02 | Each route: 401, 403 (`REAUTH_REQUIRED`, `ACT_AS_BLOCKED`), 404 (IDOR), 422, own-row scope; SP-AC13–SP-AC18; the 429 case (SP-AC16) is a QA black-box case because the limiter is off in test (L190) | T7 |
+| T9 | be | BE | self-review | – | `backend-security-review` | – | Ledger row `self-review BE` with the checklist; evidence `docs/reviews/*-security.md`; `bun run check:security` | T8 |
+| T10 | be | BE | hand-off | – | none (hand-off) | – | Track PR `<branch>-be` → `<branch>`, peer CODE review; merged | T9 |
+| T11 | fe | FE | api-client, BFF | `apps/web/src/lib/session.server.ts`, `session-call.server.ts`, `session-context.server.ts`, `session-guard.server.ts`, `api.server.ts` (forward browser user agent), `features/auth/auth-session.server.ts` (cookie `Max-Age` from `sessionExpiresIn`; store the session of the password answer; transient error keeps the session; 5 s refresh timeout, one retry with the same token; 401 → refresh once → retry once; reason code → notice); `features/me/sessions/` (service, queries, hooks, server functions, `reauth`); the startup Redis policy log line; tests in `apps/web/src/test/` | `frontend-api-client`, `frontend-auth`, `frontend-testing` | FA02, FT02, ADR 0033 | `bun run --cwd apps/web test:logic` for SP-AC9, SP-AC12 (BFF side), SP-AB5; one test per BFF rule of SP-BR16 | T6 |
+| T12 | fe | FE | ui | `apps/web/src/app/(application)/me/sessions/` (thin route), `features/me/sessions/components/`, the step-up dialog, `/login?notice=` texts, the profile menu entry; `docs/DESIGN.md` rules DS-F, DS-M | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-route` | DS-N01–N04, DS-W | `test:ui` for the list, the dialog, and the notices; SP-AC19; before-and-after screenshots only if a redesign track | T1b, T11 |
+| T13 | fe | FE | self-review | – | `frontend-security-review` | – | Ledger row `self-review FE`; evidence file; no token in browser code, no user text in the `notice` URL, redirect list fixed | T12 |
+| T14 | fe | FE | hand-off | – | none (hand-off) | – | Track PR `<branch>-fe` → `<branch>`; merged | T13 |
+| T15 | docs | ARC | records | `docs/modules/auth/` (status `implemented`; fix the stale Prisma and BullMQ wording that this change touches), `docs/prd/README.md` row to `implemented`, `docs/architecture/0039-device-sessions.md` (ADR: device sessions, grace rule, absolute limit, supersedes the session lifetime of ADR 0033 §3), `docs/testing/` Redis durability note, `apps/api/.env.example` if a variable is added, the OpenAPI check | `module-documentation` | – | links resolve; `bun run --cwd packages/contract gate`; committed before the CODE branch review | T10, T14 |
+| T16 | qa | QA | black box | `docs/qa/2026-12-23-session-persistence.md` → Black box: one case per SP-AC; **real iPhone (iOS 17+) and Android Chrome PWA, 8-day return (SP-AC20)**; Redis restart (SP-AC21); the 429 case (SP-AC16); two BFF instances (SP-AB12) | `frontend-testing`, `backend-testing` | – | Every row PASS or a recorded finding | T15 |
+| T17 | qa | QA | white box | `docs/qa/2026-12-23-session-persistence.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One row per SP-BR; no open high or medium finding | T16 |
+| T18 | qa | QA | self-review | – | none (QA checklist) | – | Ledger row `self-review QA`; CODE review by another model family `APPROVED` | T17 |
+| T19 | qa | QA | hand-off | `docs/qa/2026-12-23-session-persistence.md` → Sign-off | none (hand-off) | – | QA sign-off; `branch-finish`; end stop to the user | T18 |
+
+Notes:
+- N1 (rollout order): deploy the API first. The new login answer field `sessionExpiresIn` is additive, and the BFF falls back to `refreshTokenExpiresIn` when it is absent.
+  Deploy the BFF second. The password route answer change needs both sides in one release: BE and FE merge together (contract lock, flow §6.2).
+- N2 (existing sessions): the backfill gives every live family a row with `absolute_expires_at` = `started_at` + the current limit. A family older than the limit ends at its next refresh.
+  Announce this to the employees of the first deployment: sessions older than 90 days sign in once.
+- N3 (ops, not code): the Redis durability requirement (SP-BR18) is a deployment check before the release. Owner: user. Blocks: the release, not the build.
+- N4 (security): the grace time is accepted risk R1. The ADR records it. Lowering the 60 s needs no migration.
+- N5: T4 must not edit a `*.gen.*` file by hand. The BFF header name is an ARC decision.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | PENDING | `feature/session-persistence` | `apps/api/migrations/`, `packages/contract/openapi/`, the generated files, `packages/shared/src/auth/` or `me/` (form schema) | `apps/api/internal/modules/`, `apps/web/` |
+| be | PENDING | `feature/session-persistence-be` | `apps/api/internal/modules/{auth,me,user,rbac}/`, `apps/api/internal/platform/{auth,httpx/middleware}/`, `apps/api/internal/app/app.go` | `apps/web/`, `packages/` |
+| fe | PENDING | `feature/session-persistence-fe` | `apps/web/src/lib/`, `apps/web/src/features/{auth,me}/`, `apps/web/src/app/(application)/me/`, `apps/web/src/test/`, `apps/web/src/routeTree.gen.ts` | `apps/api/`, `packages/` |
+| docs | plan owner | `feature/session-persistence` | `docs/modules/auth/`, `docs/prd/README.md`, `docs/architecture/`, the plan ledger | `apps/`, `packages/` |
+| qa | PENDING | `feature/session-persistence` | `docs/qa/2026-12-23-session-persistence.md`, `docs/reviews/` | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `PENDING`
+- Orchestrator: `PENDING`
+- Doc author: `claude:claude-sonnet-5-5` (Orca worker, this draft)
+- Doc reviewer: `PENDING` (another model family; the auth change touches security, so this review is required)
+- Main executor: `PENDING`
+- Parallel executors: `be = PENDING; fe = PENDING`
+- Code reviewer: `PENDING`
+- Review cap: `PENDING`
+- Finish: `PENDING`
+- GitHub tracking: `PENDING`
+- Team mode: `solo` (`bun run team:whoami`, 2026-12-23)
+- Positions: `SA=PENDING; ARC=PENDING; BE=PENDING; FE=PENDING; QA=PENDING` (solo: the one developer)
+- QA report: `docs/qa/2026-12-23-session-persistence.md`
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| discovery | T1 | claude:sonnet-5-5 | `b7bc70d9` → `c5e2c147` | docs only | – | README `SP` sections |
+| design | – (flow, data, api; `ui.md` still open in T1b) | claude:sonnet-5-5 | `c5e2c147` → `4f96e59e` | docs only | – | flow.md, data.md, api.md |
