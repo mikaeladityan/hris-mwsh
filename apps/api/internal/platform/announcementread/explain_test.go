@@ -136,8 +136,16 @@ func TestExplainOwnListWithACursor(t *testing.T) {
 		if strings.Contains(plan, "Sort Method: external") {
 			t.Errorf("%s: the sort spills to disk", name)
 		}
-		if strings.Contains(plan, "Sort Method: quicksort") {
+		// The sort must be a top-N heapsort under the Limit node: it keeps only the rows of the page. Any other method
+		// (quicksort, for example) sorts every own row (qt14-F1).
+		if !strings.Contains(plan, "Sort Method: top-N heapsort") {
+			t.Errorf("%s: no top-N heapsort in the plan", name)
+		}
+		if strings.Contains(plan, "Sort Method: quicksort") || strings.Contains(plan, "Sort Method: external") {
 			t.Errorf("%s: the whole feed is sorted; want a top-N sort", name)
+		}
+		if limit, sort := strings.Index(plan, "Limit "), strings.Index(plan, "Sort  "); limit < 0 || sort < limit {
+			t.Errorf("%s: the Sort node is not below a Limit node", name)
 		}
 	}
 }

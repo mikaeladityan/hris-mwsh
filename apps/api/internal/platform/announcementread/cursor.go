@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
 	"time"
 )
 
@@ -33,7 +35,11 @@ func decodeCursor(text string) (cursor, bool) {
 	var c cursor
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil || dec.More() {
+	if err := dec.Decode(&c); err != nil {
+		return cursor{}, false
+	}
+	// A second decode must reach the end. More() is not enough: it ignores a closing bracket or brace (qc11-F1).
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return cursor{}, false
 	}
 	if (c.Pending != 0 && c.Pending != 1) || c.ID == "" || len(c.ID) > maxCursorIDLength {

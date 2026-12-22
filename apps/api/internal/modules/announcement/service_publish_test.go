@@ -139,6 +139,22 @@ func TestPublishRefusesADisplayEndInThePast(t *testing.T) {
 	}
 }
 
+// A display end that is really in the past (before the clock of the service) is refused the same way (qt10-F1).
+func TestPublishRefusesADisplayEndBeforeTheClock(t *testing.T) {
+	s := newPEnv(t, nil)
+	s.employeeIn(s.company)
+	in := s.input()
+	end := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC) // one hour before the clock of the service
+	in.DisplayEndsAt = &end
+	ref := s.mustCreate(in)
+
+	_, err := s.svc.Publish(s.ctx, ref.AnnouncementID, 1, "key-before")
+	wantFieldIssue(t, err, "display_ends_at")
+	if s.status(ref.VersionID) != "DRAFT" || s.recipientsFixed(ref.AnnouncementID) || s.notifyJobs() != 0 {
+		t.Fatal("a refused publish left a trace")
+	}
+}
+
 // BR14, S11: the same key and payload replay the stored result with no second effect; another payload answers 409;
 // the key is case-insensitive.
 func TestPublishReplaysTheSameKeyAndRefusesAnotherPayload(t *testing.T) {

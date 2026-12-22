@@ -230,15 +230,20 @@ func TestMalformedCursorAndTakeAnswer422(t *testing.T) {
 	p := e.employee()
 	enc := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	for name, cursor := range map[string]string{
-		"not base64":       "!!!",
-		"not json":         enc("not json"),
-		"unknown field":    enc(`{"p":1,"t":1,"i":"x","extra":1}`),
-		"bad pending":      enc(`{"p":2,"t":1,"i":"x"}`),
-		"empty id":         enc(`{"p":1,"t":1,"i":""}`),
-		"long id":          enc(`{"p":1,"t":1,"i":"` + strings.Repeat("x", 65) + `"}`),
-		"trailing value":   enc(`{"p":1,"t":1,"i":"x"}{"p":1}`),
-		"padded base64":    base64.URLEncoding.EncodeToString([]byte(`{"p":1,"t":1,"i":"x"}`)) + "=",
-		"wrong field type": enc(`{"p":"1","t":1,"i":"x"}`),
+		"not base64":     "!!!",
+		"not json":       enc("not json"),
+		"unknown field":  enc(`{"p":1,"t":1,"i":"x","extra":1}`),
+		"bad pending":    enc(`{"p":2,"t":1,"i":"x"}`),
+		"empty id":       enc(`{"p":1,"t":1,"i":""}`),
+		"long id":        enc(`{"p":1,"t":1,"i":"` + strings.Repeat("x", 65) + `"}`),
+		"trailing value": enc(`{"p":1,"t":1,"i":"x"}{"p":1}`),
+		// More() ignores a closing bracket, so these slipped past the first check (qc11-F1).
+		"trailing brace":        enc(`{"p":1,"t":1,"i":"x"}}`),
+		"trailing bracket":      enc(`{"p":1,"t":1,"i":"x"}]`),
+		"trailing second value": enc(`{"p":0,"t":1,"i":"id"} {}`),
+		"trailing text":         enc(`{"p":1,"t":1,"i":"x"} x`),
+		"padded base64":         base64.URLEncoding.EncodeToString([]byte(`{"p":1,"t":1,"i":"x"}`)) + "=",
+		"wrong field type":      enc(`{"p":"1","t":1,"i":"x"}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := e.svc.List(context.Background(), p.accountID, announcementread.ListInput{Cursor: cursor})

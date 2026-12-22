@@ -111,7 +111,7 @@ func paging(page, take int) (limit, offset int, err error) {
 		return 0, 0, issue("too_small", "Halaman minimal 1", "page")
 	case take < 1 || take > maxTake:
 		return 0, 0, issue("invalid_range", fmt.Sprintf("Jumlah baris harus 1 sampai %d", maxTake), "take")
-	case page*take > maxWindow:
+	case page > maxWindow/take: // a division, so a huge page never overflows the product (qc09-F1)
 		return 0, 0, issue("invalid_range", fmt.Sprintf("Jendela halaman melebihi %d baris", maxWindow), "page")
 	}
 	return take, (page - 1) * take, nil

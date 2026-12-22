@@ -1,6 +1,7 @@
 package announcement_test
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -252,6 +253,9 @@ func TestListValidatesItsQueryAndSorts(t *testing.T) {
 		{announcement.ListQuery{SortOrder: "sideways"}, "sortOrder"},
 		{announcement.ListQuery{Take: 501}, "take"},
 		{announcement.ListQuery{Page: 21, Take: 500}, "page"},
+		// page * take must not wrap around: these values overflow int64 when multiplied (qc09-F1).
+		{announcement.ListQuery{Page: math.MaxInt, Take: 500}, "page"},
+		{announcement.ListQuery{Page: math.MaxInt/2 + 1, Take: 2}, "page"},
 		{announcement.ListQuery{Status: "SUPERSEDED"}, "status"},
 	} {
 		_, err := s.svc.List(s.ctx, c.q)

@@ -43,6 +43,8 @@ func TestCheckBodyVectors(t *testing.T) {
 		{"target of exactly 2048 characters", "[a](" + target(2048) + ")", true},
 		{"no host", "[a](https://)", false},
 		{"no host before a path", "[a](https:///path)", false},
+		{"no host before a query", "[a](https://?x)", false},
+		{"no host before a fragment", "[a](https://#x)", false},
 		{"upper-case scheme is not https", "[a](HTTPS://x.id)", false},
 		{"control character in the target", "[a](https://x.id/a\tb)", false},
 		{"newline in the target", "[a](https://x.id/a\nb)", false},

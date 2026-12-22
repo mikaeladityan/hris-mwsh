@@ -103,7 +103,14 @@ func TestAcknowledgeWithAWrongHashAnswers409(t *testing.T) {
 	e := newEnv(t)
 	p := e.employee()
 	id, version := e.published(base, true, nil, p)
-	for _, hash := range []string{strings.Repeat("a", 64), "", strings.ToUpper(e.versionHash(version))} {
+	// The stored hash is lower-case hex (check content_hash_format_check). The upper-case form must differ from it, or the
+	// case would test nothing (qt13-F1).
+	stored := e.versionHash(version)
+	upper := strings.ToUpper(stored)
+	if upper == stored {
+		t.Fatalf("the hash %s has no letter; the upper-case case needs one", stored)
+	}
+	for _, hash := range []string{strings.Repeat("a", 64), "", upper} {
 		_, err := e.svc.Acknowledge(ctxOf(p), p.accountID, id, announcementread.AckInput{VersionID: version, ContentHash: hash})
 		wantNotCurrent(t, err, version, 1)
 	}
