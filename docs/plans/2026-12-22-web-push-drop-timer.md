@@ -45,3 +45,5 @@ Modules: `-` (web-push test only)
 ## Record
 
 Lessons: L589
+| review-CODE | r1 | codex:gpt-6-luna medium | `63190b1` | full diff | REVISE | bf1-F1 rejected with evidence |
+| review-CODE | r2 | codex:gpt-6-luna medium | `63190b1` | bf1-F1 confirmation | APPROVED | `docs/reviews/2026-12-22-web-push-drop-timer-code.md` |
