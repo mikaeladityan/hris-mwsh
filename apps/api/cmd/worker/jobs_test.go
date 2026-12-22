@@ -15,7 +15,16 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 )
+
+// BR42: the worker builds a sender only when the VAPID settings are present.
+func TestBuildPushSenderIsNilWithoutVAPIDSettings(t *testing.T) {
+	sender, err := buildPushSender(config.Config{})
+	if err != nil || sender != nil {
+		t.Fatalf("sender = %v, err = %v, want nil and nil while push is off", sender, err)
+	}
+}
 
 func TestMain(m *testing.M) {
 	os.Exit(dbtest.Run(m, "cmdworker"))
@@ -35,7 +44,7 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.Config{RefreshTokenRetentionDays: 30}
-	workers, periodic, err := buildJobs(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	workers, periodic, err := buildJobs(cfg, pool, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +71,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		{"activity log cleanup", activitylog.CleanArgs{Days: 400, ActorEmail: "a@example.test"}, false},
 		{"settings step escalation", settings.StepEscalationArgs{ChangeID: "c1", StepOrder: 1}, false},
 		{"settings expiry", settings.ExpireChangesArgs{}, false},
+		{"push fan-out", notify.FanoutArgs{NotificationIDs: []string{"n1"}}, false},
+		{"push send", notify.SendArgs{NotificationID: "n1", SubscriptionID: "s1"}, false},
 		{"a kind nobody registered", strangerArgs{}, true},
 	} {
 		sp, err := tx.Begin(ctx)

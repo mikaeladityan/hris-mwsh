@@ -10,12 +10,15 @@
 package settings
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
 	"sort"
 	"unicode/utf8"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // keyPattern is the CHECK of settings_parameters.key (data.md). Processes and templates use it too.
@@ -84,6 +87,9 @@ type Parameter struct {
 	// Sensitive makes every change go through an approval workflow (BR14).
 	Sensitive   bool
 	ScopeLevels []ScopeLevel
+	// FirstValue is optional. The catalog sync writes it once as a global version from the sync day,
+	// when the key has no version. A sensitive key cannot have one: its change needs approval (BR14).
+	FirstValue json.RawMessage
 }
 
 // TemplateKind is the kind of a template (enum template_kind).
@@ -140,7 +146,8 @@ func NewRegistry() *Registry {
 }
 
 // AddParameter adds an entry. It refuses a zero key, a duplicate key, an unknown value type or
-// scope level, no scope level, and no value schema.
+// scope level, no scope level, no value schema, a first value on a sensitive key, and a first value
+// that breaks the value schema.
 func (r *Registry) AddParameter(p Parameter) error {
 	name := p.Key.String()
 	switch {
@@ -160,7 +167,40 @@ func (r *Registry) AddParameter(p Parameter) error {
 			return fmt.Errorf("settings: key %q has unknown scope level %q", name, l)
 		}
 	}
+	if len(p.FirstValue) > 0 {
+		if p.Sensitive {
+			return fmt.Errorf("settings: key %q is sensitive and cannot have a first value", name)
+		}
+		if err := checkFirstValue(name, p.ValueSchema, p.FirstValue); err != nil {
+			return err
+		}
+	}
 	r.parameters[name] = p
+	return nil
+}
+
+// checkFirstValue refuses a first value that is not JSON or that breaks the value schema.
+func checkFirstValue(name string, schema, value json.RawMessage) error {
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schema))
+	if err != nil {
+		return fmt.Errorf("settings: key %q has a value schema that is not valid JSON: %w", name, err)
+	}
+	const resource = "urn:catalog:first-value-schema"
+	compiler := jsonschema.NewCompiler()
+	if err := compiler.AddResource(resource, doc); err != nil {
+		return fmt.Errorf("settings: key %q has a value schema that is refused: %w", name, err)
+	}
+	compiled, err := compiler.Compile(resource)
+	if err != nil {
+		return fmt.Errorf("settings: key %q has a value schema that does not compile: %w", name, err)
+	}
+	instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(value))
+	if err != nil {
+		return fmt.Errorf("settings: key %q has a first value that is not valid JSON: %w", name, err)
+	}
+	if err := compiled.Validate(instance); err != nil {
+		return fmt.Errorf("settings: the first value of key %q breaks its value schema: %w", name, err)
+	}
 	return nil
 }
 

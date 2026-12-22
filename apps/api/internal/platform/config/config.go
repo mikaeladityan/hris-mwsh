@@ -3,8 +3,12 @@
 package config
 
 import (
+	"bytes"
+	"crypto/ecdh"
+	"encoding/base64"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -66,7 +70,17 @@ type Config struct {
 	S3Endpoint        string `env:"S3_ENDPOINT"`
 	// S3PresignedTTLSec is the life of a signed download URL.
 	S3PresignedTTLSec int `env:"S3_PRESIGNED_TTL_SEC" envDefault:"3600"`
+
+	// VAPID identifies the application server to a push service (RFC 8292, BR42). The keys are a
+	// base64url P-256 pair. The subject is a mailto: or https: URI. All three empty means push is off:
+	// use PushEnabled. Some set and some empty stops Load. Never log the keys (S03).
+	VAPIDPublicKey  string `env:"VAPID_PUBLIC_KEY"`
+	VAPIDPrivateKey string `env:"VAPID_PRIVATE_KEY"`
+	VAPIDSubject    string `env:"VAPID_SUBJECT"`
 }
+
+// PushEnabled reports whether the VAPID settings are present. Load has already checked them.
+func (c Config) PushEnabled() bool { return c.VAPIDPublicKey != "" }
 
 const minBFFSecretLen = 32
 
@@ -134,7 +148,61 @@ func (c Config) validate() error {
 	if c.S3PresignedTTLSec <= 0 {
 		return fmt.Errorf("S3_PRESIGNED_TTL_SEC must be positive")
 	}
+	return c.validateVAPID()
+}
+
+// validateVAPID checks the three VAPID variables together (BR42). No message holds a key value.
+func (c Config) validateVAPID() error {
+	set := 0
+	for _, v := range []string{c.VAPIDPublicKey, c.VAPIDPrivateKey, c.VAPIDSubject} {
+		if v != "" {
+			set++
+		}
+	}
+	switch set {
+	case 0:
+		return nil
+	case 3:
+	default:
+		return fmt.Errorf("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT must be all set or all empty")
+	}
+	pub, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(c.VAPIDPublicKey, "="))
+	if err != nil {
+		return fmt.Errorf("VAPID_PUBLIC_KEY must be base64url")
+	}
+	priv, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(c.VAPIDPrivateKey, "="))
+	if err != nil {
+		return fmt.Errorf("VAPID_PRIVATE_KEY must be base64url")
+	}
+	privateKey, err := ecdh.P256().NewPrivateKey(priv)
+	if err != nil {
+		return fmt.Errorf("VAPID_PRIVATE_KEY must be a P-256 private key of 32 bytes")
+	}
+	if _, err := ecdh.P256().NewPublicKey(pub); err != nil {
+		return fmt.Errorf("VAPID_PUBLIC_KEY must be an uncompressed P-256 public key of 65 bytes")
+	}
+	if !bytes.Equal(privateKey.PublicKey().Bytes(), pub) {
+		return fmt.Errorf("VAPID_PUBLIC_KEY does not belong to VAPID_PRIVATE_KEY")
+	}
+	if !validVAPIDSubject(c.VAPIDSubject) {
+		return fmt.Errorf("VAPID_SUBJECT must be a mailto: or https: URI")
+	}
 	return nil
+}
+
+// validVAPIDSubject accepts mailto:<address> and https://<host>[/path] (RFC 8292 §2.1).
+func validVAPIDSubject(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil {
+		return false
+	}
+	switch u.Scheme {
+	case "mailto":
+		return u.Opaque != "" && strings.Contains(u.Opaque, "@")
+	case "https":
+		return u.Host != ""
+	}
+	return false
 }
 
 // defaultCORSOrigins is the default of CORS_ORIGINS in the TypeScript API.
