@@ -432,6 +432,30 @@ func TestVersionOfACompanyOutOfScopeIsHidden_PAC11(t *testing.T) {
 	}
 }
 
+// BR18, P-AC11 (review qc06-F1): the scope check runs on the existing audience before the audience rows change, and
+// the replacement audience is checked too. A narrow actor can neither take over a version of another company by
+// replacing its audience nor move its own version into another company. Neither attempt changes a row.
+func TestUpdateChecksTheExistingAndTheReplacementAudience_PAC11(t *testing.T) {
+	e := newEnv(t)
+	onlyB := e.draft("Hanya B", e.companyB)
+	onlyA := e.draft("Hanya A", e.companyA)
+
+	_, err := e.svc.UpdateVersion(e.as(e.scopedA), onlyB.ID, privacynotice.UpdateVersionInput{CompanyIDs: []string{e.companyA}, Title: ptr("Diambil")})
+	wantApp(t, err, 404, "")
+	_, err = e.svc.UpdateVersion(e.as(e.scopedA), onlyA.ID, privacynotice.UpdateVersionInput{CompanyIDs: []string{e.companyA, e.companyB}, Title: ptr("Dipindah")})
+	wantApp(t, err, 404, "")
+
+	if got := queryString(t, e.pool, `SELECT title FROM privacy_notice_versions WHERE id = $1`, onlyB.ID); got != "Hanya B" {
+		t.Fatalf("title of the version of company B = %q, want it unchanged", got)
+	}
+	if got := queryString(t, e.pool, `SELECT string_agg(company_id, ',' ORDER BY company_id) FROM privacy_notice_version_companies WHERE version_id = $1`, onlyB.ID); got != e.companyB {
+		t.Fatalf("audience of the version of company B = %q, want %q", got, e.companyB)
+	}
+	if got := queryString(t, e.pool, `SELECT title FROM privacy_notice_versions WHERE id = $1`, onlyA.ID); got != "Hanya A" {
+		t.Fatalf("title of the version of company A = %q, want it unchanged", got)
+	}
+}
+
 // BR8, BR18, P-AC11: an empty audience is not "all companies". A version with no audience row (a defect state: BR8
 // needs one company) is hidden from an actor with a narrow scope on read, write, delete, and in the list. Only the
 // all scope sees it.
