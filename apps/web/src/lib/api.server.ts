@@ -126,8 +126,47 @@ export function createApiClient(deps: ApiClientDeps) {
       const data = payload && typeof payload === "object" && "data" in payload ? payload.data : payload;
       return data as SuccessOf<Operation<P, M>>;
     },
+
+    // ── Raw response (T25: the CSV downloads of the employee import) ──
+    // Same allowlist, same origin check, same credentials as `call()`. The body is not parsed, so a file streams through.
+    /**
+     * Call one operation and return the `Response` with its body unread. A non-2xx answer throws `ApiClientError`
+     * with the JSON error body, like `call()`.
+     */
+    async callRaw<P extends ApiPath, M extends MethodsOf<P>>(
+      path: P,
+      method: M,
+      options: RawCallOptions<P, M>,
+    ): Promise<Response> {
+      if (typeof path !== "string" || !isApiPath(path)) throw new ApiPathError("Path is not in the API contract");
+      if (!apiPathAllows(path, method)) throw new ApiPathError("Method is not defined for this path");
+
+      const url = new URL(
+        `${fillPath(path, options.params as Record<string, unknown> | undefined)}${toQueryString(options.query as Record<string, unknown> | undefined)}`,
+        apiOrigin,
+      );
+      if (url.origin !== apiOrigin) throw new ApiPathError("URL leaves the API origin");
+
+      const headers = new Headers({ Accept: "text/csv, application/json", [BFF_SECRET_HEADER]: deps.bffSecret });
+      if (isIP(options.clientIp) !== 0) headers.set(BFF_CLIENT_IP_HEADER, options.clientIp);
+      if (options.accessToken) headers.set("Authorization", `Bearer ${options.accessToken}`);
+
+      const response = await doFetch(url.toString(), {
+        method: method.toUpperCase(),
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (response.ok) return response;
+
+      const payload: unknown = await response.json().catch(() => null);
+      throw new ApiClientError(response.status, errorMessage(payload, response.status), payload);
+    },
   };
 }
+
+/** The options of `callRaw`: no request body, because a download sends none. */
+export type RawCallOptions<P extends ApiPath, M extends MethodsOf<P>> = Omit<CallOptions<P, M>, "body" | "formData">;
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 

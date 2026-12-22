@@ -6,7 +6,13 @@ import { readServerEnv, type ServerEnv } from "@/lib/app-env";
 import { createApiClient, resolveClientIp, type ApiClient, type MethodsOf, type SuccessData } from "@/lib/api.server";
 import type { ApiPath } from "@/lib/api-paths";
 import type { BffResult, Wire } from "@/lib/bff-result";
-import { callAsSession, type SessionCallContext, type SessionCallDeps, type SessionCallOptions } from "@/lib/session-call.server";
+import {
+  callAsSession,
+  type RawSessionCallDeps,
+  type SessionCallContext,
+  type SessionCallDeps,
+  type SessionCallOptions,
+} from "@/lib/session-call.server";
 import {
   createSessionStore,
   requireSession,
@@ -57,6 +63,13 @@ export const writeSessionCookie = (id: string, maxAgeSeconds: number): void =>
 export const clearSessionCookie = (): void => deleteCookie(SESSION_COOKIE, SESSION_COOKIE_OPTIONS);
 
 export const sessionCallDeps = (): SessionCallDeps => ({
+  api: apiClient(),
+  store: sessionStore(),
+  cookies: { write: writeSessionCookie, clear: clearSessionCookie },
+});
+
+/** The deps of `callRawAsSession` (the CSV downloads of the employee import). */
+export const rawSessionCallDeps = (): RawSessionCallDeps => ({
   api: apiClient(),
   store: sessionStore(),
   cookies: { write: writeSessionCookie, clear: clearSessionCookie },

@@ -1,7 +1,7 @@
 // The call of a server function to the API in the name of the session (ADR 0033 §1, §3, §7, §8). No framework import:
 // `session-context.server.ts` builds the deps (Redis store, API client, cookie I/O), so every rule here has a test.
 import { ACCOUNT_INACTIVE_MESSAGE, ApiClientError } from "@/lib/api-error";
-import type { ApiClient, CallOptions, MethodsOf, SuccessData } from "@/lib/api.server";
+import type { ApiClient, CallOptions, MethodsOf, RawCallOptions, SuccessData } from "@/lib/api.server";
 import type { ApiPath } from "@/lib/api-paths";
 import { ACT_AS_ENDED_CODE, type BffFailure, type BffResult, type Json } from "@/lib/bff-result";
 import type { SessionData, SessionStore } from "@/lib/session.server";
@@ -12,6 +12,9 @@ export type SessionCallDeps = {
   cookies: { write(id: string, maxAgeSeconds: number): void; clear(): void };
   now?: () => number;
 };
+
+/** The deps that the session state needs (the store and the cookie), without the API client. */
+type SessionStateDeps = Omit<SessionCallDeps, "api">;
 
 /** What `requireSessionMiddleware` puts in the context of a server function. */
 export type SessionCallContext = { sessionId: string; session: SessionData; clientIp: string };
@@ -31,13 +34,13 @@ const failure = (error: ApiClientError): BffFailure => ({
 });
 
 /** Saves `data` under a new session ID, deletes the old key, and sets the cookie of the new ID (ADR 0033 §7). */
-async function rotate(deps: SessionCallDeps, ctx: SessionCallContext, data: SessionData): Promise<void> {
+async function rotate(deps: SessionStateDeps, ctx: SessionCallContext, data: SessionData): Promise<void> {
   const now = deps.now?.() ?? Date.now();
   const id = await deps.store.rotate(ctx.sessionId, data);
   deps.cookies.write(id, Math.max(1, Math.ceil((data.refreshExpiresAt - now) / 1000)));
 }
 
-async function endSessionOnServer(deps: SessionCallDeps, ctx: SessionCallContext): Promise<void> {
+async function endSessionOnServer(deps: SessionStateDeps, ctx: SessionCallContext): Promise<void> {
   await deps.store.destroy(ctx.sessionId);
   deps.cookies.clear();
 }
@@ -49,7 +52,7 @@ const withoutActAs = (session: SessionData): SessionData => {
 
 /** Turns an API failure into a value, and ends the session state that the failure proves dead. Other errors rethrow. */
 async function settleFailure(
-  deps: SessionCallDeps,
+  deps: SessionStateDeps,
   ctx: SessionCallContext,
   error: unknown,
   keepSessionOn401 = false,
@@ -95,6 +98,36 @@ export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
     return { ok: true, data };
   } catch (error) {
     return settleFailure(deps, ctx, error, keepSessionOn401);
+  }
+}
+
+// ── Raw response (T25: the CSV downloads of the employee import) ──
+export type RawSessionCallDeps = SessionStateDeps & { api: Pick<ApiClient, "callRaw"> };
+export type RawSessionCallOptions<P extends ApiPath, M extends MethodsOf<P>> = Omit<RawCallOptions<P, M>, "accessToken" | "clientIp">;
+export type RawBffResult = { ok: true; response: Response } | BffFailure;
+
+/**
+ * One API call that returns the `Response` with its body unread. The session rules are those of `callAsSession`:
+ * the effective token, the client IP, and the end of a session that a 401 proves dead. A failure is a value.
+ */
+export async function callRawAsSession<P extends ApiPath, M extends MethodsOf<P>>(
+  deps: RawSessionCallDeps,
+  ctx: SessionCallContext,
+  path: P,
+  method: M,
+  options: RawSessionCallOptions<P, M> & { tokenKind?: "own" | "effective" } = {} as RawSessionCallOptions<P, M>,
+): Promise<RawBffResult> {
+  const { tokenKind = "effective", ...callOptions } = options;
+  const accessToken = tokenKind === "own" ? ctx.session.accessToken : effectiveToken(ctx.session);
+  try {
+    const response = await deps.api.callRaw(path, method, {
+      ...(callOptions as RawSessionCallOptions<P, M>),
+      accessToken,
+      clientIp: ctx.clientIp,
+    } as RawCallOptions<P, M>);
+    return { ok: true, response };
+  } catch (error) {
+    return settleFailure(deps, ctx, error);
   }
 }
 

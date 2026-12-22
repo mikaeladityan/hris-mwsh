@@ -23,6 +23,9 @@ import { Route as applicationSettingsIndexRouteImport } from './app/(application
 import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
+import { Route as ApiFilesEmployeeImportRouteImport } from './app/api/files/employee-import'
+import { Route as ApiFilesEmployeeImportCredentialsRouteImport } from './app/api/files/employee-import-credentials'
+import { Route as ApiFilesEmployeeImportTemplateRouteImport } from './app/api/files/employee-import-template'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationEmployeeImportIndexRouteImport } from './app/(application)/employee/import/index'
@@ -120,6 +123,23 @@ const ApiFilesAvatarRoute = ApiFilesAvatarRouteImport.update({
   path: '/api/files/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFilesEmployeeImportRoute = ApiFilesEmployeeImportRouteImport.update({
+  id: '/api/files/employee-import',
+  path: '/api/files/employee-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesEmployeeImportCredentialsRoute =
+  ApiFilesEmployeeImportCredentialsRouteImport.update({
+    id: '/api/files/employee-import-credentials',
+    path: '/api/files/employee-import-credentials',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiFilesEmployeeImportTemplateRoute =
+  ApiFilesEmployeeImportTemplateRouteImport.update({
+    id: '/api/files/employee-import-template',
+    path: '/api/files/employee-import-template',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiFilesSignatureRoute = ApiFilesSignatureRouteImport.update({
   id: '/api/files/signature',
   path: '/api/files/signature',
@@ -250,6 +270,9 @@ export interface FileRoutesByFullPath {
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/employee/': typeof applicationEmployeeIndexRoute
@@ -284,6 +307,9 @@ export interface FileRoutesByTo {
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/employee': typeof applicationEmployeeIndexRoute
@@ -321,6 +347,9 @@ export interface FileRoutesById {
   '/(application)/master-data/$list': typeof applicationMasterDataListRoute
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
+  '/api/files/employee-import': typeof ApiFilesEmployeeImportRoute
+  '/api/files/employee-import-credentials': typeof ApiFilesEmployeeImportCredentialsRoute
+  '/api/files/employee-import-template': typeof ApiFilesEmployeeImportTemplateRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/employee/': typeof applicationEmployeeIndexRoute
@@ -358,6 +387,9 @@ export interface FileRouteTypes {
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/api/files/avatar'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
     | '/api/files/signature'
     | '/activity-log/'
     | '/employee/'
@@ -392,6 +424,9 @@ export interface FileRouteTypes {
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/api/files/avatar'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
     | '/api/files/signature'
     | '/activity-log'
     | '/employee'
@@ -428,6 +463,9 @@ export interface FileRouteTypes {
     | '/(application)/master-data/$list'
     | '/(application)/master-data/contract-types'
     | '/api/files/avatar'
+    | '/api/files/employee-import'
+    | '/api/files/employee-import-credentials'
+    | '/api/files/employee-import-template'
     | '/api/files/signature'
     | '/(application)/activity-log/'
     | '/(application)/employee/'
@@ -460,6 +498,9 @@ export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
+  ApiFilesEmployeeImportRoute: typeof ApiFilesEmployeeImportRoute
+  ApiFilesEmployeeImportCredentialsRoute: typeof ApiFilesEmployeeImportCredentialsRoute
+  ApiFilesEmployeeImportTemplateRoute: typeof ApiFilesEmployeeImportTemplateRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
 }
 
@@ -561,6 +602,27 @@ declare module '@tanstack/react-router' {
       path: '/api/files/avatar'
       fullPath: '/api/files/avatar'
       preLoaderRoute: typeof ApiFilesAvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/employee-import': {
+      id: '/api/files/employee-import'
+      path: '/api/files/employee-import'
+      fullPath: '/api/files/employee-import'
+      preLoaderRoute: typeof ApiFilesEmployeeImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/employee-import-credentials': {
+      id: '/api/files/employee-import-credentials'
+      path: '/api/files/employee-import-credentials'
+      fullPath: '/api/files/employee-import-credentials'
+      preLoaderRoute: typeof ApiFilesEmployeeImportCredentialsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/employee-import-template': {
+      id: '/api/files/employee-import-template'
+      path: '/api/files/employee-import-template'
+      fullPath: '/api/files/employee-import-template'
+      preLoaderRoute: typeof ApiFilesEmployeeImportTemplateRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/files/signature': {
@@ -808,6 +870,10 @@ const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
+  ApiFilesEmployeeImportRoute: ApiFilesEmployeeImportRoute,
+  ApiFilesEmployeeImportCredentialsRoute:
+    ApiFilesEmployeeImportCredentialsRoute,
+  ApiFilesEmployeeImportTemplateRoute: ApiFilesEmployeeImportTemplateRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
 }
 export const routeTree = rootRouteImport
