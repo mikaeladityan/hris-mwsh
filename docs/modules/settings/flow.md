@@ -221,5 +221,5 @@ sequenceDiagram
 5. One run per list (BR52): the River unique args hold the list key; a second execute of the same list while `queued` or `active` answers 409. A job that fails keeps its result; the next run starts clean.
 6. The job is idempotent: a retry reads the same rows from the cache and counts a record that an earlier attempt wrote as `skipped` in mode `skip`, and as `updated` with no change in mode `update`. The counts of a retried job therefore describe the last attempt only; the status says `attempts_made`.
 7. When the cache is gone at job start (time to live ended), the job fails with a fixed reason and writes nothing.
-8. The row cap makes one job short: about 1,000 rows in at most 2 chunks. The queue is for the single path and the progress, not for a long run. The measurement task T12 of the plan checks it with 1,000 location rows.
+8. The row cap makes one job short: about 1,000 rows in at most 2 chunks. The queue is for the single path and the progress, not for a long run. The measurement task T15 of the plan checks it with 1,000 location rows.
 9. Settings parameter: `master_data.import.max_rows` is registered in the catalog (`apps/api/internal/platform/hrsettings/hrsettings.go`) with the global scope only and no approval flow, like the six parameters of `hr-core`. The code holds no other value (BR43; archtest AC42).
