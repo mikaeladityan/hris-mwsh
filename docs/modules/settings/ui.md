@@ -106,7 +106,7 @@ flowchart LR
 | `/system-settings/workflows/$key` | Workflow detail: versions and steps | `settings:read` | Tambah Versi (`settings:manage`) | implemented |
 | `/system-settings/workflows/$key/versions/new` | Workflow version form | `settings:manage` | Ajukan (`settings:manage`) | implemented |
 | `/system-settings/templates` | Template list | `settings:read` | – | implemented |
-| `/system-settings/templates/$key` | Template detail and the version panel | `settings:read` | Tambah Versi (`settings:manage`) | implemented |
+| `/system-settings/templates/$key` | Template detail and the version panel | `settings:read` | Tambah Versi (`settings:manage` + `company:access:all`: a template is global, BR27) | implemented |
 | `/system-settings/master-data/$list` | Companies, locations, location types, employee types | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; a new company also needs `company:access:all`) | implemented |
 | `/settings` (module `rbac`, existing) | Jabatan side panel, account rows: Company access dialog | `system:account:assign` | Simpan (`system:account:assign`) | implemented |
 
@@ -371,8 +371,8 @@ Isi versi terpilih (teks biasa)
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Versi row | `effective_from`, `effective_to`, `status`, `title`, `body`, `created_by.name`, `pending_change_id` | `GET /api/app/settings/templates/:key/versions?page&take` | `settings:read` | AC30 |
-| Panel fields: Judul, Isi, Berlaku Mulai, Alasan | `allowed_placeholders` shown under Isi as read-only help | `GET /api/app/settings/templates/:key` | `settings:manage` | AC30 |
-| Panel "Ajukan" | `title`, `body`, `effective_from`, `reason` | `POST /api/app/settings/templates/:key/versions`; body `idempotency_key`; the reply is a pending change | `settings:manage` | AC30 |
+| Panel fields: Judul, Isi, Berlaku Mulai, Alasan | `allowed_placeholders` shown under Isi as read-only help | `GET /api/app/settings/templates/:key` | `settings:manage` + `company:access:all` | AC30 |
+| Panel "Ajukan" | `title`, `body`, `effective_from`, `reason` | `POST /api/app/settings/templates/:key/versions`; body `idempotency_key`; the reply is a pending change | `settings:manage` + `company:access:all` | AC30 |
 
 The screen renders the title and the body as plain text, never as HTML (AB10).
 
@@ -444,7 +444,8 @@ keys. A system position passes every check; it is not listed.
 | Read values of other companies | deny | deny | deny | deny | allow | deny | deny |
 | Add, correct, cancel a version at a company or location scope of own companies (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
 | Add, correct, cancel a global, division, position, or employee type version (`settings:manage` + `company:access:all`) | deny | deny | deny | deny | allow | deny | deny |
-| Submit a template version, or a workflow version for a company in own scope (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
+| Submit a workflow version for a company in own scope (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
+| Submit a template version (`settings:manage` + `company:access:all`: a template is global, BR27) | deny | deny | deny | deny | allow | deny | deny |
 | Submit an all-companies workflow version (`settings:manage` + `company:access:all`) | deny | deny | deny | deny | allow | deny | deny |
 | Any Settings write that starts or decides an approval during act-as | deny | deny | deny | deny | deny | deny | deny |
 | Open Persetujuan, tabs "Semua Menunggu" and "Selesai" (`settings:read`) | allow | allow | allow | deny | allow | deny | deny |

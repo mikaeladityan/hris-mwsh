@@ -64,7 +64,7 @@ the account id; AB9). Its numbers come from the process environment with the oth
 | GET | `/api/app/settings/templates` | Templates; `search`, `kind` | `settings:read` | 200 | 401, 403, 422 |
 | GET | `/api/app/settings/templates/{key}` | Template with `allowed_placeholders` | `settings:read` | 200 | 401, 403, 404, 422 |
 | GET | `/api/app/settings/templates/{key}/versions` | Versions with title and body | `settings:read` | 200 | 401, 403, 404, 422 |
-| POST | `/api/app/settings/templates/{key}/versions` | Submit a new version: always a pending change (Q28) | `settings:manage` | 202 | 401, 403, 404, 409, 422 |
+| POST | `/api/app/settings/templates/{key}/versions` | Submit a new version: always a pending change (Q28). A template is global, so the service also needs `company:access:all` (BR27) | `settings:manage` | 202 | 401, 403, 404, 409, 422 |
 
 ### Master data
 
