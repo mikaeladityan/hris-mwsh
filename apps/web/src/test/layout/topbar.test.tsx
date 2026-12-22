@@ -28,6 +28,11 @@ vi.mock("@/features/me/notification/use.notification", () => ({
     useNotificationList: () => ({ data: undefined, isLoading: false, isError: false, hasNextPage: false, isFetchingNextPage: false }),
     useActionNotificationRead: () => ({ mutate: vi.fn() }),
 }));
+// The push footer and the push shell sync need a QueryClient; they have their own tests (push-device-control.test.tsx).
+vi.mock("@/features/me/notification/components/push-device-control", () => ({
+    PushDeviceControl: () => null,
+    PushShellSync: () => null,
+}));
 vi.mock("@/components/layout/sidebar", () => ({ Sidebar: () => <div>Sidebar</div> }));
 // The act-as banner has its own test (src/test/me/act-as/act-as-banner.test.tsx); this test is about the shell navigation.
 vi.mock("@/features/me/act-as/components/act-as-banner", () => ({ ActAsBanner: () => null }));

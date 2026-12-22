@@ -2,6 +2,7 @@ package settings_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +13,11 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // makerApprover is a maker that also holds the approver key, so a self-approval attempt reaches the service.
@@ -425,6 +430,90 @@ func TestANewChangeNotifiesTheCheckersOfStepOneAndNotTheMaker(t *testing.T) { //
 	}
 	if title != "Menunggu: Fixture "+key {
 		t.Fatalf("title = %q, want the rendered template", title)
+	}
+}
+
+// pushOn gives the env a pusher and the Settings list that makes GENERAL push, as the API process has
+// them with the VAPID keys set. The fixture rows go with the test (the env reset keeps the key).
+func (e *env) pushOn() {
+	e.t.Helper()
+	cleanup := func() {
+		for _, stmt := range []string{
+			`DELETE FROM settings_parameter_versions WHERE parameter_key = 'notification.push_types'`,
+			`DELETE FROM settings_parameters WHERE key = 'notification.push_types'`,
+			`DELETE FROM river_job WHERE kind IN ('notification_push_fanout', 'notification_push_send')`,
+		} {
+			mustExec(e.t, e.pool, stmt)
+		}
+	}
+	cleanup()
+	e.t.Cleanup(cleanup)
+	mustExec(e.t, e.pool, `INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
+		VALUES ('notification.push_types', 'notification', 'Types that push', 'object', '{"type":"object"}'::jsonb, ARRAY['global']::settings_scope_level[], now())`)
+	mustExec(e.t, e.pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ('notification.push_types', 'global', '{"types":["GENERAL"]}'::jsonb, '2026-01-01', now())`)
+
+	d := e.deps
+	d.Pusher = &notify.Pusher{Jobs: d.Jobs, Reader: platformsettings.NewReader(), Enabled: true}
+	mux := httpx.NewRouter()
+	settings.Register(mux, d)
+	e.handler = dbtest.ValidateResponses(e.t, httpx.Base(mux))
+}
+
+func (e *env) fanoutJobs() int {
+	e.t.Helper()
+	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM river_job WHERE kind = 'notification_push_fanout'`)
+}
+
+// BR33, BR34, AC49 (enqueue part): the change writes its notifications through InsertAndPush, so the
+// same commit inserts one fan-out job that names the rows of the checkers.
+func TestANewChangeInsertsOnePushFanoutJobWithItsNotifications(t *testing.T) {
+	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
+	e.defaultWorkflow()
+	key := e.rate()
+	maker := e.makerApprover()
+	b, c := e.approver(), e.approver()
+	e.pushOn()
+
+	e.submitted(maker, key, e.versionBody("global", nil, 5.5, "2027-04-01", "Naikkan"))
+
+	if n := e.fanoutJobs(); n != 1 {
+		t.Fatalf("fan-out jobs = %d, want 1 for the one submit", n)
+	}
+	var raw []byte
+	if err := e.pool.QueryRow(context.Background(), `SELECT args FROM river_job WHERE kind = 'notification_push_fanout'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var args notify.FanoutArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := e.pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM notifications WHERE id = ANY($1) AND account_id = ANY($2)`, args.NotificationIDs, []string{b.ID, c.ID}).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(args.NotificationIDs) != 2 || rows != 2 {
+		t.Fatalf("job ids = %v, rows of the two checkers = %d, want the two notification rows", args.NotificationIDs, rows)
+	}
+}
+
+// BR42, AC47: a process without a pusher (VAPID keys not set) writes the notification rows and no job.
+func TestANewChangeInsertsNoPushJobWithoutAPusher(t *testing.T) {
+	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
+	e.defaultWorkflow()
+	key := e.rate()
+	maker := e.makerApprover()
+	checker := e.approver()
+	mustExec(t, e.pool, `DELETE FROM river_job WHERE kind = 'notification_push_fanout'`)
+
+	e.submitted(maker, key, e.versionBody("global", nil, 5.5, "2027-04-01", "Naikkan"))
+
+	if n := e.notificationsOf(checker.ID); n != 1 {
+		t.Fatalf("checker has %d notifications, want 1: the row exists without a pusher", n)
+	}
+	if n := e.fanoutJobs(); n != 0 {
+		t.Fatalf("fan-out jobs = %d, want 0 without a pusher", n)
 	}
 }
 

@@ -748,6 +748,181 @@
       "504":
         $ref: "../components/responses.yaml#/GatewayTimeout"
 
+/api/app/me/push/config:
+  get:
+    operationId: meGetPushConfig
+    tags: [me]
+    summary: Read the Web Push configuration
+    description: >-
+      Returns `enabled` and the VAPID `public_key`. In act-as the route stays allowed, as the other `me` reads do.
+    x-permission: "-"
+    responses:
+      "200":
+        description: The configuration.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponsePushConfig"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/push/subscriptions:
+  put:
+    operationId: meRegisterPushSubscription
+    tags: [me]
+    summary: Register or refresh the Web Push subscription of this browser
+    description: >-
+      Upsert by endpoint. A repeat of an own endpoint answers 200 and changes only the keys and `updated_at`.
+      An endpoint that another account owns moves to the caller. A new endpoint for an account that holds
+      3 other subscriptions answers 422 `PUSH_DEVICE_LIMIT`. An `application_server_key` that differs from the
+      configured VAPID public key answers 422 `PUSH_KEY_MISMATCH`. The route has a per-account rate limit (429).
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/me.yaml#/RequestPushSubscription"
+    responses:
+      "200":
+        description: The subscription summary.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponsePushSubscription"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "415":
+        $ref: "../components/responses.yaml#/UnsupportedMediaType"
+      "422":
+        description: >-
+          The body failed validation (`VALIDATION_ERROR`, with `details`), the account holds 3 other
+          subscriptions (`PUSH_DEVICE_LIMIT`), or the `application_server_key` differs from the configured
+          VAPID public key (`PUSH_KEY_MISMATCH`).
+        content:
+          application/json:
+            schema:
+              $ref: "../components/common.yaml#/ErrorBody"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
+/api/app/me/push/subscriptions/{endpoint_hash}:
+  get:
+    operationId: meGetPushSubscription
+    tags: [me]
+    summary: Check whether this browser is registered for the token account
+    description: Answers 404 when the hash is unknown or belongs to another account.
+    x-permission: "-"
+    parameters:
+      - name: endpoint_hash
+        in: path
+        required: true
+        schema:
+          $ref: "../components/me.yaml#/PushEndpointHash"
+    responses:
+      "200":
+        description: The subscription summary.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponsePushSubscription"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+  delete:
+    operationId: meDeletePushSubscription
+    tags: [me]
+    summary: Remove the Web Push subscription of this browser
+    description: >-
+      A second delete of the same hash answers 404. Answers 404 when the hash belongs to another account.
+    x-permission: "-"
+    x-guards: [forbid-act-as]
+    parameters:
+      - name: endpoint_hash
+        in: path
+        required: true
+        schema:
+          $ref: "../components/me.yaml#/PushEndpointHash"
+    responses:
+      "200":
+        description: The subscription is gone.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data:
+                      $ref: "../components/me.yaml#/ResponsePushSubscriptionDeleted"
+      "400":
+        $ref: "../components/responses.yaml#/BadRequest"
+      "401":
+        $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
+      "404":
+        $ref: "../components/responses.yaml#/NotFound"
+      "413":
+        $ref: "../components/responses.yaml#/PayloadTooLarge"
+      "422":
+        $ref: "../components/responses.yaml#/ValidationFailed"
+      "429":
+        $ref: "../components/responses.yaml#/TooManyRequests"
+      "500":
+        $ref: "../components/responses.yaml#/InternalError"
+      "504":
+        $ref: "../components/responses.yaml#/GatewayTimeout"
+
 /api/app/me/signature:
   get:
     operationId: meGetSignature

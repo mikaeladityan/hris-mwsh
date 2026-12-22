@@ -354,6 +354,24 @@ QA scope: report needed: black box AC1–AC51, white box BR1–BR37.
 
 - U1: Parameter presentation → A: keep one Settings engine (versions, scopes, approval, history, audit). Show parameters per category with readable names. Keep the flat list as "Semua Parameter" (user). The problem: the parameter list shows every parameter of every module in one flat table, and its first column is the technical key. Each feature module declares the category of its parameters in the code registry, so no category is hard-coded in Settings. Records with their own list and life cycle (work schedules, leave types) stay in their feature modules. A parameter holds one value per scope. Timing: built with the first feature module that registers real parameters, because no real parameter exists yet.
 
+## Catalog entries of other modules
+
+Settings seeds no business parameter itself (see the ASSUMPTION above). A feature module registers its parameters in the code catalog (BR2, BR35).
+The Web Push job registers these three. Owner module `notification`; design: `docs/modules/notification/data.md` → Settings parameters.
+
+| Key | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|
+| `notification.push_types` | object | `{"types": [enum NotificationType], unique}` | global | no | `{"types":["GENERAL"]}` | implemented |
+| `notification.push_content_mode` | enum | `generic`, `full` | global | yes (BR14: needs approval) | none: the sender uses `generic` while the key has no version | implemented |
+| `notification.push_ttl_seconds` | integer, unit seconds | 60 to 2,419,200 | global | no | 86,400 | implemented |
+
+Decision (Web Push DECISION A12, `ARC` in solo mode, 2026-12-22): a catalog entry gets an optional field `FirstValue` on `platformsettings.Parameter`.
+The catalog sync writes it once, as a global version that applies from the sync day, when the key has no version. It follows `Process.FirstSteps` and `Template.FirstTitle`.
+The sync checks `FirstValue` against `ValueSchema`. `FirstValue` is allowed only on a non-sensitive key: the sync refuses a catalog entry that has `Sensitive` and a `FirstValue`. BR14 stays unchanged and has no approval bypass.
+A sensitive key such as `notification.push_content_mode` gets no first value. Its reader supplies a privacy-safe fallback in code (`generic`) while the key has no version; an approved version replaces it.
+A key that has a version is never changed by the sync. The change is a Settings code change (status `implemented`): it needs its own test, including the refusal on a sensitive key, and one line in the catalog sync flow (`flow.md`), written by the Web Push plan.
+The three parameters are `implemented` (`apps/api/internal/platform/notify/push.go`, `apps/api/internal/app/catalog.go`). A reader of a non-sensitive key fails closed on `ErrNoValue`: push stays off until a version exists.
+
 ## Ready
 
 Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7). The user kept one job for all of issue #11 (Q1).

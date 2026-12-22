@@ -12,6 +12,7 @@ tool (
 
 require (
 	aidanwoods.dev/go-paseto v1.6.0
+	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/alexedwards/argon2id v1.0.0
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/getkin/kin-openapi v0.153.0

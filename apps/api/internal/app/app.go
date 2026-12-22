@@ -29,7 +29,9 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/health"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 const (
@@ -77,6 +79,9 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	}
 	d := deps.Deps{
 		Pool: p.Pool, Redis: p.Redis, Config: cfg, Logger: p.Logger, Jobs: p.Jobs, Storage: p.Storage,
+		// One reader for the process: it keeps the cache of the Settings versions (ADR 0036 §4).
+		// Without VAPID keys the pusher is off and a notification write inserts rows only (BR42).
+		Pusher: &notify.Pusher{Jobs: p.Jobs, Reader: platformsettings.NewReader(), Enabled: cfg.PushEnabled()},
 		Tokens: tokens, Validate: validate, Now: time.Now,
 		Guard: middleware.NewGuard(middleware.GuardOptions{
 			DB: p.Pool, Tokens: tokens, ActAs: platformrbac.NewActAsStore(p.Redis),

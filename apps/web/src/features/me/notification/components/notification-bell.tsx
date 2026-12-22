@@ -6,10 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { isActAsAtom } from "@/features/auth/auth.store";
-import { isInternalNavigationUrl } from "@/components/layout/navigation-target";
 import type { ResponseNotificationDTO } from "@/lib/contract-types";
+import { isSafePushLink } from "../push-link";
 import { useActionNotificationRead, useNotificationCount } from "../use.notification";
 import { NotificationList } from "./notification-list";
+import { PushDeviceControl, PushShellSync } from "./push-device-control";
 
 const BADGE_MAX = 99;
 
@@ -27,11 +28,12 @@ export function NotificationBell() {
     const select = (row: ResponseNotificationDTO) => {
         if (row.read_at === null && !isActAs) markRead.mutate(row.slug);
         setOpen(false);
-        if (isInternalNavigationUrl(row.link ?? undefined)) router.history.push(row.link as string);
+        if (isSafePushLink(row.link)) router.history.push(row.link);
     };
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
+            <PushShellSync />
             <Tooltip>
                 <TooltipTrigger asChild>
                     <PopoverTrigger asChild>
@@ -53,6 +55,7 @@ export function NotificationBell() {
             <PopoverContent align="end" className="w-90 max-w-[calc(100vw-2rem)] p-0">
                 <p className="border-b border-border px-3 py-2 text-sm font-semibold">Notifikasi</p>
                 <NotificationList onSelect={select} />
+                <PushDeviceControl />
             </PopoverContent>
         </Popover>
     );

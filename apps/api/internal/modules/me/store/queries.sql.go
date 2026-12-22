@@ -85,6 +85,24 @@ func (q *Queries) CountNotifications(ctx context.Context, accountID string) (int
 	return column_1, err
 }
 
+const countPushSubscriptionsExcept = `-- name: CountPushSubscriptionsExcept :one
+SELECT count(*)::bigint FROM push_subscriptions
+WHERE account_id = $1 AND endpoint_hash <> $2
+`
+
+type CountPushSubscriptionsExceptParams struct {
+	AccountID    string
+	EndpointHash string
+}
+
+// BR39: the devices of the account other than the endpoint that is being registered.
+func (q *Queries) CountPushSubscriptionsExcept(ctx context.Context, arg CountPushSubscriptionsExceptParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countPushSubscriptionsExcept, arg.AccountID, arg.EndpointHash)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countUnreadNotifications = `-- name: CountUnreadNotifications :one
 SELECT count(*)::int FROM notifications WHERE account_id = $1 AND read_at IS NULL
 `
@@ -176,6 +194,56 @@ type DeleteAddressParams struct {
 
 func (q *Queries) DeleteAddress(ctx context.Context, arg DeleteAddressParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteAddress, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePushSubscriptionByHash = `-- name: DeletePushSubscriptionByHash :execrows
+DELETE FROM push_subscriptions WHERE endpoint_hash = $1 AND account_id = $2
+`
+
+type DeletePushSubscriptionByHashParams struct {
+	EndpointHash string
+	AccountID    string
+}
+
+// BR45: the same predicate as the status. Zero rows is a 404 (unknown hash or another account's row).
+func (q *Queries) DeletePushSubscriptionByHash(ctx context.Context, arg DeletePushSubscriptionByHashParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePushSubscriptionByHash, arg.EndpointHash, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePushSubscriptionByID = `-- name: DeletePushSubscriptionByID :execrows
+DELETE FROM push_subscriptions WHERE id = $1
+`
+
+// BR41: the push service said the endpoint is gone (404, 410), or the address check refused its host.
+func (q *Queries) DeletePushSubscriptionByID(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePushSubscriptionByID, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteStalePushSubscription = `-- name: DeleteStalePushSubscription :execrows
+DELETE FROM push_subscriptions WHERE id = $1 AND vapid_key_id = $2
+`
+
+type DeleteStalePushSubscriptionParams struct {
+	ID         string
+	VapidKeyID string
+}
+
+// AC65: delete a row whose key is not the configured one. The key id is part of the predicate, so a row that
+// the browser registered again with the new key between the read and this delete stays.
+func (q *Queries) DeleteStalePushSubscription(ctx context.Context, arg DeleteStalePushSubscriptionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStalePushSubscription, arg.ID, arg.VapidKeyID)
 	if err != nil {
 		return 0, err
 	}
@@ -352,6 +420,73 @@ func (q *Queries) GetProfile(ctx context.Context, accountID string) (GetProfileR
 		&i.Phone,
 		&i.Whatsapp,
 	)
+	return i, err
+}
+
+const getPushSendRow = `-- name: GetPushSendRow :one
+SELECT n.title, n.message, n.link,
+       s.endpoint, s.p256dh, s.auth, s.vapid_key_id,
+       EXTRACT(EPOCH FROM (localtimestamp - n.created_at))::float8 AS age_seconds
+FROM notifications n
+JOIN push_subscriptions s ON s.account_id = n.account_id
+WHERE n.id = $1 AND s.id = $2
+`
+
+type GetPushSendRowParams struct {
+	NotificationID string
+	SubscriptionID string
+}
+
+type GetPushSendRowRow struct {
+	Title      string
+	Message    string
+	Link       pgtype.Text
+	Endpoint   string
+	P256dh     string
+	Auth       string
+	VapidKeyID string
+	AgeSeconds float64
+}
+
+// BR38, AC74: the send job reads the notification and the subscription in one statement and joins them on
+// the owner. No row means the subscription moved to another account or is gone. age_seconds is the age of the
+// notification by the clock of the database, so the deadline does not depend on the clock of the worker.
+func (q *Queries) GetPushSendRow(ctx context.Context, arg GetPushSendRowParams) (GetPushSendRowRow, error) {
+	row := q.db.QueryRow(ctx, getPushSendRow, arg.NotificationID, arg.SubscriptionID)
+	var i GetPushSendRowRow
+	err := row.Scan(
+		&i.Title,
+		&i.Message,
+		&i.Link,
+		&i.Endpoint,
+		&i.P256dh,
+		&i.Auth,
+		&i.VapidKeyID,
+		&i.AgeSeconds,
+	)
+	return i, err
+}
+
+const getPushSubscriptionByHash = `-- name: GetPushSubscriptionByHash :one
+SELECT endpoint_hash, created_at FROM push_subscriptions
+WHERE endpoint_hash = $1 AND account_id = $2
+`
+
+type GetPushSubscriptionByHashParams struct {
+	EndpointHash string
+	AccountID    string
+}
+
+type GetPushSubscriptionByHashRow struct {
+	EndpointHash string
+	CreatedAt    pgtype.Timestamptz
+}
+
+// S05, BR48: an own row only. The columns are the summary; the endpoint and the keys never leave the table.
+func (q *Queries) GetPushSubscriptionByHash(ctx context.Context, arg GetPushSubscriptionByHashParams) (GetPushSubscriptionByHashRow, error) {
+	row := q.db.QueryRow(ctx, getPushSubscriptionByHash, arg.EndpointHash, arg.AccountID)
+	var i GetPushSubscriptionByHashRow
+	err := row.Scan(&i.EndpointHash, &i.CreatedAt)
 	return i, err
 }
 
@@ -588,6 +723,47 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 	return items, nil
 }
 
+const listPushTargets = `-- name: ListPushTargets :many
+SELECT n.id AS notification_id, s.id AS subscription_id
+FROM notifications n
+JOIN push_subscriptions s ON s.account_id = n.account_id
+WHERE n.id = ANY($1::text[])
+ORDER BY n.id, s.id
+LIMIT $2::bigint
+`
+
+type ListPushTargetsParams struct {
+	NotificationIds []string
+	MaxRows         int64
+}
+
+type ListPushTargetsRow struct {
+	NotificationID string
+	SubscriptionID string
+}
+
+// BR34: one row for each subscription of the account of each notification, in one statement (no N+1). The
+// fan-out job turns each row into one send job. The join on account_id is the owner rule of BR38.
+func (q *Queries) ListPushTargets(ctx context.Context, arg ListPushTargetsParams) ([]ListPushTargetsRow, error) {
+	rows, err := q.db.Query(ctx, listPushTargets, arg.NotificationIds, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPushTargetsRow{}
+	for rows.Next() {
+		var i ListPushTargetsRow
+		if err := rows.Scan(&i.NotificationID, &i.SubscriptionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAccountSessions = `-- name: LockAccountSessions :exec
 
 SELECT pg_advisory_xact_lock(7302001, hashtext($1::text))
@@ -598,6 +774,19 @@ SELECT pg_advisory_xact_lock(7302001, hashtext($1::text))
 // first in a transaction, before any row write: refresh, logout, and every revocation take the same lock.
 func (q *Queries) LockAccountSessions(ctx context.Context, accountID string) error {
 	_, err := q.db.Exec(ctx, lockAccountSessions, accountID)
+	return err
+}
+
+const lockPushDevices = `-- name: LockPushDevices :exec
+
+SELECT pg_advisory_xact_lock(7302002, hashtext($1::text))
+`
+
+// ---------------------------------------------------------------- Web Push subscriptions
+// BR39, D14: the device cap is a count, so two registrations of one account take turns. Namespace 7302002 is
+// new (7302001 is the account session lock); it never meets another key. Take it first in the transaction.
+func (q *Queries) LockPushDevices(ctx context.Context, accountID string) error {
+	_, err := q.db.Exec(ctx, lockPushDevices, accountID)
 	return err
 }
 
@@ -850,4 +1039,51 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const upsertPushSubscription = `-- name: UpsertPushSubscription :one
+WITH previous AS (
+    SELECT account_id FROM push_subscriptions WHERE endpoint_hash = $3
+)
+INSERT INTO push_subscriptions (account_id, endpoint, endpoint_hash, p256dh, auth, vapid_key_id, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, now())
+ON CONFLICT (endpoint_hash) DO UPDATE SET
+    account_id = EXCLUDED.account_id,
+    p256dh = EXCLUDED.p256dh,
+    auth = EXCLUDED.auth,
+    vapid_key_id = EXCLUDED.vapid_key_id,
+    updated_at = now()
+RETURNING endpoint_hash, created_at, COALESCE((SELECT p.account_id FROM previous p), '')::text AS previous_account_id
+`
+
+type UpsertPushSubscriptionParams struct {
+	AccountID    string
+	Endpoint     string
+	EndpointHash string
+	P256dh       string
+	Auth         string
+	VapidKeyID   string
+}
+
+type UpsertPushSubscriptionRow struct {
+	EndpointHash      string
+	CreatedAt         pgtype.Timestamptz
+	PreviousAccountID string
+}
+
+// BR36, BR38: one row for each endpoint. A conflict on endpoint_hash moves the row to the caller and replaces
+// the keys (S11 by natural key). `previous_account_id` is the owner before the statement: empty for a new
+// endpoint, so the service writes the activity row only when the owner is new. The result has no endpoint and no key.
+func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (UpsertPushSubscriptionRow, error) {
+	row := q.db.QueryRow(ctx, upsertPushSubscription,
+		arg.AccountID,
+		arg.Endpoint,
+		arg.EndpointHash,
+		arg.P256dh,
+		arg.Auth,
+		arg.VapidKeyID,
+	)
+	var i UpsertPushSubscriptionRow
+	err := row.Scan(&i.EndpointHash, &i.CreatedAt, &i.PreviousAccountID)
+	return i, err
 }

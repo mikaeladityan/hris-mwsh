@@ -20,8 +20,9 @@ export async function login(input: RequestLoginDTO): Promise<ResponseLoginDTO> {
 }
 
 /** The BFF revokes the refresh family, deletes the session, and clears the cookie (ADR 0033 §7). */
-export async function logout(): Promise<ResponseLogoutDTO> {
-  await logoutFn();
+export async function logout(pushEndpointHash?: string): Promise<ResponseLogoutDTO> {
+  if (pushEndpointHash) await logoutFn({ data: { push_endpoint_hash: pushEndpointHash } });
+  else await logoutFn();
   return { ok: true };
 }
 
