@@ -11,6 +11,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
@@ -38,8 +39,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(periodic) != 2 {
-		t.Fatalf("periodic jobs = %d, want 2 (refresh token cleanup, activity log retention)", len(periodic))
+	if len(periodic) != 3 {
+		t.Fatalf("periodic jobs = %d, want 3 (refresh token cleanup, activity log retention, settings expiry)", len(periodic))
 	}
 	client, err := jobs.NewWorkerClient(pool, workers, periodic)
 	if err != nil {
@@ -59,6 +60,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 	}{
 		{"refresh token cleanup", auth.CleanupArgs{}, false},
 		{"activity log cleanup", activitylog.CleanArgs{Days: 400, ActorEmail: "a@example.test"}, false},
+		{"settings step escalation", settings.StepEscalationArgs{ChangeID: "c1", StepOrder: 1}, false},
+		{"settings expiry", settings.ExpireChangesArgs{}, false},
 		{"a kind nobody registered", strangerArgs{}, true},
 	} {
 		sp, err := tx.Begin(ctx)

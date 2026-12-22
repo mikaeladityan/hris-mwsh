@@ -674,6 +674,77 @@ func (q *Queries) DeleteReferenceItem(ctx context.Context, arg DeleteReferenceIt
 	return result.RowsAffected(), nil
 }
 
+const escalateChangeStep = `-- name: EscalateChangeStep :execrows
+UPDATE settings_change_steps cs
+SET escalated_at = now(), updated_at = now()
+FROM settings_changes c
+WHERE c.id = cs.change_id AND cs.change_id = $1 AND cs.step_order = $2
+  AND c.status = 'pending' AND c.current_step = cs.step_order
+  AND cs.status = 'waiting' AND cs.escalated_at IS NULL
+`
+
+type EscalateChangeStepParams struct {
+	ChangeID  string
+	StepOrder int32
+}
+
+// BR23, J03: one conditional UPDATE marks the escalation once. 0 rows means the step was decided, the
+// change is not pending, the step is not the current one, or an earlier run already escalated it.
+func (q *Queries) EscalateChangeStep(ctx context.Context, arg EscalateChangeStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, escalateChangeStep, arg.ChangeID, arg.StepOrder)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const expireBegunChanges = `-- name: ExpireBegunChanges :many
+WITH due AS (
+    SELECT id FROM settings_changes
+    WHERE status = 'pending' AND effective_from <= $1::date
+    ORDER BY submitted_at ASC, id ASC
+    LIMIT 500
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE settings_changes c
+SET status = 'expired', decided_at = now(), updated_at = now()
+FROM due
+WHERE c.id = due.id AND c.status = 'pending'
+RETURNING c.id, c.maker_id,
+          COALESCE((SELECT sp.name FROM settings_parameters sp WHERE c.target_type = 'parameter' AND sp.key = c.target_key),
+                   (SELECT wp.name FROM workflow_processes wp WHERE c.target_type = 'workflow' AND wp.key = c.target_key),
+                   (SELECT t.name FROM templates t WHERE c.target_type = 'template' AND t.key = c.target_key),
+                   c.target_key)::text AS target_name
+`
+
+type ExpireBegunChangesRow struct {
+	ID         string
+	MakerID    string
+	TargetName string
+}
+
+// BR18: one UPDATE expires up to 500 pending changes whose start date began at an active location.
+// A change that a decide call or a reject finished first is no longer pending, so it is skipped (D12).
+func (q *Queries) ExpireBegunChanges(ctx context.Context, today pgtype.Date) ([]ExpireBegunChangesRow, error) {
+	rows, err := q.db.Query(ctx, expireBegunChanges, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExpireBegunChangesRow{}
+	for rows.Next() {
+		var i ExpireBegunChangesRow
+		if err := rows.Scan(&i.ID, &i.MakerID, &i.TargetName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findPreviousVersion = `-- name: FindPreviousVersion :one
 SELECT id, effective_from, effective_to
 FROM settings_parameter_versions
@@ -750,6 +821,48 @@ func (q *Queries) GetAccountPassword(ctx context.Context, id string) (string, er
 	var password string
 	err := row.Scan(&password)
 	return password, err
+}
+
+const getChangeNotice = `-- name: GetChangeNotice :one
+SELECT c.maker_id,
+       COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
+       COALESCE(c.company_id, l.company_id, '')::text AS company_id
+FROM settings_changes c
+LEFT JOIN locations l ON l.id = c.location_id
+LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key
+LEFT JOIN workflow_processes wp ON c.target_type = 'workflow' AND wp.key = c.target_key
+LEFT JOIN templates t ON c.target_type = 'template' AND t.key = c.target_key
+WHERE c.id = $1
+`
+
+type GetChangeNoticeRow struct {
+	MakerID    string
+	TargetName string
+	CompanyID  string
+}
+
+// What a job notification needs: the maker, the target name, and the company of the change scope.
+func (q *Queries) GetChangeNotice(ctx context.Context, id string) (GetChangeNoticeRow, error) {
+	row := q.db.QueryRow(ctx, getChangeNotice, id)
+	var i GetChangeNoticeRow
+	err := row.Scan(&i.MakerID, &i.TargetName, &i.CompanyID)
+	return i, err
+}
+
+const getChangeStepEscalation = `-- name: GetChangeStepEscalation :one
+SELECT escalation_permission FROM settings_change_steps WHERE change_id = $1 AND step_order = $2
+`
+
+type GetChangeStepEscalationParams struct {
+	ChangeID  string
+	StepOrder int32
+}
+
+func (q *Queries) GetChangeStepEscalation(ctx context.Context, arg GetChangeStepEscalationParams) (string, error) {
+	row := q.db.QueryRow(ctx, getChangeStepEscalation, arg.ChangeID, arg.StepOrder)
+	var escalation_permission string
+	err := row.Scan(&escalation_permission)
+	return escalation_permission, err
 }
 
 const getCompany = `-- name: GetCompany :one

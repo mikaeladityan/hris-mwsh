@@ -25,6 +25,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -48,6 +49,8 @@ type env struct {
 	actAs   *platformrbac.ActAsStore
 	seq     *atomic.Int64
 	roleID  string
+	// deps is what the module got; a job test builds the workers from it.
+	deps deps.Deps
 }
 
 // newEnv resets the access tables and the master data this package writes, then mounts the module as
@@ -100,11 +103,17 @@ func newEnvConfig(t *testing.T, now func() time.Time, cfg config.Config) *env {
 	actAs := platformrbac.NewActAsStore(redis)
 	guard := middleware.NewGuard(middleware.GuardOptions{DB: pool, Tokens: tk, ActAs: actAs})
 	mux := httpx.NewRouter()
-	settings.Register(mux, deps.Deps{
-		Pool: pool, Redis: redis, Config: cfg, Tokens: tk, Guard: guard, Validate: validate,
+	// The insert-only client is the one of cmd/api: a submit commits its escalation job with the change (J02).
+	insertClient, err := jobs.NewInsertOnlyClient(pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := deps.Deps{
+		Pool: pool, Redis: redis, Config: cfg, Tokens: tk, Guard: guard, Validate: validate, Jobs: insertClient,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
-	})
-	e := &env{t: t, pool: pool, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs, seq: new(atomic.Int64)}
+	}
+	settings.Register(mux, d)
+	e := &env{t: t, pool: pool, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs, seq: new(atomic.Int64), deps: d}
 
 	division := queryString(t, pool, `INSERT INTO divisions (id, name, slug, updated_at)
 		VALUES (gen_random_uuid()::text, 'Test Division', 'test-division', now()) RETURNING id`)

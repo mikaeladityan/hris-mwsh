@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -29,6 +30,8 @@ type Service struct {
 	now func() time.Time
 	// zone is the zone of the business date when no active location gives one (BUSINESS_TIME_ZONE).
 	zone *time.Location
+	// jobs is the River client that inserts the escalation job (nil in a process that inserts none).
+	jobs *river.Client[pgx.Tx]
 }
 
 // defaultBusinessZone is the zone of platform/config when the variable is not set.
@@ -36,7 +39,8 @@ const defaultBusinessZone = "Asia/Jakarta"
 
 // NewService returns the Service on the pool. now is the clock (nil means time.Now) and zoneName the
 // IANA zone of the fallback business date (empty means Asia/Jakarta; platform/config checked it).
-func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zoneName string) *Service {
+// jobs is the River client for the escalation job; nil inserts none.
+func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zoneName string, jobs *river.Client[pgx.Tx]) *Service {
 	if now == nil {
 		now = time.Now
 	}
@@ -47,7 +51,7 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zone
 	if err != nil {
 		zone = time.UTC
 	}
-	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone}
+	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone, jobs: jobs}
 }
 
 // Postgres error codes that the module maps to a client error.

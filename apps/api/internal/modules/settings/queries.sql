@@ -908,6 +908,51 @@ SET due_at = sqlc.arg(now)::timestamptz + time_limit_hours * interval '1 hour', 
 WHERE change_id = @change_id AND step_order = @step_order AND status = 'waiting'
 RETURNING due_at;
 
+-- name: EscalateChangeStep :execrows
+-- BR23, J03: one conditional UPDATE marks the escalation once. 0 rows means the step was decided, the
+-- change is not pending, the step is not the current one, or an earlier run already escalated it.
+UPDATE settings_change_steps cs
+SET escalated_at = now(), updated_at = now()
+FROM settings_changes c
+WHERE c.id = cs.change_id AND cs.change_id = @change_id AND cs.step_order = @step_order
+  AND c.status = 'pending' AND c.current_step = cs.step_order
+  AND cs.status = 'waiting' AND cs.escalated_at IS NULL;
+
+-- name: GetChangeNotice :one
+-- What a job notification needs: the maker, the target name, and the company of the change scope.
+SELECT c.maker_id,
+       COALESCE(sp.name, wp.name, t.name, c.target_key)::text AS target_name,
+       COALESCE(c.company_id, l.company_id, '')::text AS company_id
+FROM settings_changes c
+LEFT JOIN locations l ON l.id = c.location_id
+LEFT JOIN settings_parameters sp ON c.target_type = 'parameter' AND sp.key = c.target_key
+LEFT JOIN workflow_processes wp ON c.target_type = 'workflow' AND wp.key = c.target_key
+LEFT JOIN templates t ON c.target_type = 'template' AND t.key = c.target_key
+WHERE c.id = @id;
+
+-- name: GetChangeStepEscalation :one
+SELECT escalation_permission FROM settings_change_steps WHERE change_id = @change_id AND step_order = @step_order;
+
+-- name: ExpireBegunChanges :many
+-- BR18: one UPDATE expires up to 500 pending changes whose start date began at an active location.
+-- A change that a decide call or a reject finished first is no longer pending, so it is skipped (D12).
+WITH due AS (
+    SELECT id FROM settings_changes
+    WHERE status = 'pending' AND effective_from <= @today::date
+    ORDER BY submitted_at ASC, id ASC
+    LIMIT 500
+    FOR UPDATE SKIP LOCKED
+)
+UPDATE settings_changes c
+SET status = 'expired', decided_at = now(), updated_at = now()
+FROM due
+WHERE c.id = due.id AND c.status = 'pending'
+RETURNING c.id, c.maker_id,
+          COALESCE((SELECT sp.name FROM settings_parameters sp WHERE c.target_type = 'parameter' AND sp.key = c.target_key),
+                   (SELECT wp.name FROM workflow_processes wp WHERE c.target_type = 'workflow' AND wp.key = c.target_key),
+                   (SELECT t.name FROM templates t WHERE c.target_type = 'template' AND t.key = c.target_key),
+                   c.target_key)::text AS target_name;
+
 -- name: ListStepHolders :many
 -- The active accounts that may decide a step: they hold the key and have the company in scope. With no
 -- company the change is at a scope not bound to one company, so they also need `company:access:all`.

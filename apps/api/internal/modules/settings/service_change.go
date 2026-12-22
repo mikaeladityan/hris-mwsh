@@ -298,10 +298,15 @@ func (s *Service) submit(ctx context.Context, user auth.User, scope companyScope
 // startStep starts the time limit of a step and tells its holders (BR23, BR25).
 func (s *Service) startStep(ctx context.Context, tx pgx.Tx, q *store.Queries, changeID string, step store.ListWorkflowStepsRow,
 	makerID, company, subject string, today time.Time) error {
-	if _, err := q.StartChangeStep(ctx, store.StartChangeStepParams{
+	due, err := q.StartChangeStep(ctx, store.StartChangeStepParams{
 		Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, ChangeID: changeID, StepOrder: step.StepOrder,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("start change step: %w", err)
+	}
+	// J02: the escalation job commits with the step, so a rolled-back submit leaves no job.
+	if err := s.insertEscalationJob(ctx, tx, changeID, step.StepOrder, due.Time); err != nil {
+		return err
 	}
 	return s.notifyHolders(ctx, tx, q, changeID, makerID, company, step.ApproverPermission, subject, today)
 }
