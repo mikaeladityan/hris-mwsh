@@ -210,10 +210,10 @@ Answer by `csvimport.ServeTemplate`: `text/csv; charset=utf-8`, UTF-8 BOM, CRLF,
 
 Multipart with the part `file` and the text part `reason` (1 to 500). The route has the body limit and a path in `uploadPaths`, and is rate limited (S06, S15, S19). In the request, under the row cap, the handler:
 
-1. reads the Settings limits (BR45) and calls `csvimport.ReadUpload` with the `Spec` of endpoint 20. A file error answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT` (platform codes);
+1. reads the Settings limits (BR45) and calls `csvimport.ReadUpload` with the `Spec` of endpoint 20 and `UploadOptions{Fields: []string{"reason"}}`; the second result holds `reason` (follow-up F2). A file error answers 400 `IMPORT_FILE_INVALID` or `IMPORT_HEADER_INVALID`, or 413 `IMPORT_FILE_TOO_LARGE` or `IMPORT_ROW_LIMIT` (platform codes);
 2. per row: `CheckRow` (formula guard), then the rules of BR41 and BR43, with the batched checks of flow F8;
 3. marks the rows after the first `max_items` valid rows of one calendar as `ITEM_LIMIT`, and every row of a company with no workflow step as `NO_APPROVAL_FLOW` (BR45, BR46);
-4. stores the run with `importrun.Store.Create` (module `calendar`, type `entries`, the actor email, payload `{reason, groups[]}` with the valid rows of each calendar; error rows are not stored; BR47).
+4. stores the run with `importrun.Store.Create` (`CreateParams` with `Scope{Module: "calendar", ImportType: "entries", OwnerAccountID: <actor account id>}`, `ChunkTotal` = the number of calendar groups, payload `{reason, groups[]}` with the valid rows of each calendar; error rows are not stored; BR47).
 
 The answer is 201, the schema `EntryImportPreview` = `ImportPreview` (`import_id`, `total_rows`, `valid_rows`, `error_rows`, `warning_rows`, `issues` at most 200, `issues_total`, `headers`, `sample_rows` at most 10, `expires_at`) plus `groups[]` (one per target calendar): `calendar` (`id`, `name`), `company` (`id`, `code`), `item_count` (valid rows), `flow` (`steps[]` with `step_order`, `approver_permission`, `time_limit_hours`; `warnings[]` `NO_ACTIVE_HOLDER`). An issue is the platform `ImportRowIssue` (`row_number`, `column`, `code`, `severity`). The code is the enum `EntryImportIssueCode` (the table of `ui.md` → Import messages) or the platform code `FORMULA_CHARACTER`.
 
@@ -221,7 +221,7 @@ A row with an error does not stop the preview. The file errors stop it before an
 
 ### 23. `POST /import/entries/execute`
 
-Body: `import_id`. No other field: the reason is in the run (BR46). One transaction (`db.InTx`): `importrun.Store.Enqueue` (the conditional change `previewed` to `queued`), `Jobs.InsertTx` of the job `calendar_entry_import` (unique by `import_id`, args `ImportID` and `ActorEmail`), and the activity line of the execute with the import id and the counts of valid and error rows (BR52). The answer is 202 `ImportEnqueued` (`import_id`, `state`).
+Body: `import_id`. No other field: the reason is in the run (BR46). One transaction (`db.InTx`): `importrun.Store.Enqueue` (the conditional change `previewed` to `queued`), `Jobs.InsertTx` of the job `calendar_entry_import` (unique by `import_id`, args `ImportID` and `OwnerAccountID`), and the activity line of the execute with the import id and the counts of valid and error rows (BR52). The answer is 202 `ImportEnqueued` (`import_id`, `state`).
 
 | Case | Answer |
 |---|---|
@@ -238,7 +238,7 @@ Answer by `importrun.ToStatus`: `ImportRunStatus` (`import_id`, `state` `queued`
 
 ### The job `calendar_entry_import`
 
-The worker follows the pattern of `docs/modules/import-platform/api.md` §2. It refuses an empty `ImportID` or `ActorEmail` with `river.JobCancel`, reads the run with the actor email, calls `Start`, and decodes `{reason, groups[]}` (a bad payload is `INVALID_PAYLOAD`). For each calendar group in ascending calendar id, from `chunks_done`: one `db.InTx` that checks every row again (BR47), creates the request with the submit function of endpoint 9 (items, steps, idempotency row with the UUID v5 key, activity line, notification job; BR42, BR46, BR52), and calls `Store.AdvanceTx` with the progress. It then calls `Complete` with the result. It does not use `RunChunks` (follow-up F1 in the README → Platform dependency). Errors go through `HandleWorkError`.
+The worker follows the pattern of `docs/modules/import-platform/api.md` §2. It refuses an empty `ImportID` or `OwnerAccountID` with `river.JobCancel`, reads the run with `Store.Get` (the scope holds the owner account id), calls `Start`, and decodes `{reason, groups[]}` (a bad payload wraps `importrun.ErrInvalidPayload`, so the run fails with `INVALID_PAYLOAD`). It builds one `importrun.Span` per calendar group in ascending calendar id and calls `importrun.RunChunks`. The write function of a span is one `db.InTx` that checks every row again (BR47) and creates the request with the submit function of endpoint 9 (items, steps, idempotency row with the UUID v5 key, activity line, notification job; BR42, BR46, BR52). `RunChunks` calls `AdvanceTx` in the same transaction and resumes at `chunks_done`. The job then calls `Complete` with the result. Errors go through `HandleWorkError` (README → Platform dependency, F1).
 
 ### 25. `GET /import/source/config`
 
@@ -246,11 +246,11 @@ Answer: `template_version` (1), `columns[]` (`name`, `required`), `max_file_kib`
 
 ### 26. `POST /import/source/preview`
 
-Multipart with the part `file` and no other part. The route has the body limit and a path in `uploadPaths`, and is rate limited (S06, S15, S19). In the request the handler calls `csvimport.ReadUpload` (file errors: 400 `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, 413 `IMPORT_FILE_TOO_LARGE`, `IMPORT_ROW_LIMIT`), then per row `CheckRow` and the checks of BR30 and the mapping of BR23: a date outside the years of the file, a day of another kind, a duplicate date in one year, and more than 100 days in one year are error rows. It stores the run with `importrun.Store.Create` (module `calendar`, type `source`, payload of all rows). The answer is 201 `SourceImportPreview` = `ImportPreview` plus `years[]` (`year`, `day_count`) and `day_count`. The execute needs `error_rows` = 0 (BR54).
+Multipart with the part `file` and no other part. The route has the body limit and a path in `uploadPaths`, and is rate limited (S06, S15, S19). In the request the handler calls `csvimport.ReadUpload` (file errors: 400 `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID`, 413 `IMPORT_FILE_TOO_LARGE`, `IMPORT_ROW_LIMIT`), then per row `CheckRow` and the checks of BR30 and the mapping of BR23: a date outside the years of the file, a day of another kind, a duplicate date in one year, and more than 100 days in one year are error rows. It stores the run with `importrun.Store.Create` (`Scope{Module: "calendar", ImportType: "source", OwnerAccountID: <actor account id>}`, `ChunkTotal` 1, payload of all rows). The answer is 201 `SourceImportPreview` = `ImportPreview` plus `years[]` (`year`, `day_count`) and `day_count`. The execute needs `error_rows` = 0 (BR54).
 
 ### 27. `POST /import/source/execute`
 
-Body: `import_id`. One transaction: `Store.Enqueue`, `Jobs.InsertTx` of the job `calendar_source_csv_import` (unique by `import_id`, args `ImportID` and `ActorEmail`), and the activity line of the execute with the import id and the number of days. The answer is 202 `ImportEnqueued`.
+Body: `import_id`. One transaction: `Store.Enqueue`, `Jobs.InsertTx` of the job `calendar_source_csv_import` (unique by `import_id`, args `ImportID` and `OwnerAccountID`), and the activity line of the execute with the import id and the number of days. The answer is 202 `ImportEnqueued`.
 
 | Case | Answer |
 |---|---|
@@ -266,7 +266,7 @@ Answer by `importrun.ToStatus`. The result is `SourceImportResult` = `ImportRunR
 
 ### The job `calendar_source_csv_import`
 
-The worker follows the pattern of `docs/modules/import-platform/api.md` §2 and has one chunk. It refuses empty args with `river.JobCancel`, reads the run, calls `Start`, and decodes the payload. If `chunks_done` is 1, it calls `Complete` only (BR37, AC89). Otherwise it runs the transaction of flow F4 (the lock of one active run, then the days, the covered years, the run row of kind `CSV` and trigger `UPLOAD` set `SUCCEEDED`, then per calendar that follows the source the supersede, the diff, and one new SYNC request) and calls `Store.AdvanceTx` with progress 100 inside the same transaction. A worker run that is active makes the insert of the run row fail on the unique index; the job returns the error and River retries it (AC88). It then calls `Complete`. It does not use `RunChunks`. Errors go through `HandleWorkError`.
+The worker follows the pattern of `docs/modules/import-platform/api.md` §2 and has one chunk. It refuses empty args with `river.JobCancel`, reads the run, calls `Start`, and decodes the payload. If `chunks_done` is 1, it calls `Complete` only (BR37, AC89). Otherwise it calls `importrun.RunChunks` with one span (`FixedSpans(total, 0)`). The write function runs the transaction of flow F4 (the lock of one active run, then the days, the covered years, the run row of kind `CSV` and trigger `UPLOAD` set `SUCCEEDED`, then per calendar that follows the source the supersede, the diff, and one new SYNC request), and `RunChunks` calls `AdvanceTx` with progress 100 inside the same transaction. A worker run that is active makes the insert of the run row fail on the unique index; the job returns the error and River retries it (AC88). It then calls `Complete`. Errors go through `HandleWorkError`.
 
 ## Error codes
 
