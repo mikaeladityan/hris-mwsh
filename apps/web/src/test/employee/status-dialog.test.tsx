@@ -126,6 +126,13 @@ describe("who sees Ubah Status (E-AC35, E-AC27, BR7)", () => {
         expect(screen.getByRole("button", { name: "Ubah Status" })).toBeTruthy();
     });
 
+    it("is a secondary (outline) button: the tab action is the one primary of the page (DS-B01)", () => {
+        renderPage();
+        const button = screen.getByRole("button", { name: "Ubah Status" });
+        expect(button.className).toContain("bg-background");
+        expect(button.className).not.toContain("bg-primary");
+    });
+
     it("hides it for employee:manage without employee:status:change (E-AC35)", () => {
         renderPage([PERMISSIONS.employee.read, PERMISSIONS.employee.manage]);
         expect(screen.queryByRole("button", { name: "Ubah Status" })).toBeNull();

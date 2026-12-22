@@ -103,7 +103,8 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                             {/* The own employee never changes its own state (BR16, E-AC27). The API answers 403 too. */}
                             {!isOwnEmployee && (
                                 <Can perm={PERMISSIONS.employee.statusChange}>
-                                    <Button type="button" onClick={() => setStatusOpen(true)}>
+                                    {/* Secondary on every tab: the action of the tab is the one primary (DS-B01). */}
+                                    <Button type="button" variant="outline" onClick={() => setStatusOpen(true)}>
                                         Ubah Status
                                     </Button>
                                 </Can>

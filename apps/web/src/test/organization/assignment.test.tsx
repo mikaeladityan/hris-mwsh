@@ -142,9 +142,37 @@ describe("tab Penempatan (O-AC44, O-AC10)", () => {
         const rows = screen.getAllByRole("row").slice(1);
         expect(rows).toHaveLength(3);
         expect(within(rows[0]!).getByText("Berlaku")).toBeTruthy();
-        expect(within(rows[1]!).getByText("Berakhir")).toBeTruthy();
+        expect(within(rows[1]!).getByText("Ditutup")).toBeTruthy();
         expect(within(rows[2]!).getByText("Dibatalkan")).toBeTruthy();
         expect(within(rows[2]!).getByText("Salah input")).toBeTruthy();
+    });
+
+    // The label comes from the API dates only. The browser clock is not a business date: 23:30 UTC is already the next
+    // day in WIB, and a label that follows the clock is wrong for 7 hours of every morning.
+    it.each(["2026-12-22T16:30:00.000Z", "2026-12-22T23:30:00.000Z", "2026-12-23T00:30:00.000Z"])(
+        "shows the same status labels at the clock %s",
+        async (now) => {
+            vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+            try {
+                // A row that ends on the business date of the morning: today in WIB at 23:30 UTC.
+                mocks.assignments.mockResolvedValue({ items: [row({ id: "a-ends-today", end_date: "2026-12-23", division: ref("Gudang") }), CANCELLED] });
+                renderWith(tab());
+                expect(await screen.findByText("Gudang")).toBeTruthy();
+                const rows = screen.getAllByRole("row").slice(1);
+                expect(within(rows[0]!).getByText("Ditutup")).toBeTruthy();
+                expect(within(rows[1]!).getByText("Dibatalkan")).toBeTruthy();
+            } finally {
+                vi.useRealTimers();
+            }
+        },
+    );
+
+    it("labels every returned row Berlaku when a date is set: the API sent only the rows that apply (O-AC44)", async () => {
+        mocks.assignments.mockResolvedValue({ items: [CLOSED] });
+        renderWith(tab({ asOf: "2026-03-01" }));
+        expect(await screen.findByText("Gudang")).toBeTruthy();
+        const rows = screen.getAllByRole("row").slice(1);
+        expect(within(rows[0]!).getByText("Berlaku")).toBeTruthy();
     });
 
     it("asks the API for the rows that apply on the date (O-AC44)", async () => {

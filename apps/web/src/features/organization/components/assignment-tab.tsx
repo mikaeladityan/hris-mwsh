@@ -32,15 +32,19 @@ const STATUS_STYLES = {
     ended: "border-border bg-muted text-muted-foreground",
     cancelled: "border-destructive/25 bg-destructive/10 text-destructive",
 } as const;
-const STATUS_LABELS = { live: "Berlaku", ended: "Berakhir", cancelled: "Dibatalkan" } as const;
+const STATUS_LABELS = { live: "Berlaku", ended: "Ditutup", cancelled: "Dibatalkan" } as const;
 
-/** A row is cancelled, ended (its end date is today or earlier; the end date is the first day it no longer applies), or live. */
-const statusOf = (row: ResponseAssignmentDTO, today: string): keyof typeof STATUS_LABELS =>
-    row.cancelled ? "cancelled" : row.end_date !== null && row.end_date <= today ? "ended" : "live";
+/**
+ * The label uses the data of the API only. The browser clock is not the business date of the deployment (23:30 UTC is
+ * already the next day in WIB), so no label compares a row with "today". A row is cancelled, closed (it has an end date;
+ * the column "Berakhir pada" shows it), or live. With a date set, the API sent only the rows that apply on that date (O-AC44).
+ */
+const statusOf = (row: ResponseAssignmentDTO, asOf: string | undefined): keyof typeof STATUS_LABELS =>
+    row.cancelled ? "cancelled" : asOf === undefined && row.end_date !== null ? "ended" : "live";
 
-type ColumnOptions = { today: string; onCancel: (row: ResponseAssignmentDTO) => void };
+type ColumnOptions = { asOf: string | undefined; onCancel: (row: ResponseAssignmentDTO) => void };
 
-const columns = ({ today, onCancel }: ColumnOptions): ColumnDef<ResponseAssignmentDTO>[] => [
+const columns = ({ asOf, onCancel }: ColumnOptions): ColumnDef<ResponseAssignmentDTO>[] => [
     { id: "type", meta: { label: "Tipe" }, header: () => plainHeader("Tipe"), cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.assignment_type.name}</span> },
     { id: "division", meta: { label: "Divisi" }, header: () => plainHeader("Divisi"), cell: ({ row }) => text(row.original.division.name) },
     { id: "position", meta: { label: "Posisi" }, header: () => plainHeader("Posisi"), cell: ({ row }) => text(row.original.position.name) },
@@ -55,7 +59,7 @@ const columns = ({ today, onCancel }: ColumnOptions): ColumnDef<ResponseAssignme
         meta: { label: "Status" },
         header: () => plainHeader("Status"),
         cell: ({ row }) => {
-            const status = statusOf(row.original, today);
+            const status = statusOf(row.original, asOf);
             return (
                 <div className="flex flex-col items-start gap-1">
                     <StatusPill className={STATUS_STYLES[status]}>{STATUS_LABELS[status]}</StatusPill>
@@ -84,8 +88,7 @@ const columns = ({ today, onCancel }: ColumnOptions): ColumnDef<ResponseAssignme
 export function AssignmentTab({ employeeId, asOf, onAsOfChange }: Props) {
     const assignments = useAssignments(employeeId, asOf);
     const [cancelTarget, setCancelTarget] = useState<ResponseAssignmentDTO | null>(null);
-    const today = new Date().toISOString().slice(0, 10);
-    const tableColumns = useMemo(() => columns({ today, onCancel: setCancelTarget }), [today]);
+    const tableColumns = useMemo(() => columns({ asOf, onCancel: setCancelTarget }), [asOf]);
     const items = assignments.data?.items ?? [];
 
     return (
