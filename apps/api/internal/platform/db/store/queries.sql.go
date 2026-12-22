@@ -76,6 +76,17 @@ WHERE a.id = $1
       $3::boolean
       OR (r.division_id = ANY($4::text[]) AND p.rank > $5::int)
   )
+  AND (
+      $6::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+          AND NOT EXISTS (
+              SELECT 1 FROM account_companies ac
+              WHERE ac.account_id = a.id AND ac.company_id <> ALL($7::text[])
+          )
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+      )
+  )
 `
 
 type FindActAsTargetParams struct {
@@ -84,6 +95,8 @@ type FindActAsTargetParams struct {
 	ActorIsSystem bool
 	DivisionIds   []string
 	ActorRank     pgtype.Int4
+	ScopeAll      bool
+	CompanyIds    []string
 }
 
 type FindActAsTargetRow struct {
@@ -95,6 +108,8 @@ type FindActAsTargetRow struct {
 // BR4, BR5: the target of an act-as token when the actor may act as it, else no row. A system actor
 // may act as any active non-system account except itself. Another actor needs a Position of a lower
 // rank in a covered Division. The permission keys come from the database, never from the token (S05).
+// Company scope (user BR5, act-as BR10): an actor without the all-companies scope needs a target whose
+// company list is not empty, lies inside the actor list, and holds no all-companies key.
 func (q *Queries) FindActAsTarget(ctx context.Context, arg FindActAsTargetParams) (FindActAsTargetRow, error) {
 	row := q.db.QueryRow(ctx, findActAsTarget,
 		arg.TargetID,
@@ -102,6 +117,8 @@ func (q *Queries) FindActAsTarget(ctx context.Context, arg FindActAsTargetParams
 		arg.ActorIsSystem,
 		arg.DivisionIds,
 		arg.ActorRank,
+		arg.ScopeAll,
+		arg.CompanyIds,
 	)
 	var i FindActAsTargetRow
 	err := row.Scan(&i.Email, &i.RoleSlug, &i.Permissions)
@@ -565,7 +582,8 @@ func (q *Queries) Ping(ctx context.Context) (int32, error) {
 }
 
 const readActAsActor = `-- name: ReadActAsActor :one
-SELECT a.status, p.is_system, p.rank
+SELECT a.status, p.is_system, p.rank,
+       COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
@@ -573,16 +591,23 @@ WHERE a.id = $1
 `
 
 type ReadActAsActorRow struct {
-	Status   STATUS
-	IsSystem bool
-	Rank     pgtype.Int4
+	Status     STATUS
+	IsSystem   bool
+	Rank       pgtype.Int4
+	CompanyAll bool
 }
 
-// The actor of an act-as start: its status and Position (ADR 0007).
+// The actor of an act-as start: its status, Position (ADR 0007), and whether it holds the all-companies
+// scope (a system Position or the key company:access:all; ADR 0035 §3).
 func (q *Queries) ReadActAsActor(ctx context.Context, id string) (ReadActAsActorRow, error) {
 	row := q.db.QueryRow(ctx, readActAsActor, id)
 	var i ReadActAsActorRow
-	err := row.Scan(&i.Status, &i.IsSystem, &i.Rank)
+	err := row.Scan(
+		&i.Status,
+		&i.IsSystem,
+		&i.Rank,
+		&i.CompanyAll,
+	)
 	return i, err
 }
 
@@ -676,6 +701,38 @@ func (q *Queries) ReadSettingsRevision(ctx context.Context) (ReadSettingsRevisio
 	var i ReadSettingsRevisionRow
 	err := row.Scan(&i.Revision, &i.Writer)
 	return i, err
+}
+
+const targetInCompanyScope = `-- name: TargetInCompanyScope :one
+SELECT (
+    $1::boolean
+    OR (
+        EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+        AND NOT EXISTS (
+            SELECT 1 FROM account_companies ac
+            WHERE ac.account_id = a.id AND ac.company_id <> ALL($2::text[])
+        )
+        AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+    )
+)::bool AS in_scope
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+WHERE a.id = $3::text
+`
+
+type TargetInCompanyScopeParams struct {
+	ScopeAll   bool
+	CompanyIds []string
+	TargetID   string
+}
+
+// The company part of FindActAsTarget alone, so a caller can tell a company refusal (404) from a rank or
+// Division refusal (403). No row means that the account does not exist.
+func (q *Queries) TargetInCompanyScope(ctx context.Context, arg TargetInCompanyScopeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, targetInCompanyScope, arg.ScopeAll, arg.CompanyIds, arg.TargetID)
+	var in_scope bool
+	err := row.Scan(&in_scope)
+	return in_scope, err
 }
 
 const upsertCatalogParameter = `-- name: UpsertCatalogParameter :exec

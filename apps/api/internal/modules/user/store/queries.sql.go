@@ -212,6 +212,18 @@ WHERE a.id = ANY($1::text[])
       $3::boolean
       OR (r.division_id = ANY($4::text[]) AND p.rank > $5::int)
   )
+  -- Company scope (BR5): the same predicate as FindActAsTarget in platform/db.
+  AND (
+      $6::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+          AND NOT EXISTS (
+              SELECT 1 FROM account_companies ac
+              WHERE ac.account_id = a.id AND ac.company_id <> ALL($7::text[])
+          )
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+      )
+  )
 `
 
 type ListActAsEligibleIDsParams struct {
@@ -220,6 +232,8 @@ type ListActAsEligibleIDsParams struct {
 	ActorIsSystem bool
 	DivisionIds   []string
 	ActorRank     pgtype.Int4
+	ScopeAll      bool
+	CompanyIds    []string
 }
 
 // ── act-as flags of a list page (BR13, BR14) ──────────────────────────────────
@@ -231,6 +245,8 @@ func (q *Queries) ListActAsEligibleIDs(ctx context.Context, arg ListActAsEligibl
 		arg.ActorIsSystem,
 		arg.DivisionIds,
 		arg.ActorRank,
+		arg.ScopeAll,
+		arg.CompanyIds,
 	)
 	if err != nil {
 		return nil, err

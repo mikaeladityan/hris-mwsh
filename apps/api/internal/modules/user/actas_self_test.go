@@ -27,7 +27,7 @@ func (e *env) actAsWorld() string {
 	e.seedWorld()
 	rank := 1
 	dbtest.SeedPosition(e.t, e.pool, posTop, &rank, false)
-	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1::text, $1::text, $2, $3, '{}'::text[], now())`, roleTop, divFin, posTop)
+	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1::text, $1::text, $2, $3, ARRAY['company:access:all']::text[], now())`, roleTop, divFin, posTop)
 	dbtest.SeedAccount(e.t, e.pool, accReal, "ACTIVE", roleTop)
 	e.profile(accReal, "Real", "Actor")
 	dbtest.SeedActAsGrant(e.t, e.pool, accReal, divActor)

@@ -47,10 +47,15 @@ WHERE a.status = 'ACTIVE'
   AND p.is_system = false
   AND ($2::boolean
        OR (r.division_id = ANY($3::text[]) AND p.rank > $4::int))
-  AND ($5::text IS NULL
-       OR u.first_name ILIKE '%' || $5::text || '%' ESCAPE '\'
-       OR u.last_name ILIKE '%' || $5::text || '%' ESCAPE '\'
-       OR a.email ILIKE '%' || $5::text || '%' ESCAPE '\')
+  AND ($5::boolean
+       OR (EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM account_companies ac
+                           WHERE ac.account_id = a.id AND ac.company_id <> ALL($6::text[]))
+           AND NOT (r.permissions @> ARRAY['company:access:all']::text[])))
+  AND ($7::text IS NULL
+       OR u.first_name ILIKE '%' || $7::text || '%' ESCAPE '\'
+       OR u.last_name ILIKE '%' || $7::text || '%' ESCAPE '\'
+       OR a.email ILIKE '%' || $7::text || '%' ESCAPE '\')
 `
 
 type CountActAsTargetsParams struct {
@@ -58,6 +63,8 @@ type CountActAsTargetsParams struct {
 	ActorIsSystem bool
 	DivisionIds   []string
 	ActorRank     pgtype.Int4
+	ScopeAll      bool
+	CompanyIds    []string
 	Search        pgtype.Text
 }
 
@@ -67,6 +74,8 @@ func (q *Queries) CountActAsTargets(ctx context.Context, arg CountActAsTargetsPa
 		arg.ActorIsSystem,
 		arg.DivisionIds,
 		arg.ActorRank,
+		arg.ScopeAll,
+		arg.CompanyIds,
 		arg.Search,
 	)
 	var column_1 int32
@@ -565,12 +574,17 @@ WHERE a.status = 'ACTIVE'
   AND p.is_system = false
   AND ($2::boolean
        OR (r.division_id = ANY($3::text[]) AND p.rank > $4::int))
-  AND ($5::text IS NULL
-       OR u.first_name ILIKE '%' || $5::text || '%' ESCAPE '\'
-       OR u.last_name ILIKE '%' || $5::text || '%' ESCAPE '\'
-       OR a.email ILIKE '%' || $5::text || '%' ESCAPE '\')
+  AND ($5::boolean
+       OR (EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM account_companies ac
+                           WHERE ac.account_id = a.id AND ac.company_id <> ALL($6::text[]))
+           AND NOT (r.permissions @> ARRAY['company:access:all']::text[])))
+  AND ($7::text IS NULL
+       OR u.first_name ILIKE '%' || $7::text || '%' ESCAPE '\'
+       OR u.last_name ILIKE '%' || $7::text || '%' ESCAPE '\'
+       OR a.email ILIKE '%' || $7::text || '%' ESCAPE '\')
 ORDER BY u.first_name ASC, a.email ASC
-LIMIT $7::int OFFSET $6::int
+LIMIT $9::int OFFSET $8::int
 `
 
 type ListActAsTargetsParams struct {
@@ -578,6 +592,8 @@ type ListActAsTargetsParams struct {
 	ActorIsSystem bool
 	DivisionIds   []string
 	ActorRank     pgtype.Int4
+	ScopeAll      bool
+	CompanyIds    []string
 	Search        pgtype.Text
 	Skip          int32
 	Take          int32
@@ -600,6 +616,8 @@ func (q *Queries) ListActAsTargets(ctx context.Context, arg ListActAsTargetsPara
 		arg.ActorIsSystem,
 		arg.DivisionIds,
 		arg.ActorRank,
+		arg.ScopeAll,
+		arg.CompanyIds,
 		arg.Search,
 		arg.Skip,
 		arg.Take,

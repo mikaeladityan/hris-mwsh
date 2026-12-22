@@ -319,7 +319,8 @@ func TestAccountOldPositionPathIsGone(t *testing.T) {
 func TestAssignRoleRefusesTheRealActorOfAnActAsSession(t *testing.T) {
 	s := newAccountSetup(t)
 	top := s.e.position("Top", "top", ptr(1), false)
-	realRole := s.e.role(s.start.DivisionID, top, "real-top", nil)
+	// The real actor holds the all-companies scope, so the company predicate of act-as keeps the session (T11).
+	realRole := s.e.role(s.start.DivisionID, top, "real-top", []string{rbac.CompanyAccessAll})
 	realID := s.e.account("real@test.local", "ACTIVE", realRole, "Real")
 	dbtest.SeedActAsGrant(t, s.e.pool, realID, s.actorRoleDivision())
 	session, _, err := rbac.NewActAsStore(dbtest.Redis(t, redisSlot)).Start(context.Background(), realID, s.actorID, time.Now())

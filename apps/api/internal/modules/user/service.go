@@ -115,7 +115,8 @@ func actAsFlags(ctx context.Context, pool *pgxpool.Pool, queries *store.Queries,
 	}
 	// A non-system actor with no rank or no covered Division may act as nobody.
 	if actor.IsSystem || (actor.Rank != nil && len(actor.CoveredDivisionIDs) > 0) {
-		params := store.ListActAsEligibleIDsParams{AccountIds: pageIDs, ActorID: actorID, ActorIsSystem: actor.IsSystem, DivisionIds: actor.CoveredDivisionIDs}
+		scopeAll, companyIDs := actor.CompanyParams()
+		params := store.ListActAsEligibleIDsParams{AccountIds: pageIDs, ActorID: actorID, ActorIsSystem: actor.IsSystem, DivisionIds: actor.CoveredDivisionIDs, ScopeAll: scopeAll, CompanyIds: companyIDs}
 		if params.DivisionIds == nil {
 			params.DivisionIds = []string{}
 		}

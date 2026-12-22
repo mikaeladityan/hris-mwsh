@@ -68,15 +68,40 @@ func displayName(first, last pgtype.Text) string {
 
 func (s *service) isActive(session *rbac.ActAsSession) bool { return !session.Expired(s.now()) }
 
-// eligible is BR4, BR5: the actor may act as the target.
-func (s *service) eligible(ctx context.Context, actorID, targetID string) (bool, error) {
+// refusal says why the actor may not act as the target.
+type refusal int
+
+const (
+	allowed refusal = iota
+	// refusedRank is the rank, Division, status, or self rule of BR4, BR5 (403).
+	refusedRank
+	// refusedCompany is the company scope of user BR5: the target is not visible to the actor (404).
+	refusedCompany
+)
+
+// eligible is BR4, BR5: the actor may act as the target. The company scope comes first, so a target outside it
+// answers as a missing account whatever its rank (user BR2, BR5); a second query runs only for a refusal.
+func (s *service) eligible(ctx context.Context, actorID, targetID string) (refusal, error) {
 	q := dbstore.New(s.pool)
 	actor, err := rbac.ReadActAsActor(ctx, q, actorID)
 	if err != nil || actor == nil {
-		return false, err
+		return refusedRank, err
 	}
 	target, err := rbac.FindActAsTarget(ctx, q, *actor, targetID)
-	return target != nil, err
+	if err != nil {
+		return refusedRank, err
+	}
+	if target != nil {
+		return allowed, nil
+	}
+	inScope, err := rbac.TargetInCompanyScope(ctx, q, *actor, targetID)
+	if err != nil {
+		return refusedRank, err
+	}
+	if !inScope {
+		return refusedCompany, nil
+	}
+	return refusedRank, nil
 }
 
 // actAsStarted is the answer of start and resume.
@@ -182,8 +207,10 @@ func (s *service) actAsTargets(ctx context.Context, actorID, search string, page
 	if search != "" {
 		like = textOf(escapeLike(search))
 	}
+	scopeAll, companyIDs := actor.CompanyParams()
 	rows, err := s.q().ListActAsTargets(ctx, store.ListActAsTargetsParams{
 		ActorID: actorID, ActorIsSystem: actor.IsSystem, DivisionIds: divisions, ActorRank: rank, Search: like,
+		ScopeAll: scopeAll, CompanyIds: companyIDs,
 		Skip: int32((page - 1) * take), Take: int32(take), //nolint:gosec // the handler calls httpx.CheckListWindow: page × take is at most 10 000
 	})
 	if err != nil {
@@ -191,6 +218,7 @@ func (s *service) actAsTargets(ctx context.Context, actorID, search string, page
 	}
 	total, err := s.q().CountActAsTargets(ctx, store.CountActAsTargetsParams{
 		ActorID: actorID, ActorIsSystem: actor.IsSystem, DivisionIds: divisions, ActorRank: rank, Search: like,
+		ScopeAll: scopeAll, CompanyIds: companyIDs,
 	})
 	if err != nil {
 		return out, fmt.Errorf("me: count act-as targets: %w", err)
@@ -214,11 +242,14 @@ func (s *service) startActAs(ctx context.Context, actor actAsActor, targetID str
 	if err != nil {
 		return actAsStarted{}, fmt.Errorf("me: read act-as target: %w", err)
 	}
-	ok, err := s.eligible(ctx, actor.ID, target.ID)
+	why, err := s.eligible(ctx, actor.ID, target.ID)
 	if err != nil {
 		return actAsStarted{}, err
 	}
-	if !ok {
+	switch why {
+	case refusedCompany:
+		return actAsStarted{}, notFound("Akun target tidak ditemukan")
+	case refusedRank:
 		return actAsStarted{}, notEligible()
 	}
 	session, replaced, err := s.actAs.Start(ctx, actor.ID, target.ID, s.now())
@@ -260,18 +291,21 @@ func (s *service) resumeActAs(ctx context.Context, actor actAsActor, authIssuedA
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return actAsStarted{}, fmt.Errorf("me: read act-as target: %w", err)
 	}
-	ok := false
+	why := refusedRank
 	if found {
-		if ok, err = s.eligible(ctx, actor.ID, target.ID); err != nil {
+		if why, err = s.eligible(ctx, actor.ID, target.ID); err != nil {
 			return actAsStarted{}, err
 		}
 	}
-	if !ok {
+	if why != allowed {
 		targetEmail := session.TargetAccountID
 		if found {
 			targetEmail = target.Email
 		}
 		s.endLogged(ctx, actor, session, targetEmail, "tidak berhak lagi")
+		if why == refusedCompany {
+			return actAsStarted{}, notFound("Akun target tidak ditemukan")
+		}
 		return actAsStarted{}, notEligible()
 	}
 	res := actAsStarted{}

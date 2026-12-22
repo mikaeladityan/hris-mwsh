@@ -83,6 +83,9 @@ func actAsFixture(e *env) {
 	account("dev", "ops-sys", "Dev", "ACTIVE")
 	account("dev2", "purch-sys", "Dev2", "ACTIVE")
 	dbtest.SeedActAsGrant(e.t, e.pool, aid("budi"), "ops")
+	// Budi holds the all-companies scope, so the company predicate of act-as lets every target pass (T11).
+	// The company tests narrow it with narrowBudi.
+	mustExec(e.t, e.pool, `UPDATE roles SET permissions = permissions || ARRAY['company:access:all']::text[] WHERE id = $1`, roles["ops-manager"])
 }
 
 func (e *env) tokenOf(key string) string { return e.token(aid(key)) }
@@ -696,6 +699,135 @@ func TestStartWithoutAPriorRevocationGivesAWorkingTokenThatKeepsTheSessionExpiry
 	wantStatus(t, e.as(started.Session.Tokens.AccessToken, http.MethodGet, "/api/app/me", nil), 200)
 	if in := started.Session.Tokens.AccessTokenExpiresIn; in <= 3590 || in > 3600 {
 		t.Fatalf("accessTokenExpiresIn = %d, want the session expiry (3591..3600), not the issue time", in)
+	}
+}
+
+// companyWorld narrows Budi to a plain company administrator and links accounts to companies CA and CB.
+// links maps an account key of actAsFixture to its company list. The fixture ranks stay: Budi (manager, rank 2) has
+// a grant on ops and keuangan; Andi (head, ops) and Sari (staff2, keuangan) are lower; Rina (manager, keuangan) has
+// the same rank as Budi.
+func companyWorld(e *env, links map[string][]string) {
+	e.t.Helper()
+	actAsFixture(e)
+	mustExec(e.t, e.pool, `DELETE FROM account_companies`)
+	mustExec(e.t, e.pool, `DELETE FROM companies`)
+	for _, id := range []string{"CA", "CB"} {
+		mustExec(e.t, e.pool, `INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $1::text, $1::text, now())`, id)
+	}
+	// Budi loses the all-companies key that actAsFixture gave it.
+	mustExec(e.t, e.pool, `UPDATE roles SET permissions = ARRAY['user:read']::text[] WHERE slug = 'ops-manager'`)
+	for key, companies := range links {
+		for _, company := range companies {
+			mustExec(e.t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, aid(key), company)
+		}
+	}
+}
+
+// messageOf returns the message of an error body.
+func messageOf(t testing.TB, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	msg, _ := decode(t, rec)["message"].(string)
+	return msg
+}
+
+// AC11: Given `hr-a` (Budi, {A}) holds a grant for the division of `u-a` (Andi {A}), `u-b` (Sari {B}), and an
+// account that holds the all-companies key, and rank allows all three, when it starts act-as for `u-a`, then it
+// succeeds; for `u-b` and `u-all`, then 404 and no session.
+func TestAC11_StartAnswers404ForATargetOutsideTheActorCompanyScope(t *testing.T) {
+	e := newEnv(t)
+	companyWorld(e, map[string][]string{"budi": {"CA"}, "andi": {"CA"}, "sari": {"CB"}, "off": {"CA"}})
+
+	// u-b: the list {B} is outside the actor scope {A}.
+	wantError(t, e.startAs("budi", "sari"), 404, "NotFoundError", "")
+	// u-all: a Role with the all-companies key is a target of an all-companies actor only, whatever its list.
+	mustExec(t, e.pool, `UPDATE roles SET permissions = ARRAY['user:read','company:access:all']::text[] WHERE slug = 'keuangan-staff2'`)
+	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'CA') ON CONFLICT DO NOTHING`, aid("sari"))
+	wantError(t, e.startAs("budi", "sari"), 404, "NotFoundError", "")
+	if e.sessionKeyExists("budi") || len(e.activities()) != 0 {
+		t.Fatal("a refused start left a session or an entry")
+	}
+
+	wantStatus(t, e.startAs("budi", "andi"), 201)
+	if !e.sessionKeyExists("budi") {
+		t.Fatal("the start for u-a left no session")
+	}
+}
+
+// AC11 (BR2): an account with an empty list and an unknown account give the same 404 text.
+func TestAC11_ATargetWithAnEmptyListAnswersLikeAMissingAccount(t *testing.T) {
+	e := newEnv(t)
+	companyWorld(e, map[string][]string{"budi": {"CA"}}) // andi and sari have no list
+
+	out := e.startAs("budi", "andi")
+	missing := e.callAs("budi", http.MethodPost, "/session", map[string]any{"target_account_id": "00000000-0000-4000-8000-0000000000ff"})
+
+	wantError(t, out, 404, "NotFoundError", "")
+	wantError(t, missing, 404, "NotFoundError", "")
+	if messageOf(t, out) != messageOf(t, missing) {
+		t.Fatalf("messages differ: %q and %q", messageOf(t, out), messageOf(t, missing))
+	}
+}
+
+// AC11: the company refusal comes first. A target outside the company scope answers 404 even when rank also
+// refuses; a target inside the scope with the same rank keeps the 403 of BR4.
+func TestAC11_TheCompanyRefusalComesBeforeTheRankRefusal(t *testing.T) {
+	e := newEnv(t)
+	companyWorld(e, map[string][]string{"budi": {"CA"}})
+	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'CA')`, aid("rina"))
+
+	wantError(t, e.startAs("budi", "rina"), 403, "ForbiddenError", "ACT_AS_NOT_ELIGIBLE") // same rank, inside the scope
+
+	mustExec(t, e.pool, `DELETE FROM account_companies WHERE account_id = $1`, aid("rina"))
+	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'CB')`, aid("rina"))
+
+	wantError(t, e.startAs("budi", "rina"), 404, "NotFoundError", "") // same rank, outside the scope
+}
+
+// AC12: Given `hr-ab` (Budi, {A, B}), when it starts act-as for `u-ab` (Sari, {A, B}), then it succeeds; the target
+// of the session is the account whose list is {A, B}.
+func TestAC12_StartSucceedsForATargetWhoseListIsInsideTheActorScope(t *testing.T) {
+	e := newEnv(t)
+	companyWorld(e, map[string][]string{"budi": {"CA", "CB"}, "andi": {"CA"}, "sari": {"CA", "CB"}})
+
+	rec := e.startAs("budi", "sari")
+
+	wantStatus(t, rec, 201)
+	if target := get[map[string]any](t, objectOf(t, rec), "target"); target["id"] != aid("sari") {
+		t.Fatalf("target = %v, want sari", target)
+	}
+	// hr-a ({A} only) cannot act as the same account: its list holds B.
+	mustExec(t, e.pool, `DELETE FROM account_companies WHERE account_id = $1`, aid("budi"))
+	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'CA')`, aid("budi"))
+	wantError(t, e.startAs("budi", "sari"), 404, "NotFoundError", "")
+}
+
+// BR5: the target list (the picker) follows the same rule as the start.
+func TestTargetListFollowsTheCompanyScopeOfTheStart(t *testing.T) {
+	e := newEnv(t)
+	companyWorld(e, map[string][]string{"budi": {"CA"}, "andi": {"CA"}, "sari": {"CB"}})
+
+	rec := e.callAs("budi", http.MethodGet, "/targets", nil)
+
+	wantStatus(t, rec, 200)
+	data := objectOf(t, rec)
+	if got := emailsOf(t, data["items"]); !equalStrings(got, []string{aemail("andi")}) || data["total"] != float64(1) {
+		t.Fatalf("data = %v, want andi only", data)
+	}
+}
+
+// BR5, act-as BR10: a resume checks the company scope again. The actor list drops the company of the target:
+// the session ends, one entry is written, and the answer is 404.
+func TestResumeAfterTheActorLosesTheCompanyOfTheTargetEndsTheSession(t *testing.T) {
+	e := newEnv(t)
+	companyWorld(e, map[string][]string{"budi": {"CA"}, "andi": {"CA"}})
+	wantStatus(t, e.startAs("budi", "andi"), 201)
+	mustExec(t, e.pool, `DELETE FROM account_companies WHERE account_id = $1`, aid("budi"))
+	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, 'CB')`, aid("budi"))
+
+	wantError(t, e.callAs("budi", http.MethodPost, "/session/resume", nil), 404, "NotFoundError", "")
+
+	if e.sessionKeyExists("budi") {
+		t.Fatal("the session is still stored")
 	}
 }
 
