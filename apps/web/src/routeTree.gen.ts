@@ -22,6 +22,9 @@ import { Route as applicationEmployeeNewRouteImport } from './app/(application)/
 import { Route as applicationMasterDataListRouteImport } from './app/(application)/master-data/$list'
 import { Route as applicationMasterDataContractTypesRouteImport } from './app/(application)/master-data/contract-types'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
+import { Route as applicationPrivacyNoticeIndexRouteImport } from './app/(application)/privacy-notice/index'
+import { Route as applicationPrivacyNoticeIdRouteImport } from './app/(application)/privacy-notice/$id'
+import { Route as applicationPrivacyNoticeNewRouteImport } from './app/(application)/privacy-notice/new'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
@@ -119,6 +122,24 @@ const applicationMeIndexRoute = applicationMeIndexRouteImport.update({
   path: '/me/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const applicationPrivacyNoticeIndexRoute =
+  applicationPrivacyNoticeIndexRouteImport.update({
+    id: '/privacy-notice/',
+    path: '/privacy-notice/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPrivacyNoticeIdRoute =
+  applicationPrivacyNoticeIdRouteImport.update({
+    id: '/privacy-notice/$id',
+    path: '/privacy-notice/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPrivacyNoticeNewRoute =
+  applicationPrivacyNoticeNewRouteImport.update({
+    id: '/privacy-notice/new',
+    path: '/privacy-notice/new',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSettingsIndexRoute =
   applicationSettingsIndexRouteImport.update({
     id: '/settings/',
@@ -277,6 +298,8 @@ export interface FileRoutesByFullPath {
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
+  '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
@@ -284,6 +307,7 @@ export interface FileRoutesByFullPath {
   '/calendar/': typeof applicationCalendarIndexRoute
   '/employee/': typeof applicationEmployeeIndexRoute
   '/me/': typeof applicationMeIndexRoute
+  '/privacy-notice/': typeof applicationPrivacyNoticeIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
   '/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/user/': typeof applicationUserIndexRoute
@@ -315,6 +339,8 @@ export interface FileRoutesByTo {
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
+  '/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
@@ -322,6 +348,7 @@ export interface FileRoutesByTo {
   '/calendar': typeof applicationCalendarIndexRoute
   '/employee': typeof applicationEmployeeIndexRoute
   '/me': typeof applicationMeIndexRoute
+  '/privacy-notice': typeof applicationPrivacyNoticeIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
   '/system-settings': typeof applicationSystemSettingsIndexRoute
   '/user': typeof applicationUserIndexRoute
@@ -356,6 +383,8 @@ export interface FileRoutesById {
   '/(application)/employee/new': typeof applicationEmployeeNewRoute
   '/(application)/master-data/$list': typeof applicationMasterDataListRoute
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
+  '/(application)/privacy-notice/$id': typeof applicationPrivacyNoticeIdRoute
+  '/(application)/privacy-notice/new': typeof applicationPrivacyNoticeNewRoute
   '/api/calendar/source-csv': typeof ApiCalendarSourceCsvRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
@@ -363,6 +392,7 @@ export interface FileRoutesById {
   '/(application)/calendar/': typeof applicationCalendarIndexRoute
   '/(application)/employee/': typeof applicationEmployeeIndexRoute
   '/(application)/me/': typeof applicationMeIndexRoute
+  '/(application)/privacy-notice/': typeof applicationPrivacyNoticeIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
   '/(application)/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
@@ -397,6 +427,8 @@ export interface FileRouteTypes {
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
+    | '/privacy-notice/$id'
+    | '/privacy-notice/new'
     | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/signature'
@@ -404,6 +436,7 @@ export interface FileRouteTypes {
     | '/calendar/'
     | '/employee/'
     | '/me/'
+    | '/privacy-notice/'
     | '/settings/'
     | '/system-settings/'
     | '/user/'
@@ -435,6 +468,8 @@ export interface FileRouteTypes {
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
+    | '/privacy-notice/$id'
+    | '/privacy-notice/new'
     | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/signature'
@@ -442,6 +477,7 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/employee'
     | '/me'
+    | '/privacy-notice'
     | '/settings'
     | '/system-settings'
     | '/user'
@@ -475,6 +511,8 @@ export interface FileRouteTypes {
     | '/(application)/employee/new'
     | '/(application)/master-data/$list'
     | '/(application)/master-data/contract-types'
+    | '/(application)/privacy-notice/$id'
+    | '/(application)/privacy-notice/new'
     | '/api/calendar/source-csv'
     | '/api/files/avatar'
     | '/api/files/signature'
@@ -482,6 +520,7 @@ export interface FileRouteTypes {
     | '/(application)/calendar/'
     | '/(application)/employee/'
     | '/(application)/me/'
+    | '/(application)/privacy-notice/'
     | '/(application)/settings/'
     | '/(application)/system-settings/'
     | '/(application)/user/'
@@ -605,6 +644,27 @@ declare module '@tanstack/react-router' {
       path: '/me'
       fullPath: '/me/'
       preLoaderRoute: typeof applicationMeIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/privacy-notice/': {
+      id: '/(application)/privacy-notice/'
+      path: '/privacy-notice'
+      fullPath: '/privacy-notice/'
+      preLoaderRoute: typeof applicationPrivacyNoticeIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/privacy-notice/$id': {
+      id: '/(application)/privacy-notice/$id'
+      path: '/privacy-notice/$id'
+      fullPath: '/privacy-notice/$id'
+      preLoaderRoute: typeof applicationPrivacyNoticeIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/privacy-notice/new': {
+      id: '/(application)/privacy-notice/new'
+      path: '/privacy-notice/new'
+      fullPath: '/privacy-notice/new'
+      preLoaderRoute: typeof applicationPrivacyNoticeNewRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/settings/': {
@@ -840,10 +900,13 @@ interface applicationRouteRouteChildren {
   applicationEmployeeNewRoute: typeof applicationEmployeeNewRoute
   applicationMasterDataListRoute: typeof applicationMasterDataListRoute
   applicationMasterDataContractTypesRoute: typeof applicationMasterDataContractTypesRoute
+  applicationPrivacyNoticeIdRoute: typeof applicationPrivacyNoticeIdRoute
+  applicationPrivacyNoticeNewRoute: typeof applicationPrivacyNoticeNewRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
   applicationCalendarIndexRoute: typeof applicationCalendarIndexRoute
   applicationEmployeeIndexRoute: typeof applicationEmployeeIndexRoute
   applicationMeIndexRoute: typeof applicationMeIndexRoute
+  applicationPrivacyNoticeIndexRoute: typeof applicationPrivacyNoticeIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationCalendarChangesIdRoute: typeof applicationCalendarChangesIdRoute
@@ -866,10 +929,13 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationMasterDataListRoute: applicationMasterDataListRoute,
   applicationMasterDataContractTypesRoute:
     applicationMasterDataContractTypesRoute,
+  applicationPrivacyNoticeIdRoute: applicationPrivacyNoticeIdRoute,
+  applicationPrivacyNoticeNewRoute: applicationPrivacyNoticeNewRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
   applicationCalendarIndexRoute: applicationCalendarIndexRoute,
   applicationEmployeeIndexRoute: applicationEmployeeIndexRoute,
   applicationMeIndexRoute: applicationMeIndexRoute,
+  applicationPrivacyNoticeIndexRoute: applicationPrivacyNoticeIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationCalendarChangesIdRoute: applicationCalendarChangesIdRoute,

@@ -1,5 +1,9 @@
+import { useCallback, useMemo } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
+import { useDebouncedUrlInput } from "@/shared/hooks";
+import type { QueryPrivacyNoticeVersionDTO } from "@hris/shared/privacy-notice/version.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot } from "@/hooks/use-session-command";
@@ -41,6 +45,50 @@ export function usePrivacyNoticeVersion(id: string) {
 /** The status of the signed-in employee. It is self-service: no permission key gates it (api.md endpoint 9). */
 export function useMePrivacyNotice() {
     return useQuery(privacyNoticeQueries.mine());
+}
+
+// ── TableState — URL state of `/privacy-notice` via TanStack Router (FD04) ────
+const LIST_ROUTE_ID = "/(application)/privacy-notice/";
+const LIST_ROUTE_PATH = "/privacy-notice/";
+
+/**
+ * Search, status, company, tab, and page live in the URL. Without `scope`, the first tab is "Semua". A filter or tab
+ * change resets `page`.
+ */
+export function usePrivacyNoticeTableState() {
+    const navigate = useNavigate({ from: LIST_ROUTE_PATH });
+    const search = useSearch({ from: LIST_ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryPrivacyNoticeVersionDTO>) =>
+            navigate({ from: LIST_ROUTE_PATH, search: (prev: QueryPrivacyNoticeVersionDTO) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+    const commitSearch = useCallback((value: string) => void patch({ search: value || undefined, page: 1 }), [patch]);
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+    const scope = search.scope ?? "all";
+    const queryParams = useMemo<QueryPrivacyNoticeVersionListDTO>(
+        () => ({
+            scope,
+            search: search.search,
+            status: search.status,
+            company_id: search.company_id,
+            page: search.page ?? 1,
+            take: search.take ?? PRIVACY_NOTICE_LIST_TAKE,
+        }),
+        [scope, search],
+    );
+    return {
+        scope,
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        page: queryParams.page ?? 1,
+        take: queryParams.take ?? PRIVACY_NOTICE_LIST_TAKE,
+        setScope: (next: NonNullable<QueryPrivacyNoticeVersionDTO["scope"]>) => patch({ scope: next, page: 1 }),
+        setStatus: (status?: QueryPrivacyNoticeVersionDTO["status"]) => patch({ status, page: 1 }),
+        setCompany: (company_id?: string) => patch({ company_id, page: 1 }),
+        setPage: (page: number) => patch({ page }),
+    };
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────
