@@ -97,3 +97,18 @@ export async function unsubscribeBrowser(): Promise<boolean> {
     const subscription = await registration?.pushManager.getSubscription();
     return subscription ? subscription.unsubscribe() : false;
 }
+
+/**
+ * Logout step of the browser (BR40): drop the subscription and the local marker, and answer the endpoint hash that
+ * `logoutFn` passes on to the BFF. It answers `undefined` when this browser has no subscription or no support.
+ */
+export async function dropPushSubscription(storage: MarkerStorage = localStorage): Promise<string | undefined> {
+    clearPushMarker(storage);
+    if (!isPushSupported()) return undefined;
+    const registration = await navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL);
+    const subscription = await registration?.pushManager.getSubscription();
+    if (!subscription) return undefined;
+    const hash = await hashEndpoint(subscription.endpoint);
+    await subscription.unsubscribe();
+    return hash;
+}

@@ -52,11 +52,36 @@ export async function signIn(deps: AuthSessionDeps, input: RequestLoginDTO): Pro
   return { ok: true, user: session.user };
 }
 
+/** The push removal call gets 2 seconds. A slow push route never holds the logout (BR40, AC76). */
+export const PUSH_REMOVE_TIMEOUT_MS = 2_000;
+
+const ENDPOINT_HASH_FORMAT = /^[0-9a-f]{64}$/;
+
+/** Resolves when the work settles or the budget ends, whichever is first. It never rejects and leaves no timer. */
+async function settleWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const budget = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms);
+  });
+  try {
+    await Promise.race([work.then(() => undefined, () => undefined), budget]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export type SignOutInput = {
+  /** Lower-case hex SHA-256 of the push endpoint of this browser (api.md → Logout). A bad shape is ignored. */
+  pushEndpointHash?: string;
+};
+
 /**
  * Logout in the order of ADR 0033 §7: the API revokes the refresh family, then the BFF deletes the Redis key, then it
  * clears the cookie. Steps 2 and 3 run also when step 1 fails; then a warning names the account and no token.
+ * Before step 1, a valid `pushEndpointHash` removes the push subscription of this browser with the OWN token (BR40).
+ * That call ends at 2 seconds and any failure is ignored (AC61, AC76).
  */
-export async function signOut(deps: AuthSessionDeps): Promise<void> {
+export async function signOut(deps: AuthSessionDeps, input: SignOutInput = {}): Promise<void> {
   const id = deps.cookies.read();
   const session = id ? await deps.store.read(id) : null;
   try {
@@ -67,6 +92,16 @@ export async function signOut(deps: AuthSessionDeps): Promise<void> {
         await deps.api
           .call("/api/app/me/act-as/session", "delete", { clientIp: deps.clientIp, accessToken: session.actAs.accessToken })
           .catch(() => undefined);
+      }
+      const hash = input.pushEndpointHash;
+      if (hash !== undefined && ENDPOINT_HASH_FORMAT.test(hash)) {
+        // `session.accessToken` is the own token; the act-as token lives apart in `session.actAs`.
+        const removal = deps.api.call("/api/app/me/push/subscriptions/{endpoint_hash}", "delete", {
+          clientIp: deps.clientIp,
+          accessToken: session.accessToken,
+          params: { endpoint_hash: hash },
+        });
+        await settleWithin(removal, PUSH_REMOVE_TIMEOUT_MS);
       }
       try {
         await deps.api.call("/api/auth/logout", "post", { clientIp: deps.clientIp, body: { refreshToken: session.refreshToken } });
