@@ -750,6 +750,18 @@ type Position struct {
 	UpdatedAt       pgtype.Timestamp
 }
 
+type PushSubscription struct {
+	ID           string
+	AccountID    string
+	Endpoint     string
+	EndpointHash string
+	P256dh       string
+	Auth         string
+	VapidKeyID   string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
 type ReferenceListItem struct {
 	ID        string
 	Kind      string
