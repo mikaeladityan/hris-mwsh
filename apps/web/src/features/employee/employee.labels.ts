@@ -11,6 +11,18 @@ export const EMPLOYEE_STATUS_LABELS: Record<ResponseEmployeeListItemDTO["status"
     CANCELLED: "Dibatalkan",
 };
 
+/**
+ * The next states the dialog offers (BR5). This is UX only: the server keeps the table and answers 422 for any other
+ * move. INACTIVE and CANCELLED are final and have no entry.
+ */
+export const EMPLOYEE_STATUS_NEXT: Partial<Record<ResponseEmployeeListItemDTO["status"], ResponseEmployeeListItemDTO["status"][]>> = {
+    DRAFT: ["PRE_ONBOARDING", "CANCELLED"],
+    PRE_ONBOARDING: ["ACTIVE", "CANCELLED"],
+    ACTIVE: ["SUSPENDED", "OFFBOARDING"],
+    SUSPENDED: ["ACTIVE", "OFFBOARDING"],
+    OFFBOARDING: ["INACTIVE"],
+};
+
 /** The state of the login account of an employee (`account.status`). */
 export const EMPLOYEE_ACCOUNT_STATUS_LABELS: Record<"PENDING" | "ACTIVE" | "SUSPENDED", string> = {
     PENDING: "Menunggu",

@@ -86,7 +86,10 @@ export function useActionEmployee(id: string) {
             // The account of the employee changes state, so the User list is stale too.
             qc.invalidateQueries({ queryKey: USER_LIST_KEY, type: "all" });
         },
-        onError: (err) => setErr({ message: err.message }),
+        // A 400 or 422 answer shows on the fields of the dialog; a toast too would say the same twice (DS-M).
+        onError: (err) => {
+            if (err.status !== 400 && err.status !== 422) setErr({ message: err.message });
+        },
     });
 
     return { changeStatus };

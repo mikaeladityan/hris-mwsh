@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Link, notFound } from "@tanstack/react-router";
+import { useAtomValue } from "jotai";
 import { ChevronLeft } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { TableLoadError } from "@/components/table-load-error";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,6 +18,7 @@ import type { EmployeeDetailTabs } from "@hris/shared/employee/employee-detail-q
 import { EMPLOYEE_ACCOUNT_STATUS_LABELS, EMPLOYEE_GENDER_LABELS, EMPLOYEE_STATUS_LABELS, EMPLOYEE_STATUS_STYLES } from "../employee.labels";
 import { useEmployeeDetail } from "../use.employee";
 import { EmployeeEditPanel } from "./employee-edit-panel";
+import { StatusDialog } from "./status-dialog";
 import { StatusHistory } from "./status-history";
 
 type Tab = (typeof EmployeeDetailTabs)[number];
@@ -47,6 +50,8 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 export function EmployeeDetail({ id, tab, onTabChange }: Props) {
     const detail = useEmployeeDetail(id);
     const [editOpen, setEditOpen] = useState(false);
+    const [statusOpen, setStatusOpen] = useState(false);
+    const me = useAtomValue(currentUserAtom);
     const employee = detail.data;
     usePageTitle(employee ? `${employee.employee_number} · ${employee.full_name}` : "Detail Karyawan");
 
@@ -66,6 +71,7 @@ export function EmployeeDetail({ id, tab, onTabChange }: Props) {
 
     const active: Tab = tab === "riwayat" ? "riwayat" : "ringkasan";
     const isFinal = FINAL_STATUSES.includes(employee.status);
+    const isOwnEmployee = employee.account !== null && employee.account.id === me?.id;
     const title = `${employee.employee_number} · ${employee.full_name}`;
 
     return (
@@ -80,11 +86,21 @@ export function EmployeeDetail({ id, tab, onTabChange }: Props) {
                         <StatusPill className={EMPLOYEE_STATUS_STYLES[employee.status]}>{EMPLOYEE_STATUS_LABELS[employee.status]}</StatusPill>
                     </div>
                     {!isFinal && (
-                        <Can perm={PERMISSIONS.employee.manage}>
-                            <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
-                                Ubah Data
-                            </Button>
-                        </Can>
+                        <div className="flex items-center gap-2">
+                            <Can perm={PERMISSIONS.employee.manage}>
+                                <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
+                                    Ubah Data
+                                </Button>
+                            </Can>
+                            {/* The own employee never changes its own state (BR16, E-AC27). The API answers 403 too. */}
+                            {!isOwnEmployee && (
+                                <Can perm={PERMISSIONS.employee.statusChange}>
+                                    <Button type="button" onClick={() => setStatusOpen(true)}>
+                                        Ubah Status
+                                    </Button>
+                                </Can>
+                            )}
+                        </div>
                     )}
                 </div>
                 <dl className="grid gap-4 sm:grid-cols-3">
@@ -123,6 +139,7 @@ export function EmployeeDetail({ id, tab, onTabChange }: Props) {
             </Tabs>
 
             <EmployeeEditPanel employee={employee} open={editOpen} onClose={() => setEditOpen(false)} />
+            <StatusDialog employee={employee} open={statusOpen} onClose={() => setStatusOpen(false)} />
         </div>
     );
 }
