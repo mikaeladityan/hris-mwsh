@@ -27,8 +27,6 @@ function MasterDataPage() {
             list={requireMasterDataList(list)}
             search={search}
             onSearchChange={(patch) => void navigate({ search: { ...search, ...patch }, replace: true })}
-            // The filters of one list (for example the company of a location) mean nothing in another list.
-            onListChange={(next) => void navigate({ params: { list: next }, search: { active: true } })}
         />
     );
 }
