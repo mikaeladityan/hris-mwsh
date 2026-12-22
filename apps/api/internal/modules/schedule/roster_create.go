@@ -42,7 +42,7 @@ func (s *Service) authorizeLocation(ctx context.Context, q *store.Queries, user 
 	if !scope.Allows(companyID) {
 		return notFoundRoster()
 	}
-	if rbac.HasPerm(user, rbac.ScheduleManage) || rbac.HasPerm(user, rbac.ScheduleRosterLock) {
+	if rbac.HasPerm(user, rbac.ScheduleManage) || rbac.HasPerm(user, rbac.ScheduleRosterLock) || rbac.HasPerm(user, rbac.ScheduleRosterApprove) {
 		return nil
 	}
 	own, err := q.ActorPlacementLocation(ctx, store.ActorPlacementLocationParams{

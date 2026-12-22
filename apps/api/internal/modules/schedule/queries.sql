@@ -496,6 +496,77 @@ WHERE b.company_id = sqlc.arg(company_id)::text AND b.status = 'ACTIVE'
                     AND a.period @> d::date AND p.pattern_type <> 'SHIFT')
 ORDER BY b.id, d;
 
+-- ── roster state machine (BR13, BR15, BR23, BR33) ─────────────────────────────
+
+-- name: DeleteWarnReasons :exec
+DELETE FROM schedule_roster_warn_reasons WHERE roster_id = sqlc.arg(roster_id)::text;
+
+-- name: InsertWarnReason :exec
+INSERT INTO schedule_roster_warn_reasons (roster_id, rule_code, reason, created_by_account_id)
+VALUES (sqlc.arg(roster_id)::text, sqlc.arg(rule_code)::schedule_rule_code, sqlc.arg(reason)::text, sqlc.arg(account_id)::text);
+
+-- name: SubmitRoster :execrows
+-- DRAFT to SUBMITTED. The row version guards a stale screen (D12).
+UPDATE schedule_rosters
+SET status = 'SUBMITTED', row_version = row_version + 1, submitted_at = now(), submitted_by_account_id = sqlc.arg(account_id)::text,
+    updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
+WHERE id = sqlc.arg(id)::text AND status = 'DRAFT' AND row_version = sqlc.arg(row_version)::int;
+
+-- name: ReturnRoster :execrows
+-- SUBMITTED to DRAFT with the reason.
+UPDATE schedule_rosters
+SET status = 'DRAFT', row_version = row_version + 1, return_reason = sqlc.arg(reason)::text,
+    updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
+WHERE id = sqlc.arg(id)::text AND status = 'SUBMITTED';
+
+-- name: ApproveRoster :execrows
+-- SUBMITTED to APPROVED. A second concurrent decision matches no row.
+UPDATE schedule_rosters
+SET status = 'APPROVED', row_version = row_version + 1, approved_at = now(), approved_by_account_id = sqlc.arg(account_id)::text,
+    updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
+WHERE id = sqlc.arg(id)::text AND status = 'SUBMITTED';
+
+-- name: CurrentRevisionOfChain :one
+SELECT id FROM schedule_rosters
+WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date AND is_current;
+
+-- name: ClearCurrentOfChain :exec
+UPDATE schedule_rosters SET is_current = false, updated_at = now()
+WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date AND is_current;
+
+-- name: LockRosterRevision :execrows
+-- APPROVED to LOCKED and current. The caller clears the old current row first, in the same transaction (BR33).
+UPDATE schedule_rosters
+SET status = 'LOCKED', is_current = true, row_version = row_version + 1, locked_at = now(), locked_by_account_id = sqlc.arg(account_id)::text,
+    updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
+WHERE id = sqlc.arg(id)::text AND status = 'APPROVED';
+
+-- name: InsertRosterNotices :many
+-- One notice per employee and roster (BR23). The affected employees are all employees of the roster when there is no
+-- previous revision, otherwise the employees whose entry differs from it. A re-run inserts nothing.
+INSERT INTO schedule_roster_notices (roster_id, employee_id)
+SELECT sqlc.arg(roster_id)::text, a.employee_id
+FROM (
+  SELECT DISTINCT x.employee_id FROM schedule_roster_entries x
+  WHERE x.roster_id = sqlc.arg(roster_id)::text
+    AND (sqlc.arg(previous_id)::text = '' OR NOT EXISTS (
+          SELECT 1 FROM schedule_roster_entries p
+          WHERE p.roster_id = sqlc.arg(previous_id)::text AND p.employee_id = x.employee_id AND p.work_date = x.work_date
+            AND p.is_day_off = x.is_day_off AND COALESCE(p.shift_id, '') = COALESCE(x.shift_id, '')))
+  UNION
+  SELECT DISTINCT p.employee_id FROM schedule_roster_entries p
+  WHERE sqlc.arg(previous_id)::text <> '' AND p.roster_id = sqlc.arg(previous_id)::text
+    AND NOT EXISTS (
+          SELECT 1 FROM schedule_roster_entries x
+          WHERE x.roster_id = sqlc.arg(roster_id)::text AND x.employee_id = p.employee_id AND x.work_date = p.work_date
+            AND x.is_day_off = p.is_day_off AND COALESCE(x.shift_id, '') = COALESCE(p.shift_id, ''))
+) a
+ON CONFLICT DO NOTHING
+RETURNING employee_id;
+
+-- name: ListEmployeeAccounts :many
+SELECT account_id FROM employees WHERE id = ANY(sqlc.arg(employee_ids)::text[]) AND account_id IS NOT NULL;
+
 -- name: TouchRoster :one
 -- Bumps the row version and the actor of a DRAFT write; answers the new row version.
 UPDATE schedule_rosters SET row_version = row_version + 1, updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()

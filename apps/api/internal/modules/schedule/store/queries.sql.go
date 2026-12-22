@@ -34,6 +34,27 @@ func (q *Queries) ActorPlacementLocation(ctx context.Context, arg ActorPlacement
 	return location_id, err
 }
 
+const approveRoster = `-- name: ApproveRoster :execrows
+UPDATE schedule_rosters
+SET status = 'APPROVED', row_version = row_version + 1, approved_at = now(), approved_by_account_id = $1::text,
+    updated_by_account_id = $1::text, updated_at = now()
+WHERE id = $2::text AND status = 'SUBMITTED'
+`
+
+type ApproveRosterParams struct {
+	AccountID string
+	ID        string
+}
+
+// SUBMITTED to APPROVED. A second concurrent decision matches no row.
+func (q *Queries) ApproveRoster(ctx context.Context, arg ApproveRosterParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveRoster, arg.AccountID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const cancelAssignment = `-- name: CancelAssignment :exec
 UPDATE schedule_assignments
 SET cancelled_at = now(), cancel_reason = $1::text, cancelled_by_account_id = $2::text, updated_at = now()
@@ -66,6 +87,21 @@ type CancelVersionParams struct {
 
 func (q *Queries) CancelVersion(ctx context.Context, arg CancelVersionParams) error {
 	_, err := q.db.Exec(ctx, cancelVersion, arg.Reason, arg.AccountID, arg.ID)
+	return err
+}
+
+const clearCurrentOfChain = `-- name: ClearCurrentOfChain :exec
+UPDATE schedule_rosters SET is_current = false, updated_at = now()
+WHERE location_id = $1::text AND period_start = $2::date AND is_current
+`
+
+type ClearCurrentOfChainParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+func (q *Queries) ClearCurrentOfChain(ctx context.Context, arg ClearCurrentOfChainParams) error {
+	_, err := q.db.Exec(ctx, clearCurrentOfChain, arg.LocationID, arg.PeriodStart)
 	return err
 }
 
@@ -210,6 +246,23 @@ func (q *Queries) CountCopySkipped(ctx context.Context, arg CountCopySkippedPara
 	return i, err
 }
 
+const currentRevisionOfChain = `-- name: CurrentRevisionOfChain :one
+SELECT id FROM schedule_rosters
+WHERE location_id = $1::text AND period_start = $2::date AND is_current
+`
+
+type CurrentRevisionOfChainParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+func (q *Queries) CurrentRevisionOfChain(ctx context.Context, arg CurrentRevisionOfChainParams) (string, error) {
+	row := q.db.QueryRow(ctx, currentRevisionOfChain, arg.LocationID, arg.PeriodStart)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteDays = `-- name: DeleteDays :exec
 DELETE FROM schedule_pattern_days WHERE version_id = $1::text
 `
@@ -234,6 +287,17 @@ DELETE FROM schedule_shifts WHERE id = $1::text
 
 func (q *Queries) DeleteShift(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, deleteShift, id)
+	return err
+}
+
+const deleteWarnReasons = `-- name: DeleteWarnReasons :exec
+
+DELETE FROM schedule_roster_warn_reasons WHERE roster_id = $1::text
+`
+
+// ── roster state machine (BR13, BR15, BR23, BR33) ─────────────────────────────
+func (q *Queries) DeleteWarnReasons(ctx context.Context, rosterID string) error {
+	_, err := q.db.Exec(ctx, deleteWarnReasons, rosterID)
 	return err
 }
 
@@ -596,6 +660,55 @@ func (q *Queries) InsertRosterEntries(ctx context.Context, arg InsertRosterEntri
 	return err
 }
 
+const insertRosterNotices = `-- name: InsertRosterNotices :many
+INSERT INTO schedule_roster_notices (roster_id, employee_id)
+SELECT $1::text, a.employee_id
+FROM (
+  SELECT DISTINCT x.employee_id FROM schedule_roster_entries x
+  WHERE x.roster_id = $1::text
+    AND ($2::text = '' OR NOT EXISTS (
+          SELECT 1 FROM schedule_roster_entries p
+          WHERE p.roster_id = $2::text AND p.employee_id = x.employee_id AND p.work_date = x.work_date
+            AND p.is_day_off = x.is_day_off AND COALESCE(p.shift_id, '') = COALESCE(x.shift_id, '')))
+  UNION
+  SELECT DISTINCT p.employee_id FROM schedule_roster_entries p
+  WHERE $2::text <> '' AND p.roster_id = $2::text
+    AND NOT EXISTS (
+          SELECT 1 FROM schedule_roster_entries x
+          WHERE x.roster_id = $1::text AND x.employee_id = p.employee_id AND x.work_date = p.work_date
+            AND x.is_day_off = p.is_day_off AND COALESCE(x.shift_id, '') = COALESCE(p.shift_id, ''))
+) a
+ON CONFLICT DO NOTHING
+RETURNING employee_id
+`
+
+type InsertRosterNoticesParams struct {
+	RosterID   string
+	PreviousID string
+}
+
+// One notice per employee and roster (BR23). The affected employees are all employees of the roster when there is no
+// previous revision, otherwise the employees whose entry differs from it. A re-run inserts nothing.
+func (q *Queries) InsertRosterNotices(ctx context.Context, arg InsertRosterNoticesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, insertRosterNotices, arg.RosterID, arg.PreviousID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var employee_id string
+		if err := rows.Scan(&employee_id); err != nil {
+			return nil, err
+		}
+		items = append(items, employee_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertShift = `-- name: InsertShift :exec
 INSERT INTO schedule_shifts (version_id, code, name, start_time, end_time, ends_next_day, break_minutes, break_paid, updated_at)
 VALUES ($1::text, $2::text, $3::text, $4::time,
@@ -658,6 +771,28 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (s
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertWarnReason = `-- name: InsertWarnReason :exec
+INSERT INTO schedule_roster_warn_reasons (roster_id, rule_code, reason, created_by_account_id)
+VALUES ($1::text, $2::schedule_rule_code, $3::text, $4::text)
+`
+
+type InsertWarnReasonParams struct {
+	RosterID  string
+	RuleCode  ScheduleRuleCode
+	Reason    string
+	AccountID string
+}
+
+func (q *Queries) InsertWarnReason(ctx context.Context, arg InsertWarnReasonParams) error {
+	_, err := q.db.Exec(ctx, insertWarnReason,
+		arg.RosterID,
+		arg.RuleCode,
+		arg.Reason,
+		arg.AccountID,
+	)
+	return err
 }
 
 const listActiveLocationZones = `-- name: ListActiveLocationZones :many
@@ -1003,6 +1138,30 @@ func (q *Queries) ListDoubleAssignments(ctx context.Context, arg ListDoubleAssig
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeAccounts = `-- name: ListEmployeeAccounts :many
+SELECT account_id FROM employees WHERE id = ANY($1::text[]) AND account_id IS NOT NULL
+`
+
+func (q *Queries) ListEmployeeAccounts(ctx context.Context, employeeIds []string) ([]pgtype.Text, error) {
+	rows, err := q.db.Query(ctx, listEmployeeAccounts, employeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Text{}
+	for rows.Next() {
+		var account_id pgtype.Text
+		if err := rows.Scan(&account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, account_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1642,6 +1801,27 @@ func (q *Queries) LockRoster(ctx context.Context, id string) (LockRosterRow, err
 	return i, err
 }
 
+const lockRosterRevision = `-- name: LockRosterRevision :execrows
+UPDATE schedule_rosters
+SET status = 'LOCKED', is_current = true, row_version = row_version + 1, locked_at = now(), locked_by_account_id = $1::text,
+    updated_by_account_id = $1::text, updated_at = now()
+WHERE id = $2::text AND status = 'APPROVED'
+`
+
+type LockRosterRevisionParams struct {
+	AccountID string
+	ID        string
+}
+
+// APPROVED to LOCKED and current. The caller clears the old current row first, in the same transaction (BR33).
+func (q *Queries) LockRosterRevision(ctx context.Context, arg LockRosterRevisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, lockRosterRevision, arg.AccountID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockVersion = `-- name: LockVersion :one
 SELECT v.id, v.pattern_id, v.pattern_type::text AS pattern_type, p.company_id, lower(v.period)::date AS valid_from,
        upper(v.period)::date AS valid_to, v.cancelled_at, v.row_version,
@@ -1777,6 +1957,28 @@ func (q *Queries) PreviousRoster(ctx context.Context, arg PreviousRosterParams) 
 	return i, err
 }
 
+const returnRoster = `-- name: ReturnRoster :execrows
+UPDATE schedule_rosters
+SET status = 'DRAFT', row_version = row_version + 1, return_reason = $1::text,
+    updated_by_account_id = $2::text, updated_at = now()
+WHERE id = $3::text AND status = 'SUBMITTED'
+`
+
+type ReturnRosterParams struct {
+	Reason    string
+	AccountID string
+	ID        string
+}
+
+// SUBMITTED to DRAFT with the reason.
+func (q *Queries) ReturnRoster(ctx context.Context, arg ReturnRosterParams) (int64, error) {
+	result, err := q.db.Exec(ctx, returnRoster, arg.Reason, arg.AccountID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const rosterChainCount = `-- name: RosterChainCount :one
 SELECT count(*) FROM schedule_rosters WHERE location_id = $1::text AND period_start = $2::date
 `
@@ -1834,6 +2036,28 @@ func (q *Queries) ShiftVersionForLocation(ctx context.Context, arg ShiftVersionF
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const submitRoster = `-- name: SubmitRoster :execrows
+UPDATE schedule_rosters
+SET status = 'SUBMITTED', row_version = row_version + 1, submitted_at = now(), submitted_by_account_id = $1::text,
+    updated_by_account_id = $1::text, updated_at = now()
+WHERE id = $2::text AND status = 'DRAFT' AND row_version = $3::int
+`
+
+type SubmitRosterParams struct {
+	AccountID  string
+	ID         string
+	RowVersion int32
+}
+
+// DRAFT to SUBMITTED. The row version guards a stale screen (D12).
+func (q *Queries) SubmitRoster(ctx context.Context, arg SubmitRosterParams) (int64, error) {
+	result, err := q.db.Exec(ctx, submitRoster, arg.AccountID, arg.ID, arg.RowVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const takeChainLock = `-- name: TakeChainLock :exec
