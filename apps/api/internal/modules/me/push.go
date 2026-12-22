@@ -26,10 +26,12 @@ import (
 // The limits of a push subscription (BR37, BR39; data.md). The table has the same CHECKs.
 const (
 	maxPushEndpointLength = 2048
-	maxPushDevices        = 10
-	p256dhLength          = 87 // base64url of the 65-byte uncompressed P-256 point
-	authSecretLength      = 22 // base64url of 16 bytes
-	authSecretBytes       = 16
+	// maxPushDevices is the cap of subscriptions for one account (BR39). User decision 2026-12-22: 3. It is
+	// a code constant, not a Settings parameter.
+	maxPushDevices   = 3
+	p256dhLength     = 87 // base64url of the 65-byte uncompressed P-256 point
+	authSecretLength = 22 // base64url of 16 bytes
+	authSecretBytes  = 16
 )
 
 // The activity texts of the subscription routes (api.md → Activity rows). They hold no endpoint and no key (BR48).

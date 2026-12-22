@@ -298,25 +298,25 @@ func TestRegisterPushSubscriptionMovesAnEndpointToTheNewOwner(t *testing.T) { //
 	}
 }
 
-// AC59, BR39: the 11th new endpoint answers PUSH_DEVICE_LIMIT. An own repeat still succeeds at the cap.
-func TestRegisterPushSubscriptionRefusesTheEleventhDevice(t *testing.T) { // AC59
+// AC59, BR39: the first new endpoint above the cap answers PUSH_DEVICE_LIMIT. An own repeat still succeeds at the cap.
+func TestRegisterPushSubscriptionRefusesADeviceAboveTheCap(t *testing.T) { // AC59
 	e := newEnv(t)
 	e.account("p1")
 	e.account("p2")
 	svc := newService(e.d)
-	for i := 1; i <= 10; i++ {
+	for i := 1; i <= maxPushDevices; i++ {
 		if _, err := svc.registerPush(asAccount("p1"), "p1", pushRequest(t, pushEndpoint(i)), vapidPublic); err != nil {
 			t.Fatalf("device %d: %v", i, err)
 		}
 	}
 
-	_, err := svc.registerPush(asAccount("p1"), "p1", pushRequest(t, pushEndpoint(11)), vapidPublic)
+	_, err := svc.registerPush(asAccount("p1"), "p1", pushRequest(t, pushEndpoint(maxPushDevices+1)), vapidPublic)
 
 	wantPushError(t, err, 422, "PUSH_DEVICE_LIMIT")
-	if pushRows(t, e, "p1") != 10 {
-		t.Fatalf("rows = %d, want 10: the refused device stores nothing", pushRows(t, e, "p1"))
+	if got := pushRows(t, e, "p1"); got != maxPushDevices {
+		t.Fatalf("rows = %d, want %d: the refused device stores nothing", got, maxPushDevices)
 	}
-	if _, err := svc.registerPush(asAccount("p1"), "p1", pushRequest(t, pushEndpoint(3)), vapidPublic); err != nil {
+	if _, err := svc.registerPush(asAccount("p1"), "p1", pushRequest(t, pushEndpoint(1)), vapidPublic); err != nil {
 		t.Fatalf("an own repeat at the cap must succeed: %v", err)
 	}
 	// An endpoint that another account owns counts as new for the caller: taking it at the cap is refused too.
@@ -330,15 +330,15 @@ func TestRegisterPushSubscriptionRefusesTheEleventhDevice(t *testing.T) { // AC5
 	}
 }
 
-// AC59, T07, D14: 20 parallel registrations of 11 distinct endpoints leave 10 rows. The count and the
-// insert run under the advisory lock of the account, so no pair of requests both see room for the last slot.
+// AC59, T07, D14: 20 parallel registrations of one endpoint more than the cap leave exactly the cap in rows. The
+// count and the insert run under the advisory lock of the account, so no pair of requests both see room for the last slot.
 func TestRegisterPushSubscriptionParallelRegistrationsKeepTheCap(t *testing.T) { // AC59, T07
 	e := newEnv(t)
 	e.account("p1")
 	svc := newService(e.d)
 	requests := make([]contract.RequestPushSubscription, 20)
 	for i := range requests {
-		requests[i] = pushRequest(t, pushEndpoint(i%11))
+		requests[i] = pushRequest(t, pushEndpoint(i%(maxPushDevices+1)))
 	}
 	errs := make([]error, len(requests))
 	start := make(chan struct{})
@@ -355,8 +355,8 @@ func TestRegisterPushSubscriptionParallelRegistrationsKeepTheCap(t *testing.T) {
 	close(start)
 	wg.Wait()
 
-	if n := pushRows(t, e, "p1"); n != 10 {
-		t.Fatalf("rows = %d, want exactly 10", n)
+	if n := pushRows(t, e, "p1"); n != maxPushDevices {
+		t.Fatalf("rows = %d, want exactly %d", n, maxPushDevices)
 	}
 	for i, err := range errs {
 		if err != nil {
