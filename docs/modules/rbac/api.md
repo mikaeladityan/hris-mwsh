@@ -8,17 +8,17 @@
 
 ## Import of divisions and positions — planned
 
-Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR9–BR12 and `settings` BR41–BR58. Shape, error codes, and shared schemas: [`settings/api.md`](../settings/api.md) → Import (Data Master). All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01); a mutating route writes the activity log (S02).
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR9–BR12 and `settings` BR41–BR59. Shape, error codes, and shared schemas: [`settings/api.md`](../settings/api.md) → Import (Data Master). All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01); a mutating route writes the activity log (S02).
 
 | Method | Path | Permission | Consumer | Notes | AC |
 |---|---|---|---|---|---|
 | GET | `/divisions/import/template` | `system:division:manage` | "Impor Divisi" page | Header `name`, `parent_path`; one `#CONTOH` row | AC17 |
-| POST | `/divisions/import/preview` | `system:division:manage` | Upload step | Multipart `file`; 201 shared preview reply; actions `create`, `skip`, `reject` (no `update`) | AC12, AC13, AC14, AC16 |
-| POST | `/divisions/import/execute` | `system:division:manage` | "Mulai Impor" | Body `import_id` (no `mode`); 202; 409 while a division import is `queued` or `active` | AC12 |
+| POST | `/divisions/import/preview` | `system:division:manage` | Upload step | Multipart `file`; 201 shared preview reply (review); valid-row actions `create` and `skip` only (no `update`) | AC12, AC13, AC14, AC16 |
+| POST | `/divisions/import/execute` | `system:division:manage` | "Jalankan Impor" | Body `import_id` (no `mode`); 202; 400 `IMPORT_PREVIEW_EXPIRED`; 409 when the run is not `previewed` | AC12 |
 | GET | `/divisions/import/status/{import_id}` | `system:division:manage` | Loader and result | Uploader only | AC17 |
 | GET | `/positions/import/template` | `system:position:manage` | "Impor Posisi" page | Header `name`, `is_cross_division`; one `#CONTOH` row | AC17 |
 | POST | `/positions/import/preview` | `system:position:manage` | Upload step | As above; key = `name` | AC15 |
-| POST | `/positions/import/execute` | `system:position:manage` | "Mulai Impor" | Body `import_id`; 202; 409 while a position import runs | AC15 |
+| POST | `/positions/import/execute` | `system:position:manage` | "Jalankan Impor" | Body `import_id`; 202; 409 when the run is not `previewed` | AC15 |
 | GET | `/positions/import/status/{import_id}` | `system:position:manage` | Loader and result | Uploader only | AC17 |
 
 Route clash check: the new literal paths must not clash with `/divisions/{id}/visibility`, `/divisions/{id}/hard`, or `/positions/{id}` in the Go mux. The route registration test of the `be` task covers it.

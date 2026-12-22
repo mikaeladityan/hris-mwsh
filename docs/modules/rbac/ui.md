@@ -17,7 +17,7 @@
 
 ## Import (Divisi, Posisi) — planned
 
-Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). **The place of the entry depends on MQ3** (`settings` README → Open questions); this section follows the recommendation: Struktur Organisasi, not Data Master. The page, the steps, the loader, the template button, and the result follow [`settings/ui.md`](../settings/ui.md) → Import (Data Master). Only the differences are here.
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). The place of the entry is Struktur Organisasi, not Data Master (MQ3 answered by the user, 2026-12-23). The page, the steps, the loader, the template button, and the result follow [`settings/ui.md`](../settings/ui.md) → Import (Data Master). Only the differences are here.
 
 | Decision | Choice | Reason |
 |---|---|---|
@@ -28,7 +28,7 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). **The 
 | Hint (divisions) | "Induk ditulis dengan jalur nama, misalnya Operasi > Gudang. Induk boleh dibuat di file yang sama." | BR9 |
 | Hint (positions) | "Urutan baris menjadi urutan peringkat setelah posisi yang ada." | BR11 |
 | Mode radio | none: a line says "Data yang sudah ada dilewati." | BR10 |
-| Preview table | divisions: `Baris`, `Aksi`, `Nama`, `Induk`, `Pesan`; positions: `Baris`, `Aksi`, `Nama`, `Lintas Divisi`, `Pesan` | BR9, BR11 |
+| Review (Pratinjau) | The shared review of `settings/ui.md`: counts, sample rows (divisions: `Nama`, `Induk`; positions: `Nama`, `Lintas Divisi`), and the issue table `Baris`, `Kolom`, `Pesan`, `Tingkat` (20 per page). A division that exists is a warning `KEY_EXISTS` (skipped). Execute needs the confirm with the valid and invalid counts (BR59) | BR9, BR11 |
 | After `completed` | invalidate the division tree and the position list once per `import_id` | FD05 |
 
 ```wireframe
@@ -41,6 +41,6 @@ Impor Posisi
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Menu "Impor CSV" | – | opens "Impor Divisi" or "Impor Posisi" | `system:division:manage` or `system:position:manage` | AC17 |
-| Template, upload, summary, table, loader, result | as `settings/ui.md` with the columns above | the routes of `api.md` → Import of divisions and positions | the key of the list | AC12, AC13, AC14, AC15, AC16 |
+| Template, upload, review, confirm, loader, result | as `settings/ui.md` with the columns above | the routes of `api.md` → Import of divisions and positions | the key of the list | AC12, AC13, AC14, AC15, AC16 |
 
 Permission matrix rows: "Import divisions (`system:division:manage`)": RBAC admin `allow`; "Import positions (`system:position:manage`)": position admin `allow`; an account with only the other key, `deny` for that list; settings maker and other accounts `deny`.

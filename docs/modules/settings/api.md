@@ -136,20 +136,20 @@ version. The client reads the status code, not a flag, to choose the next screen
 
 ## Import (Data Master) — planned
 
-Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR58. All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01). The request and response types that every import shares (preview, execute, status, result, row error) come from the contract of the platform (`feature/csv-import-platform`, `components/import.yaml`; the schema names below are the names this job needs, to be matched to the platform spec). A mutating route writes the activity log (S02, BR55).
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR41–BR59. All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01). The shared schemas come from the platform contract `packages/contract/openapi/components/import.yaml` (branch `feature/csv-import-platform`, `docs/modules/import-platform/api.md` §3): `ImportPreview`, `ImportRowIssue`, `ImportEnqueued`, `ImportRunStatus`, `ImportRunResult`. A module may extend `ImportPreview` and `ImportRunResult` with `allOf`. The run is a row of `import_runs` with `module` = `settings` and `import_type` = the `{list}` value (platform BR10). Execute writes the activity line (S02, BR55); template and preview write none.
 
 `{list}` is one of `companies`, `locations`, `location-types`, `employee-types`, `work-arrangements`, `assignment-types`, `status-change-reasons`: the same values as `MASTER_DATA_LISTS` in the web app. Another value answers 404.
 
 | Method | Path | Permission | Consumer | Notes | AC |
 |---|---|---|---|---|---|
-| GET | `/api/app/settings/master-data/import/{list}/template` | `master-data:manage` (+ `company:access:all` for `companies`) | Button "Unduh Templat" | CSV, BOM, CRLF; header row and one `#CONTOH` row; no activity line | AC63, AC77 |
-| POST | `/api/app/settings/master-data/import/{list}/preview` | same | Upload step | Multipart `file`. 201 with `import_id`, counts per action, `rows[]` (`row_number`, `action` = create, update, skip, or reject; `key`; `errors[]` with `column` and `message`). 400 header or file; 413 size or rows | AC64, AC70, AC71, AC76 |
-| POST | `/api/app/settings/master-data/import/{list}/execute` | same | Button "Mulai Impor" | Body `import_id`, `mode` = `skip` or `update`. 202 with `import_id`, `state`. 400 or 404 for an expired or foreign `import_id`; 409 when a run of this list is `queued` or `active` | AC65, AC66, AC74 |
-| GET | `/api/app/settings/master-data/import/{list}/status/{import_id}` | same | Loader and result | `state`, `progress` 0–100, `failed_reason` (fixed text), `result` (counts and the rows of `rejected` and `failed`). Uploader only, else 404 | AC72, AC75, AC78 |
+| GET | `/api/app/settings/master-data/import/{list}/template` | `master-data:manage` (+ `company:access:all` for `companies`) | Button "Unduh Templat CSV" | CSV, BOM, CRLF; header row and one `#CONTOH` row (`ServeTemplate`); no activity line | AC63, AC77 |
+| POST | `/api/app/settings/master-data/import/{list}/preview` | same | Unggah step | Multipart `file`. The review: 201 `ImportPreview` extended with `actions` (`create`, `update`, `skip` counts of the valid rows). The issues hold the first 200 with the exact total; `KEY_EXISTS` is a `WARNING`. The valid rows are stored in `import_runs.payload` for 30 minutes. 400 file or header; 413 size or rows | AC64, AC70, AC71, AC76, AC85 |
+| POST | `/api/app/settings/master-data/import/{list}/execute` | same | "Jalankan Impor" after the confirm | Body `import_id`, `mode` = `skip` or `update`. 202 `ImportEnqueued`. 404 foreign or unknown `import_id`; 400 `IMPORT_PREVIEW_EXPIRED`; 400 when `valid_rows` is 0; 409 when the run is not `previewed` (a second execute) | AC65, AC66, AC74, AC84 |
+| GET | `/api/app/settings/master-data/import/{list}/status/{import_id}` | same | Loader and result | `ImportRunStatus`: `state`, `progress` 0–100, `total_rows`, `failed_code` (fixed code), `result` (`ImportRunResult` extended with `rejected`). Uploader only, else 404; a `previewed` run is 404 | AC72, AC75, AC78 |
 
-No route returns a preview by id: the preview stays in the page state. The page keeps `import_id` in its URL search once the job starts, so a reload resumes the polling (`ui.md` → Import).
+No route returns a preview by id: the review stays in the page state. The page keeps `import_id` in its URL search once the job starts, so a reload resumes the polling (`ui.md` → Import). A finished run is readable for 7 days.
 
-Idempotency: execute is unique by `import_id` (`flow.md` → Delta: Data Master import). A repeat returns the same state, not a second job.
+Idempotency: execute changes the run from `previewed` to `queued` in one transaction with the unique job and the activity line (`importrun.Store.Enqueue`, `flow.md` → Delta: Data Master import). A repeat finds a run that is not `previewed` and answers 409 (BR52).
 
 ### Import columns
 
@@ -167,11 +167,11 @@ Import error cases (`code` of the error body; texts are fixed Indonesian message
 
 | Status | `code` | When |
 |---|---|---|
-| 400 | `IMPORT_FILE_INVALID` | Not a CSV, empty after the comment rows, unknown, missing, or repeated header (names it) |
-| 400 | `IMPORT_PREVIEW_EXPIRED` | Execute for an `import_id` whose cache is gone |
+| 400 | `IMPORT_FILE_INVALID`, `IMPORT_HEADER_INVALID` | Not a CSV, empty after the comment rows, wrong cell count; unknown, missing, or repeated header (names it) |
+| 400 | `IMPORT_PREVIEW_EXPIRED` | Execute for an `import_id` whose preview expired (30 minutes), and execute with 0 valid rows |
 | 403 | `FORBIDDEN` | Missing key (BR53) |
 | 404 | `NOT_FOUND` | Unknown `{list}`; a preview or status of another account (BR54) |
-| 409 | `IMPORT_ALREADY_RUNNING` | A run of this list is `queued` or `active` (BR52) |
+| 409 | `CONFLICT` | Execute of a run that is not `previewed`: a second execute (BR52, BR59) |
 | 413 | `IMPORT_FILE_TOO_LARGE`, `IMPORT_ROW_LIMIT` | File over the byte limit, or over `master_data.import.max_rows` (BR43) |
 
 ## Contract changes

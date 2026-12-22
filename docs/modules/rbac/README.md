@@ -151,7 +151,7 @@ Ready: 2026-12-21, user (division name uniqueness)
 
 ## Delta: division and position import
 
-Status: `planned` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md)). Tier Full. Shared rules (file, queue, loader, template, limits, the shared platform): `settings` [BR41–BR58](../settings/README.md). This delta holds what is special to divisions and positions. The open questions MQ1 to MQ5 are in the `settings` README; BR9 depends on MQ1 and the entry in `ui.md` on MQ3.
+Status: `planned` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md)). Tier Full. Shared rules (file, queue, loader, template, limits, the shared platform): `settings` [BR41–BR59](../settings/README.md). This delta holds what is special to divisions and positions. The user answered MQ1 (`parent_path`) and MQ3 (entry in Struktur Organisasi).
 
 Problem and impact: an administrator builds the division tree and the position list one record at a time in Struktur Organisasi. Outcome: one CSV file per list creates many records with the same checks as the manual form. Non-goals: import of Jabatan (Role, the pair division + position with permission keys): a bulk grant of keys is a privilege path and stays manual (S14, `rbac` BR5); a move, rename, hide, or delete by import; an order of existing positions.
 
@@ -159,7 +159,7 @@ Codebase findings: `CreateDivision` takes `lockDivisionTree`, checks the visible
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR9 | A division row has `name` (required) and `parent_path` (optional, the path of names of the parent, for example `Operasi > Gudang`; segments split at `>` and trimmed; an empty cell means a root division). The path is resolved from the visible divisions: the first segment is a root division, each next segment a child of the previous. A path that does not resolve, or that names a hidden division, is a row error. A name that holds `>` cannot be named as a parent path and gives a row error when used as one. The parent may be a division that an earlier row of the same file creates. **[depends on MQ1]** | BR8; `assertParentVisible`; MQ1 | service | planned |
+| BR9 | A division row has `name` (required) and `parent_path` (optional, the path of names of the parent, for example `Operasi > Gudang`; segments split at `>` and trimmed; an empty cell means a root division). The path is resolved from the visible divisions: the first segment is a root division, each next segment a child of the previous. A path that does not resolve, or that names a hidden division, is a row error. A name that holds `>` cannot be named as a parent path and gives a row error when used as one. The parent may be a division that an earlier row of the same file creates. | BR8; `assertParentVisible`; MQ1 | service | planned |
 | BR10 | Divisions and positions have no mode. A division whose name already exists under its parent (a hidden sibling counts, BR8) is `skipped`, not an error, and it is not made visible. A position whose name exists (without regard to case) is `skipped`. A new row creates the record with the same checks, lock, slug, and (positions) rank as the manual create. | settings BR45; BR8 | service | planned |
 | BR11 | A position row has `name` (required) and `is_cross_division` (optional: `ya` or `tidak`, also `true` or `false`; empty means `tidak`). New positions get ranks in file order after the highest non-system rank. The import changes no rank of an existing position. | `CreatePosition`; settings BR46 | service | planned |
 | BR12 | The job writes divisions in order of depth, so a parent comes before its children. A cycle inside the file (A under B and B under A, both new) is a preview error on both rows. The import needs `system:division:manage` for divisions and `system:position:manage` for positions (settings BR53, MQ2). It writes no Jabatan and never touches `roles`. A new position has no Jabatan until an administrator makes one. | settings BR49–BR53; S14 | service + `RequirePerm` | planned |
@@ -175,11 +175,11 @@ Acceptance criteria:
 | AC16 | BR12 | Given a file where A is under B and B is under A, then both rows have an error and nothing is written. | `/settings/import/divisions` | service test |
 | AC17 | BR12 | Given an account with `system:division:manage` only, when it calls the position import routes, then each reply is 403. A division or position import creates no row in `roles`. | – | route test |
 
-QA scope: black box AC12–AC17 and the shared cases of `settings` AC62–AC82; white box BR9–BR12.
+QA scope: black box AC12–AC17 and the shared cases of `settings` AC62–AC85; white box BR9–BR12.
 
 Abuse cases: AB3 | Jabatan by import | A file or column that tries to create a Jabatan or to give permission keys | No such list or column; header check answers 400 | BR12, `settings` BR41 | AC17 | planned. AB4 | Tree race | An import and a manual create write the same sibling name in parallel | The same lock `lockDivisionTree` serializes both; the loser is `skipped` or answers 409 in the manual path (BR8) | BR10 | AC14 | planned.
 
 ## Open questions
 
-- Import (2026-12-23): MQ1 (parent reference), MQ2 (key), MQ3 (entry place), MQ4, MQ5 are in the [`settings` README](../settings/README.md) → Open questions.
+- Import (2026-12-23): none. MQ1–MQ5 are answered (see the [`settings` README](../settings/README.md) → Clarifications).
 - None open. BR4 decided by the user on 2026-10-26: clear the dependents after a confirm.

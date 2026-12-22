@@ -276,7 +276,7 @@ SA hand-off: the module has screens; `ui.md` is written in the same design commi
 
 ## Delta: contract type import
 
-Status: `planned` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md)). Tier Full. The shared rules (file, queue, loader, template, limits, activity lines, the shared platform) are `settings` [BR41–BR58](../settings/README.md). This delta adds only what is special to contract types. The open questions MQ1–MQ5 are in the `settings` README.
+Status: `planned` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md)). Tier Full. The shared rules (file, queue, loader, template, limits, activity lines, the shared platform) are `settings` [BR41–BR59](../settings/README.md). This delta adds only what is special to contract types. The questions MQ1–MQ5 are answered in the `settings` README.
 
 Problem and impact: HR sets up contract types by hand, one panel per type. A deployment that comes from a legacy system has a long list of types. Outcome: the administrator imports the list of types from one CSV file with the pipeline of `settings`. Non-goals: import of contracts (employee contracts are rows of an employee; employee import and the contract form own them), delete or deactivate by import.
 
@@ -298,13 +298,13 @@ Acceptance criteria:
 | AC47 | BR29 | Given type "Kontrak" (FIXED_TERM) that a contract uses, when mode `update` sends category `Tetap`, then the preview rejects that row with the text of the manual 409 (a contract that appears after the preview makes it `failed` in the job), and `default_months` of the same row does not change. Given an unused type, then the category changes. | `/master-data/import/contract-types` | service test |
 | AC48 | BR30 | Given an account without `master-data:manage`, then each route answers 403 (401 without a session). Given an import, then no row of `employee_contracts` changes. | – | route test |
 
-QA scope: black box AC45–AC48 and the shared cases of `settings` AC62–AC82 for this list; white box BR27–BR30.
+QA scope: black box AC45–AC48 and the shared cases of `settings` AC62–AC85 for this list; white box BR27–BR30.
 
 Abuse cases: AB13 | Category switch by import | An administrator changes the category of a used type to escape the cap of BR19 | Row refused (BR29) | AC47 | planned. The shared abuse cases are `settings` AB13–AB20.
 
 ## Open questions
 
-None for this module. The shared questions MQ1–MQ5 are in the [`settings` README](../settings/README.md) → Open questions.
+None for this module. The shared questions MQ1–MQ5 are answered (see the [`settings` README](../settings/README.md) → Clarifications).
 
 ## Open items (known gaps, status `not implemented`)
 

@@ -114,7 +114,7 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). The pa
 | Title and back link | "Impor Jenis Kontrak"; "Kembali ke Jenis Kontrak" |
 | Hint | none |
 | Template columns | `name`, `category`, `default_months` (BR28) |
-| Preview table | `Baris`, `Aksi`, `Nama`, `Kategori`, `Bulan Standar`, `Pesan` |
+| Review (Pratinjau) | The shared review of `settings/ui.md`: counts, sample rows (columns `Nama`, `Kategori`, `Bulan Standar`), and the issue table `Baris`, `Kolom`, `Pesan`, `Tingkat` (20 per page). Execute needs the confirm with the valid and invalid counts (BR59) |
 | Mode radio | shown (BR27) |
 | API | `/api/app/organization/contract-types/import/…` (`api.md` → Import of contract types) |
 | After `completed` | invalidate the query key of `GET /api/app/organization/lookups/contract-types` once per `import_id` (the list reads this lookup) |
@@ -122,7 +122,7 @@ Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). The pa
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Button "Impor CSV" | – | navigate to `/master-data/import/contract-types` | `master-data:manage` | AC48 |
-| Template, upload, summary, mode, table, loader, result | as `settings/ui.md` with the columns above | the four routes of `api.md` | `master-data:manage` | AC45, AC46, AC47 |
+| Template, upload, review, mode, confirm, loader, result | as `settings/ui.md` with the columns above | the four routes of `api.md` | `master-data:manage` | AC45, AC46, AC47 |
 
 Permission matrix row: "Import contract types (`master-data:manage`)": master data admin `allow`; HR viewer, HR operator, settings maker, other account `deny`.
 

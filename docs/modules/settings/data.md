@@ -163,7 +163,7 @@ The version status that the screens show (Terjadwal, Berlaku, Berakhir, Dibatalk
 
 ## Delta: Data Master import
 
-Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). No new table and no column. The preview rows live in the cache of `platform/csvimport`; the run state and result live in River and the platform record (the platform owns any table; see its `data.md`).
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). No new table and no column. The run state, the valid rows (payload), and the result live in the platform table `import_runs` (platform migration 00029; see `data.md` of `import-platform` on `feature/csv-import-platform`). Retention: a preview 30 minutes, a finished run 7 days.
 
 Inspected: `companies`, `locations`, `reference_list_items` (`apps/api/migrations/00003_settings.sql:21-110`). Their keys fit the import: `companies_code_key`, `locations_company_id_code_key`, `reference_list_items_kind_code_key`. Each key makes `ON CONFLICT` possible, so D03 needs no check-then-act.
 
