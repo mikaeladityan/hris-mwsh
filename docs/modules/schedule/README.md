@@ -260,6 +260,13 @@ QA scope: black box AC1–AC46, white box BR1–BR25. `feature-plan` copies this
 - Q5 (flow) → A: follow RBAC. DRAFT → SUBMITTED → APPROVED by a holder of the approve key (the submitter may approve) → LOCKED. No staged Settings workflow. A change after LOCKED is a new revision. Conflict rules have a switch and a severity in Settings as proposed: BLOCK stops submit; WARN lets submit continue with a reason (user).
   - Risk recorded: the same person may submit and approve, so no separation of duties (NIST SP 800-53 AC-5). The user accepted it; the activity log keeps who did each step.
 
+### Session 2026-12-23 (design batch 1)
+
+- D1 (menu) → A: new sidebar group "Jadwal Kerja" with Pola Kerja, Penetapan Pola, Roster Toko; "Jadwal Saya" under the account group Akun Saya (user, option 1).
+- D2 (Jadwal Saya shell) → A: build a minimal employee shell skeleton now and put Jadwal Saya in it (user, option 3). This goes beyond ADR 0037: the design writes an ADR amendment (route group, layout, navigation, auth guard, content now: Jadwal Saya only, coexistence with the backoffice shell, reusable components) and lists `privacy-notice` (`/me/privacy-notice`) and `announcement` (`/me/announcements`) as later candidates without moving them. Supersedes the "backoffice `/schedule/me`" wording of BR22's screen.
+- D3 (SHIFT pattern without entry) → A: `NO_SCHEDULE_MATCH` with `reason = NO_ROSTER_ENTRY`, different from `NO_ASSIGNMENT` (user, option 1). BR6 gets the reason field; its status list is unchanged.
+- D4 (roster save) → A: one "Simpan Draft" sends the whole week atomically with a row version check (D12) and an unsaved-changes guard (user, option 1).
+
 ### Session 2026-12-23 (round 2, all option 1)
 
 - Q6 (permissions) → A: keys `schedule:read`, `schedule:manage`, `schedule:roster:manage`, `schedule:roster:approve`, `schedule:roster:lock`; company scope from the access list; `roster:manage` limited to the location of the effective placement of the account holder; out of scope = 404 (user, option 1). Applied: actors table, BR21, BR24, BR25, AC43–AC45, AB5.
@@ -276,11 +283,10 @@ The weak points of the request are answered by rounds 1 and 2.
 
 ## Open questions
 
-Design batch 1 was sent through `ask` on 2026-12-23. The coordinator stopped without an answer, so the design stops at a checkpoint (no design file is written yet). Recommended options (none decided):
-- D1 (menu): group "Jadwal Kerja" with Pola Kerja, Penetapan Pola, Roster Toko; "Jadwal Saya" in the group Akun Saya. Blocks: `ui.md` navigation, route names.
-- D2 (Jadwal Saya shell): build it in the backoffice shell as `/schedule/me`, one column, mobile first (ADR 0037 §4: the employee shell is not built yet). Blocks: `ui.md`.
-- D3 (SHIFT pattern without entry): status `NO_SCHEDULE_MATCH` with `reason = NO_ROSTER_ENTRY`; BR6 keeps its status list and gets the reason field. Blocks: BR6, AC8, reader contract.
-- D4 (roster save): explicit "Simpan Draft" sends the whole week once (atomic, row version, unsaved-change guard). Blocks: `api.md` roster write, `ui.md` board.
+Design batch 1 (D1–D4) was answered by the user on 2026-12-23 (see Clarifications, session "design"). Design batch 2 (Q5–Q7, the minimal employee shell) was sent through `ask` and the coordinator stopped without an answer, so the design stops at a checkpoint (no design file is written yet). Recommended options (none decided):
+- Q5 (shell choice): no new permission key; `/auth/me` gets an additive nullable `employee_id`; after login an account with a backoffice destination goes to `/`, another account with `employee_id` goes to `/schedule/me`, neither goes to `/` as today; the account menu links to the other shell when allowed. Blocks: ADR amendment, `ui.md`, `auth` contract delta.
+- Q6 (employee shell layout): mobile-first top bar plus a bottom navigation with "Jadwal" and "Akun". Blocks: ADR amendment, `ui.md`.
+- Q7 (PWA): no manifest and no service worker now. Blocks: ADR amendment.
 - List modes are already decided (user Q9). Pattern create and edit is a page, assignment create is a side panel, by DS-F04; these need no question.
 
 No business question is open. Rounds 1 and 2 are answered (Clarifications). Items for `feature-design` (ARC), not for the user:
