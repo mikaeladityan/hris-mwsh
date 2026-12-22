@@ -169,6 +169,8 @@ Review round 2 (codex, REVISE, 2 medium, 1 low) fixed in the commit after b682f8
 
 Review round 3 (codex, REVISE, 1 medium d3-F1) fixed in the commit after ca67ccb: `bun run check:skills` exit 0 (`0 error`).
 
+Review round 4 (codex, REVISE, 1 medium d4-F1) fixed in the commit after 5bbe122: the error example names the supported step "Tambah Penempatan" (BR12, `docs/modules/organization/flow.md`). `bun run check:skills` exit 0.
+
 ## Record
 
 QA report: n/a — docs only, no behavior change.
