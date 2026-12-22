@@ -1,6 +1,8 @@
-# 0038 Minimal employee shell
+# 0039 Minimal employee shell
 
-Status: Accepted (2026-12-23, user; branch `feature/schedule`). It amends [ADR 0037](0037-two-shells-one-web-app.md). It changes no rule of ADR 0033.
+Status: Accepted (2026-12-23, user; branch `feature/schedule`). Other pipelines call it "the ADR 0037 amendment of the schedule pipeline".
+Amends: [ADR 0037](0037-two-shells-one-web-app.md). It supersedes only the rule of 0037 §4 that `attendance` builds the employee shell. The rest of 0037 stays. It changes no rule of ADR 0033.
+Number: 0038 is taken by `0038-approval-steps-and-readers.md` on branch `feature/calendar-privacy`.
 
 ## Context
 

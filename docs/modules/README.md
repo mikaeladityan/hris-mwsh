@@ -20,7 +20,7 @@ them in full.
 | `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) |
 | `employee` | implemented | Employee record, number, state machine, account creation (`hr-core`; backoffice shell, [ADR 0037](../architecture/0037-two-shells-one-web-app.md)) | [`employee/`](employee/README.md) |
 | `organization` | implemented | Assignments, contracts, contract types, reporting line, division and position lookups (`hr-core`) | [`organization/`](organization/README.md) |
-| `schedule` | designed | Work patterns by scope, store rosters with conflict checks, planned-work reader, minimal employee shell ([ADR 0038](../architecture/0038-employee-shell-minimal.md)) | [`schedule/`](schedule/README.md) |
+| `schedule` | designed | Work patterns by scope, store rosters with conflict checks, planned-work reader, minimal employee shell ([ADR 0039](../architecture/0039-employee-shell-minimal.md)) | [`schedule/`](schedule/README.md) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |
 
 Cross-module docs in this folder:

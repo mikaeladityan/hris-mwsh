@@ -1,7 +1,7 @@
 # Schedule — UI
 
 Design rules: `docs/DESIGN.md`. Rules and examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md).
-Feature code: `apps/web/src/features/schedule/`. Routes: `apps/web/src/app/(application)/schedule/` (backoffice shell) and `apps/web/src/app/(employee)/` (employee shell, [ADR 0038](../../architecture/0038-employee-shell-minimal.md)).
+Feature code: `apps/web/src/features/schedule/`. Routes: `apps/web/src/app/(application)/schedule/` (backoffice shell) and `apps/web/src/app/(employee)/` (employee shell, [ADR 0039](../../architecture/0039-employee-shell-minimal.md)).
 QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-schedule.md`, written by the plan. Every item below is `planned`.
 
 Web paths follow the module name (parity rule of `organization/ui.md`). API paths are under `/api/app/schedule`, except the self-service route of `me`.
@@ -66,7 +66,7 @@ flowchart LR
   BO -->|"Buka Aplikasi Karyawan (if employee_id)"| ME
 ```
 
-Entry point of an employee: the login landing of BR26. An account without `employee_id` opens the same profile components at `/account/*` in the backoffice layout (BR30). `/me/announcements` and `/me/privacy-notice` belong to other pipelines ([ADR 0038](../../architecture/0038-employee-shell-minimal.md)).
+Entry point of an employee: the login landing of BR26. An account without `employee_id` opens the same profile components at `/account/*` in the backoffice layout (BR30). `/me/announcements` and `/me/privacy-notice` belong to other pipelines ([ADR 0039](../../architecture/0039-employee-shell-minimal.md)).
 
 ## Screens
 
