@@ -61,8 +61,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   {
     label: "Karyawan",
     items: [
-      { title: "Daftar Karyawan", url: "/employees", icon: Contact, perm: PERMISSIONS.employee.read },
-      { title: "Kontrak Segera Habis", url: "/contracts/expiring", icon: FileClock, perm: PERMISSIONS.employee.read },
+      { title: "Daftar Karyawan", url: "/employee", icon: Contact, perm: PERMISSIONS.employee.read },
+      { title: "Kontrak Segera Habis", url: "/organization/contracts/expiring", icon: FileClock, perm: PERMISSIONS.employee.read },
     ],
   },
   {

@@ -13,7 +13,7 @@ const MIN_DAYS = 1;
 const MAX_DAYS = 365;
 
 /**
- * Filter row of `/contracts/expiring` (DS-F02, DS-G01): the window in days and Perusahaan. The company applies at once.
+ * Filter row of `/organization/contracts/expiring` (DS-F02, DS-G01): the window in days and Perusahaan. The company applies at once.
  * The window applies after the typing stops; an empty box means the Settings window, and a value outside 1 to 365
  * is not sent (the same bounds as the URL schema). Both live in the URL (FD04).
  */

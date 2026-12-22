@@ -10,7 +10,7 @@ import { ExpiringListColumns } from "./expiring-list-columns";
 import { ExpiringListFilters } from "./expiring-list-filters";
 
 /**
- * `/contracts/expiring`: list report, paged, 25 rows (organization/ui.md; DS-F02). The title has no action: the page
+ * `/organization/contracts/expiring`: list report, paged, 25 rows (organization/ui.md; DS-F02). The title has no action: the page
  * only reads. The filter row, then the table. The window, the company, and the page live in the URL (FD04). A row opens
  * the employee on the tab Kontrak, where HR adds the next contract.
  */

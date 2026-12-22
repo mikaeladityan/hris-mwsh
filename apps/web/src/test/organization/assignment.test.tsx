@@ -215,7 +215,7 @@ describe("tab Penempatan (O-AC44, O-AC10)", () => {
     it("shows Tambah Penempatan beside the filter for employee:manage", async () => {
         renderWith(tab());
         await screen.findByText("Produksi");
-        expect(screen.getByRole("link", { name: /Tambah Penempatan/ }).getAttribute("href")).toBe("/employees/$id/assignments/new");
+        expect(screen.getByRole("link", { name: /Tambah Penempatan/ }).getAttribute("href")).toBe("/employee/$id/assignments/new");
     });
 
     it("shows its own empty text for no history and for a date with no row", async () => {
@@ -334,7 +334,7 @@ describe("page Tambah Penempatan (O-AC1, O-AC21, FF04)", () => {
         await fillAll();
         submit();
 
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employees/$id", params: { id: "emp-1" }, search: { tab: "penempatan" } }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employee/$id", params: { id: "emp-1" }, search: { tab: "penempatan" } }));
         expect(mocks.createAssignment).toHaveBeenCalledTimes(1);
         const [employeeId, body] = mocks.createAssignment.mock.calls[0]! as [string, Record<string, unknown>];
         expect(employeeId).toBe("emp-1");

@@ -100,7 +100,7 @@ export function AssignmentTab({ employeeId, asOf, onAsOfChange }: Props) {
                 </div>
                 <Can perm={PERMISSIONS.employee.manage}>
                     <Button asChild>
-                        <Link to="/employees/$id/assignments/new" params={{ id: employeeId }}>
+                        <Link to="/employee/$id/assignments/new" params={{ id: employeeId }}>
                             <Plus aria-hidden className="size-4" /> Tambah Penempatan
                         </Link>
                     </Button>

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// T37: `/change-password` (employee/ui.md; E-AC36, E-AC37, E-AC38). Real hook and component; fakes only below them.
+// T37: `/me/change-password` (employee/ui.md; E-AC36, E-AC37, E-AC38). Real hook and component; fakes only below them.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";

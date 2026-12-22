@@ -31,7 +31,7 @@ function toCommand(values: ReturnType<typeof AssignmentFormSchema.parse>): Assig
 }
 
 /**
- * `/employees/$id/assignments/new`: one page, seven required fields (organization/ui.md; DS-F). One attempt slot
+ * `/employee/$id/assignments/new`: one page, seven required fields (organization/ui.md; DS-F). One attempt slot
  * lives in this component. A lost answer locks the form until "Kirim Ulang" (DS-M07, BR8).
  */
 export function AssignmentForm({ employeeId }: { employeeId: string }) {
@@ -57,7 +57,7 @@ export function AssignmentForm({ employeeId }: { employeeId: string }) {
         form,
         write,
         toCommand: (values) => toCommand(AssignmentFormSchema.parse(values)),
-        onSent: () => navigate({ to: "/employees/$id", params: { id: employeeId }, search: { tab: "penempatan" } }),
+        onSent: () => navigate({ to: "/employee/$id", params: { id: employeeId }, search: { tab: "penempatan" } }),
         failedMessage: SAVE_FAILED_MESSAGE,
         // An overlap with another live row of the same type shows on the start date (BR1).
         conflictField: "start_date",
@@ -66,7 +66,7 @@ export function AssignmentForm({ employeeId }: { employeeId: string }) {
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <Link to="/employees/$id" params={{ id: employeeId }} search={{ tab: "penempatan" }} className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                <Link to="/employee/$id" params={{ id: employeeId }} search={{ tab: "penempatan" }} className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
                     <ChevronLeft aria-hidden className="size-4" /> Detail Karyawan
                 </Link>
                 <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Tambah Penempatan</h1>
@@ -83,7 +83,7 @@ export function AssignmentForm({ employeeId }: { employeeId: string }) {
                     </CardContent>
                     <CardFooter className="flex justify-end gap-2 border-t border-border p-4 md:px-6">
                         <Button asChild type="button" variant="outline">
-                            <Link to="/employees/$id" params={{ id: employeeId }} search={{ tab: "penempatan" }}>
+                            <Link to="/employee/$id" params={{ id: employeeId }} search={{ tab: "penempatan" }}>
                                 Batal
                             </Link>
                         </Button>

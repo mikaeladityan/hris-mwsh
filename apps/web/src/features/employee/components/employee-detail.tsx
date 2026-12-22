@@ -53,7 +53,7 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 );
 
 /**
- * `/employees/$id`: object page, display mode (employee/ui.md; DS-F03). Tabs Ringkasan, Penempatan, Kontrak, and Riwayat Status.
+ * `/employee/$id`: object page, display mode (employee/ui.md; DS-F03). Tabs Ringkasan, Penempatan, Kontrak, and Riwayat Status.
  * The tab Kontrak mounts here when its component exists (organization T43); until then its URL value falls back.
  */
 export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Props) {
@@ -86,7 +86,7 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-2">
-                <Link to="/employees" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                <Link to="/employee" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
                     <ChevronLeft aria-hidden className="size-4" /> Daftar Karyawan
                 </Link>
                 <div className="flex flex-wrap items-center justify-between gap-2">

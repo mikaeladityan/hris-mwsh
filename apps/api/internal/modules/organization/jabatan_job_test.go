@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -167,6 +168,11 @@ func TestO_AC41_AFailedRecheckKeepsTheRowAndNotifiesTheHolders(t *testing.T) {
 			}
 			if got := e.notificationsOf("hr2") - hr2Before; got != 1 {
 				t.Fatalf("O-AC41: notifications of the holder hr2 = %d, want 1", got)
+			}
+			// The link opens the employee page of the web app (`/employee/$id`).
+			wantPrefix := "/employee/" + employeeID + "#jabatan-" + rowID + "-"
+			if got := queryString(t, e.pool, `SELECT link FROM notifications WHERE account_id = 'hr2' ORDER BY created_at DESC LIMIT 1`); !strings.HasPrefix(got, wantPrefix) {
+				t.Fatalf("O-AC41: notification link = %q, want prefix %q", got, wantPrefix)
 			}
 
 			// A second run the same day sends no second notification and no second log line.

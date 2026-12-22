@@ -16,7 +16,7 @@ import { EmployeeListFilters } from "./employee-list-filters";
 const AddEmployeeLink = () => (
     <Can perm={PERMISSIONS.employee.manage}>
         <Button asChild>
-            <Link to="/employees/new">
+            <Link to="/employee/new">
                 <Plus aria-hidden className="size-4" /> Tambah Karyawan
             </Link>
         </Button>
@@ -24,7 +24,7 @@ const AddEmployeeLink = () => (
 );
 
 /**
- * `/employees`: list report, paged, 25 rows (employee/ui.md; DS-F02). Title with the primary action, the filter row,
+ * `/employee`: list report, paged, 25 rows (employee/ui.md; DS-F02). Title with the primary action, the filter row,
  * then the table. Search, filters, sort, and page live in the URL (FD04). The API scopes the rows to the company access list.
  */
 export function EmployeeList() {

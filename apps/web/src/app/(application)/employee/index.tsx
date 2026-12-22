@@ -6,7 +6,7 @@ import { parseListSearch } from "@/lib/list-search";
 import { PERMISSIONS } from "@/shared/permissions";
 import { QueryEmployeeSchema } from "@hris/shared/employee/employee-query.schema";
 
-export const Route = createFileRoute("/(application)/employees/")({
+export const Route = createFileRoute("/(application)/employee/")({
     validateSearch: (search) => parseListSearch(QueryEmployeeSchema, search),
     // The typed parameter keeps the router from inferring `context` and the SSR result check in a circle.
     beforeLoad: ({ context }: { context: RouterContext }) => requirePermission(context.store, PERMISSIONS.employee.read),

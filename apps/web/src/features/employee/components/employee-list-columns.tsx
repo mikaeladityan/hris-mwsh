@@ -14,7 +14,7 @@ interface Props {
 const plainHeader = (label: string) => <span className="text-[9px] font-black uppercase">{label}</span>;
 const EMPTY = "—";
 
-/** Columns of `/employees` (employee/ui.md): the number first and bold (DS-G02), the status last (DS-G03). */
+/** Columns of `/employee` (employee/ui.md): the number first and bold (DS-G02), the status last (DS-G03). */
 export const EmployeeListColumns = ({ sortBy, sortOrder, onSort }: Props): ColumnDef<ResponseEmployeeListItemDTO>[] => {
     const sortable = (label: string, sortKey: string) => () => (
         <SortableHeader label={label} sortKey={sortKey} activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
@@ -25,7 +25,7 @@ export const EmployeeListColumns = ({ sortBy, sortOrder, onSort }: Props): Colum
             meta: { label: "Nomor" },
             header: sortable("Nomor", "employee_number"),
             cell: ({ row }) => (
-                <Link to="/employees/$id" params={{ id: row.original.id }} className="text-sm font-bold text-foreground hover:underline">
+                <Link to="/employee/$id" params={{ id: row.original.id }} className="text-sm font-bold text-foreground hover:underline">
                     {row.original.employee_number}
                 </Link>
             ),

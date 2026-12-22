@@ -258,7 +258,7 @@ func (j *ContractExpiry) notifyOne(ctx context.Context, row store.ListContractsE
 		left := int(row.LastDay.Time.Sub(today).Hours() / 24)
 		message := fmt.Sprintf("Kontrak karyawan %s berakhir pada %s (%d hari lagi).",
 			row.EmployeeNumber, row.LastDay.Time.Format(time.DateOnly), left)
-		if err := notify.Insert(ctx, tx, fresh, "Kontrak segera berakhir", message, "/employees"); err != nil {
+		if err := notify.Insert(ctx, tx, fresh, "Kontrak segera berakhir", message, "/organization/contracts/expiring"); err != nil {
 			return fmt.Errorf("notify: %w", err)
 		}
 		sent = len(fresh)

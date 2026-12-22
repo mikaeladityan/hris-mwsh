@@ -84,6 +84,10 @@ func TestO_AC31_TwoRunsSendOneNotificationPerEligibleAccount(t *testing.T) {
 		if got := e.notificationsOf(acc); got != 1 {
 			t.Fatalf("O-AC31: notifications of %s = %d, want 1", acc, got)
 		}
+		// The link opens the worklist of the web app.
+		if got := queryString(t, e.pool, `SELECT link FROM notifications WHERE account_id = $1`, acc); got != "/organization/contracts/expiring" {
+			t.Fatalf("O-AC31: notification link of %s = %q, want the worklist path", acc, got)
+		}
 	}
 	if e.noticeCount(in30) != 2 || e.noticeCount(in31) != 0 {
 		t.Fatalf("O-AC31: notice rows = %d and %d, want 2 and 0", e.noticeCount(in30), e.noticeCount(in31))

@@ -24,7 +24,7 @@ import { useFormChangePassword } from "../use.change-password";
 const WRONG_CURRENT_PASSWORD = "Kata sandi saat ini salah. Periksa lalu coba lagi.";
 
 /**
- * `/change-password`: a single-form page for the account that must replace its default password (employee/ui.md,
+ * `/me/change-password`: a single-form page for the account that must replace its default password (employee/ui.md,
  * DS-F04: one group of three fields). The page is the only route a flagged session may use (BR23).
  */
 export function ChangePasswordPage() {
