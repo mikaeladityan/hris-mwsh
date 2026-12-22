@@ -576,6 +576,48 @@ func TestAStepDecidedByAnotherApproverWhileTheRequestRowIsLockedAnswers409(t *te
 	}
 }
 
+// D14, BR39: a cancel takes the step rows after the request row, as the decisions do. Another writer holds the step
+// rows and approves step 1. The cancel waits for them and then reads the fresh steps, so the step that it tells the
+// notifier about is step 2, not the stale step 1.
+func TestACancelWaitsForTheStepRowsAndReadsTheFreshSteps(t *testing.T) {
+	f := newFixture(t)
+	notifier := &recordingDecisions{}
+	f.svc.WithDecisionNotifier(notifier)
+	change := f.mustSubmit(f.add("2027-03-11"))
+
+	holder := f.holdTx()
+	ctx := context.Background()
+	if _, err := holder.Exec(ctx, `SELECT 1 FROM calendar_change_steps WHERE change_id = $1 FOR UPDATE`, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.svc.CancelChange(f.as(f.hr), change.ID)
+		done <- err
+	}()
+	assertBlocks(t, done, "the cancel")
+	if _, err := holder.Exec(ctx, `UPDATE calendar_change_steps SET status = 'APPROVED', decided_by = 'someone-else', decided_at = now(), updated_at = now()
+		WHERE change_id = $1 AND step_order = 1`, change.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var cancelled *calendar.ChangeAdvancedEvent
+	for i := range notifier.events {
+		if notifier.events[i].Outcome == calendar.OutcomeCancelled {
+			cancelled = &notifier.events[i]
+		}
+	}
+	if cancelled == nil || cancelled.WaitingStep == nil || cancelled.WaitingStep.Order != 2 {
+		t.Fatalf("cancel event = %+v, want the waiting step 2", cancelled)
+	}
+}
+
 // J02, BR17: the decision notifications are queued in the transaction of the decision. A step approval tells the
 // notifier which step opened and its due time. The final approval, the reject, and the expiry each queue one
 // event. A failing notifier rolls the whole decision back.

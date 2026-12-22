@@ -461,6 +461,10 @@ func (s *Service) CancelChange(ctx context.Context, id string) (Change, error) {
 		if status != store.CalendarChangeStatusPENDING {
 			return httpx.Conflict("Permintaan sudah tidak menunggu keputusan", codeNotPending, nil)
 		}
+		// The step rows come after the request row, as in a decision (BR39, D14).
+		if _, err := q.LockChangeSteps(ctx, id); err != nil {
+			return fmt.Errorf("lock steps of %s: %w", id, err)
+		}
 		// The step that waits is read before it is skipped: the holders of its key hear of the cancel (BR17).
 		current, err := readChange(ctx, q, id)
 		if err != nil {
