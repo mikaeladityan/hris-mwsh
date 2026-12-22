@@ -3,8 +3,8 @@
 Branch: `feature/hr-core-be-organization`. Plan: `docs/plans/2026-12-22-hr-core.md`, track `be-organization`. Reviewed range: `4f659e0..HEAD`, without the commits of worker A that arrived by the merge `b627288` (employee module, T15, T16, migrations 00005 and 00010).
 Reviewer: claude:sonnet-5-5 (BE worker B, the builder of the track). This is a self-review of the builder. It does not close the CODE gate.
 
-Scope: apps/api/internal/modules/organization, apps/api/internal/platform/placement, apps/api/internal/platform/hrsettings, apps/api/internal/platform/jobs, apps/api/internal/platform/accountadmin (read only), apps/api/internal/modules/rbac (T30), apps/api/internal/app, apps/api/cmd/worker, scripts/check-security-quality.ts
-Skill: backend-security-review
+Scope: apps/api/internal/modules/organization, apps/api/internal/platform/placement, apps/api/internal/platform/hrsettings, apps/api/internal/platform/jobs, apps/api/internal/platform/accountadmin (read only), apps/api/internal/modules/rbac (T30), apps/api/internal/app, apps/api/cmd/worker, scripts/check-security-quality.ts, apps/web/src/lib/api-paths.ts (contract lock entry map, read only)
+Skill: backend-security-review, frontend-security-review (api-paths.ts only)
 
 Commits covered: T22 `d0daa85`, T23 `87d6cf0`, T25 `49070ee`, scanner fix `855d56e`, T26 `46b0345`, T27 `65cb41c`, T29 `ea9f3f5` and `1711b6f`, T30 `44fd028`, parity literals `30130b7`, stub swap `ea5dba7`, T24 `c46d873`, priority fix `4982dc6`, T28 `dca3d35`, o4-F1 fix `4b55f25`. T13 and T14 (`placement`) are worker A work and only read here.
 
@@ -128,13 +128,13 @@ Every rule has a test: BR2 (priority), BR8 to BR12 (assignment cancel and Jabata
 | Jabatan job | ok (reads the database) | ok (idempotent) | n/a | n/a | n/a | n/a | n/a |
 | Expiry job | n/a | ok (unique notice key) | n/a | ok (company scope in the recipient query) | n/a | n/a | n/a |
 
-## Remediation
+## Frontend file in the range (frontend-security-review)
 
-Item 1: fixed in `4982dc6`, test first (RED: 1 failure, status 422). Item 2: fixed in `855d56e`. Item 3: fixed in `4b55f25`, test first (RED: 1 failure). Items 4 to 8: accepted, no change. Items 6 to 8 are handed to ARC in the report of the worker.
+The range holds one file under `apps/web/src`: `apps/web/src/lib/api-paths.ts` (commit `4f659e0`, the contract lock of ARC). It adds 15 entries to the static map of the paths and methods that the BFF may call (`/api/app/employee/*` and `/api/app/organization/*`). It holds no logic, no secret, and no URL from a user. The BFF refuses a path or a method outside the map, so an entry only allows a call that the spec already defines. `bun scripts/check-parity.ts --strict` reports 0 error and 0 warn (spec, Go, and web agree). Nothing else of `apps/web` changed on this track. No finding.
 
-## Re-review
+Remediation: item 1 fixed in `4982dc6` (test first, RED: 1 failure, status 422). Item 2 fixed in `855d56e`. Item 3 fixed in `4b55f25` (test first, RED: 1 failure). Items 4 to 8 accepted, no change. Items 6 to 8 go to ARC in the report of the worker.
 
-Checked again after the fixes: the full `go test` of `apps/api` and the gate of `apps/api` (results in the report of the worker), and the scan below.
+Re-review: checked again after the fixes with the full `bun run --cwd apps/api test` (exit 0, parity green), `bun run --cwd apps/api gate` (0 issues), `bun scripts/check-parity.ts --strict` (0 error), and this scan:
 
 RE_REVIEW_SCAN_PLACEHOLDER
 
