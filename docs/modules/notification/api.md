@@ -13,7 +13,7 @@ The account is the token account. In act-as the two GET routes stay allowed and 
 the other `me` reads do. Only the POST route is refused, so an act-as session never changes the target's read state
 (AC45). No route takes an account id.
 
-## Web Push routes (planned)
+## Web Push routes
 
 Source after the contract lock: `packages/contract/openapi/paths/me.yaml` (additive paths only, H06 holds) and
 `apps/api/internal/modules/me/routes.go`. Base path `/api/app/me/push`. The browser never calls them; the BFF does with
@@ -21,10 +21,10 @@ the effective token of the session (ADR 0033). Every route chain: authenticate, 
 
 | Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/config` | `enabled` and the VAPID `public_key` (push control) | none: self-service (S01) | 200 | 401 | planned |
-| PUT | `/subscriptions` | Register or refresh the subscription of this browser: upsert by endpoint (enable button, shell load step 3) | none: self-service; guard `forbid-act-as`; body limit; `RateLimit` per account (S15) | 200 | 401; 403 `ACT_AS_BLOCKED`; 422 `VALIDATION_ERROR`, `PUSH_DEVICE_LIMIT`, `PUSH_KEY_MISMATCH`; 429 | planned |
-| GET | `/subscriptions/{endpoint_hash}` | Is this browser registered for the token account? (status check) | same; own rows | 200, the row summary | 401; 404 not registered or another account's row | planned |
-| DELETE | `/subscriptions/{endpoint_hash}` | Remove the subscription of this browser (disable button, logout) | same; guard `forbid-act-as`; own rows | 200 | 401; 403 `ACT_AS_BLOCKED`; 404 unknown or another account's row | planned |
+| GET | `/config` | `enabled` and the VAPID `public_key` (push control) | none: self-service (S01) | 200 | 401 | implemented |
+| PUT | `/subscriptions` | Register or refresh the subscription of this browser: upsert by endpoint (enable button, shell load step 3) | none: self-service; guard `forbid-act-as`; body limit; `RateLimit` per account (S15) | 200 | 401; 403 `ACT_AS_BLOCKED`; 422 `VALIDATION_ERROR`, `PUSH_DEVICE_LIMIT`, `PUSH_KEY_MISMATCH`; 429 | implemented |
+| GET | `/subscriptions/{endpoint_hash}` | Is this browser registered for the token account? (status check) | same; own rows | 200, the row summary | 401; 404 not registered or another account's row | implemented |
+| DELETE | `/subscriptions/{endpoint_hash}` | Remove the subscription of this browser (disable button, logout) | same; guard `forbid-act-as`; own rows | 200 | 401; 403 `ACT_AS_BLOCKED`; 404 unknown or another account's row | implemented |
 
 `endpoint_hash` is the lower-case hex SHA-256 of the UTF-8 endpoint string, 64 characters. The browser computes it with
 `crypto.subtle`; the server computes the same value on register and compares by equality. No route takes an account id

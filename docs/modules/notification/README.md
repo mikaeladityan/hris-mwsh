@@ -4,7 +4,7 @@ Status: implemented
 Owner modules: backend `apps/api/internal/modules/me/` (read and mark read) and `apps/api/internal/platform/notify/` (write helper); contract `packages/contract/openapi/paths/me.yaml`; frontend `apps/web/src/features/me/notification/`
 Base path: `/api/app/me/notifications`
 
-Web Push (designed, planned: Full tier): subscription routes under `/api/app/me/push`, table `push_subscriptions`, two River jobs, parameters in the Settings catalog (owner module `notification`), `platform/push` (sender), and a service worker `apps/web/public/sw.js`.
+Web Push (implemented, Full tier, plan [2026-12-22-web-push](../../plans/2026-12-22-web-push.md)): subscription routes under `/api/app/me/push`, table `push_subscriptions`, two River jobs, parameters in the Settings catalog (owner module `notification`), `platform/push` (sender), and a service worker `apps/web/public/sw.js`.
 
 Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
@@ -136,9 +136,9 @@ contract track, a backend track, and a frontend track (service worker, bell popo
 |---|---|---|---|---|
 | A module (writer) | Write one notification for each recipient account | none: the module decides the recipients | the transaction of the module change | implemented |
 | Any signed-in account | Read and mark read its own notifications | none (self-service, S01 exception) | own rows | implemented |
-| Any signed-in account (not act-as) | Turn Web Push on and off for the browser it uses; the push goes to that device | none (self-service, S01 exception) | own subscriptions (BR36, BR45) | planned |
-| Settings maker and checker | Change which types push, the push content mode, and the push TTL | `settings:manage`, `settings:approve` (existing) | global scope only (BR35) | planned |
-| Worker (system) | Send the push after the writer commits; delete a dead subscription | none: no request, no actor | all subscriptions of the recipients | planned |
+| Any signed-in account (not act-as) | Turn Web Push on and off for the browser it uses; the push goes to that device | none (self-service, S01 exception) | own subscriptions (BR36, BR45) | implemented |
+| Settings maker and checker | Change which types push, the push content mode, and the push TTL | `settings:manage`, `settings:approve` (existing) | global scope only (BR35) | implemented |
+| Worker (system) | Send the push after the writer commits; delete a dead subscription | none: no request, no actor | all subscriptions of the recipients | implemented |
 
 ## Scope
 
@@ -153,22 +153,22 @@ Web Push (delta below) adds a device notification, not a live bell.
 |---|---|---|---|---|
 | BR31 | A writer gives one unread notification to each distinct recipient account. It writes in the transaction of the caller, so a rollback removes the notification. | ADR 0036 §5 | `platform/notify` | implemented |
 | BR32 | Every read and the mark read use only the rows of the token account. | S05, S09 | `me` service | implemented |
-| BR33 | Web Push is a supplement. The in-app notification row exists whatever the push does. A missing, slow, or failed push never changes the row, the result of the writer, or a business status. | Issue #10 business rules; Q1 | `platform/notify`, worker | planned |
-| BR34 | When a writer adds a notification of a type that pushes, the push work is created in the writer's transaction (`InsertTx`) and runs after the commit in the worker. A rollback removes the row and the push work. | ADR 0034; BR31 | `platform/notify`, worker | planned |
-| BR35 | Settings holds the push values, global scope only: the list of notification types that push (default `GENERAL`; an empty list turns push off), the content mode `generic` or `full` (default `generic`), and the TTL in seconds. The job reads them through the Settings reader when it runs. | Issue #10 (no hardcode); Q1, Q2; A1, A9 | `settings` catalog, worker | planned |
-| BR36 | An account registers a push subscription for the browser it uses, only after a tap on the enable control (the browser permission prompt needs a user gesture). The route is self-service and uses only the token account. An act-as session cannot register. | web.dev Permission UX; WebKit; S01, S05; AC45 pattern; Q4 | `me` route, web | planned |
-| BR37 | A subscription endpoint must be an `https` URL of at most 2,048 characters. The server checks the address at connect time, refuses a non-public address, and follows no redirect. The key fields must be present and well formed. | OWASP SSRF cheat sheet; RFC 8291 | `me` service, push sender | planned |
-| BR38 | One endpoint has one owner. A registration of an endpoint that another account owns moves it to the caller. A repeat by the same account changes nothing but the keys. | Q5 | `me` service | planned |
-| BR39 | One account holds at most 3 subscriptions. A 4th new endpoint is refused. | A2 | `me` service | planned |
-| BR40 | Logout removes the push subscription of that browser for that account on the server, and the browser drops its subscription. A failure of this step never blocks the logout. A deleted account loses its subscriptions by the cascade. | Q5; D11 | `auth` logout flow, web | planned |
-| BR41 | The worker handles the push service answer in one way each: 201 done; 404 or 410 delete the subscription and do not retry; 429, 5xx, and network errors retry with a back-off until the TTL ends and honor `Retry-After`; any other 4xx does not retry, keeps the row, and logs an error without the endpoint. | RFC 8030; Pushpad 410 guide | worker | planned |
-| BR42 | The VAPID key pair and the contact subject come from the process environment. Without them push is off: no job is created, and the app hides the enable control. A subscription stores the public key that made it. A job skips and deletes a subscription made with another key. | RFC 8292; Settings non-goal (infrastructure values stay in the environment) | `platform/config`, worker | planned |
-| BR43 | Every push shows a visible notification (no silent push). In mode `generic` the text is a fixed title and no message. In mode `full` the text is the `title` and `message` of the row. The payload carries the in-app `link`. | WebKit; web.dev; Q2 | worker, service worker | planned |
-| BR44 | A click on a push notification opens the in-app path of `link` and focuses an open window when one exists. A link that is not a path under the app origin opens the home page. | Chromium SW security FAQ | service worker | planned |
-| BR45 | An account turns push off for a browser: the server deletes the own subscription of that endpoint, and the browser drops it. Another account's endpoint answers 404. | S05, S09 | `me` service, web | planned |
-| BR46 | The enable control shows only when the browser supports Push. On iOS outside the Home Screen it shows the install guidance. When the permission is denied it shows how to allow it again. | WebKit; web.dev Permission UX; Q4 | web | planned |
-| BR47 | The service worker handles `push`, `notificationclick`, and `pushsubscriptionchange` only. It has no `fetch` handler, uses no cache, and calls no API. | Chromium SW security FAQ; ADR 0033 | web | planned |
-| BR48 | Register, turn off, and the logout removal write one activity row each, with no endpoint or key in the text. No route and no log line returns an endpoint or a key. Send results are not activity rows. | S02; OWASP Logging | `me` service, worker | planned |
+| BR33 | Web Push is a supplement. The in-app notification row exists whatever the push does. A missing, slow, or failed push never changes the row, the result of the writer, or a business status. | Issue #10 business rules; Q1 | `platform/notify`, worker | implemented |
+| BR34 | When a writer adds a notification of a type that pushes, the push work is created in the writer's transaction (`InsertTx`) and runs after the commit in the worker. A rollback removes the row and the push work. | ADR 0034; BR31 | `platform/notify`, worker | implemented |
+| BR35 | Settings holds the push values, global scope only: the list of notification types that push (default `GENERAL`; an empty list turns push off), the content mode `generic` or `full` (default `generic`), and the TTL in seconds. The job reads them through the Settings reader when it runs. | Issue #10 (no hardcode); Q1, Q2; A1, A9 | `settings` catalog, worker | implemented |
+| BR36 | An account registers a push subscription for the browser it uses, only after a tap on the enable control (the browser permission prompt needs a user gesture). The route is self-service and uses only the token account. An act-as session cannot register. | web.dev Permission UX; WebKit; S01, S05; AC45 pattern; Q4 | `me` route, web | implemented |
+| BR37 | A subscription endpoint must be an `https` URL of at most 2,048 characters. The server checks the address at connect time, refuses a non-public address, and follows no redirect. The key fields must be present and well formed. | OWASP SSRF cheat sheet; RFC 8291 | `me` service, push sender | implemented |
+| BR38 | One endpoint has one owner. A registration of an endpoint that another account owns moves it to the caller. A repeat by the same account changes nothing but the keys. | Q5 | `me` service | implemented |
+| BR39 | One account holds at most 3 subscriptions. A 4th new endpoint is refused. | A2 | `me` service | implemented |
+| BR40 | Logout removes the push subscription of that browser for that account on the server, and the browser drops its subscription. A failure of this step never blocks the logout. A deleted account loses its subscriptions by the cascade. | Q5; D11 | `auth` logout flow, web | implemented |
+| BR41 | The worker handles the push service answer in one way each: 201 done; 404 or 410 delete the subscription and do not retry; 429, 5xx, and network errors retry with a back-off until the TTL ends and honor `Retry-After`; any other 4xx does not retry, keeps the row, and logs an error without the endpoint. | RFC 8030; Pushpad 410 guide | worker | implemented |
+| BR42 | The VAPID key pair and the contact subject come from the process environment. Without them push is off: no job is created, and the app hides the enable control. A subscription stores the public key that made it. A job skips and deletes a subscription made with another key. | RFC 8292; Settings non-goal (infrastructure values stay in the environment) | `platform/config`, worker | implemented |
+| BR43 | Every push shows a visible notification (no silent push). In mode `generic` the text is a fixed title and no message. In mode `full` the text is the `title` and `message` of the row. The payload carries the in-app `link`. | WebKit; web.dev; Q2 | worker, service worker | implemented |
+| BR44 | A click on a push notification opens the in-app path of `link` and focuses an open window when one exists. A link that is not a path under the app origin opens the home page. | Chromium SW security FAQ | service worker | implemented |
+| BR45 | An account turns push off for a browser: the server deletes the own subscription of that endpoint, and the browser drops it. Another account's endpoint answers 404. | S05, S09 | `me` service, web | implemented |
+| BR46 | The enable control shows only when the browser supports Push. On iOS outside the Home Screen it shows the install guidance. When the permission is denied it shows how to allow it again. | WebKit; web.dev Permission UX; Q4 | web | implemented |
+| BR47 | The service worker handles `push`, `notificationclick`, and `pushsubscriptionchange` only. It has no `fetch` handler, uses no cache, and calls no API. | Chromium SW security FAQ; ADR 0033 | web | implemented |
+| BR48 | Register, turn off, and the logout removal write one activity row each, with no endpoint or key in the text. No route and no log line returns an endpoint or a key. Send results are not activity rows. | S02; OWASP Logging | `me` service, worker | implemented |
 
 ## Acceptance criteria
 
@@ -217,12 +217,12 @@ Web Push (delta below) adds a device notification, not a live bell.
 |---|---|---|---|---|---|---|
 | AB4 | Unknown slug | An account marks read a slug that does not exist | 404 | S09, BR32 | route test | implemented |
 | AB6 | Notification of another account | P2 marks P3's notification read by its slug | 404; P3's `read_at` stays null | S09, BR32 | route test | implemented |
-| AB7 | SSRF through the endpoint | An account registers an endpoint that points to an internal host or a host that resolves to a private address | 422 at registration for a literal; at send time no request leaves and the row is deleted | BR37 | AC56, AC57 | planned |
-| AB8 | Device of the target in act-as | An actor in act-as registers its device for the target account | 403 `ACT_AS_BLOCKED`; no row | BR36 | AC54 | planned |
-| AB9 | Shared computer | P1 logs out; P2 logs in on the same browser | P2 gets no push of P1 after P1's logout | BR40 | AC60 | planned |
-| AB10 | Endpoint takeover | An account registers an endpoint it learned from another account | The endpoint moves. The server cannot prove who made the subscription. An endpoint is an unguessable secret, so the risk is accepted | BR38 | AC58 | planned |
-| AB11 | Link in the payload | A writer or a bug puts an external URL in `link` | The service worker opens the home page | BR44 | AC67 | planned |
-| AB12 | Leak of an endpoint or a key | A response, a log line, or an activity row shows an endpoint or a key | None does | BR48 | AC71 | planned |
+| AB7 | SSRF through the endpoint | An account registers an endpoint that points to an internal host or a host that resolves to a private address | 422 at registration for a literal; at send time no request leaves and the row is deleted | BR37 | AC56, AC57 | implemented |
+| AB8 | Device of the target in act-as | An actor in act-as registers its device for the target account | 403 `ACT_AS_BLOCKED`; no row | BR36 | AC54 | implemented |
+| AB9 | Shared computer | P1 logs out; P2 logs in on the same browser | P2 gets no push of P1 after P1's logout | BR40 | AC60 | implemented |
+| AB10 | Endpoint takeover | An account registers an endpoint it learned from another account | The endpoint moves. The server cannot prove who made the subscription. An endpoint is an unguessable secret, so the risk is accepted | BR38 | AC58 | implemented |
+| AB11 | Link in the payload | A writer or a bug puts an external URL in `link` | The service worker opens the home page | BR44 | AC67 | implemented |
+| AB12 | Leak of an endpoint or a key | A response, a log line, or an activity row shows an endpoint or a key | None does | BR48 | AC71 | implemented |
 
 ## SOP decisions
 
@@ -296,6 +296,8 @@ Source of every answer: orchestrator on user delegation, 2026-12-22 (the user sa
 - Key rotation (review finding w3-F1): old subscriptions stop at their next send and the server deletes them. The app registers a new subscription at its next open (AC75). Until a user opens the app, that device gets no push. A transition with two keys is not designed: it needs a second key pair in the environment and a per-row key choice, for a rare event. BR42 keeps its text.
 - ASSUMPTION A13: the value `notification.push_types` is an object `{"types": [...]}` and not a bare array, so the generic Settings editor for type `object` can show it. `ARC` checks the editor in the plan.
 - ASSUMPTION A14: a user whose 3 subscriptions are all dead cannot register a 4th until a send removes a dead one (404 or 410) or the user signs in on an old device. There is no device list screen. This follows BR39 and AC59; a prune job is not designed. The user accepted this lock-out risk on 2026-12-22, because the system is still in development.
+- Implementation note (O7, 2026-12-22): the push device cap is 3 per account (user decision, see A2). It is a code constant.
+- Follow-up (not built): the escalation and expiry notifications of the Settings jobs (`apps/api/internal/modules/settings/jobs.go`) write rows with `InsertNotificationBatch`, not through `platform/notify`. They stay in-app only and send no push.
 
 ## Ready
 
