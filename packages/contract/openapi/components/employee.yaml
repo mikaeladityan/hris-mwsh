@@ -721,6 +721,7 @@ ResponseEmployeeImportBatch:
   type: object
   required:
     - id
+    - reference
     - status
     - uploader_name
     - uploaded_by_me
@@ -758,6 +759,10 @@ ResponseEmployeeImportBatch:
     uploaded_by_me:
       type: boolean
       description: True when the account of the request uploaded the batch. Only the uploader continues, submits, or cancels (BR30, D-G).
+    reference:
+      type: string
+      pattern: "^IMP-[0-9A-F]{8}$"
+      description: The label of the batch, for example `IMP-3F9A12BC`. The server makes it; no request carries it. The screens and the credential file name show it.
     template_version:
       type: integer
     content_hash:

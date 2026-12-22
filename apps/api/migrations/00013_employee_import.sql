@@ -139,6 +139,9 @@ SELECT lower("employee_number"), 'EMPLOYEE_NUMBER', "account_id" FROM "employees
 -- may be deleted later (as employee_status_history in 00006).
 CREATE TABLE "employee_import_batches" (
     "id" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
+    -- The label the screens and the credential file name show, for example IMP-3F9A12BC. The service makes it
+    -- (IMP- and 8 random upper-case hex digits) and retries on a unique violation (D03).
+    "reference" VARCHAR(12) NOT NULL,
     "status" "employee_import_status" NOT NULL DEFAULT 'STAGED',
     "uploader_account_id" TEXT NOT NULL,
     "uploader_name" VARCHAR(200) NOT NULL,
@@ -194,6 +197,7 @@ CREATE TABLE "employee_import_batches" (
     CONSTRAINT "employee_import_batches_warning_rows_check" CHECK ("warning_rows" <= "ready_rows"),
     -- A Jabatan can be new for an old position, so the only check on the two counts is that they are not negative.
     CONSTRAINT "employee_import_batches_new_counts_check" CHECK ("new_position_count" >= 0 AND "new_jabatan_count" >= 0),
+    CONSTRAINT "employee_import_batches_reference_check" CHECK ("reference" ~ '^IMP-[0-9A-F]{8}$'),
     -- The three counts describe creatable rows (not DUPLICATE, not ERROR), so none passes `ready_rows`, and a row has one number kind.
     CONSTRAINT "employee_import_batches_row_kind_counts_check" CHECK (
         "resign_count" >= 0 AND "file_number_count" >= 0 AND "auto_number_count" >= 0
@@ -215,6 +219,7 @@ CREATE TABLE "employee_import_batches" (
 );
 
 -- Batch list by uploader and by status, newest first, with an id tie-break (D10).
+CREATE UNIQUE INDEX "employee_import_batches_reference_key" ON "employee_import_batches" ("reference");
 CREATE INDEX "employee_import_batches_uploader_idx" ON "employee_import_batches" ("uploader_account_id", "created_at" DESC, "id" DESC);
 CREATE INDEX "employee_import_batches_status_idx" ON "employee_import_batches" ("status", "created_at" DESC, "id" DESC);
 -- The expiry job reads STAGED and SUBMITTED batches by age (BR36). There is no purge index: the rows go in the

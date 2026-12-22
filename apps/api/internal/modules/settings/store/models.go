@@ -1006,6 +1006,7 @@ type EmployeeCreateRequest struct {
 
 type EmployeeImportBatch struct {
 	ID                       string
+	Reference                string
 	Status                   EmployeeImportStatus
 	UploaderAccountID        string
 	UploaderName             string

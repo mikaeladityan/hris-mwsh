@@ -3423,6 +3423,8 @@ export interface components {
             uploader_name: string;
             /** @description True when the account of the request uploaded the batch. Only the uploader continues, submits, or cancels (BR30, D-G). */
             uploaded_by_me: boolean;
+            /** @description The label of the batch, for example `IMP-3F9A12BC`. The server makes it; no request carries it. The screens and the credential file name show it. */
+            reference: string;
             template_version: number;
             content_hash: string;
             total_rows: number;
