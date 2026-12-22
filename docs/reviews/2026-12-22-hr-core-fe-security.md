@@ -94,6 +94,6 @@ Remediation: none needed.
 | `bun run --cwd apps/web test:ui` (T48) | 0 | `Tests 932 passed (932)` |
 | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` (T48) | 0 | `Tests 1232 passed (1232)`, typecheck green |
 
-Re-review: pending the scan output below; the worker puts the scan result here after it runs on the committed evidence.
+Re-review: `bun run check:security -- --base 2d47231feb23ad9aff75a154db2543dea44c05b8 --head HEAD` after the evidence commit printed `EVIDENCE Evidence is missing backend-security-review` and `security-quality: FAIL (0 finding(s), 1 evidence error(s))`. The frontend scope has no error (the first run also named `Findings:`; fixed). The one error is the backend scope: this branch holds three BE migrations merged from the BE track (`apps/api/migrations/00006_employee.sql`, `00007_organization.sql`, `00008_settings_employee_scope.sql`). Their security evidence belongs to the BE track (`backend-security-review`). The FE worker does not review or claim it. The error clears when that evidence reaches this branch with the BE merge.
 
-Status: PASS
+Status: PASS (frontend scope)
