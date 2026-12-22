@@ -200,6 +200,9 @@ Out of scope: see `Problem and impact` → Non-goals.
 | BR35 | Every parameter key that a feature module reads exists in the catalog seed. | Q15 | archtest | implemented |
 | BR36 | The catalog has no entry for an invariant of issue #11: evidence immutability, server time, separation of duties, mandatory audit, server-side authorization, the paid payroll snapshot, data holds, idempotency. | Issue #11 | code review | implemented |
 | BR37 | During act-as, a write that starts or decides an approval (a sensitive change, a workflow or template version, approve, reject) is refused. Other Settings writes run as the target; the history row also names the real actor. | Act-as BR7, BR12; D7 | service | implemented |
+| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens three submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status". The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | planned |
+| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. | Q30; Q31 | web navigation | planned |
+| BR40 | "Pengaturan" holds only Parameter, Persetujuan, Workflow, and Template. It opens only with `settings:read`. | Q30 | web navigation (UX only) | planned |
 
 ## Acceptance criteria
 
@@ -256,8 +259,16 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC49 | BR37 | Given an act-as session, when the actor submits a value of `test.max_items` (not sensitive), then the version is saved and its history row names the target as maker and the real actor; a value of `test.rate` (sensitive) answers 403 `ACT_AS_BLOCKED`. | - | service test |
 | AC50 | BR37 | Given an act-as session as a checker, when the actor approves or rejects a pending change, then the reply is 403 `ACT_AS_BLOCKED` and the change stays pending. | - | service test |
 | AC51 | BR34, BR6 | Given a cached value for division C through its parent D, when C moves under division E that has its own version, then the next read for C returns the version of E. | - | reader test |
+| AC52 | BR38, BR40 | Given an account with only `master-data:manage`, when the sidebar shows, then Data Master holds the three submenus and Pengaturan is absent. | sidebar | component test |
+| AC53 | BR38 | Given an account with only `settings:read`, when it opens `/master-data/companies`, then the page redirects to `/`, and the sidebar has no Data Master. | `/master-data/$list` | route test |
+| AC54 | BR39 | Given a master data administrator, when it opens the submenu "Perusahaan & Lokasi", then the tabs are Perusahaan, Tipe Lokasi, Lokasi in this order, and Perusahaan is selected. | `/master-data/companies` | component test |
+| AC55 | BR39 | Given a master data administrator, when it opens the submenu "Kontrak & Status", then the tabs are Jenis Kontrak and Alasan Perubahan Status. | `/master-data/contract-types` | component test |
+| AC56 | BR39 | Given the page `/master-data/locations`, when it shows, then the tab Lokasi is selected and only the submenu "Perusahaan & Lokasi" is active. | `/master-data/locations` | component test |
+| AC57 | BR39 | Given a list name `positions`, when an administrator opens `/master-data/positions`, then the page answers not found. | `/master-data/$list` | route test |
+| AC58 | BR40 | Given an account with `settings:read` and `master-data:manage`, when it opens Pengaturan, then the tabs are Parameter, Persetujuan, Workflow, Template. | `/system-settings` | component test |
+| AC59 | BR39 | Given a master data administrator, when it types "mode kerja" in "Cari menu", then the result is the submenu Penempatan. | sidebar search | component test |
 
-QA scope: report needed: black box AC1–AC51, white box BR1–BR37.
+QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Master menu job adds AC52–AC59 and BR38–BR40.
 
 ## Abuse cases
 
@@ -354,6 +365,16 @@ QA scope: report needed: black box AC1–AC51, white box BR1–BR37.
 
 - U1: Parameter presentation → A: keep one Settings engine (versions, scopes, approval, history, audit). Show parameters per category with readable names. Keep the flat list as "Semua Parameter" (user). The problem: the parameter list shows every parameter of every module in one flat table, and its first column is the technical key. Each feature module declares the category of its parameters in the code registry, so no category is hard-coded in Settings. Records with their own list and life cycle (work schedules, leave types) stay in their feature modules. A parameter holds one value per scope. Timing: built with the first feature module that registers real parameters, because no real parameter exists yet.
 
+### Session 2026-12-23
+
+- Q30: Place of Data Master → A: its own menu, grouped, because one tab holds too many lists. UX change only; the UI keeps the repo components (user). This replaces the Data Master part of D3.
+- Q31: Groups → A: three groups by the form that uses each list: Perusahaan & Lokasi, Penempatan, Kontrak & Status (user).
+- Q32: Shape → A: one sidebar entry "Data Master" with three submenus; the lists of a submenu are tabs. The user asked for submenus; a fourth sidebar level was refused because of DS-L06 (user).
+- Q33: Run → A: inline; frontend executor claude:claude-opus-5-6 (this session); doc and code reviewer codex:gpt-6.3-astra, effort high, cap 2; GitHub tracking: no (user). Finish: push the branch and open a PR into `staging` (user, at the Ready stop; replaces "stop before push").
+- ASSUMPTION: The new paths are `/master-data/$list` and `/master-data/contract-types`. The old paths get no redirect, because Settings is not released on `main`.
+- ASSUMPTION: "Cari menu" finds a submenu by the name of any of its lists (AC59).
+- ASSUMPTION: The texts that say "Pengaturan › Data Master" change to the new place (company access dialog, permission scope label).
+
 ## Catalog entries of other modules
 
 Settings seeds no business parameter itself (see the ASSUMPTION above). A feature module registers its parameters in the code catalog (BR2, BR35).
@@ -409,6 +430,36 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 | `organization.contract.expiry_window_days` | `organization` | integer, unit days | 1 to 365 | global | no | 30 | implemented |
 | `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
 | `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
+
+## Delta: Data Master menu
+
+Status: `planned`. Discovery 2026-12-23. This delta changes navigation only. It changes no API, contract, permission key, table, or form field.
+
+Problem and impact:
+- Problem: Data Master is the fifth tab of Pengaturan. Its lists sit behind the select "Daftar", so an administrator sees one list at a time. Jenis Kontrak has a page but no link.
+- Who has it: the master data administrator (`master-data:manage`).
+- Outcome: the administrator sees Data Master in the sidebar, picks a group, and sees every list of that group.
+- Success signal: each of the eight lists opens from the sidebar in at most three clicks, with no typed URL.
+- Non-goals: new lists, new fields, a setup wizard, a new visual style, a change to Struktur Organisasi, and a new permission key.
+- Affected modules: `settings` (shell, routes, seven lists), `organization` (the Jenis Kontrak screen), `rbac` (two texts that name the old place).
+
+Findings:
+- The select "Daftar" holds seven lists (`apps/web/src/features/settings/settings-access.ts`, `MASTER_DATA_LISTS`).
+- Jenis Kontrak is a static route (`apps/web/src/app/(application)/system-settings/master-data/contract-types.tsx`). A link to it: not found in `apps/web/src`.
+- Jenis Kontrak renders its own title inside the Pengaturan shell, so the page has two `h1` titles (`contract-type-list.tsx`, `settings-shell.tsx`).
+- The assignment form reads `assignment_type`, `employee_type`, and `work_arrangement` together (`apps/web/src/features/organization/components/assignment-form-fields.tsx:26-31`). They form the group Penempatan.
+- A location needs a company and a location type (`apps/api/migrations/00003_settings.sql:96-97`). Lokasi is therefore the last tab of its group.
+- The sidebar supports a branch with children and the extra active paths `match` (`apps/web/src/components/layout/sidebar.config.ts`).
+- "Cari menu" matches item titles and `keywords` (`apps/web/src/components/layout/navigation-search.ts`).
+- Settings is not on `origin/main` (checked 2026-12-23). No API link points to `/system-settings/master-data`.
+- The parity gate needs an entry for a new route folder (`scripts/parity/allowlist.ts`, L567).
+- Development data: not read. No rule depends on it.
+- Practice: side navigation groups related items and has at most three levels (SAP Fiori for Web 1.154, Side Navigation → Anatomy). DS-L06 sets the same limit.
+- Practice: use tabs when views hold different object types (SAP Fiori for Web 1.154, List Report). A select hides its options until it opens (same edition, Select → When to Use).
+
+Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-goals above). C4 Clear (BR38–BR40, AC52–AC59). C5, C6, C9 N/A (no data or job change). C7 Clear (Q31, Q32; list mode stays as Q18). C8 Clear (AC53, AC57). C10 N/A (no new data). C11 Clear (affected modules above). C12 Clear (list names stay). C13 Clear (AC52–AC59).
+
+Ready: 2026-12-23, user.
 
 ## Open questions
 
