@@ -399,7 +399,7 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | C11 | Impact on modules and contract | Clear | `Codebase findings` → Affected; new OpenAPI paths and keys come in design |
 | C12 | Terminology | Partial | New terms (Kalender, Entri hari, Perubahan kalender, Penunjukan kalender) go to `docs/product-context.md` in a plan task |
 | C13 | Completion signal | Clear | AC1–AC86 |
-| C14 | CSV import of entries (delta 2026-12-23) | Partial | BR40–BR53, AC69–AC86. Open questions Q-IMP1 to Q-IMP6 below; the defaults are the design |
+| C14 | CSV import of entries (delta 2026-12-23) | Partial | BR40–BR53, AC69–AC86. Open questions Q-IMP1 to Q-IMP7 below; the defaults are the design |
 
 ## Clarifications
 
@@ -436,7 +436,7 @@ Round 1 was answered by the user on 2026-12-22: option 1 for Q1, Q2, and Q3. Rou
 - Decision (agent, `ARC`): the import supports the action ADD only. MOVE, CHANGE, and REMOVE name an existing entry by id; a spreadsheet does not hold an id, and a name-and-date key is ambiguous after a move. HR uses the request form for those.
 - Decision (agent, `ARC`): no new permission key and no new table. `calendar:manage` already means "submit a request". The idempotency table `calendar_requests` and the activity log carry the import (BR48, BR52).
 - Decision (agent, `ARC`): the source CSV and the entry import share the platform reader, the template writer, and the web components. They do not share a column list or a mapper (BR51).
-- Open questions Q-IMP1 to Q-IMP6: see [Open questions](#open-questions).
+- Open questions Q-IMP1 to Q-IMP7: see [Open questions](#open-questions).
 
 #### Platform dependency
 
@@ -469,7 +469,7 @@ SA hand-off (2026-12-22, solo mode):
 - Open items for `ARC`: the place and shape of the shared approval-step package (one design for `calendar` and `privacy-notice`); the permission key names and levels (Decision A5); the exclusion that enforces BR10 for employee-type targets.
 - SA executor: claude:sonnet (this session).
 
-Ready delta (2026-12-23, CSV import): the user decided that every module with a possible CSV import gets it (`/tmp/next/import-common.md`). BR40–BR53 and AC69–AC86 are new; BR1–BR39 and AC1–AC68 are unchanged. The six questions Q-IMP1 to Q-IMP6 stay open with defaults. The Ready of this delta is asked in the start bundle of the plan delta.
+Ready delta (2026-12-23, CSV import): the user decided that every module with a possible CSV import gets it (`/tmp/next/import-common.md`). BR40–BR53 and AC69–AC86 are new; BR1–BR39 and AC1–AC68 are unchanged. The seven questions Q-IMP1 to Q-IMP7 stay open with defaults. The Ready of this delta is asked in the start bundle of the plan delta.
 
 Ready delta (2026-12-22): the user added the requirement "Indonesian holiday API with overrides" after the Ready stop, and answered design round 2. BR23–BR33 and AC34–AC53 are new (BR34–BR39 and AC54–AC66 were added by design review 1); BR1–BR22 and AC1–AC33 are unchanged. The orchestrator asks the user for the Ready of the delta in the start bundle.
 
@@ -486,4 +486,5 @@ CSV import of entries (delta 2026-12-23). Each question has a default; the docs 
 | Q-IMP3 | Rows above the item cap of one calendar (BR45) | 1 = refuse with `ITEM_LIMIT`; HR splits the file. 2 = split into several requests of at most the cap. 3 = raise the ceiling above 100 | Option 2 gives several approvals for one file. Option 3 needs an edit of the locked check `seq BETWEEN 1 AND 100` in `00015_calendar.sql` and of BR22 |
 | Q-IMP4 | Actions in the file | 1 = ADD only (the design). 2 = add a column `ACTION` with `REMOVE` and `CHANGE` that name an entry by calendar and date | Option 2 needs a rule for a date with two live entries and for a moved entry |
 | Q-IMP5 | Preview cache and the shared row error schema | 1 = the platform provides them (P3, P7). 2 = the entry import keeps a local cache and local schema until the platform has them | Option 2 is a second implementation that must move later |
+| Q-IMP7 | Loading mode of the preview rows table (`AGENTS.md` → Open decisions; one question per list screen) | 1 = paged, page size 50. 2 = infinite scroll. 3 = infinite scroll with virtualization | The default stays in `ui.md` as PENDING until the user answers |
 | Q-IMP6 | The target of a `LOCATION_CODE` row | 1 = the calendar of the assignment on the date, with the warning of BR41. 2 = refuse a location whose calendar serves more than one location | Option 2 protects the other locations and forces one calendar per location |
