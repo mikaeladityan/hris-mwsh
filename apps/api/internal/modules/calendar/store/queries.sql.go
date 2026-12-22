@@ -11,6 +11,33 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const cancelEntry = `-- name: CancelEntry :execrows
+UPDATE calendar_entries
+SET status = 'CANCELLED', cancelled_by_change_id = $1, cancelled_at = $2, updated_at = now()
+WHERE id = $3 AND calendar_id = $4 AND status = 'LIVE'
+`
+
+type CancelEntryParams struct {
+	ChangeID    pgtype.Text
+	CancelledAt pgtype.Timestamptz
+	ID          string
+	CalendarID  string
+}
+
+// A removal, a move, or a change ends the old entry. 0 rows means it is not LIVE any more.
+func (q *Queries) CancelEntry(ctx context.Context, arg CancelEntryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelEntry,
+		arg.ChangeID,
+		arg.CancelledAt,
+		arg.ID,
+		arg.CalendarID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const closeOpenAssignmentAt = `-- name: CloseOpenAssignmentAt :execrows
 UPDATE calendar_location_assignments
 SET period = daterange(lower(period), $1::date, '[)'), updated_at = now()
@@ -30,6 +57,22 @@ func (q *Queries) CloseOpenAssignmentAt(ctx context.Context, arg CloseOpenAssign
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const closeOpenChangeSteps = `-- name: CloseOpenChangeSteps :exec
+UPDATE calendar_change_steps SET status = $1::calendar_step_status, updated_at = now()
+WHERE change_id = $2 AND status = 'WAITING'
+`
+
+type CloseOpenChangeStepsParams struct {
+	Status   CalendarStepStatus
+	ChangeID string
+}
+
+// The steps that still wait end with no decider: SKIPPED after a reject or a cancel, EXPIRED after an expiry.
+func (q *Queries) CloseOpenChangeSteps(ctx context.Context, arg CloseOpenChangeStepsParams) error {
+	_, err := q.db.Exec(ctx, closeOpenChangeSteps, arg.Status, arg.ChangeID)
+	return err
 }
 
 const countCalendars = `-- name: CountCalendars :one
@@ -78,6 +121,70 @@ func (q *Queries) CountOpenAssignmentsOfCalendar(ctx context.Context, arg CountO
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const decideChangeStep = `-- name: DecideChangeStep :execrows
+UPDATE calendar_change_steps s
+SET status = $1::calendar_step_status, decided_by = $2, decided_at = $3,
+    reason = $4::text, updated_at = now()
+WHERE s.change_id = $5 AND s.step_order = $6 AND s.status = 'WAITING'
+  AND NOT EXISTS (SELECT 1 FROM calendar_change_steps e WHERE e.change_id = s.change_id AND e.step_order < s.step_order AND e.status = 'WAITING')
+  AND EXISTS (SELECT 1 FROM calendar_changes c WHERE c.id = s.change_id AND c.status = 'PENDING')
+`
+
+type DecideChangeStepParams struct {
+	Status    CalendarStepStatus
+	DecidedBy pgtype.Text
+	DecidedAt pgtype.Timestamptz
+	Reason    pgtype.Text
+	ChangeID  string
+	StepOrder int16
+}
+
+// The conditional update of one decision (D12): it succeeds only when the step is WAITING, no earlier step is
+// WAITING, and the request is PENDING. Two parallel decisions of one step have one winner.
+func (q *Queries) DecideChangeStep(ctx context.Context, arg DecideChangeStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideChangeStep,
+		arg.Status,
+		arg.DecidedBy,
+		arg.DecidedAt,
+		arg.Reason,
+		arg.ChangeID,
+		arg.StepOrder,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const endChange = `-- name: EndChange :execrows
+UPDATE calendar_changes SET status = $1::calendar_change_status, decided_at = $2, updated_at = now()
+WHERE id = $3 AND status = 'PENDING'
+`
+
+type EndChangeParams struct {
+	Status    CalendarChangeStatus
+	DecidedAt pgtype.Timestamptz
+	ID        string
+}
+
+// The conditional end of a request (D12, BR39): 0 rows means it was not PENDING any more.
+func (q *Queries) EndChange(ctx context.Context, arg EndChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endChange, arg.Status, arg.DecidedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const endEntryScopes = `-- name: EndEntryScopes :exec
+UPDATE calendar_entry_scopes SET live = false WHERE entry_id = $1 AND live
+`
+
+func (q *Queries) EndEntryScopes(ctx context.Context, entryID string) error {
+	_, err := q.db.Exec(ctx, endEntryScopes, entryID)
+	return err
 }
 
 const getCalendarDetailRow = `-- name: GetCalendarDetailRow :one
@@ -169,6 +276,41 @@ func (q *Queries) GetCalendarRow(ctx context.Context, id string) (GetCalendarRow
 		&i.IsDefault,
 		&i.FollowsSource,
 		&i.Active,
+	)
+	return i, err
+}
+
+const getChangeForDecision = `-- name: GetChangeForDecision :one
+
+SELECT c.id, c.calendar_id, cal.company_id, cal.name AS calendar_name, c.status, c.origin, c.maker_account_id
+FROM calendar_changes c
+JOIN calendars cal ON cal.id = c.calendar_id
+WHERE c.id = $1
+`
+
+type GetChangeForDecisionRow struct {
+	ID             string
+	CalendarID     string
+	CompanyID      string
+	CalendarName   string
+	Status         CalendarChangeStatus
+	Origin         CalendarChangeOrigin
+	MakerAccountID pgtype.Text
+}
+
+// Change decision and apply (api.md endpoints 11 to 13) ----------------------------------------------------
+// The request with the company of its calendar (the scope check) and its maker. A SYNC request has no maker.
+func (q *Queries) GetChangeForDecision(ctx context.Context, id string) (GetChangeForDecisionRow, error) {
+	row := q.db.QueryRow(ctx, getChangeForDecision, id)
+	var i GetChangeForDecisionRow
+	err := row.Scan(
+		&i.ID,
+		&i.CalendarID,
+		&i.CompanyID,
+		&i.CalendarName,
+		&i.Status,
+		&i.Origin,
+		&i.MakerAccountID,
 	)
 	return i, err
 }
@@ -456,6 +598,79 @@ func (q *Queries) InsertChangeStep(ctx context.Context, arg InsertChangeStepPara
 	return err
 }
 
+const insertEntry = `-- name: InsertEntry :one
+INSERT INTO calendar_entries (calendar_id, entry_date, effect, work_from, work_until, day_type_id, name, status, origin,
+                              source_date, source_name, source_day_kind, moved_from_entry_id, replaces_entry_id,
+                              created_by_change_id, updated_at)
+VALUES ($1, $2, $3::calendar_effect, $4::time, $5::time,
+        $6, $7, 'LIVE', $8::calendar_entry_origin,
+        $9::date, $10::text, $11::calendar_source_day_kind,
+        $12::text, $13::text, $14, now())
+RETURNING id
+`
+
+type InsertEntryParams struct {
+	CalendarID        string
+	EntryDate         pgtype.Date
+	Effect            CalendarEffect
+	WorkFrom          pgtype.Time
+	WorkUntil         pgtype.Time
+	DayTypeID         string
+	Name              string
+	Origin            CalendarEntryOrigin
+	SourceDate        pgtype.Date
+	SourceName        pgtype.Text
+	SourceDayKind     NullCalendarSourceDayKind
+	MovedFromEntryID  pgtype.Text
+	ReplacesEntryID   pgtype.Text
+	CreatedByChangeID string
+}
+
+func (q *Queries) InsertEntry(ctx context.Context, arg InsertEntryParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertEntry,
+		arg.CalendarID,
+		arg.EntryDate,
+		arg.Effect,
+		arg.WorkFrom,
+		arg.WorkUntil,
+		arg.DayTypeID,
+		arg.Name,
+		arg.Origin,
+		arg.SourceDate,
+		arg.SourceName,
+		arg.SourceDayKind,
+		arg.MovedFromEntryID,
+		arg.ReplacesEntryID,
+		arg.CreatedByChangeID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertEntryScopes = `-- name: InsertEntryScopes :exec
+INSERT INTO calendar_entry_scopes (entry_id, calendar_id, entry_date, scope_key, live)
+SELECT $1::text, $2::text, $3::date, k, true FROM unnest($4::text[]) AS k
+`
+
+type InsertEntryScopesParams struct {
+	EntryID    string
+	CalendarID string
+	EntryDate  pgtype.Date
+	ScopeKeys  []string
+}
+
+// One row per scope key of a new live entry, in one statement (D09).
+func (q *Queries) InsertEntryScopes(ctx context.Context, arg InsertEntryScopesParams) error {
+	_, err := q.db.Exec(ctx, insertEntryScopes,
+		arg.EntryID,
+		arg.CalendarID,
+		arg.EntryDate,
+		arg.ScopeKeys,
+	)
+	return err
+}
+
 const listActiveListItemIDs = `-- name: ListActiveListItemIDs :many
 SELECT id FROM reference_list_items WHERE kind = $1 AND active AND id = ANY($2::text[]) ORDER BY id ASC
 `
@@ -631,6 +846,85 @@ func (q *Queries) ListCalendars(ctx context.Context, arg ListCalendarsParams) ([
 			&i.FollowsSource,
 			&i.Active,
 			&i.LocationCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChangeItemsForApply = `-- name: ListChangeItemsForApply :many
+SELECT i.seq, i.action, i.entry_id, i.entry_date, i.effect, i.work_from, i.work_until, i.day_type_id, i.name, i.employee_type_ids,
+       e.entry_date AS old_date, e.effect AS old_effect, e.work_from AS old_work_from, e.work_until AS old_work_until,
+       e.day_type_id AS old_day_type_id, e.name AS old_name, e.status AS old_status, e.source_date AS old_source_date,
+       e.source_name AS old_source_name, e.source_day_kind AS old_source_day_kind, e.calendar_id AS old_calendar_id
+FROM calendar_change_items i
+LEFT JOIN calendar_entries e ON e.id = i.entry_id
+WHERE i.change_id = $1
+ORDER BY i.seq ASC
+`
+
+type ListChangeItemsForApplyRow struct {
+	Seq              int16
+	Action           CalendarChangeAction
+	EntryID          pgtype.Text
+	EntryDate        pgtype.Date
+	Effect           NullCalendarEffect
+	WorkFrom         pgtype.Time
+	WorkUntil        pgtype.Time
+	DayTypeID        pgtype.Text
+	Name             pgtype.Text
+	EmployeeTypeIds  []string
+	OldDate          pgtype.Date
+	OldEffect        NullCalendarEffect
+	OldWorkFrom      pgtype.Time
+	OldWorkUntil     pgtype.Time
+	OldDayTypeID     pgtype.Text
+	OldName          pgtype.Text
+	OldStatus        NullCalendarEntryStatus
+	OldSourceDate    pgtype.Date
+	OldSourceName    pgtype.Text
+	OldSourceDayKind NullCalendarSourceDayKind
+	OldCalendarID    pgtype.Text
+}
+
+// Every item with the entry that it names (the old entry of a MOVE, REMOVE, or CHANGE). The entry columns are null
+// for an ADD. The calendar lock is held, so the entries cannot change under the read.
+func (q *Queries) ListChangeItemsForApply(ctx context.Context, changeID string) ([]ListChangeItemsForApplyRow, error) {
+	rows, err := q.db.Query(ctx, listChangeItemsForApply, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChangeItemsForApplyRow{}
+	for rows.Next() {
+		var i ListChangeItemsForApplyRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.Action,
+			&i.EntryID,
+			&i.EntryDate,
+			&i.Effect,
+			&i.WorkFrom,
+			&i.WorkUntil,
+			&i.DayTypeID,
+			&i.Name,
+			&i.EmployeeTypeIds,
+			&i.OldDate,
+			&i.OldEffect,
+			&i.OldWorkFrom,
+			&i.OldWorkUntil,
+			&i.OldDayTypeID,
+			&i.OldName,
+			&i.OldStatus,
+			&i.OldSourceDate,
+			&i.OldSourceName,
+			&i.OldSourceDayKind,
+			&i.OldCalendarID,
 		); err != nil {
 			return nil, err
 		}
@@ -912,6 +1206,66 @@ func (q *Queries) LockCalendarForUpdate(ctx context.Context, id string) (LockCal
 		&i.Active,
 	)
 	return i, err
+}
+
+const lockChangeForUpdate = `-- name: LockChangeForUpdate :one
+SELECT status FROM calendar_changes WHERE id = $1 FOR UPDATE
+`
+
+// The request row lock (BR39). It comes after the calendar lock when both are taken.
+func (q *Queries) LockChangeForUpdate(ctx context.Context, id string) (CalendarChangeStatus, error) {
+	row := q.db.QueryRow(ctx, lockChangeForUpdate, id)
+	var status CalendarChangeStatus
+	err := row.Scan(&status)
+	return status, err
+}
+
+const lockChangeSteps = `-- name: LockChangeSteps :many
+SELECT step_order, status FROM calendar_change_steps WHERE change_id = $1 ORDER BY step_order ASC FOR UPDATE
+`
+
+type LockChangeStepsRow struct {
+	StepOrder int16
+	Status    CalendarStepStatus
+}
+
+// The step row locks, in step order (BR39), after the request row.
+func (q *Queries) LockChangeSteps(ctx context.Context, changeID string) ([]LockChangeStepsRow, error) {
+	rows, err := q.db.Query(ctx, lockChangeSteps, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockChangeStepsRow{}
+	for rows.Next() {
+		var i LockChangeStepsRow
+		if err := rows.Scan(&i.StepOrder, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openChangeStep = `-- name: OpenChangeStep :exec
+UPDATE calendar_change_steps
+SET due_at = $1::timestamptz, updated_at = now()
+WHERE change_id = $2 AND step_order = $3 AND status = 'WAITING'
+`
+
+type OpenChangeStepParams struct {
+	DueAt     pgtype.Timestamptz
+	ChangeID  string
+	StepOrder int16
+}
+
+// The step that becomes current gets its due time (BR6); a step with no time limit has none.
+func (q *Queries) OpenChangeStep(ctx context.Context, arg OpenChangeStepParams) error {
+	_, err := q.db.Exec(ctx, openChangeStep, arg.DueAt, arg.ChangeID, arg.StepOrder)
+	return err
 }
 
 const takeCalendarLock = `-- name: TakeCalendarLock :exec

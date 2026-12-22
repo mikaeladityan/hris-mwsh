@@ -187,3 +187,82 @@ FROM calendar_changes c WHERE c.id = @id;
 -- name: ListChangeSteps :many
 SELECT step_order, approver_permission, escalation_permission, time_limit_hours, status, due_at
 FROM calendar_change_steps WHERE change_id = @change_id ORDER BY step_order ASC;
+
+-- Change decision and apply (api.md endpoints 11 to 13) ----------------------------------------------------
+
+-- name: GetChangeForDecision :one
+-- The request with the company of its calendar (the scope check) and its maker. A SYNC request has no maker.
+SELECT c.id, c.calendar_id, cal.company_id, cal.name AS calendar_name, c.status, c.origin, c.maker_account_id
+FROM calendar_changes c
+JOIN calendars cal ON cal.id = c.calendar_id
+WHERE c.id = @id;
+
+-- name: LockChangeForUpdate :one
+-- The request row lock (BR39). It comes after the calendar lock when both are taken.
+SELECT status FROM calendar_changes WHERE id = @id FOR UPDATE;
+
+-- name: LockChangeSteps :many
+-- The step row locks, in step order (BR39), after the request row.
+SELECT step_order, status FROM calendar_change_steps WHERE change_id = @change_id ORDER BY step_order ASC FOR UPDATE;
+
+-- name: DecideChangeStep :execrows
+-- The conditional update of one decision (D12): it succeeds only when the step is WAITING, no earlier step is
+-- WAITING, and the request is PENDING. Two parallel decisions of one step have one winner.
+UPDATE calendar_change_steps s
+SET status = @status::calendar_step_status, decided_by = @decided_by, decided_at = @decided_at,
+    reason = sqlc.narg(reason)::text, updated_at = now()
+WHERE s.change_id = @change_id AND s.step_order = @step_order AND s.status = 'WAITING'
+  AND NOT EXISTS (SELECT 1 FROM calendar_change_steps e WHERE e.change_id = s.change_id AND e.step_order < s.step_order AND e.status = 'WAITING')
+  AND EXISTS (SELECT 1 FROM calendar_changes c WHERE c.id = s.change_id AND c.status = 'PENDING');
+
+-- name: OpenChangeStep :exec
+-- The step that becomes current gets its due time (BR6); a step with no time limit has none.
+UPDATE calendar_change_steps
+SET due_at = sqlc.narg(due_at)::timestamptz, updated_at = now()
+WHERE change_id = @change_id AND step_order = @step_order AND status = 'WAITING';
+
+-- name: CloseOpenChangeSteps :exec
+-- The steps that still wait end with no decider: SKIPPED after a reject or a cancel, EXPIRED after an expiry.
+UPDATE calendar_change_steps SET status = @status::calendar_step_status, updated_at = now()
+WHERE change_id = @change_id AND status = 'WAITING';
+
+-- name: EndChange :execrows
+-- The conditional end of a request (D12, BR39): 0 rows means it was not PENDING any more.
+UPDATE calendar_changes SET status = @status::calendar_change_status, decided_at = @decided_at, updated_at = now()
+WHERE id = @id AND status = 'PENDING';
+
+-- name: ListChangeItemsForApply :many
+-- Every item with the entry that it names (the old entry of a MOVE, REMOVE, or CHANGE). The entry columns are null
+-- for an ADD. The calendar lock is held, so the entries cannot change under the read.
+SELECT i.seq, i.action, i.entry_id, i.entry_date, i.effect, i.work_from, i.work_until, i.day_type_id, i.name, i.employee_type_ids,
+       e.entry_date AS old_date, e.effect AS old_effect, e.work_from AS old_work_from, e.work_until AS old_work_until,
+       e.day_type_id AS old_day_type_id, e.name AS old_name, e.status AS old_status, e.source_date AS old_source_date,
+       e.source_name AS old_source_name, e.source_day_kind AS old_source_day_kind, e.calendar_id AS old_calendar_id
+FROM calendar_change_items i
+LEFT JOIN calendar_entries e ON e.id = i.entry_id
+WHERE i.change_id = @change_id
+ORDER BY i.seq ASC;
+
+-- name: CancelEntry :execrows
+-- A removal, a move, or a change ends the old entry. 0 rows means it is not LIVE any more.
+UPDATE calendar_entries
+SET status = 'CANCELLED', cancelled_by_change_id = @change_id, cancelled_at = @cancelled_at, updated_at = now()
+WHERE id = @id AND calendar_id = @calendar_id AND status = 'LIVE';
+
+-- name: EndEntryScopes :exec
+UPDATE calendar_entry_scopes SET live = false WHERE entry_id = @entry_id AND live;
+
+-- name: InsertEntry :one
+INSERT INTO calendar_entries (calendar_id, entry_date, effect, work_from, work_until, day_type_id, name, status, origin,
+                              source_date, source_name, source_day_kind, moved_from_entry_id, replaces_entry_id,
+                              created_by_change_id, updated_at)
+VALUES (@calendar_id, @entry_date, @effect::calendar_effect, sqlc.narg(work_from)::time, sqlc.narg(work_until)::time,
+        @day_type_id, @name, 'LIVE', @origin::calendar_entry_origin,
+        sqlc.narg(source_date)::date, sqlc.narg(source_name)::text, sqlc.narg(source_day_kind)::calendar_source_day_kind,
+        sqlc.narg(moved_from_entry_id)::text, sqlc.narg(replaces_entry_id)::text, @created_by_change_id, now())
+RETURNING id;
+
+-- name: InsertEntryScopes :exec
+-- One row per scope key of a new live entry, in one statement (D09).
+INSERT INTO calendar_entry_scopes (entry_id, calendar_id, entry_date, scope_key, live)
+SELECT @entry_id::text, @calendar_id::text, @entry_date::date, k, true FROM unnest(@scope_keys::text[]) AS k;

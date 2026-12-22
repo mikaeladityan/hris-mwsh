@@ -71,6 +71,8 @@ type Service struct {
 	zone *time.Location
 	// notifier queues the notification of a new request in the transaction of the submit (J02). Nil means none.
 	notifier ChangeNotifier
+	// decisions queues the notification of a decision in the transaction of the decision (J02). Nil means none.
+	decisions DecisionNotifier
 }
 
 // NewService returns the Service on the pool. now is the clock (nil means time.Now). zoneName is the IANA zone of
