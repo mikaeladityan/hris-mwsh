@@ -70,11 +70,11 @@ func (w *ImportPublishWorker) Work(ctx context.Context, job *river.Job[ImportPub
 	switch {
 	case errors.As(err, &failure):
 	case isTimeout(err):
-		failure = &importFailure{code: contract.TIMEOUT, cause: err}
+		failure = &importFailure{code: contract.EmployeeImportFailureTIMEOUT, cause: err}
 	case isLockTimeout(err) && last:
-		failure = &importFailure{code: contract.LOCKTIMEOUT, cause: err}
+		failure = &importFailure{code: contract.EmployeeImportFailureLOCKTIMEOUT, cause: err}
 	case last && ctx.Err() == nil:
-		failure = &importFailure{code: contract.INTERNAL, cause: err}
+		failure = &importFailure{code: contract.EmployeeImportFailureINTERNAL, cause: err}
 	default:
 		w.logSystemError(ctx, batchID, job.Attempt, err)
 		return err

@@ -51,18 +51,18 @@ func rowFailure(rowNumber int, err error) (*importFailure, bool) {
 	if !errors.As(err, &app) {
 		return nil, false
 	}
-	code := contract.ROWINVALID
+	code := contract.EmployeeImportFailureROWINVALID
 	switch {
 	case app.Status == http.StatusConflict:
 		// The only conflict of the create is the login email that an account took after the preview.
-		code = contract.EMAILTAKEN
+		code = contract.EmployeeImportFailureEMAILTAKEN
 	case app.Status == http.StatusForbidden:
 		// accountadmin.AssertRoleAssignable: the uploader lacks a key of the Jabatan of the row (AC70).
-		code = contract.JABATANNOTASSIGNABLE
+		code = contract.EmployeeImportFailureJABATANNOTASSIGNABLE
 	case app.Code == placement.CodeNoJabatanForPair:
-		code = contract.JABATANNOTASSIGNABLE
+		code = contract.EmployeeImportFailureJABATANNOTASSIGNABLE
 	case app.Status == http.StatusUnprocessableEntity && hasIssuePath(app, "location_id"):
-		code = contract.LOCATIONINVALID
+		code = contract.EmployeeImportFailureLOCATIONINVALID
 	}
 	return &importFailure{code: code, rowNumber: rowNumber, cause: err}, true
 }

@@ -160,7 +160,7 @@ func (s *Service) recheckImportBatch(ctx context.Context, tx pgx.Tx, q *store.Qu
 		return auth.User{}, fmt.Errorf("employee import: read the row limit: %w", err)
 	}
 	if int(batch.TotalRows) > maxRows {
-		return auth.User{}, batchFailure(contract.ROWLIMIT)
+		return auth.User{}, batchFailure(contract.EmployeeImportFailureROWLIMIT)
 	}
 
 	cells, err := q.ListImportRowCells(ctx, batch.ID)
@@ -168,19 +168,19 @@ func (s *Service) recheckImportBatch(ctx context.Context, tx pgx.Tx, q *store.Qu
 		return auth.User{}, fmt.Errorf("employee import: read the row cells: %w", err)
 	}
 	if hash := importContentHash(cells); !batch.ApprovedContentHash.Valid || hash != batch.ApprovedContentHash.String || hash != batch.ContentHash {
-		return auth.User{}, batchFailure(contract.CONTENTCHANGED)
+		return auth.User{}, batchFailure(contract.EmployeeImportFailureCONTENTCHANGED)
 	}
 
 	access, err := q.GetImportUploaderAccess(ctx, batch.UploaderAccountID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return auth.User{}, batchFailure(contract.UPLOADERUNAVAILABLE)
+		return auth.User{}, batchFailure(contract.EmployeeImportFailureUPLOADERUNAVAILABLE)
 	}
 	if err != nil {
 		return auth.User{}, fmt.Errorf("employee import: read the uploader: %w", err)
 	}
 	uploader := auth.User{ID: access.ID, Email: access.Email, Perms: access.Permissions, IsSystem: access.PositionIsSystem}
 	if access.Status != "ACTIVE" || !rbac.HasPerm(uploader, rbac.EmployeeImport) {
-		return auth.User{}, batchFailure(contract.UPLOADERUNAVAILABLE)
+		return auth.User{}, batchFailure(contract.EmployeeImportFailureUPLOADERUNAVAILABLE)
 	}
 	return uploader, nil
 }
@@ -196,7 +196,7 @@ func (s *Service) recheckImportRows(ctx context.Context, tx pgx.Tx, q *store.Que
 	emails := make([]string, 0, len(rows))
 	for _, r := range rows {
 		if r.CompanyID.Valid && !scope.Allows(r.CompanyID.String) {
-			return batchFailure(contract.SCOPELOST)
+			return batchFailure(contract.EmployeeImportFailureSCOPELOST)
 		}
 		if r.Email.Valid {
 			emails = append(emails, strings.ToLower(r.Email.String))
@@ -215,7 +215,7 @@ func (s *Service) recheckImportRows(ctx context.Context, tx pgx.Tx, q *store.Que
 			first = int(r.RowNumber)
 		}
 	}
-	return &importFailure{code: contract.EMAILTAKEN, rowNumber: first}
+	return &importFailure{code: contract.EmployeeImportFailureEMAILTAKEN, rowNumber: first}
 }
 
 // createImportRows calls the one create function for every READY row in the order (company_id, row_number) and
@@ -238,7 +238,7 @@ func (s *Service) createImportRows(ctx context.Context, tx pgx.Tx, q *store.Quer
 	for _, r := range rows {
 		in, err := importCreateRequest(r)
 		if err != nil {
-			return 0, &importFailure{code: contract.ROWINVALID, rowNumber: int(r.RowNumber), cause: err}
+			return 0, &importFailure{code: contract.EmployeeImportFailureROWINVALID, rowNumber: int(r.RowNumber), cause: err}
 		}
 		id, err := s.createRecords(ctx, tx, q, uploader, in, strings.TrimSpace(in.FullName), passwordHash)
 		if err != nil {
