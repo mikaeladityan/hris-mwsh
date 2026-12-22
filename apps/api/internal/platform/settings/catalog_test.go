@@ -2,6 +2,7 @@ package settings_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
@@ -80,14 +81,14 @@ func TestRegistryListsParametersInKeyOrder(t *testing.T) {
 
 func TestRegistryAddsProcessesAndTemplates(t *testing.T) {
 	reg := settings.NewRegistry()
-	proc := settings.Process{Key: "test.approval", Name: "Approval", ApproverPermissions: []string{"settings:approve"}}
+	proc := validProcess("test.approval")
 	if err := reg.AddProcess(proc); err != nil {
 		t.Fatal(err)
 	}
 	if err := reg.AddProcess(proc); err == nil {
 		t.Fatal("a duplicate process must fail")
 	}
-	tpl := settings.Template{Key: "test.submitted", Name: "Submitted", Kind: settings.TemplateNotification, AllowedPlaceholders: []string{"target"}}
+	tpl := validTemplate("test.submitted")
 	if err := reg.AddTemplate(tpl); err != nil {
 		t.Fatal(err)
 	}
@@ -96,5 +97,64 @@ func TestRegistryAddsProcessesAndTemplates(t *testing.T) {
 	}
 	if len(reg.Processes()) != 1 || len(reg.Templates()) != 1 {
 		t.Fatalf("processes = %d, templates = %d", len(reg.Processes()), len(reg.Templates()))
+	}
+}
+
+func validProcess(key string) settings.Process {
+	return settings.Process{
+		Key: key, Name: "Approval", ApproverPermissions: []string{"settings:approve"},
+		FirstSteps: []settings.FirstStep{{ApproverPermission: "settings:approve", EscalationPermission: "company:access:all", TimeLimitHours: 72}},
+	}
+}
+
+func validTemplate(key string) settings.Template {
+	return settings.Template{
+		Key: key, Name: "Submitted", Kind: settings.TemplateNotification, AllowedPlaceholders: []string{"target"},
+		FirstTitle: "Title", FirstBody: "Body {target}",
+	}
+}
+
+// The first version is written by the catalog sync into tables with CHECKs (data.md): the registry
+// refuses what those CHECKs would refuse, so a bad entry fails at start-up and not in the migration.
+func TestRegistryRefusesAFirstVersionThatTheTablesRefuse(t *testing.T) {
+	step := func(mutate func(*settings.FirstStep)) settings.Process {
+		p := validProcess("test.approval")
+		s := p.FirstSteps[0]
+		mutate(&s)
+		p.FirstSteps = []settings.FirstStep{s}
+		return p
+	}
+	tooMany := validProcess("test.approval")
+	tooMany.FirstSteps = make([]settings.FirstStep, 11)
+	for i := range tooMany.FirstSteps {
+		tooMany.FirstSteps[i] = validProcess("x.y").FirstSteps[0]
+	}
+	noSteps := validProcess("test.approval")
+	noSteps.FirstSteps = nil
+	for name, p := range map[string]settings.Process{
+		"no steps":      noSteps,
+		"eleven steps":  tooMany,
+		"no approver":   step(func(s *settings.FirstStep) { s.ApproverPermission = "" }),
+		"no escalation": step(func(s *settings.FirstStep) { s.EscalationPermission = "" }),
+		"zero hours":    step(func(s *settings.FirstStep) { s.TimeLimitHours = 0 }),
+		"721 hours":     step(func(s *settings.FirstStep) { s.TimeLimitHours = 721 }),
+	} {
+		if err := settings.NewRegistry().AddProcess(p); err == nil {
+			t.Fatalf("%s: AddProcess must fail", name)
+		}
+	}
+
+	noTitle := validTemplate("test.submitted")
+	noTitle.FirstTitle = ""
+	longTitle := validTemplate("test.submitted")
+	longTitle.FirstTitle = strings.Repeat("a", 201)
+	noBody := validTemplate("test.submitted")
+	noBody.FirstBody = ""
+	longBody := validTemplate("test.submitted")
+	longBody.FirstBody = strings.Repeat("a", 2001)
+	for name, tpl := range map[string]settings.Template{"no title": noTitle, "long title": longTitle, "no body": noBody, "long body": longBody} {
+		if err := settings.NewRegistry().AddTemplate(tpl); err == nil {
+			t.Fatalf("%s: AddTemplate must fail", name)
+		}
 	}
 }

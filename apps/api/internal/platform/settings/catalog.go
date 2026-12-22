@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"unicode/utf8"
 )
 
 // keyPattern is the CHECK of settings_parameters.key (data.md). Processes and templates use it too.
@@ -91,20 +92,34 @@ type TemplateKind string
 // TemplateNotification is the only kind in this job.
 const TemplateNotification TemplateKind = "notification"
 
-// Process is a workflow process that the catalog seeds (workflow_processes).
+// FirstStep is one step of the first workflow version that the catalog sync seeds (workflow_steps).
+// Its position in Process.FirstSteps gives its step order, from 1.
+type FirstStep struct {
+	ApproverPermission   string
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+// Process is a workflow process that the catalog seeds (workflow_processes). FirstSteps is the first
+// workflow version for all companies. The sync writes it once, when the process has no version; an
+// administrator then changes it through a pending change (flow.md → Catalog sync).
 type Process struct {
 	Key                 string
 	Name                string
 	ApproverPermissions []string
 	Conditions          []string
+	FirstSteps          []FirstStep
 }
 
-// Template is a template key that the catalog seeds (templates).
+// Template is a template key that the catalog seeds (templates). FirstTitle and FirstBody are the first
+// version, written once when the template has no version.
 type Template struct {
 	Key                 string
 	Name                string
 	Kind                TemplateKind
 	AllowedPlaceholders []string
+	FirstTitle          string
+	FirstBody           string
 }
 
 // Registry collects the catalog entries of every module. internal/app builds it at start-up and
@@ -149,7 +164,17 @@ func (r *Registry) AddParameter(p Parameter) error {
 	return nil
 }
 
-// AddProcess adds a workflow process. It refuses a bad or duplicate key.
+// The limits of the tables that the first versions fill (data.md): 1 to 10 steps, 1 to 720 hours,
+// a title of 1 to 200 characters, and a body of 1 to 2000 characters.
+const (
+	maxSteps         = 10
+	maxTimeLimitHour = 720
+	maxTitleLength   = 200
+	maxBodyLength    = 2000
+)
+
+// AddProcess adds a workflow process. It refuses a bad or duplicate key and a first version that the
+// tables would refuse.
 func (r *Registry) AddProcess(p Process) error {
 	if !keyPattern.MatchString(p.Key) {
 		return fmt.Errorf("settings: process key %q must match %s", p.Key, keyPattern)
@@ -157,17 +182,32 @@ func (r *Registry) AddProcess(p Process) error {
 	if _, ok := r.processes[p.Key]; ok {
 		return fmt.Errorf("settings: process %q is declared twice", p.Key)
 	}
+	if len(p.FirstSteps) == 0 || len(p.FirstSteps) > maxSteps {
+		return fmt.Errorf("settings: process %q needs 1 to %d first steps, got %d", p.Key, maxSteps, len(p.FirstSteps))
+	}
+	for i, s := range p.FirstSteps {
+		if s.ApproverPermission == "" || s.EscalationPermission == "" || s.TimeLimitHours < 1 || s.TimeLimitHours > maxTimeLimitHour {
+			return fmt.Errorf("settings: process %q first step %d needs both permissions and a time limit of 1 to %d hours", p.Key, i+1, maxTimeLimitHour)
+		}
+	}
 	r.processes[p.Key] = p
 	return nil
 }
 
-// AddTemplate adds a template key. It refuses a bad or duplicate key and an unknown kind.
+// AddTemplate adds a template key. It refuses a bad or duplicate key, an unknown kind, and a first
+// version that the table would refuse.
 func (r *Registry) AddTemplate(t Template) error {
 	if !keyPattern.MatchString(t.Key) {
 		return fmt.Errorf("settings: template key %q must match %s", t.Key, keyPattern)
 	}
 	if t.Kind != TemplateNotification {
 		return fmt.Errorf("settings: template %q has unknown kind %q", t.Key, t.Kind)
+	}
+	if n := utf8.RuneCountInString(t.FirstTitle); n < 1 || n > maxTitleLength {
+		return fmt.Errorf("settings: template %q first title must have 1 to %d characters", t.Key, maxTitleLength)
+	}
+	if n := utf8.RuneCountInString(t.FirstBody); n < 1 || n > maxBodyLength {
+		return fmt.Errorf("settings: template %q first body must have 1 to %d characters", t.Key, maxBodyLength)
 	}
 	if _, ok := r.templates[t.Key]; ok {
 		return fmt.Errorf("settings: template %q is declared twice", t.Key)
