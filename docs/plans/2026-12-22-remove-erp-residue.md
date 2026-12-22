@@ -1,6 +1,6 @@
 # Plan: remove the ERP residue from the repo
 
-Date: 2026-12-22 · Branch: `feature/settings-erp-cleanup` → `feature/settings` (user choice: one PR with Settings) · Tier: Fast · Job: feature (Settings follow-up)
+Date: 2026-12-22 · Branch: `feature/settings-erp-cleanup` → `staging` (own PR; user, 2026-12-22, after PR #76 merged Settings) · Tier: Fast · Job: feature (Settings follow-up)
 Modules: all module docs, skills, agent docs, and the code that names a removed ERP module
 
 ## Brief
@@ -45,7 +45,7 @@ A second sweep reads `outlet`, `fragrance`, `PPIC`, `CSCO`, `FG`, `RM`, `stock`,
 - Main executor: claude:opus-5-5 (this session)
 - Code reviewer: codex:gpt-6-luna medium (DESIGN review; agent docs and skills change), chosen by the user
 - Review cap: 3
-- Finish: merge into `feature/settings`; `branch-finish` of Settings reruns the final verify
+- Finish: own PR into `staging`, after the full verify, a CODE review by another model family, and QA of the changed print output (user, 2026-12-22)
 - Team mode: solo
 - Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - GitHub tracking: tidak
