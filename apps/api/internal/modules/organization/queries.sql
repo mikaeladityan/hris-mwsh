@@ -233,3 +233,76 @@ ORDER BY lower(c.period) DESC, c.id;
 -- name: DeleteContractType :one
 -- A type that a contract references is refused by the RESTRICT foreign key (BR16).
 DELETE FROM contract_types WHERE id = @id::text RETURNING name;
+
+-- ── Jabatan sync job (BR12, BR13, T24) ────────────────────────────────────────
+
+-- name: ListJabatanSyncCandidates :many
+-- Employees whose effective primary pair on the business date differs from the Jabatan of the account. A pair
+-- with no Jabatan has no role id, so it is a candidate too (the recheck then rejects it). The employee states
+-- that never hold an account in use (DRAFT, INACTIVE, CANCELLED) are left out. Keyset by id (D09).
+SELECT e.id
+FROM employees e
+JOIN accounts acc ON acc.id = e.account_id
+JOIN LATERAL (
+    SELECT x.division_id, x.position_id
+    FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id
+      AND t.code = 'PRIMARY'
+      AND x.cancelled_at IS NULL
+      AND x.period @> @business_date::date
+    ORDER BY x.priority DESC, lower(x.period) DESC
+    LIMIT 1
+) a ON true
+LEFT JOIN roles r ON r.division_id = a.division_id AND r.position_id = a.position_id
+WHERE e.id > @after_id::text
+  AND e.status NOT IN ('DRAFT', 'INACTIVE', 'CANCELLED')
+  AND r.id IS DISTINCT FROM acc.role_id
+ORDER BY e.id
+LIMIT @batch_size::int;
+
+-- name: LockEmployeeForSync :one
+-- Lock step 3 for the job. The state check runs again under the lock.
+SELECT id, company_id, employee_number, account_id, status::text AS status
+FROM employees
+WHERE id = @id::text
+FOR UPDATE;
+
+-- name: GetJabatanSyncTarget :one
+-- The effective primary row on the business date, read again under the locks, with the Jabatan that the account
+-- holds now. No row means that nothing is left to apply.
+SELECT x.id AS assignment_id, x.division_id, x.position_id, x.decided_by_account_id, acc.role_id AS current_role_id
+FROM employees e
+JOIN accounts acc ON acc.id = e.account_id
+JOIN LATERAL (
+    SELECT y.id, y.division_id, y.position_id, y.decided_by_account_id
+    FROM employee_assignments y
+    JOIN reference_list_items t ON t.kind = y.assignment_type_kind AND t.id = y.assignment_type_id
+    WHERE y.employee_id = e.id
+      AND t.code = 'PRIMARY'
+      AND y.cancelled_at IS NULL
+      AND y.period @> @business_date::date
+    ORDER BY y.priority DESC, lower(y.period) DESC
+    LIMIT 1
+) x ON true
+WHERE e.id = @id::text;
+
+-- name: SetAccountJabatan :execrows
+-- Timestamps of accounts hold the UTC wall clock, as in the user module.
+UPDATE accounts SET role_id = @role_id::text, updated_at = (now() AT TIME ZONE 'UTC') WHERE id = @id::text;
+
+-- name: ListJabatanSyncRecipients :many
+-- The accounts that hold employee:manage in the company scope of the employee (BR13). A system account holds
+-- every key and the all scope. notified is true when the account already has the notification with this link:
+-- the link names the row and the day, so it is the dedupe key (AC41).
+SELECT a.id, EXISTS (
+    SELECT 1 FROM notifications n WHERE n.account_id = a.id AND n.link = @link::text
+)::boolean AS notified
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR 'employee:manage' = ANY(r.permissions))
+  AND (p.is_system OR 'company:access:all' = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = @company_id::text))
+ORDER BY a.id;

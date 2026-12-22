@@ -248,6 +248,52 @@ func (q *Queries) GetEmployeeForScope(ctx context.Context, id string) (GetEmploy
 	return i, err
 }
 
+const getJabatanSyncTarget = `-- name: GetJabatanSyncTarget :one
+SELECT x.id AS assignment_id, x.division_id, x.position_id, x.decided_by_account_id, acc.role_id AS current_role_id
+FROM employees e
+JOIN accounts acc ON acc.id = e.account_id
+JOIN LATERAL (
+    SELECT y.id, y.division_id, y.position_id, y.decided_by_account_id
+    FROM employee_assignments y
+    JOIN reference_list_items t ON t.kind = y.assignment_type_kind AND t.id = y.assignment_type_id
+    WHERE y.employee_id = e.id
+      AND t.code = 'PRIMARY'
+      AND y.cancelled_at IS NULL
+      AND y.period @> $1::date
+    ORDER BY y.priority DESC, lower(y.period) DESC
+    LIMIT 1
+) x ON true
+WHERE e.id = $2::text
+`
+
+type GetJabatanSyncTargetParams struct {
+	BusinessDate pgtype.Date
+	ID           string
+}
+
+type GetJabatanSyncTargetRow struct {
+	AssignmentID       string
+	DivisionID         string
+	PositionID         string
+	DecidedByAccountID string
+	CurrentRoleID      string
+}
+
+// The effective primary row on the business date, read again under the locks, with the Jabatan that the account
+// holds now. No row means that nothing is left to apply.
+func (q *Queries) GetJabatanSyncTarget(ctx context.Context, arg GetJabatanSyncTargetParams) (GetJabatanSyncTargetRow, error) {
+	row := q.db.QueryRow(ctx, getJabatanSyncTarget, arg.BusinessDate, arg.ID)
+	var i GetJabatanSyncTargetRow
+	err := row.Scan(
+		&i.AssignmentID,
+		&i.DivisionID,
+		&i.PositionID,
+		&i.DecidedByAccountID,
+		&i.CurrentRoleID,
+	)
+	return i, err
+}
+
 const getOrganizationRequest = `-- name: GetOrganizationRequest :one
 SELECT request_hash, result_type, result_id
 FROM organization_requests
@@ -366,6 +412,107 @@ func (q *Queries) InsertOrganizationRequest(ctx context.Context, arg InsertOrgan
 	return err
 }
 
+const listJabatanSyncCandidates = `-- name: ListJabatanSyncCandidates :many
+
+SELECT e.id
+FROM employees e
+JOIN accounts acc ON acc.id = e.account_id
+JOIN LATERAL (
+    SELECT x.division_id, x.position_id
+    FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id
+      AND t.code = 'PRIMARY'
+      AND x.cancelled_at IS NULL
+      AND x.period @> $1::date
+    ORDER BY x.priority DESC, lower(x.period) DESC
+    LIMIT 1
+) a ON true
+LEFT JOIN roles r ON r.division_id = a.division_id AND r.position_id = a.position_id
+WHERE e.id > $2::text
+  AND e.status NOT IN ('DRAFT', 'INACTIVE', 'CANCELLED')
+  AND r.id IS DISTINCT FROM acc.role_id
+ORDER BY e.id
+LIMIT $3::int
+`
+
+type ListJabatanSyncCandidatesParams struct {
+	BusinessDate pgtype.Date
+	AfterID      string
+	BatchSize    int32
+}
+
+// ── Jabatan sync job (BR12, BR13, T24) ────────────────────────────────────────
+// Employees whose effective primary pair on the business date differs from the Jabatan of the account. A pair
+// with no Jabatan has no role id, so it is a candidate too (the recheck then rejects it). The employee states
+// that never hold an account in use (DRAFT, INACTIVE, CANCELLED) are left out. Keyset by id (D09).
+func (q *Queries) ListJabatanSyncCandidates(ctx context.Context, arg ListJabatanSyncCandidatesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listJabatanSyncCandidates, arg.BusinessDate, arg.AfterID, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJabatanSyncRecipients = `-- name: ListJabatanSyncRecipients :many
+SELECT a.id, EXISTS (
+    SELECT 1 FROM notifications n WHERE n.account_id = a.id AND n.link = $1::text
+)::boolean AS notified
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR 'employee:manage' = ANY(r.permissions))
+  AND (p.is_system OR 'company:access:all' = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = $2::text))
+ORDER BY a.id
+`
+
+type ListJabatanSyncRecipientsParams struct {
+	Link      string
+	CompanyID string
+}
+
+type ListJabatanSyncRecipientsRow struct {
+	ID       string
+	Notified bool
+}
+
+// The accounts that hold employee:manage in the company scope of the employee (BR13). A system account holds
+// every key and the all scope. notified is true when the account already has the notification with this link:
+// the link names the row and the day, so it is the dedupe key (AC41).
+func (q *Queries) ListJabatanSyncRecipients(ctx context.Context, arg ListJabatanSyncRecipientsParams) ([]ListJabatanSyncRecipientsRow, error) {
+	rows, err := q.db.Query(ctx, listJabatanSyncRecipients, arg.Link, arg.CompanyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListJabatanSyncRecipientsRow{}
+	for rows.Next() {
+		var i ListJabatanSyncRecipientsRow
+		if err := rows.Scan(&i.ID, &i.Notified); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockEmployeeForContract = `-- name: LockEmployeeForContract :one
 
 SELECT id, company_id, employee_number, status::text AS status
@@ -390,6 +537,35 @@ func (q *Queries) LockEmployeeForContract(ctx context.Context, id string) (LockE
 		&i.ID,
 		&i.CompanyID,
 		&i.EmployeeNumber,
+		&i.Status,
+	)
+	return i, err
+}
+
+const lockEmployeeForSync = `-- name: LockEmployeeForSync :one
+SELECT id, company_id, employee_number, account_id, status::text AS status
+FROM employees
+WHERE id = $1::text
+FOR UPDATE
+`
+
+type LockEmployeeForSyncRow struct {
+	ID             string
+	CompanyID      string
+	EmployeeNumber string
+	AccountID      pgtype.Text
+	Status         string
+}
+
+// Lock step 3 for the job. The state check runs again under the lock.
+func (q *Queries) LockEmployeeForSync(ctx context.Context, id string) (LockEmployeeForSyncRow, error) {
+	row := q.db.QueryRow(ctx, lockEmployeeForSync, id)
+	var i LockEmployeeForSyncRow
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.EmployeeNumber,
+		&i.AccountID,
 		&i.Status,
 	)
 	return i, err
@@ -736,6 +912,24 @@ func (q *Queries) SelectContracts(ctx context.Context, arg SelectContractsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const setAccountJabatan = `-- name: SetAccountJabatan :execrows
+UPDATE accounts SET role_id = $1::text, updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $2::text
+`
+
+type SetAccountJabatanParams struct {
+	RoleID string
+	ID     string
+}
+
+// Timestamps of accounts hold the UTC wall clock, as in the user module.
+func (q *Queries) SetAccountJabatan(ctx context.Context, arg SetAccountJabatanParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAccountJabatan, arg.RoleID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const sumFixedTermDays = `-- name: SumFixedTermDays :one

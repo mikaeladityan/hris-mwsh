@@ -30,6 +30,8 @@ const (
 	KindSettingsExpireChanges = "settings_expire_changes"
 	// KindEmployeeStart moves the PRE_ONBOARDING employees whose join date came to ACTIVE (employee BR5, BR12).
 	KindEmployeeStart = "employee_start"
+	// KindOrganizationJabatanSync gives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
+	KindOrganizationJabatanSync = "organization_jabatan_sync"
 	// KindNotificationPushFanout turns new notification rows into one send job per subscription (BR34).
 	KindNotificationPushFanout = "notification_push_fanout"
 	// KindNotificationPushSend sends one Web Push message to one subscription (BR41).
