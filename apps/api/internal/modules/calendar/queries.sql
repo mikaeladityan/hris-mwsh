@@ -116,8 +116,10 @@ WHERE e.calendar_id = @calendar_id
 ORDER BY e.entry_date ASC, e.created_at ASC, e.id ASC;
 
 -- name: ListScopeKeysOfEntries :many
--- The employee type ids of a set of entries in one query (D09). A row with `*` means every type.
-SELECT entry_id, scope_key
-FROM calendar_entry_scopes
-WHERE entry_id = ANY(@entry_ids::text[])
-ORDER BY entry_id ASC, scope_key ASC;
+-- The employee types of a set of entries in one query (D09), with the name of the list item. A row with `*`
+-- means every type. A key with no list item keeps the key as its name.
+SELECT s.entry_id, s.scope_key, COALESCE(i.name, s.scope_key)::text AS type_name
+FROM calendar_entry_scopes s
+LEFT JOIN reference_list_items i ON i.kind = 'employee_type' AND i.id = s.scope_key
+WHERE s.entry_id = ANY(@entry_ids::text[])
+ORDER BY s.entry_id ASC, COALESCE(i.name, s.scope_key) ASC, s.scope_key ASC;

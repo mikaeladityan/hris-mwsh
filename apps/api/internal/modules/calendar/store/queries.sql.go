@@ -478,18 +478,21 @@ func (q *Queries) ListEntriesOfCalendar(ctx context.Context, arg ListEntriesOfCa
 }
 
 const listScopeKeysOfEntries = `-- name: ListScopeKeysOfEntries :many
-SELECT entry_id, scope_key
-FROM calendar_entry_scopes
-WHERE entry_id = ANY($1::text[])
-ORDER BY entry_id ASC, scope_key ASC
+SELECT s.entry_id, s.scope_key, COALESCE(i.name, s.scope_key)::text AS type_name
+FROM calendar_entry_scopes s
+LEFT JOIN reference_list_items i ON i.kind = 'employee_type' AND i.id = s.scope_key
+WHERE s.entry_id = ANY($1::text[])
+ORDER BY s.entry_id ASC, COALESCE(i.name, s.scope_key) ASC, s.scope_key ASC
 `
 
 type ListScopeKeysOfEntriesRow struct {
 	EntryID  string
 	ScopeKey string
+	TypeName string
 }
 
-// The employee type ids of a set of entries in one query (D09). A row with `*` means every type.
+// The employee types of a set of entries in one query (D09), with the name of the list item. A row with `*`
+// means every type. A key with no list item keeps the key as its name.
 func (q *Queries) ListScopeKeysOfEntries(ctx context.Context, entryIds []string) ([]ListScopeKeysOfEntriesRow, error) {
 	rows, err := q.db.Query(ctx, listScopeKeysOfEntries, entryIds)
 	if err != nil {
@@ -499,7 +502,7 @@ func (q *Queries) ListScopeKeysOfEntries(ctx context.Context, entryIds []string)
 	items := []ListScopeKeysOfEntriesRow{}
 	for rows.Next() {
 		var i ListScopeKeysOfEntriesRow
-		if err := rows.Scan(&i.EntryID, &i.ScopeKey); err != nil {
+		if err := rows.Scan(&i.EntryID, &i.ScopeKey, &i.TypeName); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

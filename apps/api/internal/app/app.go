@@ -17,6 +17,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
@@ -102,6 +103,7 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	settings.Register(router, d)
 	// The same reader serves the push sender and the organization policy, so both share one Settings cache.
 	organization.Register(router, d, hrsettings.NewPolicy(settingsReader))
+	calendar.Register(router, d)
 	employee.Register(router, d)
 	activitylog.Register(router, d)
 

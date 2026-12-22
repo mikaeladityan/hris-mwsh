@@ -449,8 +449,13 @@ func TestListEntriesReadsARangeWithTheScopeKeysAndHidesCancelledRows(t *testing.
 		}
 		return id
 	}
+	mustExec(t, e.pool, `INSERT INTO reference_list_kinds (kind) VALUES ('employee_type') ON CONFLICT DO NOTHING`)
+	mustExec(t, e.pool, `INSERT INTO reference_list_items (kind, code, name, active, updated_at)
+		VALUES ('employee_type', 'CAL_TEST_ET', 'Tetap', true, now()) ON CONFLICT (kind, code) DO UPDATE SET active = true`)
+	tetap := queryString(t, e.pool, `SELECT id FROM reference_list_items WHERE kind = 'employee_type' AND code = 'CAL_TEST_ET'`)
 	addEntry("2027-01-01", "Tahun Baru", "LIVE", "*")
-	addEntry("2027-01-15", "Hari Khusus", "LIVE", "type-b", "type-a")
+	// "zzz-unknown" has no list item: its name falls back to the key.
+	addEntry("2027-01-15", "Hari Khusus", "LIVE", "zzz-unknown", tetap)
 	addEntry("2027-01-20", "Dibatalkan", "CANCELLED", "*")
 	addEntry("2027-02-10", "Di luar rentang", "LIVE", "*")
 
@@ -467,8 +472,9 @@ func TestListEntriesReadsARangeWithTheScopeKeysAndHidesCancelledRows(t *testing.
 	if len(got[0].EmployeeTypes) != 0 {
 		t.Fatalf("an entry for every type has employee types %v, want none (empty means all)", got[0].EmployeeTypes)
 	}
-	if strings.Join(got[1].EmployeeTypes, ",") != "type-a,type-b" {
-		t.Fatalf("employee types = %v, want type-a, type-b", got[1].EmployeeTypes)
+	wantTypes := []calendar.TypeRef{{ID: tetap, Name: "Tetap"}, {ID: "zzz-unknown", Name: "zzz-unknown"}}
+	if len(got[1].EmployeeTypes) != 2 || got[1].EmployeeTypes[0] != wantTypes[0] || got[1].EmployeeTypes[1] != wantTypes[1] {
+		t.Fatalf("employee types = %v, want %v (by name)", got[1].EmployeeTypes, wantTypes)
 	}
 
 	withCancelled, err := e.svc.ListEntries(e.as(e.hr), cal.ID, date("2027-01-01"), date("2027-01-31"), true)

@@ -157,6 +157,12 @@ type CalendarList struct {
 	Take  int
 }
 
+// TypeRef is an employee type of an entry: the id of the list item and its name.
+type TypeRef struct {
+	ID   string
+	Name string
+}
+
 // Entry is one day entry of a calendar (api.md endpoint 5). It holds no source value, proposer, or decider: the
 // request detail does (BR26).
 type Entry struct {
@@ -169,7 +175,7 @@ type Entry struct {
 	DayTypeCode         string
 	DayTypeName         string
 	Name                string
-	EmployeeTypes       []string
+	EmployeeTypes       []TypeRef
 	Status              string
 	Origin              string
 	MovedFromEntryID    *string
@@ -465,10 +471,10 @@ func (s *Service) ListEntries(ctx context.Context, calendarID string, from, to t
 	if err != nil {
 		return nil, err
 	}
-	types := map[string][]string{}
+	types := map[string][]TypeRef{}
 	for _, sr := range scopeRows {
 		if sr.ScopeKey != "*" { // "*" means every employee type: the list stays empty
-			types[sr.EntryID] = append(types[sr.EntryID], sr.ScopeKey)
+			types[sr.EntryID] = append(types[sr.EntryID], TypeRef{ID: sr.ScopeKey, Name: sr.TypeName})
 		}
 	}
 
@@ -477,7 +483,7 @@ func (s *Service) ListEntries(ctx context.Context, calendarID string, from, to t
 		out[i] = Entry{
 			ID: r.ID, EntryDate: dayOf(r.EntryDate), Effect: string(r.Effect), WorkFrom: clockText(r.WorkFrom), WorkUntil: clockText(r.WorkUntil),
 			DayTypeID: r.DayTypeID, DayTypeCode: r.DayTypeCode, DayTypeName: r.DayTypeName, Name: r.Name,
-			EmployeeTypes: nonNil(types[r.ID]), Status: string(r.Status), Origin: string(r.Origin),
+			EmployeeTypes: types[r.ID], Status: string(r.Status), Origin: string(r.Origin),
 			MovedFromEntryID: db.PtrFromText(r.MovedFromEntryID), ReplacesEntryID: db.PtrFromText(r.ReplacesEntryID),
 			CreatedByChangeID: r.CreatedByChangeID, CancelledByChangeID: db.PtrFromText(r.CancelledByChangeID),
 		}
@@ -592,11 +598,4 @@ func clockText(t pgtype.Time) *string {
 	minutes := t.Microseconds / int64(time.Minute/time.Microsecond)
 	text := fmt.Sprintf("%02d:%02d", minutes/60, minutes%60)
 	return &text
-}
-
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
 }
