@@ -17,7 +17,7 @@ Remove a server-hydrated query with no observer; do not refetch it with invalida
 
 ## Guard
 
-`apps/web/src/test/auth/use.auth.login-cache.test.tsx`. It uses `MakeQueryClient`, because a client with `retry: false` hides the bug.
+`apps/web/src/test/auth/use.auth.login-cache.test.tsx`. It uses `MakeQueryClient`, because a client with `retry: false` hides the bug. The FD05 exception and `frontend-auth` → Login and logout hold the rule.
 
 ## Evidence
 

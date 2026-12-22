@@ -31,10 +31,11 @@ afterEach(() => vi.restoreAllMocks());
 /** The browser cache after a server render of `/login` without a session: a failed `/me` entry with no `queryFn`. */
 async function hydratedLoginClient(): Promise<QueryClient> {
   const server = new QueryClient();
-  await server.prefetchQuery({
+  const refused = server.query({
     ...authQueries.me(),
     queryFn: () => Promise.reject(new ApiClientError(401, "Unauthorized")),
   });
+  await expect(refused).rejects.toMatchObject({ status: 401 });
   const browser = MakeQueryClient();
   hydrate(browser, dehydrate(server, { shouldDehydrateQuery: () => true }));
   expect(browser.getQueryState(authQueries.me().queryKey)?.status).toBe("error");

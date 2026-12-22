@@ -45,6 +45,9 @@ Modules: [auth](../modules/auth/README.md)
 | build | T1 | claude:opus-5.6 | 4857b95 → 47b1204 | `bun run --cwd apps/web test src/test/auth` | 0 | RED before the fix: 2 failed. After: 22 files, 149 tests passed |
 | build | T1 | claude:opus-5.6 | 47b1204 | `bun run --cwd apps/web typecheck` | 0 | no output |
 | browser | T1 | claude:opus-5.6 | 47b1204 | sign-in in headless Chrome, 3 runs | 0 | no error page; Dashboard after 0.4 to 0.6 s (before: 3 of 3 with the error, 3.5 s) |
+| verify | T1 | claude:opus-5.6 | ba1bee8 | `bun run --cwd apps/web gate` | 0 | 0 convention errors, arch 15 passed, typecheck clean, logic 1251 passed |
+| verify | T1 | claude:opus-5.6 | ba1bee8 | `bun run --cwd apps/web test:ui` | 0 | 755 passed |
+| review | CODE r1 | codex:gpt-6.3-astra high | ba1bee8 | `codex exec -s read-only` | 0 | REVISE, 4 findings, all accepted: `docs/reviews/2026-12-22-login-me-cache-code-branch-r1.md` |
 
 ## Record
 
@@ -52,9 +55,9 @@ Bug: a sign-in shows "Gagal Memuat Halaman" with `Missing queryFn` for about 3 s
 Root cause: `useFormAuth` refetched the hydrated `/me` entry, which has no `queryFn` — evidence: `apps/web/src/features/auth/use.auth.ts` `onSuccess`, the failing test, and 3 browser runs.
 Fix: `removeQueries` instead of `invalidateQueries` for `AUTH_ME_KEY` (47b1204)
 Test: `use.auth.login-cache.test.tsx` — 2 tests failed before, pass after
-Verification: `test src/test/auth` 149 passed; `typecheck` exit 0; browser 3 of 3 clean. The full gate is in the ledger.
-Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.md`
-Review: PENDING
+Verification: `test src/test/auth` 149 passed; `typecheck` exit 0; browser 3 of 3 clean. The web gate and `test:ui` ran on ba1bee8 (ledger). The full gate on the final commit waits for `branch-finish`.
+Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.md`; scan: SCANLINE
+Review: r1 REVISE, fixed; r2 PENDING
 Related risks: 4 modules also call `invalidateQueries` with `type: "all"`: `rbac/rbac-keys.ts`, `user/use.user.ts`, `user/act-as-grant/use.act-as-grant.ts`, and `me/notification/` (`use.push.ts`, `use.notification.ts`). A hydrated entry with no observer can fail there in the same way. No symptom was reproduced, so this job does not change them.
 QA report: n/a — Bug tier, not finished with `branch-finish` yet
 Lessons: L589
