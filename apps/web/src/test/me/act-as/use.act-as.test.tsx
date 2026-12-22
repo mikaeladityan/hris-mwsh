@@ -62,7 +62,7 @@ describe("act-as READ hooks", () => {
     it("reads the targets with the params", async () => {
         const { wrapper } = makeWrapper();
         vi.mocked(actAsService.listTargets).mockResolvedValueOnce({
-            items: [{ ...TARGET, role_name: "Staff", division_name: "Gudang" }],
+            items: [{ ...TARGET, role_name: "Staff", division_name: "Keuangan" }],
             total: 1,
             page: 1,
             take: 20,

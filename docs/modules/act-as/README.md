@@ -1,7 +1,5 @@
 # Act-as — work as a lower-ranked account by grant
 
-> 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
-
 Status: implemented ([2026-11-17-act-as](../../plans/2026-11-17-act-as.md), branch `feature/act-as`)
 Owner modules: backend `apps/api/src/modules/application/me/act-as/` (session, targets), `apps/api/src/modules/application/user/` (grant, list flags), `apps/api/src/middleware/auth.ts` and `src/lib/rbac/` (resolution, eligibility), `src/lib/activity-logger.ts`; contract `packages/shared/src/me/act-as/` and `packages/shared/src/user/`; frontend `apps/web/src/features/me/act-as/`, `apps/web/src/features/user/`, `apps/web/src/features/auth/`, `apps/web/src/lib/api.ts`
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md), ADR [0007](../../architecture/0007-act-as-session-token.md)
@@ -18,7 +16,7 @@ activity log names the real actor.
 ## Problem and impact
 
 - Problem: a superior cannot continue the input work of a subordinate without the
-  subordinate's password. ERP has no act-as, impersonation, or delegation today (no match for
+  subordinate's password. The app had no act-as, impersonation, or delegation today (no match for
   `act-as` or `impersonat` in `apps/`, `packages/`, or `docs/modules/`, searched 2026-11-17).
 - Who has it: superiors (non-system accounts with a ranked Position) whose subordinates are
   absent; the system accounts (Developer, Super Admin) that manage access.
@@ -32,8 +30,7 @@ activity log names the real actor.
   integration API or SSO.
 - Affected modules and data: `auth` (access token claims, `authenticate`), `rbac` (Division
   tree, Position `rank`), `user` (Manage User list and row actions), `me` (self-service writes),
-  `sso` (authorize), `activity-log` (`logActivity`), `purchase` (PO submit and approval,
-  candidate work-order approval), `qc` (handover steps that fill print signature slots).
+  `activity-log` (`logActivity`), `settings` (approval decisions).
 
 ## Codebase findings
 
@@ -41,7 +38,7 @@ activity log names the real actor.
   (`apps/api/prisma/schema.prisma:183-215`). A Position has `rank` (smaller = higher),
   `is_cross_division`, and `is_system` (`schema.prisma:167-181`). Divisions form a tree through
   `parent_id` (`schema.prisma:150-165`).
-- Reuse: "who is below whom" already exists for PO approval. `eligibleSubmitterEmails` returns
+- Reuse: an approval hierarchy helper returns
   the non-system accounts with a larger `rank` in the approver's Division and its
   sub-Divisions (`apps/api/src/lib/rbac/approval-hierarchy.ts:118-142`). `descendantIds` walks
   the Division tree and is safe on cycles (`apps/api/src/lib/rbac/division-tree.ts:16-34`).
@@ -58,15 +55,6 @@ activity log names the real actor.
   `LoggingActivity` has one `email` column and a 255-character `description`
   (`schema.prisma:312-323`). The activity log is wiped in full on 1 Jan and 1 Jul
   (`apps/api/src/queues/activity-log.processor.ts:63`).
-- Affected: PO approval reads the actor from `c.get("user")` (`apps/api/src/modules/application/purchase/po/approval/approval.controller.ts:15`).
-  Decision and submit routes: PO `submit`, `approve`, `request-correction`
-  (`purchase/po/approval/approval.route.ts:18-21`); candidate work-order `approve` and
-  `approve-bulk` (`purchase/po/candidates/candidates.route.ts:42-63`).
-- Affected: the QC handover print fills five signature slots from actor names: `CREATED_BY`,
-  `QC_APPROVER`, `RM_APPROVER`, `SURRENDERED_BY`, `RECEIVED_BY`
-  (`packages/shared/src/qc/handover/handover.schema.ts:28`, `apps/api/src/modules/application/qc/handover/handover.service.ts:855-861`).
-  The routes that set them, or decide a stage: `POST /`, `/:slug/submit`, `/:slug/approve-qc`,
-  `/:slug/approve-rm`, `/:slug/reject`, `/:slug/receive` (`qc/handover/handover.route.ts:57-74`).
 - Affected: self-service writes under `/me` (profile, photo, password, address, signature,
   SSO authorize) have no `requirePerm` and act on the token's account
   (`apps/api/src/modules/application/me/me.route.ts:24-38`, `me/address/address.route.ts:20-39`,
@@ -113,7 +101,7 @@ Out of scope:
 - A separate grant list screen (user decision 2026-11-17: Manage User only).
 - An end date on a grant (user decision: valid until revoked).
 - A permanent audit store apart from the activity log (user decision: the normal activity log).
-- A notification to the target: ERP has no notification channel.
+- A notification to the target.
 - Act-as through the integration API or the SSO satellite apps.
 
 ## Business rules
@@ -126,7 +114,7 @@ Out of scope:
 | BR4 | A grantee may act as an account only when that account is active, is not a system account, is not the grantee, has a Position `rank` larger than the grantee's `rank`, and sits in a Division that BR3 covers. A grantee or target without a `rank` matches nothing. | User Q6; `approval-hierarchy.ts:59-60` | service | implemented |
 | BR5 | A system account may act as any active non-system account without a grant. It may never act as a system account. | User Q11 | service | implemented |
 | BR6 | During act-as, every permission check uses the permission keys of the target's Jabatan, and the session is not a system session. | User Q1, Q10 | token, middleware | implemented |
-| BR7 | During act-as, an action that decides an approval, starts an approval flow, or writes an actor name into a print signature slot is refused with 403. The set is listed in the design (today: PO submit, approve, request-correction; candidate work-order approve and approve-bulk; QC handover create, submit, approve-qc, approve-rm, reject, receive; every warehouse transfer write route, `docs/modules/warehouse/transfer/api.md`). | User Q10; findings | middleware or route guard | implemented |
+| BR7 | During act-as, an action that decides an approval, starts an approval flow, or writes an actor name into a print signature slot is refused with 403. The set is listed in the design (today: Settings change approve and reject; Settings workflow and template version create; `docs/modules/settings/api.md`). | User Q10; findings | middleware or route guard | implemented |
 | BR8 | During act-as, every self-service write of the target (profile, photo, password, address, signature) and SSO authorize is refused with 403. | User Q10; findings | middleware or route guard | implemented |
 | BR9 | An act-as session ends 60 minutes after its start at the latest. The app then returns to the actor's own session. | User Q8 | token, web | implemented |
 | BR10 | Every request in an act-as session checks BR4 or BR5 against the database. When the check fails (grant revoked, Division or Jabatan or `rank` changed, actor or target not active), the request is refused and the session ends. | User Q12; `role-assignment.ts:38-46` | middleware | implemented |
@@ -137,10 +125,10 @@ Out of scope:
 
 ## Acceptance criteria
 
-Example data for every row: Division "Operasional" with sub-Division "Gudang", and Division
-"Purchasing". Positions: C-Level rank 1, Manager rank 2, Kepala Unit rank 3, Staff rank 4.
-Accounts: Budi (Manager, Operasional), Andi (Kepala Unit, Operasional), Sari (Staff, Gudang),
-Rina (Manager, Gudang), Tono (Staff, Purchasing), Dev (Developer, system). Grant G1: Budi →
+Example data for every row: Division "Operasional" with sub-Division "Keuangan", and Division
+"Pemasaran". Positions: C-Level rank 1, Manager rank 2, Kepala Unit rank 3, Staff rank 4.
+Accounts: Budi (Manager, Operasional), Andi (Kepala Unit, Operasional), Sari (Staff, Keuangan),
+Rina (Manager, Keuangan), Tono (Staff, Pemasaran), Dev (Developer, system). Grant G1: Budi →
 Operasional.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
@@ -149,18 +137,18 @@ Operasional.
 | AC2 | BR1 | Given Andi (non-system) with `user:update`, when Andi sends a grant request for Sari, then the reply is 403 and no grant exists. | - | route test |
 | AC3 | BR2 | Given Dev grants Budi the Divisions Operasional and Purchasing in one request, then one grant covers both Divisions. | `/user` | service test |
 | AC4 | BR2 | Given Dev tries to grant act-as to Dev's own system account or another system account, then the reply is 4xx and no grant exists. | - | route test |
-| AC5 | BR3, BR4 | Given G1, when Budi starts act-as on Sari (Staff rank 4, Gudang under Operasional), then the session starts. | `/user` → Mulai act-as confirm | route test |
+| AC5 | BR3, BR4 | Given G1, when Budi starts act-as on Sari (Staff rank 4, Keuangan under Operasional), then the session starts. | `/user` → Mulai act-as confirm | route test |
 | AC6 | BR4 | Given G1, when Budi starts act-as on Andi (rank 3, Operasional), then the session starts. | `/user` | service test |
-| AC7 | BR4 | Given G1, when Budi starts act-as on Rina (Manager rank 2, Gudang), then the reply is 403: the same rank is not below. | - | route test |
+| AC7 | BR4 | Given G1, when Budi starts act-as on Rina (Manager rank 2, Keuangan), then the reply is 403: the same rank is not below. | - | route test |
 | AC8 | BR3, BR4 | Given G1, when Budi starts act-as on Tono (Staff, Purchasing), then the reply is 403: Purchasing is not granted. | - | route test |
 | AC9 | BR4 | Given G1 and Sari is suspended, when Budi starts act-as on Sari, then the reply is 403. | - | route test |
 | AC10 | BR4 | Given no grant for Andi, when Andi starts act-as on Sari, then the reply is 403. | - | route test |
 | AC11 | BR5 | Given Dev and no grant, when Dev starts act-as on Tono, then the session starts. | `/user` | route test |
 | AC12 | BR5 | Given Dev, when Dev starts act-as on another system account, then the reply is 403. | - | route test |
-| AC13 | BR6 | Given Budi acts as Sari and Sari's Jabatan holds `qc:handover:read` but not `purchase:po:local:write`, when the session reads the handover list, then the reply is 200; when it creates a local PO, then the reply is 403. | - | route test |
+| AC13 | BR6 | Given Budi acts as Sari, when the session token is read, then it names Sari as the subject and Budi as the actor, so every permission check uses Sari's Jabatan keys. | - | route test |
 | AC14 | BR6 | Given Dev acts as Tono, when the session calls a route that Tono's Jabatan lacks, then the reply is 403 (no system bypass). | - | route test |
-| AC15 | BR7 | Given Budi acts as an account that holds the PO approve key, when the session approves a PO, then the reply is 403 and the PO status is unchanged. | - | route test |
-| AC16 | BR7 | Given Budi acts as Sari and Sari holds `qc:handover:write`, when the session creates a QC handover, then the reply is 403 and no handover exists. | - | route test |
+| AC15 | BR7 | Given Budi acts as an account that holds `settings:approve`, when the session approves a Settings change, then the reply is 403 and the change status is unchanged. | - | route test |
+| AC16 | BR7 | Given Budi acts as Sari and Sari holds `settings:manage`, when the session creates a workflow version, then the reply is 403 and no version exists. | - | route test |
 | AC17 | BR7 | Given Budi acts as Sari, when the session edits a field that writes no signature slot and Sari holds its key, then the reply is 200. | - | route test |
 | AC18 | BR8 | Given Budi acts as Sari, when the session changes Sari's password, then the reply is 403 and the password is unchanged. | - | route test |
 | AC19 | BR8 | Given Budi acts as Sari, when the session calls SSO authorize, then the reply is 403. | - | route test |
@@ -184,8 +172,8 @@ change, and an auth change).
 |---|---|---|---|---|---|---|
 | AB1 | Target outside scope | Budi sends the id of Rina or Tono to the start endpoint | 403; no session | BR4 | route test | implemented |
 | AB2 | Self-grant by a non-system account | A non-system account with `user:update` or `system:role:manage` sends a grant request | 403; no grant | BR1 | route test | implemented |
-| AB3 | Approval under act-as | The act-as session calls PO approve or QC approve-qc | 403; document unchanged | BR7 | route test | implemented |
-| AB4 | Create as subordinate, approve as self | Budi submits a PO as Sari, ends act-as, approves it as Budi | The submit under act-as is refused (403), so no PO reaches approval through act-as | BR7 | route test | implemented |
+| AB3 | Approval under act-as | The act-as session calls Settings change approve or reject | 403; document unchanged | BR7 | route test | implemented |
+| AB4 | Configure as subordinate | The act-as session creates a Settings workflow or template version | 403; nothing changes | BR7 | route test | implemented |
 | AB5 | Takeover of the target account | The act-as session changes Sari's password or signature | 403; nothing changes | BR8 | route test | implemented |
 | AB6 | Use after revoke | The session keeps its token after Dev revokes G1 | The next request is refused | BR10 | route test | implemented |
 | AB7 | Session past its limit | A client keeps or refreshes the act-as token after 60 minutes | Refused; no new act-as token | BR9 | route test | implemented |
@@ -227,7 +215,7 @@ Accepted risks (user decisions, Session 2026-11-17):
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB11, AC7–AC10, AC20–AC22 |
 | C9 | Integrations and background work | Clear | SSO authorize blocked (BR8); integration API unaffected (API keys, no account token); no job |
 | C10 | Non-functional, privacy, compliance | Clear | Audit per BR11–BR12 with accepted risks R1–R3; one DB check per act-as request (BR10) |
-| C11 | Impact on modules and the contract | Clear | Findings: auth, rbac, user, me, sso, activity-log, purchase, qc; new `@hris/shared` contract |
+| C11 | Impact on modules and the contract | Clear | Findings: auth, rbac, user, me, activity-log, settings; new `@hris/shared` contract |
 | C12 | Terminology | Clear | "Act-as" is the user's term (Session 2026-11-17); Jabatan, Divisi, Posisi from the RBAC module |
 | C13 | Completion signal | Clear | AC1–AC29 |
 

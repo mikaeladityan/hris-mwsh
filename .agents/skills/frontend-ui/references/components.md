@@ -1,4 +1,4 @@
-# shadcn/ui Inventory, App Shell, and Shared Composites
+# shadcn/ui Components, App Shell, and Shared Composites
 
 Paths are under `apps/web/src/`. Import with `@/`.
 
@@ -27,7 +27,7 @@ button never shows.
 
 ## Add a shadcn component (DS-N04)
 
-1. Check the inventory below and `docs/DESIGN.md` → Components. A wrapper may exist.
+1. Check the component list below and `docs/DESIGN.md` → Components. A wrapper may exist.
 2. Check the shadcn registry (`radio-group`, `alert-dialog`, `toggle-group`, `accordion`,
    `context-menu`, `hover-card`, `breadcrumb`, `pagination`, `drawer`, `input-otp`).
 3. The repo has no `components.json`. Copy the registry source into
@@ -39,7 +39,7 @@ button never shows.
 
 `components/ui/` is a one-writer area (flow §6.3). Name the owner in the plan.
 
-### Inventory (`components/ui/`)
+### Component list (`components/ui/`)
 
 | Need | Use |
 |---|---|

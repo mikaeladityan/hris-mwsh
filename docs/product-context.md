@@ -13,12 +13,6 @@ proses SDM. Ia tidak memiliki organisasi, brand, atau tenant bawaan. Nama
 organisasi pengguna adalah contoh deployment, bukan identitas produk, scope
 otorisasi, atau data yang boleh di-hard-code.
 
-Codebase ini berasal dari snapshot ERP-FLAMBOYAN branch `staging` (2026-12-21).
-Snapshot tersebut hanya membawa fondasi platform: login, RBAC, user management,
-profil user, notifikasi, dan activity log. Semua modul transaksi ERP (forecast,
-item, outlet, prodev, production, purchase, QC, supplier, warehouse, integration
-API, OIDC/SSO provider) sudah dihapus.
-
 Setiap perubahan yang menambah batas organisasi, kepemilikan data, atau isolasi
 antar deployment harus mengunci model dan mekanisme otorisasinya dalam spec
 tersendiri. ADR 0035 sudah mengunci scope perusahaan di dalam satu deployment:

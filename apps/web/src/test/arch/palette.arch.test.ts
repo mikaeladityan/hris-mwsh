@@ -61,17 +61,6 @@ describe("frontend palette contract", () => {
         expect(root).not.toContain("geist-mono");
     });
 
-    test("defines highlight tokens for forecast group rank", () => {
-        const styles = readFileSync(join(SRC_ROOT, "styles.css"), "utf8");
-        const theme = styles.match(/@theme inline\s*\{([^}]*)\}/)?.[1] ?? "";
-        const root = styles.match(/:root\s*\{([^}]*)\}/)?.[1] ?? "";
-
-        expect(root).toMatch(/--highlight:\s*#b8935a\s*;/i);
-        expect(root).toMatch(/--highlight-foreground:\s*#6b4f1f\s*;/i);
-        expect(theme).toMatch(/--color-highlight:\s*var\(--highlight\)\s*;/);
-        expect(theme).toMatch(/--color-highlight-foreground:\s*var\(--highlight-foreground\)\s*;/);
-    });
-
     test("screen UI uses semantic color tokens without legacy Gold or named Tailwind palettes", () => {
         const violations = sourceFiles(SRC_ROOT)
             .filter((path) => !path.includes("/test/") && !PRINT_FILES.has(relative(SRC_ROOT, path)))
@@ -84,7 +73,7 @@ describe("frontend palette contract", () => {
                         .map((match) => match[0]),
                 );
                 matches.push(...[...source.matchAll(CLASS_STRING)].map((match) => match[1]!).filter(foregroundOnTint));
-                if (/\bgold(?:-soft|-rule)?\b|Flamboyan Gold/i.test(source)) matches.push("legacy-gold");
+                if (/\bgold(?:-soft|-rule)?\b/i.test(source)) matches.push("legacy-gold");
                 return matches.length ? [`${relative(SRC_ROOT, path)}: ${[...new Set(matches)].join(", ")}`] : [];
             });
 

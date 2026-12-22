@@ -1,8 +1,8 @@
 ---
 version: alpha
-name: ERP Operational UI
+name: HRIS Operational UI
 description: >-
-  Bahasa visual frontend ERP (apps/web) — identitas biru operasional, layout
+  Bahasa visual frontend HRIS (apps/web) — identitas biru operasional, layout
   padat informasi, flat dengan border jelas, dibangun di atas layer shadcn/ui.
   Token di bawah adalah mirror dari apps/web/src/styles.css (light theme).
 colors:
@@ -158,7 +158,7 @@ components:
     textColor: "{colors.sidebar-accent}"
 ---
 
-# ERP Frontend Design System
+# HRIS Frontend Design System
 
 > **Status dokumen:** versi pertama, dibuat 2026-10-14 dari inventaris kode
 > `apps/web` pada `main` @ `1b4bbcff`. Format mengikuti spesifikasi
@@ -184,8 +184,8 @@ di code review; **SEBAIKNYA** bersifat advisory.
 
 ## Overview
 
-ERP adalah platform operasional bisnis (lihat `docs/product-context.md`).
-UI-nya alat kerja harian untuk data inventory, purchase, forecast, dan master
+HRIS adalah sistem informasi SDM (lihat `docs/product-context.md`).
+UI-nya alat kerja harian untuk data karyawan, akses, pengaturan, dan master
 data — bukan landing page. Karakter visualnya:
 
 - **Biru operasional** — palet lima warna biru (`#19293B` `#253E51` `#416E8B`
@@ -198,11 +198,10 @@ data — bukan landing page. Karakter visualnya:
 - **shadcn/ui sebagai satu-satunya layer komponen** — semua kontrol interaktif
   berasal dari `apps/web/src/components/ui/` (Radix UI + Tailwind v4 + cva).
 - **Screen patterns adapted from SAP Fiori** — page types, action placement,
-  messages, and wording follow [Screen Patterns](#screen-patterns). The ERP
+  messages, and wording follow [Screen Patterns](#screen-patterns). HRIS
   keeps its own font, palette, and components. Skill: `frontend-design`.
 
-DILARANG menulis nama deployment/organisasi (Mandalika, Flamboyan,
-Performance) sebagai identitas produk di UI, token, atau nama komponen.
+DILARANG menulis nama deployment/organisasi sebagai identitas produk di UI, token, atau nama komponen.
 
 ## Colors
 
@@ -236,8 +235,7 @@ Kontras (WCAG 2.x, dihitung 2026-10-14): semua pasangan teks/surface di atas
 - **DS-C02** DILARANG literal hex/`rgb()`/`rgba()`/`hsl()` di komponen,
   termasuk di `style={{}}` dan arbitrary value (`bg-[#…]`). Warna baru →
   tambah token di `styles.css` dulu.
-- **DS-C03 [GATED]** DILARANG identitas lama `gold`, `gold-soft`,
-  `Flamboyan Gold`, Zinc.
+- **DS-C03 [GATED]** DILARANG identitas lama `gold`, `gold-soft`, Zinc.
 - **DS-C04 [GATED]** Surface solid semantik dipasangkan dengan foreground
   miliknya sendiri: `bg-success` ↔ `text-success-foreground`, bukan
   `text-primary-foreground`.
@@ -252,9 +250,6 @@ Kontras (WCAG 2.x, dihitung 2026-10-14): semua pasangan teks/surface di atas
   → `destructive`, critical → `warning`, positive → `success`, information →
   `info`, neutral → `border-border bg-muted text-muted-foreground`. One state
   per element. Never use a status color as decoration.
-- **DS-C09** Use `highlight` only for rank emphasis in the top six forecast groups.
-  Never use it for status (DS-C08). Use `highlight-foreground` or `foreground`
-  for text on highlight tints.
 
 ## Typography
 
@@ -311,8 +306,7 @@ Aturan:
 - **DS-L05** Tidak boleh ada horizontal scroll pada level halaman; tabel lebar
   di-scroll di dalam containernya sendiri.
 - **DS-L06** Grup sidebar mengikuti urutan alur kerja: Dashboard (tanpa
-  label) → Data master → PPIC → Prodev → Purchasing → QC Incoming → Inventory →
-  Outlet and Sales → Administrasi. Menu baru masuk ke grup langkah alur
+  label) → grup fitur menurut alur kerja → Administrasi. Menu baru masuk ke grup langkah alur
   kerjanya. Halaman akun sendiri (Profil Saya, Daftar Alamat) ada di menu
   profil (avatar sidebar dan topbar), bukan di grup sidebar. Daftar
   referensi yang dipakai lintas alur masuk `Data master`. Maksimal satu
@@ -325,7 +319,7 @@ Aturan:
   1 at base, up to 2 from `md`, up to 3 from `lg`. A form dialog SHOULD be
   full screen below `sm` (640px). Page padding belongs to the app shell
   (`p-4 md:p-6`), not to a feature. The Fiori sizes (S, M, L, XL) are a
-  reference only; these breakpoints win. **ERP** (user decision 2026-11-30):
+  reference only; these breakpoints win. **HRIS** (user decision 2026-11-30):
   a filter dialog may show its filters in two columns by the width of its
   own body (container query `@md`, 28rem), so a narrow pane also gets two
   columns; one column stays on a phone.
@@ -463,16 +457,16 @@ text-muted-foreground`. Kolom sortable memakai `SortableHeader`.
 
 Use this pattern when one operational list has both a category and a lifecycle
 status. Show only the groups the feature needs. Keep search and other filters
-in the filter row below the tabs.
+in the filter row below the tabs. The example uses a target domain (pattern).
 
 ```text
-Pesanan Pembelian (PO)                             [+ Buat PO]
-Kelola pesanan dan pantau penerimaan barang.
+Pengajuan Cuti                                     [+ Ajukan Cuti]
+Kelola pengajuan cuti dan pantau persetujuannya.
 
-Kategori   [ Fragrance | Impor | Lokal ]
-Kebutuhan WO | Draf | Menunggu Persetujuan | Terbuka | Selesai | Dibatalkan | Semua
+Jenis      [ Tahunan | Sakit | Khusus ]
+Draf | Menunggu Persetujuan | Disetujui | Ditolak | Dibatalkan | Semua
 ────
-[ Cari PO / bahan baku ] [ Periode PO ] [ Filter (2) ] [ Reset ] [ Per PO | Per Item ]
+[ Cari karyawan ] [ Periode ] [ Filter (2) ] [ Reset ]
 List content
 ```
 
@@ -495,8 +489,6 @@ Show loading in the list region while the new result arrives.
 Before review, check both groups at desktop width and at 390px. Check selection
 with the keyboard and browser Back. Simulate a slow response to check that the
 header stays visible and the list does not show rows under the wrong filter.
-
-Visual reference: [PO list header](../apps/web/src/features/purchase/po/components/po-list-header.tsx).
 
 **Status badge**
 
@@ -550,7 +542,7 @@ Page types, action placement, messages, and wording, adapted from the SAP Fiori
 for Web design guidelines (v1.154) to this stack. The skill `frontend-design`
 explains how to apply these rules and holds the detail tables. **MUST** and
 **MUST NOT** block a code review, like WAJIB and DILARANG. **SHOULD** is
-advisory, like SEBAIKNYA. A paragraph marked **ERP** is a project decision that
+advisory, like SEBAIKNYA. A paragraph marked **HRIS** is a project decision that
 replaces the Fiori rule.
 
 The rules apply to new screens and to screens a change touches. An older
@@ -573,10 +565,9 @@ screen that differs is a Known Deviation.
   panel (`Sheet`, from the right) when the form has 8 fields or fewer, one
   group, and no line items or sub-objects. Otherwise use an object page. A
   `Dialog` is for decisions and confirmations, not for create or edit forms.
-  **ERP** (user decision 2026-11-28): this replaces the Fiori dialog for small
-  create and edit forms. **ERP** (user decision 2026-11-30): a side panel may
-  also hold one fixed list of quantity fields with no add or remove, such as one
-  quantity per channel (item issuance "Catat").
+  **HRIS** (user decision 2026-11-28): this replaces the Fiori dialog for small
+  create and edit forms. **HRIS** (user decision 2026-11-30): a side panel may
+  also hold one fixed list of fields with no add or remove.
 - **DS-F05** A wizard MUST have 3 to 8 steps and end with a read-only summary.
   The user submits only from the summary. A wizard that belongs to the list
   that opens it runs in a side panel (`Sheet`); a stand-alone wizard is a page.
@@ -588,7 +579,7 @@ screen that differs is a Known Deviation.
 
 - **DS-G01** A filter change MUST apply at once. Search, filters, tab, and
   sort live in the URL; the `paged` mode also keeps `page` and `take` there
-  (FD04). The reset action shows only while a filter is active. **ERP** (user
+  (FD04). The reset action shows only while a filter is active. **HRIS** (user
   decision 2026-11-30): a list may group its filters in a filter dialog behind
   one "Filter" button with the active count. The dialog edits a draft and
   applies it on "Terapkan"; "Reset Semua" and "Batal" sit beside it. The search
@@ -632,8 +623,7 @@ screen that differs is a Known Deviation.
   data MUST ask before it closes ("Batal", Esc, a click outside, or in-app
   navigation): "Buang perubahan?" with "Buang" and "Batal". Skip the warning
   when nothing changed. Build the guard with the `useBlocker` recipe of
-  `frontend-forms`; the first guard is `features/purchase/po/use.po-unsaved-guard.ts`, and the item
-  module adds the first side-panel guard (user decision 2026-11-28).
+  `frontend-forms`; the side-panel guard is `usePanelGuard` (user decision 2026-11-28).
 - **DS-O06** Deleting a saved object MUST go through `ConfirmDialog` and name
   the object type and its code, or the count for several. MUST NOT promise an
   undo.
@@ -641,7 +631,7 @@ screen that differs is a Known Deviation.
 ### Actions
 
 - **DS-B01** A page MUST have at most one primary action, counted across header
-  and footer. A dialog has at most one. **ERP:** the save action uses the
+  and footer. A dialog has at most one. **HRIS:** the save action uses the
   `success` variant and counts as that primary action.
 - **DS-B02** Finishing actions (save, create, cancel) MUST sit in the footer of
   the page or dialog. Other page actions sit in the header at the right. Table
@@ -651,7 +641,7 @@ screen that differs is a Known Deviation.
   export, and overflow on the right of the active list, in that order.
   Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares
   the toolbar with other actions.
-  **ERP** (user decision 2026-11-30): "CSV" and "Print PDF" are direct buttons
+  **HRIS** (user decision 2026-11-30): "CSV" and "Print PDF" are direct buttons
   in that export place and report all filtered rows. With selected rows, the
   same buttons read "CSV (<n>)" and "Print PDF (<n>)" and report only the
   selected rows; export lives in one place. One selection menu "Aksi" beside the
@@ -682,7 +672,7 @@ screen that differs is a Known Deviation.
 
 - **DS-M01** Choose the channel by the situation: success with no reply
   needed → toast; field problem → at the field; page or section status →
-  `Alert`; decision or acknowledgment → dialog. **ERP:** an error that belongs
+  `Alert`; decision or acknowledgment → dialog. **HRIS:** an error that belongs
   to no field and needs no decision may use the `errorAtom` toast.
 - **DS-M02** MUST NOT confirm success with a dialog. Exception: a dialog that
   shows a value the user must copy once, such as a new API key. MUST NOT use a
@@ -719,7 +709,7 @@ screen that differs is a Known Deviation.
   dialog), Tutup (dismiss a message). The finishing action of a create form
   repeats the create verb of its object ("Tambah" or "Buat"); an edit form
   uses "Simpan". Kirim Ulang (send the same save again after an uncertain
-  outcome, DS-M07). **ERP:** the split of "Buat" and "Tambah" follows the
+  outcome, DS-M07). **HRIS:** the split of "Buat" and "Tambah" follows the
   existing screens.
 - **DS-W02** Titles, tabs, menu items (navigation and actions), buttons, field
   labels, and column headers SHOULD use title case. Messages, descriptions,
@@ -727,9 +717,9 @@ screen that differs is a Known Deviation.
   An ellipsis marks wait text only.
 - **DS-W03** An error message MUST say what happened and what to do. It shows
   no error code or API field name. A success toast SHOULD name the object and
-  the result ("PO dibuat") without "berhasil".
-- **DS-W04** A confirmation MUST ask the action as a question ("Hapus PO
-  PO-0012?") in its title or its description. Its buttons are the action verb
+  the result ("Jabatan dibuat") without "berhasil".
+- **DS-W04** A confirmation MUST ask the action as a question ("Hapus jabatan
+  Kepala HR?") in its title or its description. Its buttons are the action verb
   and "Batal". Exception: a business cancellation uses "Batalkan <objek>" and
   "Kembali". MUST NOT use "Ya", "Tidak", "OK", or "Apakah Anda yakin".
 - **DS-W05** An empty state MUST have a headline that names the business
@@ -824,8 +814,6 @@ implementasi.
 | `--warning-foreground` | `#FFFFFF` | `#0F1A26` | 8.22:1 |
 | `--info` | `#416E8B` | `#8DB8D3` | teks di card 7.62:1 |
 | `--info-foreground` | `#FFFFFF` | `#0F1A26` | 8.30:1 |
-| `--highlight` | `#B8935A` | — | Forecast group rank emphasis |
-| `--highlight-foreground` | `#6B4F1F` | — | Text on highlight tints |
 
 Di dark mode, foreground surface solid (`*-foreground`) berubah dari putih
 ke gelap. Karena itu DS-C04 dan DS-C06 penting: kode yang memakai
@@ -878,10 +866,7 @@ primitives.
 
 - **DS-P01** Keep the print base neutral grayscale. Literal black, white, and slate
   remain allowed in `src/components/ui/print-report.tsx`,
-  `src/lib/utils/print-report.ts`, and `@media print` rules. Forecast prints in
-  `features/forecast/components/forecast-print.ts` may use data colors with the
-  same meaning as the screen. Colored Forecast RM prints predate DS-P01
-  (commit `24190b438`, 2026-10-09).
+  `src/lib/utils/print-report.ts`, and `@media print` rules.
 - Print tables use strong borders, repeating headers, A4 landscape, zebra rows,
   and a three-column signature block.
 
@@ -899,7 +884,7 @@ Untuk setiap perubahan UI di `apps/web`:
   channel, wording (DS-F, DS-G, DS-O, DS-B, DS-M, DS-W; skill
   `frontend-design`).
 - [ ] Komponen ≤ 400 baris (F003, advisory; pakai `frontend-ui` → Splitting a large component).
-- [ ] Print base stays neutral grayscale; Forecast data colors retain screen meaning.
+- [ ] Print base stays neutral grayscale.
 - [ ] Dari `apps/web`: `bun run test src/test/arch/palette.arch.test.ts` dan
   `bun run check`.
 - [ ] Bukti browser/visual (screenshot mobile + desktop) dicatat di PR/report.
@@ -912,14 +897,8 @@ jangan menambah yang baru.
 
 | Aturan | Lokasi |
 | --- | --- |
-| DS-N02 native `type="date"` | `features/outlet/view/components/view-filters.tsx` |
-| DS-N02 native `type="radio"` (butuh `RadioGroup`) | `features/purchase/po/components/po-status-radio.tsx`, `features/inventory/fg/builder/components/supplier-form-section.tsx`, `features/inventory/rm/components/rm-supplier-table.tsx` |
-| DS-N02 `<progress>` | `features/forecast/recipe/import/components/sections/execute-section.tsx` |
 | DS-N02 `<details>` | `features/rbac/position/components/permission-change-summary.tsx` |
-| DS-N02 `<button>` mentah | antara lain `features/forecast/recipe/materials/components/material-summary.tsx`, `features/suppliers/components/supplier-form-dialog.tsx`, `supplier-print-button.tsx`, `features/forecast/**` (beberapa kolom/sel), `features/forecast/settings/components/settings-sidebar.tsx`, `features/forecast/recipe/import/components/sections/preview-section.tsx`, `features/auth/components/login-form.tsx` |
-| DS-N02 `<table>` mentah (butuh `DataTable` atau `Table*`; ditemukan 2026-11-14) | `features/forecast/rm/components/open-po-dialog.tsx`, `features/forecast/settings/components/history-snapshot-diff.tsx`, `features/inventory/fg/import/components/sections/preview-section.tsx`, `features/inventory/issuance/fg/import/components/preview-table.tsx`, `features/inventory/issuance/rm/import/components/preview-table.tsx`, `features/inventory/rm/components/rm-supplier-table.tsx`, `features/inventory/rm/import/components/index.tsx`, `features/purchase/po/components/po-lines-table.tsx`, `features/suppliers/fragrance/import/components/index.tsx`, `features/suppliers/import/components/index.tsx` |
-| DS-N02 `title` sebagai tooltip (butuh `Tooltip`; ditemukan 2026-11-14) | `features/forecast/recipe/components/recipe-table.tsx` (`Button`), `features/forecast/recipe/materials/components/material-allocations.tsx` (`TableHead`), `features/forecast/components/forecast-product-label.tsx`, `features/forecast/rm/components/recommendation-columns.tsx`, `features/purchase/po/components/po-item-view-table.tsx` |
-| DS-N03 file input terlihat (bukan hidden + `Button`) | perlu dicek per file: `features/outlet/upload/components/upload-panel.tsx`, `features/forecast/recipe/import/components/sections/upload-section.tsx`, dan upload panel import lainnya |
+| DS-N02 `<button>` mentah | `features/auth/components/login-form.tsx` |
 | DS-N02 validasi browser | `Form` (`form/main.tsx`) belum men-set `noValidate`, sementara `InputForm` meneruskan prop `required` ke `<input>` |
 | DS-C06 `white/black` | `login-form.tsx`, `sidebar.tsx`, `sidebar-nav.tsx`, `signature-card.tsx` |
 | DS-A01 kontras input | `--input` light `#B8CCD9` di card = 1.66:1 (< 3:1) |
@@ -929,13 +908,10 @@ jangan menambah yang baru.
 | DS-F02 create action in the filter row | List screens that place it there; not audited |
 | DS-E02 Tailwind `shadow-md` / `shadow-lg` in overlay primitives | `components/ui/dialog.tsx`, `sheet.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `select.tsx`, `tooltip.tsx` (target: Fiori Visual Alignment) |
 | DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
-| DS-F04 dialog with line items | QC Incoming `Hitung Kuantitas` and `Keputusan Kualitas` dialogs hold several lot rows (`features/qc/incoming/components/incoming-{count,decision}-dialog.tsx`); kept by `docs/modules/qc/count-decision-ux/ui.md` → Known deviations kept |
-| DS-G02 combined cell "Produk" as the first data column (user decision 2026-11-30, added by S3a-1) | Tab "Sudah Ada Resep" on `/production/recipe` (`features/production/recipe/`). One cell holds the FG name, the SKU pill, and the unit, as the legacy BOM screen. Kept for parity; the tab "Belum Ada Resep" follows DS-G02. Reason and decision: `docs/modules/production/recipe/ui.md` → Screen design decisions |
-| DS-F04 side panel with line items (user decision 2026-11-30, added by S3a-1) | The recipe edit sheet on `/production/recipe` holds ingredient line items with add and remove, as the legacy `recipe-dialog.tsx`. Kept by `docs/modules/production/recipe/ui.md` → Screen design decisions |
-| DS-O05 no unsaved-change guard | Long page forms other than the PO form (`features/purchase/po/use.po-unsaved-guard.ts`) and the item module drop changes silently |
-| DS-O02 mass edit in a `Dialog` (rule changed 2026-11-28) | `components/ui/dialog/bulk-others-dialog.tsx` and its callers (for example `features/inventory/fg/components/index.tsx`). Move it to a side panel when touched |
-| DS-F04 create or edit in a `Dialog` (rule changed 2026-11-28) | Every create and edit dialog built before 2026-11-28 (for example `features/inventory/rm/components/rm-form-dialog.tsx`, `features/inventory/fg/components/fg-form-dialog.tsx`). Move it to a side panel when its file is touched |
-| DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog except the tracking shipment sheet and the PO sheet "Ubah PO" and the PO approve and submit dialogs (`docs/modules/purchase/po-number-format/ui.md`); the list is the Backlog of `docs/plans/2026-11-25-mutation-outcome-states.md` (B1–B6). Adopt DS-M07 and FS12 when such a dialog is touched |
+| DS-O05 no unsaved-change guard | Long page forms built before the rule drop changes silently |
+| DS-O02 mass edit in a `Dialog` (rule changed 2026-11-28) | `components/ui/dialog/bulk-others-dialog.tsx` and its callers. Move it to a side panel when touched |
+| DS-F04 create or edit in a `Dialog` (rule changed 2026-11-28) | Every create and edit dialog built before 2026-11-28. Move it to a side panel when its file is touched |
+| DS-M07 lost answer shown as a failure (added 2026-11-25) | Every write dialog built before 2026-11-25. Adopt DS-M07 and FS12 when such a dialog is touched |
 
 ## Change Process
 

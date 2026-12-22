@@ -9,7 +9,7 @@ vi.mock("@/features/me/use.me", () => ({
     useMe: () => ({
         isLoading: false,
         data: {
-            account: { id: "a1", email: "pian.purchaseexim@mandalika.web.id", status: "ACTIVE", role: { slug: "r", name: "R", division: { name: "D", slug: "d" }, position: { name: "P", slug: "p" } }, created_at: "2026-01-01" },
+            account: { id: "a1", email: "staf.hr@example.com", status: "ACTIVE", role: { slug: "r", name: "R", division: { name: "D", slug: "d" }, position: { name: "P", slug: "p" } }, created_at: "2026-01-01" },
             profile: { first_name: "Pian", last_name: null, photo: null, phone: null, whatsapp: null },
         },
     }),

@@ -67,7 +67,7 @@ describe("CI path filter", () => {
         for (const file of [
             "apps/api/prisma/schema.prisma",
             "apps/api/prisma/migrations/20261115000000_x/migration.sql",
-            "apps/api/src/test/migration/forecast-database-contract.test.ts",
+            "apps/api/src/test/migration/settings-database-contract.test.ts",
             "apps/api/package.json",
         ]) {
             expect(decideJobs([file])).toEqual({ gate: true, api: true, web: false, migration: true });

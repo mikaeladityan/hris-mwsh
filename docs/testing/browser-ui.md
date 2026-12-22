@@ -36,8 +36,8 @@ and empty states.
 ## Evidence format
 
 ```text
-Route: /purchase/po/local
-Account: staff fixture; purchase:local:read
+Route: /users
+Account: staff fixture; user:read
 Viewports: 390x844, 1024x768, 1440x900
 States: loading, empty, populated, 403 action hidden
 Evidence: screenshot <path> / browser unavailable (reason)

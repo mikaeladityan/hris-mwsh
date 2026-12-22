@@ -9,7 +9,7 @@ afterEach(() => vi.clearAllMocks());
 
 describe("permissionService", () => {
     it("list calls permissionListFn without input and returns the catalog", async () => {
-        const catalog = [{ key: "item:fg:read", description: "Read", module: "item" }];
+        const catalog = [{ key: "leave:read", description: "Read", module: "leave" }];
         vi.mocked(fns.permissionListFn).mockResolvedValueOnce({ ok: true, data: catalog } as never);
         await expect(permissionService.list()).resolves.toEqual(catalog);
         expect(fns.permissionListFn).toHaveBeenCalledWith({ data: {} });

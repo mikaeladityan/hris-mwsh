@@ -7,7 +7,7 @@ Keywords: redis, 6379, isolation, AC5, full-suite, docker, test-parallel, parall
 
 ## Symptom
 
-The O7 baseline of po-number-format ran `backend-verify`: 8737 pass and 1 fail.
+The O7 baseline of a numbering branch ran `backend-verify`: 8737 pass and 1 fail.
 The failing test was the AC5 case of `parallel-redis-isolation.test.ts`.
 Its error was `Connection is closed`.
 
@@ -28,4 +28,4 @@ This run used a throwaway Redis container `pnf-shared-redis` (redis:7-alpine) on
 
 ## Evidence
 
-Logs `/tmp/po-number-format/o7-backend-verify.log` (1 fail) and `o7-api-test2.log` (8738 pass, 0 fail, 0 keys on 6379); plan ledger row "baseline O7".
+Logs `o7-backend-verify.log` (1 fail) and `o7-api-test2.log` (8738 pass, 0 fail, 0 keys on 6379); plan ledger row "baseline O7".

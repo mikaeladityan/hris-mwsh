@@ -72,17 +72,6 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         expect(groups.map((group) => group.label)).toEqual([undefined, "Administrasi"]);
     });
 
-    it("never shows an item that points to a removed ERP module", () => {
-        const urls: string[] = [];
-        const walk = (items: SidebarItemConfig[]) => items.forEach((item) => {
-            if (item.url) urls.push(item.url);
-            if (item.items) walk(item.items);
-        });
-        SIDEBAR_GROUPS.forEach((group) => walk(group.items));
-        for (const url of urls) {
-            expect(url).not.toMatch(/^\/(forecast|item|outlet|prodev|production|purchase|qc|suppliers|warehouse|integration-client|master)(\/|$)/);
-        }
-    });
 });
 
 describe("filterSidebarItems", () => {

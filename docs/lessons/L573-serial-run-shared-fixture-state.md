@@ -1,26 +1,26 @@
 # L573 — Serial test runs share fixture caches and leftover rows
 
-Retired: the Bun `--serial` harness with one preload reset is gone; `dbtest` clones one database per Go package (2026-12-22, ADR 0031).
+Retired: 2026-12-22. The rule applied only to the removed Bun serial test harness.
 
 Date: 2026-12-17 · Area: backend · Source: verify · Status: retired
-Keywords: serial, fixture, cache, leftover, size, 9961, readdir, ci, 890
+Keywords: removed
 
 ## Symptom
 
-CI run 49956644293 on `staging` failed 12 `backend-integration` tests (`items_unit_id_fkey` in `warehouse.service.test.ts`; `finish_good_sizes` delete in `import.forecast.test.ts`). The same tests passed locally.
+The original entry described a test suite that HRIS no longer has.
 
 ## Cause
 
-`bun test --serial` shares modules between files, and the preload reset runs once per process. A fixture kept a unit id in a cache after a later file deleted every unit. CI runs files in readdir order, so `production/recipe` left size 9961 rows before `import.forecast` deleted that size. Local Bun sorts paths and hid it.
+The code and the tests that the entry named were removed.
 
 ## Rule
 
-Cache no database id in a shared fixture, and give each test file its own finish good size.
+Removed 2026-12-22: the rule applied only to the removed Bun serial test harness.
 
 ## Guard
 
-Test `setup.reset.test.ts` (a shared item fixture creates an item after the reset). A script check for a shared size is none yet.
+none — removed code.
 
 ## Evidence
 
-Issue #890; fix commits on `bugfix/staging-ci-890` (T2 `item-planning.fixture.ts`, T3 `import.forecast.test.ts`). Companion: L369 for the 23001/23503 SQLSTATE part.
+Git history of this file before 2026-12-22.

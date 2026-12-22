@@ -14,15 +14,15 @@ globalThis.ResizeObserver = ResizeObserverMock;
 Element.prototype.scrollIntoView ??= () => {};
 
 const options = [
-    { value: "gudang-uji", label: "Gudang Sementara Uji (tidak tersedia)" },
+    { value: "lokasi-uji", label: "Lokasi Sementara Uji (tidak tersedia)" },
     { value: "100", label: "100 ml" },
 ];
 
 function Harness() {
-    const methods = useForm({ defaultValues: { warehouse: "" } });
+    const methods = useForm({ defaultValues: { location: "" } });
     return (
         <Form methods={methods}>
-            <EnhancedCreatableCombobox name="warehouse" label="Gudang" options={options} allowCreate={false} />
+            <EnhancedCreatableCombobox name="location" label="Lokasi" options={options} allowCreate={false} />
         </Form>
     );
 }
@@ -32,7 +32,7 @@ afterEach(cleanup);
 describe("EnhancedCreatableCombobox", () => {
     test("shows each option in the case of its source label", async () => {
         render(<Harness />);
-        fireEvent.click(screen.getByRole("combobox", { name: "Gudang" }));
+        fireEvent.click(screen.getByRole("combobox", { name: "Lokasi" }));
 
         for (const { label } of options) {
             const option = await screen.findByRole("option", { name: label });

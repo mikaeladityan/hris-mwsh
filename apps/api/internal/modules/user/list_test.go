@@ -312,7 +312,7 @@ func (e *env) seedActAsWorld() map[string]string {
 		e.profile(id, key, "Flag")
 	}
 	division("ops", "")
-	division("gudang", "ops")
+	division("keuangan", "ops")
 	division("purch", "")
 	r := func(n int) *int { return &n }
 	position("manager", r(1_000_002), false)
@@ -321,10 +321,10 @@ func (e *env) seedActAsWorld() map[string]string {
 	position("sys", nil, true)
 	account("budi", "ops", "manager", "ACTIVE")
 	account("andi", "ops", "head", "ACTIVE")
-	account("sari", "gudang", "staff", "ACTIVE")
-	account("rina", "gudang", "manager", "ACTIVE")
+	account("sari", "keuangan", "staff", "ACTIVE")
+	account("rina", "keuangan", "manager", "ACTIVE")
 	account("tono", "purch", "staff", "ACTIVE")
-	account("off", "gudang", "staff", "SUSPENDED")
+	account("off", "keuangan", "staff", "SUSPENDED")
 	account("dev", "ops", "sys", "ACTIVE")
 	account("viewer", "purch", "head", "ACTIVE")
 	dbtest.SeedActAsGrant(e.t, e.pool, ids["acc:budi"], ids["div:ops"])

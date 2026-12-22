@@ -61,16 +61,10 @@ act-as, else absent. The activity logger applies BR12 from this identity.
 
 - `logActivity(c, …)` builds it from `c.get("user")`.
 - `logActivityFor` and `logActivityForTransaction` take the identity instead of a bare email
-  where a request user exists. Callers today: `forecast/internal/forecast.reset.shared.ts`,
-  `forecast/rm/internal/rm-forecast.reset.shared.ts`, `purchase/po/receipt/receipt.service.ts`,
-  and `me/sso/sso.service.ts` (`grep -rn "logActivityFor" apps/api/src/modules`, 2026-11-17).
-  Login, logout, OIDC, and the integration API have no act-as session and keep a bare email.
-- Queued work: three job payloads feed the logger today. The forecast FG and RM run jobs
-  (`forecast/run/queue/run.worker.ts:40-43`, `forecast/rm/run/queue/run.worker.ts`) and the
-  activity log clean job (`src/queues/activity-log.queue.ts:22-24`, `activity-log.processor.ts:49`).
-  `actorEmail` stays the request user's email (the target in act-as), because the RM run worker
-  also passes it to the service as the business identity (`forecast/rm/run/queue/run.worker.ts:32`).
-  Each of the three payloads adds an optional `actAsActorEmail` (the real actor). The worker builds
+  where a request user exists.
+  Login and logout have no act-as session and keep a bare email.
+- Queued work: the activity log clean job payload feeds the logger. `actorEmail` stays the request
+  user's email (the target in act-as). That payload adds an optional `actAsActorEmail` (the real actor). The worker builds
   the audit identity from both. Other payloads with `actorEmail` set business fields only
   (`created_by`), so they need no change (plan, 2026-11-17 caller sweep).
 
@@ -88,8 +82,7 @@ act-as (Q18).
 | `authenticate` (`src/middleware/auth.ts`) | act-as resolution in `src/lib/rbac/` (Redis + Prisma) | BR6, BR10 on every act-as request | implemented |
 | `user` list service | the same eligibility helper | `can_act_as` per row (BR13) | implemented |
 | `me/act-as` service | the same eligibility helper | start, targets, resume | implemented |
-| PO approval, candidates, QC handover, `me`, `me/sso` routes | `forbidActAs` middleware | BR7, BR8 | implemented |
-| `forecast` run jobs | job payload carries the audit identity | BR12 for queued work | implemented |
+| Settings decision routes, `me` routes | `ForbidActAs` middleware | BR7, BR8 | implemented |
 
 The eligibility helper reuses `descendantIds` (`src/lib/rbac/division-tree.ts`) and the `rank`
 comparison of `canDecide` (`src/lib/rbac/approval-hierarchy.ts:59-60`), with the granted

@@ -23,8 +23,8 @@ none yet. Follow-up: align `worker-spec.md` and `CLAUDE_WORKER_TOOLS` in the nex
 
 ## Evidence
 
-`/tmp/supplier-material-currency/be.out` section 6 and `/tmp/supplier-material-currency/fe.out` section 2 (worker reports, 2026-11-11).
+Worker reports, 2026-11-11: `be.out` section 6, `fe.out` section 2.
 
-Conflicting evidence, 2026-11-12: the rm-paired-fg-stock be worker ran `git apply -R` and `git apply` with exit 0 under the same tool list (`/tmp/rm-paired-fg-stock/be.out`, section 2).
+Conflicting evidence, 2026-11-12: a later be worker ran `git apply -R` and `git apply` with exit 0. It used the same tool list (its `be.out`, section 2).
 
 Retirement probe, 2026-11-12: throwaway worktree `probe/git-apply-2026-11-12`; Edit `AGENTS.md`, `git diff --output`, `git apply -R` (exit 0), `git status --short` clean (`/tmp/lessons-fold/probe2.out`).

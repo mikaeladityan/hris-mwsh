@@ -52,7 +52,7 @@ Never use a `title` attribute as a tooltip; use CSS truncation or the shadcn `To
 `docs/DESIGN.md` → Known Deviations lists old violations. Do not copy them; fix one when you
 touch its file. `frontend-verify` step 6c flags new ones on added lines.
 
-**Missing component** (DS-N04): check `src/components/ui/` and the DESIGN.md inventory → copy it
+**Missing component** (DS-N04): check `src/components/ui/` and the DESIGN.md component list → copy it
 from the shadcn registry into `src/components/ui/<name>.tsx` with its `@radix-ui/react-*`
 dependency and retune it to the tokens (the repo has no `components.json`, so copy the source by
 hand) → else compose a new primitive from existing ones in `src/components/ui/`, never inside a
@@ -114,7 +114,7 @@ belongs to `frontend-route` and `frontend-auth`.
 
 ## Shared composites
 
-`references/components.md` lists the inventory with paths: `Can`, `ConfirmDialog`,
+`references/components.md` lists the components with paths: `Can`, `ConfirmDialog`,
 `DialogAlert`, `StatusPill`, `InfoCard` / `InfoTile` / `InfoField`, `TableSkeleton`,
 `RouteError`, `GenericReportActions`, form wrappers. Reuse them. A pattern used twice becomes a
 shared component (`src/components/ui/` for primitives, `src/components/` for composites).

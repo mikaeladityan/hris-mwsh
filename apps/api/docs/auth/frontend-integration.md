@@ -681,7 +681,7 @@ sequenceDiagram
     participant H as useFormAuth.login
     participant S as authService.login
     participant J as jotai store (setSessionAtom)
-    participant QC as QueryClient
+    participant QCL as QueryClient
     participant BE as POST /api/auth/login
 
     U->>F: submit {email,password}
@@ -692,7 +692,7 @@ sequenceDiagram
         BE-->>S: {data:{user:{id,email,status,role,permissions,profile}, accessToken, refreshToken, ttls}} + Set-Cookie REFRESH-TOKEN
         S-->>H: LoginData
         H->>J: setSession({user, tokens})
-        H->>QC: invalidateQueries(["auth.me"], type:"all")
+        H->>QCL: invalidateQueries(["auth.me"], type:"all")
         H-->>F: redirect /
     else 401
         BE-->>S: {error,message:"Invalid credentials"}
@@ -759,7 +759,7 @@ sequenceDiagram
     participant H as useActionAuth.logout
     participant S as authService.logout
     participant J as jotai store (clearSessionAtom)
-    participant QC as QueryClient
+    participant QCL as QueryClient
     participant BE as POST /api/auth/logout
 
     U->>Btn: click logout
@@ -768,7 +768,7 @@ sequenceDiagram
     S->>BE: fetch POST /api/auth/logout {} (cookie auto-attached)
     BE-->>S: {data:{ok:true}} + clear cookie
     H->>J: clearSession()
-    H->>QC: removeQueries(["auth.me"])
+    H->>QCL: removeQueries(["auth.me"])
     H-->>Btn: navigate /login
 ```
 
@@ -781,7 +781,7 @@ sequenceDiagram
     participant R as Route.beforeLoad
     participant J as jotai store
     participant H as authService.refresh
-    participant QC as QueryClient
+    participant QCL as QueryClient
     participant BE as POST /api/auth/refresh
 
     Note over U: User reload /dashboard (access token in-memory hilang)
@@ -793,7 +793,7 @@ sequenceDiagram
         H->>BE: POST /api/auth/refresh
         BE-->>H: {data:{accessToken,...}}
         H->>J: setTokens(...)
-        R->>QC: ensureQueryData(authQueries.me(token))
+        R->>QCL: ensureQueryData(authQueries.me(token))
         R-->>U: render /dashboard
     else cookie missing/expired
         H-->>R: throw 401

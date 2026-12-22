@@ -35,8 +35,6 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
-  --color-highlight: var(--highlight);
-  --color-highlight-foreground: var(--highlight-foreground);
 
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
@@ -81,8 +79,6 @@
   --warning-foreground: #ffffff;
   --info: #416e8b;
   --info-foreground: #ffffff;
-  --highlight: #B8935A;
-  --highlight-foreground: #6B4F1F;
 
   --shadow-card-value: 0 1px 2px rgba(25, 41, 59, 0.04), 0 4px 16px -8px rgba(25, 41, 59, 0.10);
   --shadow-elevated-value: 0 2px 4px rgba(25, 41, 59, 0.06), 0 16px 40px -16px rgba(25, 41, 59, 0.22);

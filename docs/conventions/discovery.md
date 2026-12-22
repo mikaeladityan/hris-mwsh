@@ -46,7 +46,7 @@ Answer these with evidence (`path:line`) before you ask the user anything:
    (`packages/contract/openapi/components/`) exist that the change must follow.
    For access, read `docs/modules/rbac/README.md`, the `level` and `depends_on` fields of
    `permissions.yaml`, and the latest approval rule. Before an access question, propose catalog keys with their RBAC levels (L243).
-   A write that posts stock, money, or a document gets the S11 stored key, not a status guard (L245).
+   A write that posts a balance, money, or a document gets the S11 stored key, not a status guard (L245).
    A write that bumps a version has no same-version replay; claim idempotency only with a stored key (L363).
 4. Which other modules call the code you will change (blast radius). For a compound key,
    check each `queries.sql` that names the table. Search the table name in every module (L082).
@@ -83,8 +83,8 @@ reuse with Grep and Read, against the findings the author wrote.
 Research is required in `feature-discovery`, and in any job that adds a business rule, a
 workflow, or a new library. Find known practice first:
 
-- the business norm (for example purchase order approval, stock FIFO, goods receipt and QC
-  incoming, document numbering);
+- the business norm (for example leave approval, leave balance accrual, overtime
+  rules, document numbering);
 - the official docs of the library at the version in `AGENTS.md` → Stack;
 - the law and regulation that apply (for example personal data, tax invoices, document
   retention);

@@ -29,14 +29,14 @@ describe("collectActiveDivisionIds", () => {
                 children: [
                     {
                         id: "div-child-1",
-                        name: "PPIC",
-                        slug: "ppic",
+                        name: "Rekruter",
+                        slug: "rekruter",
                         parent_id: "div-root-1",
                         roles: [],
                         children: [
                             {
                                 id: "div-grandchild-1",
-                                name: "QC",
+                                name: "HR",
                                 slug: "qc",
                                 parent_id: "div-child-1",
                                 roles: [],

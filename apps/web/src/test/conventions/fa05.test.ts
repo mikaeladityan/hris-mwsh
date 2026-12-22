@@ -2,10 +2,10 @@ import { test, expect } from "vitest";
 import { makeFa05 } from "../../../scripts/conventions/fa05-deep-relative-import.js";
 import { project } from "./_fixture.js";
 
-const FILE = "src/features/purchase/po/use.po.ts";
+const FILE = "src/features/user/act-as/use.act-as.ts";
 
 test("FA05: flags a ../../ import that leaves the feature folder", () => {
-    const p = project({ [FILE]: `import { forecastRmKeys } from "../../forecast/rm/rm.queries";` });
+    const p = project({ [FILE]: `import { roleKeys } from "../../rbac/role.queries";` });
     const v = makeFa05([]).check(p);
     expect(v).toHaveLength(1);
     expect(v[0]!.rule).toBe("FA05");
@@ -14,14 +14,14 @@ test("FA05: flags a ../../ import that leaves the feature folder", () => {
 
 test("FA05: flags a ../../ import inside the own feature and export-from", () => {
     const p = project({
-        [FILE]: `import { x } from "../../po/x";\nexport { y } from "../../../lib/y";`,
+        [FILE]: `import { x } from "../../role/x";\nexport { y } from "../../../lib/y";`,
     });
     expect(makeFa05([]).check(p)).toHaveLength(2);
 });
 
 test("FA05: passes ./x, ../x, and the @/ alias", () => {
     const p = project({
-        [FILE]: `import a from "./a";\nimport b from "../b";\nimport c from "@/features/forecast/rm/rm.queries";\nimport d from "zod";`,
+        [FILE]: `import a from "./a";\nimport b from "../b";\nimport c from "@/features/rbac/role.queries";\nimport d from "zod";`,
     });
     expect(makeFa05([]).check(p)).toEqual([]);
 });

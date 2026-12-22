@@ -73,7 +73,7 @@ vi.mock("@/features/me/act-as/components/act-as-start-confirm", () => ({
 
 import { UserManagementPage } from "@/features/user/components";
 
-const ROLE = { id: "99999999-9999-4999-8999-999999999999", slug: "staff", name: "Staff Gudang", is_system: false };
+const ROLE = { id: "99999999-9999-4999-8999-999999999999", slug: "staff", name: "Staff Keuangan", is_system: false };
 function row(id: string, email: string, extra: Record<string, unknown> = {}) {
     return {
         id,
@@ -229,8 +229,8 @@ describe("Manage User target view (AC25)", () => {
         id: "7b0b8f0e-6f43-4a53-9d0a-1f2f4a1f0c11",
         email: "sari@example.test",
         name: "Sari Dewi",
-        role_name: "Gudang - Staff",
-        division_name: "Gudang",
+        role_name: "Keuangan - Staff",
+        division_name: "Keuangan",
     };
 
     it("renders the target table with Nama, Email, Jabatan, and Divisi, and no create or filter controls", () => {
@@ -242,7 +242,7 @@ describe("Manage User target view (AC25)", () => {
             expect(screen.getByRole("columnheader", { name: header })).toBeTruthy();
         }
         expect(screen.getByText("Sari Dewi")).toBeTruthy();
-        expect(screen.getByText("Gudang - Staff")).toBeTruthy();
+        expect(screen.getByText("Keuangan - Staff")).toBeTruthy();
         expect(screen.queryByRole("button", { name: /Tambah User/ })).toBeNull();
         expect(screen.queryByText("Semua Status")).toBeNull();
     });

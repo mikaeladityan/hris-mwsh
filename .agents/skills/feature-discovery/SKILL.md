@@ -58,7 +58,7 @@ question says so.
 
 A rule can read rows that another screen hides or locks. Then find how a user creates those rows.
 Write that path, or its absence, in `Codebase findings` (L260).
-Inventory a UI term rename with a case-insensitive search; lowercase uses inside sentences count too (L259).
+Search a UI term rename case-insensitively; lowercase uses inside sentences count too (L259).
 Before a design changes a print, read the DS-P rules of `docs/DESIGN.md`.
 Also read the existing print colors (L439).
 Also list each existing signature box of that print and name its new role (L272).

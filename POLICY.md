@@ -137,10 +137,10 @@ exists. Do not access, change, or extract data beyond what the approved verifica
 ## Data and privacy
 
 - Use synthetic or anonymized data for development and tests. Staff accounts, signatures,
-  addresses, and supplier contacts are personal or business-sensitive data.
+  addresses, and employee contacts are personal or business-sensitive data.
 - Do not log personal data, credentials, tokens, or sensitive payloads.
 - Apply retention and deletion per the module's delete strategy and the organization policy.
-- Store exports, imports, backups, outlet JSON files, and test artifacts that contain data only
+- Store exports, imports, backups, and test artifacts that contain data only
   in approved, access-controlled locations.
 
 ## Dependencies and supply chain

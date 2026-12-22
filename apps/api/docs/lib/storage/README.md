@@ -29,7 +29,7 @@
 |---|---|
 | HTTP endpoint multipart upload | Tanggung jawab modul masing-masing (controller/route) |
 | Presigned PUT dari browser (multipart S3) | Cukup presigned PUT satu object; multipart >100MB ditambah nanti |
-| Chunked/resumable upload (tus.io) | Internal ERP, koneksi stabil — tidak diperlukan saat ini |
+| Chunked/resumable upload (tus.io) | Internal HRIS, koneksi stabil — tidak diperlukan saat ini |
 | Image resize variants (thumbnail/medium) | Satu size per upload; caller tentukan `maxSize` |
 | CDN invalidation | Tidak ada CDN layer saat ini |
 | File size validation | Tanggung jawab caller sebelum memanggil lib |

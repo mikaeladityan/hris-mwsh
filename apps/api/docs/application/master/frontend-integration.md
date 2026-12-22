@@ -41,13 +41,7 @@ Setiap scope punya `<scope>/frontend-integration.md` sendiri.
 
 | Scope | BE README | FE Integration | Status FE | Consumer |
 | :---- | :-------- | :------------- | :-------- | :------- |
-| `exchange-rate` | [./exchange-rate/README.md](./exchange-rate/README.md) | [./exchange-rate/frontend-integration.md](./exchange-rate/frontend-integration.md) | ✅ Ready | Dashboard kurs |
 | `user` | [./user/README.md](./user/README.md) | [./user/frontend-integration.md](./user/frontend-integration.md) | 🚧 TBD | — |
-| `rm-category` | [./rm-category/README.md](./rm-category/README.md) | [./rm-category/frontend-integration.md](./rm-category/frontend-integration.md) | ✅ Ready | Inventory RM — dropdown + `?category_slug=` filter |
-| `fg-category` | [./fg-category/README.md](./fg-category/README.md) | [./fg-category/frontend-integration.md](./fg-category/frontend-integration.md) | ✅ Ready | Inventory FG — dropdown + `?category_slug=` filter |
-| `unit` | [./unit/README.md](./unit/README.md) | [./unit/frontend-integration.md](./unit/frontend-integration.md) | ✅ Ready | Inventory RM + FG — dropdown + `?unit_slug=` filter |
-| `size` | [./size/README.md](./size/README.md) | [./size/frontend-integration.md](./size/frontend-integration.md) | ✅ Ready | Inventory FG — dropdown pilihan ukuran |
-| `charge-category` | [./charge-category/README.md](./charge-category/README.md) | [./charge-category/frontend-integration.md](./charge-category/frontend-integration.md) | ✅ Ready | Halaman master "Jenis Biaya PO" + picker biaya di editor draft dan amend PO |
 
 ---
 

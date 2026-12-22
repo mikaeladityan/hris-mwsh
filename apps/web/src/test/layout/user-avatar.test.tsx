@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { UserAvatar } from "@/components/layout/user-avatar";
 
 vi.mock("@/features/me/use.me", () => ({
-    useMe: () => ({ data: { account: { email: "pian.purchaseexim@mandalika.web.id" }, profile: { photo: null } } }),
+    useMe: () => ({ data: { account: { email: "staf.hr@example.com" }, profile: { photo: null } } }),
 }));
 afterEach(cleanup);
 

@@ -5,7 +5,7 @@ Status: Accepted (2026-11-17, branch `feature/act-as`; built per plan `docs/plan
 ## Context
 
 A granted account must work as a lower-ranked account with the permissions of that account
-(`docs/modules/act-as/README.md`, BR6). The ERP access token is PASETO v3.local and carries
+(`docs/modules/act-as/README.md`, BR6). The access token is PASETO v3.local and carries
 `sub`, `role`, `perms`, `is_system`, `email`, and `fid` (`apps/api/src/lib/paseto.ts:5-15`).
 `authenticate` trusts these claims with no database read (`apps/api/src/middleware/auth.ts:19-26`).
 Every service, the activity log, and `requirePerm` read `c.get("user")`.

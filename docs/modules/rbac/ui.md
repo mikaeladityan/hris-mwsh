@@ -7,13 +7,10 @@
 | Jabatan side panel, Akun section | `/settings` → Jabatan | Each account row shows its company access ("Semua perusahaan", "<n> perusahaan", "Belum ada perusahaan") and a row menu "Akses Perusahaan" that opens the company access dialog (ADR 0035; [`settings/ui.md`](../settings/ui.md) → Company access dialog) | implemented (`docs/plans/2026-12-22-settings.md`) |
 
 ```wireframe
-[Purchase Order — Local]            ( Tidak ada | Lihat | Kelola | [Penuh] )  Kustom
-  [x] Lihat PO lokal
-  [x] Buat / edit draft PO lokal
-  [x] Setujui PO lokal
+[Pengguna]                          ( Tidak ada | Lihat | Kelola | [Penuh] )  Kustom
+  [x] Lihat pengguna
+  [x] Tambah pengguna
+  [x] Ubah pengguna
   ...
-  ! Ditambahkan otomatis: Lihat Supplier, Lihat Warehouse, Lihat RM, Lihat Jenis Biaya PO
+  ! Ditambahkan otomatis: Lihat pengguna
 ```
-
-Implemented (revision 2026-11-21): the editor has the panel "Gudang" with a Cakupan and a cumulative Level;
-it replaces the panels "Warehouse" and "Warehouse — Akses per Gudang". Its elements are in [`warehouse/access-scope/ui.md`](../warehouse/access-scope/ui.md) → Role permission editor.

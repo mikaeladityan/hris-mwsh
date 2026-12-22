@@ -13,15 +13,15 @@ test("parseSqlEnums reads CREATE TYPE statements and ignores comments", () => {
   const sql = `
 -- CREATE TYPE "Ignored" AS ENUM ('X');
 CREATE TYPE "STATUS" AS ENUM ('PENDING', 'ACTIVE', 'SUSPENDED');
-CREATE TYPE public."WarehouseType" AS ENUM (
-  'FINISH_GOODS', -- stock
-  'RAW_MATERIAL'
+CREATE TYPE public."EmploymentType" AS ENUM (
+  'PERMANENT', -- employment
+  'CONTRACT'
 );
 CREATE TABLE t (id int);`;
   const m = parseSqlEnums(sql);
-  expect([...m.keys()]).toEqual(["STATUS", "WarehouseType"]);
+  expect([...m.keys()]).toEqual(["STATUS", "EmploymentType"]);
   expect(m.get("STATUS")).toEqual(["PENDING", "ACTIVE", "SUSPENDED"]);
-  expect(m.get("WarehouseType")).toEqual(["FINISH_GOODS", "RAW_MATERIAL"]);
+  expect(m.get("EmploymentType")).toEqual(["PERMANENT", "CONTRACT"]);
 });
 
 test("parseSpecEnums reads named string enums and skips objects and inline property enums", () => {

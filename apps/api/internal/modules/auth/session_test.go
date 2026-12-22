@@ -418,7 +418,7 @@ func TestMeReturnsTheAccount(t *testing.T) {
 	if account["profile"].(map[string]any)["first_name"] != "First acc" {
 		t.Fatalf("profile = %v", account["profile"])
 	}
-	// The response carries no ERP feature flag.
+	// The response carries no removed-module feature flag.
 	if _, has := account["features"]; has {
 		t.Fatal("features is present")
 	}

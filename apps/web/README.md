@@ -24,8 +24,7 @@ Copy `.env.example` to `.env`. Only `VITE_*` values reach the browser. Never put
 | Variable | Purpose |
 |---|---|
 | `API_URL` | Origin of the Go API for the BFF (server only, no path). Not exposed to the browser. The dev server has no `/api` proxy |
-| `VITE_GOOGLE_FG_SHEET_URL`, `VITE_GOOGLE_RM_SHEET_URL` | Google Sheets links on the FG and RM lists. Empty disables the button |
-| `VITE_BRAND_NAME` | Brand name of this deployment in the shell, the tab title, and print headers. Empty → `ERP` |
+| `VITE_BRAND_NAME` | Brand name of this deployment in the shell, the tab title, and print headers. Empty → `HRIS` |
 
 The brand values are read at build time. A brand change needs a rebuild
 (`docs/architecture/0004-brand-per-deployment.md`).

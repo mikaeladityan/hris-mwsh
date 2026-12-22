@@ -3,9 +3,6 @@
 **Pattern (no HRIS implementation yet).** HRIS has no benchmark harness and no benchmark report
 folder. This playbook sets the rules for the first one.
 
-History: the ERP-FLAMBOYAN snapshot had a benchmark harness for the TypeScript API. It was
-removed before the Go API (ADR 0014, ADR 0020). Do not look for its commands.
-
 ## Rules for a benchmark
 
 - It is manual. No CI job and no `go test` run starts it. Never claim latency or throughput from

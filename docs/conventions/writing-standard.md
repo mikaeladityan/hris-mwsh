@@ -92,10 +92,10 @@ Before:
 
 After:
 
-1. Copy the API key immediately. The ERP shows the key one time only.
+1. Copy the API key immediately. HRIS shows the key one time only.
 2. Store the key in the secret manager of your backend server.
 
 UI text, same rules:
 
 1. Simpan perubahan sebelum menutup halaman.
-2. Kode SKU sudah dipakai. Gunakan kode lain.
+2. Kode karyawan sudah dipakai. Gunakan kode lain.

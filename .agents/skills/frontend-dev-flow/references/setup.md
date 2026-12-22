@@ -102,7 +102,6 @@ and flushes Radix timers after each test. Component and hook tests declare
 | `APP_ORIGIN` | server | Public origin of this app. The CSRF check compares `Origin` with it |
 | `TRUSTED_PROXY` | server | `true` only behind a reverse proxy that sets `X-Forwarded-For` |
 | `VITE_BRAND_NAME`, `VITE_APP_ENV` | browser | Public deployment name and environment marker |
-| `VITE_GOOGLE_FG_SHEET_URL`, `VITE_GOOGLE_RM_SHEET_URL` | browser | Public sheet links (ERP leftovers; no HRIS feature uses them) |
 
 Server values have no `VITE_` prefix and are read only in `.server.ts` files through `readServerEnv`
 (`apps/web/src/lib/app-env.ts`). Every `VITE_*` value ships in the client bundle (FS05). Tests must not depend on real env

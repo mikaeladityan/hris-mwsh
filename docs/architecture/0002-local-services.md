@@ -12,7 +12,7 @@ services on their own machine; CI runs on GitHub-hosted runners.
 - No Docker setup in the repo for local work. PostgreSQL (14 or later) and Redis (7 or later)
   run on the host (`apps/api/README.md`, `AGENTS.md` → Local setup).
 - Databases: the development database comes from `apps/api/.env` → `DATABASE_URL`. Tests use a
-  database whose name contains `_test` (`flamboyan_test` in the main checkout), set in the
+  database whose name contains `_test` (`hris_test` in the main checkout), set in the
   gitignored `apps/api/.env.test`. `src/test/test-environment.ts` refuses any other target.
 - Redis: one host, one `REDIS_DB` index per use. Tests use an index that differs from the
   development index; the test guard refuses an equal index. Track worktrees use their own
@@ -21,9 +21,7 @@ services on their own machine; CI runs on GitHub-hosted runners.
   `bun run --cwd apps/api dev` starts both.
 - Object storage: any S3-compatible service through `Bun.S3Client` (`src/lib/s3.ts`,
   `S3_*` variables; `S3_ENDPOINT` selects R2, MinIO, or another non-AWS service). It stores
-  profile photos, signatures, purchase term documents, QC attachments, and stock reject files.
-- Local file storage: outlet sales JSON files go to `OUTLET_JSON_STORAGE_DIR`, an absolute
-  path outside the repo. Empty disables the feature.
+  profile photos, signatures, and document attachments.
 - Google Sheets sync is off by default (`*_SHEET_SYNC_ENABLED=false`).
 - CI uses service containers (`postgres:16`, `redis:7`), because the runner has no host
   services (`docs/testing/ci.md`).

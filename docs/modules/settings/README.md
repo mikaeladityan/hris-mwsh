@@ -125,7 +125,7 @@ control. `system:settings:manage` is removed. A Jabatan that held it gets `setti
 |---|---|
 | Company | A legal entity inside one deployment. A level of the organization structure, not a tenant |
 | Company access list | The companies whose data an account may read and change |
-| Location | A place of work (office, outlet, warehouse) of one company, with a location type and an IANA time zone |
+| Location | A place of work (office, store, or plant) of one company, with a location type and an IANA time zone |
 | Employee type | A reference list item that classifies employees (for example permanent, contract) |
 | Parameter | A business value that feature code reads by key, defined in the catalog |
 | Catalog | The list of parameters: key, owner module, value type, unit, limits, sensitive flag, allowed scope levels |

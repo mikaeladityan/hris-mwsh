@@ -42,8 +42,8 @@ describe("DivisionCreateDialog", () => {
     test("creates a sub-division under the given parent", async () => {
         renderDialog({ id: PARENT_ID, name: "Operasional" });
         expect(screen.getByRole("dialog", { name: "Tambah Sub-divisi" })).toBeDefined();
-        fireEvent.change(screen.getByLabelText(/NAMA DIVISI/), { target: { value: "Gudang" } });
+        fireEvent.change(screen.getByLabelText(/NAMA DIVISI/), { target: { value: "Keuangan" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
-        await waitFor(() => expect(createMutateAsync).toHaveBeenCalledWith({ name: "Gudang", parent_id: PARENT_ID }));
+        await waitFor(() => expect(createMutateAsync).toHaveBeenCalledWith({ name: "Keuangan", parent_id: PARENT_ID }));
     });
 });

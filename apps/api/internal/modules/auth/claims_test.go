@@ -73,11 +73,11 @@ func TestMeReturnsTheSameSessionShapeAsLogin(t *testing.T) {
 
 func TestRefreshReadsTheCurrentRoleKeys(t *testing.T) {
 	e := newEnv(t)
-	mustExec(t, e.pool, `UPDATE roles SET permissions = ARRAY['activity_log:read','warehouse:read:ab7']::text[] WHERE id = 'staffrole'`)
+	mustExec(t, e.pool, `UPDATE roles SET permissions = ARRAY['activity_log:read','location:read:ab7']::text[] WHERE id = 'staffrole'`)
 	email := e.account("acc")
 	first := e.login(email)
 	claims, _ := e.tokens.DecryptAccess(str(t, first, "accessToken"))
-	if !slices.Contains(claims.Perms, "warehouse:read:ab7") {
+	if !slices.Contains(claims.Perms, "location:read:ab7") {
 		t.Fatalf("login perms = %v", claims.Perms)
 	}
 
@@ -93,7 +93,7 @@ func TestRefreshReadsTheCurrentRoleKeys(t *testing.T) {
 		t.Fatalf("refreshed perms = %v", nextClaims.Perms)
 	}
 	oldClaims, _ := e.tokens.DecryptAccess(str(t, first, "accessToken"))
-	if !slices.Contains(oldClaims.Perms, "warehouse:read:ab7") {
+	if !slices.Contains(oldClaims.Perms, "location:read:ab7") {
 		t.Fatalf("old token perms = %v", oldClaims.Perms)
 	}
 }

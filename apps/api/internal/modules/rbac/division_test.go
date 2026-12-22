@@ -104,8 +104,8 @@ func TestDivisionCreateHiddenParentAndSiblingClash(t *testing.T) {
 	wantStatus(t, e.do("POST", divBase, manager, map[string]any{"name": "Under Hidden", "parent_id": hiddenParent}), 404)
 
 	parent := e.division("Sib Parent", "sib-parent", "", false)
-	e.division("QC", "qc", parent, false)
-	wantError(t, e.do("POST", divBase, manager, map[string]any{"name": "qc", "parent_id": parent}), 409, "ConflictError", "CONFLICT")
+	e.division("HR", "hr", parent, false)
+	wantError(t, e.do("POST", divBase, manager, map[string]any{"name": "hr", "parent_id": parent}), 409, "ConflictError", "CONFLICT")
 	// A hidden sibling counts.
 	e.division("Hidden Sib", "hidden-sib", parent, true)
 	wantStatus(t, e.do("POST", divBase, manager, map[string]any{"name": "HIDDEN SIB", "parent_id": parent}), 409)
@@ -116,14 +116,14 @@ func TestDivisionSameNameUnderAnotherParentGetsSuffix(t *testing.T) {
 	manager := e.staff(rbac.SystemDivisionManage)
 	a := e.division("Branch A", "branch-a", "", false)
 	b := e.division("Branch B", "branch-b", "", false)
-	first := e.do("POST", divBase, manager, map[string]any{"name": "Gudang", "parent_id": a})
-	second := e.do("POST", divBase, manager, map[string]any{"name": "Gudang", "parent_id": b})
+	first := e.do("POST", divBase, manager, map[string]any{"name": "Keuangan", "parent_id": a})
+	second := e.do("POST", divBase, manager, map[string]any{"name": "Keuangan", "parent_id": b})
 	wantStatus(t, first, 201)
 	wantStatus(t, second, 201)
-	if got := str(data(t, first), "slug"); got != "gudang" {
+	if got := str(data(t, first), "slug"); got != "keuangan" {
 		t.Fatalf("first slug = %q", got)
 	}
-	if got := str(data(t, second), "slug"); got != "gudang-2" {
+	if got := str(data(t, second), "slug"); got != "keuangan-2" {
 		t.Fatalf("second slug = %q", got)
 	}
 }
@@ -212,13 +212,13 @@ func TestDivisionListVisibility(t *testing.T) {
 func TestDivisionListSearchIsLiteral(t *testing.T) {
 	e := newEnv(t)
 	e.division("100% Sales", "sales-100", "", false)
-	e.division("Gudang", "gudang", "", false)
+	e.division("Keuangan", "keuangan", "", false)
 	rec := e.do("GET", divBase+"?search="+url.QueryEscape("%"), e.superToken, nil)
 	list := items(t, rec)
 	if len(list) != 1 || str(list[0], "name") != "100% Sales" {
 		t.Fatalf("search %% = %v", list)
 	}
-	rec = e.do("GET", divBase+"?search=GUDANG", e.superToken, nil)
+	rec = e.do("GET", divBase+"?search=KEUANGAN", e.superToken, nil)
 	if list := items(t, rec); len(list) != 1 {
 		t.Fatalf("case-insensitive search = %v", list)
 	}

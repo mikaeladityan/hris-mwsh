@@ -69,7 +69,7 @@ func TestRoleAssignOnlyReadsWithoutAccountData(t *testing.T) {
 func TestRoleCreate(t *testing.T) {
 	e := newEnv(t)
 	manager, _ := e.manager()
-	division := e.division("Gudang", "gudang", "", false)
+	division := e.division("Keuangan", "keuangan", "", false)
 	rank := 20_000
 	position := e.position("Kepala", "kepala", &rank, false)
 
@@ -77,11 +77,11 @@ func TestRoleCreate(t *testing.T) {
 	wantStatus(t, rec, 201)
 	var created contract.ResponseRole
 	strictData(t, rec, &created)
-	if created.Slug != "gudang-kepala" || created.Name != "Gudang · Kepala" || len(created.Permissions) != 0 ||
+	if created.Slug != "keuangan-kepala" || created.Name != "Keuangan · Kepala" || len(created.Permissions) != 0 ||
 		created.AccountCount != 0 || created.Division.Id != division || created.Position.Id != position || created.Position.IsSystem {
 		t.Fatalf("created = %+v", created)
 	}
-	if got := e.lastActivity(); got.Activity != "CREATE" || got.Description != `Jabatan "Gudang · Kepala" dibuat (gudang-kepala)` {
+	if got := e.lastActivity(); got.Activity != "CREATE" || got.Description != `Jabatan "Keuangan · Kepala" dibuat (keuangan-kepala)` {
 		t.Fatalf("activity = %+v", got)
 	}
 	// 409 for the same pair.
@@ -96,7 +96,7 @@ func TestRoleCreate(t *testing.T) {
 func TestRoleCreateNotFound(t *testing.T) {
 	e := newEnv(t)
 	manager, _ := e.manager()
-	division := e.division("Gudang", "gudang", "", false)
+	division := e.division("Keuangan", "keuangan", "", false)
 	rank := 20_000
 	position := e.position("Kepala", "kepala", &rank, false)
 	hidden := e.division("Hidden", "hidden", "", true)
@@ -195,8 +195,8 @@ func TestRolePermissionsRejectsInvalidKeys(t *testing.T) {
 	target := e.fixture("put", fixtureOptions{perms: []string{rbac.MasterUserRead}})
 
 	// AC17: a removed key answers 422 and nothing is saved.
-	rec := e.do("PUT", roleBase+"/"+target.RoleID+"/permissions", e.superToken, map[string]any{"permissions": []string{"outlet:stock:read"}})
-	wantMessageContains(t, wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR"), "Permission key tidak valid: outlet:stock:read")
+	rec := e.do("PUT", roleBase+"/"+target.RoleID+"/permissions", e.superToken, map[string]any{"permissions": []string{"leave:balance:read"}})
+	wantMessageContains(t, wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR"), "Permission key tidak valid: leave:balance:read")
 	if got := queryString(t, e.pool, `SELECT array_to_string(permissions, ',') FROM roles WHERE id = $1`, target.RoleID); got != rbac.MasterUserRead {
 		t.Fatalf("permissions = %q, nothing may be saved", got)
 	}

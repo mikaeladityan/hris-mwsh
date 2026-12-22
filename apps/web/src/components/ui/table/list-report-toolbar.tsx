@@ -16,7 +16,7 @@ interface Props {
     reports?: ReactNode;
     /** The items of the "Aksi" menu: the bulk actions of the screen only (BR4). Falsy hides "Aksi". */
     selectionMenu?: ReactNode;
-    // Old FG and RM screens only (Known Deviation, docs/modules/item/ui-revisions/ui.md). New callers use selectionMenu.
+    // Legacy selection actions (Known Deviation). New callers use selectionMenu.
     legacySelectedActions?: ReactNode;
     manageData?: ReactNode;
     trashAction?: ReactNode;

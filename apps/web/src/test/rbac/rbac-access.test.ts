@@ -48,7 +48,7 @@ describe("rbacAccess", () => {
     });
 
     it("gives nothing to a user without RBAC keys", () => {
-        const access = rbacAccess(["item:fg:read"], false);
+        const access = rbacAccess(["leave:read"], false);
         expect(access.canView).toBe(false);
         expect(access.showRankTab).toBe(false);
         expect(access.canAssignAccount).toBe(false);

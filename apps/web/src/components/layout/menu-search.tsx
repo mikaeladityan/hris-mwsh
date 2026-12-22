@@ -88,7 +88,7 @@ export function MenuSearch({ children, onNavigate }: MenuSearchProps) {
                         <DialogClose asChild><Button variant="ghost" size="sm">Tutup</Button></DialogClose>
                     </div>
                     <DialogDescription className="px-4 pb-3 text-xs">
-                        Ketik nama menu, misalnya stok atau pembelian.
+                        Ketik nama menu, misalnya pengguna atau jabatan.
                     </DialogDescription>
                     <Command label="Cari menu" shouldFilter={false} value={selectedValue} onValueChange={setSelected}>
                         <CommandInput ref={inputRef} aria-label="Cari menu" placeholder="Cari nama menu…" value={query}

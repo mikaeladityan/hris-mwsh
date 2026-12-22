@@ -18,7 +18,7 @@ vi.mock("@/features/rbac/division/use.division", () => ({
 import { HiddenDivisionList } from "@/features/rbac/division/components/hidden-division-list";
 
 const D = new Date("2026-10-20T03:00:00.000Z");
-const hidden = { id: "11111111-1111-4111-8111-111111111111", name: "Gudang Lama", slug: "gudang-lama", parent_id: null, created_at: D, updated_at: D, deleted_at: D };
+const hidden = { id: "11111111-1111-4111-8111-111111111111", name: "Keuangan Lama", slug: "keuangan-lama", parent_id: null, created_at: D, updated_at: D, deleted_at: D };
 
 afterEach(() => {
     cleanup();
@@ -43,9 +43,9 @@ describe("HiddenDivisionList (#114)", () => {
     it("lists a hidden Division and shows it again after the confirm", async () => {
         hooks.items = [hidden];
         render(<HiddenDivisionList canManage />);
-        const row = screen.getByText("Gudang Lama").closest("li");
+        const row = screen.getByText("Keuangan Lama").closest("li");
         expect(row).toBeTruthy();
-        fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "Tampilkan Gudang Lama" }));
+        fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "Tampilkan Keuangan Lama" }));
         const dialog = await screen.findByRole("dialog");
         fireEvent.click(within(dialog).getByRole("button", { name: "Tampilkan" }));
         await waitFor(() => expect(hooks.show.mock.calls).toEqual([[hidden.id]]));

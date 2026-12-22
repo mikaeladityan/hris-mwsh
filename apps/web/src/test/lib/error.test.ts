@@ -3,7 +3,7 @@ import type { FieldValues, UseFormSetError } from "react-hook-form";
 import { ApiClientError } from "@/lib/api-error";
 import { handleApiFormError } from "@/lib/utils/error";
 
-/** Form shape mirroring the PO editor: top-level fields + nested item rows. */
+/** Form shape mirroring a list editor: top-level fields + nested item rows. */
 interface PoFormValues {
   reason: string;
   items: Array<{
@@ -186,17 +186,17 @@ describe("handleApiFormError", () => {
 
   it("maps 422 validation details to a nested checkbox field", () => {
     const { setError, calls } = recordSetError<PoFormValues>();
-    const error = new ApiClientError(422, "Supplier belum terdaftar", {
+    const error = new ApiClientError(422, "Karyawan belum terdaftar", {
       details: [{
         path: ["items", 0, "sync_master_price"],
-        message: "Supplier belum terdaftar untuk RM ini",
+        message: "Karyawan belum terdaftar untuk lokasi ini",
       }],
     });
 
     expect(handleApiFormError(error, setError)).toBe(true);
     expect(calls).toEqual([{
       name: "items.0.sync_master_price",
-      error: { type: "server", message: "Supplier belum terdaftar untuk RM ini" },
+      error: { type: "server", message: "Karyawan belum terdaftar untuk lokasi ini" },
     }]);
   });
 });

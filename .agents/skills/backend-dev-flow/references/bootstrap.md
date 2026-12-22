@@ -19,7 +19,7 @@ apps/api/
 │  ├─ modules/<module>/    # auth, me, rbac, user, master, activitylog
 │  ├─ contract/            # api.gen.go (generated), oapi-codegen.yaml
 │  ├─ archtest/            # layer rules over `go list`
-│  ├─ parity/              # route table test and the inventory of ported tests
+│  ├─ parity/              # route table test and the list of ported tests
 │  └─ seed/                # seed queries and logic
 ├─ migrations/             # goose files, embedded by embed.go
 ├─ sqlc.yaml  .golangci.yml  go.mod  go.sum

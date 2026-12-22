@@ -325,7 +325,7 @@ describe("useCommandOutcome", () => {
   it.each([
     [401, "Unauthorized", { code: "UNAUTHORIZED", message: "Unauthorized" }],
     [403, "Akses ditolak", { code: "FORBIDDEN", message: "Akses ditolak" }],
-    [404, "PO tidak ditemukan", { code: "NOT_FOUND", message: "PO tidak ditemukan" }],
+    [404, "Parameter tidak ditemukan", { code: "NOT_FOUND", message: "Parameter tidak ditemukan" }],
     [409, "Kunci sudah digunakan", { code: "IDEMPOTENCY_CONFLICT", message: "Kunci sudah digunakan" }],
     [422, "Input tidak valid", { code: "VALIDATION_ERROR", message: "Input tidak valid", details: [] }],
     [429, "Terlalu banyak permintaan", { code: "TOO_MANY_REQUESTS", message: "Terlalu banyak permintaan" }],

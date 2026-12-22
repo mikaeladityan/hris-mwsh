@@ -43,7 +43,7 @@ test("headerComment stops at the first line that is not a comment", () => {
 
 describe("prCreateBase (flow §2.0.1)", () => {
     test("defaults to the PR base of the head branch", () => {
-        expect(prCreateBase("feature/item-issuance")).toBe("staging");
+        expect(prCreateBase("feature/leave-request")).toBe("staging");
         expect(prCreateBase("hotfix/auth-token-null")).toBe("main");
         expect(prCreateBase("staging")).toBe("main");
     });
@@ -58,7 +58,7 @@ describe("prCreateBase (flow §2.0.1)", () => {
     });
 
     test("refuses a job branch into main", () => {
-        expect(() => prCreateBase("feature/item-issuance", "main")).toThrow("staging");
+        expect(() => prCreateBase("feature/leave-request", "main")).toThrow("staging");
     });
 });
 

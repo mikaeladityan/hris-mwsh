@@ -82,5 +82,5 @@ a UI5 control (DS-N04). Paths are under `apps/web/src/`. `frontend-ui` →
 
 ## When no block exists
 
-Follow DS-N04 in order: the inventory, the shadcn registry, then a composition of existing
+Follow DS-N04 in order: the component list, the shadcn registry, then a composition of existing
 primitives in `components/ui/`. Never add a UI kit. Never build a shared block inside a feature.

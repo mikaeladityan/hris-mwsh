@@ -7,7 +7,7 @@ import (
 )
 
 func TestRoleDisplayName(t *testing.T) {
-	if got := rbac.RoleDisplayName("Gudang", "Kepala"); got != "Gudang · Kepala" {
+	if got := rbac.RoleDisplayName("Keuangan", "Kepala"); got != "Keuangan · Kepala" {
 		t.Errorf("roleDisplayName = %q", got)
 	}
 }

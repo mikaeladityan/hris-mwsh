@@ -211,7 +211,7 @@ model LoggingActivity {
 }
 ```
 
-Migration: `add_activity_log_activity_created_at_idx`. `[created_at]` melayani rentang tanggal + order; `[activity, created_at]` melayani filter `activity` (existing `[email, activity]` email-leftmost). `email`/`description` `contains` = sequential scan, acceptable di volume ERP (YAGNI GIN trigram).
+Migration: `add_activity_log_activity_created_at_idx`. `[created_at]` melayani rentang tanggal + order; `[activity, created_at]` melayani filter `activity` (existing `[email, activity]` email-leftmost). `email`/`description` `contains` = sequential scan, acceptable di volume HRIS (YAGNI GIN trigram).
 
 ---
 

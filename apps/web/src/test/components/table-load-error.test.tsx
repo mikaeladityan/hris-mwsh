@@ -15,7 +15,7 @@ describe("TableLoadError", () => {
     it.each([
         ["satuan", "Gagal memuat data satuan. Silakan coba lagi."],
         ["log aktivitas", "Gagal memuat data log aktivitas. Silakan coba lagi."],
-        ["rekap pengeluaran FG", "Gagal memuat data rekap pengeluaran FG. Silakan coba lagi."],
+        ["rekap cuti karyawan", "Gagal memuat data rekap cuti karyawan. Silakan coba lagi."],
     ])("shows the exact text for the object %s", (object, text) => {
         render(<TableLoadError object={object} onRetry={vi.fn()} />);
 

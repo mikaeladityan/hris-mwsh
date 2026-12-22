@@ -5,8 +5,8 @@ A08 (`platform` imports no module), D03 (transactions).
 
 ## The boundary
 
-A module is a folder under `apps/api/internal/modules/` (`auth`, `me`, `rbac`, `user`, `master`, `activitylog`).
-No module imports another module. No pair is allowed: the old lane E (declared edges, ADR 0030) does not exist in Go.
+A module is a folder under `apps/api/internal/modules/` (`auth`, `me`, `rbac`, `user`, `master`, `settings`, `activitylog`).
+No module imports another module. No pair is allowed.
 Shared code moves to `apps/api/internal/platform/<pkg>` (lane L only).
 
 | Need | Mechanism |

@@ -7,7 +7,7 @@ Keywords: contract, required, optional, fixture, ownership, tighten, feature-pla
 
 ## Symptom
 
-T15 (make `currency` required) failed three runs and T16 failed one run, each on a fixture or caller file outside its ownership: `sheet.utils.test.ts`, `rm.service.test.ts`, `supplier-category-lock.test.ts`, `candidates.bulk-approve.test.ts`, the PO form files.
+T15 (make a contract field required) failed three runs and T16 failed one run, each on a fixture or caller file outside its ownership: four test files and the form files of one screen.
 
 ## Cause
 

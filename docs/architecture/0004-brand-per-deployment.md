@@ -2,17 +2,17 @@
 
 ## Context
 
-ERP has no built-in brand (`docs/product-context.md` → Product Identity). One repo serves
-several deployments, for example Mandalika and Flamboyan. Each deployment has its own
+HRIS has no built-in brand (`docs/product-context.md` → Product Identity). One repo serves
+several deployments, for example "Contoh Corp" and "Contoh Group". Each deployment has its own
 installation and its own database, and shows one brand. Before this record, the web app
-hard-coded "Mandalika" in the shell and "ERP SYSTEM" in every print header.
+hard-coded one deployment name in the shell and a fixed system name in every print header.
 
 ## Decision
 
 - The web app reads the brand name from the build-time env var `VITE_BRAND_NAME`
   (`apps/web/.env.example`).
 - One module owns the brand: `apps/web/src/lib/brand.ts`. It trims the value and falls back to
-  the neutral name `ERP`.
+  the neutral name `HRIS`.
 - Every brand string comes from `brand`: the tab title, the page title default, the sidebar,
   the topbar, the login page, the dashboard subtitle, and the print headers.
 - Print builders escape the brand name like every other interpolated value (FS03).
@@ -24,13 +24,13 @@ flowchart LR
     brand --> shell["Shell<br/>__root title, page-title,<br/>sidebar, topbar"]
     brand --> auth["Login page"]
     brand --> dash["Dashboard subtitle"]
-    brand --> print["Print headers<br/>print-report.ts, PrintReport,<br/>po-print, candidates-print,<br/>forecast-print"]
+    brand --> print["Print headers<br/>print-report.ts, PrintReport"]
 ```
 
 ## Update 2026-11-05
 
-The sidebar showed `VITE_BRAND_INITIAL` as a letter mark. Branch `feature/erp-favicon` replaced
-the letter mark with the neutral ERP icon (`apps/web/public/favicon.svg`), which is also the
+The sidebar showed `VITE_BRAND_INITIAL` as a letter mark. A favicon branch replaced
+the letter mark with the neutral app icon (`apps/web/public/favicon.svg`), which is also the
 favicon and the app icon. `VITE_BRAND_INITIAL` and `brand.initial` had no reader left and were
 removed. Remove the variable from each deployment `.env`; a leftover value has no effect.
 
@@ -53,13 +53,12 @@ an installed app or a home-screen icon shows no marker.
 - The brand is public client configuration (FS05). It holds no secret.
 - Several brands in one database are out of scope. That is the open decision on organization
   or tenant isolation in `AGENTS.md`.
-- The localStorage key `flamboyan.sidebar.collapsed` keeps its name. A rename would reset each
-  user's sidebar state. It is not visible to users.
+- The localStorage key of the sidebar state is `hris.sidebar.collapsed`. It is not visible to users.
 
 ## Revisit when
 
 - A brand must change without a rebuild: move the source of `brand` to an API read. Callers
   stay the same.
-- The logo and the favicon join the brand. Until then, every deployment uses the neutral ERP
+- The logo and the favicon join the brand. Until then, every deployment uses the neutral app
   mark (2026-11-05 update), tinted per environment in non-production builds (2026-11-18 update).
 - Print documents need company details (address, tax ID).

@@ -56,8 +56,8 @@ func TestGrantLogLines(t *testing.T) {
 		}
 	})
 	t.Run("a short set is one line without a part marker; an empty set is a dash", func(t *testing.T) {
-		got := grantLogLines(heading, "a@test.local", "sesudah", []string{"Ops", "Gudang"})
-		if len(got) != 1 || got[0] != heading+" a@test.local sesudah: Ops, Gudang" {
+		got := grantLogLines(heading, "a@test.local", "sesudah", []string{"Ops", "Keuangan"})
+		if len(got) != 1 || got[0] != heading+" a@test.local sesudah: Ops, Keuangan" {
 			t.Fatalf("lines = %q", got)
 		}
 		got = grantLogLines(heading, "a@test.local", "sebelum", nil)

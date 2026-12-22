@@ -9,7 +9,7 @@ const source = (path: string, code: string): Project => {
 };
 
 const schema = (code: string): Project =>
-    source("src/features/purchase/po/po.schema.ts", code);
+    source("src/features/user/user.schema.ts", code);
 
 test("F007: passes when FE-only schema is strict", () => {
     const p = schema(
@@ -33,7 +33,7 @@ test("F007: flags z.coerce.* in FE-only schema", () => {
 
 test("F007: flags aliased zod coerce in a non-schema production component", () => {
     const p = source(
-        "src/features/purchase/po/components/filter.tsx",
+        "src/features/user/components/filter.tsx",
         `import { z as zod } from "zod";
          export const page = zod["coerce"].number();`,
     );

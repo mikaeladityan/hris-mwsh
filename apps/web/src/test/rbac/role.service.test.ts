@@ -22,7 +22,7 @@ const role = {
     id: ROLE, slug: "produksi-staff", name: "Produksi · Staff",
     division: { id: DIV, name: "Produksi", slug: "produksi" },
     position: { id: POS, name: "Staff", slug: "staff", rank: 4, is_system: false, is_cross_division: false },
-    permissions: ["item:fg:read"], account_count: 3, created_at: ISO, updated_at: ISO,
+    permissions: ["leave:read"], account_count: 3, created_at: ISO, updated_at: ISO,
 };
 
 describe("roleService", () => {
@@ -32,7 +32,7 @@ describe("roleService", () => {
         expect(fns.roleListFn).toHaveBeenCalledWith({
             data: { query: { division_id: DIV, position_id: POS, search: "staff", page: 1, take: 20 } },
         });
-        expect(result.items[0]?.permissions).toEqual(["item:fg:read"]);
+        expect(result.items[0]?.permissions).toEqual(["leave:read"]);
     });
 
     it("detail calls roleDetailFn with the id and returns the answer as the API sent it", async () => {
@@ -50,9 +50,9 @@ describe("roleService", () => {
 
     it("updatePermissions calls roleUpdatePermissionsFn with the full key list", async () => {
         vi.mocked(fns.roleUpdatePermissionsFn).mockResolvedValueOnce(ok(role));
-        await roleService.updatePermissions(ROLE, { permissions: ["item:fg:read", "item:rm:read"] });
+        await roleService.updatePermissions(ROLE, { permissions: ["leave:read", "leave:approve"] });
         expect(fns.roleUpdatePermissionsFn).toHaveBeenCalledWith({
-            data: { params: { id: ROLE }, body: { permissions: ["item:fg:read", "item:rm:read"] } },
+            data: { params: { id: ROLE }, body: { permissions: ["leave:read", "leave:approve"] } },
         });
     });
 

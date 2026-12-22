@@ -10,12 +10,12 @@ import (
 
 func TestNormalizeSlug(t *testing.T) {
 	cases := map[string]string{
-		"  Finance  ":     "finance",
-		"Kepala  Unit":    "kepala-unit",
-		"Admin +":         "admin-",
-		"a -- b":          "a-b",
-		"Gudang (Utama)!": "gudang-utama",
-		"C-Level":         "c-level",
+		"  Finance  ":       "finance",
+		"Kepala  Unit":      "kepala-unit",
+		"Admin +":           "admin-",
+		"a -- b":            "a-b",
+		"Keuangan (Utama)!": "keuangan-utama",
+		"C-Level":           "c-level",
 	}
 	for in, want := range cases {
 		if got := normalizeSlug(in); got != want {

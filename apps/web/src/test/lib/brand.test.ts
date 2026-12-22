@@ -3,11 +3,11 @@ import { DEFAULT_BRAND_NAME, resolveBrand } from "@/lib/brand";
 
 describe("resolveBrand", () => {
     it("uses the name from the env", () => {
-        expect(resolveBrand({ VITE_BRAND_NAME: "Mandalika" })).toEqual({ name: "Mandalika" });
+        expect(resolveBrand({ VITE_BRAND_NAME: "Contoh Corp" })).toEqual({ name: "Contoh Corp" });
     });
 
     it("trims the env value", () => {
-        expect(resolveBrand({ VITE_BRAND_NAME: "  Flamboyan " })).toEqual({ name: "Flamboyan" });
+        expect(resolveBrand({ VITE_BRAND_NAME: "  Contoh Group " })).toEqual({ name: "Contoh Group" });
     });
 
     it("falls back to a neutral brand when the env is empty or blank", () => {
@@ -17,6 +17,6 @@ describe("resolveBrand", () => {
     });
 
     it("returns a frozen object", () => {
-        expect(Object.isFrozen(resolveBrand({ VITE_BRAND_NAME: "Mandalika" }))).toBe(true);
+        expect(Object.isFrozen(resolveBrand({ VITE_BRAND_NAME: "Contoh Corp" }))).toBe(true);
     });
 });

@@ -21,11 +21,11 @@ vi.mock("@/features/rbac/division/use.division", () => ({
     useDivisionTree: () => ({
         tree: [
             {
-                id: DIVISION_GUDANG,
-                name: "Gudang",
-                slug: "gudang",
+                id: DIVISION_KEUANGAN,
+                name: "Keuangan",
+                slug: "keuangan",
                 parent_id: null,
-                children: [{ id: DIVISION_QC, name: "QC", slug: "qc", parent_id: DIVISION_GUDANG, children: [], roles: [] }],
+                children: [{ id: DIVISION_HR, name: "HR", slug: "hr", parent_id: DIVISION_KEUANGAN, children: [], roles: [] }],
                 roles: [],
             },
         ],
@@ -35,13 +35,13 @@ vi.mock("@/features/rbac/division/use.division", () => ({
 
 import { ActAsGrantDialog } from "@/features/user/act-as-grant/components/act-as-grant-dialog";
 
-const DIVISION_GUDANG = "1c1f6d6a-9d62-4d09-8f43-2a8f5f0f3d22";
-const DIVISION_QC = "2d2f7e7b-8e73-4e1a-9a54-3b9f6a1a4e33";
+const DIVISION_KEUANGAN = "1c1f6d6a-9d62-4d09-8f43-2a8f5f0f3d22";
+const DIVISION_HR = "2d2f7e7b-8e73-4e1a-9a54-3b9f6a1a4e33";
 const USER = { id: "7b0b8f0e-6f43-4a53-9d0a-1f2f4a1f0c11", email: "budi@example.test", profile: { first_name: "Budi", last_name: "Santoso" } };
 const GRANT = {
     account_id: USER.id,
-    division_ids: [DIVISION_GUDANG],
-    divisions: [{ id: DIVISION_GUDANG, name: "Gudang" }],
+    division_ids: [DIVISION_KEUANGAN],
+    divisions: [{ id: DIVISION_KEUANGAN, name: "Keuangan" }],
     granted_by: "admin@example.test",
     created_at: new Date("2026-11-17T09:00:00.000Z"),
 };
@@ -98,7 +98,7 @@ describe("Atur act-as dialog", () => {
 
         renderDialog();
 
-        expect(screen.queryByText("Gudang")).toBeNull();
+        expect(screen.queryByText("Keuangan")).toBeNull();
         expect(screen.queryByRole("button", { name: "Cabut hak" })).toBeNull();
         expect((screen.getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(false);
     });
@@ -117,7 +117,7 @@ describe("Atur act-as dialog", () => {
 
         renderDialog();
 
-        expect(screen.getByText("Gudang")).toBeTruthy();
+        expect(screen.getByText("Keuangan")).toBeTruthy();
         expect(screen.getByRole("button", { name: "Cabut hak" })).toBeTruthy();
     });
 
@@ -137,7 +137,7 @@ describe("Atur act-as dialog", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-        expect(hooks.save.mutateAsync).toHaveBeenCalledWith({ division_ids: [DIVISION_GUDANG] });
+        expect(hooks.save.mutateAsync).toHaveBeenCalledWith({ division_ids: [DIVISION_KEUANGAN] });
     });
 
     it("maps a 409 DIVISION_HIDDEN to the Divisi field and stays open (AC3, ASSUMPTION A4)", async () => {
