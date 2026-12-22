@@ -35,6 +35,8 @@ const (
 	OutcomeApproved   = "APPROVED"
 	OutcomeRejected   = "REJECTED"
 	OutcomeExpired    = "EXPIRED"
+	OutcomeCancelled  = "CANCELLED"
+	OutcomeEscalated  = "ESCALATED"
 )
 
 // DecisionNotifier queues the notification of a decision (BR17) with the transaction of the decision, so the
@@ -45,15 +47,18 @@ type DecisionNotifier interface {
 }
 
 // ChangeAdvancedEvent is what the notifier needs. MakerID is empty for a SYNC request, and then the holders of the
-// first step key are told (BR36). NextStep is set only for OutcomeStepOpened. ActorID is empty for OutcomeExpired.
+// first step key are told (BR36). NextStep is set only for OutcomeStepOpened. WaitingStep is the step that waited
+// when the request was cancelled (OutcomeCancelled) or that passed its time limit (OutcomeEscalated). ActorID is
+// empty for OutcomeExpired and OutcomeEscalated.
 type ChangeAdvancedEvent struct {
-	ChangeID   string
-	CalendarID string
-	CompanyID  string
-	MakerID    string
-	Outcome    string
-	ActorID    string
-	NextStep   *ChangeStep
+	ChangeID    string
+	CalendarID  string
+	CompanyID   string
+	MakerID     string
+	Outcome     string
+	ActorID     string
+	NextStep    *ChangeStep
+	WaitingStep *ChangeStep
 }
 
 // WithDecisionNotifier sets the notifier of decisions and returns the service.
@@ -224,18 +229,32 @@ func (s *Service) endChange(ctx context.Context, q *store.Queries, id string, st
 }
 
 func (s *Service) notifyAdvanced(ctx context.Context, tx pgx.Tx, d decision, outcome, actorID string, next *ChangeStep) error {
+	return s.sendAdvanced(ctx, tx, ChangeAdvancedEvent{
+		ChangeID: d.header.ID, CalendarID: d.header.CalendarID, CompanyID: d.header.CompanyID, MakerID: d.makerID(),
+		Outcome: outcome, ActorID: actorID, NextStep: next,
+	})
+}
+
+func (s *Service) sendAdvanced(ctx context.Context, tx pgx.Tx, event ChangeAdvancedEvent) error {
 	if s.decisions == nil {
 		return nil
 	}
-	event := ChangeAdvancedEvent{
-		ChangeID: d.header.ID, CalendarID: d.header.CalendarID, CompanyID: d.header.CompanyID, MakerID: d.makerID(),
-		Outcome: outcome, ActorID: actorID, NextStep: next,
-	}
 	if err := s.decisions.ChangeAdvanced(ctx, tx, event); err != nil {
-		return fmt.Errorf("queue the %s notification: %w", strings.ToLower(outcome), err)
+		return fmt.Errorf("queue the %s notification: %w", strings.ToLower(event.Outcome), err)
 	}
 	return nil
 }
+
+// logActivity writes the activity line of a decision. A job has no request user: its line names the system (BR20).
+func (s *Service) logActivity(ctx context.Context, tx pgx.Tx, description string) error {
+	if _, ok := auth.UserFrom(ctx); ok {
+		return s.activity.LogTx(ctx, tx, activity.Update, description)
+	}
+	return s.activity.LogAsTx(ctx, tx, systemActor, "", activity.Update, description)
+}
+
+// systemActor is the name in the activity log of a change that no person made, such as an expiry by the job.
+const systemActor = "system"
 
 // ApproveChange approves the step that waits now (api.md endpoint 11). At an earlier step it takes the request row
 // and the step rows, closes the step, and opens the next one. At the last step it takes the calendar lock first, then
@@ -365,7 +384,7 @@ func (s *Service) expire(ctx context.Context, tx pgx.Tx, q *store.Queries, d dec
 	if err := s.notifyAdvanced(ctx, tx, d, OutcomeExpired, "", nil); err != nil {
 		return err
 	}
-	return s.activity.LogTx(ctx, tx, activity.Update, fmt.Sprintf("Calendar change expired at the final approval for %q", d.header.CalendarName))
+	return s.logActivity(ctx, tx, fmt.Sprintf("Calendar change expired for %q", d.header.CalendarName))
 }
 
 // RejectChange rejects the request at the step that waits now (api.md endpoint 12). The decision of any step ends
@@ -440,6 +459,18 @@ func (s *Service) CancelChange(ctx context.Context, id string) (Change, error) {
 		if status != store.CalendarChangeStatusPENDING {
 			return httpx.Conflict("Permintaan sudah tidak menunggu keputusan", codeNotPending, nil)
 		}
+		// The step that waits is read before it is skipped: the holders of its key hear of the cancel (BR17).
+		current, err := readChange(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		var waiting *ChangeStep
+		for i := range current.Steps {
+			if current.Steps[i].Status == string(store.CalendarStepStatusWAITING) {
+				waiting = &current.Steps[i]
+				break
+			}
+		}
 		if err := q.CloseOpenChangeSteps(ctx, store.CloseOpenChangeStepsParams{Status: store.CalendarStepStatusSKIPPED, ChangeID: id}); err != nil {
 			return fmt.Errorf("skip steps of %s: %w", id, err)
 		}
@@ -447,6 +478,12 @@ func (s *Service) CancelChange(ctx context.Context, id string) (Change, error) {
 			return err
 		}
 		if out, err = readChange(ctx, q, id); err != nil {
+			return err
+		}
+		if err := s.sendAdvanced(ctx, tx, ChangeAdvancedEvent{
+			ChangeID: id, CalendarID: header.CalendarID, CompanyID: header.CompanyID, MakerID: header.MakerAccountID.String,
+			Outcome: OutcomeCancelled, ActorID: user.ID, WaitingStep: waiting,
+		}); err != nil {
 			return err
 		}
 		return s.activity.LogTx(ctx, tx, activity.Update, fmt.Sprintf("Calendar change cancelled for %q", header.CalendarName))

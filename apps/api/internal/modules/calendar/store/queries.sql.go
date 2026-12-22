@@ -239,6 +239,47 @@ func (q *Queries) EndEntryScopes(ctx context.Context, entryID string) error {
 	return err
 }
 
+const escalateChangeStep = `-- name: EscalateChangeStep :execrows
+UPDATE calendar_change_steps s
+SET escalated_at = $1, updated_at = now()
+WHERE s.change_id = $2 AND s.step_order = $3 AND s.status = 'WAITING'
+  AND s.escalated_at IS NULL AND s.escalation_permission IS NOT NULL
+  AND s.due_at IS NOT NULL AND s.due_at <= $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM calendar_change_steps e WHERE e.change_id = s.change_id AND e.step_order < s.step_order AND e.status = 'WAITING')
+  AND EXISTS (SELECT 1 FROM calendar_changes c WHERE c.id = s.change_id AND c.status = 'PENDING')
+`
+
+type EscalateChangeStepParams struct {
+	EscalatedAt pgtype.Timestamptz
+	ChangeID    string
+	StepOrder   int16
+}
+
+// The conditional update of the escalation (D12, J03): it touches a row only when the step is the current WAITING step
+// of a PENDING request, has an escalation key, is past its due time, and was not escalated before. A rerun touches 0 rows.
+func (q *Queries) EscalateChangeStep(ctx context.Context, arg EscalateChangeStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, escalateChangeStep, arg.EscalatedAt, arg.ChangeID, arg.StepOrder)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getAccountDisplayName = `-- name: GetAccountDisplayName :one
+SELECT COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email)::text AS name
+FROM accounts a
+LEFT JOIN users u ON u.account_id = a.id AND u.deleted_at IS NULL
+WHERE a.id = $1
+`
+
+// The name of an account for a notification text: the user name, else the email.
+func (q *Queries) GetAccountDisplayName(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountDisplayName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const getCalendarDetailRow = `-- name: GetCalendarDetailRow :one
 SELECT c.id, c.company_id, co.legal_name AS company_name, c.name, c.is_default, c.follows_source, c.active,
        (SELECT count(*) FROM calendar_location_assignments a
@@ -462,6 +503,34 @@ func (q *Queries) GetCompanyID(ctx context.Context, id string) (string, error) {
 	var id_2 string
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const getEffectiveTemplateVersion = `-- name: GetEffectiveTemplateVersion :one
+
+SELECT title, body
+FROM template_versions
+WHERE template_key = $1 AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR effective_to > $2::date)
+LIMIT 1
+`
+
+type GetEffectiveTemplateVersionParams struct {
+	TemplateKey string
+	OnDate      pgtype.Date
+}
+
+type GetEffectiveTemplateVersionRow struct {
+	Title string
+	Body  string
+}
+
+// Jobs and notifications (BR17, BR18, BR39) ------------------------------------------------------------------
+// The notification template text that is in force on the business day (Settings BR24, BR25).
+func (q *Queries) GetEffectiveTemplateVersion(ctx context.Context, arg GetEffectiveTemplateVersionParams) (GetEffectiveTemplateVersionRow, error) {
+	row := q.db.QueryRow(ctx, getEffectiveTemplateVersion, arg.TemplateKey, arg.OnDate)
+	var i GetEffectiveTemplateVersionRow
+	err := row.Scan(&i.Title, &i.Body)
+	return i, err
 }
 
 const getLocationRow = `-- name: GetLocationRow :one
@@ -1393,6 +1462,54 @@ func (q *Queries) ListEntriesOfCalendar(ctx context.Context, arg ListEntriesOfCa
 			&i.CreatedByChangeID,
 			&i.CancelledByChangeID,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiryCandidates = `-- name: ListExpiryCandidates :many
+SELECT c.id, c.calendar_id, cal.company_id
+FROM calendar_changes c
+JOIN calendars cal ON cal.id = c.calendar_id
+WHERE c.status = 'PENDING' AND c.id > $1::text
+  AND EXISTS (
+      SELECT 1 FROM calendar_change_items i
+      LEFT JOIN calendar_entries e ON e.id = i.entry_id
+      WHERE i.change_id = c.id AND (i.entry_date <= $2::date OR e.entry_date <= $2::date))
+ORDER BY c.id ASC
+LIMIT $3
+`
+
+type ListExpiryCandidatesParams struct {
+	AfterID   string
+	Horizon   pgtype.Date
+	BatchSize int32
+}
+
+type ListExpiryCandidatesRow struct {
+	ID         string
+	CalendarID string
+	CompanyID  string
+}
+
+// The PENDING requests, in id order after `after_id`, that have an item date on or before the horizon. The horizon is
+// the day after the UTC date, the latest local date of any zone, so the list holds every request that may have begun
+// in some zone. The job checks the real zones under the locks.
+func (q *Queries) ListExpiryCandidates(ctx context.Context, arg ListExpiryCandidatesParams) ([]ListExpiryCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listExpiryCandidates, arg.AfterID, arg.Horizon, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpiryCandidatesRow{}
+	for rows.Next() {
+		var i ListExpiryCandidatesRow
+		if err := rows.Scan(&i.ID, &i.CalendarID, &i.CompanyID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -35,7 +35,7 @@ func submitLimiter(d deps.Deps) middleware.RateLimitOptions {
 // No route writes an entry. An entry changes only when a change request is approved (BR3, C-AC3), so a write on
 // `/calendars/{id}/entries` is answered by the router with 405.
 func Register(mux *http.ServeMux, d deps.Deps) {
-	h := handler{svc: NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone)}
+	h := handler{svc: NewNotifyingService(d)}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware, extra ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive, perm}, extra...)

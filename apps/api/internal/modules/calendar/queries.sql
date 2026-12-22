@@ -267,6 +267,49 @@ RETURNING id;
 INSERT INTO calendar_entry_scopes (entry_id, calendar_id, entry_date, scope_key, live)
 SELECT @entry_id::text, @calendar_id::text, @entry_date::date, k, true FROM unnest(@scope_keys::text[]) AS k;
 
+-- Jobs and notifications (BR17, BR18, BR39) ------------------------------------------------------------------
+
+-- name: GetEffectiveTemplateVersion :one
+-- The notification template text that is in force on the business day (Settings BR24, BR25).
+SELECT title, body
+FROM template_versions
+WHERE template_key = @template_key AND cancelled_at IS NULL
+  AND effective_from <= @on_date::date AND (effective_to IS NULL OR effective_to > @on_date::date)
+LIMIT 1;
+
+-- name: GetAccountDisplayName :one
+-- The name of an account for a notification text: the user name, else the email.
+SELECT COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email)::text AS name
+FROM accounts a
+LEFT JOIN users u ON u.account_id = a.id AND u.deleted_at IS NULL
+WHERE a.id = @id;
+
+-- name: EscalateChangeStep :execrows
+-- The conditional update of the escalation (D12, J03): it touches a row only when the step is the current WAITING step
+-- of a PENDING request, has an escalation key, is past its due time, and was not escalated before. A rerun touches 0 rows.
+UPDATE calendar_change_steps s
+SET escalated_at = @escalated_at, updated_at = now()
+WHERE s.change_id = @change_id AND s.step_order = @step_order AND s.status = 'WAITING'
+  AND s.escalated_at IS NULL AND s.escalation_permission IS NOT NULL
+  AND s.due_at IS NOT NULL AND s.due_at <= @escalated_at::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM calendar_change_steps e WHERE e.change_id = s.change_id AND e.step_order < s.step_order AND e.status = 'WAITING')
+  AND EXISTS (SELECT 1 FROM calendar_changes c WHERE c.id = s.change_id AND c.status = 'PENDING');
+
+-- name: ListExpiryCandidates :many
+-- The PENDING requests, in id order after `after_id`, that have an item date on or before the horizon. The horizon is
+-- the day after the UTC date, the latest local date of any zone, so the list holds every request that may have begun
+-- in some zone. The job checks the real zones under the locks.
+SELECT c.id, c.calendar_id, cal.company_id
+FROM calendar_changes c
+JOIN calendars cal ON cal.id = c.calendar_id
+WHERE c.status = 'PENDING' AND c.id > @after_id::text
+  AND EXISTS (
+      SELECT 1 FROM calendar_change_items i
+      LEFT JOIN calendar_entries e ON e.id = i.entry_id
+      WHERE i.change_id = c.id AND (i.entry_date <= @horizon::date OR e.entry_date <= @horizon::date))
+ORDER BY c.id ASC
+LIMIT @batch_size;
+
 -- Worklist and detail (api.md endpoints 8 and 10) -----------------------------------------------------------
 
 -- name: ListChangeWorklist :many
