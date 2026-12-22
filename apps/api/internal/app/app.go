@@ -17,6 +17,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac"
@@ -96,6 +97,7 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	user.Register(router, d)
 	master.Register(router, d)
 	settings.Register(router, d)
+	employee.Register(router, d)
 	activitylog.Register(router, d)
 
 	root := http.NewServeMux()
