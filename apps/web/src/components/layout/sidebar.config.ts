@@ -1,4 +1,6 @@
 import {
+  Contact,
+  FileClock,
   Home,
   History,
   Users,
@@ -56,6 +58,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   },
   // Own-account pages (Profil Saya, Daftar Alamat) live in the profile menu
   // (`account-menu-items.tsx`), not in a sidebar group (DS-L06).
+  {
+    label: "Karyawan",
+    items: [
+      { title: "Daftar Karyawan", url: "/employees", icon: Contact, perm: PERMISSIONS.employee.read },
+      { title: "Kontrak Segera Habis", url: "/contracts/expiring", icon: FileClock, perm: PERMISSIONS.employee.read },
+    ],
+  },
   {
     label: "Administrasi",
     items: [
