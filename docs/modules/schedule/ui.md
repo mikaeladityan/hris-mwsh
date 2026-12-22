@@ -22,7 +22,7 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Roster create | Side panel `Buat Roster`: location, first day of the period, "salin dari minggu sebelumnya" | Three fields |
 | Roster board | Object page with a week × employee grid (user Q9), not a list | The task is to fill cells of one store week |
 | Board save | One `Simpan Draft` button saves the whole week (user D4). Edits stay local until then. An unsaved-changes guard asks before leaving (DS-O05) | Atomic save, one row version (D12) |
-| Board primary action | One primary per state: DRAFT `Simpan Draft`, SUBMITTED `Setujui`, APPROVED `Kunci`, LOCKED none | DS-B01; the state decides |
+| Board primary action | One primary per state and per edit status. DRAFT with unsaved changes: `Simpan Draft` is primary and `Ajukan` is disabled with the reason "Simpan perubahan dulu". DRAFT without unsaved changes: `Ajukan` is primary and `Simpan Draft` is secondary and disabled. SUBMITTED `Setujui`, APPROVED `Kunci`, LOCKED none | DS-B01; the state and the edit status decide (review s2-F1) |
 | Findings | A panel under the grid: BLOCK first, then WARN, each row names the employee, the date, and the rule | The user decides from the facts |
 | Submit with WARN | `Dialog` with one required reason field per fired WARN rule | BR15 |
 | Lock | `ConfirmDialog` (irreversible: only a revision changes it) | DS-M03 |
@@ -64,9 +64,11 @@ flowchart LR
   AC --> PR["Profil Saya, Alamat, Ubah Password, Pemberitahuan Privasi"]
   AC -->|"Buka Backoffice (if allowed)"| BO
   BO -->|"Buka Aplikasi Karyawan (if employee_id)"| ME
+  OM["old backoffice /me"] -->|"with employee_id"| AC
+  OM -->|"without employee_id"| BA["/account"]
 ```
 
-Entry point of an employee: the login landing of BR26. An account without `employee_id` opens the same profile components at `/account/*` in the backoffice layout (BR30). `/me/announcements` and `/me/privacy-notice` belong to other pipelines ([ADR 0039](../../architecture/0039-employee-shell-minimal.md)).
+Entry point of an employee: the login landing of BR26. An account without `employee_id` opens the same profile components at `/account/*` in the backoffice layout (BR30). The URL `/me` is one path: with `employee_id` it shows the shell Akun page, without it redirects to `/account`. The bottom nav item `Akun` always opens the shell `/me`. `/me/announcements` and `/me/privacy-notice` belong to other pipelines ([ADR 0039](../../architecture/0039-employee-shell-minimal.md)).
 
 ## Screens
 
@@ -83,6 +85,7 @@ Entry point of an employee: the login landing of BR26. An account without `emplo
 | `/me` (employee shell) | Akun (hub) | overview page | none | planned |
 | `/me/address`, `/me/change-password` (employee shell) | Alamat, Ubah Password (moved components) | existing | none | planned |
 | `/account`, `/account/address`, `/account/change-password` (backoffice) | Profil Saya for an account without `employee_id` (same components) | existing | none | planned |
+| old backoffice `/me` | removed: redirect by `employee_id` (with: shell `/me`, without: `/account`) | redirect | none | planned |
 
 Sidebar (D1): group "Jadwal Kerja" with `Pola Kerja` (perm `schedule:read`), `Penetapan Pola` (`schedule:read`), `Roster Toko` (`schedule:read`). "Jadwal Saya" is not in this sidebar: the backoffice account menu gets `Jadwal Saya` and `Buka Aplikasi Karyawan` (BR28). Search aliases: "jadwal", "shift", "roster", "pola kerja". Sidebar config: `apps/web/src/components/layout/sidebar.config.ts`.
 
@@ -201,14 +204,14 @@ A Store Head sees only the location of the own placement in the location filter 
 
 ### Papan roster `/schedule/rosters/$id`
 
-Floorplan: object page. Header: location, period, revision number and kind, status pill. Key facts (at most 5): company, period, revision, status, last saved by. Footer (DRAFT): `Simpan Draft` (primary, success), `Batal`.
+Floorplan: object page. Header: location, period, revision number and kind, status pill. Key facts (at most 5): company, period, revision, status, last saved by. Footer (DRAFT): `Simpan Draft`, `Ajukan`, `Batal`. One of the first two is primary: `Simpan Draft` while unsaved changes exist, `Ajukan` when none exist (Screen design decisions).
 
 ```wireframe
 Roster: <lokasi>, <periode> | Revisi 1 | Draft @primary
 Pegawai | Sen 8 | Sel 9 | Rab 10 | Kam 11 | Jum 12 | Sab 13 | Min 14 @table
 Temuan: BLOCK dan WARN @table
 Revisi: No | Jenis | Status | Dikunci oleh @table
-Batal @muted | Simpan Draft @primary
+Batal @muted | Ajukan (aktif bila tidak ada perubahan) @primary | Simpan Draft (aktif bila ada perubahan)
 ```
 
 | Element | Data shown or sent | Action → endpoint | Permission | AC |
@@ -216,10 +219,10 @@ Batal @muted | Simpan Draft @primary
 | Header, facts | `location`, `period_start`, `period_end`, `revision_no`, `revision_kind`, `status` | `GET /api/app/schedule/rosters/{id}` | `schedule:read` | AC16 |
 | Grid | rows: employees with a placement at the location in the period, plus added employees; columns: dates with calendar badges; cell: shift code or `Libur` (select of the shifts of the roster, DRAFT only) | local edit until `Simpan Draft` | `schedule:roster:manage` | AC10, AC17 |
 | `Tambah Pegawai` | search by name or number | combobox → `GET /api/app/schedule/rosters/{id}/candidates?search` | `schedule:roster:manage` | AC46 |
-| `Simpan Draft` | whole entry set and `row_version` | `PUT /api/app/schedule/rosters/{id}/entries` | `schedule:roster:manage` | AC17, AC18 |
+| `Simpan Draft` (primary while unsaved changes exist) | whole entry set, `row_version`, `idempotency_key` | `PUT /api/app/schedule/rosters/{id}/entries` | `schedule:roster:manage` | AC17, AC18, AC62, AC64 |
 | `Salin Minggu Lalu` (in `Lainnya`) | `row_version` | replaces the saved entries of this DRAFT with the entries of the previous period (the server copies, so no unsaved cell is lost silently: the action first asks to save or discard local edits) → `POST /api/app/schedule/rosters/{id}/copy-previous`. At create, `copy_previous` does the same | `schedule:roster:manage` | AC16 |
 | Findings panel | rule code label, employee, date, severity (BLOCK, WARN), message | read with the roster; refreshed after each save | `schedule:read` | AC18–AC22 |
-| `Ajukan` | `row_version`, a reason per fired WARN rule | dialog → `POST /api/app/schedule/rosters/{id}/submit` | `schedule:roster:manage` | AC18, AC19, AC24, AC27 |
+| `Ajukan` (DRAFT, primary when nothing is unsaved, else disabled with "Simpan perubahan dulu") | `row_version`, a reason per fired WARN rule | dialog → `POST /api/app/schedule/rosters/{id}/submit` | `schedule:roster:manage` | AC18, AC19, AC24, AC27 |
 | `Kembalikan` (SUBMITTED) | reason | dialog → `POST /api/app/schedule/rosters/{id}/return` | `schedule:roster:approve` | AC23 |
 | `Setujui` (SUBMITTED, primary) | – | `POST /api/app/schedule/rosters/{id}/approve` | `schedule:roster:approve` | AC23, AC27 |
 | `Kunci` (APPROVED, primary) | – | confirm → `POST /api/app/schedule/rosters/{id}/lock` | `schedule:roster:lock` | AC24, AC41 |
@@ -266,7 +269,7 @@ Floorplan: overview page. Items: `Profil Saya`, `Alamat`, `Ubah Password`, `Pemb
 
 ### Profil Saya for an account without `employee_id` (backoffice, BR30)
 
-The same components open at `/account`, `/account/address`, `/account/change-password` in the backoffice layout. The old backoffice `/me` routes redirect by `employee_id` (AC58). The forced password change goes to `/me/change-password` with `employee_id`, else `/account/change-password` (AC59).
+The same components open at `/account`, `/account/address`, `/account/change-password` in the backoffice layout. The old backoffice `/me` route is removed. `/me` and `/me/*` redirect an account without `employee_id` to `/account` and the matching path. `/account/*` redirects an account with `employee_id` to the shell `/me/*` (AC58). The forced password change goes to `/me/change-password` with `employee_id`, else `/account/change-password` (AC59).
 
 ### Backoffice account menu delta
 
@@ -318,7 +321,7 @@ No personal data goes into a URL (FS11).
 | Pattern create and version add | `name`, `company_id`, `pattern_type`, `valid_from`, `days[]` or `shifts[]`, `substitute_start`, `substitute_end` | yes (FS10) | 409 `PATTERN_NAME_TAKEN` → name; 422 → field by path |
 | Assignment | `pattern_id`, `target_level`, `target_id`, `valid_from`, `valid_until` | yes | 409 `ASSIGNMENT_OVERLAP` → valid_from; 422 `START_BEGUN` → valid_from |
 | Roster create | `location_id`, `period_start`, `copy_previous` | yes | 409 `ROSTER_EXISTS` → location; 422 → field |
-| Entries save | `entries[]`, `row_version` | no (full replace, safe to resend) | 409 `STALE_VERSION` → page `Alert` "Roster berubah" with `Muat Ulang`; 409 `DOUBLE_ASSIGNMENT` → the cell |
+| Entries save | `entries[]`, `row_version` | yes (BR32): a retry after a lost answer returns the stored result | 422 `DUPLICATE_ENTRY` → page `Alert`; 409 `STALE_VERSION` → page `Alert` "Roster berubah" with `Muat Ulang`; 409 `DOUBLE_ASSIGNMENT` → the cell |
 | Submit | `row_version`, `warn_reasons[]` | no (state guard answers 409 on a repeat) | 422 `BLOCK_FINDINGS` → findings panel; 422 reason → field |
 | Cancel and return | `reason` | no | 422 → field |
 | Correction | `employee_id`, `work_date`, `shift_code`, `reason` | yes | 422 `CORRECTION_WINDOW` → date |
