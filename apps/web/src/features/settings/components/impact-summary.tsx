@@ -5,18 +5,30 @@ import { formatParameterValue } from "../parameter/parameter-value";
 
 const CHANGE_LABELS = { ended: "Diakhiri", replaced: "Diganti" } as const;
 
-/** The body of a "Dampak" section: the account count and the versions that the change ends or replaces (BR33). */
+/**
+ * The body of a "Dampak" section: the counts and the versions that the change ends or replaces (BR33). A division or
+ * position scope counts accounts; a company, location, employee type, or employee scope counts employees (E-AC30).
+ * A scope with neither count shows a note. Zero is a count.
+ */
 export function ImpactSummary({ impact, unit }: { impact: ResponseSettingsImpactDTO; unit: string | null }) {
-    const { account_count: accounts, affected_versions: affected } = impact;
+    const { account_count: accounts, employee_count: employees, affected_versions: affected } = impact;
+    const counts = [
+        ...(accounts === null || accounts === undefined ? [] : [`${formatNumber(accounts)} akun`]),
+        ...(employees === null || employees === undefined ? [] : [`${formatNumber(employees)} karyawan`]),
+    ];
     return (
         <div className="flex flex-col gap-3">
-            <p className="text-sm text-foreground">
-                {accounts === null ? (
-                    "Jumlah karyawan tersedia setelah modul Data Karyawan dibuat"
-                ) : (
-                    <span className="font-bold tabular-nums">{`${formatNumber(accounts)} akun`}</span>
-                )}
-            </p>
+            {counts.length === 0 ? (
+                <p className="text-sm text-foreground">Jumlah tidak tersedia untuk level ini</p>
+            ) : (
+                <ul className="flex flex-wrap gap-x-6 gap-y-1">
+                    {counts.map((count) => (
+                        <li key={count} className="text-sm font-bold tabular-nums text-foreground">
+                            {count}
+                        </li>
+                    ))}
+                </ul>
+            )}
             {affected.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Tidak ada versi yang diakhiri atau diganti.</p>
             ) : (

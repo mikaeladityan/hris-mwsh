@@ -3,7 +3,8 @@ import { ACT_AS_BLOCKED_MESSAGE } from "@/lib/api-error";
 import { setBffHandlers } from "@/lib/bff-result";
 import { jotaiStore } from "@/lib/store";
 import { errorAtom } from "@/shared/store";
-import { clearSessionAtom, endActAsAtom } from "./auth.store";
+import { CHANGE_PASSWORD_PATH } from "./auth.shell";
+import { clearSessionAtom, endActAsAtom, markPasswordChangeRequiredAtom } from "./auth.store";
 
 let registered = false;
 
@@ -24,5 +25,13 @@ export function registerAuthHandlers(): void {
     onActAsBlocked: () => jotaiStore.set(errorAtom, { message: ACT_AS_BLOCKED_MESSAGE }),
     // The BFF ended the act-as state after a 401 for its token. The shell lifecycle clears the caches and tells the user.
     onActAsEnded: () => jotaiStore.set(endActAsAtom),
+    // The API refuses every route but the password change while the flag is set (BR23). The session stays alive.
+    onPasswordChangeRequired: () => {
+      jotaiStore.set(markPasswordChangeRequiredAtom);
+      // A fixed target, and no reload when the tab is there already.
+      if (typeof window !== "undefined" && window.location.pathname !== CHANGE_PASSWORD_PATH) {
+        window.location.assign(CHANGE_PASSWORD_PATH);
+      }
+    },
   });
 }

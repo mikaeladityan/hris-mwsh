@@ -128,7 +128,8 @@ export function validateValue(schema: JsonSchema, value: unknown): ValueIssue[] 
 }
 
 /** Levels the actor may write. Without `company:access:all`, only the levels bound to one company (AC44). */
-const COMPANY_BOUND_LEVELS: readonly ScopeLevel[] = ["company", "location"];
+// An employee belongs to one company, so the level Karyawan is bound to one company too (settings/flow.md → Scope write rule).
+const COMPANY_BOUND_LEVELS: readonly ScopeLevel[] = ["company", "location", "employee"];
 
 export const isCompanyBoundLevel = (level: ScopeLevel): boolean => COMPANY_BOUND_LEVELS.includes(level);
 
@@ -146,9 +147,8 @@ export function canChangeVersion(
     );
 }
 
-/** "Karyawan" stays hidden until the Employee record module exists. */
 export function allowedScopeLevels(levels: readonly ScopeLevel[], canAccessAll: boolean): ScopeLevel[] {
-    return levels.filter((level) => level !== "employee" && (canAccessAll || isCompanyBoundLevel(level)));
+    return levels.filter((level) => canAccessAll || isCompanyBoundLevel(level));
 }
 
 /** The limits of a catalog entry as one short text: a range, one bound, the allowed values, or a dash. */

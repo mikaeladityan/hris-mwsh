@@ -1,0 +1,314 @@
+/** @vitest-environment jsdom */
+// T40: the employee object page `/employees/$id` (employee/ui.md; E-AC10, E-AC33, E-AC9 display, BR14). The real page,
+// tabs, edit panel, and status history; fakes only for the read hooks, the service call, and the router.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { Component, createElement, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { ApiClientError } from "@/lib/api-error";
+import type { ResponseEmployeeDTO, ResponseEmployeeStatusHistoryDTO } from "@/lib/contract-types";
+import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
+
+const mocks = vi.hoisted(() => ({
+    update: vi.fn(),
+    refetchDetail: vi.fn(),
+    refetchHistory: vi.fn(),
+    detail: { data: undefined as unknown, isLoading: false, isError: false, error: null as unknown },
+    history: { data: undefined as unknown, isLoading: false, isError: false },
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    Link: ({ to, children }: { to: string; children: ReactNode }) => createElement("a", { href: to }, children),
+    notFound: () => ({ isNotFound: true }),
+}));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+vi.mock("@/features/employee/employee.service", () => ({ update: mocks.update }));
+vi.mock("@/features/employee/use.employee", () => ({
+    useEmployeeDetail: () => ({ ...mocks.detail, refetch: mocks.refetchDetail }),
+    useEmployeeStatusHistory: () => ({ ...mocks.history, refetch: mocks.refetchHistory }),
+}));
+
+// The tab has its own tests (`test/organization/assignment.test.tsx`); here only the mount and its props count.
+vi.mock("@/features/organization/components/assignment-tab", () => ({
+    AssignmentTab: ({ employeeId, asOf }: { employeeId: string; asOf?: string }) =>
+        createElement("div", { "data-testid": "assignment-tab" }, `${employeeId}|${asOf ?? ""}`),
+}));
+vi.mock("@/features/organization/components/contract-tab", () => ({
+    ContractTab: ({ employeeId }: { employeeId: string }) => createElement("div", { "data-testid": "contract-tab" }, employeeId),
+}));
+
+import { EmployeeDetail } from "@/features/employee/components/employee-detail";
+
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+Element.prototype.scrollIntoView ??= () => undefined;
+
+const EMPLOYEE = {
+    id: "emp-1",
+    employee_number: "MDL202612220042",
+    company: { id: "co-1", name: "PT Maju" },
+    status: "ACTIVE",
+    full_name: "Budi Santoso",
+    preferred_name: "Budi",
+    birth_date: "1990-05-17",
+    gender: "MALE",
+    phone: "08123456789",
+    personal_email: null,
+    join_date: "2026-01-05",
+    account: { id: "acc-1", email: "budi@example.test", status: "ACTIVE" },
+    primary_assignment: null,
+    created_at: "2026-01-05T01:00:00.000Z",
+    updated_at: "2026-01-05T01:00:00.000Z",
+} as unknown as ResponseEmployeeDTO;
+
+const HISTORY = {
+    items: [
+        {
+            id: "h-2",
+            from_status: "ACTIVE",
+            to_status: "SUSPENDED",
+            reason: { id: "r-2", name: "Pelanggaran disiplin" },
+            note: "Surat peringatan 2",
+            actor_name: "Rina HR",
+            created_at: "2026-06-01T03:00:00.000Z",
+        },
+        {
+            id: "h-1",
+            from_status: "PRE_ONBOARDING",
+            to_status: "ACTIVE",
+            reason: { id: "r-1", name: "Mulai bekerja" },
+            note: null,
+            actor_name: "Sistem",
+            created_at: "2026-01-05T01:00:00.000Z",
+        },
+    ],
+} as unknown as ResponseEmployeeStatusHistoryDTO;
+
+class Boundary extends Component<{ children: ReactNode }, { caught: unknown }> {
+    state = { caught: null as unknown };
+    static getDerivedStateFromError(caught: unknown) {
+        return { caught };
+    }
+    render() {
+        return this.state.caught ? <p data-testid="caught">{JSON.stringify(this.state.caught)}</p> : this.props.children;
+    }
+}
+
+let store = createStore();
+function renderPage(options: { permissions?: string[]; tab?: "ringkasan" | "penempatan" | "kontrak" | "riwayat"; asOf?: string } = {}) {
+    const onTabChange = vi.fn();
+    store = createStore();
+    store.set(currentUserAtom, {
+        id: "me",
+        email: "me@example.test",
+        status: "ACTIVE",
+        role: "hr",
+        permissions: options.permissions ?? [PERMISSIONS.employee.read, PERMISSIONS.employee.manage],
+        profile: { first_name: "Me", last_name: null, photo: null },
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    render(
+        <QueryClientProvider client={queryClient}>
+            <JotaiProvider store={store}>
+                <Boundary>
+                    <EmployeeDetail id="emp-1" tab={options.tab} asOf={options.asOf} onTabChange={onTabChange} />
+                </Boundary>
+            </JotaiProvider>
+        </QueryClientProvider>,
+    );
+    return { onTabChange };
+}
+
+beforeEach(() => {
+    Object.assign(mocks.detail, { data: EMPLOYEE, isLoading: false, isError: false, error: null });
+    Object.assign(mocks.history, { data: HISTORY, isLoading: false, isError: false });
+    mocks.update.mockResolvedValue(EMPLOYEE);
+});
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+});
+
+describe("header and Ringkasan (E-AC1, E-AC24)", () => {
+    it("shows one h1 with the number and name, the status, the company, and a back link", () => {
+        renderPage();
+        expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["MDL202612220042 · Budi Santoso"]);
+        // "Aktif" is also the account status in the key facts, so look inside the title row.
+        expect(within(screen.getByRole("heading", { level: 1 }).parentElement!).getByText("Aktif")).toBeTruthy();
+        expect(screen.getAllByText("PT Maju").length).toBeGreaterThan(0);
+        expect(screen.getByRole("link", { name: /Daftar Karyawan/ }).getAttribute("href")).toBe("/employees");
+    });
+
+    it("shows the personal data and the account in Ringkasan, and a dash for a missing value", () => {
+        renderPage();
+        const personal = screen.getByRole("region", { name: "Data Pribadi" });
+        expect(within(personal).getByText("Budi Santoso")).toBeTruthy();
+        expect(within(personal).getByText("Laki-laki")).toBeTruthy();
+        expect(within(personal).getByText("08123456789")).toBeTruthy();
+        expect(within(personal).getByText("—")).toBeTruthy();
+        const account = screen.getByRole("region", { name: "Akun" });
+        expect(within(account).getByText("budi@example.test")).toBeTruthy();
+    });
+
+    it("mounts the Kontrak tab for the employee of the page (T43)", () => {
+        renderPage({ tab: "kontrak" });
+        expect(screen.getByTestId("contract-tab").textContent).toBe("emp-1");
+        expect(screen.queryByRole("region", { name: "Data Pribadi" })).toBeNull();
+    });
+
+    it("falls back to Ringkasan for a tab value that is unknown", () => {
+        renderPage({ tab: "lain" as never });
+        expect(screen.getByRole("region", { name: "Data Pribadi" })).toBeTruthy();
+    });
+
+    it("mounts the Penempatan tab with the as_of filter of the URL (T42)", () => {
+        renderPage({ tab: "penempatan", asOf: "2026-03-01" });
+        expect(screen.getByTestId("assignment-tab").textContent).toBe("emp-1|2026-03-01");
+        expect(screen.queryByRole("region", { name: "Data Pribadi" })).toBeNull();
+    });
+
+    it("asks the page to switch to the Penempatan tab", () => {
+        const { onTabChange } = renderPage();
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Penempatan" }), { button: 0 });
+        expect(onTabChange).toHaveBeenCalledWith("penempatan");
+    });
+});
+
+describe("Ubah Data permission and final states (E-AC10, BR7, BR21)", () => {
+    it("shows Ubah Data for an active employee and employee:manage", () => {
+        renderPage();
+        expect(screen.getByRole("button", { name: "Ubah Data" })).toBeTruthy();
+    });
+
+    it("hides Ubah Data without employee:manage", () => {
+        renderPage({ permissions: [PERMISSIONS.employee.read] });
+        expect(screen.queryByRole("button", { name: "Ubah Data" })).toBeNull();
+    });
+
+    it.each(["INACTIVE", "CANCELLED"])("hides Ubah Data for the final state %s (E-AC10)", (status) => {
+        mocks.detail.data = { ...EMPLOYEE, status };
+        renderPage();
+        expect(screen.queryByRole("button", { name: "Ubah Data" })).toBeNull();
+        expect(screen.getByRole("region", { name: "Data Pribadi" })).toBeTruthy();
+    });
+});
+
+describe("edit panel (E-AC33, E-AC3)", () => {
+    it("opens with the stored values and keeps Simpan disabled until a field changes", () => {
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Data" }));
+        const panel = screen.getByRole("dialog");
+        expect((within(panel).getByLabelText(/Nama Lengkap/) as HTMLInputElement).value).toBe("Budi Santoso");
+        expect((within(panel).getByLabelText(/Nama Panggilan/) as HTMLInputElement).value).toBe("Budi");
+        expect((within(panel).getByRole("button", { name: "Simpan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("sends only the changed preferred name and closes the panel (E-AC33)", async () => {
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Data" }));
+        const panel = screen.getByRole("dialog");
+        fireEvent.change(within(panel).getByLabelText(/Nama Panggilan/), { target: { value: "Bud" } });
+        fireEvent.click(within(panel).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
+        expect(mocks.update).toHaveBeenCalledWith("emp-1", { preferred_name: "Bud" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    it("shows a 422 detail on the named field and keeps the panel open", async () => {
+        mocks.update.mockRejectedValue(
+            new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: "phone", message: "Nomor telepon tidak valid" }] }),
+        );
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Data" }));
+        const panel = screen.getByRole("dialog");
+        fireEvent.change(within(panel).getByLabelText(/Telepon/), { target: { value: "123" } });
+        fireEvent.click(within(panel).getByRole("button", { name: "Simpan" }));
+
+        expect(await within(panel).findByText("Nomor telepon tidak valid")).toBeTruthy();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    it("shows a 422 rule answer without details as one message and keeps the panel open (DS-M)", async () => {
+        mocks.update.mockRejectedValue(new ApiClientError(422, "Karyawan sudah final", { code: "EMPLOYEE_FINAL", message: "Karyawan sudah final" }));
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Data" }));
+        const panel = screen.getByRole("dialog");
+        fireEvent.change(within(panel).getByLabelText(/Telepon/), { target: { value: "123" } });
+        fireEvent.click(within(panel).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Karyawan sudah final"));
+        // One channel: the toast. No field error and no form message in the panel.
+        expect(within(panel).queryAllByRole("alert")).toHaveLength(0);
+        expect(panel.querySelector('[aria-invalid="true"]')).toBeNull();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    it("closes without a request on Batal", () => {
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Data" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Batal" }));
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect(mocks.update).not.toHaveBeenCalled();
+    });
+});
+
+describe("tab Riwayat Status (E-AC9 display)", () => {
+    it("asks the page to switch the tab through the URL state", () => {
+        const { onTabChange } = renderPage();
+        // Radix tab triggers activate on mouse down.
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Riwayat Status" }), { button: 0 });
+        expect(onTabChange).toHaveBeenCalledWith("riwayat");
+    });
+
+    it("shows each change with the states, reason, note, actor, and a dash for no note", () => {
+        renderPage({ tab: "riwayat" });
+        const rows = screen.getAllByRole("row").slice(1);
+        expect(rows).toHaveLength(2);
+        expect(within(rows[0]!).getByText("Ditangguhkan")).toBeTruthy();
+        expect(within(rows[0]!).getByText("Pelanggaran disiplin")).toBeTruthy();
+        expect(within(rows[0]!).getByText("Surat peringatan 2")).toBeTruthy();
+        expect(within(rows[0]!).getByText("Rina HR")).toBeTruthy();
+        expect(within(rows[1]!).getByText("Sistem")).toBeTruthy();
+        expect(within(rows[1]!).getByText("—")).toBeTruthy();
+        expect(screen.queryByRole("region", { name: "Data Pribadi" })).toBeNull();
+    });
+
+    it("shows its own empty text", () => {
+        mocks.history.data = { items: [] };
+        renderPage({ tab: "riwayat" });
+        expect(screen.getByText("Belum ada riwayat status.")).toBeTruthy();
+    });
+
+    it("shows the load error with Coba Lagi", () => {
+        Object.assign(mocks.history, { data: undefined, isError: true });
+        renderPage({ tab: "riwayat" });
+        expect(screen.getByText("Gagal memuat data riwayat status. Silakan coba lagi.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.refetchHistory).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("states (BR14)", () => {
+    it("hands a 404 to the standard not-found page", () => {
+        Object.assign(mocks.detail, { data: undefined, isError: true, error: new ApiClientError(404, "Karyawan tidak ditemukan", { code: "NOT_FOUND" }) });
+        renderPage();
+        expect(screen.getByTestId("caught").textContent).toContain("isNotFound");
+    });
+
+    it("shows a retry state for another load failure", () => {
+        Object.assign(mocks.detail, { data: undefined, isError: true, error: new ApiClientError(500, "Gagal", { code: "INTERNAL_SERVER_ERROR" }) });
+        renderPage();
+        expect(screen.getByText("Gagal memuat data karyawan. Silakan coba lagi.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(mocks.refetchDetail).toHaveBeenCalledTimes(1);
+    });
+});

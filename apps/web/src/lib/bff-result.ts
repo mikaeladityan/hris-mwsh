@@ -35,6 +35,8 @@ export type BffHandlers = {
   onActAsBlocked: () => void;
   /** The BFF ended the act-as state after a 401 for the act-as token. */
   onActAsEnded: () => void;
+  /** The account must change its default password (403 `PASSWORD_CHANGE_REQUIRED`, employee BR23). The session stays. */
+  onPasswordChangeRequired?: () => void;
 };
 
 const noop = () => undefined;
@@ -68,6 +70,8 @@ export function unwrapBff<T>(result: BffResult<T>): T {
   } else if (result.status === 403 && code === "ACT_AS_BLOCKED") {
     message = ACT_AS_BLOCKED_MESSAGE;
     handlers.onActAsBlocked();
+  } else if (result.status === 403 && code === "PASSWORD_CHANGE_REQUIRED") {
+    handlers.onPasswordChangeRequired?.();
   }
   throw new ApiClientError(result.status, message, result.body);
 }

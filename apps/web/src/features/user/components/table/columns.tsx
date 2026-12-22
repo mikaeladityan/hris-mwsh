@@ -54,7 +54,7 @@ export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): Column
         accessorKey: "email",
         header: "EMAIL",
         cell: ({ row }) => {
-            const { email, profile, is_restricted } = row.original;
+            const { email, profile, is_restricted, employee_id, employee_number } = row.original;
             const name = `${profile.first_name}${profile.last_name ? ` ${profile.last_name}` : ""}`;
             return (
                 <div className="flex flex-col">
@@ -62,6 +62,13 @@ export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): Column
                         {email}
                         {is_restricted ? (
                             <Lock className="size-3 text-muted-foreground" aria-label="Akun terproteksi" />
+                        ) : null}
+                        {/* An account that an employee owns: its role and status follow the employee (BR13, E-AC23). */}
+                        {employee_id ? (
+                            <Badge variant="secondary" className="gap-1 text-[10px]">
+                                Karyawan
+                                {employee_number ? <span className="font-mono font-normal">{employee_number}</span> : null}
+                            </Badge>
                         ) : null}
                     </span>
                     <span className="text-[11px] text-muted-foreground">{name}</span>
@@ -115,10 +122,15 @@ export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): Column
         cell: ({ row }) => {
             const user = row.original;
             const canUpdate = can("user:update");
-            const canDelete = can("user:delete");
+            // The role, the status (also suspend), and the delete of an employee account answer 409 (BR13, E-AC23):
+            // the menu does not offer them. Edit profile and reset password stay.
+            const ownedByEmployee = Boolean(user.employee_id);
+            const canChangeAccess = canUpdate && !ownedByEmployee;
+            const canDelete = can("user:delete") && !ownedByEmployee;
+            const canDeleteAny = can("user:delete");
             const canStartActAs = user.can_act_as;
             const canSetGrant = isSystem && canUpdate && !user.role.is_system;
-            if (!canUpdate && !canDelete && !canStartActAs) return null;
+            if (!canUpdate && !canDeleteAny && !canStartActAs) return null;
             // is_restricted (Developer/is_system) → BE 403s every mutation, so the
             // whole action menu is locked out.
             if (user.is_restricted) {
@@ -145,11 +157,11 @@ export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): Column
                                     {canSetGrant && <DropdownMenuItem onClick={() => onAction(user, "act-as-grant")}>
                                         <UserRoundCog className="size-4" /> Atur act-as
                                     </DropdownMenuItem>}
-                                    {canSetGrant && canUpdate && <DropdownMenuSeparator />}
-                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "unsuspend")}>
+                                    {canSetGrant && canChangeAccess && <DropdownMenuSeparator />}
+                                    {canChangeAccess && <DropdownMenuItem onClick={() => onAction(user, "unsuspend")}>
                                         <ArchiveRestore className="size-4" /> Aktifkan Kembali
                                     </DropdownMenuItem>}
-                                    {canUpdate && canDelete && <DropdownMenuSeparator />}
+                                    {canChangeAccess && canDelete && <DropdownMenuSeparator />}
                                     {canDelete && <DropdownMenuItem
                                         onClick={() => onAction(user, "hard-delete")}
                                         className="text-destructive focus:text-destructive"
@@ -169,17 +181,17 @@ export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): Column
                                     {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "edit")}>
                                         <Pencil className="size-4" /> Edit Profil
                                     </DropdownMenuItem>}
-                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "role")}>
+                                    {canChangeAccess && <DropdownMenuItem onClick={() => onAction(user, "role")}>
                                         <UserCog className="size-4" /> Ganti Jabatan
                                     </DropdownMenuItem>}
-                                    {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "status")}>
+                                    {canChangeAccess && <DropdownMenuItem onClick={() => onAction(user, "status")}>
                                         <ShieldCheck className="size-4" /> Ubah Status
                                     </DropdownMenuItem>}
                                     {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "reset")}>
                                         <KeyRound className="size-4" /> Reset Password
                                     </DropdownMenuItem>}
-                                    {canUpdate && <DropdownMenuSeparator />}
-                                    {canUpdate && <DropdownMenuItem
+                                    {canChangeAccess && <DropdownMenuSeparator />}
+                                    {canChangeAccess && <DropdownMenuItem
                                         onClick={() => onAction(user, "suspend")}
                                         className="text-warning focus:text-warning"
                                     >
