@@ -29,16 +29,17 @@ Modules: [settings](../modules/settings/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-22 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
+- Main executor: claude:sonnet (Orca worker)
 - Code reviewer: codex:gpt-6-luna high
 - Review cap: 5
 - Finish: stop before push
 - Team mode: solo
 - Positions: SA=Mikael; ARC=Mikael; BE=n/a; FE=Mikael; QA=Mikael
+- GitHub tracking: tidak
 
 ## Ledger
 
