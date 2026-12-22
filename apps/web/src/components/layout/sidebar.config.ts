@@ -1,4 +1,7 @@
 import {
+  CalendarClock,
+  CalendarDays,
+  CalendarRange,
   Contact,
   Database,
   FileClock,
@@ -65,6 +68,15 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     items: [
       { title: "Daftar Karyawan", url: "/employee", icon: Contact, perm: PERMISSIONS.employee.read },
       { title: "Kontrak Segera Habis", url: "/organization/contracts/expiring", icon: FileClock, perm: PERMISSIONS.employee.read },
+    ],
+  },
+  {
+    label: "Jadwal Kerja",
+    keywords: ["jadwal", "shift", "roster", "pola kerja"],
+    items: [
+      { title: "Pola Kerja", url: "/schedule/patterns", icon: CalendarClock, perm: PERMISSIONS.schedule.read },
+      { title: "Penetapan Pola", url: "/schedule/assignments", icon: CalendarRange, perm: PERMISSIONS.schedule.read },
+      { title: "Roster Toko", url: "/schedule/rosters", icon: CalendarDays, perm: PERMISSIONS.schedule.read },
     ],
   },
   {
