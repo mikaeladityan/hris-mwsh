@@ -61,7 +61,11 @@ func TestTheOrganizationWiringReadsThePriorityFromTheSeededSettings(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SyncCatalog(t.Context(), pool, reg, catalogToday); err != nil {
+	// The first version of each value is effective today in the business zone, as in a real deployment. The handler
+	// uses the wall clock, so the test does too.
+	wib := time.FixedZone("WIB", 7*60*60)
+	y, m, d := time.Now().In(wib).Date()
+	if _, err := SyncCatalog(t.Context(), pool, reg, time.Date(y, m, d, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	h := testHandler(t, nil)
@@ -100,8 +104,9 @@ func TestTheOrganizationWiringReadsThePriorityFromTheSeededSettings(t *testing.T
 	body := `{"idempotency_key":"00000000-0000-4000-8000-000000000001","assignment_type_id":"` + item("assignment_type", "PRIMARY") +
 		`","division_id":"` + div + `","position_id":"` + pos + `","location_id":"` + location +
 		`","employee_type_id":"` + item("employee_type", "T22_EMPLOYEE_TYPE") + `","work_arrangement_id":"` + item("work_arrangement", "FULL_WFO") +
-		// The start date is the first day of the seeded value: the policy reads the value on the start date.
-		`","start_date":"2026-12-22","end_date":null,"manager_id":null}`
+		// A backdated first row (an employee who joined in 2020) starts before the first version of the Settings
+		// value. The write reads the value on the business date of the write, so it must still answer 201.
+		`","start_date":"2020-01-06","end_date":null,"manager_id":null}`
 	req := httptest.NewRequest(http.MethodPost, "/api/app/organization/employees/"+employee+"/assignments", strings.NewReader(body))
 	req.Header.Set("X-BFF-Secret", testSecret)
 	req.Header.Set("Authorization", "Bearer "+token)

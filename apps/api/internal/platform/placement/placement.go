@@ -154,7 +154,9 @@ func (w *Writer) Add(ctx context.Context, d DBTX, in AddInput) (Added, error) {
 		return Added{}, err
 	}
 
-	priority, ok, err := w.policy.Priority(ctx, d, refs.typeCode, starts)
+	// The Settings value is read on the business date of the write, not on the start date: a backdated first row
+	// starts before the first version of the value. The row stores the priority that it got.
+	priority, ok, err := w.policy.Priority(ctx, d, refs.typeCode, refs.today)
 	if err != nil {
 		return Added{}, fmt.Errorf("placement: read priority: %w", err)
 	}
