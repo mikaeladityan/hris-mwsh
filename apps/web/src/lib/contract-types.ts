@@ -190,7 +190,8 @@ export type ResponseOrganizationLookupListDTO = Schema<"ResponseOrganizationLook
 
 // ── Announcement (HR side; the employee side adds its aliases in part B) ──
 export type AnnouncementVersionStatus = Schema<"AnnouncementVersionStatus">;
-export type ResponseAnnouncementListItemDTO = Schema<"ResponseAnnouncementListItem">;
+export type ResponseAnnouncementAudienceSummaryDTO = Schema<"ResponseAnnouncementAudienceSummary">;
+export type ResponseAnnouncementListItemDTO =Schema<"ResponseAnnouncementListItem">;
 export type ResponseAnnouncementListDTO = Schema<"ResponseAnnouncementList">;
 export type RequestAnnouncementCreateDTO = Schema<"RequestAnnouncementCreate">;
 export type RequestAnnouncementUpdateDTO = Schema<"RequestAnnouncementUpdate">;

@@ -5,6 +5,12 @@ import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const router = vi.hoisted(() => ({ search: {} as Record<string, unknown>, navigate: vi.fn() }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => router.navigate,
+  useSearch: () => router.search,
+}));
 vi.mock("@/features/announcement/announcement.service", () => ({
   list: vi.fn(),
   detail: vi.fn(),
@@ -21,7 +27,9 @@ import {
   useAnnouncementDetail,
   useAnnouncementFormConfig,
   useAnnouncementList,
+  useAnnouncementQuery,
   useAnnouncementRecipients,
+  useAnnouncementTableState,
   useAnnouncementVersion,
   useAudienceCount,
   useEmployeeLookup,
@@ -50,7 +58,57 @@ function makeWrapper(permissions: string[]) {
   return { store, qc, wrapper };
 }
 
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+  vi.resetAllMocks();
+  router.search = {};
+});
+
+describe("useAnnouncementTableState (FD04, AC36)", () => {
+  it("reads the URL with the defaults page 1 and take 25", () => {
+    router.search = { status: "DRAFT", company_id: "co-1", sortBy: "title", sortOrder: "asc" };
+    const { wrapper } = makeWrapper([PERMISSIONS.announcement.read]);
+    const { result } = renderHook(() => useAnnouncementTableState(), { wrapper });
+    expect(result.current.queryParams).toEqual({
+      take: 25,
+      page: 1,
+      status: "DRAFT",
+      company_id: "co-1",
+      sortBy: "title",
+      sortOrder: "asc",
+    });
+    expect(result.current.page).toBe(1);
+    expect(result.current.take).toBe(25);
+  });
+
+  it("a filter or sort change resets the page to 1; a page change keeps the filters", () => {
+    const { wrapper } = makeWrapper([PERMISSIONS.announcement.read]);
+    const { result } = renderHook(() => useAnnouncementTableState(), { wrapper });
+    const apply = (call: number) => {
+      const options = router.navigate.mock.calls[call]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
+      return options.search({ status: "DRAFT", page: 4 });
+    };
+    result.current.setStatus("PUBLISHED");
+    result.current.setCompany("co-1");
+    result.current.setSort("title", "desc");
+    result.current.setPage(2);
+    expect(apply(0)).toEqual({ status: "PUBLISHED", page: 1 });
+    expect(apply(1)).toEqual({ status: "DRAFT", company_id: "co-1", page: 1 });
+    expect(apply(2)).toEqual({ status: "DRAFT", sortBy: "title", sortOrder: "desc", page: 1 });
+    expect(apply(3)).toEqual({ status: "DRAFT", page: 2 });
+  });
+
+  it("useAnnouncementQuery derives items and total and never fetches without announcement:read", async () => {
+    vi.mocked(announcementService.list).mockResolvedValue({ items: [{ id: "a1" }], total: 7 } as never);
+    const denied = makeWrapper([PERMISSIONS.announcement.manage]);
+    renderHook(() => useAnnouncementQuery({}), { wrapper: denied.wrapper });
+    expect(announcementService.list).not.toHaveBeenCalled();
+
+    const { wrapper } = makeWrapper([PERMISSIONS.announcement.read]);
+    const { result } = renderHook(() => useAnnouncementQuery({}), { wrapper });
+    await waitFor(() => expect(result.current.total).toBe(7));
+    expect(result.current.items).toEqual([{ id: "a1" }]);
+  });
+});
 
 describe("READ hooks wait for announcement:read (L073; the API RequirePerm decides)", () => {
   it("useAnnouncementList loads the page with the URL filters (AC36)", async () => {
