@@ -52,7 +52,7 @@ apps/api/src/test/lib/csv.test.ts | dropped: the CSV import code has no caller i
 apps/api/src/test/lib/document-file.test.ts | dropped: the document file check has no caller in the kept modules and the Go API does not carry it
 apps/api/src/test/lib/get.file.test.ts | dropped: the upload reader has no caller in the kept modules; the Go modules read multipart with their own body limits (TestUploadPhotoRefusesABadFileWith422AndStoresNothing)
 apps/api/src/test/lib/idempotency.test.ts | dropped: the helper has no caller in the kept modules and the Go API does not carry it
-apps/api/src/test/lib/image.test.ts | internal/modules/me: TestCheckImageAcceptsRealJPEGPNGAndWebP, TestUploadPhotoFitsInside512WithoutChangingTheRatio, TestUploadPhotoDoesNotEnlargeASmallImage, TestUploadPhotoStoresAJPEGForEverySourceFormat
+apps/api/src/test/lib/image.test.ts | internal/modules/me: TestCheckImageAcceptsRealJPEGPNGAndWebP, TestUploadPhotoFitsInside512WithoutChangingTheRatio, TestUploadPhotoDoesNotEnlargeASmallImage, TestUploadPhotoStoresALossyWebPForEverySourceFormat
 apps/api/src/test/lib/import.cache.test.ts | dropped: the import cache has no caller in the kept modules and the Go API does not carry it
 apps/api/src/test/lib/log-text.test.ts | internal/modules/user: TestGrantLogLines
 apps/api/src/test/lib/logger.test.ts | internal/platform/logging: TestNewWritesJSONAtTheConfiguredLevel, TestUnknownLevelMeansInfo

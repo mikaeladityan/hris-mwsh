@@ -43,7 +43,7 @@ Seed helpers (`ResetAccessData`, `SeedDivision`, `SeedPosition`, `SeedRole`, `Se
 `apps/api/internal/platform/db/dbtest/seed.go` insert the common rows. SQL, constraints, locks, and transactions are tested for real. A fake database tests the fake.
 
 - A fake is for external IO only: `deps.Storage` (a fake that keeps objects in memory and records calls), and the clock (`deps.Deps.Now`).
-- Setup: `.env.test` names the template database and the base Redis index; `bun run --cwd apps/api test:setup` migrates the template. Start the test Redis on port 6380 (`AGENTS.md` → Local setup).
+- Setup: `.env.test` names the template database and the base Redis index; `bun run --cwd apps/api test:setup` migrates the template. Start the test Redis on port 6380 with `--databases 64` (`backend-testing` → Environment and isolation).
 - Never point a test at the development database.
 
 ## T05 — Never game the gate

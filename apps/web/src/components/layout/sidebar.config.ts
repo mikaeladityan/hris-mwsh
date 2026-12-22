@@ -1,5 +1,6 @@
 import {
   Contact,
+  Database,
   FileClock,
   Home,
   History,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
+import { MASTER_DATA_GROUPS } from "@/features/settings/master-data/master-data.groups";
 
 /** Opens /settings (Struktur Organisasi). Same keys as BE READ_ANY (spec §8). */
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [...RBAC_READ_PERMISSIONS];
@@ -82,11 +84,23 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: SYSTEM_ADMIN_PERMS,
       },
       {
+        title: "Data Master",
+        icon: Database,
+        perm: PERMISSIONS.masterData.manage,
+        // One submenu per group (BR39). It opens the first tab; the other tabs keep it active.
+        items: MASTER_DATA_GROUPS.map(({ title, tabs: [first, ...rest] }) => ({
+          title,
+          url: first.to,
+          match: rest.map((tab) => tab.to),
+          keywords: [first, ...rest].map((tab) => tab.label),
+        })),
+      },
+      {
         title: "Pengaturan",
         url: "/system-settings",
         keywords: ["pengaturan", "system"],
         icon: SlidersHorizontal,
-        perm: [PERMISSIONS.settings.read, PERMISSIONS.masterData.manage],
+        perm: PERMISSIONS.settings.read,
       },
       {
         title: "Log Aktivitas",

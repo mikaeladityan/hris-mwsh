@@ -16,6 +16,8 @@ import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationEmployeeIndexRouteImport } from './app/(application)/employee/index'
 import { Route as applicationEmployeeNewRouteImport } from './app/(application)/employee/new'
+import { Route as applicationMasterDataListRouteImport } from './app/(application)/master-data/$list'
+import { Route as applicationMasterDataContractTypesRouteImport } from './app/(application)/master-data/contract-types'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
@@ -29,8 +31,6 @@ import { Route as applicationMeChangePasswordIndexRouteImport } from './app/(app
 import { Route as applicationOrganizationContractsExpiringRouteImport } from './app/(application)/organization/contracts/expiring'
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
 import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
-import { Route as applicationSystemSettingsMasterDataListRouteImport } from './app/(application)/system-settings/master-data/$list'
-import { Route as applicationSystemSettingsMasterDataContractTypesRouteImport } from './app/(application)/system-settings/master-data/contract-types'
 import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
 import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
 import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
@@ -81,6 +81,18 @@ const applicationEmployeeNewRoute = applicationEmployeeNewRouteImport.update({
   path: '/employee/new',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const applicationMasterDataListRoute =
+  applicationMasterDataListRouteImport.update({
+    id: '/master-data/$list',
+    path: '/master-data/$list',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMasterDataContractTypesRoute =
+  applicationMasterDataContractTypesRouteImport.update({
+    id: '/master-data/contract-types',
+    path: '/master-data/contract-types',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationMeIndexRoute = applicationMeIndexRouteImport.update({
   id: '/me/',
   path: '/me/',
@@ -153,18 +165,6 @@ const applicationSystemSettingsApprovalsChangeIdRoute =
   applicationSystemSettingsApprovalsChangeIdRouteImport.update({
     id: '/approvals/$changeId',
     path: '/approvals/$changeId',
-    getParentRoute: () => applicationSystemSettingsRouteRoute,
-  } as any)
-const applicationSystemSettingsMasterDataListRoute =
-  applicationSystemSettingsMasterDataListRouteImport.update({
-    id: '/master-data/$list',
-    path: '/master-data/$list',
-    getParentRoute: () => applicationSystemSettingsRouteRoute,
-  } as any)
-const applicationSystemSettingsMasterDataContractTypesRoute =
-  applicationSystemSettingsMasterDataContractTypesRouteImport.update({
-    id: '/master-data/contract-types',
-    path: '/master-data/contract-types',
     getParentRoute: () => applicationSystemSettingsRouteRoute,
   } as any)
 const applicationSystemSettingsParametersIndexRoute =
@@ -247,6 +247,8 @@ export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/employee/new': typeof applicationEmployeeNewRoute
+  '/master-data/$list': typeof applicationMasterDataListRoute
+  '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
@@ -257,8 +259,6 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
-  '/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
-  '/system-settings/master-data/contract-types': typeof applicationSystemSettingsMasterDataContractTypesRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
@@ -281,6 +281,8 @@ export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/employee/new': typeof applicationEmployeeNewRoute
+  '/master-data/$list': typeof applicationMasterDataListRoute
+  '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
@@ -291,8 +293,6 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
-  '/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
-  '/system-settings/master-data/contract-types': typeof applicationSystemSettingsMasterDataContractTypesRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
   '/employee/import': typeof applicationEmployeeImportIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
@@ -318,6 +318,8 @@ export interface FileRoutesById {
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/employee/new': typeof applicationEmployeeNewRoute
+  '/(application)/master-data/$list': typeof applicationMasterDataListRoute
+  '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
@@ -328,8 +330,6 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
-  '/(application)/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
-  '/(application)/system-settings/master-data/contract-types': typeof applicationSystemSettingsMasterDataContractTypesRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/(application)/employee/import/': typeof applicationEmployeeImportIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
@@ -355,6 +355,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/employee/new'
+    | '/master-data/$list'
+    | '/master-data/contract-types'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/activity-log/'
@@ -365,8 +367,6 @@ export interface FileRouteTypes {
     | '/user/'
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
-    | '/system-settings/master-data/$list'
-    | '/system-settings/master-data/contract-types'
     | '/employee/$id/'
     | '/employee/import/'
     | '/me/address/'
@@ -389,6 +389,8 @@ export interface FileRouteTypes {
     | '/login'
     | '/'
     | '/employee/new'
+    | '/master-data/$list'
+    | '/master-data/contract-types'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/activity-log'
@@ -399,8 +401,6 @@ export interface FileRouteTypes {
     | '/user'
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
-    | '/system-settings/master-data/$list'
-    | '/system-settings/master-data/contract-types'
     | '/employee/$id'
     | '/employee/import'
     | '/me/address'
@@ -425,6 +425,8 @@ export interface FileRouteTypes {
     | '/(auth)/login'
     | '/(application)/'
     | '/(application)/employee/new'
+    | '/(application)/master-data/$list'
+    | '/(application)/master-data/contract-types'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/(application)/activity-log/'
@@ -435,8 +437,6 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(application)/organization/contracts/expiring'
     | '/(application)/system-settings/approvals/$changeId'
-    | '/(application)/system-settings/master-data/$list'
-    | '/(application)/system-settings/master-data/contract-types'
     | '/(application)/employee/$id/'
     | '/(application)/employee/import/'
     | '/(application)/me/address/'
@@ -512,6 +512,20 @@ declare module '@tanstack/react-router' {
       path: '/employee/new'
       fullPath: '/employee/new'
       preLoaderRoute: typeof applicationEmployeeNewRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master-data/$list': {
+      id: '/(application)/master-data/$list'
+      path: '/master-data/$list'
+      fullPath: '/master-data/$list'
+      preLoaderRoute: typeof applicationMasterDataListRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master-data/contract-types': {
+      id: '/(application)/master-data/contract-types'
+      path: '/master-data/contract-types'
+      fullPath: '/master-data/contract-types'
+      preLoaderRoute: typeof applicationMasterDataContractTypesRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/me/': {
@@ -605,20 +619,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSystemSettingsApprovalsChangeIdRouteImport
       parentRoute: typeof applicationSystemSettingsRouteRoute
     }
-    '/(application)/system-settings/master-data/$list': {
-      id: '/(application)/system-settings/master-data/$list'
-      path: '/master-data/$list'
-      fullPath: '/system-settings/master-data/$list'
-      preLoaderRoute: typeof applicationSystemSettingsMasterDataListRouteImport
-      parentRoute: typeof applicationSystemSettingsRouteRoute
-    }
-    '/(application)/system-settings/master-data/contract-types': {
-      id: '/(application)/system-settings/master-data/contract-types'
-      path: '/master-data/contract-types'
-      fullPath: '/system-settings/master-data/contract-types'
-      preLoaderRoute: typeof applicationSystemSettingsMasterDataContractTypesRouteImport
-      parentRoute: typeof applicationSystemSettingsRouteRoute
-    }
     '/(application)/system-settings/parameters/': {
       id: '/(application)/system-settings/parameters/'
       path: '/parameters'
@@ -709,8 +709,6 @@ declare module '@tanstack/react-router' {
 interface applicationSystemSettingsRouteRouteChildren {
   applicationSystemSettingsIndexRoute: typeof applicationSystemSettingsIndexRoute
   applicationSystemSettingsApprovalsChangeIdRoute: typeof applicationSystemSettingsApprovalsChangeIdRoute
-  applicationSystemSettingsMasterDataListRoute: typeof applicationSystemSettingsMasterDataListRoute
-  applicationSystemSettingsMasterDataContractTypesRoute: typeof applicationSystemSettingsMasterDataContractTypesRoute
   applicationSystemSettingsApprovalsIndexRoute: typeof applicationSystemSettingsApprovalsIndexRoute
   applicationSystemSettingsParametersIndexRoute: typeof applicationSystemSettingsParametersIndexRoute
   applicationSystemSettingsTemplatesIndexRoute: typeof applicationSystemSettingsTemplatesIndexRoute
@@ -728,10 +726,6 @@ const applicationSystemSettingsRouteRouteChildren: applicationSystemSettingsRout
     applicationSystemSettingsIndexRoute: applicationSystemSettingsIndexRoute,
     applicationSystemSettingsApprovalsChangeIdRoute:
       applicationSystemSettingsApprovalsChangeIdRoute,
-    applicationSystemSettingsMasterDataListRoute:
-      applicationSystemSettingsMasterDataListRoute,
-    applicationSystemSettingsMasterDataContractTypesRoute:
-      applicationSystemSettingsMasterDataContractTypesRoute,
     applicationSystemSettingsApprovalsIndexRoute:
       applicationSystemSettingsApprovalsIndexRoute,
     applicationSystemSettingsParametersIndexRoute:
@@ -763,6 +757,8 @@ interface applicationRouteRouteChildren {
   applicationSystemSettingsRouteRoute: typeof applicationSystemSettingsRouteRouteWithChildren
   applicationIndexRoute: typeof applicationIndexRoute
   applicationEmployeeNewRoute: typeof applicationEmployeeNewRoute
+  applicationMasterDataListRoute: typeof applicationMasterDataListRoute
+  applicationMasterDataContractTypesRoute: typeof applicationMasterDataContractTypesRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
   applicationEmployeeIndexRoute: typeof applicationEmployeeIndexRoute
   applicationMeIndexRoute: typeof applicationMeIndexRoute
@@ -783,6 +779,9 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationSystemSettingsRouteRouteWithChildren,
   applicationIndexRoute: applicationIndexRoute,
   applicationEmployeeNewRoute: applicationEmployeeNewRoute,
+  applicationMasterDataListRoute: applicationMasterDataListRoute,
+  applicationMasterDataContractTypesRoute:
+    applicationMasterDataContractTypesRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
   applicationEmployeeIndexRoute: applicationEmployeeIndexRoute,
   applicationMeIndexRoute: applicationMeIndexRoute,
