@@ -350,6 +350,41 @@ Kembali @muted | Ajukan @primary
 
 The page guards unsaved work (DS-O05): leaving a STAGED batch keeps it in the list (the user can continue from the batch page), so no discard dialog is needed. Message after Ajukan: toast "Batch diajukan untuk persetujuan".
 
+### Import issue messages (planned)
+
+One fixed Indonesian message per issue `code` (spec enum `EmployeeImportIssueCode`, BR28). The row table shows the column label and the message. A message never holds a cell value. The step 2 counts "Jadi INACTIVE" (`resign_count`) and, in step 3, "Nomor dari file" and "Nomor otomatis" (`file_number_count`, `auto_number_count`) come from the batch detail.
+
+| Severity | `code` | Message | AC |
+|---|---|---|---|
+| ERROR | `REQUIRED` | Wajib diisi | AC54 |
+| ERROR | `FORMULA_CHARACTER` | Tidak boleh diawali karakter rumus (=, +, -, @) | AC55 |
+| ERROR | `TOO_LONG` | Terlalu panjang | AC54 |
+| ERROR | `INVALID_VALUE` | Nilai tidak sesuai daftar yang diizinkan | AC54 |
+| ERROR | `INVALID_EMAIL` | Format email tidak valid | AC54 |
+| ERROR | `EMAIL_RESERVED_DOMAIN` | Domain email ini tidak boleh dipakai | AC88 |
+| ERROR | `EMAIL_TAKEN` | Email sudah dipakai akun lain | AC54 |
+| ERROR | `INVALID_DATE` | Tanggal harus berformat TTTT-BB-HH | AC54 |
+| ERROR | `RESIGN_BEFORE_JOIN` | Tanggal resign tidak boleh sebelum tanggal masuk | AC54 |
+| ERROR | `INVALID_PHONE` | Nomor telepon tidak valid | AC54 |
+| ERROR | `INVALID_NIK` | NIK harus 16 digit angka | AC54 |
+| ERROR | `INVALID_NUMBER_FORMAT` | Format nomor karyawan tidak valid | AC54 |
+| ERROR | `NUMBER_GENERATED_SHAPE` | Nomor karyawan menyerupai nomor otomatis | AC54 |
+| ERROR | `NUMBER_REPEATED_IN_FILE` | Nomor karyawan muncul lebih dari sekali di file | AC54 |
+| ERROR | `COMPANY_NOT_FOUND` | Perusahaan tidak ditemukan | AC54 |
+| ERROR | `DIVISION_NOT_FOUND` | Divisi tidak ditemukan | AC54 |
+| ERROR | `LOCATION_NOT_FOUND` | Lokasi tidak ditemukan | AC54 |
+| ERROR | `LOCATION_COMPANY_MISMATCH` | Lokasi bukan milik perusahaan baris ini | AC54 |
+| ERROR | `EMPLOYEE_TYPE_NOT_FOUND` | Tipe karyawan tidak ditemukan | AC54 |
+| ERROR | `WORK_ARRANGEMENT_NOT_FOUND` | Pola kerja tidak ditemukan | AC54 |
+| ERROR | `JABATAN_NOT_ASSIGNABLE` | Jabatan tidak dapat Anda berikan | AC54 |
+| ERROR | `JABATAN_CREATE_FORBIDDEN` | Anda tidak berhak membuat posisi atau jabatan baru | AC54 |
+| ERROR | `NEW_POSITION_LIMIT` | Jumlah posisi baru melebihi batas | AC54 |
+| WARNING | `NEW_POSITION` | Posisi baru akan dibuat | AC72 |
+| WARNING | `NEW_JABATAN` | Jabatan baru akan dibuat | AC72 |
+| WARNING | `VALUE_UNMAPPED` | Nilai tidak dikenali dan dikosongkan | AC72 |
+| WARNING | `MANAGER_NOT_FOUND` | Atasan tidak ditemukan; dikosongkan | AC72 |
+| WARNING | `POSSIBLE_DUPLICATE_PERSON` | Nama dan tanggal lahir sama dengan karyawan yang ada | AC72 |
+
 ### Import batches `/employee/import/batches` (planned)
 
 Floorplan: list report, paged.

@@ -1006,6 +1006,7 @@ type EmployeeCreateRequest struct {
 
 type EmployeeImportBatch struct {
 	ID                       string
+	Reference                string
 	Status                   EmployeeImportStatus
 	UploaderAccountID        string
 	UploaderName             string
@@ -1022,6 +1023,9 @@ type EmployeeImportBatch struct {
 	CreatedCount             int32
 	NewPositionCount         int32
 	NewJabatanCount          int32
+	ResignCount              int32
+	FileNumberCount          int32
+	AutoNumberCount          int32
 	WarningsAckAt            pgtype.Timestamptz
 	WarningsAckBy            pgtype.Text
 	SubmittedAt              pgtype.Timestamptz
