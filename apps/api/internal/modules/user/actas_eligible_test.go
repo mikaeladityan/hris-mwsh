@@ -45,10 +45,10 @@ func (e *env) seedCompanyActAsWorld() map[string]string {
 			dbtest.SeedActAsGrant(e.t, e.pool, id, division)
 		}
 	}
-	e.exec(`DELETE FROM account_companies`)
-	e.exec(`DELETE FROM companies`)
+	// seedWorld cleared account_companies with the accounts. Other tests leave employees that point to a company,
+	// so the companies stay and a repeated insert is a no-op.
 	for _, c := range []string{"CA", "CB"} {
-		e.exec(`INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $1::text, $1::text, now())`, c)
+		e.exec(`INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $1::text, $1::text, now()) ON CONFLICT (id) DO NOTHING`, c)
 	}
 	account("hr-a", roleHR, "CA")
 	account("hr-ab", roleHR, "CA", "CB")

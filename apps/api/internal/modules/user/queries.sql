@@ -3,15 +3,28 @@
 
 -- ── list and read ─────────────────────────────────────────────────────────────
 
+-- Company scope (ADR 0035, user BR1, BR10, BR11). Every read below takes `scope_all` and `company_ids`:
+--   scope_all  the actor holds the all-companies scope and sees every account (the developer rule stays).
+--   otherwise  an account is visible only when its list holds a company of `company_ids`, its Role holds no
+--              `company:access:all`, and its Position is not a system one. An empty `company_ids` sees nothing
+--              (fail closed, A1). The scope predicate is the same text in ListUsers, CountUsers, and GetUser.
+--   company_all    true for an account whose Role holds the all key or whose Position is a system one.
+--   company_count  the companies of the account inside the scope; the all scope counts every company.
+
 -- name: ListUsers :many
 -- One page of the user list. The actor and the developer Role are left out. `search` is a LIKE pattern
 -- that the caller escaped; NULL means no filter. The employee columns are NULL for an account with no employee
--- (employees.account_id is unique, so the join adds no row).
+-- (employees.account_id is unique, so the join adds no row). `without_company` (BR11) keeps accounts with an
+-- empty list that hold no all key and no system Position; the service never sends it for a non-all actor.
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       e.id AS employee_id, e.employee_number
+       e.id AS employee_id, e.employee_number,
+       COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
+       (SELECT count(*)::int FROM account_companies ac
+         WHERE ac.account_id = a.id
+           AND (sqlc.arg(scope_all)::boolean OR ac.company_id = ANY(sqlc.arg(company_ids)::text[]))) AS company_count
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
@@ -20,6 +33,22 @@ LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id <> sqlc.arg(actor_id)::text
   AND r.slug <> 'developer'
+  AND (
+      sqlc.arg(scope_all)::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY(sqlc.arg(company_ids)::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND (
+      NOT sqlc.arg(without_company)::boolean
+      OR (
+          NOT EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
   AND (sqlc.narg(status)::"STATUS" IS NULL OR a.status = sqlc.narg(status)::"STATUS")
   AND (sqlc.narg(role_id)::text IS NULL OR a.role_id = sqlc.narg(role_id)::text)
   AND (
@@ -32,12 +61,30 @@ ORDER BY a.created_at DESC, a.email ASC
 LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
 
 -- name: CountUsers :one
+-- The same WHERE as ListUsers, so `total` counts visible rows only (BR1, BR2).
 SELECT count(*)::int
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 WHERE a.id <> sqlc.arg(actor_id)::text
   AND r.slug <> 'developer'
+  AND (
+      sqlc.arg(scope_all)::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY(sqlc.arg(company_ids)::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND (
+      NOT sqlc.arg(without_company)::boolean
+      OR (
+          NOT EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
   AND (sqlc.narg(status)::"STATUS" IS NULL OR a.status = sqlc.narg(status)::"STATUS")
   AND (sqlc.narg(role_id)::text IS NULL OR a.role_id = sqlc.narg(role_id)::text)
   AND (
@@ -48,19 +95,32 @@ WHERE a.id <> sqlc.arg(actor_id)::text
   );
 
 -- name: GetUser :one
--- Same columns, in the same order, as ListUsers: the service converts one row type to the other.
+-- Same columns, in the same order, as ListUsers: the service converts one row type to the other. The scope
+-- predicate is the one of ListUsers: no row means "not found" for an account outside the scope (BR2).
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       e.id AS employee_id, e.employee_number
+       e.id AS employee_id, e.employee_number,
+       COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
+       (SELECT count(*)::int FROM account_companies ac
+         WHERE ac.account_id = a.id
+           AND (sqlc.arg(scope_all)::boolean OR ac.company_id = ANY(sqlc.arg(company_ids)::text[]))) AS company_count
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
-WHERE a.id = sqlc.arg(id)::text;
+WHERE a.id = sqlc.arg(id)::text
+  AND (
+      sqlc.arg(scope_all)::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY(sqlc.arg(company_ids)::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  );
 
 -- name: ListRoleOptions :many
 -- Roles in a hidden Division are left out (spec §8).

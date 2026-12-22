@@ -27,29 +27,53 @@ const countUsers = `-- name: CountUsers :one
 SELECT count(*)::int
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 WHERE a.id <> $1::text
   AND r.slug <> 'developer'
-  AND ($2::"STATUS" IS NULL OR a.status = $2::"STATUS")
-  AND ($3::text IS NULL OR a.role_id = $3::text)
   AND (
-      $4::text IS NULL
-      OR u.first_name ILIKE '%' || $4::text || '%'
-      OR u.last_name ILIKE '%' || $4::text || '%'
-      OR a.email ILIKE '%' || $4::text || '%'
+      $2::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY($3::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND (
+      NOT $4::boolean
+      OR (
+          NOT EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND ($5::"STATUS" IS NULL OR a.status = $5::"STATUS")
+  AND ($6::text IS NULL OR a.role_id = $6::text)
+  AND (
+      $7::text IS NULL
+      OR u.first_name ILIKE '%' || $7::text || '%'
+      OR u.last_name ILIKE '%' || $7::text || '%'
+      OR a.email ILIKE '%' || $7::text || '%'
   )
 `
 
 type CountUsersParams struct {
-	ActorID string
-	Status  NullSTATUS
-	RoleID  pgtype.Text
-	Search  pgtype.Text
+	ActorID        string
+	ScopeAll       bool
+	CompanyIds     []string
+	WithoutCompany bool
+	Status         NullSTATUS
+	RoleID         pgtype.Text
+	Search         pgtype.Text
 }
 
+// The same WHERE as ListUsers, so `total` counts visible rows only (BR1, BR2).
 func (q *Queries) CountUsers(ctx context.Context, arg CountUsersParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countUsers,
 		arg.ActorID,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.WithoutCompany,
 		arg.Status,
 		arg.RoleID,
 		arg.Search,
@@ -106,15 +130,33 @@ SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       e.id AS employee_id, e.employee_number
+       e.id AS employee_id, e.employee_number,
+       COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
+       (SELECT count(*)::int FROM account_companies ac
+         WHERE ac.account_id = a.id
+           AND ($1::boolean OR ac.company_id = ANY($2::text[]))) AS company_count
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
-WHERE a.id = $1::text
+WHERE a.id = $3::text
+  AND (
+      $1::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY($2::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
 `
+
+type GetUserParams struct {
+	ScopeAll   bool
+	CompanyIds []string
+	ID         string
+}
 
 type GetUserRow struct {
 	ID               string
@@ -134,11 +176,14 @@ type GetUserRow struct {
 	Whatsapp         pgtype.Text
 	EmployeeID       pgtype.Text
 	EmployeeNumber   pgtype.Text
+	CompanyAll       bool
+	CompanyCount     int32
 }
 
-// Same columns, in the same order, as ListUsers: the service converts one row type to the other.
-func (q *Queries) GetUser(ctx context.Context, id string) (GetUserRow, error) {
-	row := q.db.QueryRow(ctx, getUser, id)
+// Same columns, in the same order, as ListUsers: the service converts one row type to the other. The scope
+// predicate is the one of ListUsers: no row means "not found" for an account outside the scope (BR2).
+func (q *Queries) GetUser(ctx context.Context, arg GetUserParams) (GetUserRow, error) {
+	row := q.db.QueryRow(ctx, getUser, arg.ScopeAll, arg.CompanyIds, arg.ID)
 	var i GetUserRow
 	err := row.Scan(
 		&i.ID,
@@ -158,6 +203,8 @@ func (q *Queries) GetUser(ctx context.Context, id string) (GetUserRow, error) {
 		&i.Whatsapp,
 		&i.EmployeeID,
 		&i.EmployeeNumber,
+		&i.CompanyAll,
+		&i.CompanyCount,
 	)
 	return i, err
 }
@@ -376,38 +423,62 @@ func (q *Queries) ListRoleOptions(ctx context.Context) ([]ListRoleOptionsRow, er
 const listUsers = `-- name: ListUsers :many
 
 
+
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
-       e.id AS employee_id, e.employee_number
+       e.id AS employee_id, e.employee_number,
+       COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
+       (SELECT count(*)::int FROM account_companies ac
+         WHERE ac.account_id = a.id
+           AND ($1::boolean OR ac.company_id = ANY($2::text[]))) AS company_count
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
 LEFT JOIN employees e ON e.account_id = a.id
-WHERE a.id <> $1::text
+WHERE a.id <> $3::text
   AND r.slug <> 'developer'
-  AND ($2::"STATUS" IS NULL OR a.status = $2::"STATUS")
-  AND ($3::text IS NULL OR a.role_id = $3::text)
   AND (
-      $4::text IS NULL
-      OR u.first_name ILIKE '%' || $4::text || '%'
-      OR u.last_name ILIKE '%' || $4::text || '%'
-      OR a.email ILIKE '%' || $4::text || '%'
+      $1::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY($2::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND (
+      NOT $4::boolean
+      OR (
+          NOT EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND ($5::"STATUS" IS NULL OR a.status = $5::"STATUS")
+  AND ($6::text IS NULL OR a.role_id = $6::text)
+  AND (
+      $7::text IS NULL
+      OR u.first_name ILIKE '%' || $7::text || '%'
+      OR u.last_name ILIKE '%' || $7::text || '%'
+      OR a.email ILIKE '%' || $7::text || '%'
   )
 ORDER BY a.created_at DESC, a.email ASC
-LIMIT $6::int OFFSET $5::int
+LIMIT $9::int OFFSET $8::int
 `
 
 type ListUsersParams struct {
-	ActorID   string
-	Status    NullSTATUS
-	RoleID    pgtype.Text
-	Search    pgtype.Text
-	RowOffset int32
-	RowLimit  int32
+	ScopeAll       bool
+	CompanyIds     []string
+	ActorID        string
+	WithoutCompany bool
+	Status         NullSTATUS
+	RoleID         pgtype.Text
+	Search         pgtype.Text
+	RowOffset      int32
+	RowLimit       int32
 }
 
 type ListUsersRow struct {
@@ -428,17 +499,32 @@ type ListUsersRow struct {
 	Whatsapp         pgtype.Text
 	EmployeeID       pgtype.Text
 	EmployeeNumber   pgtype.Text
+	CompanyAll       bool
+	CompanyCount     int32
 }
 
 // Timestamps: `created_at` and `updated_at` are `timestamp` columns that hold the UTC wall clock
 // (Prisma wrote them from JS dates), so a write uses (now() AT TIME ZONE 'UTC').
 // ── list and read ─────────────────────────────────────────────────────────────
+// Company scope (ADR 0035, user BR1, BR10, BR11). Every read below takes `scope_all` and `company_ids`:
+//
+//	scope_all  the actor holds the all-companies scope and sees every account (the developer rule stays).
+//	otherwise  an account is visible only when its list holds a company of `company_ids`, its Role holds no
+//	           `company:access:all`, and its Position is not a system one. An empty `company_ids` sees nothing
+//	           (fail closed, A1). The scope predicate is the same text in ListUsers, CountUsers, and GetUser.
+//	company_all    true for an account whose Role holds the all key or whose Position is a system one.
+//	company_count  the companies of the account inside the scope; the all scope counts every company.
+//
 // One page of the user list. The actor and the developer Role are left out. `search` is a LIKE pattern
 // that the caller escaped; NULL means no filter. The employee columns are NULL for an account with no employee
-// (employees.account_id is unique, so the join adds no row).
+// (employees.account_id is unique, so the join adds no row). `without_company` (BR11) keeps accounts with an
+// empty list that hold no all key and no system Position; the service never sends it for a non-all actor.
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
 	rows, err := q.db.Query(ctx, listUsers,
+		arg.ScopeAll,
+		arg.CompanyIds,
 		arg.ActorID,
+		arg.WithoutCompany,
 		arg.Status,
 		arg.RoleID,
 		arg.Search,
@@ -470,6 +556,8 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.Whatsapp,
 			&i.EmployeeID,
 			&i.EmployeeNumber,
+			&i.CompanyAll,
+			&i.CompanyCount,
 		); err != nil {
 			return nil, err
 		}

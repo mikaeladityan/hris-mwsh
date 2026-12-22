@@ -28,6 +28,8 @@ type handler struct {
 type listQuery struct {
 	search, roleID, status string
 	page, take             int
+	// withoutCompany is the filter "Tanpa perusahaan" (user BR11).
+	withoutCompany bool
 }
 
 func intParam(name, raw string, fallback int) (int, error) {
@@ -45,7 +47,10 @@ func intParam(name, raw string, fallback int) (int, error) {
 // when the end row passes the list window (ADR 0013).
 func parseListQuery(r *http.Request) (listQuery, error) {
 	values := r.URL.Query()
-	q := listQuery{search: values.Get("search"), roleID: values.Get("role_id"), status: values.Get("status")}
+	q := listQuery{
+		search: values.Get("search"), roleID: values.Get("role_id"), status: values.Get("status"),
+		withoutCompany: values.Get("without_company") == "true", // the request validator allows true or false
+	}
 	var err error
 	if q.page, err = intParam("page", values.Get("page"), 1); err != nil {
 		return q, err
@@ -63,6 +68,9 @@ func (q listQuery) echo() contract.QueryEcho {
 		if value != "" {
 			echo[key] = value
 		}
+	}
+	if q.withoutCompany {
+		echo["without_company"] = true
 	}
 	return echo
 }
@@ -130,7 +138,7 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	result, err := listUsers(r.Context(), h.pool, user.ID, q)
+	result, err := listUsers(r.Context(), h.pool, user, q)
 	if err != nil {
 		return err
 	}
@@ -148,7 +156,11 @@ func (h *handler) listRoleOptions(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) error {
-	user, err := getByID(r.Context(), h.pool, r.PathValue("id"))
+	actor, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
+	user, err := getByID(r.Context(), h.pool, actor, r.PathValue("id"))
 	if err != nil {
 		return err
 	}
@@ -223,7 +235,7 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	updated, err := updateProfile(r.Context(), h.pool, id, in, actor.ID)
+	updated, err := updateProfile(r.Context(), h.pool, id, in, actor)
 	if err != nil {
 		return err
 	}
@@ -245,7 +257,7 @@ func (h *handler) changeRole(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	updated, err := changeRole(r.Context(), h.pool, id, body.RoleId, actor.ID)
+	updated, err := changeRole(r.Context(), h.pool, id, body.RoleId, actor)
 	if err != nil {
 		return err
 	}
@@ -267,7 +279,7 @@ func (h *handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	updated, err := changeStatus(r.Context(), h.pool, id, body.Status, actor.ID)
+	updated, err := changeStatus(r.Context(), h.pool, id, body.Status, actor)
 	if err != nil {
 		return err
 	}
@@ -292,7 +304,7 @@ func (h *handler) resetPassword(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	if err := resetPassword(r.Context(), h.pool, id, body.Password, actor.ID); err != nil {
+	if err := resetPassword(r.Context(), h.pool, id, body.Password, actor); err != nil {
 		return err
 	}
 	// The activity log never holds the password.
@@ -310,7 +322,7 @@ func (h *handler) hardDelete(w http.ResponseWriter, r *http.Request) error {
 	if err := refuseRealActor(actor, id); err != nil {
 		return err
 	}
-	if err := hardDelete(r.Context(), h.pool, id, actor.ID); err != nil {
+	if err := hardDelete(r.Context(), h.pool, id, actor); err != nil {
 		return err
 	}
 	h.activity.Log(r.Context(), activity.Clean, "User hard-deleted: "+id)
