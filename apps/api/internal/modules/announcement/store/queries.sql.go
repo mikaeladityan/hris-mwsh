@@ -703,10 +703,10 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (A
 const isAnnouncementInScope = `-- name: IsAnnouncementInScope :one
 SELECT NOT (
     (a.all_companies AND NOT $1::boolean)
-    OR EXISTS (
+    OR (NOT $1::boolean AND EXISTS (
         SELECT 1 FROM announcement_audience_companies c
         WHERE c.announcement_id = a.id AND c.company_id <> ALL ($2::text[])
-    )
+    ))
 )::boolean AS in_scope
 FROM announcements a
 WHERE a.id = $3::text
@@ -754,10 +754,10 @@ WITH shown AS (
     ) sv
     WHERE NOT (
             (a.all_companies AND NOT $5::boolean)
-            OR EXISTS (
+            OR (NOT $5::boolean AND EXISTS (
                 SELECT 1 FROM announcement_audience_companies c
                 WHERE c.announcement_id = a.id AND c.company_id <> ALL ($6::text[])
-            )
+            ))
         )
       AND ($7::announcement_version_status IS NULL OR sv.status = $7::announcement_version_status)
       AND ($8::text IS NULL OR EXISTS (

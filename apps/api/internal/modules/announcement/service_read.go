@@ -163,9 +163,8 @@ func (s *Service) List(ctx context.Context, in ListQuery) (ListResult, error) {
 		return ListResult{}, err
 	}
 	if in.CompanyID != "" {
-		if !scope.All && !slices.Contains(scope.IDs, in.CompanyID) {
-			return ListResult{}, notFound(msgCompanyNotFound)
-		}
+		// A company outside the scope needs no 404: an announcement that holds it is outside the scope too, so the
+		// scope filter of the same statement leaves nothing (the list contract has no 404, api.md #1).
 		params.CompanyID = pgtype.Text{String: in.CompanyID, Valid: true}
 	}
 	params.HasAllCompanies, params.CompanyIds = scope.All, nonNilStrings(scope.IDs)

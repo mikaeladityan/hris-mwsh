@@ -59,10 +59,10 @@ WHERE id = sqlc.arg(id)::text AND recipients_fixed_at IS NULL;
 -- with no company filter (all_companies) needs the access to every company.
 SELECT NOT (
     (a.all_companies AND NOT sqlc.arg(has_all_companies)::boolean)
-    OR EXISTS (
+    OR (NOT sqlc.arg(has_all_companies)::boolean AND EXISTS (
         SELECT 1 FROM announcement_audience_companies c
         WHERE c.announcement_id = a.id AND c.company_id <> ALL (sqlc.arg(company_ids)::text[])
-    )
+    ))
 )::boolean AS in_scope
 FROM announcements a
 WHERE a.id = sqlc.arg(id)::text;
@@ -290,10 +290,10 @@ WITH shown AS (
     ) sv
     WHERE NOT (
             (a.all_companies AND NOT sqlc.arg(has_all_companies)::boolean)
-            OR EXISTS (
+            OR (NOT sqlc.arg(has_all_companies)::boolean AND EXISTS (
                 SELECT 1 FROM announcement_audience_companies c
                 WHERE c.announcement_id = a.id AND c.company_id <> ALL (sqlc.arg(company_ids)::text[])
-            )
+            ))
         )
       AND (sqlc.narg(status)::announcement_version_status IS NULL OR sv.status = sqlc.narg(status)::announcement_version_status)
       AND (sqlc.narg(company_id)::text IS NULL OR EXISTS (

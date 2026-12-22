@@ -81,9 +81,12 @@ func TestListAndReadRespectTheCompanyScope(t *testing.T) {
 	_, err = s.svc.Recipients(scoped, inB.AnnouncementID, 1, announcement.RecipientQuery{})
 	wantApp(t, err, 404, "")
 
-	// A company filter outside the scope answers 404; inside it narrows the list.
-	_, err = s.svc.List(scoped, announcement.ListQuery{CompanyID: s.companyB})
-	wantApp(t, err, 404, "")
+	// A company filter outside the scope leaves an empty page (the scope filter drops every announcement that holds
+	// it); with the full scope it narrows the list.
+	res, err = s.svc.List(scoped, announcement.ListQuery{CompanyID: s.companyB})
+	if err != nil || len(res.Items) != 0 || res.Total != 0 {
+		t.Fatalf("company filter outside the scope = %+v, %v; want an empty page", res.Items, err)
+	}
 	res, err = s.svc.List(s.ctx, announcement.ListQuery{CompanyID: s.companyB})
 	if err != nil {
 		t.Fatal(err)
