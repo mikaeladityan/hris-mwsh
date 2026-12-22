@@ -385,10 +385,11 @@ func TestCatalogSyncSeedsTheFirstVersionOnce(t *testing.T) {
 	}
 }
 
-// BR2 and BR36 (AC43): production code declares no business parameter of the Settings module. The only
-// parameters are the three Web Push keys of module me (BR35), all owned by "notification". The invariants of
-// issue #11 stay in code and have no entry.
-func TestProductionCatalogHoldsOnlyThePushParameters(t *testing.T) { // AC43, BR35
+// BR2 and BR36 (AC43): production code declares no business parameter of the Settings module. The parameters
+// are the three Web Push keys of module me (BR35), owned by "notification", and the six hr-core keys of
+// platform/hrsettings, owned by "employee" and "organization" (plan N8). The invariants of issue #11 stay in
+// code and have no entry.
+func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { // AC43, BR35
 	reg, err := NewCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -397,11 +398,16 @@ func TestProductionCatalogHoldsOnlyThePushParameters(t *testing.T) { // AC43, BR
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if p.OwnerModule != "notification" {
-			t.Errorf("%s: owner module = %q, want notification", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, or organization", p.Key, p.OwnerModule)
 		}
 	}
-	want := []string{"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types"}
+	want := []string{
+		"employee.number.format", "employee.required_fields",
+		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
+		"organization.assignment.backdate_max_days", "organization.assignment.priority",
+		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
+	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("production catalog keys = %v, want %v", keys, want)
 	}
@@ -422,8 +428,9 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	if got.SeededParameterVersions != 2 {
-		t.Fatalf("seeded parameter versions = %d, want 2 (types and TTL)", got.SeededParameterVersions)
+	// Two push values (types and TTL) and six hr-core values (plan N8).
+	if got.SeededParameterVersions != 8 {
+		t.Fatalf("seeded parameter versions = %d, want 8 (types, TTL, and the six hr-core keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,

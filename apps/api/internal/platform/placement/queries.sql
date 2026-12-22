@@ -79,6 +79,28 @@ WITH RECURSIVE chain(manager_id, span, depth) AS (
 )
 SELECT EXISTS (SELECT 1 FROM chain WHERE manager_id = sqlc.arg(employee_id)::text)::boolean AS cycle;
 
+-- ── effective placement (BR4, BR26, T15) ──────────────────────────────────────
+
+-- name: GetEffectivePlacement :one
+-- The company of the employee and the live assignment that applies on the date. The highest priority wins (BR4);
+-- the latest start breaks a tie. The assignment columns are empty strings when no row applies on the date.
+SELECT e.company_id,
+       COALESCE(a.location_id, '')::text AS location_id,
+       COALESCE(a.division_id, '')::text AS division_id,
+       COALESCE(a.position_id, '')::text AS position_id,
+       COALESCE(a.employee_type_id, '')::text AS employee_type_id
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT location_id, division_id, position_id, employee_type_id
+    FROM employee_assignments
+    WHERE employee_id = e.id
+      AND cancelled_at IS NULL
+      AND period @> sqlc.arg(business_date)::date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true
+WHERE e.id = sqlc.arg(id)::text;
+
 -- ── Jabatan (BR12, T14) ───────────────────────────────────────────────────────
 
 -- name: GetJabatanOfPair :one

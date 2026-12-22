@@ -79,6 +79,7 @@ func reset(t *testing.T) *pgxpool.Pool {
 	pool := dbtest.Pool(t)
 	clean := func() {
 		exec(t, pool, `DELETE FROM settings_parameter_versions`)
+		exec(t, pool, `TRUNCATE employees CASCADE`)
 		exec(t, pool, `DELETE FROM locations`)
 		exec(t, pool, `DELETE FROM companies`)
 		exec(t, pool, `DELETE FROM reference_list_items`)
@@ -89,15 +90,17 @@ func reset(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(clean)
 	for _, k := range []settings.Key{keyMaxItems, keyRate} {
 		exec(t, pool, `INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
-			VALUES ($1, 'test', $1, 'integer', '{"type":"integer"}', '{global,company,location,division,position,employee_type}', now())`, k.String())
+			VALUES ($1, 'test', $1, 'integer', '{"type":"integer"}', '{global,company,location,division,position,employee_type,employee}', now())`, k.String())
 	}
 	return pool
 }
 
 func seedVersion(t *testing.T, pool pgxExecer, v version) {
 	t.Helper()
-	var company, location, division, position, employeeType *string
+	var company, location, division, position, employeeType, employee *string
 	switch v.level {
+	case settings.LevelEmployee:
+		employee = ptr(v.scopeID)
 	case settings.LevelCompany:
 		company = ptr(v.scopeID)
 	case settings.LevelLocation:
@@ -115,10 +118,10 @@ func seedVersion(t *testing.T, pool pgxExecer, v version) {
 		cancelledAt = &now
 	}
 	exec(t, pool, `INSERT INTO settings_parameter_versions
-		(id, parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, value, effective_from, effective_to, cancelled_at, updated_at)
-		VALUES ($1, $2, $3::settings_scope_level, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, now())`,
+		(id, parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id, employee_id, value, effective_from, effective_to, cancelled_at, updated_at)
+		VALUES ($1, $2, $3::settings_scope_level, $4, $5, $6, $7, $8, $13, $9::jsonb, $10, $11, $12, now())`,
 		v.id, v.key.String(), string(v.level), company, location, division, position, employeeType,
-		fmt.Sprint(v.value), v.from, v.to, cancelledAt)
+		fmt.Sprint(v.value), v.from, v.to, cancelledAt, employee)
 }
 
 // seedScopes inserts the rows that the scope columns point to: one of each level.
@@ -132,6 +135,13 @@ func seedScopes(t *testing.T, pool *pgxpool.Pool) {
 	rank := 10
 	dbtest.SeedPosition(t, pool, "P", &rank, false)
 	dbtest.SeedDivision(t, pool, "D", "")
+	// Two employees of company co1, for the employee scope level (E-AC29). Each owns an account.
+	dbtest.SeedBase(t, pool, nil)
+	for i, id := range []string{"emp1", "emp2"} {
+		dbtest.SeedAccount(t, pool, "acc-"+id, "ACTIVE", "role")
+		exec(t, pool, `INSERT INTO employees (id, employee_number, company_id, account_id, status, full_name, join_date, updated_at)
+			VALUES ($1, $2, 'co1', $3, 'ACTIVE', 'Employee', '2026-01-01', now())`, id, fmt.Sprintf("CO1202601010%04d", i+1), "acc-"+id)
+	}
 }
 
 func resolve(t *testing.T, r *settings.Reader, db store.DBTX, key settings.Key, s settings.Subject, on time.Time) settings.Resolved {
@@ -194,6 +204,7 @@ func TestResolveFollowsTheLevelOrder(t *testing.T) {
 		level   settings.ScopeLevel
 		scopeID string
 	}{
+		{settings.LevelEmployee, "emp1"}, // E-AC29: the employee level is the most specific
 		{settings.LevelEmployeeType, "et1"},
 		{settings.LevelPosition, "P"},
 		{settings.LevelDivision, "D"},
@@ -201,7 +212,7 @@ func TestResolveFollowsTheLevelOrder(t *testing.T) {
 		{settings.LevelCompany, "co1"},
 		{settings.LevelGlobal, ""},
 	}
-	subject := settings.Subject{CompanyID: "co1", LocationID: "loc1", DivisionID: "D", PositionID: "P", EmployeeTypeID: "et1"}
+	subject := settings.Subject{EmployeeID: "emp1", CompanyID: "co1", LocationID: "loc1", DivisionID: "D", PositionID: "P", EmployeeTypeID: "et1"}
 	for start := range levels {
 		t.Run(string(levels[start].level), func(t *testing.T) {
 			pool := reset(t)
@@ -217,6 +228,21 @@ func TestResolveFollowsTheLevelOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// E-AC29: a version at the scope of employee emp1 does not apply to employee emp2.
+func TestE_AC29_AnEmployeeVersionDoesNotApplyToAnotherEmployee(t *testing.T) {
+	pool := reset(t)
+	seedScopes(t, pool)
+	seedVersion(t, pool, version{id: "g5", key: keyMaxItems, level: settings.LevelGlobal, value: 5, from: jan1})
+	seedVersion(t, pool, version{id: "e1", key: keyMaxItems, level: settings.LevelEmployee, scopeID: "emp1", value: 11, from: jan1})
+	reader := settings.NewReader()
+
+	forOwner := resolve(t, reader, pool, keyMaxItems, settings.Subject{EmployeeID: "emp1"}, day(2027, 1, 2))
+	forOther := resolve(t, reader, pool, keyMaxItems, settings.Subject{EmployeeID: "emp2"}, day(2027, 1, 2))
+
+	wantValue(t, forOwner, 11, "e1")
+	wantValue(t, forOther, 5, "g5")
 }
 
 // AC9: a division without its own version uses the nearest ancestor. AC10: its own version wins.
