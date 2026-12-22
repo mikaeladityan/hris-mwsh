@@ -33,6 +33,7 @@ Modules: [auth](../modules/auth/README.md)
 - Main executor: claude:opus-5.6
 - Code reviewer: codex:gpt-6.3-astra high
 - Review cap: 5
+- GitHub tracking: ya (issue #82)
 - Finish: stop before push
 - Team mode: solo
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=Mikael; QA=Mikael
@@ -41,9 +42,19 @@ Modules: [auth](../modules/auth/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5.6 | 4857b95 → 47b1204 | `bun run --cwd apps/web test src/test/auth` | 0 | RED before the fix: 2 failed. After: 22 files, 149 tests passed |
+| build | T1 | claude:opus-5.6 | 47b1204 | `bun run --cwd apps/web typecheck` | 0 | no output |
+| browser | T1 | claude:opus-5.6 | 47b1204 | sign-in in headless Chrome, 3 runs | 0 | no error page; Dashboard after 0.4 to 0.6 s (before: 3 of 3 with the error, 3.5 s) |
 
 ## Record
 
-QA report: n/a until the fix is done
-
-Lessons: pending
+Bug: a sign-in shows "Gagal Memuat Halaman" with `Missing queryFn` for about 3 s before the Dashboard.
+Root cause: `useFormAuth` refetched the hydrated `/me` entry, which has no `queryFn` — evidence: `apps/web/src/features/auth/use.auth.ts` `onSuccess`, the failing test, and 3 browser runs.
+Fix: `removeQueries` instead of `invalidateQueries` for `AUTH_ME_KEY` (47b1204)
+Test: `use.auth.login-cache.test.tsx` — 2 tests failed before, pass after
+Verification: `test src/test/auth` 149 passed; `typecheck` exit 0; browser 3 of 3 clean. The full gate is in the ledger.
+Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.md`
+Review: PENDING
+Related risks: none found; no other production code uses `type: "all"` or `refetchType`
+QA report: n/a — Bug tier, not finished with `branch-finish` yet
+Lessons: L589

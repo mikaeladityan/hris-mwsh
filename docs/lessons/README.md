@@ -626,3 +626,4 @@ Lesson ids on staging differ from main for these lessons:
 | L586 | 2026-12-22 | tooling | Run `bun run test:scripts` in the final verify; the CI workflow job runs it. | ci, test:scripts, workflow, parity, module, verify, branch-finish | active |
 | L587 | 2026-12-22 | frontend | Size a fixed-width Select trigger for its longest option label plus 48px of padding, gap, and icon. | select, trigger, width, truncate, label, filter, sm:w, poppins | active |
 | L588 | 2026-12-22 | process | Merge only into a branch whose PR is still open, and only when no other session has it checked out. | merge, worktree, session, branch, pr, checked-out, reset | active |
+| L589 | 2026-12-22 | frontend | Remove a server-hydrated query with no observer; do not refetch it with invalidateQueries type all. | invalidateQueries, removeQueries, hydrate, queryFn, login | active |
