@@ -176,12 +176,21 @@ Fixes of the accepted nits. Each fix has its test and its commit. RED means the 
 
 The test of item 1 sits in `internal/app`, the one package that mounts both modules (A02: a module never imports another module). It passed in four runs after the fix.
 
+Fixes of the two nits that stayed open (user decision at the end stop, 2026-12-22):
+
+| Item | Fix | Test | RED | Commit |
+| --- | --- | --- | --- | --- |
+| 6 (`idempotency.go`, `queries.sql` `LockRequestAccount`) | `request.begin` takes a `FOR KEY SHARE` lock on the account row of the actor before the request lock and before the first insert. The rbac route locks the same row first, so both paths take the account row before the request row and no wait cycle exists. No cross-module import is needed, so the 409 mapping of `40P01` is not used. | `TestOneKeyOnASettingsRouteAndTheRbacRouteForTheActorOwnAccountNeverDeadlocks` (`internal/app`, 50 rounds, the actor is the target account: no 5xx and exactly one stored request per key); `TestOneKeyOnASettingsRouteAndTheRbacRouteInParallelAnswers409NotAnError` stays green | `round 2: status 500` with the log `deadlock detected (SQLSTATE 40P01)` | `a547403` |
+| 3 (`queries.sql` `ListHistory`, `CountHistory`, `ListVersions`, `CountVersions`) | The company clause lists the levels that no company binds (`global`, `division`, `position`, `employee_type`) instead of excluding `company` and `location`. A level that is not listed, such as `employee`, is visible only with `company:access:all`. | `TestAnEmployeeLevelHistoryRowIsVisibleOnlyWithTheAllCompaniesKey` (`version_test.go`). The history table accepts `employee`, so the test inserts the row directly; the versions table refuses it, so no version row can exist yet and the version filters follow the same list as defense. | `company actor: reasons map[Employee change:true X change:true] total 2, want the X change only` | `23512cf` |
+
+Q6 of the QA report (template version description): the spec text of `settingsCreateTemplateVersion` now says that the service needs `company:access:all` and answers 403 without it (BR27). Commit `c9c03c5`.
+
 New nit found while testing item 1 (not fixed, no double effect):
 
 6. 🟢 `apps/api/internal/modules/rbac/service_account_companies.go:139` and `apps/api/internal/modules/settings/idempotency.go` (S11, D14): when the actor is also the target account of the rbac PUT, and the same key arrives at a settings route at the same time, Postgres detects a deadlock (SQLSTATE 40P01) and one request answers 500. The rbac route holds a row lock on the target account; the settings insert takes a foreign-key share lock on the same account row while the other insert waits on the primary key. The client can send a retry. Proposal: take the settings request lock after the account lock in one order, or map `40P01` to a retryable 409. It needs a client that reuses one key on two endpoints at once for its own account, so the order of effort is low.
 
-Remediation: items 1, 2 and 4 fixed and tested. Item 3 and item 6 are open as 🟢 nits with a proposal. No 🔴 and no 🟡 finding exists.
+Remediation: items 1, 2, 3, 4 and 6 fixed and tested. Item 5 needs no action. No 🔴 and no 🟡 finding exists.
 
-Re-review: scan `bun run check:security -- --base d6d69ec --head HEAD`, exit 0: `security-quality: PASS (92 changed files, 1 security scope(s))`. After the fixes: `bun run --cwd apps/api gate` exit 0; `go test -race -count=1 ./internal/modules/settings/... ./internal/modules/rbac/... ./cmd/worker/... ./internal/app/...` exit 0; `bun run --cwd apps/api typecheck` exit 0; `bun run check:parity` exit 0.
+Re-review: scan `bun run check:security -- --base d6d69ec --head HEAD`, exit 0: `security-quality: PASS (92 changed files, 1 security scope(s))`. After the fixes of items 3 and 6: `bun run --cwd apps/api test` (full suite) exit 0; `bun run --cwd apps/api gate` exit 0; `bun run --cwd packages/contract gate` exit 0; `bun run --cwd apps/api typecheck` exit 0; `bun run check:parity` exit 0.
 
 Status: PASS
