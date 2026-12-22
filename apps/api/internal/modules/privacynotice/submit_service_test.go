@@ -395,7 +395,11 @@ func TestSubmitRefusesABadIdempotencyKey_PAC34(t *testing.T) {
 	s := newSubmitEnv(t)
 	v := s.ready("Kunci")
 
-	for _, key := range []string{"", "not-a-uuid", strings.Repeat("a", 65)} {
+	// uuid.Parse also accepts the braces form, the urn form, and 32 hex digits; cleanKey keeps the 36-character form only
+	// (review qc05-F1).
+	canonical := uuid.NewString()
+	for _, key := range []string{"", "not-a-uuid", strings.Repeat("a", 65), "{" + canonical + "}", "urn:uuid:" + canonical,
+		strings.ReplaceAll(canonical, "-", "")} {
 		_, err := s.svc.SubmitVersion(s.as(s.hr), v.ID, privacynotice.SubmitInput{IdempotencyKey: key})
 		wantApp(t, err, 422, "")
 	}
