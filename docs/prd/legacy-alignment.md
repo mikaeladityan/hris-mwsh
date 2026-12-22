@@ -26,13 +26,13 @@ Module design records live in the feature branches, not here. Do not read this f
 
 | Decision | Legacy rule | Result | Date |
 |---|---|---|---|
-| The legacy HRIS is the reference for business rules; repo rules stay in force | Legacy HRIS PRD (whole) | Kept new: a policy, not a copy | 2026-12-23 |
+| The legacy HRIS is the reference for business rules; repo rules stay in force | User decision 2026-12-23 (policy) | The legacy gives business input only. The user decides each conflict per module | 2026-12-23 |
 | Versioned Settings with scoped values and maker–checker stays | Legacy PRD §17 (versioned config only for a few items); legacy decision ID-04 | Kept new, because the product has no hardcoded business value. Reason: `docs/product-context.md` | 2026-12-23 |
 | A Settings revision per built module comes later; new module parameters go in the module's own category | None | Kept new: many current parameters are ambiguous. Backlog row in `docs/prd/README.md` | 2026-12-23 |
 | Web Push stays | Legacy decision ID-12 (device push dropped); PRD §15.2 | Kept new | 2026-12-23 |
 | Quiet hours for Web Push stay as a row; the legacy had no push | Legacy decision ID-12 | Kept new, nothing to combine | 2026-12-23 |
 | Act-as stays | Legacy decision ID-04 (delegation dropped) | Kept new | 2026-12-23 |
-| Employee pages are mobile-only in a separate employee shell; a PWA manifest now, the service worker with attendance | Legacy PRD §17 (phone width for employee flows) | Followed in part: mobile-first. The separate shell is ADR 0039 | 2026-12-23 |
+| Employee pages are mobile-only in a separate employee shell; a PWA manifest now, the service worker with attendance | Legacy PRD §17 (phone width for employee flows) | Kept new: employee pages are mobile-only in a separate employee shell (ADR 0039, schedule pipeline). The PWA manifest comes now. The service worker comes with attendance | 2026-12-23 |
 | UI copywriting rules DS-W06 to DS-W11; existing screens are fixed later in `refactor/ui-copywriting`; a word-list check comes later as a chore | Legacy PRD §17 (error messages state the cause and the next step) | Followed in part. Rows added to the backlog | 2026-12-23 |
 | Company access scope is unchanged by the review | None (the legacy has one company) | Kept new (ADR 0035). D02 fix: the scoped activity-log list runs one statement per company in one `pgx.Batch` with `force_custom_plan`, merged in Go. Accepted residual: about 376 ms for a no-match filter in a dense company at 5,000,000 rows | 2026-12-23 |
 
@@ -106,16 +106,18 @@ Design: branch `feature/announcement`.
 |---|---|---|---|
 | Geofence per work location, plus a per-employee exception (for example a temporary flexible mode) | Legacy PRD §6.1, §6.2 | Followed in part: the axis stays the work location. Backlog row #20 | 2026-12-23 |
 | HR corrects attendance directly with a mandatory reason; the Atasan decides an employee request | Legacy PRD §8.1 to §8.3; legacy decisions CAS-05, CAS-06, CAS-07 | Followed. Backlog row #26. The maker–checker wording was removed | 2026-12-23 |
-| Break tracking with a general allowance | Legacy PRD §7.4 | Followed. New backlog row | 2026-12-23 |
-| Bulk accounts by invite link; leave balance adjustment upload; migration from Talenta | Legacy PRD §18.3, §18.4, §16 | Followed. New backlog rows | 2026-12-23 |
 | Business travel, onboarding, and discipline rows stay; each combines the legacy simplification | Legacy decisions HR-10, LIF-01, DIS-01, DIS-02 | Kept new, combined with the legacy input. Notes are in each row | 2026-12-23 |
-| The history view, name tidy-up, selfie and GPS retention, and data pull rows stay | Legacy PRD §7.7, §17, §15.3, §11.5 | Followed. New backlog rows | 2026-12-23 |
+
+Other backlog rows that the gap review added (break tracking, bulk accounts, leave balance
+adjustment upload, Talenta migration, history view, name tidy-up, selfie and GPS retention, data
+pull) are backlog context, not decisions of this record. Each row names its legacy section in
+`docs/prd/README.md`.
 
 ## Payroll
 
 | Decision | Legacy rule | Result | Date |
 |---|---|---|---|
-| Keep the full payroll target (calculation, tax, BPJS, payslip, payment export) | Legacy PRD §1 (the legacy computes no money; ADR-0007) | Kept new, against the legacy. The legacy attendance period and recap sections are input only | 2026-12-23 |
+| Keep the full payroll target (calculation, tax, BPJS, payslip, payment export) | Legacy PRD §1 (the legacy computes no money) | Kept new, against the legacy | 2026-12-23 |
 
 ## Removed rows
 
