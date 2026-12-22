@@ -44,7 +44,12 @@ export const userResetPasswordFn = createServerFn({ method: "POST" })
   .validator(apiInput<"/api/app/users/{id}/reset-password", "post">())
   .handler(({ data, context }) => bffCall(context, "/api/app/users/{id}/reset-password", "post", data));
 
-export const userHardDeleteFn = createServerFn({ method: "POST" })
+export const userSetUsernameFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/users/{id}/username", "post">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/users/{id}/username", "post", data));
+
+export const userHardDeleteFn =createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/users/{id}/hard", "delete">())
   .handler(({ data, context }) => bffCall(context, "/api/app/users/{id}/hard", "delete", data));

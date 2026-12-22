@@ -1,6 +1,7 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
     ArchiveRestore,
+    AtSign,
     KeyRound,
     Lock,
     MoreHorizontal,
@@ -25,6 +26,7 @@ import {
 import { ParseDate } from "@/lib/utils";
 import type { ResponseUserListItemDTO } from "@/lib/contract-types";
 import type { PermissionKey } from "@/shared/permissions";
+import { canSetUserUsername } from "../dialogs/user-username-dialog";
 
 /** Row actions surfaced from the kebab menu, dispatched up to the list page. */
 export type UserRowAction =
@@ -32,6 +34,7 @@ export type UserRowAction =
     | "role"
     | "status"
     | "reset"
+    | "username"
     | "hard-delete"
     | "suspend"
     | "unsuspend"
@@ -46,15 +49,17 @@ type ColumnsOptions = {
     can: (permission: PermissionKey) => boolean;
     /** The caller is a system account: it sees the act-as badge and sets grants (BR1, UX only). */
     isSystem: boolean;
+    /** The id of the signed-in account: its own row never offers "Ubah Username" (BR59, UX only). */
+    currentUserId?: string;
 };
 
-export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): ColumnDef<ResponseUserListItemDTO>[] => [
+export const UserColumns = ({ onAction, can, isSystem, currentUserId }: ColumnsOptions): ColumnDef<ResponseUserListItemDTO>[] => [
     {
         id: "email",
         accessorKey: "email",
         header: "EMAIL",
         cell: ({ row }) => {
-            const { email, profile, is_restricted, employee_id, employee_number } = row.original;
+            const { email, username, profile, is_restricted, employee_id, employee_number } = row.original;
             const name = `${profile.first_name}${profile.last_name ? ` ${profile.last_name}` : ""}`;
             return (
                 <div className="flex flex-col">
@@ -71,7 +76,7 @@ export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): Column
                             </Badge>
                         ) : null}
                     </span>
-                    <span className="text-[11px] text-muted-foreground">{name}</span>
+                    <span className="text-[11px] text-muted-foreground">{username ? `${name} · ${username}` : name}</span>
                 </div>
             );
         },
@@ -189,6 +194,9 @@ export const UserColumns = ({ onAction, can, isSystem }: ColumnsOptions): Column
                                     </DropdownMenuItem>}
                                     {canUpdate && <DropdownMenuItem onClick={() => onAction(user, "reset")}>
                                         <KeyRound className="size-4" /> Reset Password
+                                    </DropdownMenuItem>}
+                                    {canSetUserUsername(user, currentUserId, canUpdate) && <DropdownMenuItem onClick={() => onAction(user, "username")}>
+                                        <AtSign className="size-4" /> Ubah Username
                                     </DropdownMenuItem>}
                                     {canChangeAccess && <DropdownMenuSeparator />}
                                     {canChangeAccess && <DropdownMenuItem
