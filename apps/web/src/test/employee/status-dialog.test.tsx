@@ -11,6 +11,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api-error";
 import type { ResponseEmployeeDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
 
 const REASON_OK = "88888888-8888-4888-8888-888888888888";
 const REASON_OFF = "99999999-9999-4999-8999-999999999999";
@@ -78,8 +79,9 @@ const employee = (patch: Record<string, unknown> = {}) =>
 
 const OWNER_PERMS = [PERMISSIONS.employee.read, PERMISSIONS.employee.manage, PERMISSIONS.employee.statusChange];
 
+let store = createStore();
 function renderPage(permissions: string[] = OWNER_PERMS, accountId = "me") {
-    const store = createStore();
+    store = createStore();
     store.set(currentUserAtom, {
         id: accountId,
         email: "me@example.test",
@@ -230,6 +232,17 @@ describe("a state change (E-AC9, BR6, BR12)", () => {
         pick(/Alasan/, "Pelanggaran disiplin");
         fireEvent.click(within(dialog).getByRole("button", { name: "Ubah Status" }));
         expect(await within(dialog).findByText("Alasan tidak aktif")).toBeTruthy();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    it("shows a 422 rule answer without details (an invalid transition) as one message and keeps the dialog open (DS-M)", async () => {
+        mocks.changeStatus.mockRejectedValue(new ApiClientError(422, "Perpindahan status tidak diizinkan", { code: "INVALID_TRANSITION", message: "Perpindahan status tidak diizinkan" }));
+        renderPage();
+        const dialog = openDialog();
+        pick(/Status Baru/, "Ditangguhkan");
+        pick(/Alasan/, "Pelanggaran disiplin");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Ubah Status" }));
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Perpindahan status tidak diizinkan"));
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 

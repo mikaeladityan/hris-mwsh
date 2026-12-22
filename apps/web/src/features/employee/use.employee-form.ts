@@ -10,6 +10,7 @@ import type {
     ResponseEmployeeDTO,
 } from "@/lib/contract-types";
 import { USER_LIST_KEY } from "@/features/rbac/rbac-keys";
+import { hasFieldIssues } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { EMPLOYEE_KEY } from "./employee.queries";
 import * as employeeService from "./employee.service";
@@ -62,9 +63,9 @@ export function useFormEmployee(id: string) {
             setNotif({ title: "Ubah Data Karyawan", message: "Data karyawan diperbarui" });
             qc.invalidateQueries({ queryKey: EMPLOYEE_KEY, type: "all" });
         },
-        // A 400 or 422 answer shows on the fields of the panel; a toast too would say the same twice (DS-M).
+        // An answer with validation issues shows on the fields of the panel; a toast too would say the same twice. An answer without them (a rule answer, EMPLOYEE_FINAL) has no field, so this toast shows it (DS-M).
         onError: (err) => {
-            if (err.status !== 400 && err.status !== 422) setErr({ message: err.message });
+            if (!hasFieldIssues(err)) setErr({ message: err.message });
         },
     });
 
@@ -86,9 +87,9 @@ export function useActionEmployee(id: string) {
             // The account of the employee changes state, so the User list is stale too.
             qc.invalidateQueries({ queryKey: USER_LIST_KEY, type: "all" });
         },
-        // A 400 or 422 answer shows on the fields of the dialog; a toast too would say the same twice (DS-M).
+        // An answer with validation issues shows on the fields of the dialog; a toast too would say the same twice. An answer without them (an invalid transition) has no field, so this toast shows it (DS-M).
         onError: (err) => {
-            if (err.status !== 400 && err.status !== 422) setErr({ message: err.message });
+            if (!hasFieldIssues(err)) setErr({ message: err.message });
         },
     });
 

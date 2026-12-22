@@ -11,6 +11,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import type { ResponseAssignmentDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
 
 const ID = {
     type: "11111111-1111-4111-8111-111111111111",
@@ -102,8 +103,9 @@ const CANCELLED = row({
 
 const MANAGE = [PERMISSIONS.employee.read, PERMISSIONS.employee.manage];
 
+let store = createStore();
 function renderWith(ui: ReactNode, permissions: string[] = MANAGE) {
-    const store = createStore();
+    store = createStore();
     store.set(currentUserAtom, {
         id: "me",
         email: "me@example.test",
@@ -267,6 +269,15 @@ describe("cancel dialog (O-AC13, BR10)", () => {
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "x" } });
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Batalkan Penempatan" }));
         expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    it("shows a 422 rule answer without details as one message and keeps the dialog open (DS-M)", async () => {
+        mocks.cancelAssignment.mockRejectedValue(new ApiClientError(422, "Penempatan sudah dibatalkan", { code: "ASSIGNMENT_CANCELLED", message: "Penempatan sudah dibatalkan" }));
+        renderWith(dialog());
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "x" } });
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Batalkan Penempatan" }));
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Penempatan sudah dibatalkan"));
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 

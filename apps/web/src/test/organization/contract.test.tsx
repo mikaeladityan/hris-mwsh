@@ -12,6 +12,7 @@ import { addMonthsLastDay } from "@/features/organization/contract-dates";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import type { ResponseContractDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
 
 const ID = {
     fixed: "11111111-1111-4111-8111-111111111111",
@@ -74,8 +75,9 @@ const CANCELLED = row({ id: "c-cancelled", contract_number: "K-000", cancelled: 
 
 const MANAGE = [PERMISSIONS.employee.read, PERMISSIONS.employee.manage];
 
+let store = createStore();
 function renderWith(ui: ReactNode, permissions: string[] = MANAGE) {
-    const store = createStore();
+    store = createStore();
     store.set(currentUserAtom, {
         id: "me",
         email: "me@example.test",
@@ -333,6 +335,15 @@ describe("cancel dialog (O-AC13, BR20)", () => {
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "x" } });
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Batalkan Kontrak" }));
         expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    it("shows a 422 rule answer without details as one message and keeps the dialog open (DS-M)", async () => {
+        mocks.cancelContract.mockRejectedValue(new ApiClientError(422, "Kontrak sudah dibatalkan", { code: "CONTRACT_CANCELLED", message: "Kontrak sudah dibatalkan" }));
+        renderWith(<ContractCancelDialog contract={LIVE} open onClose={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "x" } });
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Batalkan Kontrak" }));
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Kontrak sudah dibatalkan"));
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 

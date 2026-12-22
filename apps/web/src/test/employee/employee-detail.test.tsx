@@ -11,6 +11,7 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError } from "@/lib/api-error";
 import type { ResponseEmployeeDTO, ResponseEmployeeStatusHistoryDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
 
 const mocks = vi.hoisted(() => ({
     update: vi.fn(),
@@ -101,9 +102,10 @@ class Boundary extends Component<{ children: ReactNode }, { caught: unknown }> {
     }
 }
 
+let store = createStore();
 function renderPage(options: { permissions?: string[]; tab?: "ringkasan" | "penempatan" | "kontrak" | "riwayat"; asOf?: string } = {}) {
     const onTabChange = vi.fn();
-    const store = createStore();
+    store = createStore();
     store.set(currentUserAtom, {
         id: "me",
         email: "me@example.test",
@@ -232,6 +234,18 @@ describe("edit panel (E-AC33, E-AC3)", () => {
         fireEvent.click(within(panel).getByRole("button", { name: "Simpan" }));
 
         expect(await within(panel).findByText("Nomor telepon tidak valid")).toBeTruthy();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    it("shows a 422 rule answer without details as one message and keeps the panel open (DS-M)", async () => {
+        mocks.update.mockRejectedValue(new ApiClientError(422, "Karyawan sudah final", { code: "EMPLOYEE_FINAL", message: "Karyawan sudah final" }));
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Data" }));
+        const panel = screen.getByRole("dialog");
+        fireEvent.change(within(panel).getByLabelText(/Telepon/), { target: { value: "123" } });
+        fireEvent.click(within(panel).getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Karyawan sudah final"));
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 

@@ -229,6 +229,15 @@ describe("panel: edit (AC22)", () => {
         expect(screen.getByRole("dialog")).toBeTruthy();
         expect(store.get(errorAtom).message).toBeFalsy();
     });
+
+    it("shows a 422 rule answer without details as one message and keeps the panel open (DS-M)", async () => {
+        mocks.updateContractType.mockRejectedValue(new ApiClientError(422, "Jenis kontrak tidak dapat diubah", { code: "RULE", message: "Jenis kontrak tidak dapat diubah" }));
+        await openEdit();
+        pickCategory("Tetap");
+        save();
+        await waitFor(() => expect(store.get(errorAtom).message).toBe("Jenis kontrak tidak dapat diubah"));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
 });
 
 describe("row actions: deactivate and delete (AC23)", () => {

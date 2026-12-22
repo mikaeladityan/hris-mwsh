@@ -20,6 +20,7 @@ import type {
     ResponseContractTypeDTO,
 } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { hasFieldIssues } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type { QueryExpiringContractDTO } from "@hris/shared/organization/expiring-query.schema";
 import { ORGANIZATION_KEY, organizationQueries } from "./organization.queries";
@@ -142,7 +143,9 @@ export function useFormContractCreate(slot: ContractCreateSlot, employeeId: stri
 }
 
 // ── WRITE — contract type master data ─────────────────────────────────────────
-const SHOWN_ON_FIELD: readonly number[] = [400, 409, 422];
+// A 409 shows on a field of the panel. A 400 or 422 shows there only with validation issues; a rule answer without
+// details has no field, so the hook toasts it (one channel, DS-M).
+const shownOnField = (err: ApiClientError): boolean => err.status === 409 || hasFieldIssues(err);
 export function useFormContractType() {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
@@ -155,9 +158,9 @@ export function useFormContractType() {
             setNotif({ title: "Tambah Jenis Kontrak", message: "Jenis kontrak ditambahkan" });
             refresh();
         },
-        // A 400, 409, or 422 answer shows on a field of the panel (O-AC22); a toast too would say the same twice (DS-M).
+        // A 409 or an answer with validation issues shows on a field of the panel (O-AC22); any other answer has no field, so this toast shows it (DS-M).
         onError: (err) => {
-            if (!SHOWN_ON_FIELD.includes(err.status)) setErr({ message: err.message });
+            if (!shownOnField(err)) setErr({ message: err.message });
         },
     });
 
@@ -169,7 +172,7 @@ export function useFormContractType() {
         },
         // The panel shows these on a field. A caller without a form (the row menu) reports the failure itself.
         onError: (err) => {
-            if (!SHOWN_ON_FIELD.includes(err.status)) setErr({ message: err.message });
+            if (!shownOnField(err)) setErr({ message: err.message });
         },
     });
 
@@ -192,9 +195,9 @@ export function useActionOrganization() {
             setNotif({ title: "Batalkan Penempatan", message: "Penempatan dibatalkan" });
             refreshEmployeeViews();
         },
-        // A 400 or 422 answer shows on the reason field of the dialog; a toast too would say the same twice (DS-M).
+        // An answer with validation issues shows on the reason field of the dialog; any other answer has no field, so this toast shows it (DS-M).
         onError: (err) => {
-            if (err.status !== 400 && err.status !== 422) setErr({ message: err.message });
+            if (!hasFieldIssues(err)) setErr({ message: err.message });
         },
     });
 
@@ -204,9 +207,9 @@ export function useActionOrganization() {
             setNotif({ title: "Batalkan Kontrak", message: "Kontrak dibatalkan" });
             refreshEmployeeViews();
         },
-        // A 400 or 422 answer shows on the reason field of the dialog; a toast too would say the same twice (DS-M).
+        // An answer with validation issues shows on the reason field of the dialog; any other answer has no field, so this toast shows it (DS-M).
         onError: (err) => {
-            if (err.status !== 400 && err.status !== 422) setErr({ message: err.message });
+            if (!hasFieldIssues(err)) setErr({ message: err.message });
         },
     });
 

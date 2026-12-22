@@ -94,6 +94,20 @@ export function handleApiFormError<T extends FieldValues>(
     return handled;
 }
 
+/**
+ * True when a 400 or 422 answer carries validation issues, so `handleApiFormError` can show them on the form.
+ * A write hook skips its toast only for such an answer. A rule answer without details (an invalid transition, a final
+ * state) has no field: the hook toasts it, and that is its one channel (DS-M).
+ */
+export function hasFieldIssues(error: unknown): boolean {
+    return (
+        error instanceof ApiClientError &&
+        (error.status === 400 || error.status === 422) &&
+        hasValidationDetails(error.body) &&
+        error.body.details.some(isValidationIssue)
+    );
+}
+
 type ValidationIssue = { path: string | Array<string | number>; message: string };
 
 function hasValidationDetails(body: unknown): body is { details: unknown[] } {
