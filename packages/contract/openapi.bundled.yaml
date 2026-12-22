@@ -6301,12 +6301,184 @@ paths:
         '504':
           $ref: '#/components/responses/GatewayTimeout'
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      description: PASETO v3.local access token.
   schemas:
+    ImportIssueSeverity:
+      type: string
+      enum:
+        - ERROR
+        - WARNING
+    ImportRowIssue:
+      type: object
+      description: One problem of one row. `params` holds limits, counts, or column names for the message. It never holds cell text.
+      required:
+        - row_number
+        - column
+        - code
+        - severity
+      properties:
+        row_number:
+          type: integer
+          minimum: 2
+          description: The source line of the row. Line 1 is the header.
+        column:
+          type:
+            - string
+            - 'null'
+          description: The canonical header name, or null for a row-level issue.
+        code:
+          type: string
+        severity:
+          $ref: '#/components/schemas/ImportIssueSeverity'
+        params:
+          type: object
+          description: Values for the placeholders of the message text, such as `{max}`.
+          maxProperties: 4
+          additionalProperties:
+            type: string
+            maxLength: 64
+    ImportRunState:
+      type: string
+      enum:
+        - queued
+        - active
+        - completed
+        - failed
+    ImportSampleRow:
+      type: object
+      required:
+        - row_number
+        - cells
+      properties:
+        row_number:
+          type: integer
+          minimum: 2
+        cells:
+          type: object
+          description: The cell values by canonical header name.
+          additionalProperties:
+            type: string
+    ImportPreview:
+      type: object
+      required:
+        - import_id
+        - total_rows
+        - valid_rows
+        - error_rows
+        - warning_rows
+        - issues
+        - issues_total
+        - headers
+        - sample_rows
+        - expires_at
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        total_rows:
+          type: integer
+          minimum: 0
+        valid_rows:
+          type: integer
+          minimum: 0
+        error_rows:
+          type: integer
+          minimum: 0
+        warning_rows:
+          type: integer
+          minimum: 0
+        issues:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ImportRowIssue'
+        issues_total:
+          type: integer
+          minimum: 0
+          description: The exact count of issues. It is never less than the number of `issues` sent.
+        headers:
+          type: array
+          items:
+            type: string
+        sample_rows:
+          type: array
+          maxItems: 10
+          description: The first valid rows in file order.
+          items:
+            $ref: '#/components/schemas/ImportSampleRow'
+        expires_at:
+          type: string
+          format: date-time
+    ImportEnqueued:
+      type: object
+      required:
+        - import_id
+        - state
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        state:
+          $ref: '#/components/schemas/ImportRunState'
+    ImportRunResult:
+      type: object
+      required:
+        - created
+        - updated
+        - skipped
+        - failed
+        - issues
+        - issues_total
+      properties:
+        created:
+          type: integer
+          minimum: 0
+        updated:
+          type: integer
+          minimum: 0
+        skipped:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        issues:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ImportRowIssue'
+        issues_total:
+          type: integer
+          minimum: 0
+          description: The exact count of issues. It is never less than the number of `issues` sent.
+    ImportRunStatus:
+      type: object
+      required:
+        - import_id
+        - state
+        - progress
+        - total_rows
+        - failed_code
+        - result
+      properties:
+        import_id:
+          $ref: '#/components/schemas/Guid'
+        state:
+          $ref: '#/components/schemas/ImportRunState'
+        progress:
+          type: integer
+          minimum: 0
+          maximum: 100
+        total_rows:
+          type: integer
+          minimum: 0
+        failed_code:
+          type:
+            - string
+            - 'null'
+          description: A fixed code, `INVALID_PAYLOAD` or `INTERNAL`. It is null unless the state is `failed`.
+        result:
+          oneOf:
+            - $ref: '#/components/schemas/ImportRunResult'
+            - type: 'null'
+          description: The result of a finished run. It is null while the run is queued or active.
     RequestLogin:
       type: object
       required:
@@ -9901,6 +10073,11 @@ components:
                 $ref: '#/components/schemas/ResponseOrganizationLookupItem'
             query:
               $ref: '#/components/schemas/QueryEcho'
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: PASETO v3.local access token.
   responses:
     BadRequest:
       description: A guard refused the request before the handler ran. A malformed JSON body answers `HTTP_EXCEPTION`. A query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters) answers `INVALID_INPUT`.
