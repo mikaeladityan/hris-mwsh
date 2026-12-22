@@ -12,6 +12,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	platformstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
@@ -194,6 +195,8 @@ func fetchManageable(ctx context.Context, queries *store.Queries, id, actorID st
 // Role again inside the transaction before the write. The key rule of fetchManageable runs again here, with the
 // actor keys and the target keys read under the lock. An empty actorID skips that rule (hard delete).
 func recheckManageableLocked(ctx context.Context, queries *store.Queries, id, actorID string) error {
+	// The same RBAC_GRANT key as accountadmin.LockRbacGrant. This function keeps its *store.Queries parameter
+	// because the recheck test calls it that way, so it takes the lock through its own query.
 	if err := queries.LockRbacGrant(ctx); err != nil {
 		return fmt.Errorf("user: lock rbac grant: %w", err)
 	}
@@ -233,28 +236,12 @@ func assertTargetKeysHeld(ctx context.Context, queries *store.Queries, actorID s
 	return nil
 }
 
-// lockSessions takes the account session lock (D14). Take it FIRST in a transaction.
-func lockSessions(ctx context.Context, queries *store.Queries, id string) error {
-	if err := queries.LockAccountSessions(ctx, id); err != nil {
-		return fmt.Errorf("user: lock account sessions: %w", err)
-	}
-	return nil
-}
-
-// revokeSessions revokes every refresh token of the account and writes the revocation time (BR3), in the
-// transaction that holds the account lock.
-func revokeSessions(ctx context.Context, queries *store.Queries, id string) error {
-	if err := queries.RevokeRefreshTokens(ctx, id); err != nil {
-		return fmt.Errorf("user: revoke refresh tokens: %w", err)
-	}
-	n, err := queries.StampAccountRevocation(ctx, id)
-	if err != nil {
-		return fmt.Errorf("user: stamp revocation: %w", err)
-	}
-	if n == 0 {
+// notFound maps the shared "no account" error to the 404 of this module. Other errors pass through.
+func notFound(err error) error {
+	if errors.Is(err, accountadmin.ErrNotFound) {
 		return errUserNotFound()
 	}
-	return nil
+	return err
 }
 
 // ── writes ────────────────────────────────────────────────────────────────────
@@ -272,18 +259,17 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 	var out contract.ResponseUser
 	err = db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
-		if err := queries.LockRbacGrant(ctx); err != nil {
-			return fmt.Errorf("user: lock rbac grant: %w", err)
-		}
-		if err := assertRoleAssignable(ctx, queries, actorID, "", in.roleID); err != nil {
+		if err := accountadmin.LockRbacGrant(ctx, tx); err != nil {
 			return err
 		}
-		id, err := queries.InsertAccount(ctx, store.InsertAccountParams{Email: in.email, Password: hash, RoleID: in.roleID})
-		if db.ErrorCode(err) == pgUniqueViolation {
-			return httpxConflict("Email sudah digunakan")
+		if err := accountadmin.AssertRoleAssignable(ctx, tx, actorID, "", in.roleID); err != nil {
+			return err
 		}
+		id, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
+			Email: in.email, PasswordHash: hash, RoleID: in.roleID, Status: accountadmin.StatusActive,
+		})
 		if err != nil {
-			return fmt.Errorf("user: insert account: %w", err)
+			return err
 		}
 		if err := queries.InsertUserProfile(ctx, store.InsertUserProfileParams{AccountID: id, FirstName: in.firstName, LastName: db.TextFromPtr(in.lastName)}); err != nil {
 			return fmt.Errorf("user: insert profile: %w", err)
@@ -341,13 +327,13 @@ func changeRole(ctx context.Context, pool *pgxpool.Pool, id, roleID, actorID str
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
 		// Lock order: the account session lock first, then RBAC_GRANT (D14).
-		if err := lockSessions(ctx, queries, id); err != nil {
+		if err := accountadmin.LockSessions(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := queries.LockRbacGrant(ctx); err != nil {
-			return fmt.Errorf("user: lock rbac grant: %w", err)
+		if err := accountadmin.LockRbacGrant(ctx, tx); err != nil {
+			return err
 		}
-		if err := assertRoleAssignable(ctx, queries, actorID, id, roleID); err != nil {
+		if err := accountadmin.AssertRoleAssignable(ctx, tx, actorID, id, roleID); err != nil {
 			return err
 		}
 		n, err := queries.UpdateAccountRole(ctx, store.UpdateAccountRoleParams{RoleID: roleID, ID: id})
@@ -358,7 +344,7 @@ func changeRole(ctx context.Context, pool *pgxpool.Pool, id, roleID, actorID str
 			return errUserNotFound()
 		}
 		// BR3: the revocation time is written in this transaction, under the lock (L168).
-		if err := revokeSessions(ctx, queries, id); err != nil {
+		if err := notFound(accountadmin.RevokeSessions(ctx, tx, id)); err != nil {
 			return err
 		}
 		out, err = readUser(ctx, queries, id)
@@ -374,25 +360,22 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, id string, status con
 	var out contract.ResponseUser
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
-		if err := lockSessions(ctx, queries, id); err != nil {
+		if err := accountadmin.LockSessions(ctx, tx, id); err != nil {
 			return err
 		}
 		if err := recheckManageableLocked(ctx, queries, id, actorID); err != nil {
 			return err
 		}
-		n, err := queries.UpdateAccountStatus(ctx, store.UpdateAccountStatusParams{Status: store.STATUS(status), ID: id})
-		if err != nil {
-			return fmt.Errorf("user: update status: %w", err)
-		}
-		if n == 0 {
-			return errUserNotFound()
+		if err := notFound(accountadmin.SetStatus(ctx, tx, id, accountadmin.Status(status))); err != nil {
+			return err
 		}
 		// BR3: a suspend writes the revocation time in this transaction, under the lock (L168).
 		if status == contract.Status(store.STATUSSUSPENDED) {
-			if err := revokeSessions(ctx, queries, id); err != nil {
+			if err := notFound(accountadmin.RevokeSessions(ctx, tx, id)); err != nil {
 				return err
 			}
 		}
+		var err error
 		out, err = readUser(ctx, queries, id)
 		return err
 	})
@@ -409,7 +392,7 @@ func resetPassword(ctx context.Context, pool *pgxpool.Pool, id, newPassword, act
 	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
-		if err := lockSessions(ctx, queries, id); err != nil {
+		if err := accountadmin.LockSessions(ctx, tx, id); err != nil {
 			return err
 		}
 		if err := recheckManageableLocked(ctx, queries, id, actorID); err != nil {
@@ -422,7 +405,7 @@ func resetPassword(ctx context.Context, pool *pgxpool.Pool, id, newPassword, act
 		if n == 0 {
 			return errUserNotFound()
 		}
-		return revokeSessions(ctx, queries, id)
+		return notFound(accountadmin.RevokeSessions(ctx, tx, id))
 	})
 }
 
@@ -446,19 +429,11 @@ func hardDelete(ctx context.Context, pool *pgxpool.Pool, id, actorID string) err
 		return errProtectedTarget()
 	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
-		queries := store.New(tx)
-		if err := recheckManageableLocked(ctx, queries, id, ""); err != nil {
+		if err := recheckManageableLocked(ctx, store.New(tx), id, ""); err != nil {
 			return err
 		}
 		// The status is checked again in the statement: a parallel unsuspend between the guard above and
 		// this delete must not purge an active account (TOCTOU).
-		n, err := queries.DeleteSuspendedAccount(ctx, id)
-		if err != nil {
-			return fmt.Errorf("user: delete account: %w", err)
-		}
-		if n == 0 {
-			return errUserNotFound()
-		}
-		return nil
+		return notFound(accountadmin.Delete(ctx, tx, id, accountadmin.StatusSuspended))
 	})
 }
