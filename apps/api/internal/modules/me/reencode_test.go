@@ -11,6 +11,8 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,9 +121,31 @@ func TestUploadPhotoDropsTheEXIFBlockWithTheGPSLocation(t *testing.T) {
 	wantStatus(t, e.upload(e.token("a1"), photoPath, filePart("a.jpg", "image/jpeg", src)), 200)
 
 	_, _, _, _, raw := storedImage(t, e)
-	if bytes.Contains(raw, []byte("Exif")) || bytes.Contains(raw, []byte{0xFF, 0xE1}) {
-		t.Fatal("the stored photo still holds an EXIF APP1 segment")
+	// The JPEG APP1 marker bytes (0xFF 0xE1) can appear by chance in a WebP bitstream, so the chunk
+	// list of the RIFF container is the check of the metadata (AC4, BR4).
+	if bytes.Contains(raw, []byte("Exif")) {
+		t.Fatal("the stored photo still holds EXIF")
 	}
+	requireOnlyImageChunks(t, raw)
+}
+
+// AC4: a 200 x 100 JPEG with GPS EXIF, XMP, an ICC profile, and orientation 6 is uploaded as a photo. The
+// stored object decodes as WebP of 100 x 200 pixels, and its RIFF chunk list holds only image chunks.
+func TestUploadPhotoAC4StoresAnOrientedWebPWithOnlyImageChunks(t *testing.T) {
+	e := newEnv(t)
+	e.account("a1")
+	src := jpegWithAllMetadata(t, gradient(200, 100), 6)
+
+	wantStatus(t, e.upload(e.token("a1"), photoPath, filePart("a.jpg", "image/jpeg", src)), 200)
+
+	img, format, _, _, raw := storedImage(t, e)
+	if format != "webp" {
+		t.Fatalf("format = %q, want webp", format)
+	}
+	if b := img.Bounds(); b.Dx() != 100 || b.Dy() != 200 {
+		t.Fatalf("size = %dx%d, want 100x200", b.Dx(), b.Dy())
+	}
+	requireOnlyImageChunks(t, raw)
 }
 
 func TestUploadPhotoAppliesTheEXIFOrientation(t *testing.T) {
@@ -188,7 +212,9 @@ func TestUploadPhotoDoesNotEnlargeASmallImage(t *testing.T) {
 	}
 }
 
-func TestUploadPhotoStoresAJPEGForEverySourceFormat(t *testing.T) {
+// AC1, AC9: a photo of any source format (JPEG, PNG, WebP) is stored as lossy WebP: key `.webp`, type
+// `image/webp`, a `VP8 ` image chunk (lossy), and no lossless `VP8L` chunk.
+func TestUploadPhotoStoresALossyWebPForEverySourceFormat(t *testing.T) {
 	for name, c := range map[string]struct {
 		declared string
 		data     []byte
@@ -203,12 +229,35 @@ func TestUploadPhotoStoresAJPEGForEverySourceFormat(t *testing.T) {
 
 			wantStatus(t, e.upload(e.token("a1"), photoPath, filePart("a", c.declared, c.data)), 200)
 
-			_, format, key, contentType, _ := storedImage(t, e)
+			_, format, key, contentType, raw := storedImage(t, e)
 			stored, _ := photoOf(e, "a1")
-			if format != "jpeg" || contentType != "image/jpeg" || key != stored || len(key) < 4 || key[len(key)-4:] != ".jpg" {
-				t.Fatalf("format=%q type=%q key=%q, want a JPEG object with a .jpg key", format, contentType, key)
+			if format != "webp" || contentType != "image/webp" || key != stored || !strings.HasSuffix(key, ".webp") {
+				t.Fatalf("format=%q type=%q key=%q, want a WebP object with a .webp key", format, contentType, key)
+			}
+			if chunks := webpChunks(t, raw); !slices.Contains(chunks, "VP8 ") || slices.Contains(chunks, "VP8L") {
+				t.Fatalf("chunks = %q, want the lossy chunk VP8 and no VP8L", chunks)
 			}
 		})
+	}
+}
+
+// AC9: a larger WebP source (lossless, 40 x 20) is decoded, fitted, and stored again as lossy WebP.
+func TestUploadPhotoAC9ReencodesALosslessWebPSourceAsLossyWebP(t *testing.T) {
+	src, err := encodeWebPLossless(gradient(40, 20))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEnv(t)
+	e.account("a1")
+
+	wantStatus(t, e.upload(e.token("a1"), photoPath, filePart("a.webp", "image/webp", src)), 200)
+
+	img, format, _, contentType, raw := storedImage(t, e)
+	if format != "webp" || contentType != "image/webp" || img.Bounds().Dx() != 40 || img.Bounds().Dy() != 20 {
+		t.Fatalf("format=%q type=%q size=%v, want a 40x20 WebP", format, contentType, img.Bounds())
+	}
+	if chunks := webpChunks(t, raw); !slices.Contains(chunks, "VP8 ") || slices.Contains(chunks, "VP8L") {
+		t.Fatalf("chunks = %q, want the lossy chunk VP8 and no VP8L", chunks)
 	}
 }
 
@@ -226,7 +275,9 @@ func TestUploadPhotoPutsATransparentPNGOnAWhiteBackground(t *testing.T) {
 	}
 }
 
-func TestUploadSignatureStoresAPNGForEverySourceFormat(t *testing.T) {
+// AC3: a signature of any source format is stored as lossless WebP: key `.webp`, type `image/webp`, a
+// `VP8L` image chunk, and no lossy `VP8 ` chunk.
+func TestUploadSignatureStoresALosslessWebPForEverySourceFormat(t *testing.T) {
 	for name, c := range map[string]struct {
 		declared string
 		data     []byte
@@ -241,9 +292,12 @@ func TestUploadSignatureStoresAPNGForEverySourceFormat(t *testing.T) {
 
 			wantStatus(t, uploadSignature(e, e.token("a1"), filePart("ttd", c.declared, c.data)), 201)
 
-			_, format, key, contentType, _ := storedImage(t, e)
-			if format != "png" || contentType != "image/png" || len(key) < 4 || key[len(key)-4:] != ".png" {
-				t.Fatalf("format=%q type=%q key=%q, want a PNG object with a .png key", format, contentType, key)
+			_, format, key, contentType, raw := storedImage(t, e)
+			if format != "webp" || contentType != "image/webp" || !strings.HasSuffix(key, ".webp") {
+				t.Fatalf("format=%q type=%q key=%q, want a WebP object with a .webp key", format, contentType, key)
+			}
+			if chunks := webpChunks(t, raw); !slices.Contains(chunks, "VP8L") || slices.Contains(chunks, "VP8 ") {
+				t.Fatalf("chunks = %q, want the lossless chunk VP8L and no VP8", chunks)
 			}
 		})
 	}
@@ -294,6 +348,7 @@ func TestUploadSignatureDropsTheEXIFBlock(t *testing.T) {
 	if bytes.Contains(raw, []byte("Exif")) {
 		t.Fatal("the stored signature still holds EXIF")
 	}
+	requireOnlyImageChunks(t, raw)
 }
 
 func TestUploadRefusesAWebPThatCannotBeDecoded(t *testing.T) {
@@ -305,6 +360,52 @@ func TestUploadRefusesAWebPThatCannotBeDecoded(t *testing.T) {
 	wantError(t, rec, 500, "ImageProcessError", "IMAGE_PROCESS_ERROR")
 	if e.store.putCount() != 0 {
 		t.Fatal("an object was stored for a corrupt image")
+	}
+}
+
+// AB4: a lossless WebP file cut in half (the damage class of CVE-2023-4863 inputs) is refused by the pure
+// Go decoder. The answer is 500 IMAGE_PROCESS_ERROR, nothing is stored, and the process stays up.
+func TestUploadAB4RefusesATruncatedLosslessWebPWith500(t *testing.T) {
+	full, err := encodeWebPLossless(gradient(64, 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := full[:len(full)/2]
+	e := newEnv(t)
+	e.account("a1")
+
+	photo := e.upload(e.token("a1"), photoPath, filePart("a.webp", "image/webp", cut))
+	signature := uploadSignature(e, e.token("a1"), filePart("ttd.webp", "image/webp", cut))
+
+	wantError(t, photo, 500, "ImageProcessError", "IMAGE_PROCESS_ERROR")
+	wantError(t, signature, 500, "ImageProcessError", "IMAGE_PROCESS_ERROR")
+	if e.store.putCount() != 0 {
+		t.Fatal("an object was stored for a truncated image")
+	}
+}
+
+// AB5: a source over 20 million pixels (a 6000 x 4000 gray PNG: 24 million pixels, 24 MB decoded, inside
+// the decode budget) reaches the encoder only after the fit. The stored image is at most 512 pixels (photo)
+// or 800 pixels (signature) on a side, so the encoder never sees the source size (C01).
+func TestUploadAB5TheEncoderSeesOnlyTheFittedImage(t *testing.T) {
+	src := image.NewGray(image.Rect(0, 0, 6000, 4000))
+	for i := range src.Pix {
+		src.Pix[i] = uint8(i/6000) / 16 // horizontal bands: small after PNG compression
+	}
+	big := encodePNG(t, src)
+	e := newEnv(t)
+	e.account("a1")
+
+	wantStatus(t, e.upload(e.token("a1"), photoPath, filePart("big.png", "image/png", big)), 200)
+	img, _, _, _, _ := storedImage(t, e)
+	if b := img.Bounds(); b.Dx() != 512 || b.Dy() != 341 {
+		t.Fatalf("photo size = %dx%d, want 512x341", b.Dx(), b.Dy())
+	}
+
+	wantStatus(t, uploadSignature(e, e.token("a1"), filePart("big.png", "image/png", big)), 201)
+	img, _, _, _, _ = storedImage(t, e)
+	if b := img.Bounds(); b.Dx() != 800 || b.Dy() != 533 {
+		t.Fatalf("signature size = %dx%d, want 800x533", b.Dx(), b.Dy())
 	}
 }
 
