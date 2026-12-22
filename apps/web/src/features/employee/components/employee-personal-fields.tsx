@@ -3,6 +3,7 @@ import { useAtomValue } from "jotai";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { UserUsernameDialog } from "@/features/user/components/dialogs/user-username-dialog";
 import type { ResponseEmployeeDTO } from "@/lib/contract-types";
 import { formatCalendarDate } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -56,6 +57,7 @@ export function PersonalDataGroup({ employee }: { employee: ResponseEmployeeDTO 
 export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
     const me = useAtomValue(currentUserAtom);
     const [emailOpen, setEmailOpen] = useState(false);
+    const [usernameOpen, setUsernameOpen] = useState(false);
     const account = employee.account;
     const placeholder = account !== null && isPlaceholderAccount(account);
     const isOwnEmployee = account !== null && account.id === me?.id;
@@ -74,6 +76,14 @@ export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
                                 </Button>
                             </Can>
                         )}
+                        {/* The username of the account: HR with `user:update`, never the own employee (BR59, AC130). */}
+                        {account && !isOwnEmployee && (
+                            <Can perm={PERMISSIONS.user.update}>
+                                <Button type="button" variant="outline" onClick={() => setUsernameOpen(true)}>
+                                    Ubah Username
+                                </Button>
+                            </Can>
+                        )}
                     </div>
                 }
             >
@@ -84,6 +94,7 @@ export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
                 <Fact label="Batas Ganti Kata Sandi" value={account?.status === "ACTIVE" ? calendarDate(account.password_change_due_at) : EMPTY} />
             </FactGroup>
             <AccountEmailDialog employee={employee} open={emailOpen} onClose={() => setEmailOpen(false)} />
+            {account && <UserUsernameDialog user={{ id: account.id, email: account.email, username: account.username }} open={usernameOpen} onClose={() => setUsernameOpen(false)} />}
         </>
     );
 }

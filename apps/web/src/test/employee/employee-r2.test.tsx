@@ -105,6 +105,27 @@ describe("AccountGroup: username and placeholder email", () => {
     });
 });
 
+describe("AccountGroup: Ubah Username (r3, AC130 UI)", () => {
+    const HR = [PERMISSIONS.employee.read, PERMISSIONS.user.update];
+
+    it("shows for a holder of user:update on another employee and opens the dialog with the current username", () => {
+        renderWith(<AccountGroup employee={employee()} />, HR);
+        fireEvent.click(screen.getByRole("button", { name: "Ubah Username" }));
+        expect((screen.getByLabelText(/Username/, { selector: "input" }) as HTMLInputElement).value).toBe("budi.santoso");
+    });
+
+    it("is hidden without user:update, for the own employee, and for an employee without an account", () => {
+        renderWith(<AccountGroup employee={employee()} />, MANAGE);
+        expect(screen.queryByRole("button", { name: "Ubah Username" })).toBeNull();
+        cleanup();
+        renderWith(<AccountGroup employee={employee()} />, HR, "acc-1");
+        expect(screen.queryByRole("button", { name: "Ubah Username" })).toBeNull();
+        cleanup();
+        renderWith(<AccountGroup employee={employee(null)} />, HR);
+        expect(screen.queryByRole("button", { name: "Ubah Username" })).toBeNull();
+    });
+});
+
 describe("AccountEmailDialog (BR56)", () => {
     const openDialog = () => renderWith(<AccountEmailDialog employee={employee({ email: null })} open onClose={vi.fn()} />);
 
