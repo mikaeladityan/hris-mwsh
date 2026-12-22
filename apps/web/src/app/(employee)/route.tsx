@@ -1,5 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { useHydrateAtoms } from "jotai/utils";
+import { EmployeeBell } from "@/components/employee-shell/bell";
 import { EmployeeShell } from "@/components/employee-shell/employee-shell";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { resolveShell, shellRedirect, userDataHeaders } from "@/features/auth/auth.shell";
@@ -25,9 +26,9 @@ function EmployeeLayout() {
   const { user } = useAuthQuery();
   useHydrateAtoms(new Map<typeof currentUserAtom, AuthUser>(user ? [[currentUserAtom, user]] : []), { store: jotaiStore });
 
-  // The bell (`me/notifications`, BR35) and the banner (`privacy-notice`, BR31) fill their slots in their own tasks.
+  // The bell opens `/me/notifications` (BR35). The banner (`privacy-notice`, BR31) fills its slot in its own pipeline.
   return (
-    <EmployeeShell>
+    <EmployeeShell bell={<EmployeeBell />}>
       <Outlet />
     </EmployeeShell>
   );
