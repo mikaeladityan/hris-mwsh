@@ -50,6 +50,17 @@ func TestSettingsKeysRefusesANonLiteralKey(t *testing.T) {
 	}
 }
 
+// A variable name that two packages share must not let one package declare the key of the other.
+func TestSettingsKeysResolvesVariablesPerPackage(t *testing.T) {
+	vs, err := archtest.CheckSettingsKeys(fixture("samename"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 1 || vs[0].To != "test.undeclared" {
+		t.Fatalf("violations = %+v, want one for test.undeclared", vs)
+	}
+}
+
 func TestSettingsKeysReportsAMissingRoot(t *testing.T) {
 	if _, err := archtest.CheckSettingsKeys(fixture("absent")); err == nil {
 		t.Fatal("a missing root must be an error")

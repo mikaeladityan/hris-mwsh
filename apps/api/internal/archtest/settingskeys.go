@@ -27,7 +27,7 @@ const settingsPackageDir = "internal/platform/settings"
 // is a violation that names the key. A NewKey argument that is not a string literal is a violation
 // too, because the rule cannot read it. A directory named testdata is skipped, unless it is root.
 func CheckSettingsKeys(root string) ([]Violation, error) {
-	scan := &keyScan{fset: token.NewFileSet(), declared: map[string]bool{}, variables: map[string][]string{}}
+	scan := &keyScan{fset: token.NewFileSet(), declared: map[string]bool{}, variables: map[string]map[string][]string{}, refs: map[string][]string{}}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -49,7 +49,7 @@ func CheckSettingsKeys(root string) ([]Violation, error) {
 		if err != nil {
 			return fmt.Errorf("archtest: parse %s: %w", path, err)
 		}
-		scan.visit(file)
+		scan.visit(file, filepath.Dir(path))
 		return nil
 	})
 	if err != nil {
@@ -66,12 +66,16 @@ type keyUse struct {
 type keyScan struct {
 	fset      *token.FileSet
 	uses      []keyUse
-	declared  map[string]bool     // literals inline in a Parameter's Key field
-	variables map[string][]string // variable name -> literals of its NewKey initializers
-	refs      []string            // identifiers in a Parameter's Key field
+	declared  map[string]bool                // literals declared by a Parameter's Key field
+	variables map[string]map[string][]string // package dir -> variable name -> literals of its NewKey initializers
+	refs      map[string][]string            // package dir -> identifiers in a Parameter's Key field
+
+	selectorRefs []string // names after the dot of pkg.Name in a Parameter's Key field
 }
 
-func (s *keyScan) visit(file *ast.File) {
+// visit reads one file. dir is the directory of the file: one directory is one Go package, so a
+// variable name resolves only inside its own directory.
+func (s *keyScan) visit(file *ast.File, dir string) {
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
@@ -82,19 +86,22 @@ func (s *keyScan) visit(file *ast.File) {
 			for i, v := range n.Values {
 				if call, ok := v.(*ast.CallExpr); ok && i < len(n.Names) {
 					if lit, isNewKey := newKeyCall(call); isNewKey && lit != "" {
-						s.variables[n.Names[i].Name] = append(s.variables[n.Names[i].Name], lit)
+						if s.variables[dir] == nil {
+							s.variables[dir] = map[string][]string{}
+						}
+						s.variables[dir][n.Names[i].Name] = append(s.variables[dir][n.Names[i].Name], lit)
 					}
 				}
 			}
 		case *ast.CompositeLit:
 			if isParameterType(n.Type) {
-				s.parameterKeys(n)
+				s.parameterKeys(n, dir)
 			}
 			// []settings.Parameter{{Key: ...}}: the element literals have no type of their own.
 			if list, ok := n.Type.(*ast.ArrayType); ok && isParameterType(list.Elt) {
 				for _, elt := range n.Elts {
 					if inner, ok := elt.(*ast.CompositeLit); ok && inner.Type == nil {
-						s.parameterKeys(inner)
+						s.parameterKeys(inner, dir)
 					}
 				}
 			}
@@ -103,8 +110,8 @@ func (s *keyScan) visit(file *ast.File) {
 	})
 }
 
-// parameterKeys records the value of the Key field of one Parameter literal.
-func (s *keyScan) parameterKeys(lit *ast.CompositeLit) {
+// parameterKeys records the value of the Key field of one Parameter literal found in package dir.
+func (s *keyScan) parameterKeys(lit *ast.CompositeLit, dir string) {
 	for _, elt := range lit.Elts {
 		kv, ok := elt.(*ast.KeyValueExpr)
 		if !ok {
@@ -119,9 +126,10 @@ func (s *keyScan) parameterKeys(lit *ast.CompositeLit) {
 				s.declared[l] = true
 			}
 		case *ast.Ident:
-			s.refs = append(s.refs, v.Name)
+			s.refs[dir] = append(s.refs[dir], v.Name)
 		case *ast.SelectorExpr:
-			s.refs = append(s.refs, v.Sel.Name)
+			// pkg.KeyX names a variable of another package: resolve it in every package.
+			s.selectorRefs = append(s.selectorRefs, v.Sel.Name)
 		}
 	}
 }
@@ -132,9 +140,18 @@ func (s *keyScan) position(n ast.Node) string {
 }
 
 func (s *keyScan) violations() []Violation {
-	for _, name := range s.refs {
-		for _, lit := range s.variables[name] {
-			s.declared[lit] = true
+	for dir, names := range s.refs {
+		for _, name := range names {
+			for _, lit := range s.variables[dir][name] {
+				s.declared[lit] = true
+			}
+		}
+	}
+	for _, name := range s.selectorRefs {
+		for _, vars := range s.variables {
+			for _, lit := range vars[name] {
+				s.declared[lit] = true
+			}
 		}
 	}
 	var out []Violation
