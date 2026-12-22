@@ -12,7 +12,7 @@ import (
 )
 
 // GetRoster answers one roster with its shifts, board, entries, revisions, and reasons (BR11, BR24). The findings and
-// the calendar days are empty lists here: the entry service adds the findings and the calendar port fills the days.
+// the calendar days is an empty list here: the calendar port fills it later. The findings come from the conflict rules.
 // A holder of only schedule:roster:manage reads the roster of its own location only; any other roster is 404.
 func (s *Service) GetRoster(ctx context.Context, id string) (contract.ResponseScheduleRoster, error) {
 	user, err := requestUser(ctx)
@@ -48,6 +48,9 @@ func (s *Service) GetRoster(ctx context.Context, id string) (contract.ResponseSc
 		CalendarDays: []contract.ScheduleCalendarDay{}, Findings: []contract.ScheduleFinding{},
 	}
 	if err := s.fillRoster(ctx, q, head, &out); err != nil {
+		return contract.ResponseScheduleRoster{}, err
+	}
+	if out.Findings, err = s.findingsOf(ctx, s.pool, head); err != nil {
 		return contract.ResponseScheduleRoster{}, err
 	}
 	return out, nil

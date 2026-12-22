@@ -569,6 +569,33 @@ func (q *Queries) InsertRoster(ctx context.Context, arg InsertRosterParams) (str
 	return id, err
 }
 
+const insertRosterEntries = `-- name: InsertRosterEntries :exec
+INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
+SELECT $1::text, ($2::text[])[i], ($3::date[])[i],
+       NULLIF(($4::text[])[i], ''), $5::text, ($4::text[])[i] = '', now()
+FROM generate_series(1, cardinality($2::text[])) AS i
+`
+
+type InsertRosterEntriesParams struct {
+	RosterID         string
+	EmployeeIds      []string
+	WorkDates        []pgtype.Date
+	ShiftIds         []string
+	PatternVersionID string
+}
+
+// A batch insert of the whole save body (no query per row). An empty shift id is a day off.
+func (q *Queries) InsertRosterEntries(ctx context.Context, arg InsertRosterEntriesParams) error {
+	_, err := q.db.Exec(ctx, insertRosterEntries,
+		arg.RosterID,
+		arg.EmployeeIds,
+		arg.WorkDates,
+		arg.ShiftIds,
+		arg.PatternVersionID,
+	)
+	return err
+}
+
 const insertShift = `-- name: InsertShift :exec
 INSERT INTO schedule_shifts (version_id, code, name, start_time, end_time, ends_next_day, break_minutes, break_paid, updated_at)
 VALUES ($1::text, $2::text, $3::text, $4::time,
@@ -922,6 +949,203 @@ func (q *Queries) ListDays(ctx context.Context, versionID string) ([]ListDaysRow
 			&i.MinWorkMinutes,
 			&i.BreakMinutes,
 			&i.BreakPaid,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDoubleAssignments = `-- name: ListDoubleAssignments :many
+SELECT x.employee_id, x.work_date
+FROM schedule_roster_entries x
+JOIN schedule_rosters r ON r.id = x.roster_id
+WHERE NOT (r.location_id = $1::text AND r.period_start = $2::date)
+  AND x.employee_id = ANY($3::text[])
+  AND x.work_date BETWEEN $2::date AND $4::date
+  AND (r.status IN ('DRAFT', 'SUBMITTED', 'APPROVED') OR r.is_current)
+`
+
+type ListDoubleAssignmentsParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+	EmployeeIds []string
+	PeriodEnd   pgtype.Date
+}
+
+type ListDoubleAssignmentsRow struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// Live entries of the employees in the period that belong to another chain (another location or period start).
+// Live means an open revision (DRAFT, SUBMITTED, APPROVED) or the current LOCKED one (BR33). The caller keeps the pairs
+// that the save body holds.
+func (q *Queries) ListDoubleAssignments(ctx context.Context, arg ListDoubleAssignmentsParams) ([]ListDoubleAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, listDoubleAssignments,
+		arg.LocationID,
+		arg.PeriodStart,
+		arg.EmployeeIds,
+		arg.PeriodEnd,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDoubleAssignmentsRow{}
+	for rows.Next() {
+		var i ListDoubleAssignmentsRow
+		if err := rows.Scan(&i.EmployeeID, &i.WorkDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmptyShiftCells = `-- name: ListEmptyShiftCells :many
+SELECT b.id AS employee_id, d::date AS work_date
+FROM employees b
+CROSS JOIN generate_series($1::date, $2::date, '1 day'::interval) AS d
+WHERE b.company_id = $3::text AND b.status = 'ACTIVE'
+  AND EXISTS (SELECT 1 FROM employee_assignments ea
+              WHERE ea.employee_id = b.id AND ea.cancelled_at IS NULL AND ea.location_id = $4::text
+                AND ea.period @> d::date)
+  AND NOT EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = $5::text AND x.employee_id = b.id AND x.work_date = d::date)
+  AND NOT EXISTS (SELECT 1 FROM schedule_assignments a JOIN schedule_patterns p ON p.id = a.pattern_id
+                  WHERE a.target_level = 'EMPLOYEE' AND a.employee_id = b.id AND a.cancelled_at IS NULL
+                    AND a.period @> d::date AND p.pattern_type <> 'SHIFT')
+ORDER BY b.id, d
+`
+
+type ListEmptyShiftCellsParams struct {
+	PeriodStart pgtype.Date
+	PeriodEnd   pgtype.Date
+	CompanyID   string
+	LocationID  string
+	RosterID    string
+}
+
+type ListEmptyShiftCellsRow struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+}
+
+// EMPTY_SHIFT: a board employee and a date with no entry, where the employee has no live non-SHIFT assignment of its own.
+func (q *Queries) ListEmptyShiftCells(ctx context.Context, arg ListEmptyShiftCellsParams) ([]ListEmptyShiftCellsRow, error) {
+	rows, err := q.db.Query(ctx, listEmptyShiftCells,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+		arg.CompanyID,
+		arg.LocationID,
+		arg.RosterID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEmptyShiftCellsRow{}
+	for rows.Next() {
+		var i ListEmptyShiftCellsRow
+		if err := rows.Scan(&i.EmployeeID, &i.WorkDate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEntryEmployees = `-- name: ListEntryEmployees :many
+
+SELECT id, company_id FROM employees WHERE id = ANY($1::text[])
+`
+
+type ListEntryEmployeesRow struct {
+	ID        string
+	CompanyID string
+}
+
+// ── entry save and findings (BR12, BR14, BR32, BR34) ──────────────────────────
+func (q *Queries) ListEntryEmployees(ctx context.Context, employeeIds []string) ([]ListEntryEmployeesRow, error) {
+	rows, err := q.db.Query(ctx, listEntryEmployees, employeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEntryEmployeesRow{}
+	for rows.Next() {
+		var i ListEntryEmployeesRow
+		if err := rows.Scan(&i.ID, &i.CompanyID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFindingRows = `-- name: ListFindingRows :many
+SELECT x.employee_id, x.work_date, x.is_day_off, COALESCE(s.start_time::text, '')::text AS start_time, COALESCE(s.end_time::text, '')::text AS end_time,
+       COALESCE(s.ends_next_day, false) AS ends_next_day, e.status::text AS employee_status,
+       COALESCE(pl.location_id, '')::text AS placement_location_id, COALESCE(pl.time_zone, '')::text AS placement_zone
+FROM schedule_roster_entries x
+JOIN employees e ON e.id = x.employee_id
+LEFT JOIN schedule_shifts s ON s.id = x.shift_id
+LEFT JOIN LATERAL (
+    SELECT ea.location_id, l.time_zone
+    FROM employee_assignments ea JOIN locations l ON l.id = ea.location_id
+    WHERE ea.employee_id = x.employee_id AND ea.cancelled_at IS NULL AND ea.period @> x.work_date
+    ORDER BY ea.priority, ea.id
+    LIMIT 1) pl ON true
+WHERE x.roster_id = $1::text
+ORDER BY x.employee_id, x.work_date
+`
+
+type ListFindingRowsRow struct {
+	EmployeeID          string
+	WorkDate            pgtype.Date
+	IsDayOff            bool
+	StartTime           string
+	EndTime             string
+	EndsNextDay         bool
+	EmployeeStatus      string
+	PlacementLocationID string
+	PlacementZone       string
+}
+
+// One row per entry with the facts that the conflict rules need: shift window, employee state, and the effective
+// placement location and zone on the date.
+func (q *Queries) ListFindingRows(ctx context.Context, rosterID string) ([]ListFindingRowsRow, error) {
+	rows, err := q.db.Query(ctx, listFindingRows, rosterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListFindingRowsRow{}
+	for rows.Next() {
+		var i ListFindingRowsRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.IsDayOff,
+			&i.StartTime,
+			&i.EndTime,
+			&i.EndsNextDay,
+			&i.EmployeeStatus,
+			&i.PlacementLocationID,
+			&i.PlacementZone,
 		); err != nil {
 			return nil, err
 		}

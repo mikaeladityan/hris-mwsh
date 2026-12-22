@@ -439,6 +439,63 @@ ORDER BY x.work_date, x.employee_id;
 -- name: DeleteRosterEntries :exec
 DELETE FROM schedule_roster_entries WHERE roster_id = sqlc.arg(roster_id)::text;
 
+-- ── entry save and findings (BR12, BR14, BR32, BR34) ──────────────────────────
+
+-- name: ListEntryEmployees :many
+SELECT id, company_id FROM employees WHERE id = ANY(sqlc.arg(employee_ids)::text[]);
+
+-- name: ListDoubleAssignments :many
+-- Live entries of the employees in the period that belong to another chain (another location or period start).
+-- Live means an open revision (DRAFT, SUBMITTED, APPROVED) or the current LOCKED one (BR33). The caller keeps the pairs
+-- that the save body holds.
+SELECT x.employee_id, x.work_date
+FROM schedule_roster_entries x
+JOIN schedule_rosters r ON r.id = x.roster_id
+WHERE NOT (r.location_id = sqlc.arg(location_id)::text AND r.period_start = sqlc.arg(period_start)::date)
+  AND x.employee_id = ANY(sqlc.arg(employee_ids)::text[])
+  AND x.work_date BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date
+  AND (r.status IN ('DRAFT', 'SUBMITTED', 'APPROVED') OR r.is_current);
+
+-- name: InsertRosterEntries :exec
+-- A batch insert of the whole save body (no query per row). An empty shift id is a day off.
+INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
+SELECT sqlc.arg(roster_id)::text, (sqlc.arg(employee_ids)::text[])[i], (sqlc.arg(work_dates)::date[])[i],
+       NULLIF((sqlc.arg(shift_ids)::text[])[i], ''), sqlc.arg(pattern_version_id)::text, (sqlc.arg(shift_ids)::text[])[i] = '', now()
+FROM generate_series(1, cardinality(sqlc.arg(employee_ids)::text[])) AS i;
+
+-- name: ListFindingRows :many
+-- One row per entry with the facts that the conflict rules need: shift window, employee state, and the effective
+-- placement location and zone on the date.
+SELECT x.employee_id, x.work_date, x.is_day_off, COALESCE(s.start_time::text, '')::text AS start_time, COALESCE(s.end_time::text, '')::text AS end_time,
+       COALESCE(s.ends_next_day, false) AS ends_next_day, e.status::text AS employee_status,
+       COALESCE(pl.location_id, '')::text AS placement_location_id, COALESCE(pl.time_zone, '')::text AS placement_zone
+FROM schedule_roster_entries x
+JOIN employees e ON e.id = x.employee_id
+LEFT JOIN schedule_shifts s ON s.id = x.shift_id
+LEFT JOIN LATERAL (
+    SELECT ea.location_id, l.time_zone
+    FROM employee_assignments ea JOIN locations l ON l.id = ea.location_id
+    WHERE ea.employee_id = x.employee_id AND ea.cancelled_at IS NULL AND ea.period @> x.work_date
+    ORDER BY ea.priority, ea.id
+    LIMIT 1) pl ON true
+WHERE x.roster_id = sqlc.arg(roster_id)::text
+ORDER BY x.employee_id, x.work_date;
+
+-- name: ListEmptyShiftCells :many
+-- EMPTY_SHIFT: a board employee and a date with no entry, where the employee has no live non-SHIFT assignment of its own.
+SELECT b.id AS employee_id, d::date AS work_date
+FROM employees b
+CROSS JOIN generate_series(sqlc.arg(period_start)::date, sqlc.arg(period_end)::date, '1 day'::interval) AS d
+WHERE b.company_id = sqlc.arg(company_id)::text AND b.status = 'ACTIVE'
+  AND EXISTS (SELECT 1 FROM employee_assignments ea
+              WHERE ea.employee_id = b.id AND ea.cancelled_at IS NULL AND ea.location_id = sqlc.arg(location_id)::text
+                AND ea.period @> d::date)
+  AND NOT EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = sqlc.arg(roster_id)::text AND x.employee_id = b.id AND x.work_date = d::date)
+  AND NOT EXISTS (SELECT 1 FROM schedule_assignments a JOIN schedule_patterns p ON p.id = a.pattern_id
+                  WHERE a.target_level = 'EMPLOYEE' AND a.employee_id = b.id AND a.cancelled_at IS NULL
+                    AND a.period @> d::date AND p.pattern_type <> 'SHIFT')
+ORDER BY b.id, d;
+
 -- name: TouchRoster :one
 -- Bumps the row version and the actor of a DRAFT write; answers the new row version.
 UPDATE schedule_rosters SET row_version = row_version + 1, updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()

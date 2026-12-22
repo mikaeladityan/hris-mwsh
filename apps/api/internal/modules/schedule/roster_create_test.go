@@ -14,19 +14,28 @@ import (
 )
 
 const (
-	keyPeriodDays   = "schedule.roster.period_days"
-	keyStartWeekday = "schedule.roster.start_weekday"
+	keyPeriodDays    = "schedule.roster.period_days"
+	keyStartWeekday  = "schedule.roster.start_weekday"
+	keyConflictRules = "schedule.conflict.rules"
+	keyRestHours     = "schedule.rest.min_hours_between_shifts"
+	keyRestWindow    = "schedule.rest.weekly_window_days"
+	keyRestDaysOff   = "schedule.rest.weekly_days_off"
 )
 
 // rosterSettings seeds the two period parameters: Monday start, and a period of 7 days, changed to 14 days from
 // changeFrom when it is not empty (AC31).
 func (e *env) rosterSettings(changeFrom string) {
 	e.t.Helper()
-	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key IN ($1, $2)`, keyPeriodDays, keyStartWeekday)
-	e.exec(`DELETE FROM settings_parameters WHERE key IN ($1, $2)`, keyPeriodDays, keyStartWeekday)
-	for _, k := range []string{keyPeriodDays, keyStartWeekday} {
+	keys := []string{keyPeriodDays, keyStartWeekday, keyConflictRules, keyRestHours, keyRestWindow, keyRestDaysOff}
+	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = ANY($1::text[])`, keys)
+	e.exec(`DELETE FROM settings_parameters WHERE key = ANY($1::text[])`, keys)
+	for _, k := range keys {
+		valueType := "integer"
+		if k == keyConflictRules {
+			valueType = "object"
+		}
 		e.exec(`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
-			VALUES ($1, 'schedule', $1, 'integer', '{"type":"integer"}', ARRAY['global','company','location']::settings_scope_level[], now())`, k)
+			VALUES ($1, 'schedule', $1, $2::settings_value_type, '{}', ARRAY['global','company','location']::settings_scope_level[], now())`, k, valueType)
 	}
 	version := func(key, value, from, to string) {
 		var end any
@@ -37,6 +46,11 @@ func (e *env) rosterSettings(changeFrom string) {
 			VALUES ($1, 'global', $2::jsonb, $3::date, $4::date, now())`, key, value, from, end)
 	}
 	version(keyStartWeekday, "1", "2020-01-01", "")
+	version(keyRestHours, "11", "2020-01-01", "")
+	version(keyRestWindow, "7", "2020-01-01", "")
+	version(keyRestDaysOff, "1", "2020-01-01", "")
+	version(keyConflictRules, `{"EMPTY_SHIFT":{"enabled":true},"WEEKLY_OFF_COUNT":{"enabled":true},"MIN_REST":{"enabled":true},`+
+		`"TIME_ZONE":{"enabled":true},"PLACEMENT_MISMATCH":{"enabled":true}}`, "2020-01-01", "")
 	if changeFrom == "" {
 		version(keyPeriodDays, "7", "2020-01-01", "")
 		return

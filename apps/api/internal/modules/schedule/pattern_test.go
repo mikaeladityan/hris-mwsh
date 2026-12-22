@@ -335,7 +335,7 @@ func TestUpdateVersionMoveStart(t *testing.T) {
 	if after := e.count(`SELECT count(*) FROM logging_activities`); after != before+1 {
 		t.Fatalf("activity lines = %d, want %d", after-before, 1)
 	}
-	line := e.str(`SELECT description FROM logging_activities WHERE description LIKE '%versi diubah%'`)
+	line := e.str(`SELECT description FROM logging_activities WHERE description LIKE 'Pola kerja "Pagi": versi diubah%'`)
 	for _, want := range []string{"2027-04-01", "2027-03-20"} {
 		if !contains(line, want) {
 			t.Fatalf("activity line %q lacks %s", line, want)
