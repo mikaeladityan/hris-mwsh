@@ -955,6 +955,31 @@ ResponseScheduleRoster:
     updated_at:
       type: string
       format: date-time
+    skipped:
+      type: array
+      description: >-
+        Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the
+        entries that were not copied, each with its reason (AC57). Absent on every other read.
+      items:
+        $ref: "#/ScheduleSkippedEntry"
+
+ScheduleSkipReason:
+  type: string
+  description: >-
+    Why a cell was not copied. SHIFT_NOT_IN_VERSION: the shift code is not in the SHIFT version of the new
+    period. ATTENDANCE_EXISTS: the date has attendance (BR34).
+  enum: [SHIFT_NOT_IN_VERSION, ATTENDANCE_EXISTS]
+
+ScheduleSkippedEntry:
+  type: object
+  required: [employee_id, work_date, reason]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    work_date:
+      $ref: "#/ScheduleDate"
+    reason:
+      $ref: "#/ScheduleSkipReason"
 
 ResponseScheduleEntriesSaved:
   type: object
