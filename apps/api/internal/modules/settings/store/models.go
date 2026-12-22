@@ -1044,6 +1044,11 @@ type EmployeeImportBatch struct {
 	UpdatedAt                pgtype.Timestamptz
 }
 
+type EmployeeImportBatchCompany struct {
+	BatchID   string
+	CompanyID string
+}
+
 type EmployeeImportCredential struct {
 	BatchID      string
 	Ciphertext   []byte
