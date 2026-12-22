@@ -64,11 +64,28 @@ describe("handleSourceCsvUpload: what it refuses (C-AC49)", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it("C-AC49 answers 411 when the length is missing", async () => {
+  it("C-AC49 answers 413 for a body over 64 KiB that has no Content-Length, and stops reading at the cap", async () => {
     const { deps, call } = setup();
-    const request = csvRequest({ contentLength: null });
-    request.headers.delete("content-length");
-    expect((await handleSourceCsvUpload(deps, request)).status).toBe(411);
+    let pulled = 0;
+    const chunk = new TextEncoder().encode("a".repeat(16 * 1024));
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(chunk);
+        if (pulled >= 100) controller.close();
+      },
+    });
+    const request = new Request(`${ORIGIN}/api/calendar/source-csv`, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": "text/csv", "sec-fetch-site": "same-origin" },
+      duplex: "half",
+    } as RequestInit);
+    expect(request.headers.get("content-length")).toBeNull();
+    const response = await handleSourceCsvUpload(deps, request);
+    expect(response.status).toBe(413);
+    expect(await bodyOf(response)).toMatchObject({ ok: false, status: 413, body: { code: "PAYLOAD_TOO_LARGE" } });
+    expect(pulled).toBeLessThan(100);
     expect(call).not.toHaveBeenCalled();
   });
 
@@ -91,6 +108,29 @@ describe("handleSourceCsvUpload: what it refuses (C-AC49)", () => {
 });
 
 describe("handleSourceCsvUpload: what it forwards (C-AC49)", () => {
+  it("C-AC49 forwards a valid file that has no Content-Length (a streamed body)", async () => {
+    const { deps, call } = setup();
+    call.mockResolvedValue({ id: "run-2" });
+    const bytes = new TextEncoder().encode(CSV);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 10));
+        controller.enqueue(bytes.slice(10));
+        controller.close();
+      },
+    });
+    const request = new Request(`${ORIGIN}/api/calendar/source-csv`, {
+      method: "POST",
+      body: stream,
+      headers: { "content-type": "text/csv", "sec-fetch-site": "same-origin" },
+      duplex: "half",
+    } as RequestInit);
+    expect(request.headers.get("content-length")).toBeNull();
+    const response = await handleSourceCsvUpload(deps, request);
+    expect(response.status).toBe(200);
+    expect(call.mock.calls[0][2]).toMatchObject({ textBody: CSV });
+  });
+
   it("C-AC49 forwards only the text as text/csv to the allowlisted path with the session token", async () => {
     const { deps, call } = setup();
     call.mockResolvedValue({ id: "run-1" });

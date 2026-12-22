@@ -22,6 +22,31 @@ const refuse = (status: number, message: string, code?: string): Response => {
   return respond(failure, status);
 };
 
+/** The body as text, or null once more than `maxBytes` bytes arrive. Reading stops at that point (FS07). */
+async function readCappedText(request: Request, maxBytes: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 export async function handleSourceCsvUpload(deps: FileRouteDeps, request: Request): Promise<Response> {
   if (!isCsrfAllowed(request, deps.allowedOrigin)) return refuse(403, "Permintaan ditolak");
 
@@ -36,15 +61,14 @@ export async function handleSourceCsvUpload(deps: FileRouteDeps, request: Reques
   const contentType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
   if (contentType !== "text/csv") return refuse(415, "Kirim file dengan tipe text/csv", "UNSUPPORTED_MEDIA_TYPE");
 
-  // Refuse by the declared length before the body is read.
+  // Refuse by a declared length over the cap before the body is read. The header is optional (a chunked body has none).
   const declared = request.headers.get("content-length");
   const length = declared === null ? Number.NaN : Number(declared);
-  if (!Number.isInteger(length) || length < 0) return refuse(411, "Panjang permintaan wajib ada");
-  if (length > SOURCE_CSV_MAX_BYTES) return refuse(413, "Ukuran file terlalu besar", "PAYLOAD_TOO_LARGE");
+  if (Number.isInteger(length) && length > SOURCE_CSV_MAX_BYTES) return refuse(413, "Ukuran file terlalu besar", "PAYLOAD_TOO_LARGE");
 
-  const text = await request.text();
-  // The declared length can lie: count the real body too.
-  if (new TextEncoder().encode(text).length > SOURCE_CSV_MAX_BYTES) return refuse(413, "Ukuran file terlalu besar", "PAYLOAD_TOO_LARGE");
+  // The declared length can lie or be absent: read the stream and stop at the cap.
+  const text = await readCappedText(request, SOURCE_CSV_MAX_BYTES);
+  if (text === null) return refuse(413, "Ukuran file terlalu besar", "PAYLOAD_TOO_LARGE");
 
   const result = await callAsSession(deps.callDeps, context, API_PATH, "post", { textBody: text });
   return respond(result, result.ok ? 200 : result.status);
