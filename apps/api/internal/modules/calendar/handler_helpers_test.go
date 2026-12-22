@@ -33,6 +33,8 @@ type httpEnv struct {
 	handler http.Handler
 	tokens  *auth.Tokens
 	seq     int
+	// fx is the fixture that newSourceHTTPEnv built (the calendar, the workflow). Nil for the other helpers.
+	fx *fixture
 }
 
 func newHTTPEnv(t *testing.T) *httpEnv {

@@ -86,4 +86,6 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/source/runs", h.listSourceRuns, read)
 	route("POST "+basePath+"/source/runs", h.startSourceRun, manage, middleware.RateLimit(sourceRunLimiter(d)))
 	route("GET "+basePath+"/source/days", h.listSourceDays, read)
+	// The upload: the body is text/csv up to 64 KiB (S06). The type is checked before the validator reads the body.
+	route("POST "+basePath+"/source/csv", h.uploadSourceCSV, manage, middleware.BodyLimit(MaxSourceCSVBytes, "Berkas CSV terlalu besar"), requireCSV)
 }

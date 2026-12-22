@@ -36,7 +36,8 @@ func newSourceHTTPEnv(t *testing.T, change func(*deps.Deps)) *httpEnv {
 	})
 	mustExec(t, e.pool, `DELETE FROM river_job WHERE kind LIKE 'calendar_%'`)
 	t.Cleanup(func() { mustExec(t, e.pool, `DELETE FROM river_job WHERE kind LIKE 'calendar_%'`) })
-	fixtureOf(t, e.env).syncSetup()
+	e.fx = fixtureOf(t, e.env)
+	e.fx.syncSetup()
 	setSyncSettings(t, e.pool, true, 1)
 	return e
 }
@@ -185,8 +186,7 @@ func TestTheStatusRouteSaysThatAnEmptyUrlIsNotConfigured(t *testing.T) {
 // The query needs a year in range.
 func TestTheDaysRouteReadsTheLatestRunOfTheYear(t *testing.T) {
 	e := newSourceHTTPEnv(t, nil)
-	f := &fixture{env: e.env} // newSourceHTTPEnv built the calendar and the workflow already
-	f.mustPromote([]int{2027}, snat("2027-03-11", "Hari Raya Nyepi"), scol("2027-03-12", "Cuti Bersama Nyepi"))
+	e.fx.mustPromote([]int{2027}, snat("2027-03-11", "Hari Raya Nyepi"), scol("2027-03-12", "Cuti Bersama Nyepi"))
 
 	days := data[contract.ResponseCalendarSourceDayList](t, e.do(http.MethodGet, sourcePath+"/days?year=2027", e.readOnlyToken(), nil), http.StatusOK)
 
