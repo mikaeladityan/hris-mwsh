@@ -400,6 +400,18 @@ func (s *Service) viewOn(ctx context.Context, q *store.Queries, id string, on pg
 		if !accountadmin.IsPlaceholderEmail(row.AccountEmail) {
 			summary.Email = &row.AccountEmail
 		}
+		locked := row.AccountLockedForDefaultPassword
+		summary.LockedForDefaultPassword = &locked
+		// The due date is the business-zone day of the period start plus the Settings days (BR37). Without a period
+		// the field stays null.
+		if row.AccountPasswordSince.Valid {
+			days, err := s.hr.PasswordDeadlineDays(ctx, s.pool, s.businessDate())
+			if err != nil {
+				return contract.ResponseEmployee{}, fmt.Errorf("employee: read the password deadline: %w", err)
+			}
+			due := openapi_types.Date{Time: dateOf(row.AccountPasswordSince.Time.In(s.zone).AddDate(0, 0, days))}
+			summary.PasswordChangeDueAt = &due
+		}
 		out.Account = summary
 	}
 	a, err := q.GetPrimaryAssignment(ctx, store.GetPrimaryAssignmentParams{EmployeeID: id, TypeCode: placement.PrimaryTypeCode, OnDate: on})

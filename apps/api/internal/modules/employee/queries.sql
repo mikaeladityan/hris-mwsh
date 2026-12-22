@@ -96,7 +96,9 @@ SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth
        e.resign_date,
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
-       COALESCE(a.status::text, '')::text AS account_status
+       COALESCE(a.status::text, '')::text AS account_status,
+       a.default_password_since AS account_password_since,
+       (a.locked_for_default_password_at IS NOT NULL)::boolean AS account_locked_for_default_password
 FROM employees e
 JOIN companies c ON c.id = e.company_id
 LEFT JOIN accounts a ON a.id = e.account_id

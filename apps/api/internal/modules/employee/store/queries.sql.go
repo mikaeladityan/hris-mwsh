@@ -426,7 +426,9 @@ SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth
        e.resign_date,
        c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
        COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
-       COALESCE(a.status::text, '')::text AS account_status
+       COALESCE(a.status::text, '')::text AS account_status,
+       a.default_password_since AS account_password_since,
+       (a.locked_for_default_password_at IS NOT NULL)::boolean AS account_locked_for_default_password
 FROM employees e
 JOIN companies c ON c.id = e.company_id
 LEFT JOIN accounts a ON a.id = e.account_id
@@ -434,33 +436,35 @@ WHERE e.id = $1
 `
 
 type GetEmployeeViewRow struct {
-	ID             string
-	EmployeeNumber string
-	Status         EmployeeStatus
-	FullName       string
-	PreferredName  pgtype.Text
-	BirthDate      pgtype.Date
-	Gender         NullGender
-	Phone          pgtype.Text
-	PersonalEmail  pgtype.Text
-	JoinDate       pgtype.Date
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	BirthPlace     pgtype.Text
-	Religion       NullReligion
-	MaritalStatus  NullMaritalStatus
-	BloodType      NullBloodType
-	Nik            pgtype.Text
-	Grade          pgtype.Text
-	EmployeeClass  pgtype.Text
-	JobLevel       pgtype.Text
-	ResignDate     pgtype.Date
-	CompanyID      string
-	CompanyCode    string
-	CompanyName    string
-	AccountID      string
-	AccountEmail   string
-	AccountStatus  string
+	ID                              string
+	EmployeeNumber                  string
+	Status                          EmployeeStatus
+	FullName                        string
+	PreferredName                   pgtype.Text
+	BirthDate                       pgtype.Date
+	Gender                          NullGender
+	Phone                           pgtype.Text
+	PersonalEmail                   pgtype.Text
+	JoinDate                        pgtype.Date
+	CreatedAt                       pgtype.Timestamptz
+	UpdatedAt                       pgtype.Timestamptz
+	BirthPlace                      pgtype.Text
+	Religion                        NullReligion
+	MaritalStatus                   NullMaritalStatus
+	BloodType                       NullBloodType
+	Nik                             pgtype.Text
+	Grade                           pgtype.Text
+	EmployeeClass                   pgtype.Text
+	JobLevel                        pgtype.Text
+	ResignDate                      pgtype.Date
+	CompanyID                       string
+	CompanyCode                     string
+	CompanyName                     string
+	AccountID                       string
+	AccountEmail                    string
+	AccountStatus                   string
+	AccountPasswordSince            pgtype.Timestamptz
+	AccountLockedForDefaultPassword bool
 }
 
 // ── the result of a create ───────────────────────────────────────────────────────────────────────────
@@ -495,6 +499,8 @@ func (q *Queries) GetEmployeeView(ctx context.Context, id string) (GetEmployeeVi
 		&i.AccountID,
 		&i.AccountEmail,
 		&i.AccountStatus,
+		&i.AccountPasswordSince,
+		&i.AccountLockedForDefaultPassword,
 	)
 	return i, err
 }

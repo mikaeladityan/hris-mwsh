@@ -328,6 +328,71 @@ func TestE_AC21_AnEmployeeThatBecomesInactiveKeepsASuspendedAccount(t *testing.T
 	wantError(t, h.changeStatus(token, e.Id, "ACTIVE", reason), http.StatusUnprocessableEntity, "")
 }
 
+// AC20 and the period (BR37): a SUSPENDED employee has no running period; the move back to ACTIVE starts one.
+func TestE_AC20_TheMoveToSuspendedEndsThePasswordPeriodAndTheMoveBackStartsIt(t *testing.T) {
+	h := newHTTPEnv(t)
+	e := h.created(h.body())
+	token := h.statusToken()
+	reason := h.reason("T_REASON", true)
+
+	if since, _ := h.periodOf(e.Id); since == nil {
+		t.Fatal("the new ACTIVE account has no period")
+	}
+	h.moved(token, e.Id, "SUSPENDED", reason)
+	if since, _ := h.periodOf(e.Id); since != nil {
+		t.Fatalf("period while SUSPENDED = %v, want none", since)
+	}
+	h.moved(token, e.Id, "ACTIVE", reason)
+	if since, locked := h.periodOf(e.Id); since == nil || locked {
+		t.Fatalf("period after the move back = %v locked %v, want a new period", since, locked)
+	}
+}
+
+// AC80: an account marked by BR37 stays disabled when the employee moves to SUSPENDED and back to ACTIVE. HR must
+// use the reactivation action. The mark stays and no period starts.
+func TestE_AC80_AMoveBackToActiveDoesNotClearTheMarkOfTheDeadline(t *testing.T) {
+	h := newHTTPEnv(t)
+	e := h.created(h.body())
+	token := h.statusToken()
+	reason := h.reason("T_REASON", true)
+	account := h.accountOf(e.Id)
+	mustExec(t, h.pool, `UPDATE accounts SET status = 'SUSPENDED', locked_for_default_password_at = now(), default_password_since = NULL WHERE id = $1`, account)
+
+	h.moved(token, e.Id, "SUSPENDED", reason)
+	out := h.moved(token, e.Id, "ACTIVE", reason)
+
+	if got := h.employeeStatus(e.Id); got != "ACTIVE" {
+		t.Fatalf("employee status = %s, want ACTIVE", got)
+	}
+	since, locked := h.periodOf(e.Id)
+	if got := h.accountStatus(e.Id); got != "SUSPENDED" || !locked || since != nil {
+		t.Fatalf("account = %s locked %v period %v, want SUSPENDED, marked, no period", got, locked, since)
+	}
+	if out.Account == nil || out.Account.LockedForDefaultPassword == nil || !*out.Account.LockedForDefaultPassword {
+		t.Fatalf("the reply account = %+v, want locked_for_default_password true", out.Account)
+	}
+}
+
+// The move to INACTIVE keeps the resign date valid (the CHECK of data.md): a move that leaves OFFBOARDING never
+// clears it.
+func TestE_AC21_TheMoveToInactiveKeepsTheResignDate(t *testing.T) {
+	h := newHTTPEnv(t)
+	e := h.created(h.body())
+	token := h.statusToken()
+	reason := h.reason("T_REASON", true)
+
+	h.moved(token, e.Id, "OFFBOARDING", reason)
+	mustExec(t, h.pool, `UPDATE employees SET resign_date = join_date WHERE id = $1`, e.Id)
+	h.moved(token, e.Id, "INACTIVE", reason)
+
+	if got := queryString(t, h.pool, `SELECT resign_date::text FROM employees WHERE id = $1`, e.Id); got != e.JoinDate.Format(time.DateOnly) {
+		t.Fatalf("resign_date = %s, want %s", got, e.JoinDate.Format(time.DateOnly))
+	}
+	if got := h.employeeStatus(e.Id); got != "INACTIVE" {
+		t.Fatalf("status = %s, want INACTIVE", got)
+	}
+}
+
 func TestE_AC22_ACancelledEmployeeThatWasNeverActiveLosesItsAccount(t *testing.T) {
 	h := newHTTPEnv(t)
 	in := h.bodyOf("Budi Santoso", h.companyMDL, h.locMDL, "2027-01-05")
