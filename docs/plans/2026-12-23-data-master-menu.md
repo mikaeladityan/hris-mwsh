@@ -38,7 +38,7 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 | T9 | qa | QA | black box | `docs/qa/2026-12-23-data-master-menu.md` | none (QA checklist: docs/qa/README.md) | – | One or more BB rows per AC52–AC61. PASS needs a saved assertion for each Expected clause (L379); a screenshot is only extra evidence | T8 |
 | T10 | qa | QA | white box | same file | none (QA checklist: docs/qa/README.md) | – | WB rows for BR38–BR40 and AC52–AC61: `path:line`, test file, exact test title (L508); the FE security evidence exists and has no open high or medium finding | T9 |
 | T11 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Every AC and BR has a row; cell counts match the header (L517) | T10 |
-| T12 | qa | QA | hand-off | – | none (hand-off) | – | `branch-finish`; push, PR into `staging`; the user signs the black box | T11 |
+| T12 | qa | QA | hand-off | – | none (hand-off) | – | `branch-finish`; push, PR into `staging` | T11 |
 
 ### Notes
 
@@ -65,13 +65,13 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 - Parallel executors: none (one track)
 - Doc author: claude:claude-opus-5-6
 - Doc reviewer: codex:gpt-6.3-astra, effort high
-- Code reviewer: codex:gpt-6.3-astra, effort high
+- Code reviewer: agy:gemini-4-neon-high, effort high (user, 2026-12-23). The first choice codex:gpt-6.3-astra hit its usage limit until 2026-12-27
 - Review cap: 2 per stage
 - Finish: push the branch and open a PR into `staging` (user, 2026-12-23)
 - GitHub tracking: no
 - Team mode: solo
 - Positions: SA=solo; ARC=solo; BE=n/a; FE=solo; QA=solo
-- QA report: skipped by the user, 2026-12-23. T9, T10, and T11 do not run
+- QA report: n/a — skipped by the user, 2026-12-23. T9, T10, and T11 do not run
 - Visual check in the browser: yes (user, 2026-12-23): read only, local API, before and after screenshots, desktop and mobile
 - Base commit: `e3ad584` (`origin/staging`)
 - Environment per track: `fe`: this worktree; Vitest needs no database; the visual check uses Vite on port 3011 and the running local API on port 3000
@@ -97,3 +97,4 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 | browser walk | fe | claude:claude-opus-5-6 | `4fda27e` | read-only script on port 3011 | 0 | 32 of 32 assertions passed: the tabs of each group, the active submenu, AC57, AC58, AC59, AC61 without a company filter |
 | review-CODE | r1 | codex:gpt-6.3-astra high (cli, read-only) | `4fda27e` | `codex exec` | 1 | Not done: usage limit of the account until 2026-12-27 21:35. No finding and no verdict |
 | T9–T11 | qa | – | – | – | – | Skipped by the user, 2026-12-23: no QA report |
+| review-CODE | r1, second reviewer | agy:gemini-4-neon-high high (cli, `--mode plan --sandbox`) | `ef21ef6` | record `docs/reviews/2026-12-23-data-master-menu-code-r1.md` | 0 | APPROVED: 1 low, accepted and fixed (docs only); no lesson |

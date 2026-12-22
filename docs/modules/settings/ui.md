@@ -1,7 +1,8 @@
 # Settings — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/settings/`. Routes:
-`apps/web/src/app/(application)/system-settings/`. Company access dialog: `apps/web/src/features/rbac/`
+`apps/web/src/app/(application)/system-settings/` and `apps/web/src/app/(application)/master-data/`.
+Company access dialog: `apps/web/src/features/rbac/`
 (module `rbac`, `docs/modules/rbac/ui.md`). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-settings.md`.
 
 This file comes first (`feature-design` step 3). `api.md` lists the endpoints that the `Elements`
