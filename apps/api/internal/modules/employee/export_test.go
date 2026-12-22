@@ -17,6 +17,14 @@ type CreateExtras = createExtras
 // HasGeneratedShape is hasGeneratedShape, for a unit test.
 var HasGeneratedShape = hasGeneratedShape
 
+// The import password and credential functions, for the tests of T38.
+var (
+	GenerateImportPassword = generateImportPassword
+	HashImportPasswords    = hashImportPasswords
+	EncryptCredentials     = encryptCredentials
+	DecryptCredentials     = decryptCredentials
+)
+
 // ImportPublishTimeout is the River timeout of the publish job.
 func ImportPublishTimeout() time.Duration { return importPublishTimeout }
 

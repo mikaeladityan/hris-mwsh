@@ -15,9 +15,11 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // Service is the data-access and business layer of the module (ADR 0031 §4). A function that makes two or
@@ -37,7 +39,28 @@ type Service struct {
 	hr *hrsettings.Policy
 	// placement writes the first assignment (BR8).
 	placement *placement.Writer
+	// credentialKey is the 32-byte key of the credential file of an import (BR55). It is nil when
+	// IMPORT_CREDENTIAL_KEY is not set. It never reaches a log, a database row, or an error.
+	credentialKey []byte
 }
+
+// newServiceFromDeps builds the Service of the API and of the worker, with the credential key of the configuration.
+// config.Load already refused a key that is set and is not 32 bytes in base64, so a decode error cannot happen
+// here; it would leave the key empty, and the publish would then refuse to create accounts.
+func newServiceFromDeps(d deps.Deps) *Service {
+	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Config.NewAccountDefaultPassword,
+		hrsettings.NewPolicy(settings.NewReader()))
+	if d.Config.ImportCredentialKeyEnabled() {
+		if key, err := d.Config.ImportCredentialKeyBytes(); err == nil {
+			svc.SetImportCredentialKey(key)
+		}
+	}
+	return svc
+}
+
+// SetImportCredentialKey sets the key that encrypts the credential file of an import (BR55). A nil key means that
+// the deployment has none: a batch that creates accounts is then not published.
+func (s *Service) SetImportCredentialKey(key []byte) { s.credentialKey = key }
 
 // defaultBusinessZone is the zone of platform/config when BUSINESS_TIME_ZONE is not set.
 const defaultBusinessZone = "Asia/Jakarta"

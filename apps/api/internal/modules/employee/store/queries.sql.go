@@ -60,6 +60,26 @@ func (q *Queries) CountEmployees(ctx context.Context, arg CountEmployeesParams) 
 	return count, err
 }
 
+const countImportAccountRows = `-- name: CountImportAccountRows :one
+SELECT (count(*) FILTER (WHERE NOT is_resigned))::int AS login_rows,
+       (count(*) FILTER (WHERE is_resigned))::int AS resign_rows
+FROM employee_import_rows WHERE batch_id = $1 AND state = 'READY'
+`
+
+type CountImportAccountRowsRow struct {
+	LoginRows  int32
+	ResignRows int32
+}
+
+// The READY rows of the batch by kind: a row without a resign date makes an account that can log in and needs a
+// random password (BR53); a resign row gets an unusable hash.
+func (q *Queries) CountImportAccountRows(ctx context.Context, batchID string) (CountImportAccountRowsRow, error) {
+	row := q.db.QueryRow(ctx, countImportAccountRows, batchID)
+	var i CountImportAccountRowsRow
+	err := row.Scan(&i.LoginRows, &i.ResignRows)
+	return i, err
+}
+
 const deleteImportRowsOfBatch = `-- name: DeleteImportRowsOfBatch :execrows
 DELETE FROM employee_import_rows WHERE batch_id = $1
 `
@@ -597,6 +617,23 @@ func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) 
 	return id, err
 }
 
+const insertImportCredentials = `-- name: InsertImportCredentials :exec
+INSERT INTO employee_import_credentials (batch_id, ciphertext, account_count)
+VALUES ($1, $2, $3)
+`
+
+type InsertImportCredentialsParams struct {
+	BatchID      string
+	Ciphertext   []byte
+	AccountCount int32
+}
+
+// The encrypted credential file (BR55): AES-256-GCM output, one row for each batch, in the publish transaction.
+func (q *Queries) InsertImportCredentials(ctx context.Context, arg InsertImportCredentialsParams) error {
+	_, err := q.db.Exec(ctx, insertImportCredentials, arg.BatchID, arg.Ciphertext, arg.AccountCount)
+	return err
+}
+
 const insertStatusHistory = `-- name: InsertStatusHistory :exec
 INSERT INTO employee_status_history (employee_id, from_status, to_status, reason_id, note, actor_account_id, actor_name)
 VALUES ($1, $2::employee_status, $3::employee_status, $4, $5::text,
@@ -669,6 +706,49 @@ func (q *Queries) ListCompanyCodes(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCredentialEntryInfo = `-- name: ListCredentialEntryInfo :many
+SELECT x.id, x.employee_number, x.full_name, to_char(x.join_date, 'YYYY-MM-DD')::text AS active_from,
+       COALESCE(l.identifier, '')::text AS username
+FROM employees x
+LEFT JOIN login_identifiers l ON l.account_id = x.account_id AND l.kind = 'USERNAME' AND l.retired_at IS NULL
+WHERE x.id = ANY($1::text[])
+`
+
+type ListCredentialEntryInfoRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+	ActiveFrom     string
+	Username       string
+}
+
+// The values of the credential file that the create does not return: the generated username of each new account.
+func (q *Queries) ListCredentialEntryInfo(ctx context.Context, ids []string) ([]ListCredentialEntryInfoRow, error) {
+	rows, err := q.db.Query(ctx, listCredentialEntryInfo, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCredentialEntryInfoRow{}
+	for rows.Next() {
+		var i ListCredentialEntryInfoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.ActiveFrom,
+			&i.Username,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

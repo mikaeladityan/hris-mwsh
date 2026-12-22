@@ -301,6 +301,26 @@ FROM employee_import_rows
 WHERE batch_id = @batch_id AND state = 'READY'
 ORDER BY company_id, row_number;
 
+-- name: CountImportAccountRows :one
+-- The READY rows of the batch by kind: a row without a resign date makes an account that can log in and needs a
+-- random password (BR53); a resign row gets an unusable hash.
+SELECT (count(*) FILTER (WHERE NOT is_resigned))::int AS login_rows,
+       (count(*) FILTER (WHERE is_resigned))::int AS resign_rows
+FROM employee_import_rows WHERE batch_id = @batch_id AND state = 'READY';
+
+-- name: InsertImportCredentials :exec
+-- The encrypted credential file (BR55): AES-256-GCM output, one row for each batch, in the publish transaction.
+INSERT INTO employee_import_credentials (batch_id, ciphertext, account_count)
+VALUES (@batch_id, @ciphertext, @account_count);
+
+-- name: ListCredentialEntryInfo :many
+-- The values of the credential file that the create does not return: the generated username of each new account.
+SELECT x.id, x.employee_number, x.full_name, to_char(x.join_date, 'YYYY-MM-DD')::text AS active_from,
+       COALESCE(l.identifier, '')::text AS username
+FROM employees x
+LEFT JOIN login_identifiers l ON l.account_id = x.account_id AND l.kind = 'USERNAME' AND l.retired_at IS NULL
+WHERE x.id = ANY(@ids::text[]);
+
 -- name: DeleteImportRowsOfBatch :execrows
 -- Rule 12 and 13 (r2): the staged rows hold personal data of people who may never become employees, so they go
 -- when the batch reaches its final state, in the same transaction as the state change (BR36).

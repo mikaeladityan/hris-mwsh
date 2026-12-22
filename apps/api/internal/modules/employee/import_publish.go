@@ -84,14 +84,13 @@ func (s *Service) publishImportBatch(ctx context.Context, batchID string, limits
 	if head.Status != store.EmployeeImportStatusAPPROVED {
 		return nil
 	}
-	if s.defaultPassword == "" {
-		return errors.New("employee import: no default password is configured")
-	}
-	// One hash per job, before the transaction: the same string goes to every new account (rule 3, S25).
-	passwordHash, err := auth.HashPassword(s.defaultPassword)
+	// BR53 (r2b): one random password for each account that can log in, hashed here, before BEGIN and in a bounded
+	// pool, so the hash time is outside every lock. A retry after a rollback makes new passwords.
+	pw, err := s.prepareImportPasswords(ctx, batchID)
 	if err != nil {
-		return fmt.Errorf("employee import: hash default password: %w", err)
+		return err
 	}
+	defer pw.wipe()
 
 	return s.inTx(ctx, func(tx pgx.Tx, q *store.Queries) error {
 		if err := q.SetImportTimeouts(ctx, store.SetImportTimeoutsParams{
@@ -129,8 +128,12 @@ func (s *Service) publishImportBatch(ctx context.Context, batchID string, limits
 			return err
 		}
 
-		created, err := s.createImportRows(auth.WithUser(ctx, uploader), tx, q, uploader, rows, passwordHash)
+		created, err := s.createImportRows(auth.WithUser(ctx, uploader), tx, q, uploader, rows, pw)
 		if err != nil {
+			return err
+		}
+		// BR55: the credential file goes in as the last write, so a rollback leaves no file.
+		if err := s.storeCredentials(ctx, q, batchID, pw); err != nil {
 			return err
 		}
 
@@ -248,7 +251,7 @@ func (s *Service) recheckImportRows(ctx context.Context, tx pgx.Tx, q *store.Que
 // records the new employee on the row. It returns the number of employees. ctx carries the uploader, as the
 // request user of the form does (BR8, rule 2).
 func (s *Service) createImportRows(ctx context.Context, tx pgx.Tx, q *store.Queries, uploader auth.User,
-	rows []store.ListImportRowsForPublishRow, passwordHash string) (int, error) {
+	rows []store.ListImportRowsForPublishRow, pw *importPasswords) (int, error) {
 
 	// Step 2: the company lock of each company with a manager row, in ascending id. The rows are ordered by company.
 	var locked string
@@ -266,12 +269,19 @@ func (s *Service) createImportRows(ctx context.Context, tx pgx.Tx, q *store.Quer
 		if err != nil {
 			return 0, &importFailure{code: contract.EmployeeImportFailureROWINVALID, rowNumber: int(r.RowNumber), cause: err}
 		}
-		id, err := s.createRecords(ctx, tx, q, uploader, in, extras, strings.TrimSpace(in.FullName), passwordHash)
+		hash, err := pw.next(r.IsResigned)
+		if err != nil {
+			return 0, err
+		}
+		id, err := s.createRecords(ctx, tx, q, uploader, in, extras, strings.TrimSpace(in.FullName), hash)
 		if err != nil {
 			if failure, ok := rowFailure(int(r.RowNumber), err); ok {
 				return 0, failure
 			}
 			return 0, err
+		}
+		if !r.IsResigned {
+			pw.employeeIDs = append(pw.employeeIDs, id)
 		}
 		n, err := q.SetImportRowEmployee(ctx, store.SetImportRowEmployeeParams{ID: r.ID, EmployeeID: pgtype.Text{String: id, Valid: true}})
 		if err != nil {
