@@ -109,7 +109,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Employee lifecycle | Cross-functional onboarding. Input: issue #49 (closed draft). | `lifecycle` | idea | SA | — |
 | Employee lifecycle | Offboarding and immediate termination. Input: issue #51 (closed draft). | `lifecycle` | idea | SA | — |
 | Employee lifecycle | Light asset register. Input: issue #50 (closed draft). | `asset` | idea | SA | — |
-| Employee lifecycle | Announcements with read acknowledgement. Input: issue #52 (closed draft). | `announcement` | ready | SA | — |
+| Employee lifecycle | Announcements with read acknowledgement. Input: issue #52 (closed draft). | `announcement` | designed | ARC | — |
 | Employee lifecycle | Light disciplinary case management. Input: issue #53 (closed draft). | `discipline` | idea | SA | — |
 
 Add a row before the design session starts. Rename nothing after a module folder exists: the
