@@ -12,6 +12,18 @@ Gender:
   type: string
   enum: [MALE, FEMALE]
 
+Religion:
+  type: string
+  enum: [ISLAM, CHRISTIAN, CATHOLIC, HINDU, BUDDHIST, CONFUCIAN, OTHERS]
+
+MaritalStatus:
+  type: string
+  enum: [SINGLE, MARRIED, DIVORCED, WIDOWED]
+
+BloodType:
+  type: string
+  enum: [A, B, AB, O]
+
 # ----- Small shared shapes -----
 EmployeeDate:
   type: string
@@ -63,6 +75,10 @@ EmployeeAccountSummary:
     email:
       type: string
       format: email
+      description: The login email. T49 makes it nullable for a placeholder account (BR43).
+    username:
+      type: [string, "null"]
+      description: The current username, or null when the account has none (BR58). The field is optional and absent on an older reply.
     status:
       $ref: "./common.yaml#/Status"
     locked_for_default_password:
@@ -152,7 +168,25 @@ RequestEmployeeCreate:
       type: string
       format: email
       maxLength: 100
-      description: The login email of the new account.
+      description: >-
+        The login email of the new account. The lock keeps it required so that the Go callers still compile (L212).
+        T49 makes it optional: an empty or missing value then makes the placeholder account email (BR43), and the
+        service refuses the domain `no-email.invalid` with 422.
+    birth_place:
+      type: [string, "null"]
+      maxLength: 100
+    religion:
+      oneOf:
+        - $ref: "#/Religion"
+        - type: "null"
+    marital_status:
+      oneOf:
+        - $ref: "#/MaritalStatus"
+        - type: "null"
+    blood_type:
+      oneOf:
+        - $ref: "#/BloodType"
+        - type: "null"
     division_id:
       $ref: "./common.yaml#/Guid"
     position_id:
@@ -200,6 +234,53 @@ RequestEmployeeUpdate:
       type: [string, "null"]
       format: email
       maxLength: 100
+    birth_place:
+      type: [string, "null"]
+      maxLength: 100
+    religion:
+      oneOf:
+        - $ref: "#/Religion"
+        - type: "null"
+    marital_status:
+      oneOf:
+        - $ref: "#/MaritalStatus"
+        - type: "null"
+    blood_type:
+      oneOf:
+        - $ref: "#/BloodType"
+        - type: "null"
+    grade:
+      type: [string, "null"]
+      maxLength: 50
+    employee_class:
+      type: [string, "null"]
+      maxLength: 50
+    job_level:
+      type: [string, "null"]
+      maxLength: 50
+    nik:
+      type: [string, "null"]
+      pattern: "^[0-9]{16}$"
+      description: Needs `employee:sensitive:read` (BR44). A value that is not 16 digits answers 422 without the value.
+    address_id_card:
+      type: [string, "null"]
+      maxLength: 500
+      description: Needs `employee:sensitive:read` (BR44).
+    address_residential:
+      type: [string, "null"]
+      maxLength: 500
+      description: Needs `employee:sensitive:read` (BR44).
+
+RequestEmployeeAccountEmail:
+  type: object
+  description: Sets the login email of an account that has the placeholder email (BR56).
+  required: [email]
+  additionalProperties: false
+  properties:
+    email:
+      type: string
+      maxLength: 100
+      description: The service checks the shape and refuses the domain `no-email.invalid` with 422.
 
 RequestEmployeeStatusChange:
   type: object
@@ -314,6 +395,33 @@ ResponseEmployee:
       type: [string, "null"]
     join_date:
       $ref: "#/EmployeeDate"
+    birth_place:
+      type: [string, "null"]
+    religion:
+      oneOf:
+        - $ref: "#/Religion"
+        - type: "null"
+    marital_status:
+      oneOf:
+        - $ref: "#/MaritalStatus"
+        - type: "null"
+    blood_type:
+      oneOf:
+        - $ref: "#/BloodType"
+        - type: "null"
+    grade:
+      type: [string, "null"]
+    employee_class:
+      type: [string, "null"]
+    job_level:
+      type: [string, "null"]
+    resign_date:
+      oneOf:
+        - $ref: "#/EmployeeDate"
+        - type: "null"
+    nik_masked:
+      type: [string, "null"]
+      description: The NIK with every digit but the last 4 replaced by `*` (BR44). The detail never holds the full NIK or an address.
     account:
       oneOf:
         - $ref: "#/EmployeeAccountSummary"
@@ -328,6 +436,18 @@ ResponseEmployee:
     updated_at:
       type: string
       format: date-time
+
+ResponseEmployeeSensitive:
+  type: object
+  description: The reveal reply (BR44). Needs `employee:sensitive:read`. One activity line, no value in it.
+  required: [nik, address_id_card, address_residential]
+  properties:
+    nik:
+      type: [string, "null"]
+    address_id_card:
+      type: [string, "null"]
+    address_residential:
+      type: [string, "null"]
 
 ResponseEmployeeStatusHistoryItem:
   type: object
@@ -385,23 +505,45 @@ EmployeeImportColumn:
   type: string
   description: >-
     The one ordered column list of the template and the validator (BR26). The order of this enum is the order of the
-    template header. It has no password, number, id, state, account, or sensitive-data column.
+    template header. It has no password, id, state, or account column. The columns `nik`, `address_id_card`, and
+    `address_residential` hold personal data; no reply returns their cells (BR44).
   enum:
     - company_code
+    - employee_number
     - full_name
     - preferred_name
     - email
     - join_date
+    - resign_date
     - birth_date
+    - birth_place
     - gender
+    - religion
+    - marital_status
+    - blood_type
+    - nik
     - phone
     - personal_email
+    - address_id_card
+    - address_residential
     - division
     - position
     - location_code
     - employee_type
     - work_arrangement
     - manager_number
+    - grade
+    - employee_class
+    - job_level
+
+EmployeeImportSource:
+  type: string
+  description: The format of the uploaded file. TALENTA is the 35-column export of the legacy system (BR45).
+  enum: [HRIS_TEMPLATE, TALENTA]
+
+EmployeeImportNewObjectKind:
+  type: string
+  enum: [POSITION, JABATAN]
 
 EmployeeImportFailure:
   type: string
@@ -412,7 +554,9 @@ EmployeeImportFailure:
     lacks its keys. UPLOADER_UNAVAILABLE: the uploader has no account or no import key. SCOPE_LOST: the uploader lost
     access to a company of the batch. CONTENT_CHANGED: the staged rows differ from the approved hash. ROW_LIMIT: the
     rows are over `employee.import.max_rows`. TIMEOUT: a statement or the job passed its limit. LOCK_TIMEOUT: a lock
-    wait passed its limit. INTERNAL: an unexpected error on the last attempt.
+    wait passed its limit. INTERNAL: an unexpected error on the last attempt. NUMBER_TAKEN: an employee number of a
+    row now belongs to an employee. JABATAN_CREATE_FORBIDDEN: the uploader lacks a right that the new position or
+    Jabatan needs (BR50).
   enum:
     - ROW_INVALID
     - EMAIL_TAKEN
@@ -425,6 +569,8 @@ EmployeeImportFailure:
     - TIMEOUT
     - LOCK_TIMEOUT
     - INTERNAL
+    - NUMBER_TAKEN
+    - JABATAN_CREATE_FORBIDDEN
 
 EmployeeImportIssueSeverity:
   type: string
@@ -438,12 +584,22 @@ EmployeeImportRowFilter:
 # ----- Requests -----
 RequestEmployeeImportUpload:
   type: object
-  description: One CSV file in the multipart field `file`. The limit is 2 MiB (BR24).
+  description: >-
+    One CSV file in the multipart field `file`. The limit is 5 MiB (BR24). A Talenta file also needs `company_code`
+    and `work_arrangement`; without them the call answers 400 `IMPORT_PARAMETERS_REQUIRED` (BR45).
   required: [file]
   properties:
     file:
       type: string
       format: binary
+    company_code:
+      type: string
+      maxLength: 20
+      description: A company of the uploader's list. Used for a Talenta file only.
+    work_arrangement:
+      type: string
+      maxLength: 100
+      description: A code or a name of the reference list `work_arrangement`. Used for a Talenta file only.
 
 RequestEmployeeImportSubmit:
   type: object
@@ -500,12 +656,21 @@ ResponseEmployeeImportConfig:
     template_version:
       type: integer
       minimum: 1
+      description: 2 for the 27-column template.
     max_file_bytes:
       type: integer
-      description: The file limit in bytes (2 MiB).
+      description: The file limit in bytes (5 MiB).
     max_rows:
       type: integer
       description: The Settings parameter `employee.import.max_rows`.
+    max_new_positions:
+      type: integer
+      description: The Settings parameter `employee.import.max_new_positions`. The field is optional and absent on an older reply.
+    talenta_headers:
+      type: array
+      description: The 35 headers of a Talenta file, in order, so that the screen says which format it will read (BR45). The field is optional and absent on an older reply.
+      items:
+        type: string
 
 ResponseEmployeeImportBatch:
   type: object
@@ -600,12 +765,48 @@ ResponseEmployeeImportBatch:
     rows_purged_at:
       type: [string, "null"]
       format: date-time
+    source_format:
+      $ref: "#/EmployeeImportSource"
+    new_position_count:
+      type: integer
+      minimum: 0
+      description: The positions that the publish creates (BR50).
+    new_jabatan_count:
+      type: integer
+      minimum: 0
+      description: The Jabatan that the publish creates (BR50).
+    new_objects:
+      type: array
+      description: The positions and Jabatan that the publish creates, one item per name and division, for the section "Posisi dan jabatan baru" of the review step (BR50).
+      items:
+        $ref: "#/ResponseEmployeeImportNewObject"
+    credentials_available:
+      type: boolean
+      description: True when the credential file exists and has not expired. It never holds a password (BR55).
+    expiry_days:
+      type: integer
+      minimum: 1
+      description: The Settings parameter `employee.import.expiry_days`, for the expiry line of the screen.
     created_at:
       type: string
       format: date-time
     updated_at:
       type: string
       format: date-time
+
+ResponseEmployeeImportNewObject:
+  type: object
+  required: [kind, name, division_name, row_count]
+  properties:
+    kind:
+      $ref: "#/EmployeeImportNewObjectKind"
+    name:
+      type: string
+    division_name:
+      type: string
+    row_count:
+      type: integer
+      minimum: 1
 
 ResponseEmployeeImportBatchList:
   allOf:
@@ -634,7 +835,9 @@ ResponseEmployeeImportIssue:
 
 ResponseEmployeeImportRowValues:
   type: object
-  description: The raw cells of the row, trimmed. A cell that was empty is null.
+  description: >-
+    The cells of the row, trimmed, with the tidied name and position (BR47). A cell that was empty is null. It has no
+    address and no full NIK (BR44).
   required:
     - company_code
     - full_name
@@ -681,6 +884,28 @@ ResponseEmployeeImportRowValues:
     work_arrangement:
       type: [string, "null"]
     manager_number:
+      type: [string, "null"]
+    employee_number:
+      type: [string, "null"]
+      description: The employee number of the row, or null when the publish generates it (BR42). The field is optional and absent on an older reply.
+    resign_date:
+      type: [string, "null"]
+    birth_place:
+      type: [string, "null"]
+    religion:
+      type: [string, "null"]
+    marital_status:
+      type: [string, "null"]
+    blood_type:
+      type: [string, "null"]
+    nik_masked:
+      type: [string, "null"]
+      description: The NIK with every digit but the last 4 replaced by `*`. A row never returns a full NIK or an address (BR44).
+    grade:
+      type: [string, "null"]
+    employee_class:
+      type: [string, "null"]
+    job_level:
       type: [string, "null"]
 
 ResponseEmployeeImportRow:

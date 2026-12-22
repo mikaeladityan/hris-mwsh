@@ -60,6 +60,8 @@ paths:
     $ref: "./paths/me.yaml#/~1api~1app~1me~1photo"
   "/api/app/me/password":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1password"
+  "/api/app/me/username":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1username"
   "/api/app/me/act-as":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1act-as"
   "/api/app/me/act-as/targets":
@@ -102,6 +104,8 @@ paths:
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1status"
   "/api/app/users/{id}/reset-password":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1reset-password"
+  "/api/app/users/{id}/username":
+    $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1username"
   "/api/app/users/{id}/hard":
     $ref: "./paths/user.yaml#/~1api~1app~1users~1{id}~1hard"
   "/api/app/users/{id}/act-as-grant":
@@ -220,6 +224,12 @@ paths:
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1reject"
   "/api/app/employee/import/batches/{id}/cancel":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1cancel"
+  "/api/app/employee/import/batches/{id}/credentials":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1import~1batches~1{id}~1credentials"
+  "/api/app/employee/employees/{id}/sensitive":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1sensitive"
+  "/api/app/employee/employees/{id}/account/email":
+    $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1email"
   "/api/app/employee/employees/{id}/account/reactivate":
     $ref: "./paths/employee.yaml#/~1api~1app~1employee~1employees~1{id}~1account~1reactivate"
   "/api/app/organization/employees/{id}/assignments":

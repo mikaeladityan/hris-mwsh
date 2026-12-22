@@ -370,10 +370,11 @@
     tags: [employee]
     summary: Upload a CSV and stage it as a batch
     description: >-
-      Multipart field `file`. The server checks the size (2 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the
+      Multipart field `file`. The server checks the size (5 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the
       header bytes (400 `IMPORT_FILE_INVALID`), the headers (400 `IMPORT_HEADER_INVALID`, the header name in `details`),
-      and the row limit (413 `IMPORT_ROW_LIMIT`), in that order, before any row check. Row errors are not HTTP errors: the
-      reply is 201 and the rows carry their issues (BR24 to BR28, BR34). The file is not stored.
+      and the row limit (413 `IMPORT_ROW_LIMIT`), in that order, before any row check. A Talenta file also needs the
+      fields `company_code` and `work_arrangement` (400 `IMPORT_PARAMETERS_REQUIRED`; BR45). Row errors are not HTTP
+      errors: the reply is 201 and the rows carry their issues (BR24 to BR28, BR34). The file is not stored.
     x-permission: "employee:import"
     requestBody:
       required: true
@@ -635,6 +636,122 @@
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
       "404": { $ref: "../components/responses.yaml#/NotFound" }
       "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/employee/import/batches/{id}/credentials:
+  get:
+    operationId: employeeImportDownloadCredentials
+    tags: [employee]
+    summary: Download the credential file of a published batch, one time
+    description: >-
+      A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and
+      active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during
+      act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside
+      the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not
+      decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission,
+      scope, uploader, state, read.
+    x-permission: "employee:import"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The credential file.
+        headers:
+          Cache-Control:
+            description: Always `no-store`.
+            schema:
+              type: string
+          Content-Disposition:
+            description: An attachment named `kredensial-<reference>.csv`.
+            schema:
+              type: string
+        content:
+          text/csv:
+            schema:
+              type: string
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/employee/employees/{id}/sensitive:
+  get:
+    operationId: employeeGetSensitive
+    tags: [employee]
+    summary: Reveal the NIK and the addresses of an employee
+    description: >-
+      Returns `nik`, `address_id_card`, and `address_residential` (BR44). It writes one activity line with the employee
+      id and number and the field names, never a value. An employee outside the company scope answers 404. A caller
+      without the key answers 403.
+    x-permission: "employee:sensitive:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The sensitive fields.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/employee.yaml#/ResponseEmployeeSensitive" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/employee/employees/{id}/account/email:
+  post:
+    operationId: employeeSetAccountEmail
+    tags: [employee]
+    summary: Set the login email of a placeholder account
+    description: >-
+      Works only when the account email is a placeholder (BR56). It sets `accounts.email`, writes one EMAIL identifier
+      row, and revokes the sessions of the account. Password, flag, status, and period do not change. The activity line
+      holds no email. 403 for the own employee. 409 when the email is not a placeholder or the email is taken (any
+      case). 422 for an invalid email or the domain `no-email.invalid`. An employee outside the company scope answers 404.
+    x-permission: "employee:manage"
+    x-guards: [forbid-act-as]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/employee.yaml#/RequestEmployeeAccountEmail" }
+    responses:
+      "200":
+        description: The employee detail.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/employee.yaml#/ResponseEmployee" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

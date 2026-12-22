@@ -110,7 +110,7 @@ Changes to the tables above and the new tables. The lock migration `00013` takes
 | Column | Type | Constraint | Rule |
 |---|---|---|---|
 | `birth_place` | `VARCHAR(100)` null | length 1 to 100 | BR49 |
-| `religion` | enum `religion` null | `ISLAM`, `CHRISTIAN`, `CATHOLIC`, `HINDU`, `BUDDHIST`, `CONFUCIAN`, `OTHER` | BR49 |
+| `religion` | enum `religion` null | `ISLAM`, `CHRISTIAN`, `CATHOLIC`, `HINDU`, `BUDDHIST`, `CONFUCIAN`, `OTHERS` | BR49 |
 | `marital_status` | enum `marital_status` null | `SINGLE`, `MARRIED`, `DIVORCED`, `WIDOWED` | BR49 |
 | `blood_type` | enum `blood_type` null | `A`, `B`, `AB`, `O` | BR49 |
 | `nik` | `CHAR(16)` null | `CHECK (nik ~ '^[0-9]{16}$')` | BR44; sensitive |

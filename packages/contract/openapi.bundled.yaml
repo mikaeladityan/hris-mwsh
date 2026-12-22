@@ -659,6 +659,56 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/username:
+    put:
+      operationId: meSetUsername
+      tags:
+        - me
+      summary: Set the username of the token account
+      description: Own account only (BR59). 409 `USERNAME_TAKEN` when the username is taken, a retired username included. 409 `USERNAME_CHANGE_TOO_SOON` when the change interval of the Settings parameter `employee.username.self_change_interval_days` has not passed; `details` holds `next_allowed_at`. 422 for a wrong format or the shape of a generated employee number. During act-as it answers 403 `ACT_AS_BLOCKED`. One activity line. The reply is the profile with the new `username`.
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestMeUsername'
+      responses:
+        '200':
+          description: The profile with the new username.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseMeProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/me/act-as:
     get:
       operationId: meActAsStatus
@@ -1907,6 +1957,60 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/users/{id}/username:
+    post:
+      operationId: userSetUsername
+      tags:
+        - user
+      summary: Set the username of a user
+      description: HR sets the username without the change interval (BR59). 403 for the own account and during act-as. 404 outside the company scope. 409 `USERNAME_TAKEN`. 422 for a wrong format. One activity line.
+      x-permission: user:update
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestUserUsername'
+      responses:
+        '200':
+          description: The username changed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSuccessFlag'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -5774,7 +5878,7 @@ paths:
       tags:
         - employee
       summary: Upload a CSV and stage it as a batch
-      description: 'Multipart field `file`. The server checks the size (2 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header bytes (400 `IMPORT_FILE_INVALID`), the headers (400 `IMPORT_HEADER_INVALID`, the header name in `details`), and the row limit (413 `IMPORT_ROW_LIMIT`), in that order, before any row check. Row errors are not HTTP errors: the reply is 201 and the rows carry their issues (BR24 to BR28, BR34). The file is not stored.'
+      description: 'Multipart field `file`. The server checks the size (5 MiB, 413 `IMPORT_FILE_TOO_LARGE`), the content type by the header bytes (400 `IMPORT_FILE_INVALID`), the headers (400 `IMPORT_HEADER_INVALID`, the header name in `details`), and the row limit (413 `IMPORT_ROW_LIMIT`), in that order, before any row check. A Talenta file also needs the fields `company_code` and `work_arrangement` (400 `IMPORT_PARAMETERS_REQUIRED`; BR45). Row errors are not HTTP errors: the reply is 201 and the rows carry their issues (BR24 to BR28, BR34). The file is not stored.'
       x-permission: employee:import
       requestBody:
         required: true
@@ -6136,6 +6240,142 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/import/batches/{id}/credentials:
+    get:
+      operationId: employeeImportDownloadCredentials
+      tags:
+        - employee
+      summary: Download the credential file of a published batch, one time
+      description: 'A `text/csv` file with `Cache-Control: no-store`: employee number, full name, username, initial password, and active-from date (BR53, BR55). Only the uploader may call it (403 `FORBIDDEN` for another account or during act-as). The first success deletes the stored file; a second call answers 404. 404 also covers a batch outside the company scope, a missing or expired file. 409 when the batch is not PUBLISHED. 500 when the file does not decrypt; the file stays. The reply never goes into a log or an activity line. The check order is: permission, scope, uploader, state, read.'
+      x-permission: employee:import
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The credential file.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+            Content-Disposition:
+              description: An attachment named `kredensial-<reference>.csv`.
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees/{id}/sensitive:
+    get:
+      operationId: employeeGetSensitive
+      tags:
+        - employee
+      summary: Reveal the NIK and the addresses of an employee
+      description: Returns `nik`, `address_id_card`, and `address_residential` (BR44). It writes one activity line with the employee id and number and the field names, never a value. An employee outside the company scope answers 404. A caller without the key answers 403.
+      x-permission: employee:sensitive:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The sensitive fields.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeSensitive'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees/{id}/account/email:
+    post:
+      operationId: employeeSetAccountEmail
+      tags:
+        - employee
+      summary: Set the login email of a placeholder account
+      description: Works only when the account email is a placeholder (BR56). It sets `accounts.email`, writes one EMAIL identifier row, and revokes the sessions of the account. Password, flag, status, and period do not change. The activity line holds no email. 403 for the own employee. 409 when the email is not a placeholder or the email is taken (any case). 422 for an invalid email or the domain `no-email.invalid`. An employee outside the company scope answers 404.
+      x-permission: employee:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestEmployeeAccountEmail'
+      responses:
+        '200':
+          description: The employee detail.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployee'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -6851,15 +7091,21 @@ components:
   schemas:
     RequestLogin:
       type: object
+      description: 'The lock keeps `email` required so that the Go callers still compile (L212). Task T49 makes `email` optional, removes `format: email`, and requires exactly one of `identifier` and `email` (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58).'
       required:
         - email
         - password
       properties:
+        identifier:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The login email, the employee number, or the username. The API lower-cases it. Not read before T41.
         email:
           type: string
           format: email
           maxLength: 100
-          description: The API lower-cases it.
+          description: The API lower-cases it. Deprecated alias of `identifier` after T49.
         password:
           type: string
           minLength: 1
@@ -6925,6 +7171,7 @@ components:
           type: string
         email:
           type: string
+          description: T49 makes it nullable for a placeholder account (BR43).
         status:
           $ref: '#/components/schemas/Status'
         role:
@@ -7205,6 +7452,18 @@ components:
             email:
               type: string
               format: email
+              description: T49 makes it nullable for a placeholder account (BR43).
+            username:
+              type:
+                - string
+                - 'null'
+              description: The current username, or null when the account has none (BR58). The field is optional and absent on an older reply.
+            username_next_change_at:
+              type:
+                - string
+                - 'null'
+              format: date-time
+              description: The time from which the account may change its username again, or null (BR59). The field is optional and absent on an older reply.
             status:
               $ref: '#/components/schemas/Status'
             role:
@@ -7318,6 +7577,17 @@ components:
           type: string
           minLength: 8
           maxLength: 128
+    RequestMeUsername:
+      type: object
+      required:
+        - username
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 30
+          description: 3 to 30 characters, `a-z` and `0-9` only, the first a letter (BR58). The service lower-cases it and refuses the shape of a generated employee number with 422.
     ActAsTargetIdentity:
       type: object
       required:
@@ -7678,6 +7948,12 @@ components:
           $ref: '#/components/schemas/Guid'
         email:
           type: string
+          description: T49 makes it nullable for a placeholder account (BR43).
+        username:
+          type:
+            - string
+            - 'null'
+          description: The current username, or null (BR58). The field is optional and absent on an older reply.
         status:
           $ref: '#/components/schemas/Status'
         is_restricted:
@@ -7862,6 +8138,17 @@ components:
           type: boolean
           enum:
             - true
+    RequestUserUsername:
+      type: object
+      required:
+        - username
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 30
+          description: Same format as `RequestMeUsername` (BR58).
     MessageResult:
       type: object
       required:
@@ -9729,6 +10016,30 @@ components:
       enum:
         - MALE
         - FEMALE
+    Religion:
+      type: string
+      enum:
+        - ISLAM
+        - CHRISTIAN
+        - CATHOLIC
+        - HINDU
+        - BUDDHIST
+        - CONFUCIAN
+        - OTHERS
+    MaritalStatus:
+      type: string
+      enum:
+        - SINGLE
+        - MARRIED
+        - DIVORCED
+        - WIDOWED
+    BloodType:
+      type: string
+      enum:
+        - A
+        - B
+        - AB
+        - O
     RequestEmployeeCreate:
       type: object
       description: It creates the employee, the profile, the account, the company access row, and the first primary assignment in one transaction. A key that is not listed here answers 422. A required field that the Settings list `employee.required_fields` adds answers 422 with the field names in `details`.
@@ -9781,7 +10092,24 @@ components:
           type: string
           format: email
           maxLength: 100
-          description: The login email of the new account.
+          description: 'The login email of the new account. The lock keeps it required so that the Go callers still compile (L212). T49 makes it optional: an empty or missing value then makes the placeholder account email (BR43), and the service refuses the domain `no-email.invalid` with 422.'
+        birth_place:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        religion:
+          oneOf:
+            - $ref: '#/components/schemas/Religion'
+            - type: 'null'
+        marital_status:
+          oneOf:
+            - $ref: '#/components/schemas/MaritalStatus'
+            - type: 'null'
+        blood_type:
+          oneOf:
+            - $ref: '#/components/schemas/BloodType'
+            - type: 'null'
         division_id:
           $ref: '#/components/schemas/Guid'
         position_id:
@@ -9811,6 +10139,12 @@ components:
         email:
           type: string
           format: email
+          description: The login email. T49 makes it nullable for a placeholder account (BR43).
+        username:
+          type:
+            - string
+            - 'null'
+          description: The current username, or null when the account has none (BR58). The field is optional and absent on an older reply.
         status:
           $ref: '#/components/schemas/Status'
         locked_for_default_password:
@@ -9921,6 +10255,43 @@ components:
             - 'null'
         join_date:
           $ref: '#/components/schemas/EmployeeDate'
+        birth_place:
+          type:
+            - string
+            - 'null'
+        religion:
+          oneOf:
+            - $ref: '#/components/schemas/Religion'
+            - type: 'null'
+        marital_status:
+          oneOf:
+            - $ref: '#/components/schemas/MaritalStatus'
+            - type: 'null'
+        blood_type:
+          oneOf:
+            - $ref: '#/components/schemas/BloodType'
+            - type: 'null'
+        grade:
+          type:
+            - string
+            - 'null'
+        employee_class:
+          type:
+            - string
+            - 'null'
+        job_level:
+          type:
+            - string
+            - 'null'
+        resign_date:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeDate'
+            - type: 'null'
+        nik_masked:
+          type:
+            - string
+            - 'null'
+          description: The NIK with every digit but the last 4 replaced by `*` (BR44). The detail never holds the full NIK or an address.
         account:
           oneOf:
             - $ref: '#/components/schemas/EmployeeAccountSummary'
@@ -9969,6 +10340,56 @@ components:
             - 'null'
           format: email
           maxLength: 100
+        birth_place:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        religion:
+          oneOf:
+            - $ref: '#/components/schemas/Religion'
+            - type: 'null'
+        marital_status:
+          oneOf:
+            - $ref: '#/components/schemas/MaritalStatus'
+            - type: 'null'
+        blood_type:
+          oneOf:
+            - $ref: '#/components/schemas/BloodType'
+            - type: 'null'
+        grade:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+        employee_class:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+        job_level:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+        nik:
+          type:
+            - string
+            - 'null'
+          pattern: ^[0-9]{16}$
+          description: Needs `employee:sensitive:read` (BR44). A value that is not 16 digits answers 422 without the value.
+        address_id_card:
+          type:
+            - string
+            - 'null'
+          maxLength: 500
+          description: Needs `employee:sensitive:read` (BR44).
+        address_residential:
+          type:
+            - string
+            - 'null'
+          maxLength: 500
+          description: Needs `employee:sensitive:read` (BR44).
     RequestEmployeeStatusChange:
       type: object
       required:
@@ -10035,23 +10456,35 @@ components:
             type: string
     EmployeeImportColumn:
       type: string
-      description: The one ordered column list of the template and the validator (BR26). The order of this enum is the order of the template header. It has no password, number, id, state, account, or sensitive-data column.
+      description: The one ordered column list of the template and the validator (BR26). The order of this enum is the order of the template header. It has no password, id, state, or account column. The columns `nik`, `address_id_card`, and `address_residential` hold personal data; no reply returns their cells (BR44).
       enum:
         - company_code
+        - employee_number
         - full_name
         - preferred_name
         - email
         - join_date
+        - resign_date
         - birth_date
+        - birth_place
         - gender
+        - religion
+        - marital_status
+        - blood_type
+        - nik
         - phone
         - personal_email
+        - address_id_card
+        - address_residential
         - division
         - position
         - location_code
         - employee_type
         - work_arrangement
         - manager_number
+        - grade
+        - employee_class
+        - job_level
     ResponseEmployeeImportConfigColumn:
       type: object
       required:
@@ -10078,12 +10511,21 @@ components:
         template_version:
           type: integer
           minimum: 1
+          description: 2 for the 27-column template.
         max_file_bytes:
           type: integer
-          description: The file limit in bytes (2 MiB).
+          description: The file limit in bytes (5 MiB).
         max_rows:
           type: integer
           description: The Settings parameter `employee.import.max_rows`.
+        max_new_positions:
+          type: integer
+          description: The Settings parameter `employee.import.max_new_positions`. The field is optional and absent on an older reply.
+        talenta_headers:
+          type: array
+          description: The 35 headers of a Talenta file, in order, so that the screen says which format it will read (BR45). The field is optional and absent on an older reply.
+          items:
+            type: string
     EmployeeImportStatus:
       type: string
       enum:
@@ -10098,7 +10540,7 @@ components:
         - EXPIRED
     EmployeeImportFailure:
       type: string
-      description: 'The fixed reason of a FAILED batch (BR32, BR33, flow.md rule 7). ROW_INVALID: a row no longer passes the required fields, the formats, or the master data. EMAIL_TAKEN: a login email now belongs to an account. LOCATION_INVALID: a location is no longer valid for its company. JABATAN_NOT_ASSIGNABLE: the Jabatan of a row is missing or the uploader lacks its keys. UPLOADER_UNAVAILABLE: the uploader has no account or no import key. SCOPE_LOST: the uploader lost access to a company of the batch. CONTENT_CHANGED: the staged rows differ from the approved hash. ROW_LIMIT: the rows are over `employee.import.max_rows`. TIMEOUT: a statement or the job passed its limit. LOCK_TIMEOUT: a lock wait passed its limit. INTERNAL: an unexpected error on the last attempt.'
+      description: 'The fixed reason of a FAILED batch (BR32, BR33, flow.md rule 7). ROW_INVALID: a row no longer passes the required fields, the formats, or the master data. EMAIL_TAKEN: a login email now belongs to an account. LOCATION_INVALID: a location is no longer valid for its company. JABATAN_NOT_ASSIGNABLE: the Jabatan of a row is missing or the uploader lacks its keys. UPLOADER_UNAVAILABLE: the uploader has no account or no import key. SCOPE_LOST: the uploader lost access to a company of the batch. CONTENT_CHANGED: the staged rows differ from the approved hash. ROW_LIMIT: the rows are over `employee.import.max_rows`. TIMEOUT: a statement or the job passed its limit. LOCK_TIMEOUT: a lock wait passed its limit. INTERNAL: an unexpected error on the last attempt. NUMBER_TAKEN: an employee number of a row now belongs to an employee. JABATAN_CREATE_FORBIDDEN: the uploader lacks a right that the new position or Jabatan needs (BR50).'
       enum:
         - ROW_INVALID
         - EMAIL_TAKEN
@@ -10111,6 +10553,36 @@ components:
         - TIMEOUT
         - LOCK_TIMEOUT
         - INTERNAL
+        - NUMBER_TAKEN
+        - JABATAN_CREATE_FORBIDDEN
+    EmployeeImportSource:
+      type: string
+      description: The format of the uploaded file. TALENTA is the 35-column export of the legacy system (BR45).
+      enum:
+        - HRIS_TEMPLATE
+        - TALENTA
+    EmployeeImportNewObjectKind:
+      type: string
+      enum:
+        - POSITION
+        - JABATAN
+    ResponseEmployeeImportNewObject:
+      type: object
+      required:
+        - kind
+        - name
+        - division_name
+        - row_count
+      properties:
+        kind:
+          $ref: '#/components/schemas/EmployeeImportNewObjectKind'
+        name:
+          type: string
+        division_name:
+          type: string
+        row_count:
+          type: integer
+          minimum: 1
     ResponseEmployeeImportBatch:
       type: object
       required:
@@ -10222,6 +10694,28 @@ components:
             - string
             - 'null'
           format: date-time
+        source_format:
+          $ref: '#/components/schemas/EmployeeImportSource'
+        new_position_count:
+          type: integer
+          minimum: 0
+          description: The positions that the publish creates (BR50).
+        new_jabatan_count:
+          type: integer
+          minimum: 0
+          description: The Jabatan that the publish creates (BR50).
+        new_objects:
+          type: array
+          description: The positions and Jabatan that the publish creates, one item per name and division, for the section "Posisi dan jabatan baru" of the review step (BR50).
+          items:
+            $ref: '#/components/schemas/ResponseEmployeeImportNewObject'
+        credentials_available:
+          type: boolean
+          description: True when the credential file exists and has not expired. It never holds a password (BR55).
+        expiry_days:
+          type: integer
+          minimum: 1
+          description: The Settings parameter `employee.import.expiry_days`, for the expiry line of the screen.
         created_at:
           type: string
           format: date-time
@@ -10244,13 +10738,21 @@ components:
               $ref: '#/components/schemas/QueryEcho'
     RequestEmployeeImportUpload:
       type: object
-      description: One CSV file in the multipart field `file`. The limit is 2 MiB (BR24).
+      description: One CSV file in the multipart field `file`. The limit is 5 MiB (BR24). A Talenta file also needs `company_code` and `work_arrangement`; without them the call answers 400 `IMPORT_PARAMETERS_REQUIRED` (BR45).
       required:
         - file
       properties:
         file:
           type: string
           format: binary
+        company_code:
+          type: string
+          maxLength: 20
+          description: A company of the uploader's list. Used for a Talenta file only.
+        work_arrangement:
+          type: string
+          maxLength: 100
+          description: A code or a name of the reference list `work_arrangement`. Used for a Talenta file only.
     EmployeeImportRowState:
       type: string
       enum:
@@ -10278,7 +10780,7 @@ components:
           type: string
     ResponseEmployeeImportRowValues:
       type: object
-      description: The raw cells of the row, trimmed. A cell that was empty is null.
+      description: The cells of the row, trimmed, with the tidied name and position (BR47). A cell that was empty is null. It has no address and no full NIK (BR44).
       required:
         - company_code
         - full_name
@@ -10356,6 +10858,48 @@ components:
           type:
             - string
             - 'null'
+        employee_number:
+          type:
+            - string
+            - 'null'
+          description: The employee number of the row, or null when the publish generates it (BR42). The field is optional and absent on an older reply.
+        resign_date:
+          type:
+            - string
+            - 'null'
+        birth_place:
+          type:
+            - string
+            - 'null'
+        religion:
+          type:
+            - string
+            - 'null'
+        marital_status:
+          type:
+            - string
+            - 'null'
+        blood_type:
+          type:
+            - string
+            - 'null'
+        nik_masked:
+          type:
+            - string
+            - 'null'
+          description: The NIK with every digit but the last 4 replaced by `*`. A row never returns a full NIK or an address (BR44).
+        grade:
+          type:
+            - string
+            - 'null'
+        employee_class:
+          type:
+            - string
+            - 'null'
+        job_level:
+          type:
+            - string
+            - 'null'
     ResponseEmployeeImportRow:
       type: object
       required:
@@ -10426,6 +10970,37 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+    ResponseEmployeeSensitive:
+      type: object
+      description: The reveal reply (BR44). Needs `employee:sensitive:read`. One activity line, no value in it.
+      required:
+        - nik
+        - address_id_card
+        - address_residential
+      properties:
+        nik:
+          type:
+            - string
+            - 'null'
+        address_id_card:
+          type:
+            - string
+            - 'null'
+        address_residential:
+          type:
+            - string
+            - 'null'
+    RequestEmployeeAccountEmail:
+      type: object
+      description: Sets the login email of an account that has the placeholder email (BR56).
+      required:
+        - email
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          maxLength: 100
+          description: The service checks the shape and refuses the domain `no-email.invalid` with 422.
     OrganizationDate:
       type: string
       format: date
