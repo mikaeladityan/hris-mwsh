@@ -16,7 +16,7 @@ guard on the write routes of Jabatan. Every item is `planned`.
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/rbac/accounts` | Rows follow user BR1 ([BR-R2](README.md)). `company_count` counts only companies inside the scope of the actor. A developer account leaves the list for a non-system actor | `system:account:assign` | 200 | 401, 403, 422 | planned |
+| GET | `/api/app/rbac/accounts` | Rows follow user BR1 ([BR-R2](README.md)). `company_count` counts only companies inside the scope of the actor; for an actor with the all-companies scope it counts every company of the account (AC-R10). A developer account leaves the list for a non-system actor | `system:account:assign` | 200 | 401, 403, 422 | planned |
 | GET, PUT | `/api/app/rbac/accounts/{id}/companies` | Unchanged rules. An account that user BR1 hides answers 404 (before the S2-F2 403) | `system:account:assign` | 200 | 401, 403, 404, 409, 422 | planned |
 | PATCH | `/api/app/rbac/accounts/{id}/role` | An account hidden by user BR1 answers 404 | `system:account:assign` | 200 | 401, 403, 404, 409, 422 | planned |
 | GET | `/api/app/rbac/roles`, `/roles/{id}` | `account_count` counts accounts inside the scope ([BR-R3](README.md)) | any RBAC read key | 200 | 401, 403, 404, 422 | planned |

@@ -19,7 +19,7 @@ The permission keys do not change. No new key is added. The scope is a row filte
 | PATCH | `/api/app/users/{id}/role` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 409, 422 | planned |
 | PATCH | `/api/app/users/{id}/status` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 422 | planned |
 | POST | `/api/app/users/{id}/reset-password` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 422 | planned |
-| DELETE | `/api/app/users/{id}/hard` | Out of scope: 404 | `user:delete` | 200 | 401, 403, 404, 409 | planned |
+| DELETE | `/api/app/users/{id}/hard` | The service runs the same scope check as `GET /users/{id}` (`GetUser` with the scope predicate) on the target, inside its own transaction and after it takes the existing locks, before any delete. A target out of scope answers 404 with the text of a missing account, and nothing is deleted ([`flow.md`](flow.md#hard-delete-of-an-account-br2)) | `user:delete` | 200 | 401, 403, 404, 409 | planned |
 | GET, PUT, DELETE | `/api/app/users/{id}/act-as-grant` | Out of scope: 404. The route keeps the system-only guard, so a non-system actor still gets 403 first | `user:read`, `user:update` plus system | 200 | 401, 403, 404, 422 | planned |
 | GET | `/api/app/users/role-options` | none (global lookup, BR4) | `user:read` | 200 | 401, 403 | planned |
 | GET | `/api/app/me/act-as/targets` (module `act-as`, `me/routes.go:67`) | The eligible-target list follows [BR5](README.md#business-rules) | act-as capability | 200 | 401, 403 | planned |

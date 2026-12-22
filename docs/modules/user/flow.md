@@ -48,6 +48,17 @@ sequenceDiagram
 - The shared create function of `employee` (`accountadmin.Create`) is unchanged. `employee` keeps its own list insert
   (BR15 of `employee`).
 
+## Hard delete of an account (BR2)
+
+`DELETE /api/app/users/{id}/hard` (`hardDelete`, `apps/api/internal/modules/user/service.go`) reads the target with the
+same scope predicate as `GetUser`, inside the transaction of the service, before any delete. The order inside the
+transaction: the existing locks, then the scope read of the actor (`rbac.CompanyScope`), then `GetUser` for the target
+with the scope predicate. No row answers 404 with the text of a missing account, and the transaction ends with no change.
+A row in scope goes on to the existing checks (S2-F2, the protected-target rule, the self rule, the employee-owned rule)
+and then to the delete. The log row of the delete carries the companies the account held (`activity-log` flow, writers).
+The same order holds for every other mutation route of `user` (profile, role, status, reset-password, act-as grant); the
+delete is named here because it is the only one that removes the row that the scope check reads.
+
 ## Act-as eligibility (BR5)
 
 ```mermaid
@@ -70,11 +81,15 @@ sequenceDiagram
 
 ## Release step for old accounts (BR7)
 
+Scope: accounts with an empty list, except system accounts, developer accounts, and accounts that hold `company:access:all`
+(the set of the filter "Tanpa perusahaan", BR11).
+
 | Step | Who | Check |
 |---|---|---|
 | 1 | The system account | Names at least one holder of `company:access:all` (a group administrator) before the release. A system position already covers this |
 | 2 | The group administrator | Opens `/user`, picks the filter "Tanpa perusahaan", and sets the list of each account in "Akses Perusahaan" (module `rbac`) |
-| 3 | The group administrator | Asks each company administrator to confirm the list of the first login |
+| 3 | The group administrator | Done criterion: the filter "Tanpa perusahaan" shows 0 rows (AC24). Only then do the administrators of other companies start |
+| 4 | The group administrator | Asks each company administrator to confirm the list at the first login |
 
 Until step 2, a non-all administrator with an empty list sees no account and no log row. The release note says so. The
 count of accounts with an empty list is read from the development data in the plan (A4, L552).
