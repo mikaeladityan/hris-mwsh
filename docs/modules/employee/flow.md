@@ -79,7 +79,7 @@ Every transaction of `employee` and `organization` that takes more than one lock
 | 4 | Account session lock of the employee account | state change (suspend), Jabatan change |
 | 5 | `RBAC_GRANT` | create, Jabatan change |
 
-The User menu takes only steps 4 and 5 in that same relative order, so it cannot deadlock with these transactions. A new employee row and a new account are not contended, so the create path takes steps 1 and 5.
+The User menu takes only steps 4 and 5 in that same relative order, so it cannot deadlock with these transactions. The create transaction skips step 4 on purpose: the account is new in the same transaction, so it has no session and no other transaction can hold its session lock. The create path takes step 1, then step 5 (`RBAC_GRANT`, before `accountadmin.Create`). The new employee row is also uncontended, so step 3 is the insert itself. Every other transaction keeps the full order, steps 1 to 5 in ascending order, for the steps it needs.
 
 ## Restricted session (BR23)
 
