@@ -168,6 +168,7 @@ other holders in a code comment.
 | `7_305_001` | `platform/placement` | Company lock of the manager cycle check (lock step 2) | company id |
 | `7_306_001` | `modules/organization` | Idempotency request | request key |
 | `7_307_001` | `modules/employee` | Idempotency request of the create (lock step 1) | request key |
+| `7_310_001` | `modules/announcement` | Announcement idempotency request | request key |
 
 The next free namespace is `7_308_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
 
