@@ -320,9 +320,14 @@ Dependencies on the parallel pipelines (not designed here):
 
 ## Ready
 
-Not yet. Waiting for the user's answer to the Ready question (round 2).
+Ready: 2026-12-23, user — the Definition of Ready holds (`feature-discovery` step 7). 27 rules, 46 examples, 0 ASSUMPTION (A1–A9 are user decisions on 2026-12-23), 11 abuse cases.
+
+SA hand-off (2026-12-23, solo mode):
+- The module has screens: `SA` still writes the `ui.md` requirements (`feature-design` step 6 part A). PRD row: `ready`, Next `SA`.
+- Self-review SA: every BR has an AC; each rejecting rule has a negative AC; the numbers are computed (AC21: 2027-03-01 plus 14 days is 2027-03-15; AC40: due 2027-03-15 with offsets 3 and 1 gives 2027-03-12 and 2027-03-14); coverage C2, C6, C7, C10, and C12 stay Partial by design (key names, states, screens, limits, and terms are fixed in design or by the plan).
+- Open items for `ARC`: the place of the self-service routes (`modules/me` or an archtest exception, with `privacy-notice`); the permission key names and levels (A7); the trigger or constraint that keeps acknowledgement rows append-only (BR16) and published versions immutable (BR3); the set-based audience resolver (BR8).
+- SA executor: claude:sonnet (this session).
 
 ## Open questions
 
 - The place of the self-service routes (`me` or a new archtest exception) — owner: ARC (feature-design), blocks: plan.
-- Confirmation of A1–A9 — owner: user, blocks: Ready.
