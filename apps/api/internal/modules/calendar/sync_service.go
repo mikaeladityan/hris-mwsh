@@ -18,15 +18,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
-// Source day kinds (the enum calendar_source_day_kind) and the day type codes that they map to (BR23).
-const (
-	SourceKindNational   = "NATIONAL_HOLIDAY"
-	SourceKindCollective = "COLLECTIVE_LEAVE"
-
-	dayTypeNational   = "HOLIDAY_NATIONAL"
-	dayTypeCollective = "COLLECTIVE_LEAVE"
-)
-
 const (
 	// maxSourceDaysPerYear is the cap of BR30. The adapter checks it; the service checks it again before the insert.
 	maxSourceDaysPerYear = 100
@@ -230,25 +221,6 @@ func normalizeSnapshot(in PromoteInput) ([]SourceDay, []int32, error) {
 	}
 	slices.SortFunc(days, func(a, b SourceDay) int { return a.Date.Compare(b.Date) })
 	return days, years, nil
-}
-
-// syncDayTypes reads the ids of the two day types that the kinds map to. A missing or inactive day type fails the run.
-func (s *Service) syncDayTypes(ctx context.Context, q *store.Queries) (map[string]string, error) {
-	rows, err := q.ListDayTypeIDsByCode(ctx, []string{dayTypeNational, dayTypeCollective})
-	if err != nil {
-		return nil, fmt.Errorf("list day types: %w", err)
-	}
-	byCode := map[string]string{}
-	for _, r := range rows {
-		byCode[r.Code] = r.ID
-	}
-	out := map[string]string{SourceKindNational: byCode[dayTypeNational], SourceKindCollective: byCode[dayTypeCollective]}
-	for kind, id := range out {
-		if id == "" {
-			return nil, syncFail(SyncCodeDayTypeMissing, "no active day type for %s", kind)
-		}
-	}
-	return out, nil
 }
 
 // storeSnapshot writes the days and the covered years of the run in two statements (D09).

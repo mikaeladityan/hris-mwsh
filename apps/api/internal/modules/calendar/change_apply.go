@@ -117,7 +117,15 @@ func (s *Service) applyChange(ctx context.Context, q *store.Queries, changeID, c
 		}
 	}
 
-	for _, p := range planEntries(changeID, calendarID, origin, items, liveScopes) {
+	// Only a SYNC request writes a source kind, and the kind of a day type code is a Settings value (BR23).
+	var kindOf map[string]string
+	if origin == store.CalendarChangeOriginSYNC {
+		var err error
+		if kindOf, err = s.sourceKindsByDayTypeCode(ctx); err != nil {
+			return err
+		}
+	}
+	for _, p := range planEntries(changeID, calendarID, origin, items, liveScopes, kindOf) {
 		id, err := q.InsertEntry(ctx, p.params)
 		if err != nil {
 			if pgConstraint(err) == constraintLiveScope {
@@ -148,7 +156,7 @@ func (s *Service) applyChange(ctx context.Context, q *store.Queries, changeID, c
 //   - REMOVE: no new entry; the old entry is cancelled by the caller.
 //
 // A CHANGE with no employee types keeps the live scopes of the old entry.
-func planEntries(changeID, calendarID string, origin store.CalendarChangeOrigin, items []store.ListChangeItemsForApplyRow, liveScopes map[string][]string) []plannedEntry {
+func planEntries(changeID, calendarID string, origin store.CalendarChangeOrigin, items []store.ListChangeItemsForApplyRow, liveScopes map[string][]string, kindOf map[string]string) []plannedEntry {
 	var out []plannedEntry
 	for _, it := range items {
 		p := store.InsertEntryParams{CalendarID: calendarID, CreatedByChangeID: changeID, Origin: store.CalendarEntryOriginMANUAL}
@@ -162,7 +170,7 @@ func planEntries(changeID, calendarID string, origin store.CalendarChangeOrigin,
 			if origin == store.CalendarChangeOriginSYNC {
 				// The source drives the entry: it is a SOURCE entry with the source values (BR35, C-AC38).
 				p.Origin = store.CalendarEntryOriginSOURCE
-				p.SourceDate, p.SourceName, p.SourceDayKind = it.EntryDate, it.Name, sourceKindOfDayType(it.DayTypeCode.String)
+				p.SourceDate, p.SourceName, p.SourceDayKind = it.EntryDate, it.Name, sourceKindOfDayType(kindOf, it.DayTypeCode.String)
 			}
 			scopes = scopeOf(it.EmployeeTypeIds)
 		case store.CalendarChangeActionMOVE:
@@ -192,7 +200,7 @@ func planEntries(changeID, calendarID string, origin store.CalendarChangeOrigin,
 				if it.Name.Valid {
 					p.SourceName = it.Name
 				}
-				if kind := sourceKindOfDayType(it.DayTypeCode.String); kind.Valid {
+				if kind := sourceKindOfDayType(kindOf, it.DayTypeCode.String); kind.Valid {
 					p.SourceDayKind = kind
 				}
 			}
@@ -207,17 +215,6 @@ func planEntries(changeID, calendarID string, origin store.CalendarChangeOrigin,
 		out = append(out, plannedEntry{seq: int(it.Seq), params: p, scopes: scopes})
 	}
 	return out
-}
-
-// sourceKindOfDayType is the source kind that a day type code stands for (BR23). Another code has no source kind.
-func sourceKindOfDayType(code string) store.NullCalendarSourceDayKind {
-	switch code {
-	case dayTypeNational:
-		return store.NullCalendarSourceDayKind{CalendarSourceDayKind: store.CalendarSourceDayKindNATIONALHOLIDAY, Valid: true}
-	case dayTypeCollective:
-		return store.NullCalendarSourceDayKind{CalendarSourceDayKind: store.CalendarSourceDayKindCOLLECTIVELEAVE, Valid: true}
-	}
-	return store.NullCalendarSourceDayKind{}
 }
 
 // copyAttributes sets the effect, times, day type, and name of the old entry on the new entry.

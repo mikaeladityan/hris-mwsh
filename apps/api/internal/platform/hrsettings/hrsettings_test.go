@@ -24,8 +24,8 @@ func TestMain(m *testing.M) {
 	os.Exit(dbtest.Run(m, "hrsettings"))
 }
 
-// The ten keys and their first values: the six of plan N8 (start bundle of 2026-12-22) and the four of the
-// calendar and privacy-notice delta (settings README → Delta, calendar BR29, privacy-notice BR11 and BR21).
+// The eleven keys and their first values: the six of plan N8 (start bundle of 2026-12-22) and the five of the
+// calendar and privacy-notice delta (the source day type map of calendar BR23 is one of them) (settings README → Delta, calendar BR29, privacy-notice BR11 and BR21).
 var wantSeeds = map[string]string{
 	"employee.number.format":                     `{"width":4}`,
 	"employee.required_fields":                   `{"fields":["birth_date","phone","personal_email"]}`,
@@ -33,6 +33,7 @@ var wantSeeds = map[string]string{
 	"organization.contract.expiry_window_days":   `30`,
 	"organization.assignment.backdate_max_days":  `90`,
 	"organization.contract.fixed_term_max_years": `5`,
+	"calendar.source_day_types":                  `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}`,
 	"calendar.sync.enabled":                      `true`,
 	"calendar.sync.years_ahead":                  `1`,
 	"privacy_notice.material_categories":         `{"codes":["NEW_DATA_CATEGORY","NEW_PURPOSE","NEW_RECIPIENT","LONGER_RETENTION","NEW_COLLECT_METHOD"]}`,

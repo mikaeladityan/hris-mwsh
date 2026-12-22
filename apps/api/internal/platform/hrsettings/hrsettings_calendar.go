@@ -14,6 +14,9 @@ var (
 	KeyCalendarSyncEnabled = settings.NewKey("calendar.sync.enabled")
 	// KeyCalendarSyncYearsAhead is how many years after the current year a sync run fetches (calendar BR29).
 	KeyCalendarSyncYearsAhead = settings.NewKey("calendar.sync.years_ahead")
+	// KeyCalendarSourceDayTypes maps each source day kind to the code of a day type (calendar BR23). The code holds no
+	// day type code (BR21); an empty or partial map makes a sync end FAILED with DAY_TYPE_MISSING.
+	KeyCalendarSourceDayTypes = settings.NewKey("calendar.source_day_types")
 )
 
 // Process and template keys of the calendar module.
@@ -34,7 +37,7 @@ const (
 // through a pending change.
 const calendarStepTimeLimitHours = 72
 
-// registerCalendar adds the two parameters, the workflow process, and the notification templates of the
+// registerCalendar adds the three parameters, the workflow process, and the notification templates of the
 // calendar module. The first step is decided by the holders of `calendar:approve`; the holders of
 // `company:access:all` take over after the time limit. Without this seed no request could be approved.
 func registerCalendar(reg *settings.Registry) error {
@@ -60,6 +63,18 @@ func registerCalendar(reg *settings.Registry) error {
 			ValueSchema: json.RawMessage(`{"type":"integer","minimum":0,"maximum":2}`),
 			Limits:      json.RawMessage(`{"min":0,"max":2}`),
 			FirstValue:  json.RawMessage(`1`),
+			ScopeLevels: global,
+		},
+		{
+			Key:         KeyCalendarSourceDayTypes,
+			OwnerModule: "calendar",
+			Name:        "Tipe hari untuk jenis hari sumber",
+			Description: "Memetakan jenis hari sumber (hari libur nasional dan cuti bersama) ke kode tipe hari. Setiap kode adalah butir aktif daftar tipe hari. Tanpa pemetaan, sinkronisasi gagal dengan DAY_TYPE_MISSING.",
+			ValueType:   settings.ValueObject,
+			ValueSchema: json.RawMessage(`{"type":"object","additionalProperties":false,` +
+				`"properties":{"NATIONAL_HOLIDAY":{"type":"string","minLength":1,"maxLength":50},"COLLECTIVE_LEAVE":{"type":"string","minLength":1,"maxLength":50}}}`),
+			// The first two seed items of 00017 (calendar BR23).
+			FirstValue:  json.RawMessage(`{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}`),
 			ScopeLevels: global,
 		},
 	}

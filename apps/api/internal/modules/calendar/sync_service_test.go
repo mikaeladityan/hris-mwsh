@@ -53,7 +53,22 @@ func (f *fixture) syncSetup() {
 		mustExec(f.t, f.pool, `INSERT INTO reference_list_items (kind, code, name, active, updated_at) VALUES ('day_type', $1, $2, true, now())
 			ON CONFLICT (kind, code) DO UPDATE SET active = true`, code, name)
 	}
+	setSourceDayTypes(f.t, f.pool, `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}`)
 	f.follow(f.cal.ID)
+}
+
+// setSourceDayTypes writes the global value of calendar.source_day_types (BR23). The catalog sync writes it in a real
+// deployment; the test writes the catalog row too, in case the template has none.
+func setSourceDayTypes(t testing.TB, pool *pgxpool.Pool, value string) {
+	t.Helper()
+	const key = "calendar.source_day_types"
+	mustExec(t, pool, `INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
+		VALUES ($1, 'calendar', $1, 'object'::settings_value_type, '{}'::jsonb, '{global}'::settings_scope_level[], now())
+		ON CONFLICT (key) DO NOTHING`, key)
+	mustExec(t, pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, key)
+	mustExec(t, pool, `INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+		VALUES ($1, 'global', $2::jsonb, '2020-01-01', now())`, key, value)
+	t.Cleanup(func() { mustExec(t, pool, `DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, key) })
 }
 
 func (f *fixture) follow(calendarID string) {
@@ -447,6 +462,53 @@ func TestAMissingDayTypeFailsTheRunWithACode(t *testing.T) {
 	}
 	if f.snapshotRows(run) != 0 {
 		t.Fatal("a snapshot row is stored")
+	}
+}
+
+// BR23, BR21: the day type of a source kind comes from the Settings parameter, not from the code.
+func TestTheSourceKindsMapToTheDayTypesOfTheSettingsParameter(t *testing.T) {
+	f := newFixture(t)
+	f.syncSetup()
+	for code, name := range map[string]string{"LIBUR_X": "Libur X", "CUTI_X": "Cuti X"} {
+		mustExec(t, f.pool, `INSERT INTO reference_list_items (kind, code, name, active, updated_at) VALUES ('day_type', $1, $2, true, now())
+			ON CONFLICT (kind, code) DO UPDATE SET active = true`, code, name)
+	}
+	// A request item references the items, so the cleanup deactivates them (the request rows go with the calendars).
+	t.Cleanup(func() { mustExec(t, f.pool, `UPDATE reference_list_items SET active = false WHERE kind = 'day_type' AND code IN ('LIBUR_X', 'CUTI_X')`) })
+	setSourceDayTypes(t, f.pool, `{"NATIONAL_HOLIDAY":"LIBUR_X","COLLECTIVE_LEAVE":"CUTI_X"}`)
+	run := f.startRun()
+
+	if _, err := f.promote(run, year2027, snat("2027-03-11", "Libur"), scol("2027-03-12", "Cuti")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := f.syncItems(f.pendingSync(f.cal.ID)); got != "ADD|2027-03-11|OFF|LIBUR_X|Libur,ADD|2027-03-12|OFF|CUTI_X|Cuti" {
+		t.Fatalf("items = %s", got)
+	}
+}
+
+// BR23: an empty map, a map without one kind, or a code that is no active day type fails the run with DAY_TYPE_MISSING.
+func TestAnIncompleteSourceDayTypeMapFailsTheRunWithACode(t *testing.T) {
+	for name, value := range map[string]string{
+		"empty":       `{}`,
+		"one kind":    `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL"}`,
+		"unknown day": `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"NO_SUCH_TYPE"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(t)
+			f.syncSetup()
+			setSourceDayTypes(t, f.pool, value)
+			run := f.startRun()
+
+			_, err := f.promote(run, year2027, snat("2027-03-11", "Libur"))
+
+			if got := calendar.SyncErrorCode(err); got != calendar.SyncCodeDayTypeMissing {
+				t.Fatalf("code = %s (%v), want %s", got, err, calendar.SyncCodeDayTypeMissing)
+			}
+			if f.snapshotRows(run) != 0 {
+				t.Fatal("a snapshot row is stored")
+			}
+		})
 	}
 }
 
