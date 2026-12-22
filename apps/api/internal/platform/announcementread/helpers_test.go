@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/announcementread"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
@@ -50,14 +53,44 @@ func newEnv(t *testing.T) *env {
 		mustExec(t, pool, `TRUNCATE "`+table+`" CASCADE`)
 	}
 	dbtest.ResetAccessData(t, pool)
+	// The clone of the package keeps the activity lines of earlier tests; the line counts start at zero.
+	mustExec(t, pool, `DELETE FROM logging_activities WHERE description LIKE 'Karyawan % mengakui pengumuman versi %'`)
 	mustExec(t, pool, `TRUNCATE employees CASCADE`)
 	mustExec(t, pool, `DELETE FROM locations`)
 	mustExec(t, pool, `DELETE FROM companies`)
 	dbtest.SeedBase(t, pool, nil)
 	e := &env{t: t, pool: pool}
 	e.company = queryString(t, pool, `INSERT INTO companies (code, legal_name, updated_at) VALUES ('ANC', 'ANC', now()) RETURNING id`)
-	e.svc = announcementread.New(pool, func() time.Time { return base }, "Asia/Jakarta")
+	e.svc = announcementread.New(pool, slog.New(slog.NewTextHandler(io.Discard, nil)), func() time.Time { return base }, "Asia/Jakarta")
 	return e
+}
+
+// ctxOf is the request context of the person: authenticate names the user there (S02).
+func ctxOf(p person) context.Context {
+	return auth.WithUser(context.Background(), auth.User{ID: p.accountID, Email: p.accountID + "@example.test"})
+}
+
+// versionHash reads the stored hash of a PUBLISHED version.
+func (e *env) versionHash(versionID string) string {
+	e.t.Helper()
+	return queryString(e.t, e.pool, `SELECT content_hash FROM announcement_versions WHERE id = $1`, versionID)
+}
+
+// ack runs Acknowledge for the person with the stored hash of the version.
+func (e *env) ack(p person, announcementID, versionID string) (announcementread.Acknowledgement, error) {
+	e.t.Helper()
+	return e.svc.Acknowledge(ctxOf(p), p.accountID, announcementID, announcementread.AckInput{VersionID: versionID, ContentHash: e.versionHash(versionID)})
+}
+
+func (e *env) ackRows(announcementID string) int {
+	e.t.Helper()
+	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM announcement_acknowledgements WHERE announcement_id = $1`, announcementID)
+}
+
+// ackLines counts the activity lines of acknowledgements.
+func (e *env) ackLines() int {
+	e.t.Helper()
+	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE description LIKE 'Karyawan % mengakui pengumuman versi %'`)
 }
 
 func mustExec(t testing.TB, pool *pgxpool.Pool, sql string, args ...any) {

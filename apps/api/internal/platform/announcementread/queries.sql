@@ -3,8 +3,8 @@
 -- SCHEDULED correction and a SUPERSEDED version are never visible (AC47). An ARCHIVED latest version hides the whole
 -- announcement, so the outer filter keeps PUBLISHED and EXPIRED only.
 
--- name: GetEmployeeIDByAccount :one
-SELECT id FROM employees WHERE account_id = @account_id;
+-- name: GetEmployeeByAccount :one
+SELECT id, employee_number FROM employees WHERE account_id = @account_id;
 
 -- name: ListOwnAnnouncements :many
 -- Served by announcement_recipients_employee_id_announcement_id_idx for the own rows, announcement_versions_announcement_id_number_idx
@@ -97,3 +97,38 @@ LEFT JOIN LATERAL (
 WHERE r.employee_id = sqlc.arg(employee_id)
   AND r.announcement_id = sqlc.arg(announcement_id)
   AND v.status IN ('PUBLISHED', 'EXPIRED');
+
+-- Acknowledge (flow.md → Acknowledge). Lock order: the acknowledge takes the version row FOR SHARE only. It takes no
+-- lock on the announcements row, so it never waits for a publisher in the wrong order (flow.md → Lock order).
+
+-- name: GetOwnRecipient :one
+SELECT id FROM announcement_recipients WHERE announcement_id = @announcement_id AND employee_id = @employee_id;
+
+-- name: GetVisibleVersion :one
+-- The latest PUBLISHED, EXPIRED, or ARCHIVED version: the one that the own list shows when it is not ARCHIVED.
+SELECT av.id, av.number, av.status::text AS status
+FROM announcement_versions av
+WHERE av.announcement_id = @announcement_id
+  AND av.status IN ('PUBLISHED', 'EXPIRED', 'ARCHIVED')
+ORDER BY av.number DESC
+LIMIT 1;
+
+-- name: GetOwnAcknowledgement :one
+SELECT id, announcement_id, version_id, content_hash::text AS content_hash, account_id, acknowledged_at
+FROM announcement_acknowledgements
+WHERE recipient_id = @recipient_id AND version_id = @version_id;
+
+-- name: LockVersionForShare :one
+-- FOR SHARE: a publish that supersedes the version waits for this transaction, and this transaction waits for a
+-- publish that already holds the row. The status is read after the lock, so it is never stale (BR15, L356).
+SELECT id, number, status::text AS status, ack_required, COALESCE(content_hash, '')::text AS content_hash
+FROM announcement_versions
+WHERE id = @id AND announcement_id = @announcement_id
+FOR SHARE;
+
+-- name: InsertAcknowledgement :one
+-- No row returned: the row exists (a repeat or a lost race). The caller re-reads it and compares (L393).
+INSERT INTO announcement_acknowledgements (announcement_id, version_id, recipient_id, employee_id, account_id, content_hash)
+VALUES (@announcement_id, @version_id, @recipient_id, @employee_id, @account_id, @content_hash)
+ON CONFLICT (recipient_id, version_id) DO NOTHING
+RETURNING id, announcement_id, version_id, content_hash::text AS content_hash, account_id, acknowledged_at;

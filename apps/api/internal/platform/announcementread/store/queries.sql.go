@@ -11,20 +11,59 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getEmployeeIDByAccount = `-- name: GetEmployeeIDByAccount :one
+const getEmployeeByAccount = `-- name: GetEmployeeByAccount :one
 
-SELECT id FROM employees WHERE account_id = $1
+SELECT id, employee_number FROM employees WHERE account_id = $1
 `
+
+type GetEmployeeByAccountRow struct {
+	ID             string
+	EmployeeNumber string
+}
 
 // Own announcements (the self-service reads). Every statement starts at the own recipient rows of one employee (S05).
 // The visible version of an announcement is its latest version that is PUBLISHED, EXPIRED, or ARCHIVED. A DRAFT or
 // SCHEDULED correction and a SUPERSEDED version are never visible (AC47). An ARCHIVED latest version hides the whole
 // announcement, so the outer filter keeps PUBLISHED and EXPIRED only.
-func (q *Queries) GetEmployeeIDByAccount(ctx context.Context, accountID pgtype.Text) (string, error) {
-	row := q.db.QueryRow(ctx, getEmployeeIDByAccount, accountID)
-	var id string
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) GetEmployeeByAccount(ctx context.Context, accountID pgtype.Text) (GetEmployeeByAccountRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeByAccount, accountID)
+	var i GetEmployeeByAccountRow
+	err := row.Scan(&i.ID, &i.EmployeeNumber)
+	return i, err
+}
+
+const getOwnAcknowledgement = `-- name: GetOwnAcknowledgement :one
+SELECT id, announcement_id, version_id, content_hash::text AS content_hash, account_id, acknowledged_at
+FROM announcement_acknowledgements
+WHERE recipient_id = $1 AND version_id = $2
+`
+
+type GetOwnAcknowledgementParams struct {
+	RecipientID string
+	VersionID   string
+}
+
+type GetOwnAcknowledgementRow struct {
+	ID             string
+	AnnouncementID string
+	VersionID      string
+	ContentHash    string
+	AccountID      string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetOwnAcknowledgement(ctx context.Context, arg GetOwnAcknowledgementParams) (GetOwnAcknowledgementRow, error) {
+	row := q.db.QueryRow(ctx, getOwnAcknowledgement, arg.RecipientID, arg.VersionID)
+	var i GetOwnAcknowledgementRow
+	err := row.Scan(
+		&i.ID,
+		&i.AnnouncementID,
+		&i.VersionID,
+		&i.ContentHash,
+		&i.AccountID,
+		&i.AcknowledgedAt,
+	)
+	return i, err
 }
 
 const getOwnAnnouncement = `-- name: GetOwnAnnouncement :one
@@ -107,6 +146,95 @@ func (q *Queries) GetOwnAnnouncement(ctx context.Context, arg GetOwnAnnouncement
 		&i.AcknowledgedAt,
 		&i.Pending,
 		&i.Overdue,
+	)
+	return i, err
+}
+
+const getOwnRecipient = `-- name: GetOwnRecipient :one
+
+SELECT id FROM announcement_recipients WHERE announcement_id = $1 AND employee_id = $2
+`
+
+type GetOwnRecipientParams struct {
+	AnnouncementID string
+	EmployeeID     string
+}
+
+// Acknowledge (flow.md → Acknowledge). Lock order: the acknowledge takes the version row FOR SHARE only. It takes no
+// lock on the announcements row, so it never waits for a publisher in the wrong order (flow.md → Lock order).
+func (q *Queries) GetOwnRecipient(ctx context.Context, arg GetOwnRecipientParams) (string, error) {
+	row := q.db.QueryRow(ctx, getOwnRecipient, arg.AnnouncementID, arg.EmployeeID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getVisibleVersion = `-- name: GetVisibleVersion :one
+SELECT av.id, av.number, av.status::text AS status
+FROM announcement_versions av
+WHERE av.announcement_id = $1
+  AND av.status IN ('PUBLISHED', 'EXPIRED', 'ARCHIVED')
+ORDER BY av.number DESC
+LIMIT 1
+`
+
+type GetVisibleVersionRow struct {
+	ID     string
+	Number int32
+	Status string
+}
+
+// The latest PUBLISHED, EXPIRED, or ARCHIVED version: the one that the own list shows when it is not ARCHIVED.
+func (q *Queries) GetVisibleVersion(ctx context.Context, announcementID string) (GetVisibleVersionRow, error) {
+	row := q.db.QueryRow(ctx, getVisibleVersion, announcementID)
+	var i GetVisibleVersionRow
+	err := row.Scan(&i.ID, &i.Number, &i.Status)
+	return i, err
+}
+
+const insertAcknowledgement = `-- name: InsertAcknowledgement :one
+INSERT INTO announcement_acknowledgements (announcement_id, version_id, recipient_id, employee_id, account_id, content_hash)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (recipient_id, version_id) DO NOTHING
+RETURNING id, announcement_id, version_id, content_hash::text AS content_hash, account_id, acknowledged_at
+`
+
+type InsertAcknowledgementParams struct {
+	AnnouncementID string
+	VersionID      string
+	RecipientID    string
+	EmployeeID     string
+	AccountID      string
+	ContentHash    string
+}
+
+type InsertAcknowledgementRow struct {
+	ID             string
+	AnnouncementID string
+	VersionID      string
+	ContentHash    string
+	AccountID      string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+// No row returned: the row exists (a repeat or a lost race). The caller re-reads it and compares (L393).
+func (q *Queries) InsertAcknowledgement(ctx context.Context, arg InsertAcknowledgementParams) (InsertAcknowledgementRow, error) {
+	row := q.db.QueryRow(ctx, insertAcknowledgement,
+		arg.AnnouncementID,
+		arg.VersionID,
+		arg.RecipientID,
+		arg.EmployeeID,
+		arg.AccountID,
+		arg.ContentHash,
+	)
+	var i InsertAcknowledgementRow
+	err := row.Scan(
+		&i.ID,
+		&i.AnnouncementID,
+		&i.VersionID,
+		&i.ContentHash,
+		&i.AccountID,
+		&i.AcknowledgedAt,
 	)
 	return i, err
 }
@@ -230,4 +358,39 @@ func (q *Queries) ListOwnAnnouncements(ctx context.Context, arg ListOwnAnnouncem
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockVersionForShare = `-- name: LockVersionForShare :one
+SELECT id, number, status::text AS status, ack_required, COALESCE(content_hash, '')::text AS content_hash
+FROM announcement_versions
+WHERE id = $1 AND announcement_id = $2
+FOR SHARE
+`
+
+type LockVersionForShareParams struct {
+	ID             string
+	AnnouncementID string
+}
+
+type LockVersionForShareRow struct {
+	ID          string
+	Number      int32
+	Status      string
+	AckRequired bool
+	ContentHash string
+}
+
+// FOR SHARE: a publish that supersedes the version waits for this transaction, and this transaction waits for a
+// publish that already holds the row. The status is read after the lock, so it is never stale (BR15, L356).
+func (q *Queries) LockVersionForShare(ctx context.Context, arg LockVersionForShareParams) (LockVersionForShareRow, error) {
+	row := q.db.QueryRow(ctx, lockVersionForShare, arg.ID, arg.AnnouncementID)
+	var i LockVersionForShareRow
+	err := row.Scan(
+		&i.ID,
+		&i.Number,
+		&i.Status,
+		&i.AckRequired,
+		&i.ContentHash,
+	)
+	return i, err
 }

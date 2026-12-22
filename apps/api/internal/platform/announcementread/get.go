@@ -12,7 +12,7 @@ import (
 // Get returns one own announcement with the text of its visible version. An account with no employee, an
 // announcement that is not own, one with no visible version, and an unknown id all answer the same 404 (AC32).
 func (s *Service) Get(ctx context.Context, accountID, announcementID string) (Detail, error) {
-	employeeID, ok, err := s.employeeOf(ctx, accountID)
+	emp, ok, err := employeeOf(ctx, s.db, accountID)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -20,7 +20,7 @@ func (s *Service) Get(ctx context.Context, accountID, announcementID string) (De
 		return Detail{}, notFound()
 	}
 	row, err := store.New(s.db).GetOwnAnnouncement(ctx, store.GetOwnAnnouncementParams{
-		Today: s.today(), EmployeeID: employeeID, AnnouncementID: announcementID,
+		Today: s.today(), EmployeeID: emp.id, AnnouncementID: announcementID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Detail{}, notFound()

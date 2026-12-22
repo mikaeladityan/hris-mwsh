@@ -64,14 +64,14 @@ func (s *Service) List(ctx context.Context, accountID string, in ListInput) (Pag
 		params.CursorAnnouncementID = c.ID
 	}
 
-	employeeID, ok, err := s.employeeOf(ctx, accountID)
+	emp, ok, err := employeeOf(ctx, s.db, accountID)
 	if err != nil {
 		return Page{}, err
 	}
 	if !ok {
 		return Page{Items: []Item{}}, nil
 	}
-	params.EmployeeID = employeeID
+	params.EmployeeID = emp.id
 	rows, err := store.New(s.db).ListOwnAnnouncements(ctx, params)
 	if err != nil {
 		return Page{}, err

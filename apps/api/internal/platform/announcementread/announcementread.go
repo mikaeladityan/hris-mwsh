@@ -9,11 +9,14 @@ package announcementread
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/announcementread/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
@@ -25,16 +28,17 @@ const defaultBusinessZone = "Asia/Jakarta"
 
 const msgNotFound = "Pengumuman tidak ditemukan"
 
-// Service reads the own announcements.
+// Service reads the own announcements and writes the own acknowledgement.
 type Service struct {
-	db   DBTX
-	now  func() time.Time
-	zone *time.Location
+	db       *pgxpool.Pool
+	activity *activity.Writer
+	now      func() time.Time
+	zone     *time.Location
 }
 
 // New returns the Service. now is the clock (nil means time.Now). zoneName is the IANA zone of the business date
 // (empty means Asia/Jakarta; platform/config checked it).
-func New(db DBTX, now func() time.Time, zoneName string) *Service {
+func New(db *pgxpool.Pool, log *slog.Logger, now func() time.Time, zoneName string) *Service {
 	if now == nil {
 		now = time.Now
 	}
@@ -45,7 +49,7 @@ func New(db DBTX, now func() time.Time, zoneName string) *Service {
 	if err != nil {
 		zone = time.UTC
 	}
-	return &Service{db: db, now: now, zone: zone}
+	return &Service{db: db, activity: activity.New(db, log), now: now, zone: zone}
 }
 
 // Item is one own row: the visible version of an announcement that the employee received. Pending is true when the
@@ -81,16 +85,19 @@ func (s *Service) today() pgtype.Date {
 
 func notFound() *httpx.AppError { return httpx.NotFound(msgNotFound, "") }
 
+// employee is the employee of the token account.
+type employee struct{ id, number string }
+
 // employeeOf is the employee of the token account. An account with no employee answers (zero, false).
-func (s *Service) employeeOf(ctx context.Context, accountID string) (string, bool, error) {
-	id, err := store.New(s.db).GetEmployeeIDByAccount(ctx, pgtype.Text{String: accountID, Valid: true})
+func employeeOf(ctx context.Context, d DBTX, accountID string) (employee, bool, error) {
+	row, err := store.New(d).GetEmployeeByAccount(ctx, pgtype.Text{String: accountID, Valid: true})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
+		return employee{}, false, nil
 	}
 	if err != nil {
-		return "", false, err
+		return employee{}, false, err
 	}
-	return id, true, nil
+	return employee{id: row.ID, number: row.EmployeeNumber}, true, nil
 }
 
 func optionalTime(v pgtype.Timestamptz) *time.Time {
