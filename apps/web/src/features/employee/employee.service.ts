@@ -8,6 +8,7 @@ import type {
     ResponseEmployeeFormConfigDTO,
     ResponseEmployeeListDTO,
     ResponseEmployeeStatusHistoryDTO,
+    ResponseOkDTO,
 } from "@/lib/contract-types";
 import {
     employeeChangeStatusFn,
@@ -15,6 +16,7 @@ import {
     employeeDetailFn,
     employeeFormConfigFn,
     employeeListFn,
+    employeeReactivateAccountFn,
     employeeStatusHistoryFn,
     employeeUpdateFn,
 } from "./employee.functions";
@@ -35,6 +37,10 @@ export const create = async (body: RequestEmployeeCreateDTO): Promise<ResponseEm
 
 export const update = async (id: string, body: RequestEmployeeUpdateDTO): Promise<ResponseEmployeeDTO> =>
     unwrapBff(await employeeUpdateFn({ data: { params: { id }, body } }));
+
+/** Enable again an account that the password deadline disabled (BR39). No body. */
+export const reactivateAccount = async (id: string): Promise<ResponseOkDTO> =>
+    unwrapBff(await employeeReactivateAccountFn({ data: { params: { id } } }));
 
 export const changeStatus = async (id: string, body: RequestEmployeeStatusChangeDTO): Promise<ResponseEmployeeDTO> =>
     unwrapBff(await employeeChangeStatusFn({ data: { params: { id }, body } }));

@@ -297,6 +297,53 @@ describe("tab Riwayat Status (E-AC9 display)", () => {
     });
 });
 
+describe("group Akun: password deadline (T30; BR37, BR39; AC76, AC77, AC79, AC80 UI)", () => {
+    const withAccount = (account: Record<string, unknown>, status = "ACTIVE") => {
+        mocks.detail.data = { ...EMPLOYEE, status, account: { ...(EMPLOYEE as unknown as { account: object }).account, ...account } };
+    };
+
+    it("AC77 UI: shows the due date of an ACTIVE account", () => {
+        withAccount({ password_change_due_at: "2027-01-15" });
+        renderPage();
+        const account = screen.getByRole("region", { name: "Akun" });
+        expect(within(account).getByText("Batas Ganti Kata Sandi")).toBeTruthy();
+        expect(within(account).getByText(/15\/01\/2027/)).toBeTruthy();
+    });
+
+    it("AC77 UI: shows a dash when no period runs or the account is not ACTIVE", () => {
+        withAccount({ password_change_due_at: null });
+        renderPage();
+        const dueFact = within(screen.getByRole("region", { name: "Akun" })).getByText("Batas Ganti Kata Sandi").parentElement!;
+        expect(within(dueFact).getByText("—")).toBeTruthy();
+        cleanup();
+        withAccount({ status: "SUSPENDED", password_change_due_at: "2027-01-15" });
+        renderPage();
+        const suspendedFact = within(screen.getByRole("region", { name: "Akun" })).getByText("Batas Ganti Kata Sandi").parentElement!;
+        expect(within(suspendedFact).getByText("—")).toBeTruthy();
+    });
+
+    it("AC79 UI: a locked account shows the warning Alert and the button Aktifkan Kembali Akun in the group Akun", () => {
+        withAccount({ status: "SUSPENDED", locked_for_default_password: true });
+        renderPage();
+        expect(screen.getByRole("alert").textContent).toContain("Akun login dinonaktifkan karena kata sandi default tidak diganti dalam batas waktu.");
+        const account = screen.getByRole("region", { name: "Akun" });
+        expect(within(account).getByRole("button", { name: "Aktifkan Kembali Akun" })).toBeTruthy();
+    });
+
+    it("AC80 UI: a SUSPENDED employee with a locked account shows the Alert but no button", () => {
+        withAccount({ status: "SUSPENDED", locked_for_default_password: true }, "SUSPENDED");
+        renderPage();
+        expect(screen.getByRole("alert")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Aktifkan Kembali Akun" })).toBeNull();
+    });
+
+    it("shows no Alert and no button for an account that is not locked", () => {
+        renderPage();
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Aktifkan Kembali Akun" })).toBeNull();
+    });
+});
+
 describe("states (BR14)", () => {
     it("hands a 404 to the standard not-found page", () => {
         Object.assign(mocks.detail, { data: undefined, isError: true, error: new ApiClientError(404, "Karyawan tidak ditemukan", { code: "NOT_FOUND" }) });

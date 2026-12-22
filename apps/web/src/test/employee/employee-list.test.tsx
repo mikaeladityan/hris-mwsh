@@ -244,3 +244,28 @@ describe("states (DS-G06, DS-M)", () => {
         expect(mocks.query.refetch).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("menu Lainnya: the entry to the import (T30; AC51 UI)", () => {
+    const READ = [PERMISSIONS.employee.read, PERMISSIONS.employee.manage];
+
+    it("shows both items to a holder of employee:import", () => {
+        renderList([...READ, PERMISSIONS.employee.import]);
+        fireEvent.click(screen.getByRole("button", { name: "Lainnya" }));
+        const menu = screen.getByRole("dialog", { name: "Aksi Lainnya" });
+        expect(within(menu).getByRole("link", { name: "Impor Karyawan" }).getAttribute("href")).toBe("/employee/import");
+        expect(within(menu).getByRole("link", { name: "Riwayat Impor" }).getAttribute("href")).toBe("/employee/import/batches");
+    });
+
+    it("shows only Riwayat Impor to a holder of the approve key", () => {
+        renderList([...READ, PERMISSIONS.employee.importApprove]);
+        fireEvent.click(screen.getByRole("button", { name: "Lainnya" }));
+        const menu = screen.getByRole("dialog", { name: "Aksi Lainnya" });
+        expect(within(menu).queryByRole("link", { name: "Impor Karyawan" })).toBeNull();
+        expect(within(menu).getByRole("link", { name: "Riwayat Impor" })).toBeTruthy();
+    });
+
+    it("hides the menu when no item shows", () => {
+        renderList(READ);
+        expect(screen.queryByRole("button", { name: "Lainnya" })).toBeNull();
+    });
+});

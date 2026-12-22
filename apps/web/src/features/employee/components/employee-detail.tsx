@@ -6,6 +6,7 @@ import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { TableLoadError } from "@/components/table-load-error";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,6 +20,7 @@ import { EMPLOYEE_ACCOUNT_STATUS_LABELS, EMPLOYEE_GENDER_LABELS, EMPLOYEE_STATUS
 import { AssignmentTab } from "@/features/organization/components/assignment-tab";
 import { ContractTab } from "@/features/organization/components/contract-tab";
 import { useEmployeeDetail } from "../use.employee";
+import { AccountReactivateButton } from "./account-reactivate-button";
 import { EmployeeEditPanel } from "./employee-edit-panel";
 import { StatusDialog } from "./status-dialog";
 import { StatusHistory } from "./status-history";
@@ -45,10 +47,11 @@ const Fact = ({ label, value }: { label: string; value: string }) => (
     </div>
 );
 
-const Group = ({ title, children }: { title: string; children: React.ReactNode }) => (
+const Group = ({ title, children, actions }: { title: string; children: React.ReactNode; actions?: React.ReactNode }) => (
     <section aria-label={title} className="space-y-3">
         <h2 className="text-sm font-bold text-foreground">{title}</h2>
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</dl>
+        {actions}
     </section>
 );
 
@@ -120,6 +123,15 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                 </dl>
             </div>
 
+            {employee.account?.locked_for_default_password && (
+                <Alert variant="warning">
+                    <AlertTitle>Akun dinonaktifkan</AlertTitle>
+                    <AlertDescription>
+                        Akun login dinonaktifkan karena kata sandi default tidak diganti dalam batas waktu. Aktifkan kembali agar karyawan dapat masuk.
+                    </AlertDescription>
+                </Alert>
+            )}
+
             <Tabs value={active} onValueChange={(next) => onTabChange(next as Tab)}>
                 <TabsList>
                     <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
@@ -138,9 +150,14 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                                 <Fact label="Telepon" value={employee.phone ?? EMPTY} />
                                 <Fact label="Email Pribadi" value={employee.personal_email ?? EMPTY} />
                             </Group>
-                            <Group title="Akun">
+                            <Group title="Akun" actions={<AccountReactivateButton employee={employee} />}>
                                 <Fact label="Email" value={employee.account?.email ?? EMPTY} />
                                 <Fact label="Status Akun" value={employee.account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[employee.account.status] : EMPTY} />
+                                {/* Empty when no period runs or the account is not ACTIVE (BR37). */}
+                                <Fact
+                                    label="Batas Ganti Kata Sandi"
+                                    value={employee.account?.status === "ACTIVE" ? calendarDate(employee.account.password_change_due_at ?? null) : EMPTY}
+                                />
                             </Group>
                         </TabsContent>
                         <TabsContent value="penempatan">

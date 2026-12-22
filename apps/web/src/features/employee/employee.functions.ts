@@ -29,6 +29,11 @@ export const employeeChangeStatusFn = createServerFn({ method: "POST" })
   .validator(apiInput<"/api/app/employee/employees/{id}/status", "post">())
   .handler(({ data, context }) => bffCall(context, "/api/app/employee/employees/{id}/status", "post", data));
 
+export const employeeReactivateAccountFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/employee/employees/{id}/account/reactivate", "post">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/employee/employees/{id}/account/reactivate", "post", data));
+
 export const employeeStatusHistoryFn = createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/employee/employees/{id}/status-history", "get">())
