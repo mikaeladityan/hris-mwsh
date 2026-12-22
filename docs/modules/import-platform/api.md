@@ -77,7 +77,7 @@ File: `packages/contract/openapi/components/import.yaml` (planned, `contract` ta
 | `ImportRowIssue` | `row_number` (integer ≥ 2), `column` (string, nullable), `code` (string), `severity`, `params` (object, string to string, optional; at most 4 entries, each value at most 64 bytes; values are limits, counts, or names of columns, never cell text) |
 | `ImportRunState` | enum `queued`, `active`, `completed`, `failed` |
 | `ImportSampleRow` | `row_number`, `cells` (object, string to string) |
-| `ImportPreview` | `import_id` (uuid), `total_rows`, `valid_rows`, `error_rows`, `warning_rows`, `issues` (`ImportRowIssue`, at most 200), `issues_total`, `headers` (string array), `sample_rows` (at most 10), `expires_at` (date-time). A module may extend it with `allOf` |
+| `ImportPreview` | `import_id` (uuid), `total_rows`, `valid_rows`, `error_rows`, `warning_rows`, `issues` (`ImportRowIssue`, at most 200), `issues_total`, `headers` (string array), `sample_rows` (the first 10 valid rows in file order, at most 10), `expires_at` (date-time). A module may extend it with `allOf` |
 | `ImportEnqueued` | `import_id`, `state` (`ImportRunState`) |
 | `ImportRunResult` | `created`, `updated`, `skipped`, `failed` (integers, 0 or more), `issues` (`ImportRowIssue`, at most 200), `issues_total`. A module may extend it with `allOf` |
 | `ImportRunStatus` | `import_id`, `state`, `progress` (0 to 100), `total_rows`, `failed_code` (string, nullable; values `INVALID_PAYLOAD`, `INTERNAL`), `result` (`ImportRunResult`, nullable) |

@@ -91,7 +91,7 @@ States: `idle` (button disabled until a file is chosen), `file chosen`, `uploadi
 └────────────────────────────────────────────────────────────┘
 ```
 
-The module owns the counts card and the mode choice (module rule). The platform gives the table of issues and, in the plan, a small sample table built from `headers` and `sample_rows`. "Jalankan Impor" is disabled when `valid_rows` is 0.
+The module owns the counts card and the mode choice (module rule). The platform gives the table of issues and, in the plan, a small sample table built from `headers` and `sample_rows`. "Jalankan Impor" is disabled when `valid_rows` is 0. The sample table shows every row of `sample_rows` (at most 10, no pager). The issue table pages the loaded issues, 20 per page (BR8, AC30).
 
 This step is the review of BR21. It is separate from the upload and from the execute. The counts card shows the valid and the invalid count. "Jalankan Impor" opens a `ConfirmDialog` with the text of `importConfirmText(valid, invalid)`: "Impor 112 baris valid? 8 baris tidak valid tidak akan diimpor." Only the confirm button calls execute. "Unggah Ulang" returns to the Unggah step: the user fixes the file instead.
 
