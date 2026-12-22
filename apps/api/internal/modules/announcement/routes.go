@@ -47,6 +47,15 @@ func Register(mux *http.ServeMux, d deps.Deps, reader *settings.Reader) {
 	route("DELETE "+basePath+"/announcements/{id}/versions/{number}", h.deleteVersion, noActAs(manage))
 	route("GET "+basePath+"/announcements/{id}/versions/{number}/recipients", h.recipients, read)
 
+	// Transitions need the publish key (BR24). The key depends on manage in the catalog, but the check is literal.
+	publish := noActAs(middleware.RequirePerm(rbac.AnnouncementPublish))
+	versionPath := basePath + "/announcements/{id}/versions/{number}"
+	route("POST "+versionPath+"/publish", h.publish, publish, limit)
+	route("POST "+versionPath+"/schedule", h.schedule, publish, limit)
+	route("POST "+versionPath+"/cancel-schedule", h.cancelSchedule, publish)
+	route("POST "+versionPath+"/expire", h.expire, publish, limit)
+	route("POST "+versionPath+"/archive", h.archive, publish, limit)
+
 	route("GET "+basePath+"/audience-count", h.audienceCount, manage)
 	route("GET "+basePath+"/employee-lookup", h.employeeLookup, manage)
 	route("GET "+basePath+"/form-config", h.formConfig, manage)

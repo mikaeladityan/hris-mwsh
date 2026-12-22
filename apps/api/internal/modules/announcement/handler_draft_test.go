@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -81,7 +82,8 @@ func (h *hEnv) token(perms ...string) string {
 	if tok, ok := h.issued[name]; ok {
 		return tok
 	}
-	dbtest.SeedRefreshToken(h.t, h.pool, "rt-ann-"+name, "acc", "accfamily", time.Hour, false)
+	// The refresh token id is a counter: a name of four keys is longer than the 64 characters of the column.
+	dbtest.SeedRefreshToken(h.t, h.pool, "rt-ann-"+strconv.Itoa(len(h.issued)), "acc", "accfamily", time.Hour, false)
 	tok, err := h.tokens.EncryptAccess(
 		auth.AccessClaims{Sub: "acc", Role: "role", Perms: perms, Email: "acc@example.test", Fid: "accfamily"},
 		auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)},
@@ -172,7 +174,9 @@ func (h *hEnv) created() contract.ResponseAnnouncement {
 var requestIDField = regexp.MustCompile(`"requestId":"[^"]*"`)
 
 // withoutRequestID drops the id of the request, the one field that differs between two answers of the same error.
-func withoutRequestID(body string) string { return requestIDField.ReplaceAllString(body, `"requestId":""`) }
+func withoutRequestID(body string) string {
+	return requestIDField.ReplaceAllString(body, `"requestId":""`)
+}
 
 type routeCase struct{ method, path string }
 
