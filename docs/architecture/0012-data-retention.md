@@ -9,7 +9,6 @@ The API deleted old rows of some tables with BullMQ repeatable jobs (J09). The r
 
 - `logging_activities` lost every row twice a year: job `wipe`, `TRUNCATE ... RESTART IDENTITY`
   (`queues/activity-log.processor.ts:25-33,57-66`).
-- `refresh_tokens` had no fixed window.
 
 Sources: UU 27/2022 (PDP) Pasal 43(1)(a) asks the controller to delete personal data that the purpose no longer
 needs. PCI DSS v4.0 10.5.1 keeps audit history for at least 12 months. BullMQ 5.x treats a repeatable entry with
