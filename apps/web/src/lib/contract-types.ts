@@ -81,3 +81,73 @@ export type ResponseRbacAccountDTO = Schema<"ResponseRbacAccount">;
 export type ResponseRbacAccountListDTO = Schema<"ResponseRbacAccountList">;
 export type RequestRbacAccountRoleDTO = Schema<"RequestRbacAccountRole">;
 export type QueryRbacAccountDTO = OperationQuery<"/api/app/rbac/accounts", "get">;
+
+// ── RBAC company access (ADR 0035) ──
+export type ResponseRbacAccountCompaniesDTO = Schema<"ResponseRbacAccountCompanies">;
+export type RequestRbacAccountCompaniesDTO = Schema<"RequestRbacAccountCompanies">;
+
+// ── Settings: catalog and versions ──
+export type ResponseSettingsParameterDTO = Schema<"ResponseSettingsParameter">;
+export type ResponseSettingsParameterListDTO = Schema<"ResponseSettingsParameterList">;
+export type ResponseSettingsParameterDetailDTO = Schema<"ResponseSettingsParameterDetail">;
+export type ResponseSettingsVersionDTO = Schema<"ResponseSettingsVersion">;
+export type ResponseSettingsVersionListDTO = Schema<"ResponseSettingsVersionList">;
+export type RequestSettingsVersionDTO = Schema<"RequestSettingsVersion">;
+export type RequestSettingsVersionCancelDTO = Schema<"RequestSettingsVersionCancel">;
+export type ResponseSettingsImpactDTO = Schema<"ResponseSettingsImpact">;
+export type ResponseSettingsHistoryDTO = Schema<"ResponseSettingsHistory">;
+export type ResponseSettingsHistoryListDTO = Schema<"ResponseSettingsHistoryList">;
+export type QuerySettingsParameterDTO = OperationQuery<"/api/app/settings/parameters", "get">;
+export type QuerySettingsVersionDTO = OperationQuery<"/api/app/settings/parameters/{key}/versions", "get">;
+export type QuerySettingsImpactDTO = OperationQuery<"/api/app/settings/parameters/{key}/impact", "get">;
+export type QuerySettingsHistoryDTO = OperationQuery<"/api/app/settings/history", "get">;
+
+// ── Settings: pending changes ──
+export type ResponseSettingsChangeDTO = Schema<"ResponseSettingsChange">;
+export type ResponseSettingsChangeListDTO = Schema<"ResponseSettingsChangeList">;
+export type ResponseSettingsChangeDetailDTO = Schema<"ResponseSettingsChangeDetail">;
+export type RequestSettingsChangeApproveDTO = Schema<"RequestSettingsChangeApprove">;
+export type RequestSettingsChangeRejectDTO = Schema<"RequestSettingsChangeReject">;
+export type QuerySettingsChangeDTO = OperationQuery<"/api/app/settings/changes", "get">;
+
+// ── Settings: workflows and templates ──
+export type ResponseSettingsWorkflowDTO = Schema<"ResponseSettingsWorkflow">;
+export type ResponseSettingsWorkflowListDTO = Schema<"ResponseSettingsWorkflowList">;
+export type ResponseSettingsWorkflowDetailDTO = Schema<"ResponseSettingsWorkflowDetail">;
+export type ResponseSettingsWorkflowVersionListDTO = Schema<"ResponseSettingsWorkflowVersionList">;
+export type ResponseSettingsWorkflowVersionDetailDTO = Schema<"ResponseSettingsWorkflowVersionDetail">;
+export type RequestSettingsWorkflowVersionDTO = Schema<"RequestSettingsWorkflowVersion">;
+export type QuerySettingsWorkflowDTO = OperationQuery<"/api/app/settings/workflows", "get">;
+export type QuerySettingsWorkflowVersionDTO = OperationQuery<"/api/app/settings/workflows/{key}/versions", "get">;
+export type ResponseSettingsTemplateDTO = Schema<"ResponseSettingsTemplate">;
+export type ResponseSettingsTemplateListDTO = Schema<"ResponseSettingsTemplateList">;
+export type ResponseSettingsTemplateDetailDTO = Schema<"ResponseSettingsTemplateDetail">;
+export type ResponseSettingsTemplateVersionListDTO = Schema<"ResponseSettingsTemplateVersionList">;
+export type RequestSettingsTemplateVersionDTO = Schema<"RequestSettingsTemplateVersion">;
+export type QuerySettingsTemplateDTO = OperationQuery<"/api/app/settings/templates", "get">;
+export type QuerySettingsTemplateVersionDTO = OperationQuery<"/api/app/settings/templates/{key}/versions", "get">;
+
+// ── Settings: master data ──
+export type ResponseSettingsCompanyDTO = Schema<"ResponseSettingsCompany">;
+export type ResponseSettingsCompanyListDTO = Schema<"ResponseSettingsCompanyList">;
+export type RequestSettingsCompanyCreateDTO = Schema<"RequestSettingsCompanyCreate">;
+export type RequestSettingsCompanyUpdateDTO = Schema<"RequestSettingsCompanyUpdate">;
+export type QuerySettingsCompanyDTO = OperationQuery<"/api/app/settings/companies", "get">;
+export type ResponseSettingsLocationDTO = Schema<"ResponseSettingsLocation">;
+export type ResponseSettingsLocationListDTO = Schema<"ResponseSettingsLocationList">;
+export type RequestSettingsLocationCreateDTO = Schema<"RequestSettingsLocationCreate">;
+export type RequestSettingsLocationUpdateDTO = Schema<"RequestSettingsLocationUpdate">;
+export type QuerySettingsLocationDTO = OperationQuery<"/api/app/settings/locations", "get">;
+export type ResponseSettingsReferenceItemDTO = Schema<"ResponseSettingsReferenceItem">;
+export type ResponseSettingsReferenceItemListDTO = Schema<"ResponseSettingsReferenceItemList">;
+export type RequestSettingsReferenceItemCreateDTO = Schema<"RequestSettingsReferenceItemCreate">;
+export type RequestSettingsReferenceItemUpdateDTO = Schema<"RequestSettingsReferenceItemUpdate">;
+export type QuerySettingsReferenceItemDTO = OperationQuery<"/api/app/settings/reference-lists/{kind}/items", "get">;
+
+// ── Settings: scope targets and lookups ──
+export type ResponseSettingsScopeTargetListDTO = Schema<"ResponseSettingsScopeTargetList">;
+export type QuerySettingsScopeTargetDTO = OperationQuery<"/api/app/settings/scope-targets", "get">;
+export type ResponseSettingsLookupListDTO = Schema<"ResponseSettingsLookupList">;
+export type QuerySettingsLookupCompanyDTO = OperationQuery<"/api/app/settings/lookups/companies", "get">;
+export type QuerySettingsLookupLocationDTO = OperationQuery<"/api/app/settings/lookups/locations", "get">;
+export type QuerySettingsLookupReferenceItemDTO = OperationQuery<"/api/app/settings/lookups/reference-lists/{kind}", "get">;

@@ -45,6 +45,7 @@ route("POST /api/app/rbac/divisions", rbac.SystemDivisionManage, h.createDivisio
 
 This section owns the S01 exception. Its tests: T02.
 
+- **Settings lookups.** The `GET` routes under `/api/app/settings/lookups/` in `apps/api/internal/modules/settings/routes.go` chain `Authenticate` and `RequireActive` and no key (ADR 0036 §8). They return active reference data only: a code, a name, and an id, filtered by the company scope of ADR 0035. `scripts/check-security-quality.ts` names this one BSEC001 exception; a new lookup route needs an ADR change.
 - **Self-service.** A handler under `apps/api/internal/modules/me/` has no `RequirePerm` (the scan skips `auth` and `me`). It takes the account id from the token and reads or writes only rows of that account (S05). Use it for "my profile", "change my password", "my address". Do not use it when a permission key fits, or when the handler reaches another account's row.
 - **Public auth routes.** The `auth` module holds login, refresh, and logout. They still pass `BFFCredential`.
 - HRIS has no global lookup route. Every list route needs `RequirePerm`.

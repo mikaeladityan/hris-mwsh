@@ -7,7 +7,7 @@
 // CREATE DATABASE … TEMPLATE and drops the clone at exit. Packages run in parallel, so each one
 // owns its database. A package that needs Redis takes its own slot: index = REDIS_DB + slot.
 //
-// Redis slots in use (keep this list current, one slot per package, 0 to 12):
+// Redis slots in use (keep this list current, one slot per package, 0 to 13):
 //
 //	0, 1, 2  platform/redis
 //	3        platform/rbac
@@ -20,6 +20,7 @@
 //	10       modules/master
 //	11       app (wiring test of the handler that cmd/api serves)
 //	12       parity (route table test)
+//	13       modules/settings
 //
 // A new package picks the next free slot and adds it here. TestRedisSlotsAreNotShared fails when
 // two packages use one slot or a slot is missing from this list. Redis has 16 indexes by default:
@@ -54,7 +55,7 @@ import (
 const maxDatabaseName = 63
 
 // maxRedisSlot is the highest Redis slot (see the list above).
-const maxRedisSlot = 12
+const maxRedisSlot = 13
 
 var packagePattern = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
 
@@ -283,7 +284,7 @@ func URL(t testing.TB) string {
 	return cloneURL
 }
 
-// Redis returns a client on index REDIS_DB + slot (slot 0 to 6). It flushes that index at start
+// Redis returns a client on index REDIS_DB + slot (slot 0 to 13). It flushes that index at start
 // and at the end of the test. It does not need Run.
 func Redis(t testing.TB, slot int) *goredis.Client {
 	t.Helper()

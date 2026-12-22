@@ -35,12 +35,13 @@ describe("account menu items", () => {
         renderMenu();
         expect(screen.getByRole("menuitem", { name: "Profil Saya" }).getAttribute("href")).toBe("/me");
         expect(screen.getByRole("menuitem", { name: "Daftar Alamat" }).getAttribute("href")).toBe("/me/address");
-        expect(screen.queryByRole("menuitem", { name: "Pengaturan" })).toBeNull();
+        expect(screen.queryByRole("menuitem", { name: "Struktur Organisasi" })).toBeNull();
     });
 
-    it("adds Pengaturan for a holder of a system management key", () => {
+    it("adds Struktur Organisasi for a holder of a system management key", () => {
         state.permissions = [PERMISSIONS.system.accountAssign];
         renderMenu();
-        expect(screen.getByRole("menuitem", { name: "Pengaturan" }).getAttribute("href")).toBe("/settings");
+        expect(screen.getByRole("menuitem", { name: "Struktur Organisasi" }).getAttribute("href")).toBe("/settings");
+        expect(screen.queryByRole("menuitem", { name: "Pengaturan" })).toBeNull();
     });
 });

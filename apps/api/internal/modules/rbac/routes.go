@@ -75,4 +75,7 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	accountAssign := middleware.RequirePerm(rbac.SystemAccountAssign)
 	route("GET "+basePath+"/accounts", h.listAccounts, accountAssign)
 	route("PATCH "+basePath+"/accounts/{id}/role", h.assignAccountRole, accountAssign)
+	// Company access list (ADR 0035 §2): same key as the Role assignment (D2).
+	route("GET "+basePath+"/accounts/{id}/companies", h.getAccountCompanies, accountAssign)
+	route("PUT "+basePath+"/accounts/{id}/companies", h.replaceAccountCompanies, accountAssign, limit)
 }

@@ -105,11 +105,24 @@ type accountDTO struct {
 	FirstName string         `json:"first_name"`
 	LastName  *string        `json:"last_name"`
 	Role      accountRoleDTO `json:"role"`
+	// CompanyAccess is `all`, or the size of the stored company list (ADR 0035).
+	CompanyAccess companyAccessDTO `json:"company_access"`
+}
+
+type companyAccessDTO struct {
+	All   bool `json:"all"`
+	Count int  `json:"count"`
 }
 
 func toAccountDTO(row store.ListRbacAccountsRow) accountDTO {
+	// The stored list is not in force when the account holds the all-companies key: the count is 0 (H05).
+	count := int(row.CompanyCount)
+	if row.CompanyAll {
+		count = 0
+	}
 	return accountDTO{
-		ID: row.ID, Email: row.Email, FirstName: textOrEmpty(row.UserFirstName), LastName: db.PtrFromText(row.UserLastName),
+		CompanyAccess: companyAccessDTO{All: row.CompanyAll, Count: count},
+		ID:            row.ID, Email: row.Email, FirstName: textOrEmpty(row.UserFirstName), LastName: db.PtrFromText(row.UserLastName),
 		Role: accountRoleDTO{
 			ID: row.RoleID, Slug: row.RoleSlug,
 			Name: rbac.RoleDisplayName(row.DivisionName, row.PositionName), IsSystem: row.PositionIsSystem,

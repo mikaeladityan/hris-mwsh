@@ -27,6 +27,8 @@ tags:
     description: Self-service of the token account.
   - name: rbac
     description: Divisions, Positions, Roles, permission keys, and Role assignment.
+  - name: settings
+    description: Parameters, versions, pending changes, workflows, templates, master data, and lookups.
   - name: user
     description: User management and act-as grants.
 security:
@@ -120,8 +122,66 @@ paths:
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1permissions"
   "/api/app/rbac/accounts":
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1accounts"
+  "/api/app/rbac/accounts/{id}/companies":
+    $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1accounts~1{id}~1companies"
   "/api/app/rbac/accounts/{id}/role":
     $ref: "./paths/rbac.yaml#/~1api~1app~1rbac~1accounts~1{id}~1role"
+  "/api/app/settings/parameters":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1parameters"
+  "/api/app/settings/parameters/{key}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1parameters~1{key}"
+  "/api/app/settings/parameters/{key}/versions":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1parameters~1{key}~1versions"
+  "/api/app/settings/parameters/{key}/versions/{versionId}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1parameters~1{key}~1versions~1{versionId}"
+  "/api/app/settings/parameters/{key}/versions/{versionId}/cancel":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1parameters~1{key}~1versions~1{versionId}~1cancel"
+  "/api/app/settings/parameters/{key}/impact":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1parameters~1{key}~1impact"
+  "/api/app/settings/history":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1history"
+  "/api/app/settings/changes":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1changes"
+  "/api/app/settings/changes/{changeId}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1changes~1{changeId}"
+  "/api/app/settings/changes/{changeId}/approve":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1changes~1{changeId}~1approve"
+  "/api/app/settings/changes/{changeId}/reject":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1changes~1{changeId}~1reject"
+  "/api/app/settings/workflows":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1workflows"
+  "/api/app/settings/workflows/{key}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1workflows~1{key}"
+  "/api/app/settings/workflows/{key}/versions":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1workflows~1{key}~1versions"
+  "/api/app/settings/workflows/{key}/versions/{versionId}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1workflows~1{key}~1versions~1{versionId}"
+  "/api/app/settings/templates":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1templates"
+  "/api/app/settings/templates/{key}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1templates~1{key}"
+  "/api/app/settings/templates/{key}/versions":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1templates~1{key}~1versions"
+  "/api/app/settings/companies":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1companies"
+  "/api/app/settings/companies/{id}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1companies~1{id}"
+  "/api/app/settings/locations":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1locations"
+  "/api/app/settings/locations/{id}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1locations~1{id}"
+  "/api/app/settings/reference-lists/{kind}/items":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1reference-lists~1{kind}~1items"
+  "/api/app/settings/reference-lists/{kind}/items/{id}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1reference-lists~1{kind}~1items~1{id}"
+  "/api/app/settings/scope-targets":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1scope-targets"
+  "/api/app/settings/lookups/companies":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1lookups~1companies"
+  "/api/app/settings/lookups/locations":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1lookups~1locations"
+  "/api/app/settings/lookups/reference-lists/{kind}":
+    $ref: "./paths/settings.yaml#/~1api~1app~1settings~1lookups~1reference-lists~1{kind}"
 components:
   securitySchemes:
     bearerAuth:

@@ -1,0 +1,432 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+)
+
+// catalogToday is the business date that the sync tests pass in. The sync takes it as an argument,
+// so no test reads the clock.
+var catalogToday = time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+
+// resetCatalogTables empties the catalog tables, with their version rows, before and after a test.
+// The catalog sync deletes keys that the registry lacks, so each test starts from an empty catalog.
+// No other test of this package reads these tables.
+func resetCatalogTables(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	clear := func() {
+		t.Helper()
+		for _, stmt := range []string{
+			`DELETE FROM settings_parameter_versions`,
+			`DELETE FROM settings_parameters`,
+			`DELETE FROM workflow_steps`,
+			`DELETE FROM workflow_versions`,
+			`DELETE FROM workflow_processes`,
+			`DELETE FROM template_versions`,
+			`DELETE FROM templates`,
+		} {
+			if _, err := pool.Exec(context.Background(), stmt); err != nil {
+				t.Fatalf("%s: %v", stmt, err)
+			}
+		}
+	}
+	clear()
+	t.Cleanup(clear)
+}
+
+// The fixture keys of N3. Each key literal stands in a Parameter literal, so the archtest of BR35
+// reads the declaration.
+func maxItemsParameter(schema string) settings.Parameter {
+	return settings.Parameter{
+		Key: settings.NewKey("test.max_items"), OwnerModule: "test", Name: "Name of test.max_items", ValueType: settings.ValueInteger,
+		Unit: "items", ValueSchema: json.RawMessage(schema), Limits: json.RawMessage(`{"min":1}`),
+		ScopeLevels: []settings.ScopeLevel{settings.LevelGlobal, settings.LevelDivision},
+	}
+}
+
+func rateParameter(schema string) settings.Parameter {
+	return settings.Parameter{
+		Key: settings.NewKey("test.rate"), OwnerModule: "test", Name: "Name of test.rate", ValueType: settings.ValueInteger,
+		ValueSchema: json.RawMessage(schema), ScopeLevels: []settings.ScopeLevel{settings.LevelGlobal},
+	}
+}
+
+func catalogProcess(key string) settings.Process {
+	return settings.Process{
+		Key: key, Name: "Process " + key, ApproverPermissions: []string{"settings:approve"},
+		FirstSteps: []settings.FirstStep{{ApproverPermission: "settings:approve", EscalationPermission: "company:access:all", TimeLimitHours: 72}},
+	}
+}
+
+func catalogTemplate(key string) settings.Template {
+	return settings.Template{
+		Key: key, Name: "Template " + key, Kind: settings.TemplateNotification,
+		AllowedPlaceholders: []string{"maker_name"}, FirstTitle: "Title", FirstBody: "Body for {maker_name}",
+	}
+}
+
+func mustRegistry(t *testing.T, params []settings.Parameter, procs []settings.Process, tmpls []settings.Template) *settings.Registry {
+	t.Helper()
+	reg := settings.NewRegistry()
+	for _, p := range params {
+		if err := reg.AddParameter(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range procs {
+		if err := reg.AddProcess(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tpl := range tmpls {
+		if err := reg.AddTemplate(tpl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return reg
+}
+
+func countRows(t *testing.T, pool *pgxpool.Pool, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), query, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
+func insertGlobalVersion(t *testing.T, pool *pgxpool.Pool, key, value string) string {
+	t.Helper()
+	var id string
+	err := pool.QueryRow(context.Background(),
+		`INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
+		 VALUES ($1, 'global', $2::jsonb, '2026-12-01', now()) RETURNING id`, key, value).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestCatalogSyncInsertsEntries(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t,
+		[]settings.Parameter{maxItemsParameter(`{"type":"integer"}`), rateParameter(`{"type":"integer"}`)},
+		[]settings.Process{catalogProcess("test.approval")},
+		[]settings.Template{catalogTemplate("test.notice")})
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Parameters.Inserted != 2 || got.Processes.Inserted != 1 || got.Templates.Inserted != 1 {
+		t.Fatalf("result = %+v, want 2 parameters, 1 process, 1 template inserted", got)
+	}
+	if got.SeededWorkflowVersions != 1 || got.SeededTemplateVersions != 1 {
+		t.Fatalf("seeded = %d workflow, %d template, want 1 and 1", got.SeededWorkflowVersions, got.SeededTemplateVersions)
+	}
+	var unit, owner string
+	var schema, limits []byte
+	err = pool.QueryRow(context.Background(),
+		`SELECT unit, owner_module, value_schema, limits FROM settings_parameters WHERE key = 'test.max_items'`).Scan(&unit, &owner, &schema, &limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unit != "items" || owner != "test" || !strings.Contains(string(schema), `"integer"`) || !strings.Contains(string(limits), `"min"`) {
+		t.Fatalf("stored row = %q %q %s %s", unit, owner, schema, limits)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM settings_parameter_versions`); n != 0 {
+		t.Fatalf("the sync wrote %d parameter versions, want 0 (BR2: a value is never seeded)", n)
+	}
+}
+
+func TestCatalogSyncIsANoOpOnTheSecondRun(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t,
+		[]settings.Parameter{maxItemsParameter(`{"type":"integer"}`)},
+		[]settings.Process{catalogProcess("test.approval")},
+		[]settings.Template{catalogTemplate("test.notice")})
+	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday.AddDate(0, 0, 5))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Changed() {
+		t.Fatalf("second run = %+v, want no change", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions`); n != 1 {
+		t.Fatalf("workflow versions = %d, want 1", n)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM template_versions`); n != 1 {
+		t.Fatalf("template versions = %d, want 1", n)
+	}
+}
+
+func TestCatalogSyncUpdatesAChangedEntry(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	first := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer"}`)}, nil, nil)
+	if _, err := SyncCatalog(context.Background(), pool, first, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	changed := maxItemsParameter(`{"type":"integer"}`)
+	changed.Name = "A new name"
+	second := mustRegistry(t, []settings.Parameter{changed}, nil, nil)
+
+	got, err := SyncCatalog(context.Background(), pool, second, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Parameters.Updated != 1 || got.Parameters.Inserted != 0 {
+		t.Fatalf("result = %+v, want one parameter updated", got)
+	}
+	var name string
+	if err := pool.QueryRow(context.Background(), `SELECT name FROM settings_parameters WHERE key = 'test.max_items'`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if name != "A new name" {
+		t.Fatalf("name = %q", name)
+	}
+}
+
+// A JSON key order or spacing change is not a change of the schema.
+func TestCatalogSyncIgnoresJSONFormatting(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	first := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer","minimum":1}`)}, nil, nil)
+	if _, err := SyncCatalog(context.Background(), pool, first, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	second := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{ "minimum": 1, "type": "integer" }`)}, nil, nil)
+
+	got, err := SyncCatalog(context.Background(), pool, second, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Changed() {
+		t.Fatalf("result = %+v, want no change", got)
+	}
+}
+
+func TestCatalogSyncFailsWhenTheSchemaRefusesAStoredVersion(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	first := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer"}`)}, nil, nil)
+	if _, err := SyncCatalog(context.Background(), pool, first, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	versionID := insertGlobalVersion(t, pool, "test.max_items", `50`)
+	stricter := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer","maximum":10}`)}, nil, nil)
+
+	_, err := SyncCatalog(context.Background(), pool, stricter, catalogToday)
+
+	if err == nil {
+		t.Fatal("a schema that refuses a stored version must fail the sync")
+	}
+	if !strings.Contains(err.Error(), "test.max_items") || !strings.Contains(err.Error(), versionID) {
+		t.Fatalf("error %q must name the key and the version id", err)
+	}
+	var schema string
+	if err := pool.QueryRow(context.Background(), `SELECT value_schema::text FROM settings_parameters WHERE key = 'test.max_items'`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(schema, "maximum") {
+		t.Fatalf("the refused schema was stored: %s", schema)
+	}
+}
+
+// A schema that every stored version meets is accepted.
+func TestCatalogSyncAcceptsASchemaThatStoredVersionsMeet(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	first := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer"}`)}, nil, nil)
+	if _, err := SyncCatalog(context.Background(), pool, first, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	insertGlobalVersion(t, pool, "test.max_items", `5`)
+	looser := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer","maximum":10}`)}, nil, nil)
+
+	got, err := SyncCatalog(context.Background(), pool, looser, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Parameters.Updated != 1 {
+		t.Fatalf("result = %+v, want one parameter updated", got)
+	}
+}
+
+func TestCatalogSyncFailsOnRemovalOfAKeyWithVersions(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	first := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer"}`), rateParameter(`{"type":"integer"}`)}, nil, nil)
+	if _, err := SyncCatalog(context.Background(), pool, first, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	insertGlobalVersion(t, pool, "test.rate", `3`)
+	without := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer"}`)}, nil, nil)
+
+	_, err := SyncCatalog(context.Background(), pool, without, catalogToday)
+
+	if err == nil || !strings.Contains(err.Error(), "test.rate") {
+		t.Fatalf("err = %v, want a failure that names test.rate", err)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM settings_parameters WHERE key = 'test.rate'`); n != 1 {
+		t.Fatalf("the key with versions was removed")
+	}
+}
+
+func TestCatalogSyncRemovesAKeyWithoutVersions(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	first := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer"}`), rateParameter(`{"type":"integer"}`)}, nil, nil)
+	if _, err := SyncCatalog(context.Background(), pool, first, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	without := mustRegistry(t, []settings.Parameter{maxItemsParameter(`{"type":"integer"}`)}, nil, nil)
+
+	got, err := SyncCatalog(context.Background(), pool, without, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.Parameters.Removed != 1 {
+		t.Fatalf("result = %+v, want one parameter removed", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM settings_parameters WHERE key = 'test.rate'`); n != 0 {
+		t.Fatal("the key without versions stayed in the catalog")
+	}
+}
+
+// A process always holds its seeded version, so the registry cannot drop it.
+func TestCatalogSyncFailsOnRemovalOfAProcessWithVersions(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	first := mustRegistry(t, nil, []settings.Process{catalogProcess("test.approval")}, []settings.Template{catalogTemplate("test.notice")})
+	if _, err := SyncCatalog(context.Background(), pool, first, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+
+	_, procErr := SyncCatalog(context.Background(), pool, mustRegistry(t, nil, nil, []settings.Template{catalogTemplate("test.notice")}), catalogToday)
+	_, tmplErr := SyncCatalog(context.Background(), pool, mustRegistry(t, nil, []settings.Process{catalogProcess("test.approval")}, nil), catalogToday)
+
+	if procErr == nil || !strings.Contains(procErr.Error(), "test.approval") {
+		t.Fatalf("process removal err = %v", procErr)
+	}
+	if tmplErr == nil || !strings.Contains(tmplErr.Error(), "test.notice") {
+		t.Fatalf("template removal err = %v", tmplErr)
+	}
+}
+
+func TestCatalogSyncSeedsTheFirstVersionOnce(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg := mustRegistry(t, nil, []settings.Process{catalogProcess("test.approval")}, []settings.Template{catalogTemplate("test.notice")})
+	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	var from time.Time
+	var companyID *string
+	var versionID string
+	err := pool.QueryRow(context.Background(), `SELECT id, effective_from, company_id FROM workflow_versions WHERE process_key = 'test.approval'`).Scan(&versionID, &from, &companyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !from.Equal(catalogToday) || companyID != nil {
+		t.Fatalf("version = from %v company %v, want the sync date and all companies", from, companyID)
+	}
+	var approver, escalation string
+	var hours int
+	err = pool.QueryRow(context.Background(), `SELECT approver_permission, escalation_permission, time_limit_hours FROM workflow_steps WHERE version_id = $1 AND step_order = 1`, versionID).Scan(&approver, &escalation, &hours)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if approver != "settings:approve" || escalation != "company:access:all" || hours != 72 {
+		t.Fatalf("step = %q %q %d", approver, escalation, hours)
+	}
+
+	// An administrator cancels the seeded version; the sync must not seed a second one (N4: once).
+	if _, err := pool.Exec(context.Background(), `UPDATE workflow_versions SET cancelled_at = now() WHERE id = $1`, versionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE template_versions SET cancelled_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.SeededWorkflowVersions != 0 || got.SeededTemplateVersions != 0 {
+		t.Fatalf("result = %+v, want no new seed", got)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions`); n != 1 {
+		t.Fatalf("workflow versions = %d, want 1", n)
+	}
+}
+
+// BR2 and BR36 (AC43): production code declares no business parameter, only the process and the
+// templates that the Settings module needs itself.
+func TestProductionCatalogHasNoBusinessParameter(t *testing.T) {
+	reg, err := NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got := reg.Parameters(); len(got) != 0 {
+		t.Fatalf("production catalog holds %d parameters, want none", len(got))
+	}
+}
+
+// N4: the seeded workflow of settings.change_approval has one step, so a sensitive change can be approved.
+func TestProductionCatalogSeedsTheChangeApprovalWorkflow(t *testing.T) {
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg, err := NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.SeededWorkflowVersions != 1 {
+		t.Fatalf("result = %+v, want one workflow version", got)
+	}
+	var approver, escalation string
+	var hours int
+	err = pool.QueryRow(context.Background(), `
+		SELECT s.approver_permission, s.escalation_permission, s.time_limit_hours
+		FROM workflow_versions v JOIN workflow_steps s ON s.version_id = v.id
+		WHERE v.process_key = 'settings.change_approval' AND v.company_id IS NULL AND v.effective_from = $1`, catalogToday).Scan(&approver, &escalation, &hours)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if approver != "settings:approve" || escalation != "company:access:all" || hours != 72 {
+		t.Fatalf("step = %q %q %d", approver, escalation, hours)
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM workflow_steps s JOIN workflow_versions v ON v.id = s.version_id WHERE v.process_key = 'settings.change_approval'`); n != 1 {
+		t.Fatalf("steps = %d, want 1", n)
+	}
+	if second, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil || second.Changed() {
+		t.Fatalf("second run = %+v, %v; want no change", second, err)
+	}
+}

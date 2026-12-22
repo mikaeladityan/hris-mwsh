@@ -11,15 +11,28 @@
 import { Route as rootRouteImport } from './app/__root'
 import { Route as applicationRouteRouteImport } from './app/(application)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
-import { Route as applicationSystemSettingsRouteImport } from './app/(application)/system-settings'
+import { Route as applicationSystemSettingsRouteRouteImport } from './app/(application)/system-settings/route'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
+import { Route as applicationSystemSettingsIndexRouteImport } from './app/(application)/system-settings/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
+import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
+import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
+import { Route as applicationSystemSettingsMasterDataListRouteImport } from './app/(application)/system-settings/master-data/$list'
+import { Route as applicationSystemSettingsParametersIndexRouteImport } from './app/(application)/system-settings/parameters/index'
+import { Route as applicationSystemSettingsTemplatesIndexRouteImport } from './app/(application)/system-settings/templates/index'
+import { Route as applicationSystemSettingsWorkflowsIndexRouteImport } from './app/(application)/system-settings/workflows/index'
+import { Route as applicationSystemSettingsParametersKeyIndexRouteImport } from './app/(application)/system-settings/parameters/$key/index'
+import { Route as applicationSystemSettingsTemplatesKeyIndexRouteImport } from './app/(application)/system-settings/templates/$key/index'
+import { Route as applicationSystemSettingsWorkflowsKeyIndexRouteImport } from './app/(application)/system-settings/workflows/$key/index'
+import { Route as applicationSystemSettingsParametersKeyVersionsNewRouteImport } from './app/(application)/system-settings/parameters/$key/versions/new'
+import { Route as applicationSystemSettingsWorkflowsKeyVersionsNewRouteImport } from './app/(application)/system-settings/workflows/$key/versions/new'
+import { Route as applicationSystemSettingsParametersKeyVersionsVersionIdEditRouteImport } from './app/(application)/system-settings/parameters/$key/versions/$versionId/edit'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
@@ -30,8 +43,8 @@ const applicationIndexRoute = applicationIndexRouteImport.update({
   path: '/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
-const applicationSystemSettingsRoute =
-  applicationSystemSettingsRouteImport.update({
+const applicationSystemSettingsRouteRoute =
+  applicationSystemSettingsRouteRouteImport.update({
     id: '/system-settings',
     path: '/system-settings',
     getParentRoute: () => applicationRouteRoute,
@@ -58,6 +71,12 @@ const applicationSettingsIndexRoute =
     path: '/settings/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationSystemSettingsIndexRoute =
+  applicationSystemSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
 const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
   id: '/user/',
   path: '/user/',
@@ -79,9 +98,83 @@ const applicationMeAddressIndexRoute =
     path: '/me/address/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationSystemSettingsApprovalsIndexRoute =
+  applicationSystemSettingsApprovalsIndexRouteImport.update({
+    id: '/approvals/',
+    path: '/approvals/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsApprovalsChangeIdRoute =
+  applicationSystemSettingsApprovalsChangeIdRouteImport.update({
+    id: '/approvals/$changeId',
+    path: '/approvals/$changeId',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsMasterDataListRoute =
+  applicationSystemSettingsMasterDataListRouteImport.update({
+    id: '/master-data/$list',
+    path: '/master-data/$list',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsParametersIndexRoute =
+  applicationSystemSettingsParametersIndexRouteImport.update({
+    id: '/parameters/',
+    path: '/parameters/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsTemplatesIndexRoute =
+  applicationSystemSettingsTemplatesIndexRouteImport.update({
+    id: '/templates/',
+    path: '/templates/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsWorkflowsIndexRoute =
+  applicationSystemSettingsWorkflowsIndexRouteImport.update({
+    id: '/workflows/',
+    path: '/workflows/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsParametersKeyIndexRoute =
+  applicationSystemSettingsParametersKeyIndexRouteImport.update({
+    id: '/parameters/$key/',
+    path: '/parameters/$key/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsTemplatesKeyIndexRoute =
+  applicationSystemSettingsTemplatesKeyIndexRouteImport.update({
+    id: '/templates/$key/',
+    path: '/templates/$key/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsWorkflowsKeyIndexRoute =
+  applicationSystemSettingsWorkflowsKeyIndexRouteImport.update({
+    id: '/workflows/$key/',
+    path: '/workflows/$key/',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsParametersKeyVersionsNewRoute =
+  applicationSystemSettingsParametersKeyVersionsNewRouteImport.update({
+    id: '/parameters/$key/versions/new',
+    path: '/parameters/$key/versions/new',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsWorkflowsKeyVersionsNewRoute =
+  applicationSystemSettingsWorkflowsKeyVersionsNewRouteImport.update({
+    id: '/workflows/$key/versions/new',
+    path: '/workflows/$key/versions/new',
+    getParentRoute: () => applicationSystemSettingsRouteRoute,
+  } as any)
+const applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute =
+  applicationSystemSettingsParametersKeyVersionsVersionIdEditRouteImport.update(
+    {
+      id: '/parameters/$key/versions/$versionId/edit',
+      path: '/parameters/$key/versions/$versionId/edit',
+      getParentRoute: () => applicationSystemSettingsRouteRoute,
+    } as any,
+  )
 
 export interface FileRoutesByFullPath {
-  '/system-settings': typeof applicationSystemSettingsRoute
+  '/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
@@ -89,11 +182,23 @@ export interface FileRoutesByFullPath {
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/me/': typeof applicationMeIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
+  '/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/user/': typeof applicationUserIndexRoute
+  '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
+  '/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
+  '/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
+  '/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
+  '/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
+  '/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
+  '/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
+  '/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesByTo {
-  '/system-settings': typeof applicationSystemSettingsRoute
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
@@ -101,13 +206,26 @@ export interface FileRoutesByTo {
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/me': typeof applicationMeIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
+  '/system-settings': typeof applicationSystemSettingsIndexRoute
   '/user': typeof applicationUserIndexRoute
+  '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
   '/me/address': typeof applicationMeAddressIndexRoute
+  '/system-settings/approvals': typeof applicationSystemSettingsApprovalsIndexRoute
+  '/system-settings/parameters': typeof applicationSystemSettingsParametersIndexRoute
+  '/system-settings/templates': typeof applicationSystemSettingsTemplatesIndexRoute
+  '/system-settings/workflows': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/system-settings/parameters/$key': typeof applicationSystemSettingsParametersKeyIndexRoute
+  '/system-settings/templates/$key': typeof applicationSystemSettingsTemplatesKeyIndexRoute
+  '/system-settings/workflows/$key': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
+  '/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/(application)': typeof applicationRouteRouteWithChildren
-  '/(application)/system-settings': typeof applicationSystemSettingsRoute
+  '/(application)/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
@@ -115,8 +233,21 @@ export interface FileRoutesById {
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/me/': typeof applicationMeIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
+  '/(application)/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
+  '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/(application)/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
+  '/(application)/system-settings/approvals/': typeof applicationSystemSettingsApprovalsIndexRoute
+  '/(application)/system-settings/parameters/': typeof applicationSystemSettingsParametersIndexRoute
+  '/(application)/system-settings/templates/': typeof applicationSystemSettingsTemplatesIndexRoute
+  '/(application)/system-settings/workflows/': typeof applicationSystemSettingsWorkflowsIndexRoute
+  '/(application)/system-settings/parameters/$key/': typeof applicationSystemSettingsParametersKeyIndexRoute
+  '/(application)/system-settings/templates/$key/': typeof applicationSystemSettingsTemplatesKeyIndexRoute
+  '/(application)/system-settings/workflows/$key/': typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  '/(application)/system-settings/parameters/$key/versions/new': typeof applicationSystemSettingsParametersKeyVersionsNewRoute
+  '/(application)/system-settings/workflows/$key/versions/new': typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  '/(application)/system-settings/parameters/$key/versions/$versionId/edit': typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -129,11 +260,23 @@ export interface FileRouteTypes {
     | '/activity-log/'
     | '/me/'
     | '/settings/'
+    | '/system-settings/'
     | '/user/'
+    | '/system-settings/approvals/$changeId'
+    | '/system-settings/master-data/$list'
     | '/me/address/'
+    | '/system-settings/approvals/'
+    | '/system-settings/parameters/'
+    | '/system-settings/templates/'
+    | '/system-settings/workflows/'
+    | '/system-settings/parameters/$key/'
+    | '/system-settings/templates/$key/'
+    | '/system-settings/workflows/$key/'
+    | '/system-settings/parameters/$key/versions/new'
+    | '/system-settings/workflows/$key/versions/new'
+    | '/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/system-settings'
     | '/login'
     | '/'
     | '/api/files/avatar'
@@ -141,8 +284,21 @@ export interface FileRouteTypes {
     | '/activity-log'
     | '/me'
     | '/settings'
+    | '/system-settings'
     | '/user'
+    | '/system-settings/approvals/$changeId'
+    | '/system-settings/master-data/$list'
     | '/me/address'
+    | '/system-settings/approvals'
+    | '/system-settings/parameters'
+    | '/system-settings/templates'
+    | '/system-settings/workflows'
+    | '/system-settings/parameters/$key'
+    | '/system-settings/templates/$key'
+    | '/system-settings/workflows/$key'
+    | '/system-settings/parameters/$key/versions/new'
+    | '/system-settings/workflows/$key/versions/new'
+    | '/system-settings/parameters/$key/versions/$versionId/edit'
   id:
     | '__root__'
     | '/(application)'
@@ -154,8 +310,21 @@ export interface FileRouteTypes {
     | '/(application)/activity-log/'
     | '/(application)/me/'
     | '/(application)/settings/'
+    | '/(application)/system-settings/'
     | '/(application)/user/'
+    | '/(application)/system-settings/approvals/$changeId'
+    | '/(application)/system-settings/master-data/$list'
     | '/(application)/me/address/'
+    | '/(application)/system-settings/approvals/'
+    | '/(application)/system-settings/parameters/'
+    | '/(application)/system-settings/templates/'
+    | '/(application)/system-settings/workflows/'
+    | '/(application)/system-settings/parameters/$key/'
+    | '/(application)/system-settings/templates/$key/'
+    | '/(application)/system-settings/workflows/$key/'
+    | '/(application)/system-settings/parameters/$key/versions/new'
+    | '/(application)/system-settings/workflows/$key/versions/new'
+    | '/(application)/system-settings/parameters/$key/versions/$versionId/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -185,7 +354,7 @@ declare module '@tanstack/react-router' {
       id: '/(application)/system-settings'
       path: '/system-settings'
       fullPath: '/system-settings'
-      preLoaderRoute: typeof applicationSystemSettingsRouteImport
+      preLoaderRoute: typeof applicationSystemSettingsRouteRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(auth)/login': {
@@ -216,6 +385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSettingsIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/system-settings/': {
+      id: '/(application)/system-settings/'
+      path: '/'
+      fullPath: '/system-settings/'
+      preLoaderRoute: typeof applicationSystemSettingsIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
     '/(application)/user/': {
       id: '/(application)/user/'
       path: '/user'
@@ -244,11 +420,145 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/system-settings/approvals/': {
+      id: '/(application)/system-settings/approvals/'
+      path: '/approvals'
+      fullPath: '/system-settings/approvals/'
+      preLoaderRoute: typeof applicationSystemSettingsApprovalsIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/approvals/$changeId': {
+      id: '/(application)/system-settings/approvals/$changeId'
+      path: '/approvals/$changeId'
+      fullPath: '/system-settings/approvals/$changeId'
+      preLoaderRoute: typeof applicationSystemSettingsApprovalsChangeIdRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/master-data/$list': {
+      id: '/(application)/system-settings/master-data/$list'
+      path: '/master-data/$list'
+      fullPath: '/system-settings/master-data/$list'
+      preLoaderRoute: typeof applicationSystemSettingsMasterDataListRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/parameters/': {
+      id: '/(application)/system-settings/parameters/'
+      path: '/parameters'
+      fullPath: '/system-settings/parameters/'
+      preLoaderRoute: typeof applicationSystemSettingsParametersIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/templates/': {
+      id: '/(application)/system-settings/templates/'
+      path: '/templates'
+      fullPath: '/system-settings/templates/'
+      preLoaderRoute: typeof applicationSystemSettingsTemplatesIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/workflows/': {
+      id: '/(application)/system-settings/workflows/'
+      path: '/workflows'
+      fullPath: '/system-settings/workflows/'
+      preLoaderRoute: typeof applicationSystemSettingsWorkflowsIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/parameters/$key/': {
+      id: '/(application)/system-settings/parameters/$key/'
+      path: '/parameters/$key'
+      fullPath: '/system-settings/parameters/$key/'
+      preLoaderRoute: typeof applicationSystemSettingsParametersKeyIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/templates/$key/': {
+      id: '/(application)/system-settings/templates/$key/'
+      path: '/templates/$key'
+      fullPath: '/system-settings/templates/$key/'
+      preLoaderRoute: typeof applicationSystemSettingsTemplatesKeyIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/workflows/$key/': {
+      id: '/(application)/system-settings/workflows/$key/'
+      path: '/workflows/$key'
+      fullPath: '/system-settings/workflows/$key/'
+      preLoaderRoute: typeof applicationSystemSettingsWorkflowsKeyIndexRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/parameters/$key/versions/new': {
+      id: '/(application)/system-settings/parameters/$key/versions/new'
+      path: '/parameters/$key/versions/new'
+      fullPath: '/system-settings/parameters/$key/versions/new'
+      preLoaderRoute: typeof applicationSystemSettingsParametersKeyVersionsNewRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/workflows/$key/versions/new': {
+      id: '/(application)/system-settings/workflows/$key/versions/new'
+      path: '/workflows/$key/versions/new'
+      fullPath: '/system-settings/workflows/$key/versions/new'
+      preLoaderRoute: typeof applicationSystemSettingsWorkflowsKeyVersionsNewRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
+    '/(application)/system-settings/parameters/$key/versions/$versionId/edit': {
+      id: '/(application)/system-settings/parameters/$key/versions/$versionId/edit'
+      path: '/parameters/$key/versions/$versionId/edit'
+      fullPath: '/system-settings/parameters/$key/versions/$versionId/edit'
+      preLoaderRoute: typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRouteImport
+      parentRoute: typeof applicationSystemSettingsRouteRoute
+    }
   }
 }
 
+interface applicationSystemSettingsRouteRouteChildren {
+  applicationSystemSettingsIndexRoute: typeof applicationSystemSettingsIndexRoute
+  applicationSystemSettingsApprovalsChangeIdRoute: typeof applicationSystemSettingsApprovalsChangeIdRoute
+  applicationSystemSettingsMasterDataListRoute: typeof applicationSystemSettingsMasterDataListRoute
+  applicationSystemSettingsApprovalsIndexRoute: typeof applicationSystemSettingsApprovalsIndexRoute
+  applicationSystemSettingsParametersIndexRoute: typeof applicationSystemSettingsParametersIndexRoute
+  applicationSystemSettingsTemplatesIndexRoute: typeof applicationSystemSettingsTemplatesIndexRoute
+  applicationSystemSettingsWorkflowsIndexRoute: typeof applicationSystemSettingsWorkflowsIndexRoute
+  applicationSystemSettingsParametersKeyIndexRoute: typeof applicationSystemSettingsParametersKeyIndexRoute
+  applicationSystemSettingsTemplatesKeyIndexRoute: typeof applicationSystemSettingsTemplatesKeyIndexRoute
+  applicationSystemSettingsWorkflowsKeyIndexRoute: typeof applicationSystemSettingsWorkflowsKeyIndexRoute
+  applicationSystemSettingsParametersKeyVersionsNewRoute: typeof applicationSystemSettingsParametersKeyVersionsNewRoute
+  applicationSystemSettingsWorkflowsKeyVersionsNewRoute: typeof applicationSystemSettingsWorkflowsKeyVersionsNewRoute
+  applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute: typeof applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute
+}
+
+const applicationSystemSettingsRouteRouteChildren: applicationSystemSettingsRouteRouteChildren =
+  {
+    applicationSystemSettingsIndexRoute: applicationSystemSettingsIndexRoute,
+    applicationSystemSettingsApprovalsChangeIdRoute:
+      applicationSystemSettingsApprovalsChangeIdRoute,
+    applicationSystemSettingsMasterDataListRoute:
+      applicationSystemSettingsMasterDataListRoute,
+    applicationSystemSettingsApprovalsIndexRoute:
+      applicationSystemSettingsApprovalsIndexRoute,
+    applicationSystemSettingsParametersIndexRoute:
+      applicationSystemSettingsParametersIndexRoute,
+    applicationSystemSettingsTemplatesIndexRoute:
+      applicationSystemSettingsTemplatesIndexRoute,
+    applicationSystemSettingsWorkflowsIndexRoute:
+      applicationSystemSettingsWorkflowsIndexRoute,
+    applicationSystemSettingsParametersKeyIndexRoute:
+      applicationSystemSettingsParametersKeyIndexRoute,
+    applicationSystemSettingsTemplatesKeyIndexRoute:
+      applicationSystemSettingsTemplatesKeyIndexRoute,
+    applicationSystemSettingsWorkflowsKeyIndexRoute:
+      applicationSystemSettingsWorkflowsKeyIndexRoute,
+    applicationSystemSettingsParametersKeyVersionsNewRoute:
+      applicationSystemSettingsParametersKeyVersionsNewRoute,
+    applicationSystemSettingsWorkflowsKeyVersionsNewRoute:
+      applicationSystemSettingsWorkflowsKeyVersionsNewRoute,
+    applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute:
+      applicationSystemSettingsParametersKeyVersionsVersionIdEditRoute,
+  }
+
+const applicationSystemSettingsRouteRouteWithChildren =
+  applicationSystemSettingsRouteRoute._addFileChildren(
+    applicationSystemSettingsRouteRouteChildren,
+  )
+
 interface applicationRouteRouteChildren {
-  applicationSystemSettingsRoute: typeof applicationSystemSettingsRoute
+  applicationSystemSettingsRouteRoute: typeof applicationSystemSettingsRouteRouteWithChildren
   applicationIndexRoute: typeof applicationIndexRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
   applicationMeIndexRoute: typeof applicationMeIndexRoute
@@ -258,7 +568,8 @@ interface applicationRouteRouteChildren {
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
-  applicationSystemSettingsRoute: applicationSystemSettingsRoute,
+  applicationSystemSettingsRouteRoute:
+    applicationSystemSettingsRouteRouteWithChildren,
   applicationIndexRoute: applicationIndexRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
   applicationMeIndexRoute: applicationMeIndexRoute,

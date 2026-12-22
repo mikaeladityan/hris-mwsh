@@ -1,7 +1,11 @@
 // Generated from permissions.yaml by scripts/generate.ts. Do not edit by hand (BR15, ADR 0032 §4).
 
 export const PERMISSION_KEYS = [
-  "system:settings:manage",
+  "settings:read",
+  "settings:manage",
+  "settings:approve",
+  "master-data:manage",
+  "company:access:all",
   "system:division:manage",
   "system:position:manage",
   "system:role:manage",
@@ -29,9 +33,37 @@ export interface PermissionCatalogEntry {
 
 export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
   {
-    key: "system:settings:manage",
-    group: "system",
-    description: "Kelola pengaturan sistem",
+    key: "settings:read",
+    group: "settings",
+    description: "Lihat parameter, workflow, template, dan riwayat perubahan pengaturan",
+    level: "view",
+    dependsOn: [],
+  },
+  {
+    key: "settings:manage",
+    group: "settings",
+    description: "Ajukan, koreksi, dan batalkan versi nilai, workflow, dan template pengaturan",
+    level: "manage",
+    dependsOn: ["settings:read"],
+  },
+  {
+    key: "settings:approve",
+    group: "settings",
+    description: "Setujui atau tolak perubahan pengaturan",
+    level: "full",
+    dependsOn: ["settings:read"],
+  },
+  {
+    key: "master-data:manage",
+    group: "masterData",
+    description: "Kelola data master: perusahaan, lokasi, dan daftar referensi",
+    level: "full",
+    dependsOn: [],
+  },
+  {
+    key: "company:access:all",
+    group: "company",
+    description: "Akses semua perusahaan",
     level: "full",
     dependsOn: [],
   },
@@ -115,8 +147,18 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
 ];
 
 export const PERMISSIONS = {
+  settings: {
+    read: "settings:read",
+    manage: "settings:manage",
+    approve: "settings:approve",
+  },
+  masterData: {
+    manage: "master-data:manage",
+  },
+  company: {
+    accessAll: "company:access:all",
+  },
   system: {
-    settingsManage: "system:settings:manage",
     divisionManage: "system:division:manage",
     positionManage: "system:position:manage",
     roleManage: "system:role:manage",

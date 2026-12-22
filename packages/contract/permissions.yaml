@@ -3,9 +3,31 @@
 # `group` is the catalog module name that GET /api/app/rbac/permissions returns as `module`.
 # After an edit, run `bun run --cwd packages/contract generate`.
 permissions:
-  - key: "system:settings:manage"
-    group: system
-    description: "Kelola pengaturan sistem"
+  - key: "settings:read"
+    group: settings
+    description: "Lihat parameter, workflow, template, dan riwayat perubahan pengaturan"
+    level: view
+    depends_on: []
+  - key: "settings:manage"
+    group: settings
+    description: "Ajukan, koreksi, dan batalkan versi nilai, workflow, dan template pengaturan"
+    level: manage
+    depends_on:
+      - "settings:read"
+  - key: "settings:approve"
+    group: settings
+    description: "Setujui atau tolak perubahan pengaturan"
+    level: full
+    depends_on:
+      - "settings:read"
+  - key: "master-data:manage"
+    group: masterData
+    description: "Kelola data master: perusahaan, lokasi, dan daftar referensi"
+    level: full
+    depends_on: []
+  - key: "company:access:all"
+    group: company
+    description: "Akses semua perusahaan"
     level: full
     depends_on: []
   - key: "system:division:manage"

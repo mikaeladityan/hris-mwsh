@@ -73,11 +73,11 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: SYSTEM_ADMIN_PERMS,
       },
       {
-        title: "Pengaturan System",
+        title: "Pengaturan",
         url: "/system-settings",
         keywords: ["pengaturan", "system"],
         icon: SlidersHorizontal,
-        perm: PERMISSIONS.system.settingsManage,
+        perm: [PERMISSIONS.settings.read, PERMISSIONS.masterData.manage],
       },
       {
         title: "Log Aktivitas",

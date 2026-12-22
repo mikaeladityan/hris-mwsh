@@ -37,7 +37,7 @@ function titlesOf(groups: SidebarGroupConfig[]): Set<string> {
     return titles;
 }
 
-const GATED = ["Manajemen User", "Struktur Organisasi", "Pengaturan System", "Log Aktivitas"] as const;
+const GATED = ["Manajemen User", "Struktur Organisasi", "Pengaturan", "Log Aktivitas"] as const;
 
 describe("SIDEBAR_GROUPS permission gating", () => {
     it("shows only the ungated Dashboard to a user without keys", () => {
@@ -55,7 +55,8 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         ["Manajemen User", [PERMISSIONS.user.read]],
         ["Struktur Organisasi", [PERMISSIONS.system.roleManage]],
         ["Struktur Organisasi", [PERMISSIONS.system.divisionManage]],
-        ["Pengaturan System", [PERMISSIONS.system.settingsManage]],
+        ["Pengaturan", [PERMISSIONS.settings.read]],
+        ["Pengaturan", [PERMISSIONS.masterData.manage]],
         ["Log Aktivitas", [PERMISSIONS.activityLog.read]],
     ])("shows %s for its read key", (title, perms) => {
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms)));

@@ -249,7 +249,10 @@ DELETE FROM roles WHERE id = $1;
 -- account_id narrows to one row. It returns no password, token, or status (spec §8).
 SELECT a.id, a.email, u.first_name AS user_first_name, u.last_name AS user_last_name,
        r.id AS role_id, r.slug AS role_slug,
-       d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system
+       d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
+       -- company_access (ADR 0035 §3): the all-companies key, or a system Position, which passes every key check.
+       COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
+       (SELECT count(*)::int FROM account_companies ac WHERE ac.account_id = a.id) AS company_count
 FROM accounts a
 LEFT JOIN users u ON u.account_id = a.id
 JOIN roles r ON r.id = a.role_id
@@ -319,3 +322,47 @@ WHERE account_id = $1 AND revoked_at IS NULL;
 UPDATE accounts
 SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp())
 WHERE id = $1;
+
+-- Company access list (ADR 0035 §2) ----------------------------------------------------------------
+
+-- name: GetAccountCompanyAll :one
+-- True when the Role of the account holds the all-companies key, or the Position is a system Position.
+SELECT COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = $1;
+
+-- name: ListAccountCompanyIds :many
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id;
+
+-- name: ListActiveCompanyOptions :many
+SELECT id, code, legal_name, active FROM companies WHERE active ORDER BY code, id;
+
+-- name: ListCompanyActiveByIds :many
+-- One row per known id, with its active flag. An id with no row is unknown.
+SELECT id, active FROM companies WHERE id = ANY(@ids::text[]);
+
+-- name: DeleteAccountCompanies :exec
+DELETE FROM account_companies WHERE account_id = $1;
+
+-- name: DeleteAccountCompaniesIn :exec
+-- Removes only the links inside the actor scope (ADR 0035 §5). A link outside it stays.
+DELETE FROM account_companies WHERE account_id = @account_id AND company_id = ANY(@company_ids::text[]);
+
+-- name: InsertAccountCompanies :exec
+INSERT INTO account_companies (account_id, company_id)
+SELECT @account_id::text, unnest(@company_ids::text[]);
+
+-- name: TakeCompanyAccessRequestLock :exec
+-- Serializes two requests with the same account and idempotency key until the transaction ends (S11).
+SELECT pg_advisory_xact_lock(@namespace::int, hashtext(@request_key::text));
+
+-- name: GetCompanyAccessRequest :one
+SELECT request_hash, result_type, result_id
+FROM settings_requests
+WHERE account_id = @account_id AND idempotency_key = @idempotency_key;
+
+-- name: InsertCompanyAccessRequest :exec
+INSERT INTO settings_requests (account_id, idempotency_key, request_hash, result_type, result_id)
+VALUES (@account_id, @idempotency_key, @request_hash, @result_type, @result_id);

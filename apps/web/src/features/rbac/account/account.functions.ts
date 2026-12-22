@@ -13,3 +13,13 @@ export const accountAssignRoleFn = createServerFn({ method: "POST" })
   .middleware([requireSessionMiddleware])
   .validator(apiInput<"/api/app/rbac/accounts/{id}/role", "patch">())
   .handler(({ data, context }) => bffCall(context, "/api/app/rbac/accounts/{id}/role", "patch", data));
+
+export const accountCompaniesFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/rbac/accounts/{id}/companies", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/rbac/accounts/{id}/companies", "get", data));
+
+export const accountReplaceCompaniesFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/rbac/accounts/{id}/companies", "put">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/rbac/accounts/{id}/companies", "put", data));

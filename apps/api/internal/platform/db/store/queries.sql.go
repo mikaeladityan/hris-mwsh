@@ -11,6 +11,58 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countCatalogRowsHeld = `-- name: CountCatalogRowsHeld :one
+SELECT (
+    CASE $1::settings_target_type
+        WHEN 'parameter' THEN (SELECT count(*) FROM settings_parameter_versions WHERE parameter_key = $2::text)
+        WHEN 'workflow' THEN (SELECT count(*) FROM workflow_versions WHERE process_key = $2::text)
+        ELSE (SELECT count(*) FROM template_versions WHERE template_key = $2::text)
+    END
+    + (SELECT count(*) FROM settings_changes WHERE target_type = $1::settings_target_type AND target_key = $2::text)
+)::bigint AS rows_held
+`
+
+type CountCatalogRowsHeldParams struct {
+	TargetType SettingsTargetType
+	TargetKey  string
+}
+
+// BR2: how many version rows and change rows hold one catalog key. The sync drops a key only when the
+// answer is 0. `settings_changes` has no foreign key to the key (data.md), so it is counted here.
+func (q *Queries) CountCatalogRowsHeld(ctx context.Context, arg CountCatalogRowsHeldParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countCatalogRowsHeld, arg.TargetType, arg.TargetKey)
+	var rows_held int64
+	err := row.Scan(&rows_held)
+	return rows_held, err
+}
+
+const deleteCatalogParameter = `-- name: DeleteCatalogParameter :exec
+DELETE FROM settings_parameters WHERE key = $1
+`
+
+func (q *Queries) DeleteCatalogParameter(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, deleteCatalogParameter, key)
+	return err
+}
+
+const deleteCatalogProcess = `-- name: DeleteCatalogProcess :exec
+DELETE FROM workflow_processes WHERE key = $1
+`
+
+func (q *Queries) DeleteCatalogProcess(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, deleteCatalogProcess, key)
+	return err
+}
+
+const deleteCatalogTemplate = `-- name: DeleteCatalogTemplate :exec
+DELETE FROM templates WHERE key = $1
+`
+
+func (q *Queries) DeleteCatalogTemplate(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, deleteCatalogTemplate, key)
+	return err
+}
+
 const findActAsTarget = `-- name: FindActAsTarget :one
 SELECT a.email, r.slug AS role_slug, r.permissions
 FROM accounts a
@@ -85,6 +137,96 @@ func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) 
 	return err
 }
 
+const insertNotification = `-- name: InsertNotification :exec
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, $1::text, $2::text, $3::text
+FROM (SELECT DISTINCT unnest($4::text[]) AS account_id) AS a
+`
+
+type InsertNotificationParams struct {
+	Title      string
+	Message    string
+	Link       pgtype.Text
+	AccountIds []string
+}
+
+// BR25: one unread notification for each distinct account id (platform/notify). It runs in the caller's
+// transaction. The id and the slug are random; an unknown account fails on the foreign key.
+func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) error {
+	_, err := q.db.Exec(ctx, insertNotification,
+		arg.Title,
+		arg.Message,
+		arg.Link,
+		arg.AccountIds,
+	)
+	return err
+}
+
+const insertSeedTemplateVersion = `-- name: InsertSeedTemplateVersion :exec
+INSERT INTO template_versions (template_key, title, body, effective_from, updated_at)
+VALUES ($1, $2, $3, $4, now())
+`
+
+type InsertSeedTemplateVersionParams struct {
+	TemplateKey   string
+	Title         string
+	Body          string
+	EffectiveFrom pgtype.Date
+}
+
+func (q *Queries) InsertSeedTemplateVersion(ctx context.Context, arg InsertSeedTemplateVersionParams) error {
+	_, err := q.db.Exec(ctx, insertSeedTemplateVersion,
+		arg.TemplateKey,
+		arg.Title,
+		arg.Body,
+		arg.EffectiveFrom,
+	)
+	return err
+}
+
+const insertSeedWorkflowStep = `-- name: InsertSeedWorkflowStep :exec
+INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, time_limit_hours)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertSeedWorkflowStepParams struct {
+	VersionID            string
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+func (q *Queries) InsertSeedWorkflowStep(ctx context.Context, arg InsertSeedWorkflowStepParams) error {
+	_, err := q.db.Exec(ctx, insertSeedWorkflowStep,
+		arg.VersionID,
+		arg.StepOrder,
+		arg.ApproverPermission,
+		arg.EscalationPermission,
+		arg.TimeLimitHours,
+	)
+	return err
+}
+
+const insertSeedWorkflowVersion = `-- name: InsertSeedWorkflowVersion :one
+INSERT INTO workflow_versions (process_key, effective_from, updated_at)
+VALUES ($1, $2, now())
+RETURNING id
+`
+
+type InsertSeedWorkflowVersionParams struct {
+	ProcessKey    string
+	EffectiveFrom pgtype.Date
+}
+
+// N4: the first workflow version of a process, for all companies (`company_id` null), from the sync date.
+func (q *Queries) InsertSeedWorkflowVersion(ctx context.Context, arg InsertSeedWorkflowVersionParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSeedWorkflowVersion, arg.ProcessKey, arg.EffectiveFrom)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listActAsGrantDivisionIDs = `-- name: ListActAsGrantDivisionIDs :many
 SELECT division_id FROM act_as_grant_divisions WHERE account_id = $1
 `
@@ -102,6 +244,141 @@ func (q *Queries) ListActAsGrantDivisionIDs(ctx context.Context, accountID strin
 			return nil, err
 		}
 		items = append(items, division_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCatalogParameters = `-- name: ListCatalogParameters :many
+SELECT key, owner_module, name, description, value_type, unit, value_schema, limits, sensitive, scope_levels::text[] AS scope_levels
+FROM settings_parameters
+ORDER BY key
+`
+
+type ListCatalogParametersRow struct {
+	Key         string
+	OwnerModule string
+	Name        string
+	Description pgtype.Text
+	ValueType   SettingsValueType
+	Unit        pgtype.Text
+	ValueSchema []byte
+	Limits      []byte
+	Sensitive   bool
+	ScopeLevels []string
+}
+
+// ADR 0036 §2: the stored catalog entries, for the sync to compare with the registry.
+func (q *Queries) ListCatalogParameters(ctx context.Context) ([]ListCatalogParametersRow, error) {
+	rows, err := q.db.Query(ctx, listCatalogParameters)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCatalogParametersRow{}
+	for rows.Next() {
+		var i ListCatalogParametersRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.OwnerModule,
+			&i.Name,
+			&i.Description,
+			&i.ValueType,
+			&i.Unit,
+			&i.ValueSchema,
+			&i.Limits,
+			&i.Sensitive,
+			&i.ScopeLevels,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCatalogProcesses = `-- name: ListCatalogProcesses :many
+SELECT p.key, p.name, p.approver_permissions, p.conditions,
+       EXISTS (SELECT 1 FROM workflow_versions v WHERE v.process_key = p.key) AS has_version
+FROM workflow_processes p
+ORDER BY p.key
+`
+
+type ListCatalogProcessesRow struct {
+	Key                 string
+	Name                string
+	ApproverPermissions []string
+	Conditions          []string
+	HasVersion          bool
+}
+
+// `has_version` is true when the process has any workflow version, cancelled or not: the seed runs once.
+func (q *Queries) ListCatalogProcesses(ctx context.Context) ([]ListCatalogProcessesRow, error) {
+	rows, err := q.db.Query(ctx, listCatalogProcesses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCatalogProcessesRow{}
+	for rows.Next() {
+		var i ListCatalogProcessesRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Name,
+			&i.ApproverPermissions,
+			&i.Conditions,
+			&i.HasVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCatalogTemplates = `-- name: ListCatalogTemplates :many
+SELECT t.key, t.name, t.kind, t.allowed_placeholders,
+       EXISTS (SELECT 1 FROM template_versions v WHERE v.template_key = t.key) AS has_version
+FROM templates t
+ORDER BY t.key
+`
+
+type ListCatalogTemplatesRow struct {
+	Key                 string
+	Name                string
+	Kind                TemplateKind
+	AllowedPlaceholders []string
+	HasVersion          bool
+}
+
+// `has_version` is true when the template has any version, cancelled or not: the seed runs once.
+func (q *Queries) ListCatalogTemplates(ctx context.Context) ([]ListCatalogTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listCatalogTemplates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCatalogTemplatesRow{}
+	for rows.Next() {
+		var i ListCatalogTemplatesRow
+		if err := rows.Scan(
+			&i.Key,
+			&i.Name,
+			&i.Kind,
+			&i.AllowedPlaceholders,
+			&i.HasVersion,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -136,6 +413,91 @@ func (q *Queries) ListDivisionParents(ctx context.Context) ([]ListDivisionParent
 		return nil, err
 	}
 	return items, nil
+}
+
+const listSettingDivisions = `-- name: ListSettingDivisions :many
+SELECT id, parent_id, (deleted_at IS NOT NULL)::boolean AS deleted FROM divisions
+`
+
+type ListSettingDivisionsRow struct {
+	ID       string
+	ParentID pgtype.Text
+	Deleted  bool
+}
+
+// BR6: the division tree that the reader cache holds: id, parent, and whether the division is deleted.
+func (q *Queries) ListSettingDivisions(ctx context.Context) ([]ListSettingDivisionsRow, error) {
+	rows, err := q.db.Query(ctx, listSettingDivisions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSettingDivisionsRow{}
+	for rows.Next() {
+		var i ListSettingDivisionsRow
+		if err := rows.Scan(&i.ID, &i.ParentID, &i.Deleted); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSettingVersions = `-- name: ListSettingVersions :many
+SELECT id, scope_key, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = $1 AND cancelled_at IS NULL
+ORDER BY effective_from, id
+`
+
+type ListSettingVersionsRow struct {
+	ID            string
+	ScopeKey      pgtype.Text
+	Value         []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+}
+
+// BR5, BR7: every live version of one key at every scope (platform/settings reader cache). A cancelled
+// version never applies, so it is not read (data.md). The reader picks the level and the date in memory.
+func (q *Queries) ListSettingVersions(ctx context.Context, parameterKey string) ([]ListSettingVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listSettingVersions, parameterKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSettingVersionsRow{}
+	for rows.Next() {
+		var i ListSettingVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ScopeKey,
+			&i.Value,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCatalogSync = `-- name: LockCatalogSync :exec
+SELECT pg_advisory_xact_lock(hashtext('settings_catalog_sync'))
+`
+
+// BR2, ADR 0036 §2: one catalog sync runs at a time. Two migrate runs that start together take turns,
+// so neither seeds a first version twice. The lock ends with the transaction.
+func (q *Queries) LockCatalogSync(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockCatalogSync)
+	return err
 }
 
 const ping = `-- name: Ping :one
@@ -209,4 +571,151 @@ func (q *Queries) ReadAuthState(ctx context.Context, arg ReadAuthStateParams) (R
 	var i ReadAuthStateRow
 	err := row.Scan(&i.Status, &i.Revoked, &i.FamilyLive)
 	return i, err
+}
+
+const readCompanyScope = `-- name: ReadCompanyScope :many
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id
+`
+
+// ADR 0035 §4: the company ids on the access list of one account (platform/rbac). The caller decides
+// the all-companies case from the permission key and never reaches this query for it. An act-as
+// session passes the target account id.
+func (q *Queries) ReadCompanyScope(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, readCompanyScope, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var company_id string
+		if err := rows.Scan(&company_id); err != nil {
+			return nil, err
+		}
+		items = append(items, company_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const readSettingsRevision = `-- name: ReadSettingsRevision :one
+SELECT revision, xmin::text AS writer FROM settings_revision WHERE id = 1
+`
+
+type ReadSettingsRevisionRow struct {
+	Revision int64
+	Writer   string
+}
+
+// ADR 0036 §4, D10: the one-row counter that every version write and every division tree change raises.
+// The reader reads it before each read. `writer` is the id of the transaction that last wrote the row,
+// so a revision number that a rolled-back transaction held never equals the number of a later commit.
+func (q *Queries) ReadSettingsRevision(ctx context.Context) (ReadSettingsRevisionRow, error) {
+	row := q.db.QueryRow(ctx, readSettingsRevision)
+	var i ReadSettingsRevisionRow
+	err := row.Scan(&i.Revision, &i.Writer)
+	return i, err
+}
+
+const upsertCatalogParameter = `-- name: UpsertCatalogParameter :exec
+INSERT INTO settings_parameters (key, owner_module, name, description, value_type, unit, value_schema, limits, sensitive, scope_levels, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7::jsonb, $8::jsonb, $9, $10::text[]::settings_scope_level[], now())
+ON CONFLICT (key) DO UPDATE SET
+    owner_module = EXCLUDED.owner_module,
+    name = EXCLUDED.name,
+    description = EXCLUDED.description,
+    value_type = EXCLUDED.value_type,
+    unit = EXCLUDED.unit,
+    value_schema = EXCLUDED.value_schema,
+    limits = EXCLUDED.limits,
+    sensitive = EXCLUDED.sensitive,
+    scope_levels = EXCLUDED.scope_levels,
+    updated_at = now()
+`
+
+type UpsertCatalogParameterParams struct {
+	Key         string
+	OwnerModule string
+	Name        string
+	Description pgtype.Text
+	ValueType   SettingsValueType
+	Unit        pgtype.Text
+	ValueSchema []byte
+	Limits      []byte
+	Sensitive   bool
+	ScopeLevels []string
+}
+
+// BR2: the only writer of settings_parameters. `limits` is the empty object when the entry has none.
+func (q *Queries) UpsertCatalogParameter(ctx context.Context, arg UpsertCatalogParameterParams) error {
+	_, err := q.db.Exec(ctx, upsertCatalogParameter,
+		arg.Key,
+		arg.OwnerModule,
+		arg.Name,
+		arg.Description,
+		arg.ValueType,
+		arg.Unit,
+		arg.ValueSchema,
+		arg.Limits,
+		arg.Sensitive,
+		arg.ScopeLevels,
+	)
+	return err
+}
+
+const upsertCatalogProcess = `-- name: UpsertCatalogProcess :exec
+INSERT INTO workflow_processes (key, name, approver_permissions, conditions, updated_at)
+VALUES ($1, $2, $3::text[], $4::text[], now())
+ON CONFLICT (key) DO UPDATE SET
+    name = EXCLUDED.name,
+    approver_permissions = EXCLUDED.approver_permissions,
+    conditions = EXCLUDED.conditions,
+    updated_at = now()
+`
+
+type UpsertCatalogProcessParams struct {
+	Key                 string
+	Name                string
+	ApproverPermissions []string
+	Conditions          []string
+}
+
+func (q *Queries) UpsertCatalogProcess(ctx context.Context, arg UpsertCatalogProcessParams) error {
+	_, err := q.db.Exec(ctx, upsertCatalogProcess,
+		arg.Key,
+		arg.Name,
+		arg.ApproverPermissions,
+		arg.Conditions,
+	)
+	return err
+}
+
+const upsertCatalogTemplate = `-- name: UpsertCatalogTemplate :exec
+INSERT INTO templates (key, name, kind, allowed_placeholders, updated_at)
+VALUES ($1, $2, $3, $4::text[], now())
+ON CONFLICT (key) DO UPDATE SET
+    name = EXCLUDED.name,
+    kind = EXCLUDED.kind,
+    allowed_placeholders = EXCLUDED.allowed_placeholders,
+    updated_at = now()
+`
+
+type UpsertCatalogTemplateParams struct {
+	Key                 string
+	Name                string
+	Kind                TemplateKind
+	AllowedPlaceholders []string
+}
+
+func (q *Queries) UpsertCatalogTemplate(ctx context.Context, arg UpsertCatalogTemplateParams) error {
+	_, err := q.db.Exec(ctx, upsertCatalogTemplate,
+		arg.Key,
+		arg.Name,
+		arg.Kind,
+		arg.AllowedPlaceholders,
+	)
+	return err
 }

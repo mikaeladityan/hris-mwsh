@@ -9,10 +9,13 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/app"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
@@ -65,6 +68,9 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Println("river: migrations are current")
+		if err := syncCatalog(ctx, pool, cfg); err != nil {
+			return err
+		}
 	case "down":
 		result, err := provider.Down(ctx)
 		if err != nil {
@@ -76,6 +82,25 @@ func run(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q (use up, down, or status)", command)
 	}
+	return nil
+}
+
+// syncCatalog writes the module catalogs to the tables after goose (ADR 0036 §2). The seeded
+// versions start on the business date in the zone of BUSINESS_TIME_ZONE.
+func syncCatalog(ctx context.Context, pool *pgxpool.Pool, cfg config.Config) error {
+	zone, err := time.LoadLocation(cfg.BusinessTimeZone)
+	if err != nil {
+		return fmt.Errorf("business time zone: %w", err)
+	}
+	reg, err := app.NewCatalog()
+	if err != nil {
+		return err
+	}
+	result, err := app.SyncCatalog(ctx, pool, reg, time.Now().In(zone))
+	if err != nil {
+		return err
+	}
+	fmt.Println(result)
 	return nil
 }
 

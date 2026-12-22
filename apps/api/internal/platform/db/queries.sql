@@ -60,3 +60,129 @@ WHERE a.id = sqlc.arg(target_id)
 -- One activity log entry (platform/activity). The caller cuts the description to the 255 characters of the column.
 INSERT INTO logging_activities (email, activity, description)
 VALUES (sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(description));
+
+-- name: ReadCompanyScope :many
+-- ADR 0035 §4: the company ids on the access list of one account (platform/rbac). The caller decides
+-- the all-companies case from the permission key and never reaches this query for it. An act-as
+-- session passes the target account id.
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id;
+
+-- name: InsertNotification :exec
+-- BR25: one unread notification for each distinct account id (platform/notify). It runs in the caller's
+-- transaction. The id and the slug are random; an unknown account fails on the foreign key.
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, sqlc.arg(title)::text, sqlc.arg(message)::text, sqlc.narg(link)::text
+FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a;
+
+-- name: ReadSettingsRevision :one
+-- ADR 0036 §4, D10: the one-row counter that every version write and every division tree change raises.
+-- The reader reads it before each read. `writer` is the id of the transaction that last wrote the row,
+-- so a revision number that a rolled-back transaction held never equals the number of a later commit.
+SELECT revision, xmin::text AS writer FROM settings_revision WHERE id = 1;
+
+-- name: ListSettingVersions :many
+-- BR5, BR7: every live version of one key at every scope (platform/settings reader cache). A cancelled
+-- version never applies, so it is not read (data.md). The reader picks the level and the date in memory.
+SELECT id, scope_key, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = sqlc.arg(parameter_key) AND cancelled_at IS NULL
+ORDER BY effective_from, id;
+
+-- name: ListSettingDivisions :many
+-- BR6: the division tree that the reader cache holds: id, parent, and whether the division is deleted.
+SELECT id, parent_id, (deleted_at IS NOT NULL)::boolean AS deleted FROM divisions;
+
+-- name: LockCatalogSync :exec
+-- BR2, ADR 0036 §2: one catalog sync runs at a time. Two migrate runs that start together take turns,
+-- so neither seeds a first version twice. The lock ends with the transaction.
+SELECT pg_advisory_xact_lock(hashtext('settings_catalog_sync'));
+
+-- name: ListCatalogParameters :many
+-- ADR 0036 §2: the stored catalog entries, for the sync to compare with the registry.
+SELECT key, owner_module, name, description, value_type, unit, value_schema, limits, sensitive, scope_levels::text[] AS scope_levels
+FROM settings_parameters
+ORDER BY key;
+
+-- name: UpsertCatalogParameter :exec
+-- BR2: the only writer of settings_parameters. `limits` is the empty object when the entry has none.
+INSERT INTO settings_parameters (key, owner_module, name, description, value_type, unit, value_schema, limits, sensitive, scope_levels, updated_at)
+VALUES (sqlc.arg(key), sqlc.arg(owner_module), sqlc.arg(name), sqlc.narg(description), sqlc.arg(value_type), sqlc.narg(unit),
+        sqlc.arg(value_schema)::jsonb, sqlc.arg(limits)::jsonb, sqlc.arg(sensitive), sqlc.arg(scope_levels)::text[]::settings_scope_level[], now())
+ON CONFLICT (key) DO UPDATE SET
+    owner_module = EXCLUDED.owner_module,
+    name = EXCLUDED.name,
+    description = EXCLUDED.description,
+    value_type = EXCLUDED.value_type,
+    unit = EXCLUDED.unit,
+    value_schema = EXCLUDED.value_schema,
+    limits = EXCLUDED.limits,
+    sensitive = EXCLUDED.sensitive,
+    scope_levels = EXCLUDED.scope_levels,
+    updated_at = now();
+
+-- name: CountCatalogRowsHeld :one
+-- BR2: how many version rows and change rows hold one catalog key. The sync drops a key only when the
+-- answer is 0. `settings_changes` has no foreign key to the key (data.md), so it is counted here.
+SELECT (
+    CASE sqlc.arg(target_type)::settings_target_type
+        WHEN 'parameter' THEN (SELECT count(*) FROM settings_parameter_versions WHERE parameter_key = sqlc.arg(target_key)::text)
+        WHEN 'workflow' THEN (SELECT count(*) FROM workflow_versions WHERE process_key = sqlc.arg(target_key)::text)
+        ELSE (SELECT count(*) FROM template_versions WHERE template_key = sqlc.arg(target_key)::text)
+    END
+    + (SELECT count(*) FROM settings_changes WHERE target_type = sqlc.arg(target_type)::settings_target_type AND target_key = sqlc.arg(target_key)::text)
+)::bigint AS rows_held;
+
+-- name: DeleteCatalogParameter :exec
+DELETE FROM settings_parameters WHERE key = $1;
+
+-- name: ListCatalogProcesses :many
+-- `has_version` is true when the process has any workflow version, cancelled or not: the seed runs once.
+SELECT p.key, p.name, p.approver_permissions, p.conditions,
+       EXISTS (SELECT 1 FROM workflow_versions v WHERE v.process_key = p.key) AS has_version
+FROM workflow_processes p
+ORDER BY p.key;
+
+-- name: UpsertCatalogProcess :exec
+INSERT INTO workflow_processes (key, name, approver_permissions, conditions, updated_at)
+VALUES (sqlc.arg(key), sqlc.arg(name), sqlc.arg(approver_permissions)::text[], sqlc.arg(conditions)::text[], now())
+ON CONFLICT (key) DO UPDATE SET
+    name = EXCLUDED.name,
+    approver_permissions = EXCLUDED.approver_permissions,
+    conditions = EXCLUDED.conditions,
+    updated_at = now();
+
+-- name: DeleteCatalogProcess :exec
+DELETE FROM workflow_processes WHERE key = $1;
+
+-- name: InsertSeedWorkflowVersion :one
+-- N4: the first workflow version of a process, for all companies (`company_id` null), from the sync date.
+INSERT INTO workflow_versions (process_key, effective_from, updated_at)
+VALUES (sqlc.arg(process_key), sqlc.arg(effective_from), now())
+RETURNING id;
+
+-- name: InsertSeedWorkflowStep :exec
+INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, time_limit_hours)
+VALUES (sqlc.arg(version_id), sqlc.arg(step_order), sqlc.arg(approver_permission), sqlc.arg(escalation_permission), sqlc.arg(time_limit_hours));
+
+-- name: ListCatalogTemplates :many
+-- `has_version` is true when the template has any version, cancelled or not: the seed runs once.
+SELECT t.key, t.name, t.kind, t.allowed_placeholders,
+       EXISTS (SELECT 1 FROM template_versions v WHERE v.template_key = t.key) AS has_version
+FROM templates t
+ORDER BY t.key;
+
+-- name: UpsertCatalogTemplate :exec
+INSERT INTO templates (key, name, kind, allowed_placeholders, updated_at)
+VALUES (sqlc.arg(key), sqlc.arg(name), sqlc.arg(kind), sqlc.arg(allowed_placeholders)::text[], now())
+ON CONFLICT (key) DO UPDATE SET
+    name = EXCLUDED.name,
+    kind = EXCLUDED.kind,
+    allowed_placeholders = EXCLUDED.allowed_placeholders,
+    updated_at = now();
+
+-- name: DeleteCatalogTemplate :exec
+DELETE FROM templates WHERE key = $1;
+
+-- name: InsertSeedTemplateVersion :exec
+INSERT INTO template_versions (template_key, title, body, effective_from, updated_at)
+VALUES (sqlc.arg(template_key), sqlc.arg(title), sqlc.arg(body), sqlc.arg(effective_from), now());
