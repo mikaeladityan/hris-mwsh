@@ -13,7 +13,7 @@ Empty values: an optional field that is empty is a missing key. `note` is a miss
 
 | Method | Path | Purpose and consumer | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/me/today` | Today card: planned work, record, button state with its reason, the limits the screen needs (accuracy limit). Consumer: `/me/attendance` | none (own rows) | 200 | 401 | planned |
+| GET | `/me/today` | Today: the list of periods of the date (A11) with their records, `next_action` (kind, period number, reason when off), the limits the screen needs (accuracy limit). Consumer: `/me/attendance` | none (own rows) | 200 | 401 | planned |
 | POST | `/me/challenges` | One-time challenge for a punch (BR36). Consumer: punch flow | none (own rows) | 201 | 401, 429 | planned |
 | POST | `/me/clock-in` | Clock In. `multipart/form-data`: the photo and the fields. Consumer: punch flow | none (own rows) | 201 (200 for a replay of the same key) | 401, 409, 413, 422, 429 | planned |
 | POST | `/me/clock-out` | Clock Out. Same shape as Clock In | none (own rows) | 201 (200 for a replay) | 401, 409, 413, 422, 429 | planned |
@@ -49,7 +49,7 @@ No endpoint updates or deletes a punch or a correction. A `PUT`, `PATCH`, or `DE
 
 1. `POST /me/challenges` returns a random one-time value and its expiry (120 seconds, a code invariant). The server stores it in Redis under the account, with the issue time.
 2. The client reads the GPS **after** it has the challenge, then takes the selfie.
-3. `POST /me/clock-in` or `/me/clock-out` carries the challenge, the coordinates, the position time, the accuracy, the device id, the photo, the key, and an optional `note`. It never carries a time, a zone result, an employee id, or a flag (BR2, BR5, BR35, BR46).
+3. The server picks the period (occurrence) of the punch: Clock In goes to the first period with no Clock In whose window is open, Clock Out and breaks go to the open period (A11, S10). No body field names a period. `POST /me/clock-in` or `/me/clock-out` carries the challenge, the coordinates, the position time, the accuracy, the device id, the photo, the key, and an optional `note`. It never carries a time, a zone result, an employee id, or a flag (BR2, BR5, BR35, BR46).
 4. The server checks in this order: token and employee, rate limit, photo size and magic bytes, key replay (the first result returns), privacy notice (BR26), planned work and window (BR1, BR3, BR12, BR18), accuracy (BR6), challenge (BR36), then the flags (BR32 to BR39).
 5. A flag with the action REFUSE gives 422 `SUSPICIOUS_PUNCH` with the flag name (BR40) and an attempt row. LOW_ACCURACY and CHALLENGE_INVALID always give 422 and an attempt row.
 6. A flag with the action FLAG and no valid `note` gives 422 `NOTE_REQUIRED`. The answer names no flag. It stores no punch and keeps the challenge unused (BR48, AC68). The client sends again with the same key, the same challenge, and the note.

@@ -42,7 +42,7 @@ cutoff(record) = max(planned_end,
 next_window_open = next planned start of the same employee (within 14 days) - window_before_minutes
 ```
 
-With no next planned work, `next_window_open` is infinite, so the cut-off is the planned end plus `cutoff_hours`. The planned end of a night shift is the instant on the next calendar date (BR16). The reader gives the next planned start (change request S4). The status job and the Clock Out service use one function for the cut-off, so a test with a fake reader and a fake clock proves AC19, AC65, AC66, AC79, and AC80 once.
+A date can hold two or more periods (split shifts). The cut-off is computed for each period against the next period of the same employee, on the same date or later. With no next planned work, `next_window_open` is infinite, so the cut-off is the planned end plus `cutoff_hours`. The planned end of a night shift is the instant on the next calendar date (BR16). The reader gives the next planned start (change request S4). The status job and the Clock Out service use one function for the cut-off, so a test with a fake reader and a fake clock proves AC19, AC65, AC66, AC79, and AC80 once.
 
 ## Punch flow
 
