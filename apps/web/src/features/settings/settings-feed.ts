@@ -1,4 +1,4 @@
-import { infiniteQueryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
 import { nextListPage } from "@hris/shared/lib/boundary";
 import { SETTINGS_LIST_STALE_TIME } from "./settings-keys";
 
@@ -21,4 +21,10 @@ export function settingsFeed<TPage extends { page: number; take: number; total: 
         getNextPageParam: (last) => nextListPage(last),
         staleTime: SETTINGS_LIST_STALE_TIME,
     });
+}
+
+/** The rows of every loaded page, and the server total of the last page. */
+export function feedRows<TItem>(data: InfiniteData<{ items: TItem[]; total: number }> | undefined): { rows: TItem[]; total: number } {
+    const pages = data?.pages ?? [];
+    return { rows: pages.flatMap((page) => page.items), total: pages.at(-1)?.total ?? 0 };
 }
