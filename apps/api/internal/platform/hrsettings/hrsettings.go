@@ -154,6 +154,41 @@ func (p *Policy) FixedTermMaxYears(ctx context.Context, d placement.DBTX, busine
 	return p.integer(ctx, d, KeyContractFixedTermMaxYears, businessDate)
 }
 
+// NumberWidth returns the digits of the per-company sequence of an employee number (employee BR3). A missing
+// value is an error: the code holds no default (BR19).
+func (p *Policy) NumberWidth(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	got, err := p.reader.Resolve(ctx, d, KeyEmployeeNumberFormat, settings.Subject{}, businessDate)
+	if err != nil {
+		return 0, err
+	}
+	var format struct {
+		Width int `json:"width"`
+	}
+	if err := json.Unmarshal(got.Value, &format); err != nil {
+		return 0, fmt.Errorf("hrsettings: read %s: %w", KeyEmployeeNumberFormat, err)
+	}
+	return format.Width, nil
+}
+
+// RequiredFields returns the optional employee fields that a create needs (employee BR9). A missing value
+// means that the list adds no field.
+func (p *Policy) RequiredFields(ctx context.Context, d placement.DBTX, businessDate time.Time) ([]string, error) {
+	got, err := p.reader.Resolve(ctx, d, KeyEmployeeRequiredFields, settings.Subject{}, businessDate)
+	if errors.Is(err, settings.ErrNoValue) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Fields []string `json:"fields"`
+	}
+	if err := json.Unmarshal(got.Value, &list); err != nil {
+		return nil, fmt.Errorf("hrsettings: read %s: %w", KeyEmployeeRequiredFields, err)
+	}
+	return list.Fields, nil
+}
+
 func (p *Policy) integer(ctx context.Context, d placement.DBTX, key settings.Key, businessDate time.Time) (int, error) {
 	got, err := p.reader.Resolve(ctx, d, key, settings.Subject{}, businessDate)
 	if err != nil {

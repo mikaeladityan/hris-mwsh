@@ -150,6 +150,32 @@ func TestPolicyReadsTheSeededValues(t *testing.T) {
 	}
 }
 
+// Policy reads the number width and the required field list of the employee create (employee BR3, BR9).
+func TestPolicyReadsTheEmployeeNumberWidthAndTheRequiredFields(t *testing.T) {
+	p, pool := policyFixture(t)
+	ctx := context.Background()
+	on := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+
+	if got, err := p.NumberWidth(ctx, pool, on); err != nil || got != 4 {
+		t.Fatalf("number width = %d, err = %v; want 4", got, err)
+	}
+	fields, err := p.RequiredFields(ctx, pool, on)
+	if err != nil || strings.Join(fields, ",") != "birth_date,phone,personal_email" {
+		t.Fatalf("required fields = %v, err = %v; want the seed list", fields, err)
+	}
+
+	if _, err := pool.Exec(ctx, `DELETE FROM settings_parameter_versions WHERE parameter_key LIKE 'employee.%'`); err != nil {
+		t.Fatal(err)
+	}
+	fresh := hrsettings.NewPolicy(settings.NewReader())
+	if _, err := fresh.NumberWidth(ctx, pool, on); err == nil {
+		t.Fatal("number width: want an error when no value exists (the code holds no default)")
+	}
+	if fields, err := fresh.RequiredFields(ctx, pool, on); err != nil || len(fields) != 0 {
+		t.Fatalf("required fields = %v, err = %v; want none and no error", fields, err)
+	}
+}
+
 // With no version, the priority is "not set" (BR2) and the two limits are errors: the code holds no default (BR25).
 func TestPolicyFailsClosedWhenNoValueExists(t *testing.T) {
 	_, pool := policyFixture(t)

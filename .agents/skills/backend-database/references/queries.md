@@ -167,8 +167,9 @@ other holders in a code comment.
 | `7_304_001` | `modules/rbac` | Company access request | request key |
 | `7_305_001` | `platform/placement` | Company lock of the manager cycle check (lock step 2) | company id |
 | `7_306_001` | `modules/organization` | Idempotency request | request key |
+| `7_307_001` | `modules/employee` | Idempotency request of the create (lock step 1) | request key |
 
-The next free namespace is `7_307_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
+The next free namespace is `7_308_001`. Grep `*.go` and `queries.sql` for `730` before you take one.
 
 ## Read-only snapshot for reports
 
