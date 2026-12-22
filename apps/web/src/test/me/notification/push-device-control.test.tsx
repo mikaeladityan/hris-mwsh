@@ -284,7 +284,7 @@ describe("enable (AC53, BR36)", () => {
     });
 
     it.each([
-        ["PUSH_DEVICE_LIMIT", "Batas 10 perangkat tercapai. Matikan notifikasi di perangkat lain."],
+        ["PUSH_DEVICE_LIMIT", "Batas 3 perangkat tercapai. Matikan notifikasi di perangkat lain."],
         ["PUSH_KEY_MISMATCH", "Pengaturan notifikasi berubah. Muat ulang halaman, lalu coba lagi."],
     ])("maps the 422 code %s to its toast and drops the browser subscription", async (code, message) => {
         const browser = installBrowser();

@@ -38,7 +38,7 @@ const TEXT = {
     disabled: "Notifikasi perangkat dimatikan.",
     enableFailed: "Notifikasi perangkat gagal diaktifkan. Coba lagi.",
     disableFailed: "Notifikasi perangkat gagal dimatikan. Coba lagi.",
-    deviceLimit: "Batas 10 perangkat tercapai. Matikan notifikasi di perangkat lain.",
+    deviceLimit: "Batas 3 perangkat tercapai. Matikan notifikasi di perangkat lain.",
     keyMismatch: "Pengaturan notifikasi berubah. Muat ulang halaman, lalu coba lagi.",
 } as const;
 
