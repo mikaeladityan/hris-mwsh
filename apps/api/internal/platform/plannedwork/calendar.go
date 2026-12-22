@@ -21,14 +21,19 @@ type calendarInput struct {
 
 // applyCalendar changes the answer by the calendar entries of the date (BR8 to BR10). It only touches an answer
 // that has a window state (PLANNED or DAY_OFF): NO_SCHEDULE_MATCH and SCHEDULE_AMBIGUOUS stay as they are.
-func (r *Reader) applyCalendar(ctx context.Context, d DBTX, a Answer, in calendarInput) (Answer, error) {
-	if len(in.days) == 0 || (a.Status != StatusPlanned && a.Status != StatusDayOff) {
-		return a, nil
+//
+// A date with several periods (BR62): an OFF entry gives one DAY_OFF answer; a HALF entry cuts each period and
+// drops a period with an empty intersection; the substitute day (BR9) is one period.
+func (r *Reader) applyCalendar(ctx context.Context, d DBTX, occ []Answer, in calendarInput) ([]Answer, error) {
+	first := occ[0]
+	if len(in.days) == 0 || (first.Status != StatusPlanned && first.Status != StatusDayOff) {
+		return occ, nil
 	}
 	var off, work bool
 	var half *CalendarDay
+	var ids []string
 	for i, day := range in.days {
-		a.CalendarEntryIDs = append(a.CalendarEntryIDs, day.EntryID)
+		ids = append(ids, day.EntryID)
 		switch day.Effect {
 		case CalendarOff:
 			off = true
@@ -40,34 +45,61 @@ func (r *Reader) applyCalendar(ctx context.Context, d DBTX, a Answer, in calenda
 			work = true
 		}
 	}
+	for i := range occ {
+		occ[i].CalendarEntryIDs = append(occ[i].CalendarEntryIDs, ids...)
+	}
+	first = occ[0]
 	switch {
 	case off:
 		// BR8: no plan, unless a roster entry works the day.
-		if in.fromEntry && a.Status == StatusPlanned {
-			a.HolidayWork = true
-			return a, nil
+		if in.fromEntry && first.Status == StatusPlanned {
+			for i := range occ {
+				occ[i].HolidayWork = true
+			}
+			return occ, nil
 		}
-		a.Status = StatusDayOff
-		a.clearWindow()
-		return a, nil
+		first.Status = StatusDayOff
+		first.clearWindow()
+		return []Answer{first}, nil
 	case half != nil:
-		return r.applyHalfDay(ctx, d, a, *half, in.subject)
+		if first.Status != StatusPlanned {
+			return occ, nil
+		}
+		var kept []Answer
+		for _, a := range occ {
+			cut, err := r.applyHalfDay(ctx, d, a, *half, in.subject)
+			if err != nil {
+				return nil, err
+			}
+			if cut.Status == StatusPlanned {
+				kept = append(kept, cut)
+			}
+		}
+		if len(kept) == 0 {
+			first.Status = StatusDayOff
+			first.Reason = ReasonHalfDayNoOverlap
+			first.clearWindow()
+			return []Answer{first}, nil
+		}
+		return kept, nil
 	case work:
 		// BR9: a working day on a weekly day off of the pattern uses the substitute day hours.
+		a := first
 		if in.fromEntry || a.Status != StatusDayOff {
-			return a, nil
+			return occ, nil
 		}
 		start, okStart := minutesOf(in.substituteStart)
 		end, okEnd := minutesOf(in.substituteEnd)
 		if !okStart || !okEnd {
 			a.Status = StatusSubstituteUndefined
-			return a, nil
+			return []Answer{a}, nil
 		}
 		a.Status = StatusPlanned
+		a.OccurrenceNo = 1
 		a.setWindow(start, end)
-		return a, nil
+		return []Answer{a}, nil
 	}
-	return a, nil
+	return occ, nil
 }
 
 // applyHalfDay intersects the window with the bounds of a HALF entry (BR10). The break counts only when the

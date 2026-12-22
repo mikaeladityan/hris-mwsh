@@ -37,17 +37,25 @@ func noMatch(a Answer, reason Reason) Answer {
 	return a
 }
 
-func entryAnswer(a Answer, e store.ListEffectiveRosterEntriesRow) Answer {
-	a.Kind = KindShift
+// withEntryIDs copies the ids of a roster entry into the answer (BR19, AC28).
+func withEntryIDs(a Answer, e store.ListEffectiveRosterEntriesRow) Answer {
 	a.RosterEntryID = e.EntryID
 	a.RosterID = e.RosterID
-	a.PatternVersionID = e.PatternVersionID.String
 	a.RevisionNo = ptr(int(e.RevisionNo))
+	return a
+}
+
+// entryAnswer answers from a roster entry that holds a shift or a day off.
+func entryAnswer(a Answer, e store.ListEffectiveRosterEntriesRow) Answer {
+	a.Kind = KindShift
+	a = withEntryIDs(a, e)
+	a.PatternVersionID = e.PatternVersionID.String
 	if e.IsDayOff {
 		a.Status = StatusDayOff
 		return a
 	}
 	a.Status = StatusPlanned
+	a.OccurrenceNo = int(e.PeriodNo)
 	a.ShiftCode = e.ShiftCode
 	a.LocalStart, a.LocalEnd, a.EndsNextDay = e.LocalStart, e.LocalEnd, e.EndsNextDay
 	a.PlannedMinutes = ptr(int(e.PlannedMinutes))
@@ -56,12 +64,14 @@ func entryAnswer(a Answer, e store.ListEffectiveRosterEntriesRow) Answer {
 	return a
 }
 
-func patternAnswer(a Answer, d store.GetPatternDayRow) Answer {
+// patternAnswer answers from one period row of the pattern day (BR1, BR62).
+func patternAnswer(a Answer, d store.ListPatternDayRow) Answer {
 	if d.IsDayOff {
 		a.Status = StatusDayOff
 		return a
 	}
 	a.Status = StatusPlanned
+	a.OccurrenceNo = int(d.PeriodNo)
 	a.BreakMinutes = ptr(int(d.BreakMinutes))
 	a.BreakPaid = ptr(d.BreakPaid)
 	if a.Kind == KindFlexible {
@@ -74,6 +84,21 @@ func patternAnswer(a Answer, d store.GetPatternDayRow) Answer {
 	a.LocalStart, a.LocalEnd = d.StartLocal, d.EndLocal
 	a.PlannedMinutes = ptr(int(d.FixedMinutes))
 	return a
+}
+
+// cycleWeekOf is the week of a pattern cycle that a date falls in (BR61): ((date - anchor) div 7) mod cycleWeeks
+// + 1, with a floor division and a floor modulo, so a date before the anchor also gets a week. With one week the
+// anchor is not read.
+func cycleWeekOf(day, anchor time.Time, cycleWeeks int) int {
+	if cycleWeeks <= 1 {
+		return 1
+	}
+	days := int(dateOf(day).Sub(dateOf(anchor)).Hours() / 24)
+	weeks := days / 7
+	if days%7 != 0 && days < 0 {
+		weeks--
+	}
+	return ((weeks%cycleWeeks)+cycleWeeks)%cycleWeeks + 1
 }
 
 // dateOf drops the clock and the zone: the date is a calendar date.

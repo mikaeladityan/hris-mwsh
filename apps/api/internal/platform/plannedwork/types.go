@@ -37,6 +37,30 @@ const (
 	ReasonNoPatternVersion  Reason = "NO_PATTERN_VERSION"
 	ReasonOutsideEmployment Reason = "OUTSIDE_EMPLOYMENT"
 	ReasonHalfDayNoOverlap  Reason = "HALF_DAY_NO_OVERLAP"
+	// ReasonNoHoursForMode is a work-mode entry on a date whose resolved pattern holds no hours (SHIFT or none, BR46).
+	ReasonNoHoursForMode Reason = "NO_HOURS_FOR_MODE"
+)
+
+// WorkMode is the planned work place (BR46). The values equal the spec enum ScheduleWorkMode.
+type WorkMode string
+
+// The work modes. The empty WorkMode means none is planned.
+const (
+	WorkModeNone WorkMode = ""
+	WorkModeWFO  WorkMode = "WFO"
+	WorkModeWFA  WorkMode = "WFA"
+)
+
+// WorkModeSource says where the work place came from (BR47). The values equal the spec enum
+// ScheduleWorkModeSource. A PLANNED answer always has one; other statuses have none.
+type WorkModeSource string
+
+// The sources.
+const (
+	SourceNone        WorkModeSource = ""
+	SourceRosterEntry WorkModeSource = "ROSTER_ENTRY"
+	SourceArrangement WorkModeSource = "ARRANGEMENT"
+	SourceNoPlace     WorkModeSource = "NONE"
 )
 
 // Kind is the type of the pattern or the source that gave the window. FLEXIBLE lets a later consumer
@@ -98,6 +122,22 @@ type Answer struct {
 	RosterEntryID      string
 	RosterID           string
 	RevisionNo         *int
+
+	// CycleWeek is the week of the pattern cycle that gave the hours (BR61). Nil when no pattern day answered.
+	CycleWeek *int
+	// OccurrenceNo is the period of this answer on its date, 1 to 3 (BR62). Zero when the answer has no window.
+	OccurrenceNo int
+	// Occurrences lists every work period of the date in time order (BR62). The fields above are those of the
+	// first one. It is empty unless the status is PLANNED. An element holds no Occurrences itself.
+	Occurrences []Answer
+
+	// WorkMode, WorkModeSource, WfaAreaID, WfaAreaName, and ArrangementItemID are the work place (BR47). The mode
+	// is empty and the source is SourceNone on a DAY_OFF or NO_SCHEDULE_MATCH answer.
+	WorkMode          WorkMode
+	WorkModeSource    WorkModeSource
+	WfaAreaID         string
+	WfaAreaName       string
+	ArrangementItemID string
 }
 
 // ptr returns a pointer to v. The answer holds pointers so that "no value" and zero differ.

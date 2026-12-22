@@ -7,13 +7,19 @@
 -- name: ListEffectiveRosterEntries :many
 -- The roster entries of one employee on one date that readers may use. A chain with a current LOCKED revision
 -- (is_current) is read from that revision only; a chain with no current row is read from its APPROVED revision.
--- A DRAFT or SUBMITTED revision and an old LOCKED revision never count (BR5, BR33). The service keeps one entry
--- per employee and date (BR12), so more than one row means a broken invariant: the reader answers AMBIGUOUS.
+-- A DRAFT or SUBMITTED revision and an old LOCKED revision never count (BR5, BR33). One date holds one row for
+-- each period (BR62, period_no 1 to 3); two rows with the same period_no mean a broken invariant (BR12): the
+-- reader answers AMBIGUOUS. A work-mode entry has no shift: its hours come from the pattern day (BR46).
 SELECT e.id AS entry_id,
        e.roster_id,
        r.revision_no,
        r.pattern_version_id,
        e.is_day_off,
+       e.period_no::int AS period_no,
+       (e.shift_id IS NOT NULL)::boolean AS has_shift,
+       COALESCE(e.work_mode::text, '')::text AS work_mode,
+       COALESCE(e.wfa_area_id, '')::text AS wfa_area_id,
+       COALESCE(ai.name, '')::text AS wfa_area_name,
        COALESCE(s.ends_next_day, false)::boolean AS ends_next_day,
        COALESCE(s.code, '')::text AS shift_code,
        COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start,
@@ -25,6 +31,7 @@ SELECT e.id AS entry_id,
 FROM schedule_roster_entries e
 JOIN schedule_rosters r ON r.id = e.roster_id
 LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+LEFT JOIN reference_list_items ai ON ai.id = e.wfa_area_id
 WHERE e.employee_id = sqlc.arg(employee_id)::text
   AND e.work_date = sqlc.arg(work_date)::date
   AND (
@@ -37,7 +44,7 @@ WHERE e.employee_id = sqlc.arg(employee_id)::text
           )
       )
   )
-ORDER BY r.period_start, r.revision_no, e.id;
+ORDER BY e.period_no, r.period_start, r.revision_no, e.id;
 
 -- ── assignment by level (BR4, BR6) ────────────────────────────────────────────
 
@@ -82,15 +89,19 @@ ORDER BY a.id;
 SELECT v.id,
        v.pattern_type::text AS pattern_type,
        COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start_local,
-       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end_local
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end_local,
+       v.cycle_weeks::int AS cycle_weeks,
+       v.cycle_anchor
 FROM schedule_pattern_versions v
 WHERE v.pattern_id = sqlc.arg(pattern_id)::text
   AND v.cancelled_at IS NULL
   AND v.period @> sqlc.arg(work_date)::date;
 
--- name: GetPatternDay :one
--- The weekday row of a FIXED or FLEXIBLE version. weekday is ISO: 1 is Monday, 7 is Sunday.
-SELECT d.is_day_off,
+-- name: ListPatternDay :many
+-- The rows of one weekday of one week of a FIXED or FLEXIBLE version, one row for each period in time order
+-- (BR61, BR62). weekday is ISO: 1 is Monday, 7 is Sunday. A day off is a single row.
+SELECT d.period_no::int AS period_no,
+       d.is_day_off,
        COALESCE(to_char(d.start_time, 'HH24:MI'), '')::text AS start_local,
        COALESCE(to_char(d.end_time, 'HH24:MI'), '')::text AS end_local,
        COALESCE(to_char(d.earliest_start, 'HH24:MI'), '')::text AS earliest_start_local,
@@ -103,7 +114,13 @@ SELECT d.is_day_off,
        d.break_paid
 FROM schedule_pattern_days d
 WHERE d.version_id = sqlc.arg(version_id)::text
-  AND d.weekday = sqlc.arg(weekday)::smallint;
+  AND d.week_no = sqlc.arg(week_no)::smallint
+  AND d.weekday = sqlc.arg(weekday)::smallint
+ORDER BY d.period_no;
+
+-- name: GetWorkArrangementCode :one
+-- The code of a Mode Kerja item (Data Master list work_arrangement). The Settings mapping is keyed by this code (BR48).
+SELECT code FROM reference_list_items WHERE kind = 'work_arrangement' AND id = sqlc.arg(id)::text;
 
 -- ── time zone and employment period (BR7, BR39) ───────────────────────────────
 

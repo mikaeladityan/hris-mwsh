@@ -1110,6 +1110,7 @@ type ScheduleCycleCell struct {
 	CycleID     string
 	EmployeeID  string
 	DayNo       int32
+	PeriodNo    int16
 	ShiftCode   pgtype.Text
 	IsDayOff    bool
 	WorkMode    NullScheduleWorkMode
@@ -1146,6 +1147,10 @@ type SchedulePatternDay struct {
 	MinWorkMinutes pgtype.Int4
 	BreakMinutes   int32
 	BreakPaid      bool
+	WeekNo         int16
+	CycleWeeks     int16
+	PeriodNo       int16
+	Span           pgtype.Range[pgtype.Int4]
 }
 
 type SchedulePatternVersion struct {
@@ -1162,6 +1167,8 @@ type SchedulePatternVersion struct {
 	RowVersion           int32
 	CreatedAt            pgtype.Timestamptz
 	UpdatedAt            pgtype.Timestamptz
+	CycleWeeks           int16
+	CycleAnchor          pgtype.Date
 }
 
 type ScheduleRequest struct {
@@ -1215,6 +1222,7 @@ type ScheduleRosterEntry struct {
 	WorkMode         NullScheduleWorkMode
 	WfaAreaID        pgtype.Text
 	WfaAreaKind      pgtype.Text
+	PeriodNo         int16
 }
 
 type ScheduleRosterNotice struct {

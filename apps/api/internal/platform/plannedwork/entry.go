@@ -51,6 +51,9 @@ func (a *Answer) clearWindow() {
 	a.LocalStart, a.LocalEnd, a.EarliestStart, a.LatestStart, a.ShiftCode = "", "", "", "", ""
 	a.EndsNextDay = false
 	a.PlannedMinutes, a.BreakMinutes, a.BreakPaid = nil, nil, nil
+	// A day off carries no work place (BR47) and no period.
+	a.OccurrenceNo, a.Occurrences = 0, nil
+	a.WorkMode, a.WorkModeSource, a.WfaAreaID, a.WfaAreaName, a.ArrangementItemID = WorkModeNone, SourceNone, "", "", ""
 }
 
 // setInstants fills the zone and the UTC instants of the window (BR7). The work date is the local date of the
