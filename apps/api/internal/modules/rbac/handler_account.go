@@ -3,7 +3,6 @@ package rbac
 import (
 	"net/http"
 
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
 )
@@ -48,8 +47,6 @@ func (h handler) assignAccountRole(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	h.svc.logActivity(r.Context(), activity.Update,
-		"Akun "+account.Email+` ditetapkan ke jabatan "`+account.Role.Name+`"`)
 	httpx.WriteSuccess(w, http.StatusOK, account)
 	return nil
 }

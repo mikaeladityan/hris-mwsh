@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	dbstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/store"
@@ -121,7 +122,13 @@ func (s *Service) AssignRole(ctx context.Context, actor auth.User, accountID, ro
 			return notFound("Account tidak ditemukan")
 		}
 		out = toAccountDTO(rows[0])
-		return nil
+		// S02, BR-L8: the log row commits with the change, one row for each company of the account.
+		companies, err := q.ListAccountCompanyIds(ctx, accountID)
+		if err != nil {
+			return err
+		}
+		return s.activity.LogTxCompanies(ctx, tx, companies, activity.Update,
+			"Akun "+out.Email+` ditetapkan ke jabatan "`+out.Role.Name+`"`)
 	})
 	if err != nil {
 		return accountDTO{}, wrap("assign role", err)

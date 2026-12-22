@@ -20,7 +20,7 @@ Findings: no 🔴. 🟡 1 the scoped list merge held full rows (service.go, S22)
    Fix applied: a branch returns `id` and `created_at` only. Go merges the keys. One read, `ListActivityLogsByIDs`, loads at most 500 rows (the page) with the company code. The ids come from the scoped branches only, so the second read shows no row outside the scope. The memory bound is now N × 10,000 keys.
    Open point for the CODE review: the benchmark of `docs/benchmarks/company-access-scope.md` measured the branch with full columns. The narrower select keeps the same index and filters. CI or the next benchmark run confirms the plan.
 
-2. **apps/api/internal/modules/rbac/handler_account.go:49 — `PATCH /accounts/{id}/role` logs after the commit, with no company tag (S02, BR-L8). Disposition: accepted. Recorded at T15 for the O7 gate and the CODE review.**
+2. **apps/api/internal/modules/rbac/handler_account.go:49 — `PATCH /accounts/{id}/role` logs after the commit, with no company tag (S02, BR-L8). Disposition: accepted and fixed in the CODE round 1 commit "write the role change log row in its transaction" (`AssignRole` now logs with `LogTxCompanies`; tests in `role_log_tx_test.go`). The text below is the finding as reviewed.**
    The handler calls `h.svc.logActivity` (fail-safe `Log`) after `AssignRole` returns. The write and the row are not in one transaction (S02), so a crash between them loses the row. The row is untagged, so only the all-companies reader sees it (fail closed, AB-L5).
    This behavior existed before this change. It is not a new regression. The fix needs `AssignRole` to take the activity writer and log in its transaction with the companies of the account, as the user and rbac company routes do.
 
