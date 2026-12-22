@@ -1,12 +1,10 @@
 # Navigation and menu search
 
-Status: implemented and verified on `feature/menu-search`. Review outcomes and readiness are recorded in the plan ledger.
-Plan: [Menu search](../plans/2026-11-04-menu-search.md).
-Verification: [Menu search UIT](../testing/menu-search-fe-uit.md).
+Status: implemented.
 
 ## Purpose and scope
 
-ERP users can find an available destination without opening each sidebar group.
+Users can find an available destination without opening each sidebar group.
 The sidebar search includes sidebar destinations and account destinations.
 It does not search business records, execute actions, or store search history.
 The feature adds no API, permission, database model, or dependency.
@@ -46,12 +44,6 @@ The catalog includes only permitted descendants of permitted ancestors.
 An `allOf` constraint requires every listed permission.
 System accounts, the wildcard permission, and the developer role keep their existing bypass behavior.
 
-Missing forecast settings use the existing active-FG default.
-Active FG forecasting hides **Master RM** and renames its parent to **Rekomendasi**.
-The explicit `forecast rm` alias remains available after this rename.
-The approval inbox hides only when approval is disabled and the pending count is successfully zero.
-A missing or failed pending count keeps the permitted inbox visible.
-
 Account metadata supplies **Profil Saya**, **Daftar Alamat**, and permitted **Pengaturan** links.
 Existing account dropdown placement remains unchanged.
 The `/settings` search result uses **Struktur Organisasi** and also matches **Pengaturan**.
@@ -63,18 +55,12 @@ Existing destination guards and backend permissions remain the authorization bou
 
 Matching ignores case and treats whitespace and punctuation as word separators.
 Every query word must match a word prefix across the title, parent labels, or inherited aliases.
-For example, `pembelian import` finds the Import purchase destinations.
-The alias `po` does not match the middle of `import`.
+For example, `admin log` finds **Log Aktivitas** in the group **Administrasi**.
+An alias matches only a word prefix, never the middle of a word.
 Matching preserves source order; it has no relevance ranking or typo correction.
 
-Catalog identity includes the URL and RM planning group.
-Thus **FFO**, **FP Import**, **FP Local**, **Kertas Tester**, and **Master RM** remain separate destinations.
-Ordinary duplicate targets merge their searchable labels into the first result.
-
-The shared destination adapter preserves existing purchase redirect URLs.
-It uses existing helpers for RM group changes and recipe horizon handoff.
-RM navigation resets the page and preserves valid context according to the current domain helper.
-Recipe navigation preserves valid horizons from Forecast and Forecast Others.
+Catalog identity is the URL.
+Duplicate targets merge their searchable labels into the first result.
 
 Only selection invokes router navigation.
 Results are command items, without anchors or router links.
@@ -121,4 +107,4 @@ Preserve permission tests when changing visibility metadata.
 | Hover or browse results | No navigation or intent preloading occurs. | FA06 | `menu-search.test.tsx` |
 
 No new resource scope or write action exists.
-See the UIT document for acceptance coverage and pending visual checks.
+The catalog and dialog tests hold the acceptance coverage.

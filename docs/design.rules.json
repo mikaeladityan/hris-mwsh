@@ -35,7 +35,7 @@
       "exclude": ["apps/web/src/test/**"],
       "enforcement": "gated",
       "gate": "apps/web/src/test/arch/palette.arch.test.ts",
-      "message": "Do not reintroduce gold, gold-soft, or Flamboyan Gold names."
+      "message": "Do not reintroduce gold or gold-soft names."
     },
     {
       "id": "DS-C04",
@@ -143,7 +143,7 @@
       "severity": "error",
       "scope": ["apps/web/src/components/layout/**"],
       "enforcement": "review",
-      "message": "Order groups by workflow (Dashboard, Data master, PPIC, Prodev, Purchasing, QC Incoming, Inventory, Outlet and Sales, Administrasi). Put a new menu in the group of its workflow step and shared reference lists in Data master. Own-account pages go in the profile menu, not in a sidebar group. Nest at most one branch level below a group label."
+      "message": "Order groups by workflow (Dashboard, the feature groups in workflow order, Administrasi). Put a new menu in the group of its workflow step and shared reference lists in Data master. Own-account pages go in the profile menu, not in a sidebar group. Nest at most one branch level below a group label."
     },
     {
       "id": "DS-E01",
@@ -276,20 +276,12 @@
       "message": "Map states: negative=destructive, critical=warning, positive=success, information=info, neutral=muted pair. One state per element; never use a status color as decoration."
     },
     {
-      "id": "DS-C09",
-      "title": "Highlight marks forecast group rank",
-      "severity": "error",
-      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
-      "enforcement": "review",
-      "message": "Use highlight only for top six forecast group rank emphasis, never status. Use highlight-foreground or foreground on its tints."
-    },
-    {
       "id": "DS-L07",
       "title": "Responsive breakpoints and form columns",
       "severity": "warning",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
       "enforcement": "review",
-      "message": "Tailwind breakpoints: base below 768px, md from 768px, lg from 1024px, xl from 1280px. Form columns 1 at base, up to 2 from md, up to 3 from lg. Form dialogs full screen below sm. Page padding belongs to the app shell. Fiori sizes are a reference only. A filter dialog may show two columns by the width of its own body (container query @md, 28rem; ERP, user decision 2026-11-30)."
+      "message": "Tailwind breakpoints: base below 768px, md from 768px, lg from 1024px, xl from 1280px. Form columns 1 at base, up to 2 from md, up to 3 from lg. Form dialogs full screen below sm. Page padding belongs to the app shell. Fiori sizes are a reference only. A filter dialog may show two columns by the width of its own body (container query @md, 28rem; HRIS, user decision 2026-11-30)."
     },
     {
       "id": "DS-E04",
@@ -329,7 +321,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "For create and edit that is not a wizard (DS-F05), use a side panel (Sheet, from the right) for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page. A Dialog is for decisions and confirmations, not for create or edit forms (ERP, user decision 2026-11-28). A side panel may also hold one fixed list of quantity fields with no add or remove, such as one quantity per channel (ERP, user decision 2026-11-30)."
+      "message": "For create and edit that is not a wizard (DS-F05), use a side panel (Sheet, from the right) for 8 fields or fewer, one group, and no line items or sub-objects. Otherwise use an object page. A Dialog is for decisions and confirmations, not for create or edit forms (HRIS, user decision 2026-11-28). A side panel may also hold one fixed list of quantity fields with no add or remove, such as one quantity per channel (HRIS, user decision 2026-11-30)."
     },
     {
       "id": "DS-F05",
@@ -353,7 +345,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Apply a filter change at once. Keep search, filters, tab, and sort in the URL; the paged mode also keeps page and take there (FD04). Show reset only while a filter is active. A list may group its filters in a filter dialog behind one Filter button with the active count; the dialog applies its draft on Terapkan, and the search box stays live (ERP, user decision 2026-11-30)."
+      "message": "Apply a filter change at once. Keep search, filters, tab, and sort in the URL; the paged mode also keeps page and take there (FD04). Show reset only while a filter is active. A list may group its filters in a filter dialog behind one Filter button with the active count; the dialog applies its draft on Terapkan, and the search box stays live (HRIS, user decision 2026-11-30)."
     },
     {
       "id": "DS-G02",
@@ -433,7 +425,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "A long page form in edit or create mode warns before Batal or in-app navigation drops unsaved changes. A side-panel form with changed data asks before it closes (Batal, Esc, outside click, in-app navigation): Buang perubahan? with Buang and Batal. Skip the warning when nothing changed. Use the useBlocker recipe of frontend-forms; the first guard is features/purchase/po/use.po-unsaved-guard.ts."
+      "message": "A long page form in edit or create mode warns before Batal or in-app navigation drops unsaved changes. A side-panel form with changed data asks before it closes (Batal, Esc, outside click, in-app navigation): Buang perubahan? with Buang and Batal. Skip the warning when nothing changed. Use the useBlocker recipe of frontend-forms; a side panel uses usePanelGuard."
     },
     {
       "id": "DS-O06",
@@ -457,7 +449,7 @@
       "severity": "error",
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
-      "message": "Place finishing actions in the footer and other page actions at the right of the header. Use one toolbar above the column headings for table actions. Put the title and counts on the left. Keep result and selection counts distinct. Put actions for selected rows next to the selection count. Group reload, column settings, export, and overflow on the right of the active list, in that order. Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares the toolbar with other actions. Show CSV and Print PDF as direct buttons for all filtered rows; with selected rows the same buttons read CSV (n) and Print PDF (n) and report only the selected rows; one selection menu Aksi holds the bulk actions only; Lainnya holds the other data actions. Reports use the visible table columns; a CSV that must import again keeps its required import columns (ERP, user decision 2026-11-30). Place row actions in the row."
+      "message": "Place finishing actions in the footer and other page actions at the right of the header. Use one toolbar above the column headings for table actions. Put the title and counts on the left. Keep result and selection counts distinct. Put actions for selected rows next to the selection count. Group reload, column settings, export, and overflow on the right of the active list, in that order. Follow DS-B06 in Trash. Separate permanent cleanup with a divider when it shares the toolbar with other actions. Show CSV and Print PDF as direct buttons for all filtered rows; with selected rows the same buttons read CSV (n) and Print PDF (n) and report only the selected rows; one selection menu Aksi holds the bulk actions only; Lainnya holds the other data actions. Reports use the visible table columns; a CSV that must import again keeps its required import columns (HRIS, user decision 2026-11-30). Place row actions in the row."
     },
     {
       "id": "DS-B03",

@@ -11,7 +11,7 @@ Legacy docs (history): `apps/api/docs/application/activity-log/`
 
 ## Purpose
 
-The activity log is the audit trail of ERP. `src/lib/activity-logger.ts` appends one row per
+The activity log is the audit trail of HRIS. `src/lib/activity-logger.ts` appends one row per
 mutation (S02). Admins read and filter it. This change keeps a rolling window of 365 days: a daily
 job deletes older rows, and no job or user can delete newer rows.
 

@@ -10,18 +10,18 @@ Plans: [2026-11-16-refresh-token-retention](../../plans/2026-11-16-refresh-token
 
 ## Purpose
 
-The auth module logs a person in to ERP, rotates the session, and logs the person out. It
+The auth module logs a person in to HRIS, rotates the session, and logs the person out. It
 issues a PASETO v3.local access token and a refresh token, and stores one `RefreshToken` row
 per issued refresh token. This folder starts with the refresh token retention change (issue
 #341). The legacy docs still describe the login, refresh, and logout flows.
 
 ## Problem and impact
 
-- Problem: ERP never deletes rows of `refresh_tokens`. Logout and revocation only set
+- Problem: the app never deleted rows of `refresh_tokens`. Logout and revocation only set
   `revoked_at` (`apps/api/src/modules/auth/auth.service.ts:308`). Each login adds one row, and
   each refresh rotation adds one more row, about every 15 minutes while a user is active
   (`ACCESS_TOKEN_TTL_SEC` 900, `apps/api/src/config/env.ts:35`). The table only grows.
-- Who has it: the operator of each ERP deployment (database size, backup time) and every user
+- Who has it: the operator of each HRIS deployment (database size, backup time) and every user
   whose IP and user agent stay stored with no end date (personal data, UU 27/2022).
 - Evidence (developer dev database, 2026-11-16, issue #341): 1,475 rows, 596 expired, 1,428
   revoked, 37 live, 12 accounts, oldest row 2026-10-07, 968 kB.

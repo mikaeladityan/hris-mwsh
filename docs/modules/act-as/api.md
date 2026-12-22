@@ -48,7 +48,7 @@ S01 for these routes. The services then scope every row to BR4 or BR5 (S05).
 | Guard | Where | Rule | Status |
 |---|---|---|---|
 | Act-as resolution in `authenticate` | every route with `authenticate` | A token with the actor claim is checked against Redis and the database (BR10). On success, `c.get("user")` holds the target's id, email, Role, and the target's permission keys read from the database (BR6), `is_system: false`, plus the actor (`act`). On failure: 401 `ACT_AS_ENDED` | implemented |
-| `forbidActAs` | PO `submit`, `approve`, `request-correction`; candidate work-order `approve` and `approve-bulk` (3 categories each); QC handover `POST /`, `submit`, `approve-qc`, `approve-rm`, `reject`, `receive` | BR7: 403 `ACT_AS_BLOCKED` before the handler | implemented |
+| `ForbidActAs` | Settings `POST /changes/{changeId}/approve`, `POST /changes/{changeId}/reject`, `POST /workflows/{key}/versions`, `POST /templates/{key}/versions` | BR7: 403 `ACT_AS_BLOCKED` before the handler | implemented |
 | `forbidActAs` | every write under `/api/app/me` except `DELETE /me/act-as/session`; `POST /api/app/me/sso/authorize` | BR8: 403 `ACT_AS_BLOCKED` | implemented |
 | Refresh | `POST /api/auth/refresh` | An act-as token is never refreshed; its expiry is the session `expires_at` (BR9). The refresh cookie stays the actor's own | implemented |
 
