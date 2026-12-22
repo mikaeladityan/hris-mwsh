@@ -43,9 +43,12 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan stop | – | claude:opus-5-5 | df0b9c1 → db59319 | user approval (AskUserQuestion) | 0 | approved; executor sonnet |
+| T1 | T1 | claude:sonnet (Orca run_e0ba6c793162, ctx_29f89686f266) | db59319 → 7f18574 | `rg -n -e "category view"`; positive control `rg -n -e "Settings module"`; `git diff --stat` | 0; 0; 0 | README line 40 and Clarifications U1; PRD row 150; 2 files, 6 insertions |
+| self-review ARC | T1 | claude:opus-5-5 | 7f18574 | `module-documentation` checklist; grep of company names in the diff | 0 | terms match the README; no deployment name |
 
 ## Record
 
 QA report: n/a — documentation-only change
 
-Lessons: PENDING
+Lessons: none — a recorded product decision; no mistake or failed step
