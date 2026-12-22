@@ -58,7 +58,7 @@ export function ParameterList({ search, onSearchChange }: Props) {
                     value={sensitive}
                     onValueChange={(value) => onSearchChange({ sensitive: value === "all" ? undefined : value === "true" })}
                 >
-                    <SelectTrigger aria-label="Sensitif" className="h-9 w-full sm:w-36">
+                    <SelectTrigger aria-label="Sensitif" className="h-9 w-full sm:w-44">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
