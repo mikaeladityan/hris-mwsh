@@ -1,15 +1,15 @@
 # RBAC — permission editor UX and hidden Divisions
 
 Status: implemented (docs/plans/2026-10-26-open-issues-batch-2.md, Part A for hidden Divisions, §B for the editor)
-Owner modules: backend `apps/api/src/modules/application/rbac/`, contract `packages/shared/src/rbac/`, frontend `apps/web/src/features/rbac/`
+Owner modules: backend `apps/api/internal/modules/rbac/`, contract `packages/contract/permissions.yaml`, frontend `apps/web/src/features/rbac/`
 Base path: `/api/app/rbac`
 Plans: [2026-10-26-open-issues-batch-2](../../plans/2026-10-26-open-issues-batch-2.md)
 Issues: #111 (editor), #114 (hidden Divisions). Legacy docs: `apps/api/docs/application/rbac/`.
 
 ## Purpose
 
-An admin assigns permission keys to a Jabatan (Role). The editor has one checkbox per key
-(148 keys), hidden prerequisites, and no shortcut per feature. This change adds an access level
+An admin assigns permission keys to a Jabatan (Role). The editor had one checkbox per key,
+hidden prerequisites, and no shortcut per feature. This change adds an access level
 per feature and automatic prerequisite keys, so an admin builds a correct Jabatan without
 knowing the key list.
 
@@ -26,8 +26,8 @@ Division name uniqueness (2026-12-21, branch `bugfix/division-name-unique`, tier
 
 ## Codebase findings
 
-- Exists: the registry `CATALOG` (`packages/shared/src/rbac/permissions.ts`), 148 keys, 54 with
-  `group`; no dependency map.
+- Exists: the permission catalog `packages/contract/permissions.yaml`; each key has `group`,
+  `level`, and `depends_on`. `bun run --cwd packages/contract generate` builds the Go and TS constants.
 - Exists: the editor groups keys into ordered scopes (`apps/web/src/features/rbac/permission/permission-scopes.ts:16`),
   selection helpers (`apps/web/src/features/rbac/role/permission-selection.ts`), "Salin dari
   Jabatan" (`use.permission-editor.ts:77-92`, `copy-role-picker.tsx`), and a change summary
@@ -76,9 +76,9 @@ Out of scope:
 
 | ID | Rule | Enforced in | Status |
 |---|---|---|---|
-| BR1 | Every registry key has exactly one level, written as data in `packages/shared/src/rbac/permission-levels.ts` (no name heuristic at runtime). Default by the last key segment: `read` and `*-read` → "Lihat"; `create`, `update`, `write`, `*-write`, `order`, `adjust`, `import`, `upload`, `refresh`, `submit`, `receive` → "Kelola"; every other key → "Penuh". The data file lists each key with its level; a shared test checks that every registry key appears once and that each override from the default has a one-line reason. | shared map + FE | implemented |
+| BR1 | Every registry key has exactly one level, written as data in the `level` field of `packages/contract/permissions.yaml` (no name heuristic at runtime). Default by the last key segment: `read` and `*-read` → "Lihat"; `create`, `update`, `write`, `*-write`, `order`, `adjust`, `import`, `upload`, `refresh`, `submit`, `receive` → "Kelola"; every other key → "Penuh". The data file lists each key with its level; a shared test checks that every registry key appears once and that each override from the default has a one-line reason. | shared map + FE | implemented |
 | BR2 | Choosing a level selects every key of that level and of the lower levels in the scope, and clears the higher ones. "Tidak ada" clears the scope. | FE | implemented |
-| BR3 | Selecting a key also selects its prerequisites, from one dependency map in `packages/shared/src/rbac/permission-dependencies.ts`. The map lists, per key, the keys it needs: the scope "Lihat" key when the scope has one (for example `system` has none, so `system:role:manage` needs nothing from it). The editor lists the added keys. | shared map + FE | implemented |
+| BR3 | Selecting a key also selects its prerequisites, from the `depends_on` field of `packages/contract/permissions.yaml`. The map lists, per key, the keys it needs: the scope "Lihat" key when the scope has one (for example `system` has none, so `system:role:manage` needs nothing from it). The editor lists the added keys. | shared map + FE | implemented |
 | BR4 | Clearing a key that another selected key needs also clears the dependents, after a confirm that lists them (user decision 2026-10-26). | FE | implemented |
 | BR5 | A prerequisite the actor cannot delegate is shown as blocked; the backend still refuses the save (delegation). | FE (UX) + backend (authority) | implemented |
 | BR6 | The level and dependency logic is UX only. The backend validates every key on save. | backend | implemented |
@@ -112,7 +112,7 @@ Out of scope:
 
 | Rule | Decision | Reason |
 |---|---|---|
-| H01 | Level map and dependency map in `packages/shared/src/rbac/` as explicit data per key, tested against the registry | One source; deterministic for all 148 keys; a new key fails the test until it gets a level |
+| H01 | Level and prerequisites as explicit data per key in `packages/contract/permissions.yaml` | One source; deterministic for every key. No gate rejects a key without a `level` yet |
 | H06 | No wire contract change | The save stays `PUT /roles/:id/permissions` with the full list |
 | S14 | Delegation stays the backend authority | Auto-add is UX only |
 | D13 | BR8 has a database constraint: the unique expression index `divisions_sibling_name_key` on `(COALESCE(parent_id, ''), lower(name))`, in goose migration `00002` (implemented, docs/plans/2026-12-21-division-name-unique.md). No `deleted_at` filter: a hidden Division counts | `NULLS NOT DISTINCT` needs PostgreSQL 15; the repo supports 14 or later |

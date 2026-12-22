@@ -5,7 +5,7 @@ A08 (`platform` imports no module), D03 (transactions).
 
 ## The boundary
 
-A module is a folder under `apps/api/internal/modules/` (`auth`, `me`, `rbac`, `user`, `master`, `activitylog`).
+A module is a folder under `apps/api/internal/modules/` (`auth`, `me`, `rbac`, `user`, `master`, `settings`, `activitylog`).
 No module imports another module. No pair is allowed.
 Shared code moves to `apps/api/internal/platform/<pkg>` (lane L only).
 

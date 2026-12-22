@@ -1,5 +1,4 @@
 # Permission catalog: the one source of the permission keys (BR15, ADR 0032 §4).
-# Values copy packages/shared/src/rbac/{permissions,permission-levels,permission-dependencies}.ts.
 # `group` is the catalog module name that GET /api/app/rbac/permissions returns as `module`.
 # After an edit, run `bun run --cwd packages/contract generate`.
 permissions:
