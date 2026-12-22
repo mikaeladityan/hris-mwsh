@@ -3913,6 +3913,16 @@ export interface components {
             locked_at: string | null;
             correction_reason: string | null;
         };
+        /**
+         * @description Why a cell was not copied. SHIFT_NOT_IN_VERSION: the shift code is not in the SHIFT version of the new period. ATTENDANCE_EXISTS: the date has attendance (BR34).
+         * @enum {string}
+         */
+        ScheduleSkipReason: "SHIFT_NOT_IN_VERSION" | "ATTENDANCE_EXISTS";
+        ScheduleSkippedEntry: {
+            employee_id: components["schemas"]["Guid"];
+            work_date: components["schemas"]["ScheduleDate"];
+            reason: components["schemas"]["ScheduleSkipReason"];
+        };
         ResponseScheduleRoster: {
             id: components["schemas"]["Guid"];
             company: components["schemas"]["ScheduleNamedRef"];
@@ -3940,6 +3950,8 @@ export interface components {
             updated_by_name: string | null;
             /** Format: date-time */
             updated_at: string;
+            /** @description Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the entries that were not copied, each with its reason (AC57). Absent on every other read. */
+            skipped?: components["schemas"]["ScheduleSkippedEntry"][];
         };
         /**
          * @description The value of a cell in a bulk fill or a correction. FOLLOW_PATTERN is "Ikut pola" (BR37).
