@@ -1,0 +1,102 @@
+-- Queries of the planned-work reader (docs/modules/schedule/data.md → Queries; plan T9, T10). The reader never
+-- writes and takes no lock. The caller passes the DBTX, so every read runs in the caller's transaction (A08).
+-- Local times come out as "HH24:MI" text: they are local times with no zone (BR1).
+
+-- ── roster entry (BR5, BR33) ──────────────────────────────────────────────────
+
+-- name: ListEffectiveRosterEntries :many
+-- The roster entries of one employee on one date that readers may use. A chain with a current LOCKED revision
+-- (is_current) is read from that revision only; a chain with no current row is read from its APPROVED revision.
+-- A DRAFT or SUBMITTED revision and an old LOCKED revision never count (BR5, BR33). The service keeps one entry
+-- per employee and date (BR12), so more than one row means a broken invariant: the reader answers AMBIGUOUS.
+SELECT e.id AS entry_id,
+       e.roster_id,
+       r.revision_no,
+       r.pattern_version_id,
+       e.is_day_off,
+       COALESCE(s.code, '')::text AS shift_code,
+       COALESCE(to_char(s.start_time, 'HH24:MI'), '')::text AS local_start,
+       COALESCE(to_char(s.end_time, 'HH24:MI'), '')::text AS local_end,
+       COALESCE((EXTRACT(EPOCH FROM (s.end_time - s.start_time))::int / 60)
+                + CASE WHEN s.ends_next_day THEN 1440 ELSE 0 END, 0)::int AS planned_minutes,
+       COALESCE(s.break_minutes, 0)::int AS break_minutes,
+       COALESCE(s.break_paid, false)::boolean AS break_paid
+FROM schedule_roster_entries e
+JOIN schedule_rosters r ON r.id = e.roster_id
+LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+WHERE e.employee_id = sqlc.arg(employee_id)::text
+  AND e.work_date = sqlc.arg(work_date)::date
+  AND (
+      r.is_current
+      OR (
+          r.status = 'APPROVED'
+          AND NOT EXISTS (
+              SELECT 1 FROM schedule_rosters c
+              WHERE c.location_id = r.location_id AND c.period_start = r.period_start AND c.is_current
+          )
+      )
+  )
+ORDER BY r.period_start, r.revision_no, e.id;
+
+-- ── assignment by level (BR4, BR6) ────────────────────────────────────────────
+
+-- name: ListCoveringAssignments :many
+-- Every live assignment of the company that covers the date and targets the employee, its employee type, its
+-- position, its division or an ancestor division, its location, or its company. depth is 0 for the own division
+-- and grows for each ancestor (the nearest ancestor wins, BR4). The caller ranks the levels. A parent cycle is cut
+-- at depth 50. An empty id never matches a row.
+WITH RECURSIVE division_chain AS (
+    SELECT d.id, d.parent_id, 0 AS depth
+    FROM divisions d
+    WHERE d.id = sqlc.arg(division_id)::text
+    UNION ALL
+    SELECT p.id, p.parent_id, c.depth + 1
+    FROM divisions p
+    JOIN division_chain c ON p.id = c.parent_id
+    WHERE c.depth < 50
+)
+SELECT a.id,
+       a.pattern_id,
+       a.target_level::text AS target_level,
+       COALESCE(dc.depth, 0)::int AS depth
+FROM schedule_assignments a
+LEFT JOIN division_chain dc ON a.target_level = 'DIVISION' AND a.division_id = dc.id
+WHERE a.company_id = sqlc.arg(company_id)::text
+  AND a.cancelled_at IS NULL
+  AND a.period @> sqlc.arg(work_date)::date
+  AND (
+      (a.target_level = 'EMPLOYEE' AND a.employee_id = sqlc.arg(employee_id)::text)
+      OR (a.target_level = 'EMPLOYEE_TYPE' AND a.employee_type_id = sqlc.arg(employee_type_id)::text)
+      OR (a.target_level = 'POSITION' AND a.position_id = sqlc.arg(position_id)::text)
+      OR (a.target_level = 'DIVISION' AND dc.id IS NOT NULL)
+      OR (a.target_level = 'LOCATION' AND a.location_id = sqlc.arg(location_id)::text)
+      OR a.target_level = 'COMPANY'
+  )
+ORDER BY a.id;
+
+-- ── pattern version and weekday row (BR1, BR2) ────────────────────────────────
+
+-- name: GetPatternVersionAt :one
+-- The live version of the pattern on the date. The exclusion constraint of the table allows at most one (BR2).
+SELECT v.id, v.pattern_type::text AS pattern_type
+FROM schedule_pattern_versions v
+WHERE v.pattern_id = sqlc.arg(pattern_id)::text
+  AND v.cancelled_at IS NULL
+  AND v.period @> sqlc.arg(work_date)::date;
+
+-- name: GetPatternDay :one
+-- The weekday row of a FIXED or FLEXIBLE version. weekday is ISO: 1 is Monday, 7 is Sunday.
+SELECT d.is_day_off,
+       COALESCE(to_char(d.start_time, 'HH24:MI'), '')::text AS start_local,
+       COALESCE(to_char(d.end_time, 'HH24:MI'), '')::text AS end_local,
+       COALESCE(to_char(d.earliest_start, 'HH24:MI'), '')::text AS earliest_start_local,
+       COALESCE(to_char(d.latest_start, 'HH24:MI'), '')::text AS latest_start_local,
+       COALESCE(to_char(d.core_start, 'HH24:MI'), '')::text AS core_start_local,
+       COALESCE(to_char(d.core_end, 'HH24:MI'), '')::text AS core_end_local,
+       COALESCE(d.min_work_minutes, 0)::int AS min_work_minutes,
+       COALESCE((EXTRACT(EPOCH FROM (d.end_time - d.start_time))::int / 60), 0)::int AS fixed_minutes,
+       d.break_minutes::int AS break_minutes,
+       d.break_paid
+FROM schedule_pattern_days d
+WHERE d.version_id = sqlc.arg(version_id)::text
+  AND d.weekday = sqlc.arg(weekday)::smallint;

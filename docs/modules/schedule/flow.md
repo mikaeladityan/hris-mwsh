@@ -69,6 +69,11 @@ flowchart TD
 
 A roster entry (APPROVED or LOCKED) beats the pattern (BR5). The work date is the local start date of the shift (BR7). The reader never writes.
 
+Reader notes (plan T9, README → Notes on rules):
+- The reader reads the roster entry first. One usable entry answers from its shift or day off. More than one usable entry answers SCHEDULE_AMBIGUOUS. No entry falls through to the pattern.
+- FLEXIBLE: the planned window is the core hours (`core_start` to `core_end`); `planned_minutes` is `min_work_minutes`. The Go answer also carries the kind FLEXIBLE and the start range (`earliest_start`, `latest_start`) for `attendance`.
+- The nearest level wins in the order employee, employee type, position, division, location, company. At the division level the nearest ancestor division wins.
+
 ## Bulk fill (BR36)
 
 ```mermaid
