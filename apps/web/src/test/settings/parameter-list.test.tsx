@@ -93,6 +93,23 @@ describe("Parameter list (AC1)", () => {
         expect(screen.getByText("Parameter ditambahkan oleh modul fitur.")).toBeTruthy();
     });
 
+    it("shows no action button in the empty state (ui.md States)", () => {
+        hooks.list = { ...hooks.list, data: page([]) };
+        renderList();
+
+        expect(screen.getByText("Belum ada parameter")).toBeTruthy();
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("link")).toBeNull();
+    });
+
+    it("shows the table skeleton while the list loads (ui.md States)", () => {
+        hooks.list = { ...hooks.list, data: undefined, isLoading: true };
+        renderList();
+
+        expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+        expect(screen.queryByText("Belum ada parameter")).toBeNull();
+    });
+
     it("shows the empty state of a filter with a reset", () => {
         hooks.list = { ...hooks.list, data: page([]) };
         const { onSearchChange } = renderList({ search: "zzz" });

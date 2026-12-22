@@ -221,6 +221,35 @@ describe("Master data list: one list per $list", () => {
     });
 });
 
+describe("Master data list: empty and loading states (ui.md States)", () => {
+    const emptyRegion = (title: string) => screen.getByText(title).parentElement as HTMLElement;
+
+    it("shows the + Tambah action in the empty state when creating is allowed", () => {
+        hooks.items = feed([]);
+        renderList("employee-types", ADMIN);
+
+        fireEvent.click(within(emptyRegion("Belum ada Tipe Karyawan")).getByRole("button", { name: "+ Tambah" }));
+        expect(screen.getByRole("dialog")).toBeTruthy();
+    });
+
+    it("shows no + Tambah action in the empty state of companies without company:access:all", () => {
+        hooks.companies = feed([]);
+        renderList("companies", ADMIN);
+
+        expect(screen.getByText("Belum ada Perusahaan")).toBeTruthy();
+        expect(within(emptyRegion("Belum ada Perusahaan")).queryByRole("button")).toBeNull();
+        expect(screen.queryByRole("button", { name: "+ Tambah" })).toBeNull();
+    });
+
+    it("shows the table skeleton while the list loads", () => {
+        hooks.companies = { ...feed(), isLoading: true, data: undefined };
+        renderList("companies", GROUP_ADMIN);
+
+        expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+        expect(screen.queryByText("Belum ada Perusahaan")).toBeNull();
+    });
+});
+
 describe("Master data list: + Tambah (AC33)", () => {
     it("hides + Tambah on companies without company:access:all", () => {
         renderList("companies", ADMIN);

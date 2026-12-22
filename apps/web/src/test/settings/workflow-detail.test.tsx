@@ -181,6 +181,55 @@ describe("Template list", () => {
         withUser(READER, <TemplateList search={{}} onSearchChange={vi.fn()} />);
         expect(screen.getByText("Template gagal dimuat.")).toBeTruthy();
     });
+
+    it("shows the second line of the empty state, without an action (ui.md States)", () => {
+        hooks.templateList = feed(page([]));
+        withUser(READER, <TemplateList search={{}} onSearchChange={vi.fn()} />);
+
+        expect(screen.getByText("Belum ada template")).toBeTruthy();
+        expect(screen.getByText("Template ditambahkan oleh modul fitur.")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Reset Filter" })).toBeNull();
+    });
+
+    it.each([
+        ["a search", { search: "zzz" }],
+        ["a Jenis filter", { kind: "notification" as const }],
+    ])("shows 'Template tidak ditemukan' with %s, and Reset Filter clears both filters", (_, search) => {
+        hooks.templateList = feed(page([]));
+        const onSearchChange = vi.fn();
+        withUser(READER, <TemplateList search={search} onSearchChange={onSearchChange} />);
+
+        expect(screen.getByText("Template tidak ditemukan")).toBeTruthy();
+        expect(screen.queryByText("Template ditambahkan oleh modul fitur.")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Reset Filter" }));
+        expect(onSearchChange).toHaveBeenCalledWith({ search: undefined, kind: undefined });
+    });
+
+    it("calls refetch from Coba Lagi in the error state", () => {
+        hooks.templateList = { ...feed(), isError: true };
+        withUser(READER, <TemplateList search={{}} onSearchChange={vi.fn()} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(hooks.templateList.refetch).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows the table skeleton while the list loads", () => {
+        hooks.templateList = { ...feed(), isLoading: true };
+        withUser(READER, <TemplateList search={{}} onSearchChange={vi.fn()} />);
+
+        expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+        expect(screen.queryByText("Belum ada template")).toBeNull();
+    });
+});
+
+describe("Workflow list: loading state", () => {
+    it("shows the table skeleton while the list loads", () => {
+        hooks.workflowList = { ...feed(), isLoading: true };
+        withUser(READER, <WorkflowList search={{}} onSearchChange={vi.fn()} />);
+
+        expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+        expect(screen.queryByText("Belum ada workflow")).toBeNull();
+    });
 });
 
 describe("Workflow detail (AC28)", () => {

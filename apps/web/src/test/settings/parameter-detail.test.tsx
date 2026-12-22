@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -226,5 +226,60 @@ describe("Parameter detail", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         expect(hooks.versions.refetch).toHaveBeenCalled();
+    });
+
+    describe("States per screen (ui.md)", () => {
+        const skeletons = () => document.querySelectorAll('[data-slot="skeleton"]').length;
+
+        it("shows the + Tambah Versi action in the empty Versi state for a settings:manage holder", () => {
+            hooks.versions = { ...hooks.versions, data: pageOf([]) };
+            renderDetail(MAKER);
+
+            const empty = screen.getByText("Belum ada versi").parentElement as HTMLElement;
+            expect(within(empty).getByRole("link", { name: /Tambah Versi/ }).getAttribute("href")).toBe(
+                "/system-settings/parameters/$key/versions/new",
+            );
+        });
+
+        it("shows no + Tambah Versi in the empty Versi state for a reader", () => {
+            hooks.versions = { ...hooks.versions, data: pageOf([]) };
+            renderDetail(READER);
+
+            expect(screen.getByText("Belum ada versi")).toBeTruthy();
+            expect(screen.queryByRole("link", { name: /Tambah Versi/ })).toBeNull();
+            expect(screen.queryByRole("button", { name: /Tambah Versi/ })).toBeNull();
+        });
+
+        it("shows the table skeleton while the Versi tab loads", () => {
+            hooks.versions = { ...hooks.versions, data: undefined, isLoading: true };
+            renderDetail(READER);
+
+            expect(skeletons()).toBeGreaterThan(0);
+            expect(screen.queryByText("Belum ada versi")).toBeNull();
+        });
+
+        it("shows the table skeleton while the Riwayat tab loads", () => {
+            hooks.history = { ...hooks.history, data: undefined, isLoading: true };
+            renderDetail(READER, { section: "history" });
+
+            expect(skeletons()).toBeGreaterThan(0);
+            expect(screen.queryByText("Belum ada riwayat perubahan")).toBeNull();
+        });
+
+        it("shows the empty state of the Riwayat tab", () => {
+            hooks.history = { ...hooks.history, data: pageOf([]) };
+            renderDetail(READER, { section: "history" });
+
+            expect(screen.getByText("Belum ada riwayat perubahan")).toBeTruthy();
+        });
+
+        it("shows the error state of the Riwayat tab with Coba Lagi", () => {
+            hooks.history = { ...hooks.history, data: undefined, isError: true };
+            renderDetail(READER, { section: "history" });
+
+            expect(screen.getByText("Riwayat gagal dimuat.")).toBeTruthy();
+            fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+            expect(hooks.history.refetch).toHaveBeenCalled();
+        });
     });
 });
