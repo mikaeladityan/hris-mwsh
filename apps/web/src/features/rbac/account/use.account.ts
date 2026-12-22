@@ -1,13 +1,12 @@
-import { useCallback } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue, useSetAtom, useStore } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
 import type { ApiClientError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
-import { actAsSessionAtom, currentUserAtom } from "@/features/auth/auth.store";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
-import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useSessionCommand, type SessionCommandIdentity, type SessionCommandSlot } from "@/hooks/use-session-command";
 import type {
     QueryRbacAccountDTO,
     RequestRbacAccountCompaniesDTO,
@@ -56,80 +55,28 @@ export interface CompanyAccessCommand {
 }
 /** The account the attempt is for: the slot keeps one attempt, and a dialog of another account cannot send (FS12). */
 type CompanyAccessTarget = { accountId: string };
-/** The identity of the write is the account and the act-as state of the BFF session. */
-type CompanyAccessIdentity = string;
-export type CompanyAccessSlot = CommandAttemptSlot<CompanyAccessCommand, CompanyAccessIdentity, CompanyAccessTarget>;
+export type CompanyAccessSlot = SessionCommandSlot<CompanyAccessCommand, CompanyAccessTarget>;
 
 /** The slot of the company access dialog. Call it in the component that stays mounted while the dialog hides (FS12). */
 export const useCompanyAccessSlot = (): CompanyAccessSlot =>
-    useCommandAttemptSlot<CompanyAccessCommand, CompanyAccessIdentity, CompanyAccessTarget>();
-
-const STALE_AFTER_SAVE_MESSAGE = "Tersimpan, tetapi data terbaru gagal dimuat. Muat ulang halaman.";
+    useCommandAttemptSlot<CompanyAccessCommand, SessionCommandIdentity, CompanyAccessTarget>();
 
 /**
- * Replace the company access list of one account with the shared outcome layer (FS12). It lives here, and not in
- * `settings`, because `rbac` does not import `settings` (FA03). The refresh after the commit never changes the outcome.
+ * Replace the company access list of one account with the shared session command (FS12). The request, the codes, and
+ * the toast are here. `rbac` does not import `settings` (FA03), so the shared part lives in `@/hooks`.
  */
 export function useFormAccountCompanies(slot: CompanyAccessSlot, accountId: string) {
-    const qc = useQueryClient();
-    const store = useStore();
-    const setNotif = useSetAtom(notificationAtom);
-
-    const outcome = useCommandOutcome<CompanyAccessCommand, ResponseRbacAccountCompaniesDTO, CompanyAccessIdentity, CompanyAccessTarget>({
+    return useSessionCommand<CompanyAccessCommand, ResponseRbacAccountCompaniesDTO, CompanyAccessTarget>({
         slot,
         target: { accountId },
         ownsAttempt: (attempt) => attempt.target.accountId === accountId,
         execute: (command, idempotency_key) =>
             accountService.replaceCompanies(command.id, { company_ids: command.company_ids, idempotency_key }),
-        readIdentity: () => `${store.get(currentUserAtom)?.id ?? ""}|${store.get(actAsSessionAtom) ? "act-as" : "own"}`,
         postReplayCodes: COMPANY_ACCESS_POST_REPLAY_CODES,
         releaseCodes: COMPANY_ACCESS_RELEASE_CODES,
-        // The refresh below is the status of the save. Invalidation without a fetch marks every cached read stale.
-        onCommit: () => void qc.invalidateQueries({ queryKey: RBAC_KEYS.account, type: "all", refetchType: "none" }),
-        refreshQueryKeys: () => qc.getQueryCache().findAll({ queryKey: RBAC_KEYS.account, type: "active" }).map((query) => query.queryKey),
-        onRefreshResult: (fresh) => {
-            if (!fresh) setNotif({ title: "Data Belum Terbarui", message: STALE_AFTER_SAVE_MESSAGE });
-        },
+        dependents: [RBAC_KEYS.account],
+        successToast: () => ({ title: "Akses Perusahaan", message: "Akses perusahaan disimpan" }),
     });
-
-    const toast = () => setNotif({ title: "Akses Perusahaan", message: "Akses perusahaan disimpan" });
-    const submit = async (command: CompanyAccessCommand) => {
-        const result = await outcome.submit(command);
-        if (result.sent) toast();
-        return result;
-    };
-    const resend = async () => {
-        const result = await outcome.resend();
-        if (result.sent) toast();
-        return result;
-    };
-
-    // The caller has shown a rejection: let the slot go when the rejection is a confirmed failure.
-    const settle = useCallback((): boolean => {
-        const held = slot.get();
-        return held !== null && outcome.acknowledge(held.key);
-    }, [outcome.acknowledge, slot.get]);
-
-    // "Periksa Data": read the data again, then tell whether it worked. It never changes the attempt.
-    const periksaData = async (): Promise<void> => {
-        const fresh = await outcome.checkData();
-        setNotif({
-            title: "Periksa Data",
-            message: fresh ? "Data terbaru dimuat. Periksa hasilnya sebelum Kirim Ulang." : "Data terbaru gagal dimuat. Coba lagi.",
-        });
-    };
-
-    return {
-        ...outcome,
-        submit,
-        resend,
-        settle,
-        periksaData,
-        /** The dialog is read-only and shows "Kirim Ulang". */
-        uncertain: outcome.status === "uncertain" || outcome.resending,
-        /** The attempt of another account holds the slot, so this dialog cannot send. */
-        lockedByOther: slot.attempt !== null && outcome.attempt === null,
-    };
 }
 
 // ── ACTION ────────────────────────────────────────────────────────────────────
