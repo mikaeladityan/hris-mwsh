@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { RouterContext } from "@/app/__root";
-import { usePageTitle } from "@/components/providers/page-title";
+import { AnnouncementDetail } from "@/features/announcement/components/announcement-detail";
 import { announcementDetailSearch } from "@/features/announcement/announcement.search";
 import { requirePermission } from "@/features/auth/require-permission";
 import { parseListSearch } from "@/lib/list-search";
@@ -14,8 +14,7 @@ export const Route = createFileRoute("/(application)/announcement/$id/")({
   component: AnnouncementDetailRoute,
 });
 
-// Shell only: the detail component of T30 replaces this body.
 function AnnouncementDetailRoute() {
-  usePageTitle("Detail Pengumuman");
-  return null;
+  const { id } = Route.useParams();
+  return <AnnouncementDetail id={id} />;
 }

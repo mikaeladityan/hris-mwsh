@@ -109,6 +109,36 @@ export function useAnnouncementTableState() {
   };
 }
 
+// ── URL state of the detail — the shown version and the recipient table (FD04) ─
+const DETAIL_ROUTE_ID = "/(application)/announcement/$id/";
+const DETAIL_ROUTE_PATH = "/announcement/$id/";
+
+/** Reads and writes `version`, `ack_status`, `ack_page`, and `ack_take`. A filter or version change resets the page. */
+export function useAnnouncementDetailState() {
+  const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
+  const search = useSearch({ from: DETAIL_ROUTE_ID });
+  const patch = useCallback(
+    (next: Partial<QueryAnnouncementDetailDTO>) =>
+      navigate({
+        from: DETAIL_ROUTE_PATH,
+        search: (prev: QueryAnnouncementDetailDTO) => ({ ...prev, ...next }),
+      }),
+    [navigate],
+  );
+
+  const state = useMemo<QueryAnnouncementDetailDTO>(
+    () => ({ version: search.version, ack_status: search.ack_status, ack_page: search.ack_page ?? 1, ack_take: search.ack_take ?? ANNOUNCEMENT_LIST_TAKE }),
+    [search],
+  );
+
+  return {
+    state,
+    setVersion: (version?: number) => patch({ version, ack_page: 1 }),
+    setAckStatus: (ack_status?: QueryAnnouncementDetailDTO["ack_status"]) => patch({ ack_status, ack_page: 1 }),
+    setAckPage: (ack_page: number) => patch({ ack_page }),
+  };
+}
+
 // The helper reads of the form need `announcement:manage` (api.md #14-#16).
 
 /** "Jumlah penerima hari ini". `null` keeps the read idle until the audience is complete. */

@@ -1,4 +1,8 @@
-import type { AnnouncementVersionStatus, ResponseAnnouncementAudienceSummaryDTO } from "@/lib/contract-types";
+import type {
+  AnnouncementVersionStatus,
+  ResponseAnnouncementAudienceSummaryDTO,
+  ResponseAnnouncementRecipientDTO,
+} from "@/lib/contract-types";
 
 // A new status in the contract fails `typecheck` here (FU07). Wording follows `announcement/ui.md`.
 export const ANNOUNCEMENT_STATUS_LABELS: Record<AnnouncementVersionStatus, string> = {
@@ -24,6 +28,17 @@ export const ANNOUNCEMENT_STATUS_STYLES: Record<AnnouncementVersionStatus, strin
 export const ANNOUNCEMENT_LIST_STATUSES = ["DRAFT", "SCHEDULED", "PUBLISHED", "EXPIRED", "ARCHIVED"] as const satisfies readonly AnnouncementVersionStatus[];
 
 export const ALL_COMPANIES_LABEL = "Semua Perusahaan";
+
+/** The employee status in the recipient table. The wording follows `employee/ui.md`; the feature keeps its own copy (no cross-feature import). */
+export const RECIPIENT_EMPLOYEE_STATUS_LABELS: Record<ResponseAnnouncementRecipientDTO["employee_status"], string> = {
+  DRAFT: "Draf",
+  PRE_ONBOARDING: "Pra-Onboarding",
+  ACTIVE: "Aktif",
+  SUSPENDED: "Ditangguhkan",
+  OFFBOARDING: "Offboarding",
+  INACTIVE: "Nonaktif",
+  CANCELLED: "Dibatalkan",
+};
 
 /** The audience in two short lines for the list: the scope (companies) and the detail (filters or listed employees). */
 export function summarizeAudience(audience: ResponseAnnouncementAudienceSummaryDTO): { scope: string; detail: string } {
