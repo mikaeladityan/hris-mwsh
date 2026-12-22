@@ -28,9 +28,19 @@ function historyColumns(unit: string | null): ColumnDef<ResponseSettingsHistoryD
             header: "Berlaku Mulai",
             cell: ({ row }) => <span className="tabular-nums">{row.original.effective_from ? formatCalendarDate(new Date(row.original.effective_from)) : "—"}</span>,
         },
+        {
+            id: "effective_to",
+            header: "Berlaku Sampai",
+            cell: ({ row }) => <span className="tabular-nums">{row.original.effective_to ? formatCalendarDate(new Date(row.original.effective_to)) : "Tanpa batas"}</span>,
+        },
         { id: "reason", header: "Alasan", cell: ({ row }) => <span className="whitespace-normal">{row.original.reason}</span> },
         { id: "maker", header: "Pengaju", cell: ({ row }) => <span>{row.original.maker.name}</span> },
         { id: "checker", header: "Penyetuju", cell: ({ row }) => <span>{row.original.checker?.name ?? "—"}</span> },
+        {
+            id: "decided_at",
+            header: "Diputuskan",
+            cell: ({ row }) => <span className="tabular-nums">{row.original.decided_at ? formatWib(row.original.decided_at) : "—"}</span>,
+        },
     ];
 }
 

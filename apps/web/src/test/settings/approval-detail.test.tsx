@@ -4,6 +4,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { formatWib } from "@/lib/utils";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { ResponseSettingsChangeDetailDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -72,6 +73,23 @@ describe("approval detail (object page with a decision footer)", () => {
         expect(screen.getByText("12 akun")).toBeTruthy();
         const steps = screen.getByRole("table", { name: "Langkah Persetujuan" });
         expect(within(steps).getAllByRole("row")).toHaveLength(3);
+    });
+
+    it("shows the action of the change and the decision time of a step (ui.md Elements, review E1)", () => {
+        const base = changeDetail();
+        const decidedAt = "2026-12-22T03:00:00.000Z";
+        renderDetail(
+            changeDetail({
+                action: "correct",
+                steps: [{ ...base.steps[0]!, status: "approved", decided_by: { id: "u2", name: "Checker Satu" }, decided_at: decidedAt }, base.steps[1]!],
+            }),
+        );
+
+        expect(screen.getByText("Aksi")).toBeTruthy();
+        expect(screen.getByText("Koreksi")).toBeTruthy();
+        const steps = screen.getByRole("table", { name: "Langkah Persetujuan" });
+        expect(within(steps).getByRole("columnheader", { name: "Diputuskan" })).toBeTruthy();
+        expect(within(steps).getByText(formatWib(decidedAt))).toBeTruthy();
     });
 
     it("shows the decision pair in the footer only when can_decide is true", () => {

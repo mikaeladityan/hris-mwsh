@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import type { ResponseSettingsParameterDetailDTO, ResponseSettingsVersionDTO } from "@/lib/contract-types";
+import { formatCalendarDate, formatWib } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 
 const hooks = vi.hoisted(() => ({
@@ -195,6 +196,27 @@ describe("Parameter detail", () => {
 
         expect(screen.getByText("Penyesuaian kebijakan")).toBeTruthy();
         expect(screen.getByText("Buat")).toBeTruthy();
+    });
+
+    it("shows Berlaku Sampai (Tanpa batas when empty) and Diputuskan in the history (ui.md Elements, review E2)", () => {
+        const row = (id: string, effective_to: string | null, decided_at: string | null) => ({
+            id, change_id: null, target_type: "parameter", target_key: "test.max_items", version_id: null,
+            action: "create", scope: { level: "global", id: null, name: "Global", company_name: null },
+            old_value: null, new_value: 8, effective_from: "2027-04-01", effective_to, reason: `alasan-${id}`,
+            maker: { id: "m1", name: "Maker", email: "maker@example.test" },
+            checker: null, created_at: "2026-12-22T01:00:00.000Z", decided_at,
+        });
+        hooks.history = {
+            ...hooks.history,
+            data: { pages: [{ items: [row("h1", null, null), row("h2", "2027-06-30", "2026-12-22T03:00:00.000Z")], page: 1, take: 50, total: 2 }] },
+        };
+        renderDetail(READER, { section: "history" });
+
+        expect(screen.getByRole("columnheader", { name: "Berlaku Sampai" })).toBeTruthy();
+        expect(screen.getByRole("columnheader", { name: "Diputuskan" })).toBeTruthy();
+        expect(screen.getByText("Tanpa batas")).toBeTruthy();
+        expect(screen.getByText(formatCalendarDate(new Date("2027-06-30")))).toBeTruthy();
+        expect(screen.getByText(formatWib("2026-12-22T03:00:00.000Z"))).toBeTruthy();
     });
 
     it("shows the error state of the versions with Coba Lagi", () => {

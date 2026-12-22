@@ -13,7 +13,7 @@ import { FeedError } from "@/features/settings/components/feed-state";
 import { ImpactSummary } from "@/features/settings/components/impact-summary";
 import type { ResponseSettingsChangeDetailDTO } from "@/lib/contract-types";
 import { formatCalendarDate, formatWib } from "@/lib/utils";
-import { formatScope } from "@/features/settings/parameter/parameter.labels";
+import { CHANGE_ACTION_LABELS, formatScope } from "@/features/settings/parameter/parameter.labels";
 import { formatChangeValue } from "../approval-tabs";
 import { CHANGE_STATUS_LABELS, CHANGE_STATUS_STYLES, STEP_STATUS_LABELS, TARGET_TYPE_LABELS } from "../approval.labels";
 import { useApprovalDetail } from "../use.approval";
@@ -70,8 +70,9 @@ export function ApprovalDetail({ changeId }: { changeId: string }) {
                 </Alert>
             )}
 
-            <dl className="grid gap-4 rounded-md border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-5">
+            <dl className="grid gap-4 rounded-md border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-6">
                 <InfoField label="Jenis">{TARGET_TYPE_LABELS[change.target_type]}</InfoField>
+                <InfoField label="Aksi">{CHANGE_ACTION_LABELS[change.action]}</InfoField>
                 <InfoField label="Cakupan">{formatScope(change.scope)}</InfoField>
                 <InfoField label="Berlaku Mulai">{formatCalendarDate(new Date(change.effective_from))}</InfoField>
                 <InfoField label="Pengaju">{change.maker.name}</InfoField>
@@ -130,6 +131,7 @@ function StepsSection({ change }: { change: Detail }) {
                         <TableHead>Penyetuju</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>Diputuskan Oleh</TableHead>
+                        <TableHead>Diputuskan</TableHead>
                         <TableHead>Batas Waktu</TableHead>
                         <TableHead>Catatan</TableHead>
                     </TableRow>
@@ -141,6 +143,7 @@ function StepsSection({ change }: { change: Detail }) {
                             <TableCell className="font-mono text-xs">{step.approver_permission}</TableCell>
                             <TableCell>{STEP_STATUS_LABELS[step.status]}</TableCell>
                             <TableCell>{step.decided_by?.name ?? "—"}</TableCell>
+                            <TableCell className="tabular-nums">{step.decided_at ? formatWib(step.decided_at) : "—"}</TableCell>
                             <TableCell className="tabular-nums">{step.due_at ? formatWib(step.due_at) : "—"}</TableCell>
                             <TableCell className="whitespace-normal">{step.note ?? "—"}</TableCell>
                         </TableRow>
