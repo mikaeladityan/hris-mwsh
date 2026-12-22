@@ -1,6 +1,6 @@
 # Calendar
 
-Status: planned (discovery only; no plan yet)
+Status: planned (design written 2026-12-22; no plan yet)
 Owner modules: backend `apps/api/internal/modules/calendar/`, contract `packages/contract/openapi/paths/calendar.yaml`, form schemas `packages/shared/src/calendar/`, frontend `apps/web/src/features/calendar/`
 Base path: `/api/app/calendar`
 Plans: none yet
@@ -33,7 +33,8 @@ published calendar always needs an approved decision.
   - Daily attendance status that reads the calendar: `attendance` (#24).
   - Companies, locations, location types, and time zones: they stay in `settings` (organization,
     `docs/modules/settings/README.md`). Calendar only references them.
-  - Automatic import of the government decision (SKB 3 Menteri). HR types the days.
+  - ~~Automatic import of the government decision (SKB 3 Menteri). HR types the days.~~ Replaced on 2026-12-22 by the user requirement of `Delta 2026-12-22` (BR23–BR33): the calendar imports the days from an external source.
+  - An outbound call from a request path. Only the sync job calls the source (BR24).
   - Copy of a calendar to another company, an employee-facing "my calendar" screen, and an iCal feed.
 - Affected modules and data: new module `calendar`; `settings` (reference list kind `day_type`, one
   workflow process, template keys; no change to Settings code); `organization` and `settings` locations
@@ -72,6 +73,14 @@ Exists:
   (`apps/api/internal/platform/config/config.go:39`).
 - Permission catalog: `packages/contract/permissions.yaml` (levels `view`, `manage`, `full`; `depends_on`).
 
+- The push sender has an SSRF-safe outbound client: it dials only public addresses, refuses every redirect, and sets request and dial
+  timeouts, with no proxy (`apps/api/internal/platform/push/client.go:77-119`, `ControlPublicOnly`, `RefuseRedirect`, `NewHTTPClient`).
+  It is the precedent for the holiday source client (S21, S23).
+- River periodic jobs are registered in `cmd/worker` with a fixed `ID` (`apps/api/cmd/worker/jobs.go:25-48`; J09). The API process only
+  inserts jobs (J01).
+- Process configuration is read by `caarlos0/env` in `platform/config` (`apps/api/internal/platform/config/config.go:39`); infrastructure
+  values stay there (Settings non-goals). A source host is such a value.
+
 Reuse: `platform/settings` (catalog registry, reader of lists), `platform/rbac` company scope,
 `platform/notify`, `platform/jobs` (River `InsertTx`), `platform/activity`, `db.InTx`,
 `EXCLUDE USING gist` with `daterange` (`00003_settings.sql:178-184`), `platform/placement`.
@@ -82,7 +91,8 @@ one workflow process, and notification template keys through the catalog (data o
 Not found:
 - No calendar, holiday, or day-type table, endpoint, or screen. Search: `rg -i "holiday|calendar|libur"`
   in `apps/` found no feature code. No location group exists (organization non-goal).
-- No shared approval-step engine for feature modules.
+- No shared approval-step engine for feature modules (ADR 0038 adds the small platform package).
+- No holiday source client, snapshot table, or sync job. No outbound HTTP code other than the push sender.
 - Development data: not read (no calendar data exists; a worker does not run `psql`).
 
 Practice (accessed 2026-12-22):
@@ -93,6 +103,15 @@ Practice (accessed 2026-12-22):
 - Practice: Reject overlapping periods per key with `EXCLUDE USING GIST` on a `daterange`. Source: PostgreSQL Range Types, <https://www.postgresql.org/docs/14/rangetypes.html> [Certain]
 - Practice: Define which changes need approval, and let the same person not propose and approve. Source: NIST SP 800-53 r5 CM-3, AC-5, <https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-5/> [Certain]
 - Practice: Make each approval state change atomic; an approval bypass and two approvers in a race are the main abuse cases. Source: CWE-841, <https://cwe.mitre.org/data/definitions/841.html>; PortSwigger, Race conditions, <https://portswigger.net/web-security/race-conditions> [Certain]
+
+Practice for the holiday source (accessed 2026-12-22; web search only, no source was downloaded or called):
+- Practice: The official source is the SKB 3 Menteri (Menaker, Menag, MenPANRB). It is signed in the year before. The 2026 SKB (number 1497/2025, 2/2025, 5/2025) has 17 national holidays and 8 collective leave days. The 2027 SKB is out (September 2026). It is published as news pages and documents, not as an API. Source: Setneg, <https://setneg.go.id/baca/index/inilah_skb_3_menteri_libur_nasional_dan_cuti_bersama_2026>, <https://setneg.go.id/baca/index/inilah_skb_3_menteri_libur_nasional_dan_cuti_bersama_2027>; MenPANRB, <https://www.menpan.go.id/site/berita-terkini/penetapan-libur-nasional-dan-cuti-bersama-2026-menteri-panrb-permudah-perencanaan-kegiatan-dan-layanan-masyarakat> [Certain that the decree exists and when; the two press sources of 2027 differ on the count of national holidays (17 or 18), so a count is never a hard check]
+- Practice: The decree marks cuti bersama apart from national holidays. A national holiday is a day off by decree. Cuti bersama counts as annual leave for the private sector. Source: Katadata, <https://katadata.co.id/berita/industri/6aaa599202c89/skb-libur-dan-cuti-bersama-2027-terbit-menaker-beberkan-hak-pekerja>; Antara, <https://m.antaranews.com/amp/berita/4527325/kemnaker-ungkap-aturan-soal-libur-dan-cuti-bersama> [Likely]. Consequence: the adapter maps the two kinds to two day types (BR23).
+- Practice: Community JSON APIs exist: `radyakaze/api-hari-libur` (libur.deno.dev; MIT by the ecosyste.ms index; last push November 2023, so it can be stale), `gerinsp/dayoff-API` (last push January 2025), `ilramdhan/holidayapi` (Go, reads the SKB). They have no SLA. The licence must be read from each LICENSE file. Source: <https://awesome.ecosyste.ms/projects/github.com%2Fradyakaze%2Fapi-hari-libur>, <https://repos.ecosyste.ms/hosts/GitHub/repositories/gerinsp%2Fdayoff-API>, <https://awesome.ecosyste.ms/projects/github.com%2Filramdhan%2Fholidayapi> [Likely: index pages; live status not checked]. Consequence: a snapshot in the database and a CSV fallback (BR24, BR31); a plan task probes the real API response before the adapter is built (L578).
+- Practice: The Google Calendar Indonesia public holiday feed takes its data from timeanddate.com. The terms of that feed were not found. Source: Google Blog, <https://blog.google/products-and-platforms/products/workspace/google-calendar-changes-cultural-moments/> [Likely]. Consequence: not used.
+- Practice: A mid-year change of the SKB was not found for 2026. The history of other years is not verified [Guessing]. A weekly sync plus a manual action covers a revision (user, Q2).
+- Practice: Treat third-party responses as untrusted: validate the shape, set a timeout and a size cap, and re-check any value that changes money or status. Source: this repo, S23 (`.agents/skills/backend-dev-flow/references/rules.md`); OWASP API Security Top 10:2023 API10 Unsafe Consumption of APIs, <https://owasp.org/API-Security/editions/2023/en/0xaa-unsafe-consumption-of-apis/> [Certain]. Consequence: the sync only proposes a change request; a human approves it (BR25, user Q4 = 1).
+- Practice: An outbound fetch of a URL that comes from configuration or a user needs a host allowlist and a block of private addresses. Source: OWASP SSRF Prevention Cheat Sheet, <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html>; this repo, S21 [Certain]. Consequence: BR30.
 
 Overlap decisions (with `settings` and `organization`):
 
@@ -121,6 +140,8 @@ Keys follow `docs/modules/rbac/README.md` levels (L243). The key names are a pro
 | Calendar approver (for example the board) | Decide a step of a change request | `calendar:approve` (full; depends on `calendar:read`). The workflow names the key of each step, so a deployment can set another key | Same | planned |
 | Master data administrator | Manage the list `day_type` | `master-data:manage` (existing) | As Settings | planned |
 | Settings maker, checker | Change the workflow version of `calendar.change_approval` | `settings:manage`, `settings:approve` (existing) | As Settings | planned |
+| Calendar maker (HR) | Also press "Sinkronkan" and upload the SKB CSV (BR24, BR31) | `calendar:manage` | The run is global; the requests it creates go to the calendars of the actor's companies only (BR25) | planned |
+| Worker (River) | Run the weekly sync and the manual sync, expire requests, escalate steps | n/a | n/a | planned |
 | Feature module (code) | Read the day entries of a date for a location and employee type | none (in-process reader) | n/a | planned |
 
 A system position passes every permission check. Do not use it to show a 403 or a hidden control.
@@ -135,6 +156,8 @@ In scope:
 - The reader for other modules (BR12–BR14).
 - Company scope, permission keys, activity log (BR16, BR20).
 - A list screen of calendars and a month view, a change request form, an approval list (design decides the screens).
+
+- Holiday source (user 2026-12-22): the snapshot, the weekly sync, the manual "Sinkronkan", the CSV fallback, the override beside the source value, the half day, the kill switch, and the failure state (BR23–BR33).
 
 Out of scope: see Problem and impact → Non-goals.
 
@@ -169,6 +192,21 @@ IANA time zone. A day "has begun" at a location when its local date has reached 
 | BR21 | The day type list, the workflow process, and the template keys are in the Settings catalog or seed. The code holds no list of holidays and no approver. The only fixed values are the invariants: the effect enum, the status enum, and the rules above. | Issue #33 AC; user decision "no hardcode" | catalog seed + archtest | planned |
 | BR22 | A change request holds at least one item and at most 100 items. | [Guessing] (a year of national holidays and collective leave is under 40 dates; the cap bounds one request) | service | planned |
 
+Delta 2026-12-22 (user requirement "Indonesian holiday API with overrides", with design round 2). BR23–BR33 are new. They extend, and do not replace, BR1–BR22: BR4 (every entry change is an item of an approved request) holds for the sync and for every override (Q4 = 1). The effect HALF (BR28) extends the enum of BR2 and the reader of BR13. "Item action CHANGE" (BR26) is a fourth action next to add, move, and remove (BR4, BR9).
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR23 | The calendar takes national holidays and cuti bersama of a year from an external source, so HR does not type them each year. The adapter maps a "national holiday" of the source to the day type `HOLIDAY_NATIONAL` and a "cuti bersama" to `COLLECTIVE_LEAVE`; both have the effect OFF. A source day with another kind, or a date outside the synced year, is refused (BR30). | User 2026-12-22 (requirement 1); SKB 3 Menteri | adapter + service | planned |
+| BR24 | The result of each successful run is stored in the database as a source snapshot: one row per date and kind, with the source name and the run id and time. The calendar and every other module read the database only and never call the source in a request. When the source is down or the sync is off, the last snapshot stays in use. Only the weekly sync job and the manual "Sinkronkan" action call the source, and both run in the worker. | User 2026-12-22 (answer to Q1) | DB + job | planned |
+| BR25 | After a successful run, the sync compares the snapshot with the live source-origin entries of each calendar that follows the source (BR32). For each such calendar with a difference, the sync creates one change request. The request has the origin SYNC, no maker account, and items: ADD (a source day without an entry), REMOVE (a source-origin entry that the source no longer lists), and CHANGE (the source name or kind changed). It follows BR6 to BR10 like a manual request: it applies only after the approval of its workflow. The sync never writes an entry itself. | User 2026-12-22 (answer to Q4 = 1); S23; BR4 | job + service | planned |
+| BR26 | Every date stays adjustable after the import. HR adds a holiday (ADD), cancels an imported holiday so that the day is a workday (REMOVE), moves a day (MOVE), and changes a day (CHANGE: effect, day type, name, employee types, or half-day hours), all as items of a request with an approval (BR4). An entry keeps its source value (source date, source name, source kind) next to the effective value; a replacement entry copies the source value of the entry that it replaces. The change request names who proposed and who decided, and when. | User 2026-12-22 (requirement 2); BR4 | service + DB | planned |
+| BR27 | A sync never overwrites an override. For a date where a calendar has a live entry with the origin MANUAL, or has a cancelled source-origin entry that a manual request cancelled, the sync creates no item and counts the date as skipped (`skipped_overrides` of the run). A later source change on such a date is shown to HR beside the override and is not applied. | User 2026-12-22 (requirement 2: "an adjustment must survive the next sync") | job + service | planned |
+| BR28 | An entry has the effect OFF, WORK, or HALF. HALF is a working day with limited hours. It needs a work-from time, a work-until time, or both, in the local time of the location. When both exist, from is before until. OFF and WORK have no time. The calendar states only these bounds. The shift, the break, and any pay rule belong to `schedule` (#32), which intersects the bounds with the shift of the employee. | User 2026-12-22 (answer to Q3 = 1) | DB CHECK + service | planned |
+| BR29 | The sync has a kill switch: the Settings parameter `calendar.sync.enabled` (global, boolean). When it is false, the periodic job exits with the run status SKIPPED and makes no call, and the manual action answers 409 `SYNC_DISABLED`. The weekly job runs on Monday at 03:00 in `BUSINESS_TIME_ZONE`. The years that a run fetches are the current year and the next years up to the Settings parameter `calendar.sync.years_ahead` (seed 1). | User 2026-12-22 (answer to Q2 = 1; kill switch); no hardcode | job + Settings | planned |
+| BR30 | The source client is limited. The host comes only from the process configuration, never from a user or a request. The scheme is https and the host must be a public address. The client refuses a redirect, sets a timeout, and caps the response size. The adapter checks the shape of the response: every date is in a requested year and the number of days is at most 100 per year. A response that fails any check makes the run FAILED and writes no snapshot row. | User 2026-12-22 (allowlisted host, timeout); S21; S23 | platform client + adapter | planned |
+| BR31 | HR can upload the SKB as a CSV file when the API is down or stale. The upload runs the same checks as BR30 and the same mapping as BR23. A valid file is stored as a successful run of the kind CSV and goes on as in BR25. An invalid file stores nothing and answers 422 with the line numbers. | User 2026-12-22 (answer to Q1: CSV fallback) | service | planned |
+| BR32 | A calendar has the flag "follows the source" (default false). Only a calendar with the flag receives the requests of BR25. HR sets the flag with `calendar:manage`. | User 2026-12-22 (the sync must not touch a calendar that does not want it; one source serves many companies) | service | planned |
+| BR33 | Each run (SCHEDULE or MANUAL, kind API or CSV) stores its status (QUEUED, RUNNING, SUCCEEDED, FAILED, SKIPPED), start and end time, a short error code, the counts (days read, requests created, dates skipped for an override, dates skipped for a begun date), and who started it. The screen shows the last success and the last failure. At most one run is QUEUED or RUNNING at a time; a second manual action answers 409 `SYNC_RUNNING`. | User 2026-12-22 (failure state); S15 | DB partial unique + job | planned |
 ## Acceptance criteria
 
 QA runs each row as a black-box case; the automated test covers it as well.
@@ -207,9 +245,34 @@ QA runs each row as a black-box case; the automated test covers it as well.
 | AC30 | BR19 | Given two submits with the same idempotency key and body, when both run, then one request exists. | - | test |
 | AC31 | BR20 | Given any mutation, when it commits, then one activity log line exists in the same transaction. | - | test |
 | AC32 | BR21 | Given an empty database after the catalog sync, when the code is searched for holiday dates, then none are found, and the day types and the workflow come from seed data. | - | archtest + test |
-| AC33 | BR22 | Given a request with 101 items, when HR submits, then 422. | - | test |
+| AC33 | BR22 | Given a request with 101 items, when HR submits, then 422. | `/calendar/changes/new` | test |
 
-QA scope: report needed: black box AC1–AC33, white box BR1–BR22. `feature-plan` copies this line into `Execution Context`.
+Delta 2026-12-22 (user requirement, source "user 2026-12-22"). AC34–AC53 are new.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC34 | BR23 | Given the source lists 2027-03-11 as a national holiday and 2027-03-12 as cuti bersama, when a run succeeds, then the snapshot has two rows with the two kinds, and the proposed items use the day types `HOLIDAY_NATIONAL` and `COLLECTIVE_LEAVE`, both with the effect OFF. | `/calendar/source` | adapter test |
+| AC35 | BR24 | Given a successful snapshot of 2027, an approved entry for 2027-03-11, and a source that fails every call, when a feature asks the reader for 2027-03-11, then the answer comes from the database and no HTTP call is made. | - | test |
+| AC36 | BR24 | Given the request paths (reader, entry list, submit, approve), when they run with an HTTP client that fails on any call, then no call happens; the only caller of the source client is the sync worker. | - | archtest + test |
+| AC37 | BR25, BR32 | Given calendar K1 follows the source and K2 does not, and a new snapshot has a day that K1 lacks, when the run succeeds, then K1 has exactly one pending request with one ADD item, the origin SYNC, and no maker account; K2 has none. | `/calendar/changes` | test |
+| AC38 | BR25 | Given the request of AC37, when its last step approves, then the entry is live with the origin SOURCE and holds its source date, name, and kind. | `/calendar/changes/[id]` | test |
+| AC39 | BR25 | Given K1 has a live source entry for 2027-03-12 and the next snapshot no longer lists it, when the run succeeds, then K1 gets one REMOVE item for that entry; given K1 equals the snapshot, then the run creates no request. | - | test |
+| AC40 | BR26, BR27 | Given HR cancelled the imported holiday 2027-03-11 by an approved REMOVE, when the next weekly run lists 2027-03-11 again, then it creates no item, the entry stays cancelled, and the run shows `skipped_overrides` = 1. | `/calendar/source` | test |
+| AC41 | BR26 | Given the imported holiday 2027-03-11, when HR submits a CHANGE to the effect HALF with work-until 12:00 and the request is approved, then the effective entry is HALF until 12:00 and the day view shows the source value ("Libur Nasional") beside it with the proposer, the decider, and the time. | `/calendar/$id` | test |
+| AC42 | BR26, BR27 | Given HR added a holiday on 2027-05-14 by an approved ADD (origin MANUAL), when the next run lists a different set of source days, then no item touches 2027-05-14. | - | test |
+| AC43 | BR28 | Given an item with effect HALF and no time, or OFF with a time, or work-from 13:00 with work-until 12:00, when HR submits, then 422. | `/calendar/changes/new` | test |
+| AC44 | BR28 | Given an approved HALF entry with work-until 12:00 at a WITA location, when a feature asks for that date, then the reader returns effect HALF, work-until 12:00, and no shift data. | - | test |
+| AC45 | BR29 | Given `calendar.sync.enabled` is false, when the weekly job fires, then the run is SKIPPED and no call is made; when HR presses "Sinkronkan", then 409 `SYNC_DISABLED`. | `/calendar/source` | job test + test |
+| AC46 | BR29 | Given the weekly schedule, when it is Monday 03:00 in `Asia/Jakarta`, then one run starts; a second trigger in the same minute makes no second run. | - | job test |
+| AC47 | BR30 | Given the configured source host resolves to a private address, or the source answers a redirect to another host, when a run calls it, then the run is FAILED with a short code and writes no snapshot row. | - | adapter test |
+| AC48 | BR30 | Given a response with a date in 2031 when 2027 and 2028 were requested, or 101 days in one year, or a body above the size cap, when the adapter checks it, then the run is FAILED and the snapshot is unchanged. | - | adapter test |
+| AC49 | BR31 | Given a valid SKB CSV, when HR uploads it, then a SUCCEEDED run of kind CSV exists and requests follow as in AC37; given a CSV with a bad date on line 3, then 422 names line 3 and nothing is stored. | `/calendar/source` | test |
+| AC50 | BR32 | Given calendar K2 does not follow the source, when HR sets its flag, then the next run proposes a request for K2 and not before. | `/calendar/$id` | test |
+| AC51 | BR33 | Given a run is QUEUED or RUNNING, when HR presses "Sinkronkan" again, then 409 `SYNC_RUNNING`. | `/calendar/source` | test |
+| AC52 | BR33 | Given the source answers 500, when the run ends, then it is FAILED with an error code, the last snapshot stays in use, and the screen shows the last success and the last failure. | `/calendar/source` | job test |
+| AC53 | BR8, BR25 | Given a source difference on a date that has begun at a location of the company, when the run succeeds, then no item is created for it and the run counts it in `skipped_past`. | - | test |
+
+QA scope: report needed: black box AC1–AC53, white box BR1–BR33. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -224,6 +287,26 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | AB5 | Rewrite of history | A request that moves a day that has begun | 422 | BR8 | AC13, AC25 | planned |
 | AB6 | Stale approval | Approval after the item date began | 409 `CHANGE_EXPIRED`, nothing applies | BR8 | AC14 | planned |
 | AB7 | Partial apply | One item of a request fails at approval | None applies | BR9 | AC15 | planned |
+| AB8 | Poisoned source | The source API (or a hijacked host) lists a day that does not exist | Only a pending request exists; nothing applies without the approval of the workflow | S23, BR25 | AC37, AC38 | planned |
+| AB9 | Server-side request forgery | An actor tries to set the source URL, or the source redirects to an internal address | No input sets the host; private addresses and redirects are refused | S21, BR30 | AC47 | planned |
+| AB10 | Sync flood | A client presses "Sinkronkan" in a loop | One active run; the next answers 409; the endpoint is rate limited | S15, BR33 | AC51 | planned |
+| AB11 | Oversized or malformed file | An upload of a huge CSV or one with a formula or a bad date | 413 or 422; nothing stored | S06, BR31 | AC49 | planned |
+| AB12 | Override wiped by a sync | A sync tries to re-add a day that HR cancelled | No item is created; the entry stays | BR27 | AC40, AC42 | planned |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D11 | Calendars: deactivate. Entries, items, requests, assignments, runs, and snapshot rows: never delete | History (BR2, BR9, BR14); the volume is small (under 100 entries per calendar per year, about 30 snapshot rows per run) |
+| D10, FD04 | `/calendar` and `/calendar/changes` are paged lists (user, design round 1, Q1 and Q2). Lists inside the detail page show in full | User; precedent `organization/ui.md` |
+| D12, D13, D14 | Request and step transitions are conditional updates; BR10 is a service re-check under a calendar lock plus a partial unique index for the same scope | The ALL-types versus one-type overlap cannot be one DB constraint |
+| J01, J02, J09 | The manual "Sinkronkan" inserts a River job with the run row in one transaction; the weekly run is a periodic job with a fixed ID | The API never calls the source (BR24) |
+| S01 | `calendar:read`, `calendar:manage`, `calendar:approve` guard the routes; the step key is checked in the service | The step key comes from the workflow |
+| S11 | Submit of a change request has an `idempotency_key` | It starts a document with approvals (BR19) |
+| S15 | `POST /source/runs` is rate limited and allows one active run | BR33 |
+| S21, S23 | The source host is process configuration; the client reuses the pattern of `platform/push` | BR30 |
+| H06 | The API is new: additive only; no breaking change | New module |
+| S02 | The sync worker writes one activity log line per run and per created request, with the system as the actor | BR20 |
 
 ## Coverage
 
@@ -235,13 +318,13 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | C4 | Rules and examples | Clear | BR1–BR22, AC1–AC33 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR1, BR2, BR9 (nothing is deleted; D11); retention: Decision A4 |
 | C6 | States and transitions | Clear | Request: pending → approved, rejected, expired, cancelled (BR7, BR8). Entry: live, cancelled |
-| C7 | UX flow and list mode | Partial | Screens go to `ui.md` in `feature-design`. List mode per screen: ask in design (`AGENTS.md` → Open decisions) |
+| C7 | UX flow and list mode | Clear | [`ui.md`](ui.md); list modes: user, design round 1 (Q1, Q2) |
 | C8 | Edge, failure, abuse cases | Clear | AB1–AB7; time zone edge AC13 |
-| C9 | Integrations and background work | Clear | BR17, BR18 (River job, notify). No external system |
+| C9 | Integrations and background work | Clear | BR17, BR18, BR23–BR33 (River jobs, notify, one external holiday source with a snapshot, a kill switch, and a failure state; J01–J03) |
 | C10 | Non-functional, privacy, compliance | Clear | No personal data in the module. Audit BR20. Volume: under 40 dates per company per year |
 | C11 | Impact on modules and contract | Clear | `Codebase findings` → Affected; new OpenAPI paths and keys come in design |
 | C12 | Terminology | Partial | New terms (Kalender, Entri hari, Perubahan kalender, Penunjukan kalender) go to `docs/product-context.md` in a plan task |
-| C13 | Completion signal | Clear | AC1–AC33 |
+| C13 | Completion signal | Clear | AC1–AC53 |
 
 ## Clarifications
 
@@ -260,6 +343,17 @@ Round 1 was answered by the user on 2026-12-22: option 1 for Q1, Q2, and Q3. Rou
 - Decision A6 (user decision 2026-12-22, round 2): the cap of 100 items per request (BR22) and the rule that a date "has begun" at any active location of the company are copied from the Settings pattern. [Guessing for 100]
 - Decision A7 (user decision 2026-12-22, round 2): no employee-facing view of the calendar in this job; schedule and attendance screens will show holidays.
 
+### Design session 2026-12-22
+
+- Design round 1 (Q1–Q2 of this session) → A: `/calendar` is a paged list, page size 20; `/calendar/changes` is a paged worklist, page size 25 (user, 2026-12-22). The acknowledgement answer (Q4 of the session) belongs to `privacy-notice`.
+- User requirement 2026-12-22 (the orchestrator relayed it): the calendar uses an external Indonesian holiday source and HR can still adjust every date (BR23–BR33, AC34–AC53).
+- Design round 2: source → API JSON adapter (host from the environment) with a CSV of the SKB as the fallback, and the API result stored as a snapshot in the database, so the calendar and attendance always read the database and never call the API in a request; when the API is down, the last snapshot stays; outbound calls only from the weekly job and the manual "Sinkronkan" (user, 2026-12-22). Cadence → weekly, Monday early morning in the business time zone, plus the button (user). Half day → effect HALF with work-from and/or work-until (user). Path of changes → every sync proposal and every override is a change request with approval (user, Q4 = 1); BR4 and AC6 do not change.
+- Decision (agent, `ARC`, no rule change): the flag "follows the source" (BR32) and the run record (BR33) are needed so that one national source serves several companies without touching a calendar that does not want it. The kill switch and the sync years are Settings parameters (BR29); the host is process configuration (BR30), because a URL is infrastructure and not a business value (Settings non-goals).
+- Decision (agent, `ARC`): `calendar:manage` runs the manual sync and the CSV upload; no new permission key. The run list is readable with `calendar:read`.
+- Decision (agent, `ARC`): the half day is stored as bounds of local time only. The real source API shape is unknown to this design: a plan task probes it before the adapter is built (L578). The adapter port isolates the shape.
+- ASSUMPTION A8: the default source in the first deployment is `libur.deno.dev` or an equivalent community JSON API, set in the environment; its licence and availability are checked in the plan probe. If the probe fails, the first deployment uses the CSV path (BR31). [Guessing]
+- ASSUMPTION A9: the sync fetches the current year and one year ahead (`calendar.sync.years_ahead` seed 1) and runs on Monday 03:00 `BUSINESS_TIME_ZONE`. [Guessing for 03:00 and the seed]
+
 Dependencies on the parallel pipelines (not designed here):
 - `feature/company-access-scope` (user, rbac, activity-log): the activity log lines of calendar hold no personal data, so no blocker. Company filtering of log rows lands there.
 - `feature/employee-import` (employee): no dependency. Calendar reads the placement of an existing employee only.
@@ -274,6 +368,8 @@ SA hand-off (2026-12-22, solo mode):
 - Self-review SA: every BR has an AC; each rejecting rule has a negative AC; the time zone edge has a number check (AC13: 2026-12-24 23:30 WIB is 2026-12-25 00:30 WITA); coverage C7 and C12 stay Partial by design (screens and terms are written in design).
 - Open items for `ARC`: the place and shape of the shared approval-step package (one design for `calendar` and `privacy-notice`); the permission key names and levels (Decision A5); the exclusion that enforces BR10 for employee-type targets.
 - SA executor: claude:sonnet (this session).
+
+Ready delta (2026-12-22): the user added the requirement "Indonesian holiday API with overrides" after the Ready stop, and answered design round 2. BR23–BR33 and AC34–AC53 are new; BR1–BR22 and AC1–AC33 are unchanged. The orchestrator asks the user for the Ready of the delta in the start bundle.
 
 ## Open questions
 

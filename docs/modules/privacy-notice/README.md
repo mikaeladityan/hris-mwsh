@@ -1,6 +1,6 @@
 # Privacy notice
 
-Status: planned (discovery only; no plan yet)
+Status: planned (design written 2026-12-22; no plan yet)
 Owner modules: backend `apps/api/internal/modules/privacynotice/`, contract `packages/contract/openapi/paths/privacy-notice.yaml`, form schemas `packages/shared/src/privacy-notice/`, frontend `apps/web/src/features/privacy-notice/`
 Base path: `/api/app/privacy-notice`
 Plans: none yet
@@ -178,12 +178,12 @@ A "business date" is passed by the caller (as in Settings).
 | AC15 | BR10, BR11 | Given an employee acknowledged version 2, version 4 (material) is published, and D = 0, when the reader asks on the day of publish, then compliant = no and the required version is 4. | - | test |
 | AC16 | BR11 | Given D = 7, version 4 is published on 2027-03-01, and the employee acknowledged version 2, when the reader asks on 2027-03-07, then compliant; on 2027-03-08, then not compliant. | - | test |
 | AC17 | BR11 | Given D = 7 and an employee with no acknowledgement at all (new hire), when version 4 is required, then not compliant on the first day. | - | test |
-| AC18 | BR12 | Given HR holds `privacy-notice:manage`, when it sends an acknowledgement with the id of another employee, then no such input exists (422 for an unknown field) and no row is created. | - | test |
-| AC19 | BR12 | Given an act-as session of an account with an employee, when it acknowledges, then 403 and no row. | - | test |
-| AC20 | BR12 | Given an account without an employee, when it acknowledges, then 404. | - | test |
+| AC18 | BR12 | Given HR holds `privacy-notice:manage`, when it sends an acknowledgement with the id of another employee, then no such input exists (422 for an unknown field) and no row is created. | `/me/privacy-notice` | test |
+| AC19 | BR12 | Given an act-as session of an account with an employee, when it acknowledges, then 403 and no row. | `/me/privacy-notice` | test |
+| AC20 | BR12 | Given an account without an employee, when it acknowledges, then 404. | `/me/privacy-notice` | test |
 | AC21 | BR13 | Given the current version is 4, when an employee acknowledges version 3, then 409 `VERSION_NOT_CURRENT` and the body names version 4. | `/me/privacy-notice` | test |
 | AC22 | BR13 | Given the right version id and a wrong hash, when the employee acknowledges, then 409. | - | test |
-| AC23 | BR14 | Given an acknowledgement exists, when the employee sends it again, then the same row returns and the row count stays 1. | - | test |
+| AC23 | BR14 | Given an acknowledgement exists, when the employee sends it again, then the same row returns and the row count stays 1. | `/me/privacy-notice` | test |
 | AC24 | BR14 | Given an acknowledgement row, when any update or delete is tried, then refused. | - | DB test |
 | AC25 | BR15 | Given no version is published, when the reader asks, then required = no. | - | test |
 | AC26 | BR15 | Given version 4 is required and not acknowledged, when attendance asks, then compliant = no with version id 4 (the refusal of normal attendance is tested in the `attendance` job). | - | test |
@@ -250,6 +250,29 @@ Round 1 was answered by the user on 2026-12-22: option 1 for Q2, Q4, and Q5. Rou
 - Decision A7 (user decision 2026-12-22, round 2): one workflow version for all companies; a per-company workflow version is not used for notices. → BR3.
 - Decision A8 (user decision 2026-12-22, round 2): the published date for the grace period uses `BUSINESS_TIME_ZONE`, not the time zone of the location. → BR11.
 
+### Design session 2026-12-22
+
+- Design round 1 (user, 2026-12-22, option 1 for all four): list modes are paged (version list 20); the acknowledgement lives at `/me/privacy-notice` with its logic in `platform/privacynotice`, S01 unchanged. This closes Decision A5: routes `GET /api/app/me/privacy-notice` and `POST /api/app/me/privacy-notice/acknowledgements` sit in `modules/me`.
+- ARC decisions (ADR 0038): step instances stay in `privacy_notice_steps`; the shared package is `platform/approval`; the readers are `platform/privacynotice` and `platform/calendar`.
+- Design decision: `version_no` is assigned at the first submit by a counter row. A draft shows "Draf". Reason: BR1 says the number grows by one, and a deleted draft must leave no gap. A never-submitted draft can be deleted. No BR or AC changes.
+- Design decision: the approve and reject routes use `RequireAnyPerm(review:security, review:legal, approve)` and the service checks the key of the current step. The author gets 403 `SELF_APPROVAL` (AC4).
+- Design decision: the first value of `privacy_notice.material_categories` makes it a non-sensitive parameter; Settings BR14 forbids a first value on a sensitive key. ARC confirms in the plan.
+- Open for the plan: the migration numbers, the lock namespace numbers, and the review-step time limit of 72 hours [Guessing].
+
+## SOP decisions
+
+| Rule | Decision |
+|---|---|
+| D10, FD04 | The version list is paged, 20 rows. Steps and history are full lists. |
+| D11 | No soft-delete flag. Only a never-submitted draft is deleted. Published versions, decisions, and acknowledgements are never deleted. |
+| D12–D14 | Step decision, edit, and submit use conditional updates. Acknowledge uses `ON CONFLICT DO NOTHING`. |
+| J01, J02 | The API inserts jobs only. The publish fan-out and the escalation run in `cmd/worker`. A job that must commit with its data uses `InsertTx`. |
+| S01, S05 | Admin routes chain the four layers. The two self-service routes are in `modules/me`, own employee only. |
+| S02 | Every mutation writes a log line. An acknowledgement line holds the employee number and the version number only. |
+| S11 | Submit has `idempotency_key` and `request_hash`. |
+| S15 | The acknowledgement route uses the default rate limit. |
+| H06 | The body is plain text, escaped on output, and never logged. |
+
 Dependencies on the parallel pipelines (not designed here):
 - `feature/company-access-scope` (user, rbac, activity-log): activity log lines hold the employee number and the version number only (BR19). Company filtering of log rows lands there.
 - `feature/employee-import` (employee): an imported employee has no acknowledgement and so is required at once (BR11, AC17). The reader needs no import change. No other dependency.
@@ -268,5 +291,5 @@ SA hand-off (2026-12-22, solo mode):
 
 ## Open questions
 
-- The place of the self-service routes (`me` or a new archtest exception) — owner: ARC (feature-design), blocks: plan.
+- None blocks the plan. The place of the self-service routes is decided (`modules/me`, design round 1).
 - The owner of Legal/Compliance (OD-012) — owner: the board (business), blocks: production publish, not the design.

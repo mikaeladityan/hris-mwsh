@@ -410,6 +410,29 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 | `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
 | `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
 
+## Delta: calendar and privacy-notice
+
+Status: `planned`. Source: [`calendar`](../calendar/README.md) BR23–BR33 and [`privacy-notice`](../privacy-notice/README.md) BR3, BR6, BR11, BR21. Settings gets data only. No Settings code, table, or route changes. The plan names the seed migration.
+
+| Item | Delta |
+|---|---|
+| Reference list kinds | `day_type` (seed: `HOLIDAY_NATIONAL` "Libur Nasional", `COLLECTIVE_LEAVE` "Cuti Bersama", `HOLIDAY_LOCAL` "Libur Daerah", `HOLIDAY_COMPANY` "Libur Perusahaan", `MALL_CLOSURE` "Libur Mall", `SUBSTITUTE_WORKDAY` "Hari Kerja Pengganti"); `privacy_change_category` (seed: `NEW_DATA_CATEGORY`, `NEW_PURPOSE`, `NEW_RECIPIENT`, `LONGER_RETENTION`, `NEW_COLLECTION_METHOD`, `WORDING_ONLY`, `CONTACT_UPDATE`) |
+| Master data `$list` | Two new URL values: `day-types` and `privacy-change-categories`. Their kind names use underscores |
+| Workflow processes | `calendar.change_approval` (approver key `calendar:approve`; one first step; time limit 72 hours [Guessing]; escalation key `company:access:all`); `privacy_notice.publication` (approver keys `privacy-notice:review:security`, `privacy-notice:review:legal`, `privacy-notice:approve`; three first steps; 72 hours [Guessing]; escalation key `company:access:all`) |
+| Notification templates | One template key per event of each module (submitted, step decision, rejected, published, escalated). Allowed placeholders follow the existing pending-change templates: `maker_name`, `subject`, `step_order`, `decision`, `checker_name` |
+| Reader | None changes. The new modules read through `platform/settings` `Reader.Resolve` |
+
+New parameter keys (global scope level only, no approval flow):
+
+| Key | Owner module | Value type | Schema (limits) | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|
+| `calendar.sync.enabled` | `calendar` | boolean | true or false | no | true | planned |
+| `calendar.sync.years_ahead` | `calendar` | integer, unit years | 0 to 2 | no | 1 | planned |
+| `privacy_notice.material_categories` | `privacy-notice` | object | `{"codes": [string], unique}`; each code is an active item of `privacy_change_category` | no | the first five seed categories [Guessing] | planned |
+| `privacy_notice.ack_grace_days` | `privacy-notice` | integer, unit days | 0 to 90 | no | 0 | planned |
+
+`privacy_notice.material_categories` is non-sensitive on purpose: a sensitive key cannot have a first value (BR14). ARC confirms in the plan. The outbound host of the holiday source is process configuration, not a Settings parameter (calendar BR30): a user must never set a URL.
+
 ## Open questions
 
 - None.

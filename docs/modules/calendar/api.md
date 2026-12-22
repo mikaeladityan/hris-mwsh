@@ -1,0 +1,142 @@
+# Calendar — API
+
+Base path: `/api/app/calendar`. The browser never calls it; the BFF does (ADR 0033).
+Every item is `planned`. The wire contract is the OpenAPI spec in `packages/contract/openapi/` (ADR 0032). This file is the design input for the contract lock. Rules: [README](README.md). Fields: [data.md](data.md). Screens: [ui.md](ui.md).
+
+## Conventions
+
+- Every route chains Authenticate → RequireActive → RequirePerm → Validate (S01). A mutating route also writes the activity log (S02).
+- Success: `httpx.WriteSuccess`. Error: `*httpx.AppError` with the codes of the table at the end.
+- A company out of the account scope answers 404, not 403 (ADR 0035, S05).
+- A list takes `page` (default 1) and `take` (default 20, max 100). A list answers `data`, `meta.total`, `meta.page`, `meta.take` (D10).
+- Time: dates are `YYYY-MM-DD` and times are `HH:MM`, both local to the calendar business time zone. Instants are RFC 3339 UTC.
+- Reading a calendar never calls the holiday source. Only the River worker calls it (BR24).
+- A day type is an item of the list `day_type`. The request carries its `id`.
+
+## Endpoints
+
+| # | Method and path | Permission | Success | Errors | AC |
+|---|---|---|---|---|---|
+| 1 | `GET /calendars` | `calendar:read` | 200 list | 401, 403 | AC1 |
+| 2 | `POST /calendars` | `calendar:manage` | 201 | 401, 403, 404, 409 `NAME_TAKEN`, 409 `DEFAULT_EXISTS`, 422 | AC1, AC50 |
+| 3 | `GET /calendars/{id}` | `calendar:read` | 200 | 401, 403, 404 | AC1, AC8 |
+| 4 | `PATCH /calendars/{id}` | `calendar:manage` | 200 | 401, 403, 404, 409 `NAME_TAKEN`, 409 `DEFAULT_EXISTS`, 409 `CALENDAR_IN_USE`, 422 | AC2, AC50 |
+| 5 | `GET /calendars/{id}/entries?from&to&include_cancelled` | `calendar:read` | 200 | 401, 403, 404, 422 | AC4, AC16 |
+| 6 | `GET /calendars/{id}/assignments` | `calendar:read` | 200 | 401, 403, 404 | AC19 |
+| 7 | `POST /location-assignments` | `calendar:manage` | 201 | 401, 403, 404, 409 `ASSIGNMENT_OVERLAP`, 422 | AC19, AC20, AC21 |
+| 8 | `GET /changes?scope&page&take` | `calendar:read` | 200 list with `counts` | 401, 403, 422 | AC28, AC37 |
+| 9 | `POST /changes` | `calendar:manage` | 201 | 401, 403, 404, 409, 422, 429 | AC3, AC4, AC13, AC33, AC43 |
+| 10 | `GET /changes/{id}` | `calendar:read` | 200 | 401, 403, 404 | AC4, AC37 |
+| 11 | `POST /changes/{id}/approve` | `calendar:approve` | 200 | 401, 403, 404, 409 `CHANGE_EXPIRED`, 409 `STEP_NOT_CURRENT`, 409 `CONFLICT`, 422 | AC4, AC10, AC11, AC14, AC15 |
+| 12 | `POST /changes/{id}/reject` | `calendar:approve` | 200 | 401, 403, 404, 409 `STEP_NOT_CURRENT`, 422 | AC12 |
+| 13 | `POST /changes/{id}/cancel` | `calendar:manage` | 200 | 401, 403, 404, 409 `NOT_PENDING` | AC3 |
+| 14 | `GET /source/status` | `calendar:read` | 200 | 401, 403 | AC45, AC52 |
+| 15 | `GET /source/runs` | `calendar:read` | 200 (last 20, no paging) | 401, 403 | AC40, AC51 |
+| 16 | `POST /source/runs` | `calendar:manage` | 202 | 401, 403, 409 `SYNC_RUNNING`, 409 `SYNC_DISABLED`, 429 | AC45, AC51 |
+| 17 | `GET /source/days?year` | `calendar:read` | 200 | 401, 403, 422 | AC34 |
+| 18 | `POST /source/csv` | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422 | AC49 |
+
+Reference data for the forms comes from the existing lookups, which need no key: `/api/app/settings/lookups/companies`, `/locations`, and `/reference-lists/day_type` and `/employee_type`.
+
+## Request and response shapes
+
+### 1. `GET /calendars`
+
+Query: `search`, `company_id`, `active`, `page`, `take`. Row: `id`, `company` (`id`, `name`), `name`, `is_default`, `follows_source`, `active`, `location_count`.
+
+### 2. `POST /calendars`
+
+Body: `company_id`, `name` (1 to 100), `is_default`, `follows_source`. Answer: the calendar. The service takes the calendar lock only when `is_default` is true, to unset nothing: a second default answers 409 `DEFAULT_EXISTS` (database: partial unique index).
+
+### 3. `GET /calendars/{id}`
+
+Answer: the calendar fields of endpoint 1, `last_sync_at`, and `approval_flow`: `workflow_version_id`, `steps[]` (`step_order`, `approver_permission`, `escalation_permission`, `time_limit_hours`), `warnings[]` (`NO_ACTIVE_HOLDER` with the `step_order`). The flow comes from `platform/approval` (ADR 0038).
+
+### 4. `PATCH /calendars/{id}`
+
+Body: any of `name`, `is_default`, `follows_source`, `active`. `company_id` cannot change. Deactivating a calendar that is default or linked to a location answers 409 `CALENDAR_IN_USE` (BR19). The check runs under the calendar lock.
+
+### 5. `GET /calendars/{id}/entries`
+
+Query: `from`, `to` (required, a range of at most 366 days), `include_cancelled` (default false). Row: `id`, `entry_date`, `effect` (`OFF`, `WORK`, `HALF`), `work_from`, `work_until`, `day_type` (`id`, `code`, `name`), `name`, `employee_types[]` (empty means all), `status` (`LIVE`, `CANCELLED`), `origin` (`SOURCE`, `MANUAL`), `source` (`date`, `name`, `day_kind`) or null, `moved_from_entry_id`, `replaces_entry_id`, `proposer`, `decider`, `decided_at`.
+
+### 6. `GET /calendars/{id}/assignments`
+
+Row: `id`, `location` (`id`, `name`, `time_zone`), `start_date`, `end_date` (null means open), `status` (`ACTIVE`, `UPCOMING`, `CLOSED`).
+
+### 7. `POST /location-assignments`
+
+Body: `calendar_id`, `location_id`, `start_date`. The location and the calendar must have the same company (database: composite foreign keys). `start_date` must be after the most advanced local date of the company (BR20; a past date answers 422). A new assignment closes the open one of the location at `start_date` in the same transaction. The service takes `FOR SHARE` on the calendar row (BR19).
+
+### 8. `GET /changes`
+
+Query: `scope` (`waiting_me`, `mine`, `decided`), `page`, `take` (default 25). Row: `id`, `calendar` (`id`, `name`), `maker` (`id`, `name`) or null, `origin` (`MANUAL`, `SYNC`), `submitted_at`, `item_count`, `current_step`, `status`. Meta adds `counts` (`waiting_me`, `mine`, `decided`). `waiting_me` lists the pending requests whose current step key the account holds, inside the company scope, excluding its own requests (BR11).
+
+### 9. `POST /changes`
+
+Body: `calendar_id`, `reason` (1 to 500), `idempotency_key` (uuid), `items[]` (1 to 100). Item: `action` (`ADD`, `MOVE`, `REMOVE`, `CHANGE`), `entry_id` (not for `ADD`), `entry_date` (`ADD`, `MOVE`), `effect`, `day_type_id`, `name` (1 to 100), `work_from`, `work_until`, `employee_type_ids[]`. Rules:
+
+1. The service validates every item against BR8, BR22, and BR28 on the current state. It checks the full set again at approval (AC14).
+2. The same `idempotency_key` with the same body answers 201 with the first change. The same key with another body answers 409 `IDEMPOTENCY_KEY_REUSED` (`request_hash`, S11).
+3. The service resolves the effective workflow version, freezes it on the request, and copies the steps (`calendar_change_steps`). A flow with no step answers 422 `NO_APPROVAL_FLOW`.
+4. In one transaction: request, items, steps, activity log, and the `InsertTx` of the notification job (J02).
+
+### 10. `GET /changes/{id}`
+
+Answer: the fields of a row of endpoint 8, `reason`, `source_run` (`id`, `finished_at`) for `SYNC`, `items[]` (the item fields plus `result` and, for a `CHANGE` or a `REMOVE`, the current `entry` and its `source` values), `steps[]` (`step_order`, `approver_permission`, `status`, `due_at`, `decided_by`, `decided_at`, `reason`), `can_decide` (true for the holder of the current step who is not the maker).
+
+### 11. `POST /changes/{id}/approve`
+
+Body: none. One conditional `UPDATE` decides the current step (D12): it succeeds only when the step is `WAITING`, the request is `PENDING`, the account holds the step key (or the escalation key after `due_at`), and the account is not the maker. At the last step the service takes the calendar lock, applies all items, and checks BR8 and BR10 again. A failed check rolls back the whole decision and answers 409 `CONFLICT` with the item numbers. Lock order: step, then calendar (README → SOP decisions).
+
+### 12. `POST /changes/{id}/reject`
+
+Body: `reason` (0 to 500). The decision of any step rejects the request. The calendar lock is not taken.
+
+### 13. `POST /changes/{id}/cancel`
+
+Body: none. Only the maker, only while `PENDING`. A conditional `UPDATE` sets `CANCELLED`.
+
+### 14. `GET /source/status`
+
+Answer: `enabled` (the Settings parameter `calendar.sync.enabled`), `configured` (the source host is set), `source_host` (the host name only), `last_success_at`, `last_failure` (`at`, `error_code`, `message`) or null, `next_run_at`.
+
+### 15. `GET /source/runs`
+
+Row: `id`, `kind` (`API`, `CSV`), `trigger` (`SCHEDULE`, `MANUAL`, `UPLOAD`), `status` (`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `SKIPPED`), `started_at`, `finished_at`, `rows_fetched`, `requests_created`, `skipped_overrides`, `skipped_past`, `error_code`.
+
+### 16. `POST /source/runs`
+
+Body: none. Header `Idempotency-Key` is not needed: the unique index of one active run is the guard. In one transaction the service inserts the run (`QUEUED`) and the River job `calendar_source_sync` with `InsertTx`. The answer is 202 with the run. The route is rate limited (S15). The service refuses with 409 `SYNC_DISABLED` when the kill switch is off. The handler makes no outbound call (BR24).
+
+### 17. `GET /source/days`
+
+Query: `year` (2000 to 2100). Row: `source_date`, `day_kind` (`NATIONAL_HOLIDAY`, `COLLECTIVE_LEAVE`), `name`, `run_finished_at`. The rows come from the latest `SUCCEEDED` run that covers the year.
+
+### 18. `POST /source/csv`
+
+Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 and saves a run of kind `CSV` with its source days. A bad file answers 422 with `errors[]` (`line`, `code`). The service never saves a part of a bad file (BR31). It then creates the requests of BR25.
+
+## Error codes
+
+| HTTP | Code | When |
+|---|---|---|
+| 409 | `NAME_TAKEN` | The calendar name exists in the company. |
+| 409 | `DEFAULT_EXISTS` | The company has a default calendar. |
+| 409 | `CALENDAR_IN_USE` | The calendar is default or linked, so it cannot be deactivated. |
+| 409 | `ASSIGNMENT_OVERLAP` | The location has an assignment in the period. |
+| 409 | `CONFLICT` | The items conflict with the calendar at approval (BR8, BR10). |
+| 409 | `CHANGE_EXPIRED` | The request passed its date or its time. |
+| 409 | `STEP_NOT_CURRENT` | The step is not the current step. |
+| 409 | `NOT_PENDING` | The request is not pending. |
+| 409 | `SYNC_RUNNING` | A run is `QUEUED` or `RUNNING`. |
+| 409 | `SYNC_DISABLED` | The kill switch is off. |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | The key was used with another body. |
+| 422 | `NO_APPROVAL_FLOW` | The effective workflow has no step. |
+| 413, 415 | – | The CSV is too large or not `text/csv`. |
+| 429 | `RATE_LIMITED` | The route limit (S15). |
+
+## Out of the API
+
+- No endpoint deletes an entry or a request (D11). A removal is a request item.
+- The reader for other modules is not an HTTP route: it is `platform/calendar` (ADR 0038). Its signature: `Resolve(ctx, db, locationID, employeeTypeID, date)` returns the effect, the times, and the day type of one local date. The range form returns a slice for a date range. An unknown location or a missing calendar returns "no calendar".
