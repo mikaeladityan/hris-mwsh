@@ -86,10 +86,18 @@ func (r request) finish(ctx context.Context, q *store.Queries, resultType, resul
 	if err := q.InsertSettingsRequest(ctx, store.InsertSettingsRequestParams{
 		AccountID: r.accountID, IdempotencyKey: r.key, RequestHash: r.hash, ResultType: resultType, ResultID: resultID,
 	}); err != nil {
+		// The same key reached another lock namespace at the same time (the company access route of rbac
+		// writes this table too): the other request won the primary key, so this one is a reuse (S11, D03).
+		if isUniqueViolation(err, requestsPrimaryKey) {
+			return httpx.Conflict("Kunci permintaan sudah dipakai untuk permintaan lain", "IDEMPOTENCY_KEY_REUSED", nil)
+		}
 		return fmt.Errorf("insert settings request: %w", err)
 	}
 	return nil
 }
+
+// requestsPrimaryKey is the primary key of `settings_requests`: the account and the key.
+const requestsPrimaryKey = "settings_requests_pkey"
 
 // errReplayGone answers a replay whose stored result no longer exists or left the scope of the actor.
 func errReplayGone() *httpx.AppError {

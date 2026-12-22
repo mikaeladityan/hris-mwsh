@@ -21,6 +21,9 @@ import (
 // Rbac holds 7_301_001 to 7_301_003 and 7_302_001; Settings holds 7_303_001.
 const companyRequestLockNamespace int32 = 7_304_001
 
+// settingsRequestsKey is the primary key of `settings_requests`: the account and the key.
+const settingsRequestsKey = "settings_requests_pkey"
+
 // resultAccountCompanies is the result type that the PUT stores in settings_requests.
 const resultAccountCompanies = "account_companies"
 
@@ -192,6 +195,11 @@ func (s *Service) ReplaceAccountCompanies(ctx context.Context, actor auth.User, 
 		if err := q.InsertCompanyAccessRequest(ctx, store.InsertCompanyAccessRequestParams{
 			AccountID: actor.ID, IdempotencyKey: key, RequestHash: hash, ResultType: resultAccountCompanies, ResultID: accountID,
 		}); err != nil {
+			// A settings route took the same key in its own lock namespace and won the primary key: this
+			// request is a reuse (S11, D03).
+			if db.ErrorCode(err) == pgUniqueViolation && pgConstraint(err) == settingsRequestsKey {
+				return conflictCode("Kunci permintaan sudah dipakai untuk permintaan lain", "IDEMPOTENCY_KEY_REUSED")
+			}
 			return err
 		}
 		out, err = readAccountCompanies(ctx, q, accountID, scope)
