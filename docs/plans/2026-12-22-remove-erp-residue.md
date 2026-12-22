@@ -11,7 +11,7 @@ Modules: all module docs, skills, agent docs, and the code that names a removed 
 
 ## Design
 
-1. Delete the files that apply only to removed ERP modules or to the removed TypeScript-era ERP harnesses. Known now: ADR 0014, 0016, 0017, 0020. Each other candidate (lessons, `docs/testing/` playbooks) is read first. A file with a rule that still applies to HRIS is edited, not deleted.
+1. Delete the files that apply only to removed ERP modules or to the removed TypeScript-era ERP harnesses. Deleted: ADR 0008, 0014, 0016, 0017, 0020, 0024, 0030. Each other candidate (lessons, `docs/testing/` playbooks) is read first. A file with a rule that still applies to HRIS is edited, not deleted.
 2. Edit the active docs: remove ERP rows, ERP examples, ERP allow-list entries, and origin sentences. Replace an example with an HRIS term from `docs/product-context.md` when the sentence needs one. ADR decisions stay; only their ERP examples change.
 3. Code: remove dead ERP branches (`inventory` permission group, forecast-rank highlight tokens and their DS rule and test, the PO letterhead env), and rename ERP fixtures and comments to HRIS terms. Behavior of the HRIS screens and endpoints does not change.
 4. Update every index and link that points to a deleted file.
@@ -25,12 +25,17 @@ Modules: all module docs, skills, agent docs, and the code that names a removed 
 | T3 | code | BE, FE | api tests, web, scripts | `apps/api/internal/` (tests, comments), `apps/web/`, `scripts/`, `packages/`, `.env.example` files | `backend-testing`, `frontend-testing`, `frontend-ui` | ERP grep exits 1; `bun run --cwd apps/api gate`; `bun run --cwd apps/api test`; `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`; `bun run --cwd apps/web test:ui`; `bun test scripts` | T2 |
 | T4 | review | – | – | review record, ledger | `.agents/prompt-review.md` | DESIGN review by codex:gpt-6-luna medium returns APPROVED | T3 |
 
-ERP grep (the acceptance check):
+ERP grep (the acceptance check). Use `rg`: the macOS `git grep -E` does not read `\b`.
+`BOM`, `recipe`, and `Produk` left the list: they matched CSV byte-order marks, the docs "recipe"
+sections, and HRIS text.
 
 ```bash
-git grep -nE -e 'ERP|FLAMBOYAN|[Ff]lamboyan|[Mm]andalika|[Ii]nventory|[Ww]arehouse|[Gg]udang|[Ff]orecast|[Pp]urchase|[Ss]upplier|[Pp]rodev|\b(QC|BOM|SKU|WO|PO)\b|[Rr]esep|[Rr]ecipe|[Ii]ssuance|[Pp]roduk|BARDAT|Surat Jalan|[Ss]tok\b' \
-  -- . ':!docs/plans' ':!docs/reviews' ':!docs/qa' ':!apps/api/internal/parity' ':!*.min.js' ':!apps/api/go.sum' ':!bun.lock'
+rg -n '\bERP\b|FLAMBOYAN|[Ff]lamboyan|[Mm]andalika|[Ii]nventory|[Ww]arehouse|[Gg]udang|[Ff]orecast|[Pp]urchase|[Ss]upplier|[Pp]rodev|\b(QC|SKU|WO|PO)\b|[Rr]esep|[Ii]ssuance|BARDAT|Surat Jalan|[Ss]tok\b' \
+  --glob '!docs/plans/**' --glob '!docs/reviews/**' --glob '!docs/qa/**' --glob '!apps/api/internal/parity/**' \
+  --glob '!*.min.js' --glob '!go.sum' --glob '!bun.lock' .
 ```
+
+A second sweep reads `outlet`, `fragrance`, `PPIC`, `CSCO`, `FG`, `RM`, `stock`, and `work order` by hand.
 
 ## Execution Context
 
@@ -49,3 +54,11 @@ git grep -nE -e 'ERP|FLAMBOYAN|[Ff]lamboyan|[Mm]andalika|[Ii]nventory|[Ww]arehou
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5-5 | b58a39b → 7a85f2e, e646893 | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | lessons: ok (586 lessons) |
+| build | T2 | claude:opus-5-5 | 7a85f2e → 7cbd993, e68c69d | ERP grep (rg) | 1 | no match outside the excluded paths |
+| build | T3 | claude:opus-5-5 | 1062d9c → f95341b | `bun run --cwd apps/api gate` | 0 | vet, gofmt, lint, sqlc diff, archtest ok |
+| build | T3 | claude:opus-5-5 | f95341b | `bun run --cwd apps/api test` | 0 | every package ok |
+| build | T3 | claude:opus-5-5 | 12fd23e | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | 136 files, 1116 tests pass |
+| build | T3 | claude:opus-5-5 | 12fd23e | `bun run --cwd apps/web test:ui` | 0 | 78 files, 720 tests pass |
+| build | T3 | claude:opus-5-5 | 12fd23e | `bun test scripts` | 0 | 267 pass |
+| build | T3 | claude:opus-5-5 | f95341b | `bun run check:skills`; `bun scripts/check-parity.ts --strict`; `check:security` | 0 | 39 skills ok; parity 0 error; security-quality PASS |
