@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const accountBelongsToEmployee = `-- name: AccountBelongsToEmployee :one
+SELECT EXISTS (SELECT 1 FROM employees WHERE account_id = $1::text)
+`
+
+// BR13: an account that an employee owns is managed from the employee, not from the User menu.
+func (q *Queries) AccountBelongsToEmployee(ctx context.Context, accountID string) (bool, error) {
+	row := q.db.QueryRow(ctx, accountBelongsToEmployee, accountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT count(*)::int
 FROM accounts a
@@ -93,12 +105,14 @@ const getUser = `-- name: GetUser :one
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       e.id AS employee_id, e.employee_number
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id = $1::text
 `
 
@@ -118,6 +132,8 @@ type GetUserRow struct {
 	Photo            pgtype.Text
 	Phone            pgtype.Text
 	Whatsapp         pgtype.Text
+	EmployeeID       pgtype.Text
+	EmployeeNumber   pgtype.Text
 }
 
 // Same columns, in the same order, as ListUsers: the service converts one row type to the other.
@@ -140,6 +156,8 @@ func (q *Queries) GetUser(ctx context.Context, id string) (GetUserRow, error) {
 		&i.Photo,
 		&i.Phone,
 		&i.Whatsapp,
+		&i.EmployeeID,
+		&i.EmployeeNumber,
 	)
 	return i, err
 }
@@ -345,12 +363,14 @@ const listUsers = `-- name: ListUsers :many
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       e.id AS employee_id, e.employee_number
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id <> $1::text
   AND r.slug <> 'developer'
   AND ($2::"STATUS" IS NULL OR a.status = $2::"STATUS")
@@ -390,13 +410,16 @@ type ListUsersRow struct {
 	Photo            pgtype.Text
 	Phone            pgtype.Text
 	Whatsapp         pgtype.Text
+	EmployeeID       pgtype.Text
+	EmployeeNumber   pgtype.Text
 }
 
 // Timestamps: `created_at` and `updated_at` are `timestamp` columns that hold the UTC wall clock
 // (Prisma wrote them from JS dates), so a write uses (now() AT TIME ZONE 'UTC').
 // ── list and read ─────────────────────────────────────────────────────────────
 // One page of the user list. The actor and the developer Role are left out. `search` is a LIKE pattern
-// that the caller escaped; NULL means no filter.
+// that the caller escaped; NULL means no filter. The employee columns are NULL for an account with no employee
+// (employees.account_id is unique, so the join adds no row).
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
 	rows, err := q.db.Query(ctx, listUsers,
 		arg.ActorID,
@@ -429,6 +452,8 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.Photo,
 			&i.Phone,
 			&i.Whatsapp,
+			&i.EmployeeID,
+			&i.EmployeeNumber,
 		); err != nil {
 			return nil, err
 		}

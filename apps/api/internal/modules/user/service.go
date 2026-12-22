@@ -39,6 +39,8 @@ func toUserDTO(row accountRow) contract.ResponseUser {
 	out.Profile.Photo = db.PtrFromText(row.Photo)
 	out.Profile.Phone = db.PtrFromText(row.Phone)
 	out.Profile.Whatsapp = db.PtrFromText(row.Whatsapp)
+	out.EmployeeId = db.PtrFromText(row.EmployeeID)
+	out.EmployeeNumber = db.PtrFromText(row.EmployeeNumber)
 	out.CreatedAt = jsontime.Time(row.CreatedAt.Time)
 	out.UpdatedAt = jsontime.Time(row.UpdatedAt.Time)
 	return out
@@ -48,6 +50,7 @@ func toListItem(user contract.ResponseUser, canActAs bool, hasGrant *bool) contr
 	return contract.ResponseUserListItem{
 		CanActAs: canActAs, CreatedAt: user.CreatedAt, Email: user.Email, HasActAsGrant: hasGrant, Id: user.Id,
 		IsRestricted: user.IsRestricted, Profile: user.Profile, Role: user.Role, Status: user.Status, UpdatedAt: user.UpdatedAt,
+		EmployeeId: user.EmployeeId, EmployeeNumber: user.EmployeeNumber,
 	}
 }
 
@@ -236,6 +239,20 @@ func assertTargetKeysHeld(ctx context.Context, queries *store.Queries, actorID s
 	return nil
 }
 
+// assertNotEmployeeAccount is BR13: the Jabatan, the status, and the delete of an account that an employee
+// owns come from the employee. The reply is 409 ACCOUNT_MANAGED_BY_EMPLOYEE. A password reset and a profile
+// edit do not call this.
+func assertNotEmployeeAccount(ctx context.Context, queries *store.Queries, id string) error {
+	owned, err := queries.AccountBelongsToEmployee(ctx, id)
+	if err != nil {
+		return fmt.Errorf("user: read employee link: %w", err)
+	}
+	if owned {
+		return errManagedByEmployee()
+	}
+	return nil
+}
+
 // notFound maps the shared "no account" error to the 404 of this module. Other errors pass through.
 func notFound(err error) error {
 	if errors.Is(err, accountadmin.ErrNotFound) {
@@ -330,6 +347,9 @@ func changeRole(ctx context.Context, pool *pgxpool.Pool, id, roleID, actorID str
 		if err := accountadmin.LockSessions(ctx, tx, id); err != nil {
 			return err
 		}
+		if err := assertNotEmployeeAccount(ctx, queries, id); err != nil {
+			return err
+		}
 		if err := accountadmin.LockRbacGrant(ctx, tx); err != nil {
 			return err
 		}
@@ -364,6 +384,9 @@ func changeStatus(ctx context.Context, pool *pgxpool.Pool, id string, status con
 			return err
 		}
 		if err := recheckManageableLocked(ctx, queries, id, actorID); err != nil {
+			return err
+		}
+		if err := assertNotEmployeeAccount(ctx, queries, id); err != nil {
 			return err
 		}
 		if err := notFound(accountadmin.SetStatus(ctx, tx, id, accountadmin.Status(status))); err != nil {
@@ -422,14 +445,21 @@ func hardDelete(ctx context.Context, pool *pgxpool.Pool, id, actorID string) err
 	if err != nil {
 		return fmt.Errorf("user: read account: %w", err)
 	}
-	if row.Status != store.STATUSSUSPENDED {
-		return httpxConflict("User harus di-suspend terlebih dahulu")
-	}
 	if rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem) {
 		return errProtectedTarget()
 	}
+	// BR13 comes before the status rule: an account of an employee answers the same 409 in every status.
+	if err := assertNotEmployeeAccount(ctx, queries, id); err != nil {
+		return err
+	}
+	if row.Status != store.STATUSSUSPENDED {
+		return httpxConflict("User harus di-suspend terlebih dahulu")
+	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		if err := recheckManageableLocked(ctx, store.New(tx), id, ""); err != nil {
+			return err
+		}
+		if err := assertNotEmployeeAccount(ctx, store.New(tx), id); err != nil {
 			return err
 		}
 		// The status is checked again in the statement: a parallel unsuspend between the guard above and

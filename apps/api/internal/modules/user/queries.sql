@@ -5,16 +5,19 @@
 
 -- name: ListUsers :many
 -- One page of the user list. The actor and the developer Role are left out. `search` is a LIKE pattern
--- that the caller escaped; NULL means no filter.
+-- that the caller escaped; NULL means no filter. The employee columns are NULL for an account with no employee
+-- (employees.account_id is unique, so the join adds no row).
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       e.id AS employee_id, e.employee_number
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id <> sqlc.arg(actor_id)::text
   AND r.slug <> 'developer'
   AND (sqlc.narg(status)::"STATUS" IS NULL OR a.status = sqlc.narg(status)::"STATUS")
@@ -49,12 +52,14 @@ WHERE a.id <> sqlc.arg(actor_id)::text
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       e.id AS employee_id, e.employee_number
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id = sqlc.arg(id)::text;
 
 -- name: ListRoleOptions :many
@@ -102,6 +107,10 @@ FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
 WHERE a.id = sqlc.arg(id)::text;
+
+-- name: AccountBelongsToEmployee :one
+-- BR13: an account that an employee owns is managed from the employee, not from the User menu.
+SELECT EXISTS (SELECT 1 FROM employees WHERE account_id = sqlc.arg(account_id)::text);
 
 -- name: ReadActorAccess :one
 -- Spec §8: the actor's access comes from the database, never from the token claims.
