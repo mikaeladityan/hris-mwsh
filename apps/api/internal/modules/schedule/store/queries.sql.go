@@ -483,6 +483,24 @@ func (q *Queries) GetRequest(ctx context.Context, arg GetRequestParams) (GetRequ
 	return i, err
 }
 
+const getRequestResult = `-- name: GetRequestResult :one
+SELECT result FROM schedule_requests
+WHERE actor_account_id = $1::text AND idempotency_key = $2::text
+`
+
+type GetRequestResultParams struct {
+	ActorAccountID string
+	IdempotencyKey string
+}
+
+// The stored answer of a bulk fill (BR32): the replay of a retry returns it.
+func (q *Queries) GetRequestResult(ctx context.Context, arg GetRequestResultParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getRequestResult, arg.ActorAccountID, arg.IdempotencyKey)
+	var result []byte
+	err := row.Scan(&result)
+	return result, err
+}
+
 const getRoster = `-- name: GetRoster :one
 SELECT r.id, r.location_id, r.period_start, r.period_end, r.revision_no, r.revision_kind::text AS revision_kind,
        r.status::text AS status, r.is_current, r.row_version, r.pattern_version_id, r.correction_reason, r.return_reason,
@@ -1215,6 +1233,128 @@ func (q *Queries) ListBoardEmployees(ctx context.Context, arg ListBoardEmployees
 			&i.FullName,
 			&i.DivisionID,
 			&i.DivisionName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBoardPresence = `-- name: ListBoardPresence :many
+SELECT p.period_start::date AS period_start, e.id AS employee_id, e.status::text AS status,
+       (EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = p.roster_id AND x.employee_id = e.id)
+        OR (e.status = 'ACTIVE' AND EXISTS (
+              SELECT 1 FROM employee_assignments ea
+              WHERE ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.location_id = $1::text
+                AND ea.period && daterange(p.period_start, p.period_end + 1))))::boolean AS on_board
+FROM generate_series(1, cardinality($2::date[])) AS i
+CROSS JOIN LATERAL (SELECT ($2::date[])[i] AS period_start, ($3::date[])[i] AS period_end,
+                           ($4::text[])[i] AS roster_id) AS p
+CROSS JOIN employees e
+WHERE e.id = ANY($5::text[]) AND e.company_id = $6::text
+`
+
+type ListBoardPresenceParams struct {
+	LocationID  string
+	Starts      []pgtype.Date
+	Ends        []pgtype.Date
+	RosterIds   []string
+	EmployeeIds []string
+	CompanyID   string
+}
+
+type ListBoardPresenceRow struct {
+	PeriodStart pgtype.Date
+	EmployeeID  string
+	Status      string
+	OnBoard     bool
+}
+
+// For each period (start, end, and the roster id of its chain head or an empty text) and each employee of the company
+// in the list: the employee status and whether the employee is on the board list of that period. The rule is the one
+// of ListBoardEmployees. One batched read for the whole range (no query per period).
+func (q *Queries) ListBoardPresence(ctx context.Context, arg ListBoardPresenceParams) ([]ListBoardPresenceRow, error) {
+	rows, err := q.db.Query(ctx, listBoardPresence,
+		arg.LocationID,
+		arg.Starts,
+		arg.Ends,
+		arg.RosterIds,
+		arg.EmployeeIds,
+		arg.CompanyID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBoardPresenceRow{}
+	for rows.Next() {
+		var i ListBoardPresenceRow
+		if err := rows.Scan(
+			&i.PeriodStart,
+			&i.EmployeeID,
+			&i.Status,
+			&i.OnBoard,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChainRows = `-- name: ListChainRows :many
+
+SELECT id, period_start, period_end, revision_no, status::text AS status, is_current, row_version, pattern_version_id
+FROM schedule_rosters
+WHERE location_id = $1::text AND period_start BETWEEN $2::date AND $3::date
+ORDER BY period_start, is_current DESC, revision_no DESC
+`
+
+type ListChainRowsParams struct {
+	LocationID string
+	FromStart  pgtype.Date
+	UntilStart pgtype.Date
+}
+
+type ListChainRowsRow struct {
+	ID               string
+	PeriodStart      pgtype.Date
+	PeriodEnd        pgtype.Date
+	RevisionNo       int32
+	Status           string
+	IsCurrent        bool
+	RowVersion       int32
+	PatternVersionID pgtype.Text
+}
+
+// ── bulk fill (BR36, BR53, BR60) ──────────────────────────────────────────────
+// Every revision of the chains of one location in a range of period starts, the head first: the current LOCKED
+// revision, else the highest one (same order as LatestRevisionOfChain).
+func (q *Queries) ListChainRows(ctx context.Context, arg ListChainRowsParams) ([]ListChainRowsRow, error) {
+	rows, err := q.db.Query(ctx, listChainRows, arg.LocationID, arg.FromStart, arg.UntilStart)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChainRowsRow{}
+	for rows.Next() {
+		var i ListChainRowsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PeriodStart,
+			&i.PeriodEnd,
+			&i.RevisionNo,
+			&i.Status,
+			&i.IsCurrent,
+			&i.RowVersion,
+			&i.PatternVersionID,
 		); err != nil {
 			return nil, err
 		}
@@ -2605,6 +2745,22 @@ func (q *Queries) SetCycleActive(ctx context.Context, arg SetCycleActiveParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setRequestResult = `-- name: SetRequestResult :exec
+UPDATE schedule_requests SET result = $1::jsonb
+WHERE actor_account_id = $2::text AND idempotency_key = $3::text
+`
+
+type SetRequestResultParams struct {
+	Result         []byte
+	ActorAccountID string
+	IdempotencyKey string
+}
+
+func (q *Queries) SetRequestResult(ctx context.Context, arg SetRequestResultParams) error {
+	_, err := q.db.Exec(ctx, setRequestResult, arg.Result, arg.ActorAccountID, arg.IdempotencyKey)
+	return err
 }
 
 const setVersionEnd = `-- name: SetVersionEnd :exec

@@ -642,6 +642,41 @@ UPDATE schedule_rosters SET row_version = row_version + 1, updated_by_account_id
 WHERE id = sqlc.arg(id)::text
 RETURNING row_version;
 
+-- ── bulk fill (BR36, BR53, BR60) ──────────────────────────────────────────────
+
+-- name: ListChainRows :many
+-- Every revision of the chains of one location in a range of period starts, the head first: the current LOCKED
+-- revision, else the highest one (same order as LatestRevisionOfChain).
+SELECT id, period_start, period_end, revision_no, status::text AS status, is_current, row_version, pattern_version_id
+FROM schedule_rosters
+WHERE location_id = sqlc.arg(location_id)::text AND period_start BETWEEN sqlc.arg(from_start)::date AND sqlc.arg(until_start)::date
+ORDER BY period_start, is_current DESC, revision_no DESC;
+
+-- name: ListBoardPresence :many
+-- For each period (start, end, and the roster id of its chain head or an empty text) and each employee of the company
+-- in the list: the employee status and whether the employee is on the board list of that period. The rule is the one
+-- of ListBoardEmployees. One batched read for the whole range (no query per period).
+SELECT p.period_start::date AS period_start, e.id AS employee_id, e.status::text AS status,
+       (EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = p.roster_id AND x.employee_id = e.id)
+        OR (e.status = 'ACTIVE' AND EXISTS (
+              SELECT 1 FROM employee_assignments ea
+              WHERE ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.location_id = sqlc.arg(location_id)::text
+                AND ea.period && daterange(p.period_start, p.period_end + 1))))::boolean AS on_board
+FROM generate_series(1, cardinality(sqlc.arg(starts)::date[])) AS i
+CROSS JOIN LATERAL (SELECT (sqlc.arg(starts)::date[])[i] AS period_start, (sqlc.arg(ends)::date[])[i] AS period_end,
+                           (sqlc.arg(roster_ids)::text[])[i] AS roster_id) AS p
+CROSS JOIN employees e
+WHERE e.id = ANY(sqlc.arg(employee_ids)::text[]) AND e.company_id = sqlc.arg(company_id)::text;
+
+-- name: GetRequestResult :one
+-- The stored answer of a bulk fill (BR32): the replay of a retry returns it.
+SELECT result FROM schedule_requests
+WHERE actor_account_id = sqlc.arg(actor_account_id)::text AND idempotency_key = sqlc.arg(idempotency_key)::text;
+
+-- name: SetRequestResult :exec
+UPDATE schedule_requests SET result = sqlc.arg(result)::jsonb
+WHERE actor_account_id = sqlc.arg(actor_account_id)::text AND idempotency_key = sqlc.arg(idempotency_key)::text;
+
 -- ── Siklus (BR52) ─────────────────────────────────────────────────────────────
 
 -- name: InsertCycle :one

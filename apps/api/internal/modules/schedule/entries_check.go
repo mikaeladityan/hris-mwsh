@@ -307,6 +307,30 @@ func (s *Service) checkRowsChange(ctx context.Context, d store.DBTX, before, aft
 	return s.checkChangedCells(ctx, d, cellsOfRows(before), cellsOfRows(after))
 }
 
+// attendanceOf asks the attendance port about the changed cells (BR34). With lock it first takes the exclusive
+// employee lock of lock step 4 (S2, T80): the employees of the cells, in ascending id, after the company and chain
+// locks and before the port call. A clock-in holds the shared lock until it commits, so the port answer includes it.
+// A dry run asks without the lock.
+func (s *Service) attendanceOf(ctx context.Context, d store.DBTX, changed []plannedwork.EmployeeDate, lock bool) (map[plannedwork.EmployeeDate]bool, error) {
+	if len(changed) == 0 {
+		return map[plannedwork.EmployeeDate]bool{}, nil
+	}
+	if lock {
+		employees := make([]string, 0, len(changed))
+		for _, c := range changed {
+			employees = append(employees, c.EmployeeID)
+		}
+		if err := plannedwork.LockEmployeesExclusive(ctx, d, employees); err != nil {
+			return nil, err
+		}
+	}
+	have, err := s.attendance.WithAttendance(ctx, d, changed)
+	if err != nil {
+		return nil, fmt.Errorf("attendance port: %w", err)
+	}
+	return have, nil
+}
+
 // checkChangedCells locks the employees of the cells that differ (S2, T80) and asks the attendance port about them (BR34).
 func (s *Service) checkChangedCells(ctx context.Context, d store.DBTX, before, after map[cell][]string) error {
 	var changed []plannedwork.EmployeeDate
@@ -323,19 +347,9 @@ func (s *Service) checkChangedCells(ctx context.Context, d store.DBTX, before, a
 	if len(changed) == 0 {
 		return nil
 	}
-	// Lock step 4 (S2, T80): the employees of the changed cells, exclusive, in ascending id, after the company and
-	// chain locks and before the port call. A clock-in holds the shared lock until it commits, so the port answer
-	// below includes it.
-	employees := make([]string, 0, len(changed))
-	for _, c := range changed {
-		employees = append(employees, c.EmployeeID)
-	}
-	if err := plannedwork.LockEmployeesExclusive(ctx, d, employees); err != nil {
-		return err
-	}
-	have, err := s.attendance.WithAttendance(ctx, d, changed)
+	have, err := s.attendanceOf(ctx, d, changed, true)
 	if err != nil {
-		return fmt.Errorf("attendance port: %w", err)
+		return err
 	}
 	var cells []issue
 	for _, c := range changed {

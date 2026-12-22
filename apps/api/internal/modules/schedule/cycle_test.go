@@ -15,12 +15,7 @@ const keyCycleMaxWeeks = "schedule.cycle.max_weeks"
 // cycleEnv is newEnv with the Settings maximum of weeks of a Siklus set to 8.
 func cycleEnv(t testing.TB) *env {
 	e := newEnv(t)
-	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = $1`, keyCycleMaxWeeks)
-	e.exec(`DELETE FROM settings_parameters WHERE key = $1`, keyCycleMaxWeeks)
-	e.exec(`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
-		VALUES ($1, 'schedule', $1, 'integer'::settings_value_type, '{}', ARRAY['global','company','location']::settings_scope_level[], now())`, keyCycleMaxWeeks)
-	e.exec(`INSERT INTO settings_parameter_versions (parameter_key, scope_level, value, effective_from, updated_at)
-		VALUES ($1, 'global', '8'::jsonb, '2020-01-01'::date, now())`, keyCycleMaxWeeks)
+	e.intSetting(keyCycleMaxWeeks, 8)
 	return e
 }
 
