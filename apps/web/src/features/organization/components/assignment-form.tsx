@@ -1,20 +1,15 @@
-import { useState, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
 import { ChevronLeft } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Form } from "@/components/ui/form/main";
-import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
-import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api-error";
+import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
+import { useSubmitFlow } from "@/hooks/use-submit-flow";
 import { formatCalendarDate } from "@/lib/utils";
-import { classifyMutationOutcome } from "@/lib/mutation-outcome";
-import { handleApiFormError } from "@/lib/utils/error";
-import { errorAtom } from "@/shared/store";
 import { RequestAssignmentCreateBaseSchema, toRequestAssignmentCreate } from "@hris/shared/organization/assignment.schema";
 import { useAssignmentCreateSlot, useAssignments, useFormAssignmentCreate, type AssignmentCreateCommand } from "../use.organization";
 import { AssignmentFormFields, type AssignmentFormValues } from "./assignment-form-fields";
@@ -27,7 +22,6 @@ const AssignmentFormSchema = RequestAssignmentCreateBaseSchema.omit({ idempotenc
 );
 
 const SAVE_FAILED_MESSAGE = "Penempatan belum tersimpan. Coba lagi.";
-const SESSION_CHANGED_MESSAGE = "Sesi berubah sebelum data dikirim. Muat ulang halaman, lalu coba lagi.";
 
 /** The wire command without the key the form never owns. */
 function toCommand(values: ReturnType<typeof AssignmentFormSchema.parse>): AssignmentCreateCommand {
@@ -43,11 +37,8 @@ function toCommand(values: ReturnType<typeof AssignmentFormSchema.parse>): Assig
 export function AssignmentForm({ employeeId }: { employeeId: string }) {
     usePageTitle("Tambah Penempatan");
     const navigate = useNavigate();
-    const setErr = useSetAtom(errorAtom);
     const slot = useAssignmentCreateSlot();
     const write = useFormAssignmentCreate(slot, employeeId);
-    const [formMessage, setFormMessage] = useState<string | null>(null);
-    const uncertain = write.uncertain;
 
     const form = useForm<AssignmentFormValues>({
         resolver: zodResolver(AssignmentFormSchema),
@@ -62,39 +53,15 @@ export function AssignmentForm({ employeeId }: { employeeId: string }) {
         },
     });
 
-    const reportError = (error: unknown) => {
-        if (error instanceof ApiOutcomeUnknownError && error.reason === "identity") return setErr({ message: SESSION_CHANGED_MESSAGE });
-        if (classifyMutationOutcome(error) === "uncertain") return;
-        write.settle();
-        const unmapped: string[] = [];
-        if (handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => unmapped.push(message) })) {
-            if (unmapped.length > 0) setFormMessage(unmapped.join(" "));
-            return;
-        }
-        // An overlap with another live row of the same type shows on the start date (BR1). Another 409 is a key problem.
-        if (error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) !== "IDEMPOTENCY_KEY_REUSED") {
-            return form.setError("start_date", { type: "server", message: error.message });
-        }
-        setErr({ message: error instanceof Error && error.message ? error.message : SAVE_FAILED_MESSAGE });
-    };
-
-    const run = async (send: () => Promise<{ sent: boolean }>) => {
-        setFormMessage(null);
-        try {
-            const result = await send();
-            if (result.sent) await navigate({ to: "/employees/$id", params: { id: employeeId }, search: { tab: "penempatan" } });
-        } catch (error) {
-            reportError(error);
-        }
-    };
-
-    const submitForm = form.handleSubmit((values) => run(() => write.submit(toCommand(AssignmentFormSchema.parse(values)))));
-    // An uncertain form resends the stored attempt; it never builds a new key (FS12).
-    const onSubmit = (event: FormEvent) => {
-        if (!uncertain) return submitForm(event);
-        event.preventDefault();
-        return run(write.resend);
-    };
+    const flow = useSubmitFlow({
+        form,
+        write,
+        toCommand: (values) => toCommand(AssignmentFormSchema.parse(values)),
+        onSent: () => navigate({ to: "/employees/$id", params: { id: employeeId }, search: { tab: "penempatan" } }),
+        failedMessage: SAVE_FAILED_MESSAGE,
+        // An overlap with another live row of the same type shows on the start date (BR1).
+        conflictField: "start_date",
+    });
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -106,28 +73,10 @@ export function AssignmentForm({ employeeId }: { employeeId: string }) {
             </div>
 
             <Card className="rounded-md border-border shadow-none">
-                <Form methods={form} onSubmit={onSubmit} noValidate>
+                <Form methods={form} onSubmit={flow.onSubmit} noValidate>
                     <CardContent className="space-y-6 p-4 md:p-6">
-                        {uncertain && (
-                            <MutationOutcomeNotice
-                                title="Status penyimpanan belum pasti"
-                                description="Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."
-                                actionLabel="Periksa Data"
-                                onAction={() => void write.periksaData()}
-                            />
-                        )}
-                        {write.lockedByOther && (
-                            <MutationOutcomeNotice
-                                title="Perubahan lain belum pasti"
-                                description="Ada perubahan lain yang status penyimpanannya belum pasti. Selesaikan itu dulu sebelum mengirim ini."
-                            />
-                        )}
-                        {formMessage && (
-                            <Alert variant="destructive">
-                                <AlertDescription>{formMessage}</AlertDescription>
-                            </Alert>
-                        )}
-                        <fieldset disabled={uncertain || write.lockedByOther} className="contents">
+                        <SubmitFlowNotices flow={flow} />
+                        <fieldset disabled={flow.readOnly} className="contents">
                             <AssignmentFormFields form={form} employeeId={employeeId} />
                         </fieldset>
                         <ClosingHint form={form} employeeId={employeeId} />
@@ -138,8 +87,8 @@ export function AssignmentForm({ employeeId }: { employeeId: string }) {
                                 Batal
                             </Link>
                         </Button>
-                        <Button type="submit" disabled={write.isSaving || write.lockedByOther}>
-                            {write.isSaving ? "Menyimpan..." : uncertain ? "Kirim Ulang" : "Simpan"}
+                        <Button type="submit" disabled={flow.isSaving || flow.lockedByOther}>
+                            {flow.submitLabel}
                         </Button>
                     </CardFooter>
                 </Form>
