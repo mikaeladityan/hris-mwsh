@@ -171,6 +171,8 @@ Review round 3 (codex, REVISE, 1 medium d3-F1) fixed in the commit after ca67ccb
 
 Review round 4 (codex, REVISE, 1 medium d4-F1) fixed in the commit after 5bbe122: the error example names the supported step "Tambah Penempatan" (BR12, `docs/modules/organization/flow.md`). `bun run check:skills` exit 0.
 
+Review round 5 (codex, REVISE, 1 medium d5-F1) fixed in the commit after 7aa7643: the error example is now the contract type case, with the step "Pilih Nonaktifkan" (`docs/modules/organization/README.md` AC23; `contract-type-columns.tsx:55`). `bun run check:skills` exit 0.
+
 ## Record
 
 QA report: n/a — docs only, no behavior change.
