@@ -129,7 +129,14 @@ The check `employees_employee_number_format_check` changes from the generated sh
 | `account_id` | `TEXT` | FK `accounts(id)` `ON DELETE CASCADE`; index on `account_id` |
 | `created_at` | `TIMESTAMPTZ(3)` | default `now()` |
 
-Every writer of a real `accounts.email` or of an employee number for an employee with an account writes its row in the same transaction (the shared account create). A placeholder email has no row. A test fails when a create path skips the row. The migration backfills one EMAIL row for each existing account whose email is not a placeholder, and one EMPLOYEE_NUMBER row (lower case) for each employee that has an account. A CANCELLED employee's account is deleted, so the cascade removes its rows.
+Every writer of a real `accounts.email` or of an employee number for an employee with an account writes its row in the same transaction (the shared account create, and BR56 for a later real email). A placeholder email has no row. A test fails when a create path skips the row. A CANCELLED employee's account is deleted, so the cascade removes its rows.
+
+**Canonical form and backfill (BR57) [r5 changed, d5b-F1, d5b-F2].**
+
+- Canonical form: the employee number is stored in upper case (the format check enforces it). The identifier of both kinds is `lower(trim(value))`. One shared function `LoginIdentifier(kind, value)` in `platform/accountadmin` does this for the create, the import publish, BR56, the backfill test, and the login lookup. No other code lower-cases an identifier. The `CHECK (identifier = lower(identifier))` guards the result.
+- Unique rule of the email: `accounts.email` already has a unique index (`accounts_email_key`, `00001_hris_init.sql:178`), but it is case-sensitive. The employee create and the seed lower-case the value (`create.go:151`, `seed.go:238`). The User menu path is not proved to do it [Likely]. So `00013` adds `CREATE UNIQUE INDEX accounts_email_lower_key ON accounts (lower(email))`, and the shared account code lower-cases every write. A User menu create of a case variant then answers 409.
+- Backfill order in `00013`: (1) a preflight `DO` block counts the groups of accounts with the same `lower(email)`; if the count is above 0 it raises an exception that holds only the count (no email value, S03); (2) it creates the unique index; (3) it inserts one EMAIL row (`lower(email)`) for each account whose email is not a placeholder; (4) it inserts one EMPLOYEE_NUMBER row (`lower(employee_number)`) for each employee with an account. A collision stops the migration; the operator resolves it by hand (merge or rename, with `ARC`). The design does not choose which account wins and does not add a shared-email feature.
+- Parity: AC123 compares every row with its source after the backfill and after each create path.
 
 `accounts.email` stays `NOT NULL` and `UNIQUE` (answer Q2 = B). A new check allows the domain `no-email.invalid` only in the placeholder form: `CHECK (email !~ '@no-email\.invalid$' OR email ~ '^[a-z0-9._/-]+@no-email\.invalid$')`. A placeholder derives from the employee number, so it is unique with it.
 
@@ -172,7 +179,7 @@ Queries (r2b): `InsertImportCredentials` (publish transaction), `LockImportCrede
 | `NextEmployeeNumber` (changed) | create | After formatting, a read checks that the number is free; if not, the upsert runs again (at most 10 times, BR42) | planned change of an implemented query |
 | `InsertLoginIdentifier` | create, `accountadmin` | One row per identifier; a unique violation maps to 409 | planned |
 | `FindCredentialByIdentifier` | login | Joins `login_identifiers` on the lower-case identifier; replaces `FindCredentialByEmail` | planned change of an implemented query |
-| `ListBatchesToExpire` | cleanup job | The partial index `(updated_at) WHERE status IN ('STAGED','SUBMITTED')`; `PurgeImportRows` is removed unless Q6 = B | planned |
+| `ListBatchesToExpire` | cleanup job | The partial index `(updated_at) WHERE status IN ('STAGED','SUBMITTED')`; `PurgeImportRows` is removed; FAILED batches need no purge because their rows are already deleted (Q6 = A) **[r5 changed, d5b-F3]** | planned |
 
 The shared create code for a position and a Jabatan (`CreatePosition`, `CreateRole`, BR50) keeps its queries; they move with the code to `platform/` (the queries of `rbac` that they use are copied into the shared package, not imported).
 

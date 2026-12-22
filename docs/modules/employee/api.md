@@ -167,6 +167,7 @@ Failure codes of a FAILED batch with r2: the 11 values listed above plus `NUMBER
 | POST status → ACTIVE | account ACTIVE, unless the account carries the password-deadline mark (BR39): then it stays SUSPENDED (planned). When the account becomes ACTIVE with the flag true, the period of BR37 starts (planned) |
 | POST status → CANCELLED | account deleted, `employees.account_id` set to null |
 | POST `/employees/{id}/account/reactivate` (planned) | account ACTIVE, mark cleared, flag unchanged, a new period starts (BR39) |
+| POST `/employees/{id}/account/email` (planned, BR56) **[r5 new, d5a-F1]** | body `{email}`; permission `employee:manage`, `forbid-act-as`, company scope (404 outside). 403 for the actor's own employee. 409 when the account email is not a placeholder, or the email is taken (any case). 422 for an invalid email or the domain `no-email.invalid`. On 200: `accounts.email` set, one EMAIL identifier row, the account sessions revoked; password, flag, status, period unchanged. The activity line holds no email. Reply: the employee detail |
 | Import publish job (planned) | one account per created row, as the create (BR10): ACTIVE with the flag, or PENDING |
 | Password deadline job (planned) | account SUSPENDED, sessions revoked, mark set (BR37) |
 
