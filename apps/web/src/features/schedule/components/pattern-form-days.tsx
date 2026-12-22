@@ -1,6 +1,7 @@
 import { useFormContext, useWatch } from "react-hook-form";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
+import { TimeInputForm } from "@/components/ui/form/time-input";
 import { WEEKDAY_NAMES, type VersionContentValues } from "../pattern-form.values";
 
 type Props = { type: "FIXED" | "FLEXIBLE" };
@@ -12,7 +13,7 @@ function DayRow({ index, type }: Props & { index: number }) {
     const isDayOff = useWatch({ control, name: `days.${index}.is_day_off` });
     const errors = formState.errors.days?.[index];
     const time = (field: "start_time" | "end_time" | "earliest_start" | "latest_start" | "core_start" | "core_end", label: string) => (
-        <InputForm control={control} name={`days.${index}.${field}`} type="time" aria-label={`${name} ${label}`} placeholder={label} error={errors?.[field]} />
+        <TimeInputForm control={control} name={`days.${index}.${field}`} aria-label={`${name} ${label}`} placeholder={label} error={errors?.[field]} />
     );
     return (
         <li data-testid={`pattern-day-${index + 1}`} className="space-y-2 rounded-md border border-border p-3">

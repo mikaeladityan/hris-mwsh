@@ -8,6 +8,7 @@ import { createStore } from "jotai/vanilla";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResponseScheduleBoardDTO } from "@/lib/contract-types";
+import type { RosterBoardFilters } from "@/features/schedule/roster-board.search";
 import { shiftOf } from "./pattern.fixtures";
 
 const ANA = "11111111-1111-4111-8111-111111111111";
@@ -15,10 +16,15 @@ const BUDI = "22222222-2222-4222-8222-222222222222";
 const LOCATION = "33333333-3333-4333-8333-333333333333";
 const COMPANY = "44444444-4444-4444-8444-444444444444";
 const AREA = "55555555-5555-4555-8555-555555555555";
+const CYCLE = "77777777-7777-4777-8777-777777777777";
 
 const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
     mutateAsync: vi.fn(),
+    submit: vi.fn(),
+    onFilters: vi.fn(),
+    onMove: vi.fn(),
+    cycleMembers: [] as string[],
     refetch: vi.fn(),
     mobile: false,
     board: undefined as ResponseScheduleBoardDTO | undefined,
@@ -35,7 +41,13 @@ vi.mock("@/components/auth/can", () => ({ Can: ({ children }: { children: ReactN
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => mocks.mobile }));
 vi.mock("@/features/schedule/use.schedule", () => ({
     useScheduleBoard: () => ({ data: mocks.board, isLoading: false, isError: false, refetch: mocks.refetch, dataUpdatedAt: 1 }),
+    useScheduleCycles: () => ({ data: { items: [{ id: CYCLE, name: "Tim IT" }] } }),
+    useScheduleCycle: (id: string | undefined) => ({ data: id ? { members: mocks.cycleMembers.map((member) => ({ id: member })) } : undefined }),
 }));
+vi.mock("@/features/schedule/use.schedule-roster-actions", () => {
+    const mutation = () => ({ mutateAsync: mocks.submit, isPending: false });
+    return { useActionScheduleRoster: () => ({ submit: mutation(), giveBack: mutation(), approve: mutation(), lock: mutation(), revise: mutation(), correct: mutation() }) };
+});
 vi.mock("@/features/schedule/use.schedule-board", () => ({
     useActionScheduleBoardSave: () => ({ save: { mutateAsync: mocks.mutateAsync, isPending: false } }),
 }));
@@ -79,6 +91,8 @@ const chip = (name: string) => screen.getByRole("radio", { name });
 
 beforeEach(() => {
     mocks.mobile = false;
+    mocks.cycleMembers = [];
+    mocks.submit.mockResolvedValue({});
     mocks.board = boardOf();
     mocks.mutateAsync.mockResolvedValue({ id: "roster-1", row_version: 2, findings: [] });
 });
@@ -87,12 +101,12 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-function renderBoard() {
+function renderBoard(filters: RosterBoardFilters = {}) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <QueryClientProvider client={queryClient}>
             <JotaiProvider store={createStore()}>
-                <RosterBoard locationId={LOCATION} periodStart="2026-12-21" />
+                <RosterBoard locationId={LOCATION} periodStart="2026-12-21" filters={filters} onFilters={mocks.onFilters} onMove={mocks.onMove} />
             </JotaiProvider>
         </QueryClientProvider>,
     );
@@ -207,10 +221,18 @@ describe("the save and the findings", () => {
         await waitFor(() => expect(mocks.refetch).toHaveBeenCalled());
     });
 
-    it("a filter sends only the rows in view with their versions (BR60, AC133)", async () => {
-        renderBoard();
-        fireEvent.change(screen.getByLabelText("Cari karyawan"), { target: { value: "Ana" } });
+    it("the search box writes the URL filter, and Tampilkan Semua clears it (AC133)", () => {
+        renderBoard({ q: "Ana" });
         expect(screen.queryByTestId(`roster-row-${BUDI}`)).toBeNull();
+
+        fireEvent.change(screen.getByLabelText("Cari karyawan"), { target: { value: "Bud" } });
+        expect(mocks.onFilters).toHaveBeenLastCalledWith({ q: "Bud" });
+        fireEvent.click(screen.getByRole("button", { name: "Tampilkan Semua" }));
+        expect(mocks.onFilters).toHaveBeenLastCalledWith({});
+    });
+
+    it("a filter sends only the rows in view with their versions (BR60, AC133)", async () => {
+        renderBoard({ q: "Ana" });
         fireEvent.click(chip("Libur"));
         fireEvent.click(cell(ANA, "2026-12-21"));
 
@@ -218,8 +240,27 @@ describe("the save and the findings", () => {
 
         await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
         expect(mocks.mutateAsync.mock.calls[0]?.[0].scope).toEqual({ employee_ids: [ANA], versions: [{ employee_id: ANA, version: "v1" }] });
-        fireEvent.click(screen.getByRole("button", { name: "Tampilkan Semua" }));
+    });
+
+    it("the Siklus filter shows only the members of the Siklus and scopes the save to them (BR60)", async () => {
+        mocks.cycleMembers = [BUDI];
+        renderBoard({ cycle_id: CYCLE });
+        expect(screen.queryByTestId(`roster-row-${ANA}`)).toBeNull();
         expect(screen.getByTestId(`roster-row-${BUDI}`)).toBeTruthy();
+
+        fireEvent.click(chip("Libur"));
+        fireEvent.click(cell(BUDI, "2026-12-21"));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Konsep" }));
+
+        await waitFor(() => expect(mocks.mutateAsync).toHaveBeenCalledTimes(1));
+        expect(mocks.mutateAsync.mock.calls[0]?.[0].scope.employee_ids).toEqual([BUDI]);
+    });
+
+    it("the division select writes the URL filter", () => {
+        renderBoard({ division_id: "d1" });
+
+        expect(screen.queryByTestId(`roster-row-${BUDI}`)).toBeNull();
+        expect(screen.getByTestId(`roster-row-${ANA}`)).toBeTruthy();
     });
 
     it("a 409 STALE_SCOPE shows the alert with Muat Ulang Baris and keeps the local cells (AC135)", async () => {
@@ -276,5 +317,94 @@ describe("AC131: the phone shows one day", () => {
         fireEvent.click(await screen.findByRole("button", { name: "WFO" }));
         await waitFor(() => expect(screen.getByTestId(`day-row-${ANA}`).textContent).toContain("WFO"));
         expect(screen.getByTestId("day-footer").textContent).toBe("WFO 1 · WFA 0");
+    });
+});
+
+describe("the state actions of the footer (AC18, AC19, AC23, AC24, AC25)", () => {
+    const saved = (over: Partial<ResponseScheduleBoardDTO> = {}) => boardOf({ id: "roster-1", row_version: 3, status: "DRAFT", ...over });
+    const warn = {
+        rule_code: "WEEKLY_OFF_COUNT" as const,
+        severity: "WARN" as const,
+        employee_id: BUDI,
+        work_date: null,
+        week_start: "2026-12-21",
+        message: "Libur mingguan kurang.",
+    };
+
+    it("Ajukan waits while edits are unsaved and shows Simpan perubahan dulu", () => {
+        mocks.board = saved();
+        renderBoard();
+        fireEvent.click(chip("Libur"));
+        fireEvent.click(cell(ANA, "2026-12-21"));
+
+        expect(screen.getByText("Simpan perubahan dulu")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Ajukan" })).toBeNull();
+    });
+
+    it("the Ajukan dialog names all employees and asks a reason for each fired WARN rule (AC19)", async () => {
+        mocks.board = saved({ findings: [warn] });
+        renderBoard({ q: "Ana" });
+
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+
+        expect(await screen.findByText("Ajukan jadwal mingguan Office 1 untuk 2 karyawan?")).toBeTruthy();
+        const dialog = within(screen.getByRole("dialog"));
+        expect(dialog.getByText("Ana")).toBeTruthy();
+        expect(dialog.getByText("Budi")).toBeTruthy();
+        const confirm = dialog.getByRole("button", { name: "Ajukan" }) as HTMLButtonElement;
+        expect(confirm.disabled).toBe(true);
+
+        fireEvent.change(dialog.getByLabelText("Alasan WEEKLY_OFF_COUNT"), { target: { value: "Toko tutup lebih awal" } });
+        expect(confirm.disabled).toBe(false);
+        fireEvent.click(confirm);
+
+        await waitFor(() => expect(mocks.submit).toHaveBeenCalledTimes(1));
+        expect(mocks.submit.mock.calls[0]?.[0]).toEqual({ id: "roster-1", body: { row_version: 3, warn_reasons: [{ rule_code: "WEEKLY_OFF_COUNT", reason: "Toko tutup lebih awal" }] } });
+    });
+
+    it("a BLOCK finding disables Ajukan", () => {
+        mocks.board = saved({ findings: [{ ...warn, rule_code: "OVERLAP", severity: "BLOCK" }] });
+        renderBoard();
+
+        expect((screen.getByRole("button", { name: "Ajukan" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("a Diajukan roster shows Kembalikan and Setujui, and no edit control", async () => {
+        mocks.board = saved({ status: "SUBMITTED" });
+        renderBoard();
+
+        expect(screen.getByRole("button", { name: "Kembalikan" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Simpan Konsep" })).toBeNull();
+        expect(screen.queryByRole("radiogroup", { name: "Nilai sel" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Setujui" }));
+
+        await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith({ id: "roster-1" }));
+    });
+
+    it("Kembalikan needs a reason", async () => {
+        mocks.board = saved({ status: "SUBMITTED" });
+        renderBoard();
+        fireEvent.click(screen.getByRole("button", { name: "Kembalikan" }));
+        const dialog = within(await screen.findByRole("dialog"));
+        const confirm = dialog.getByRole("button", { name: "Kembalikan" }) as HTMLButtonElement;
+        expect(confirm.disabled).toBe(true);
+
+        fireEvent.change(dialog.getByLabelText("Alasan"), { target: { value: "Ada tabrakan shift" } });
+        fireEvent.click(confirm);
+
+        await waitFor(() => expect(mocks.submit).toHaveBeenCalledWith({ id: "roster-1", reason: "Ada tabrakan shift" }));
+    });
+
+    it("a Disetujui roster shows Kunci Jadwal, and a Terkunci head shows Buat Revisi and Ubah Satu Hari", () => {
+        mocks.board = saved({ status: "APPROVED" });
+        renderBoard();
+        expect(screen.getByRole("button", { name: "Kunci Jadwal" })).toBeTruthy();
+        cleanup();
+
+        mocks.board = saved({ status: "LOCKED", is_current: true });
+        renderBoard();
+        expect(screen.getByRole("button", { name: "Buat Revisi" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Ubah Satu Hari" })).toBeTruthy();
     });
 });

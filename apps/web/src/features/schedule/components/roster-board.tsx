@@ -15,7 +15,9 @@ import { formatCalendarDate } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { boardReducer, cellsFromEntries, datesOf, initialBoardState, skippedRows, toEntryInputs, type PaletteValue } from "../roster-board.cells";
 import { ROSTER_STATUS_LABELS } from "../schedule.labels";
-import { useScheduleBoard } from "../use.schedule";
+import { hasBoardFilter, type RosterBoardFilters } from "../roster-board.search";
+import { useScheduleBoard, useScheduleCycle, useScheduleCycles } from "../use.schedule";
+import { RosterStateActions } from "./roster-actions";
 import { useActionScheduleBoardSave } from "../use.schedule-board";
 import { LeaveGuardDialog, useLeaveGuard } from "./leave-guard";
 import { RosterDayView } from "./roster-day-view";
@@ -31,35 +33,42 @@ const longDate = (date: string) => formatCalendarDate(new Date(`${date}T00:00:00
 interface EditorProps {
     board: ResponseScheduleBoardDTO;
     locationId: string;
+    filters: RosterBoardFilters;
+    onFilters: (next: RosterBoardFilters) => void;
     onReload: () => void;
     onMove: (periodStart: string) => void;
 }
 
 /** The editor of one loaded board. The page remounts it with a new `key` when the saved board changes, so the local cells start from the saved ones. */
-function RosterBoardEditor({ board, locationId, onReload, onMove }: EditorProps) {
+function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, onMove }: EditorProps) {
     const navigate = useNavigate();
     const isMobile = useIsMobile();
     const { save } = useActionScheduleBoardSave();
     const [state, dispatch] = useReducer(boardReducer, board.entries, (entries) => initialBoardState(cellsFromEntries(entries)));
     const [palette, setPalette] = useState<PaletteValue | null>(null);
     const [areaId, setAreaId] = useState<string | null>(null);
-    const [division, setDivision] = useState(ALL_DIVISIONS);
-    const [query, setQuery] = useState("");
     const [stale, setStale] = useState(false);
+    // The filters live in the URL (ui.md → List state in the URL). The rows in view are the scope of every edit and save (BR60).
+    const division = filters.division_id ?? ALL_DIVISIONS;
+    const query = filters.q ?? "";
+    const cycles = useScheduleCycles({ location_id: locationId, active: true });
+    const cycle = useScheduleCycle(filters.cycle_id);
+    const cycleMembers = useMemo(() => (filters.cycle_id && cycle.data ? new Set(cycle.data.members.map((member) => member.id)) : null), [filters.cycle_id, cycle.data]);
     const [skipped, setSkipped] = useState(0);
     const keys = useRef({ create: crypto.randomUUID(), save: crypto.randomUUID() });
 
     const dates = useMemo(() => datesOf(board.period_start, board.period_end), [board.period_start, board.period_end]);
     const periodDays = dates.length;
-    const filtered = division !== ALL_DIVISIONS || query.trim() !== "";
+    const filtered = hasBoardFilter(filters);
     const visible = useMemo(
         () =>
             board.employees.filter(
                 (employee) =>
                     (division === ALL_DIVISIONS || employee.division?.id === division) &&
+                    (cycleMembers === null || cycleMembers.has(employee.id)) &&
                     (query.trim() === "" || `${employee.name} ${employee.employee_number}`.toLowerCase().includes(query.trim().toLowerCase())),
             ),
-        [board.employees, division, query],
+        [board.employees, division, query, cycleMembers],
     );
     const employeeTypes = useMemo(() => new Map(board.employees.map((employee) => [employee.id, { pattern_type: employee.pattern_type }])), [board.employees]);
     const divisions = useMemo(() => {
@@ -116,7 +125,7 @@ function RosterBoardEditor({ board, locationId, onReload, onMove }: EditorProps)
             </div>
 
             <div className="flex flex-wrap items-center gap-2" data-testid="board-filters">
-                <Select value={division} onValueChange={setDivision}>
+                <Select value={division} onValueChange={(next) => onFilters({ ...filters, division_id: next === ALL_DIVISIONS ? undefined : next })}>
                     <SelectTrigger className="h-9 w-48" aria-label="Divisi">
                         <SelectValue placeholder="Divisi" />
                     </SelectTrigger>
@@ -129,17 +138,28 @@ function RosterBoardEditor({ board, locationId, onReload, onMove }: EditorProps)
                         ))}
                     </SelectContent>
                 </Select>
-                <Input aria-label="Cari karyawan" placeholder="Cari karyawan" className="h-9 w-56" value={query} onChange={(event) => setQuery(event.target.value)} />
+                <Select value={filters.cycle_id ?? ALL_DIVISIONS} onValueChange={(next) => onFilters({ ...filters, cycle_id: next === ALL_DIVISIONS ? undefined : next })}>
+                    <SelectTrigger className="h-9 w-48" aria-label="Siklus">
+                        <SelectValue placeholder="Siklus" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value={ALL_DIVISIONS}>Semua Siklus</SelectItem>
+                        {(cycles.data?.items ?? []).map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                                {item.name}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+                <Input
+                    aria-label="Cari karyawan"
+                    placeholder="Cari karyawan"
+                    className="h-9 w-56"
+                    value={query}
+                    onChange={(event) => onFilters({ ...filters, q: event.target.value === "" ? undefined : event.target.value })}
+                />
                 {filtered && (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                            setDivision(ALL_DIVISIONS);
-                            setQuery("");
-                        }}
-                    >
+                    <Button type="button" variant="ghost" size="sm" onClick={() => onFilters({})}>
                         Tampilkan Semua
                     </Button>
                 )}
@@ -209,16 +229,17 @@ function RosterBoardEditor({ board, locationId, onReload, onMove }: EditorProps)
             <RosterFindings findings={board.findings} employees={board.employees} />
 
             <div className="flex justify-end gap-2 border-t border-border pt-4">
-                <Button type="button" variant="outline" onClick={() => void navigate({ to: "/schedule/patterns", search: { page: 1 } })} disabled={save.isPending}>
+                <Button type="button" variant="outline" onClick={() => void navigate({ to: "/schedule/rosters", search: { page: 1 } })} disabled={save.isPending}>
                     Batal
                 </Button>
                 <Can perm={PERMISSIONS.schedule.rosterManage}>
                     {!readOnly && (
-                        <Button type="button" onClick={() => void submit()} disabled={save.isPending || !dirty}>
+                        <Button type="button" variant={dirty ? "default" : "outline"} onClick={() => void submit()} disabled={save.isPending || !dirty}>
                             {save.isPending ? "Menyimpan..." : "Simpan Konsep"}
                         </Button>
                     )}
                 </Can>
+                <RosterStateActions board={board} dirty={dirty} dates={dates} />
             </div>
             <LeaveGuardDialog guard={guard} uncertain={false} />
         </div>
@@ -228,15 +249,18 @@ function RosterBoardEditor({ board, locationId, onReload, onMove }: EditorProps)
 interface PageProps {
     locationId: string | undefined;
     periodStart: string | undefined;
+    /** The filter bar in the URL. The route reads and writes it (ui.md → List state in the URL). */
+    filters: RosterBoardFilters;
+    onFilters: (next: RosterBoardFilters) => void;
+    onMove: (periodStart: string) => void;
 }
 
 /**
  * `/schedule/rosters/week`: the board of a location and a period start (BR54). A chain with no roster shows a blank board; the first
  * `Simpan Konsep` creates the Konsep. `Ajukan` and the state actions belong to the list task (T68).
  */
-export function RosterBoard({ locationId, periodStart }: PageProps) {
+export function RosterBoard({ locationId, periodStart, filters, onFilters, onMove }: PageProps) {
     usePageTitle("Jadwal Mingguan");
-    const navigate = useNavigate();
     const board = useScheduleBoard({ location_id: locationId, period_start: periodStart });
 
     return (
@@ -268,7 +292,9 @@ export function RosterBoard({ locationId, periodStart }: PageProps) {
                     board={board.data}
                     locationId={locationId}
                     onReload={() => void board.refetch()}
-                    onMove={(next) => void navigate({ to: "/schedule/rosters/week", search: { location_id: locationId, period_start: next } })}
+                    filters={filters}
+                    onFilters={onFilters}
+                    onMove={onMove}
                 />
             )}
         </div>

@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
-import { InputForm } from "@/components/ui/form/input";
+import { TimeInputForm } from "@/components/ui/form/time-input";
 import { Form } from "@/components/ui/form/main";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
@@ -74,8 +74,8 @@ function VersionFields({ type, usedCodes }: { type: ResponseSchedulePatternDTO["
                 <section className="space-y-4">
                     <h2 className="text-sm font-bold text-foreground">Jam Hari Pengganti (opsional)</h2>
                     <div className="grid gap-4 md:grid-cols-2">
-                        <InputForm control={control} name="substitute_start" type="time" label="Mulai" error={formState.errors.substitute_start} />
-                        <InputForm control={control} name="substitute_end" type="time" label="Selesai" error={formState.errors.substitute_end} />
+                        <TimeInputForm control={control} name="substitute_start" label="Mulai" error={formState.errors.substitute_start} />
+                        <TimeInputForm control={control} name="substitute_end" label="Selesai" error={formState.errors.substitute_end} />
                     </div>
                 </section>
             )}

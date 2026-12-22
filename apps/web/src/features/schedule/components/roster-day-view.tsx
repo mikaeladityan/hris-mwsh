@@ -67,9 +67,10 @@ export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly
                     {dates.map((value, position) => {
                         const text = label(value);
                         return (
-                            <button
+                            <Button
                                 key={value}
                                 type="button"
+                                variant="outline"
                                 role="tab"
                                 aria-selected={position === index}
                                 aria-label={`${text.weekday} ${text.dayMonth}`}
@@ -78,7 +79,7 @@ export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly
                             >
                                 <span>{text.weekday}</span>
                                 <span className="tabular-nums">{text.dayMonth}</span>
-                            </button>
+                            </Button>
                         );
                     })}
                 </div>
@@ -91,8 +92,9 @@ export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly
                     const periods = cells.get(cellKey(employee.id, date)) ?? [];
                     return (
                         <li key={employee.id}>
-                            <button
+                            <Button
                                 type="button"
+                                variant="ghost"
                                 data-testid={`day-row-${employee.id}`}
                                 disabled={readOnly}
                                 onClick={() => setEditing(employee.id)}
@@ -100,7 +102,7 @@ export function RosterDayView({ employees, dates, cells, shifts, areas, readOnly
                             >
                                 <span className="font-medium">{employee.name}</span>
                                 <span className="text-muted-foreground">{periods.length === 0 ? "Ikut Pola Kerja" : cellLabels(periods, areaName).join(" · ")}</span>
-                            </button>
+                            </Button>
                         </li>
                     );
                 })}

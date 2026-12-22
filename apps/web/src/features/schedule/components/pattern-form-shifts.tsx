@@ -3,6 +3,7 @@ import { useFieldArray, useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
+import { TimeInputForm } from "@/components/ui/form/time-input";
 import { emptyShift, type VersionContentValues } from "../pattern-form.values";
 
 type Props = {
@@ -38,8 +39,8 @@ export function PatternShiftRows({ usedCodes }: Props) {
                             <fieldset disabled={used} className="grid grid-cols-2 gap-2 md:grid-cols-4">
                                 <InputForm control={control} name={`shifts.${index}.code`} aria-label={`${label} Kode`} placeholder="Kode" maxLength={20} error={errors?.code} />
                                 <InputForm control={control} name={`shifts.${index}.name`} aria-label={`${label} Nama`} placeholder="Nama" maxLength={100} error={errors?.name} />
-                                <InputForm control={control} name={`shifts.${index}.start_time`} type="time" aria-label={`${label} Mulai`} error={errors?.start_time} />
-                                <InputForm control={control} name={`shifts.${index}.end_time`} type="time" aria-label={`${label} Selesai`} error={errors?.end_time} />
+                                <TimeInputForm control={control} name={`shifts.${index}.start_time`} aria-label={`${label} Mulai`} error={errors?.start_time} />
+                                <TimeInputForm control={control} name={`shifts.${index}.end_time`} aria-label={`${label} Selesai`} error={errors?.end_time} />
                                 <InputForm
                                     control={control}
                                     name={`shifts.${index}.break_minutes`}

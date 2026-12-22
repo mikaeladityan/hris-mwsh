@@ -9,6 +9,7 @@ import type {
     QueryScheduleAssignmentListDTO,
     QueryScheduleEmployeeLookupDTO,
     QuerySchedulePatternListDTO,
+    QueryScheduleCycleListDTO,
     QueryScheduleRosterBoardDTO,
     QueryScheduleRosterCandidateDTO,
     QueryScheduleRosterDetailDTO,
@@ -51,6 +52,22 @@ export function useScheduleAssignments(params: QueryScheduleAssignmentListDTO) {
     const { has } = usePermissions();
     const options = scheduleQueries.assignments(user?.id ?? "", params);
     return useQuery({ ...options, queryFn: user && has(PERMISSIONS.schedule.read) ? options.queryFn : skipToken });
+}
+
+/** The Siklus of a location (the filter, the list). Never fetches without `schedule:read`. */
+export function useScheduleCycles(params: QueryScheduleCycleListDTO, enabled = true) {
+    const user = useAtomValue(currentUserAtom);
+    const { has } = usePermissions();
+    const options = scheduleQueries.cycles(user?.id ?? "", params);
+    return useQuery({ ...options, queryFn: enabled && user && has(PERMISSIONS.schedule.read) ? options.queryFn : skipToken });
+}
+
+/** One Siklus with its members and cells. Never fetches without an id or without `schedule:read`. */
+export function useScheduleCycle(id: string | undefined) {
+    const user = useAtomValue(currentUserAtom);
+    const { has } = usePermissions();
+    const options = scheduleQueries.cycle(user?.id ?? "", id ?? "");
+    return useQuery({ ...options, queryFn: id && user && has(PERMISSIONS.schedule.read) ? options.queryFn : skipToken });
 }
 
 /** The Settings defaults of "Atur Jam Kerja" (AC125). Never fetches without `schedule:manage`. */

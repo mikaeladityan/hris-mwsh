@@ -8,6 +8,7 @@ import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
+import { TimeInputForm } from "@/components/ui/form/time-input";
 import { SelectForm, type Option } from "@/components/ui/form/select";
 import { SubmitFlowNotices } from "@/components/ui/submit-flow-notices";
 import { useLookupCompanies } from "@/features/settings/lookup/use.lookup";
@@ -108,8 +109,8 @@ export function PatternForm() {
                                 <section className="space-y-4">
                                     <h2 className="text-sm font-bold text-foreground">Jam Hari Pengganti (opsional)</h2>
                                     <div className="grid gap-4 md:grid-cols-2">
-                                        <InputForm control={control} name="substitute_start" type="time" label="Mulai" error={formState.errors.substitute_start} />
-                                        <InputForm control={control} name="substitute_end" type="time" label="Selesai" error={formState.errors.substitute_end} />
+                                        <TimeInputForm control={control} name="substitute_start" label="Mulai" error={formState.errors.substitute_start} />
+                                        <TimeInputForm control={control} name="substitute_end" label="Selesai" error={formState.errors.substitute_end} />
                                     </div>
                                 </section>
                             )}

@@ -3,6 +3,7 @@ import { TriangleAlert } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ScheduleBoardEmployeeDTO, ScheduleCalendarDayDTO, ScheduleFindingDTO, ScheduleShiftDTO } from "@/lib/contract-types";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
     cellKey,
@@ -121,8 +122,9 @@ export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDay
                                     const problems = marks.get(key) ?? [];
                                     const empty = periods.length === 0;
                                     const button = (
-                                        <button
+                                        <Button
                                             type="button"
+                                            variant="ghost"
                                             data-testid={`cell-${employee.id}-${date}`}
                                             ref={(node) => {
                                                 if (node) refs.current.set(key, node);
@@ -149,7 +151,7 @@ export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDay
                                         >
                                             {empty ? (holidays.has(date) ? "Libur" : "") : labels.join(" · ")}
                                             {problems.length > 0 && <TriangleAlert aria-hidden className="size-3 text-warning" />}
-                                        </button>
+                                        </Button>
                                     );
                                     return (
                                         <TableCell key={date} className="p-1 text-center">

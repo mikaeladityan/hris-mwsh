@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
+import { TimeInputForm } from "@/components/ui/form/time-input";
 import { SelectForm, type Option } from "@/components/ui/form/select";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Switch } from "@/components/ui/switch";
@@ -73,8 +74,8 @@ function PeriodFields({ group, row, defaultBreak }: { group: number; row: number
                 const label = fields.length > 1 ? ` periode ${period + 1}` : "";
                 return (
                     <div key={field.id} className="grid grid-cols-2 gap-2 md:grid-cols-4" data-testid={`work-hours-period-${group}-${row}-${period}`}>
-                        <InputForm control={control} name={`${base}.${period}.start_time`} type="time" label={`Jam Mulai${label}`} error={periodErrors?.start_time} />
-                        <InputForm control={control} name={`${base}.${period}.end_time`} type="time" label={`Jam Selesai${label}`} error={periodErrors?.end_time} />
+                        <TimeInputForm control={control} name={`${base}.${period}.start_time`} label={`Jam Mulai${label}`} error={periodErrors?.start_time} />
+                        <TimeInputForm control={control} name={`${base}.${period}.end_time`} label={`Jam Selesai${label}`} error={periodErrors?.end_time} />
                         <InputForm control={control} name={`${base}.${period}.break_minutes`} type="number" min={0} label={`Istirahat (menit)${label}`} error={periodErrors?.break_minutes} />
                         <CheckboxForm control={control} name={`${base}.${period}.break_paid`} label="Berbayar" />
                     </div>

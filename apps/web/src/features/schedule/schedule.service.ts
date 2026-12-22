@@ -4,6 +4,12 @@ import type {
     QueryScheduleAssignmentListDTO,
     QueryScheduleEmployeeLookupDTO,
     QueryScheduleStartDateDTO,
+    QueryScheduleCycleListDTO,
+    RequestScheduleCycleCreateDTO,
+    RequestScheduleCycleReplaceDTO,
+    RequestScheduleCycleUpdateDTO,
+    ResponseScheduleCycleDTO,
+    ResponseScheduleCycleListDTO,
     QueryScheduleRosterBoardDTO,
     ResponseScheduleBoardDTO,
     ResponseScheduleStartDateDTO,
@@ -50,6 +56,11 @@ import {
     scheduleCopyPreviousFn,
     scheduleEmployeeLookupFn,
     scheduleStartDateFn,
+    scheduleCycleCreateFn,
+    scheduleCycleDetailFn,
+    scheduleCycleListFn,
+    scheduleCycleReplaceFn,
+    scheduleCycleUpdateFn,
     scheduleRosterBoardFn,
     schedulePatternDefaultsFn,
     scheduleEntriesSaveFn,
@@ -122,7 +133,22 @@ export const lookupEmployees = async (query: QueryScheduleEmployeeLookupDTO): Pr
 export const lookupStartDate = async (query: QueryScheduleStartDateDTO): Promise<ResponseScheduleStartDateDTO> =>
     unwrapBff(await scheduleStartDateFn({ data: { query } }));
 
-export const lookupPatternDefaults = async (): Promise<ResponseSchedulePatternDefaultsDTO> =>
+// ── Siklus ────────────────────────────────────────────────────────────────────
+export const listCycles = async (query: QueryScheduleCycleListDTO = {}): Promise<ResponseScheduleCycleListDTO> =>
+    unwrapBff(await scheduleCycleListFn({ data: { query } }));
+
+export const cycleDetail = async (id: string): Promise<ResponseScheduleCycleDTO> => unwrapBff(await scheduleCycleDetailFn({ data: { params: { id } } }));
+
+export const createCycle = async (body: RequestScheduleCycleCreateDTO): Promise<ResponseScheduleCycleDTO> =>
+    unwrapBff(await scheduleCycleCreateFn({ data: { body } }));
+
+export const replaceCycle = async (id: string, body: RequestScheduleCycleReplaceDTO): Promise<ResponseScheduleCycleDTO> =>
+    unwrapBff(await scheduleCycleReplaceFn({ data: { params: { id }, body } }));
+
+export const updateCycle = async (id: string, body: RequestScheduleCycleUpdateDTO): Promise<ResponseScheduleCycleDTO> =>
+    unwrapBff(await scheduleCycleUpdateFn({ data: { params: { id }, body } }));
+
+export const lookupPatternDefaults =async (): Promise<ResponseSchedulePatternDefaultsDTO> =>
     unwrapBff(await schedulePatternDefaultsFn({ data: {} }));
 
 // ── Rosters ───────────────────────────────────────────────────────────────────

@@ -73,6 +73,32 @@ export const scheduleStartDateFn = createServerFn({ method: "GET" })
   .validator(apiInput<"/api/app/schedule/lookups/start-date", "get">())
   .handler(({ data, context }) => bffCall(context, "/api/app/schedule/lookups/start-date", "get", data));
 
+// ── Siklus (BR52) ─────────────────────────────────────────────────────────────
+export const scheduleCycleListFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/schedule/cycles", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/schedule/cycles", "get", data));
+
+export const scheduleCycleCreateFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/schedule/cycles", "post">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/schedule/cycles", "post", data));
+
+export const scheduleCycleDetailFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/schedule/cycles/{id}", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/schedule/cycles/{id}", "get", data));
+
+export const scheduleCycleReplaceFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/schedule/cycles/{id}", "put">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/schedule/cycles/{id}", "put", data));
+
+export const scheduleCycleUpdateFn = createServerFn({ method: "POST" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/schedule/cycles/{id}", "patch">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/schedule/cycles/{id}", "patch", data));
+
 /** The Settings defaults of "Atur Jam Kerja" (BR59, AC125). The key is `schedule:manage`: the form needs no `settings:read`. */
 export const schedulePatternDefaultsFn = createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])

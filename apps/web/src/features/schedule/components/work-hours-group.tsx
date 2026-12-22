@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { InputForm } from "@/components/ui/form/input";
+import { TimeInputForm } from "@/components/ui/form/time-input";
 import { SelectForm, type Option } from "@/components/ui/form/select";
 import { TARGET_LEVEL_LABELS } from "../schedule.labels";
 import { newShiftRow, type DefaultBreak, type WorkHoursValues } from "../work-hours.values";
@@ -50,8 +51,8 @@ function ShiftRows({ group, defaultBreak }: { group: number; defaultBreak: Defau
                             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                                 <InputForm control={control} name={`${base}.code`} label="Kode" maxLength={20} error={shiftErrors?.code} />
                                 <InputForm control={control} name={`${base}.name`} label="Nama" maxLength={100} error={shiftErrors?.name} />
-                                <InputForm control={control} name={`${base}.start_time`} type="time" label="Jam Mulai" error={shiftErrors?.start_time} />
-                                <InputForm control={control} name={`${base}.end_time`} type="time" label="Jam Selesai" error={shiftErrors?.end_time} />
+                                <TimeInputForm control={control} name={`${base}.start_time`} label="Jam Mulai" error={shiftErrors?.start_time} />
+                                <TimeInputForm control={control} name={`${base}.end_time`} label="Jam Selesai" error={shiftErrors?.end_time} />
                                 <InputForm control={control} name={`${base}.break_minutes`} type="number" min={0} label="Istirahat (menit)" error={shiftErrors?.break_minutes} />
                                 <CheckboxForm control={control} name={`${base}.break_paid`} label="Berbayar" />
                                 <CheckboxForm control={control} name={`${base}.ends_next_day`} label="Selesai hari berikutnya" />

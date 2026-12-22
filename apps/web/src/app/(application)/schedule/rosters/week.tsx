@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { RouterContext } from "@/app/__root";
 import { requirePermission } from "@/features/auth/require-permission";
 import { RosterBoard } from "@/features/schedule/components/roster-board";
@@ -13,6 +13,16 @@ export const Route = createFileRoute("/(application)/schedule/rosters/week")({
 });
 
 function WeekPage() {
-    const { location_id, period_start } = Route.useSearch();
-    return <RosterBoard locationId={location_id} periodStart={period_start} />;
+    const { location_id, period_start, division_id, cycle_id, q } = Route.useSearch();
+    const navigate = useNavigate({ from: "/schedule/rosters/week" });
+    return (
+        <RosterBoard
+            locationId={location_id}
+            periodStart={period_start}
+            filters={{ division_id, cycle_id, q }}
+            // A filter replaces the URL entry, so Back leaves the grid instead of undoing each letter.
+            onFilters={(next) => void navigate({ search: { location_id, period_start, ...next }, replace: true })}
+            onMove={(next) => void navigate({ search: { location_id, period_start: next, division_id, cycle_id, q } })}
+        />
+    );
 }
