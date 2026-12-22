@@ -200,9 +200,9 @@ Out of scope: see `Problem and impact` → Non-goals.
 | BR35 | Every parameter key that a feature module reads exists in the catalog seed. | Q15 | archtest | implemented |
 | BR36 | The catalog has no entry for an invariant of issue #11: evidence immutability, server time, separation of duties, mandatory audit, server-side authorization, the paid payroll snapshot, data holds, idempotency. | Issue #11 | code review | implemented |
 | BR37 | During act-as, a write that starts or decides an approval (a sensitive change, a workflow or template version, approve, reject) is refused. Other Settings writes run as the target; the history row also names the real actor. | Act-as BR7, BR12; D7 | service | implemented |
-| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens three submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status". The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | planned |
-| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. | Q30; Q31 | web navigation | planned |
-| BR40 | "Pengaturan" holds only Parameter, Persetujuan, Workflow, and Template. It opens only with `settings:read`. | Q30 | web navigation (UX only) | planned |
+| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens three submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status". The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | planned (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. | Q30; Q31 | web navigation | planned (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR40 | "Pengaturan" holds only Parameter, Persetujuan, Workflow, and Template. It opens only with `settings:read`. | Q30 | web navigation (UX only) | planned (`docs/plans/2026-12-23-data-master-menu.md`) |
 
 ## Acceptance criteria
 
@@ -242,9 +242,9 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC32 | BR26 | Given actor A has company X only, when A reads or submits a value for a location of company Y, then the reply is 404. | `/system-settings/parameters/$key` | service test |
 | AC33 | BR27 | Given actor A without the all-companies key, when A submits a global value, then the reply is 403. | `/system-settings/parameters/$key/versions/new` | service test |
 | AC34 | BR28 | Given actor G holds the all-companies key, when company Z is created after the grant, then G can read the values of Z and submit a value for the company scope Z. | - | service test |
-| AC35 | BR29 | Given a maker creates a location without a time zone, then the reply is 422. | `/system-settings/master-data/locations` | service test |
-| AC36 | BR30 | Given employee type code `PKWT` exists, when another item `PKWT` is created in the same list kind, then the reply is 409. | `/system-settings/master-data/employee-types` | service test |
-| AC37 | BR31 | Given a location that a version uses, when an administrator deletes it, then the reply is 409, and deactivate succeeds. | `/system-settings/master-data/locations` | service test |
+| AC35 | BR29 | Given a maker creates a location without a time zone, then the reply is 422. | `/master-data/locations` | service test |
+| AC36 | BR30 | Given employee type code `PKWT` exists, when another item `PKWT` is created in the same list kind, then the reply is 409. | `/master-data/employee-types` | service test |
+| AC37 | BR31 | Given a location that a version uses, when an administrator deletes it, then the reply is 409, and deactivate succeeds. | `/master-data/locations` | service test |
 | AC38 | BR32 | Given account A has company X only, when A calls the companies lookup, then the reply lists X only. | `/settings` (dialog "Akses Perusahaan") | route test |
 | AC39 | BR33 | Given 4 accounts have a Jabatan in division D, when a maker previews a value for D, then the preview shows 4 and the versions that it ends. Given 3 accounts hold position P, a preview for P shows 3. | `/system-settings/parameters/$key/versions/new` | service test |
 | AC40 | BR33 | Given a value for a location scope, when a maker previews it, then the preview says the count needs the Employee record module. | `/system-settings/parameters/$key/versions/new` | UI test |
@@ -252,7 +252,7 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC42 | BR35 | Given a module reads key `test.unknown` that the catalog seed lacks, when the archtest runs, then it fails and names the key. | - | archtest |
 | AC43 | BR36 | Given the catalog seed, when QA reads it, then no entry controls an invariant of BR36. | - | QA white box |
 | AC44 | BR27 | Given actor A without the all-companies key, when A submits a value for a division scope, then the reply is 403 and no version or pending change exists. | `/system-settings/parameters/$key/versions/new` | service test |
-| AC45 | BR26 | Given actor A has company X only, when A lists, edits, or deletes a location of company Y through master data, then the list leaves it out and each write answers 404. | `/system-settings/master-data/locations` | service test |
+| AC45 | BR26 | Given actor A has company X only, when A lists, edits, or deletes a location of company Y through master data, then the list leaves it out and each write answers 404. | `/master-data/locations` | service test |
 | AC46 | BR26 | Given a pending change at a location scope of company Y, when actor A with company X only opens the worklist or the change detail, then the list leaves it out and the detail answers 404. | `/system-settings/approvals` | service test |
 | AC47 | BR22 | Given company X has its own workflow version WX (one step) and the all-companies version WA has two steps, when a maker submits a sensitive value for a location of X, then the change follows WX; a sensitive value for a division follows WA. | - | service test |
 | AC48 | BR22, BR27 | Given actor A without the all-companies key, when A submits an all-companies workflow version, then the reply is 403; a version for company X in A's scope is accepted as a pending change. | `/system-settings/workflows/$key/versions/new` | service test |
@@ -433,7 +433,7 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 
 ## Delta: Data Master menu
 
-Status: `planned`. Discovery 2026-12-23. This delta changes navigation only. It changes no API, contract, permission key, table, or form field.
+Status: planned (`docs/plans/2026-12-23-data-master-menu.md`). Discovery 2026-12-23. This delta changes navigation only. It changes no API, contract, permission key, table, or form field.
 
 Problem and impact:
 - Problem: Data Master is the fifth tab of Pengaturan. Its lists sit behind the select "Daftar", so an administrator sees one list at a time. Jenis Kontrak has a page but no link.

@@ -1,0 +1,84 @@
+# Plan: Data Master menu
+
+Date: 2026-12-23 · Branch: `feature/data-master-menu` (flow §2.0) · Tier: Standard
+Modules: [settings](../modules/settings/README.md), [organization](../modules/organization/ui.md) (one screen), `rbac` (two texts)
+
+## Change brief
+
+- Data Master leaves the Pengaturan tabs and becomes a sidebar entry with three submenus (settings BR38–BR40).
+- Each submenu opens a page whose tabs are the lists of its group. The select "Daftar" is removed.
+- Jenis Kontrak gets its first link: it is a tab of Kontrak & Status.
+- Design: [ui.md](../modules/settings/ui.md) → Sidebar entry "Data Master", List `/master-data/$list`; [organization ui.md](../modules/organization/ui.md) → Data Master `Jenis Kontrak`.
+- Findings: [settings README](../modules/settings/README.md) → Delta: Data Master menu. Text search was used; the `codegraph` CLI is not installed here.
+- Standard, not Full: one frontend track, no contract, API, or permission key change. The `organization` and `rbac` edits only follow the move.
+- Non-goals: new lists or fields, a redirect of the old paths, a new visual style, an API change.
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | solo | Discovery (done, `65560ce`) | Ready stop passed 2026-12-23 | ARC |
+| ARC | solo | T1, T7, T8 | Plan approved; records done | FE; after T8: QA |
+| BE | n/a | – | – | – |
+| FE | solo | T2–T6 | Tasks in the ledger; web suites green | ARC |
+| QA | solo | T9–T12 | CODE review `APPROVED`; QA report complete | User (end stop) |
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | ARC | docs | `docs/plans/2026-12-23-data-master-menu.md` | `feature-plan` | flow §5 | Approval commit exists before T2 | – |
+| T2 | fe | FE | route | new `apps/web/src/app/(application)/master-data/$list.tsx` and `contract-types.tsx`; delete `apps/web/src/app/(application)/system-settings/master-data/`; `apps/web/src/routeTree.gen.ts`; `apps/web/src/features/settings/settings-access.ts`; `scripts/parity/allowlist.ts`; tests `system-settings/routes.test.ts`, `settings/settings-shell.test.tsx`, `employee/routes.test.ts`. See N1 | `frontend-route`, `frontend-auth` | FA01, FS01, FD04, L567 | `bun run --cwd apps/web test:logic src/test/system-settings src/test/employee` and `bun run --cwd apps/web test:ui src/test/settings` (fail first: AC53, AC57, AC58); `bun run --cwd apps/web typecheck:heap`; `bun scripts/check-parity.ts --strict` | T1 |
+| T3 | fe | FE | ui | new `apps/web/src/features/settings/master-data/master-data.groups.ts` and `components/master-data-header.tsx`; `components/master-data-list.tsx`; `master-data/$list.tsx`; `apps/web/src/features/organization/components/contract-type-list.tsx`; new `apps/web/src/test/settings/master-data-header.test.tsx`; tests `settings/master-data-list.test.tsx`, `settings/employee-scope.test.tsx`, `organization/contract-type.test.tsx`, `organization/elements.test.tsx`. See N2, N3 | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-F02, DS-L05, DS-W01, FA03, FU08 | `bun run --cwd apps/web test:ui src/test/settings src/test/organization` (fails first: AC54, AC55, AC56 tab part); `bun run --cwd apps/web typecheck:heap`; visual: `/master-data/locations`, `/master-data/contract-types` | T2 |
+| T4 | fe | FE | ui | `apps/web/src/components/layout/sidebar.config.ts`; `apps/web/src/features/rbac/role/components/company-access-dialog.tsx`; `apps/web/src/features/rbac/permission/permission-scopes.ts`; tests `layout/sidebar.permissions.test.ts`, `layout/use.navigation.test.tsx`, `layout/navigation-search.test.ts`, `layout/sidebar-nav.test.tsx`, `rbac/company-access-dialog.test.tsx`, `rbac/permission-scopes.test.ts`, `rbac/permission-scope-panel.test.tsx`. See N4 | `frontend-ui`, `frontend-auth`, `frontend-testing` | DS-L06, FS01, L055 | `bun run --cwd apps/web test:logic src/test/layout src/test/rbac` and `bun run --cwd apps/web test:ui src/test/layout src/test/rbac` (fail first: AC52, AC56 submenu part, AC59); `bun run --cwd apps/web typecheck:heap`; visual: sidebar open, collapsed, and mobile | T3 |
+| T5 | fe | FE | self-review | – | `frontend-security-review` | FS01 | Evidence `docs/reviews/2026-12-23-data-master-menu-fe-security.md`; each `Elements` row and matrix line checked against the component | T4 |
+| T6 | fe | FE | hand-off | – | none (hand-off) | – | Ledger row; next ARC | T5 |
+| T7 | docs | ARC | docs | `docs/modules/settings/README.md`, `docs/modules/settings/ui.md`, `docs/modules/organization/ui.md`: `planned` → `implemented` | `module-documentation` | – | `rg -n "2026-12-23-data-master-menu" docs/modules` shows no `planned` row | T6 |
+| T8 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA | T7 |
+| T9 | qa | QA | black box | `docs/qa/2026-12-23-data-master-menu.md` | none (QA checklist: docs/qa/README.md) | – | One or more BB rows per AC52–AC59, each with an assertion or a screenshot | T8 |
+| T10 | qa | QA | white box | same file | none (QA checklist: docs/qa/README.md) | – | One WB row per BR38–BR40 with the exact test title | T9 |
+| T11 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Cell counts match the header (L517) | T10 |
+| T12 | qa | QA | hand-off | – | none (hand-off) | – | `branch-finish`; push, PR into `staging`; the user signs the black box | T11 |
+
+### Notes
+
+- N1: `SETTINGS_ENTRY_PERMS` holds `settings:read` and `master-data:manage` (`settings-access.ts:9`) → `settings:read` only. The `master-data` tab leaves `SETTINGS_TABS` and `SettingsTabKey`. An account with only `master-data:manage` that opens `/system-settings` goes to `/`. The guards of both moved routes stay unchanged. `/master-data` has no index route, because no link opens it.
+- N2: `master-data.groups.ts` is the one source of the groups: key, title, and ordered tabs (path, label). The header and the sidebar both read it, so they cannot differ. `contract-types` is a tab there, not a member of `MASTER_DATA_LISTS`: the `$list` route still refuses it.
+- N3: The header (title, primary action, tabs) is a component and not a layout route, because DS-F02 puts the primary action of the child beside the title. `ContractTypeList` drops its `h1`, its link to Pengaturan, and its `usePageTitle`. The tabs reuse the `Tabs` with `Link` pattern of `settings-shell.tsx`. On a narrow screen the tab row scrolls inside its own container (DS-L05).
+- N4: Each submenu links to its first tab. `match` holds the other tab paths, and `keywords` holds the tab labels. No link redirects, so no `activeOn` is needed (L060). The dialog text becomes "Belum ada perusahaan. Tambahkan perusahaan di Data Master › Perusahaan & Lokasi."; the scope label becomes "Data Master".
+
+## Ownership
+
+| Track | May write |
+|---|---|
+| `fe` | the files of T2–T4, `docs/reviews/2026-12-23-data-master-menu-fe-security.md` |
+| `docs` | `docs/modules/settings/`, `docs/modules/organization/`, this plan |
+| `qa` | `docs/qa/2026-12-23-data-master-menu.md` |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: PENDING
+- Transport: inline
+- Orchestrator: none
+- Main executor: claude:claude-opus-5-6 (this session; user, 2026-12-23)
+- Parallel executors: none (one track)
+- Doc author: claude:claude-opus-5-6
+- Doc reviewer: codex:gpt-6.3-astra, effort high
+- Code reviewer: codex:gpt-6.3-astra, effort high
+- Review cap: 2 per stage
+- Finish: push the branch and open a PR into `staging` (user, 2026-12-23)
+- GitHub tracking: no
+- Team mode: solo
+- Positions: SA=solo; ARC=solo; BE=n/a; FE=solo; QA=solo
+- QA report: `docs/qa/2026-12-23-data-master-menu.md`
+- Visual check in the browser: PENDING (needs the user's yes)
+- Base commit: PENDING
+- Environment per track: PENDING
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | discovery | claude:claude-opus-5-6 | `65560ce` | `feature-design` step 6 part A | 0 | Every screen has a flow entry and an `Elements` table; AC52–AC59 name a screen |
+| self-review ARC | plan | claude:claude-opus-5-6 | plan commit | `feature-plan` checklist | 0 | AC52–AC59 and BR38–BR40 map to T2–T4, T9, T10 |
