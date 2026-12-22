@@ -83,7 +83,7 @@ describe("activity log empty state (AC-L2, DS-G06)", () => {
 
 describe("activity log column Perusahaan (AC-L14)", () => {
     it("AC-L14: the header Perusahaan follows Deskripsi", () => {
-        renderPage([PERMISSIONS.activityLog.read]);
+        renderPage([PERMISSIONS.activityLog.read], [row(1, "a@example.test", "C1")]);
 
         const headers = screen.getAllByRole("columnheader").map((node) => node.textContent?.trim() ?? "");
         const at = headers.findIndex((text) => text.includes("DESKRIPSI"));

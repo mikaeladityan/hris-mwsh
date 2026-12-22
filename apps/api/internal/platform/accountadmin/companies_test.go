@@ -2,6 +2,7 @@ package accountadmin_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -201,7 +202,7 @@ func TestInsertCompaniesJoinsTheCallersTransaction(t *testing.T) {
 		}
 		return sentinel
 	})
-	if err != sentinel {
+	if !errors.Is(err, sentinel) {
 		t.Fatalf("err = %v, want the sentinel", err)
 	}
 

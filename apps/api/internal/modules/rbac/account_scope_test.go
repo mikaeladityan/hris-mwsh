@@ -15,10 +15,9 @@ import (
 //	u-all (Role with the all key, list {X}), u-sys (system Position, list {X})
 type scopeWorld struct {
 	*companySetup
-	hrToken, hrID                                string
-	uA, uB, uAB, uNone, dev, uAll, uSys          string
-	hrRoleID, plainOnlyB                         string
-	visibleToHR, hiddenFromHR, everyone, unknown []string
+	hrToken, hrID                       string
+	uA, uB, uAB, uNone, dev, uAll, uSys string
+	visibleToHR, hiddenFromHR, unknown  []string
 }
 
 func newScopeWorld(t *testing.T) *scopeWorld {

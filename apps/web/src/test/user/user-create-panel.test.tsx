@@ -204,6 +204,9 @@ describe("create panel server errors (AC7, ui.md → Server errors)", () => {
         await fillAccount();
         fireEvent.click(screen.getAllByRole("combobox")[1]);
         fireEvent.click(await screen.findByRole("option", { name: /MWS/ }));
+        // The multi-select stays open after a choice and hides the panel from the accessibility tree: close it first.
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await screen.findByRole("button", { name: "Simpan" });
         submit();
 
         expect(await screen.findByText("Perusahaan tidak aktif")).toBeTruthy();
