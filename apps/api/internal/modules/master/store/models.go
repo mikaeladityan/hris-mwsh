@@ -11,6 +11,94 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AnnouncementAudienceMode string
+
+const (
+	AnnouncementAudienceModeFilters   AnnouncementAudienceMode = "filters"
+	AnnouncementAudienceModeEmployees AnnouncementAudienceMode = "employees"
+)
+
+func (e *AnnouncementAudienceMode) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AnnouncementAudienceMode(s)
+	case string:
+		*e = AnnouncementAudienceMode(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AnnouncementAudienceMode: %T", src)
+	}
+	return nil
+}
+
+type NullAnnouncementAudienceMode struct {
+	AnnouncementAudienceMode AnnouncementAudienceMode
+	Valid                    bool // Valid is true if AnnouncementAudienceMode is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAnnouncementAudienceMode) Scan(value interface{}) error {
+	if value == nil {
+		ns.AnnouncementAudienceMode, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AnnouncementAudienceMode.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAnnouncementAudienceMode) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AnnouncementAudienceMode), nil
+}
+
+type AnnouncementVersionStatus string
+
+const (
+	AnnouncementVersionStatusDRAFT      AnnouncementVersionStatus = "DRAFT"
+	AnnouncementVersionStatusSCHEDULED  AnnouncementVersionStatus = "SCHEDULED"
+	AnnouncementVersionStatusPUBLISHED  AnnouncementVersionStatus = "PUBLISHED"
+	AnnouncementVersionStatusSUPERSEDED AnnouncementVersionStatus = "SUPERSEDED"
+	AnnouncementVersionStatusEXPIRED    AnnouncementVersionStatus = "EXPIRED"
+	AnnouncementVersionStatusARCHIVED   AnnouncementVersionStatus = "ARCHIVED"
+)
+
+func (e *AnnouncementVersionStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = AnnouncementVersionStatus(s)
+	case string:
+		*e = AnnouncementVersionStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for AnnouncementVersionStatus: %T", src)
+	}
+	return nil
+}
+
+type NullAnnouncementVersionStatus struct {
+	AnnouncementVersionStatus AnnouncementVersionStatus
+	Valid                     bool // Valid is true if AnnouncementVersionStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullAnnouncementVersionStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.AnnouncementVersionStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.AnnouncementVersionStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullAnnouncementVersionStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.AnnouncementVersionStatus), nil
+}
+
 type EmployeeStatus string
 
 const (
@@ -574,6 +662,103 @@ type Address struct {
 	IsDefault  bool
 	CreatedAt  pgtype.Timestamp
 	UpdatedAt  pgtype.Timestamp
+}
+
+type Announcement struct {
+	ID                  string
+	AudienceMode        AnnouncementAudienceMode
+	AllCompanies        bool
+	RecipientsFixedAt   pgtype.Timestamptz
+	RecipientsFixedDate pgtype.Date
+	CreatedByAccountID  string
+	CreatedByName       string
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+}
+
+type AnnouncementAcknowledgement struct {
+	ID             string
+	AnnouncementID string
+	VersionID      string
+	RecipientID    string
+	EmployeeID     string
+	AccountID      string
+	ContentHash    string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+type AnnouncementAudienceCompany struct {
+	AnnouncementID string
+	CompanyID      string
+}
+
+type AnnouncementAudienceDivision struct {
+	AnnouncementID string
+	DivisionID     string
+}
+
+type AnnouncementAudienceEmployee struct {
+	AnnouncementID string
+	EmployeeID     string
+}
+
+type AnnouncementAudienceEmployeeType struct {
+	AnnouncementID   string
+	EmployeeTypeKind string
+	EmployeeTypeID   string
+}
+
+type AnnouncementAudienceLocation struct {
+	AnnouncementID string
+	LocationID     string
+}
+
+type AnnouncementAudiencePosition struct {
+	AnnouncementID string
+	PositionID     string
+}
+
+type AnnouncementRecipient struct {
+	ID             string
+	AnnouncementID string
+	EmployeeID     string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type AnnouncementReminder struct {
+	VersionID   string
+	RecipientID string
+	OffsetDays  int32
+	SentAt      pgtype.Timestamptz
+}
+
+type AnnouncementRequest struct {
+	ActorAccountID string
+	IdempotencyKey string
+	RequestHash    []byte
+	Action         string
+	AnnouncementID string
+	VersionID      string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type AnnouncementVersion struct {
+	ID               string
+	AnnouncementID   string
+	Number           int32
+	Title            string
+	Body             string
+	Status           AnnouncementVersionStatus
+	AckRequired      bool
+	DueDate          pgtype.Date
+	DisplayEndsAt    pgtype.Timestamptz
+	PublishAt        pgtype.Timestamptz
+	PublishedAt      pgtype.Timestamptz
+	ContentHash      pgtype.Text
+	SettingsVersions []byte
+	EndedAt          pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 type Company struct {
