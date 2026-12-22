@@ -172,8 +172,9 @@ other holders in a code comment.
 | `7_308_002` | `modules/calendar` | Idempotency request | request key |
 | `7_308_003` | `modules/privacynotice` | Version counter | none |
 | `7_308_004` | `modules/privacynotice` | Idempotency request | request key |
+| `7_308_005` | `modules/privacynotice`, `platform/privacynotice` | Publish lock: the final approval takes it exclusive, an acknowledgement takes it shared (BR13) | none |
 
-The next free namespace is `7_308_005` (`7_308_005` to `7_308_009` stay reserved for the calendar-privacy topic). Grep `*.go` and `queries.sql` for `730` before you take one.
+The next free namespace is `7_308_006` (`7_308_006` to `7_308_009` stay reserved for the calendar-privacy topic). Grep `*.go` and `queries.sql` for `730` before you take one.
 
 ## Read-only snapshot for reports
 

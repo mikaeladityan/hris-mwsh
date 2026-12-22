@@ -14,6 +14,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
@@ -24,6 +25,8 @@ type handler struct {
 	vapidPublicKey string
 	reader         *settings.Reader
 	zone           *time.Location
+	// notice answers the two privacy notice routes (platform/privacynotice).
+	notice *privacynotice.Reader
 }
 
 // decodeBody reads a JSON body that the request validator accepted already.
@@ -44,6 +47,11 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	if d.Pusher != nil {
 		h.reader = d.Pusher.Reader
 	}
+	noticeSettings := h.reader
+	if noticeSettings == nil {
+		noticeSettings = settings.NewReader()
+	}
+	h.notice = privacynotice.New(noticeSettings, h.zone)
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, guards ...httpx.Middleware) {
 		chain := append([]httpx.Middleware{d.Guard.Authenticate, d.Guard.RequireActive}, guards...)
@@ -82,6 +90,9 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET /api/app/me/signature", h.getSignature)
 	route("POST /api/app/me/signature", h.uploadSignature, forbid, signatureBody)
 	route("DELETE /api/app/me/signature", h.deleteSignature, forbid)
+
+	route("GET /api/app/me/privacy-notice", h.getPrivacyNotice)
+	route("POST /api/app/me/privacy-notice/acknowledgements", h.acknowledgePrivacyNotice, forbid)
 
 	route("GET /api/app/me/push/config", h.pushConfig)
 	route("PUT /api/app/me/push/subscriptions", h.registerPush, forbid, pushRegisterLimit, pushBody)
