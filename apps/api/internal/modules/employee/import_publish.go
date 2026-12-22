@@ -265,10 +265,11 @@ func importCreateRequest(r store.ListImportRowsForPublishRow) (contract.RequestE
 	if err != nil || !r.JoinDate.Valid {
 		return contract.RequestEmployeeCreate{}, errors.New("the join date is not a date")
 	}
+	email := openapi_types.Email(strings.ToLower(r.Email.String))
 	in := contract.RequestEmployeeCreate{
 		CompanyId: r.CompanyID.String, DivisionId: r.DivisionID.String, PositionId: r.PositionID.String,
 		LocationId: r.LocationID.String, EmployeeTypeId: r.EmployeeTypeID.String, WorkArrangementId: r.WorkArrangementID.String,
-		Email: openapi_types.Email(strings.ToLower(r.Email.String)), FullName: r.FullName.String,
+		Email: &email, FullName: r.FullName.String,
 		JoinDate: openapi_types.Date{Time: joinDate},
 	}
 	if r.PreferredName.Valid {

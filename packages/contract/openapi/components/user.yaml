@@ -14,8 +14,8 @@ ResponseUser:
     id:
       $ref: "./common.yaml#/Guid"
     email:
-      type: string
-      description: T49 makes it nullable for a placeholder account (BR43).
+      type: [string, "null"]
+      description: The login email, or null for a placeholder account (BR43).
     username:
       type: [string, "null"]
       description: The current username, or null (BR58). The field is optional and absent on an older reply.

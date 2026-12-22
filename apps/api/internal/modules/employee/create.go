@@ -148,7 +148,7 @@ func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries
 		employeeStatus, accountStatus = store.EmployeeStatusPREONBOARDING, accountadmin.StatusPending
 	}
 	accountID, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
-		Email: strings.ToLower(strings.TrimSpace(string(in.Email))), PasswordHash: passwordHash, RoleID: roleID,
+		Email: strings.ToLower(strings.TrimSpace(loginEmail(in))), PasswordHash: passwordHash, RoleID: roleID,
 		Status: accountStatus, MustChangePassword: true,
 	})
 	if err != nil {
@@ -230,6 +230,15 @@ func (s *Service) checkCompany(ctx context.Context, tx pgx.Tx, q *store.Queries,
 }
 
 // requiredFieldValues maps the names of the Settings list `employee.required_fields` to the request fields.
+// loginEmail reads the optional login email of a create request. A missing value stays empty until T43
+// writes the placeholder email (BR43).
+func loginEmail(in contract.RequestEmployeeCreate) string {
+	if in.Email == nil {
+		return ""
+	}
+	return string(*in.Email)
+}
+
 func requiredFieldValues(in contract.RequestEmployeeCreate) map[string]bool {
 	return map[string]bool{
 		"birth_date":     in.BirthDate != nil,
@@ -316,7 +325,7 @@ func (s *Service) viewOn(ctx context.Context, q *store.Queries, id string, on pg
 	}
 	if row.AccountID != "" {
 		out.Account = &contract.EmployeeAccountSummary{
-			Id: row.AccountID, Email: openapi_types.Email(row.AccountEmail), Status: contract.Status(row.AccountStatus),
+			Id: row.AccountID, Email: &row.AccountEmail, Status: contract.Status(row.AccountStatus),
 		}
 	}
 	a, err := q.GetPrimaryAssignment(ctx, store.GetPrimaryAssignmentParams{EmployeeID: id, TypeCode: placement.PrimaryTypeCode, OnDate: on})

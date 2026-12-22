@@ -188,13 +188,20 @@ func (e *env) body() contract.RequestEmployeeCreate {
 	birth := date("1990-05-01")
 	phone := "081234567890"
 	personal := openapi_types.Email(fmt.Sprintf("personal%d@test.local", e.seq))
+	login := openapi_types.Email(fmt.Sprintf("new%d@test.local", e.seq))
 	return contract.RequestEmployeeCreate{
 		CompanyId: e.companyMDL, DivisionId: e.division, PositionId: e.position, LocationId: e.locMDL,
 		EmployeeTypeId: e.employeeType, WorkArrangementId: e.workArrangement,
-		Email:    openapi_types.Email(fmt.Sprintf("new%d@test.local", e.seq)),
+		Email:    &login,
 		FullName: "Budi Santoso", JoinDate: date("2026-12-22"), BirthDate: &birth, Phone: &phone, PersonalEmail: &personal,
 		IdempotencyKey: e.newKey(),
 	}
+}
+
+// emailOf makes the optional login email of a create request (T49).
+func emailOf(s string) *openapi_types.Email {
+	v := openapi_types.Email(s)
+	return &v
 }
 
 func (e *env) create(in contract.RequestEmployeeCreate) (contract.ResponseEmployee, error) {

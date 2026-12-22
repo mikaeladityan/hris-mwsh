@@ -73,9 +73,8 @@ EmployeeAccountSummary:
     id:
       $ref: "./common.yaml#/Guid"
     email:
-      type: string
-      format: email
-      description: The login email. T49 makes it nullable for a placeholder account (BR43).
+      type: [string, "null"]
+      description: The login email, or null for a placeholder account (BR43).
     username:
       type: [string, "null"]
       description: The current username, or null when the account has none (BR58). The field is optional and absent on an older reply.
@@ -129,7 +128,6 @@ RequestEmployeeCreate:
     - company_id
     - full_name
     - join_date
-    - email
     - division_id
     - position_id
     - location_id
@@ -169,9 +167,8 @@ RequestEmployeeCreate:
       format: email
       maxLength: 100
       description: >-
-        The login email of the new account. The lock keeps it required so that the Go callers still compile (L212).
-        T49 makes it optional: an empty or missing value then makes the placeholder account email (BR43), and the
-        service refuses the domain `no-email.invalid` with 422.
+        The login email of the new account. It is optional: a missing value makes the placeholder
+        account email (BR43), and the service refuses the domain `no-email.invalid` with 422.
     birth_place:
       type: [string, "null"]
       maxLength: 100

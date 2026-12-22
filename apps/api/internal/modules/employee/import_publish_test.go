@@ -167,7 +167,7 @@ func TestAC69_AnEmailTakenAfterTheApproveFailsTheBatchAndLeavesTheOtherEmployeeU
 	e := newEnv(t)
 	e.seedUploader(rbac.EmployeeImport)
 	other := e.body()
-	b := e.approvedBatch(fixtureRow{}, fixtureRow{email: string(other.Email)}, fixtureRow{})
+	b := e.approvedBatch(fixtureRow{}, fixtureRow{email: string(*other.Email)}, fixtureRow{})
 	// Another employee takes the email of row 2 after the preview.
 	existing := e.created(other)
 	updated := queryString(t, e.pool, `SELECT updated_at::text FROM employees WHERE id = $1`, existing.Id)
@@ -286,7 +286,7 @@ func TestAC71_ADuplicateRowIsSkippedAndTheExistingEmployeeIsUnchanged(t *testing
 	in := e.body()
 	existing := e.created(in)
 	updated := queryString(t, e.pool, `SELECT updated_at::text FROM employees WHERE id = $1`, existing.Id)
-	b := e.approvedBatch(fixtureRow{email: string(in.Email), duplicate: true}, fixtureRow{}, fixtureRow{})
+	b := e.approvedBatch(fixtureRow{email: string(*in.Email), duplicate: true}, fixtureRow{}, fixtureRow{})
 
 	if err := e.runPublish(e.publishWorker(), b.id, 1); err != nil {
 		t.Fatalf("publish: %v", err)

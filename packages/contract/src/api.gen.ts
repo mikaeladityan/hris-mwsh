@@ -2190,15 +2190,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description The lock keeps `email` required so that the Go callers still compile (L212). Task T49 makes `email` optional, removes `format: email`, and requires exactly one of `identifier` and `email` (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58). */
+        /** @description Exactly one of `identifier` and `email` is required (the service answers 422 otherwise). `identifier` takes the login email, the employee number, or the username, without case (BR43, BR58). */
         RequestLogin: {
-            /** @description The login email, the employee number, or the username. The API lower-cases it. Not read before T41. */
+            /** @description The login email, the employee number, or the username. The API lower-cases it. */
             identifier?: string;
-            /**
-             * Format: email
-             * @description The API lower-cases it. Deprecated alias of `identifier` after T49.
-             */
-            email: string;
+            /** @description The API lower-cases it. Deprecated alias of `identifier`; it has no email format check. */
+            email?: string;
             password: string;
         };
         /** @description Envelope of every success body. Each operation narrows `data` with `allOf`. A paged list puts the page fields inside `data`. */
@@ -2220,8 +2217,8 @@ export interface components {
         };
         AuthSessionUser: {
             id: string;
-            /** @description T49 makes it nullable for a placeholder account (BR43). */
-            email: string;
+            /** @description The login email, or null for a placeholder account (BR43). */
+            email: string | null;
             status: components["schemas"]["Status"];
             /** @description Slug of the account Role. Same value as the token claim `role`. */
             role: string;
@@ -2336,11 +2333,8 @@ export interface components {
         ResponseMeProfile: {
             account: {
                 id: string;
-                /**
-                 * Format: email
-                 * @description T49 makes it nullable for a placeholder account (BR43).
-                 */
-                email: string;
+                /** @description The login email, or null for a placeholder account (BR43). */
+                email: string | null;
                 /** @description The current username, or null when the account has none (BR58). The field is optional and absent on an older reply. */
                 username?: string | null;
                 /**
@@ -2519,8 +2513,8 @@ export interface components {
         };
         ResponseUser: {
             id: components["schemas"]["Guid"];
-            /** @description T49 makes it nullable for a placeholder account (BR43). */
-            email: string;
+            /** @description The login email, or null for a placeholder account (BR43). */
+            email: string | null;
             /** @description The current username, or null (BR58). The field is optional and absent on an older reply. */
             username?: string | null;
             status: components["schemas"]["Status"];
@@ -3251,9 +3245,9 @@ export interface components {
             join_date: components["schemas"]["EmployeeDate"];
             /**
              * Format: email
-             * @description The login email of the new account. The lock keeps it required so that the Go callers still compile (L212). T49 makes it optional: an empty or missing value then makes the placeholder account email (BR43), and the service refuses the domain `no-email.invalid` with 422.
+             * @description The login email of the new account. It is optional: a missing value makes the placeholder account email (BR43), and the service refuses the domain `no-email.invalid` with 422.
              */
-            email: string;
+            email?: string;
             birth_place?: string | null;
             religion?: components["schemas"]["Religion"] | null;
             marital_status?: components["schemas"]["MaritalStatus"] | null;
@@ -3269,11 +3263,8 @@ export interface components {
         /** @description The account of the employee. It is null for a CANCELLED employee. */
         EmployeeAccountSummary: {
             id: components["schemas"]["Guid"];
-            /**
-             * Format: email
-             * @description The login email. T49 makes it nullable for a placeholder account (BR43).
-             */
-            email: string;
+            /** @description The login email, or null for a placeholder account (BR43). */
+            email: string | null;
             /** @description The current username, or null when the account has none (BR58). The field is optional and absent on an older reply. */
             username?: string | null;
             status: components["schemas"]["Status"];

@@ -24,10 +24,18 @@ import (
 // accountRow is one account with its Role names and profile. ListUsers and GetUser return the same columns.
 type accountRow = store.GetUserRow
 
+// emailOrEmpty reads the nullable login email of a response (a placeholder account has none, BR43).
+func emailOrEmpty(email *string) string {
+	if email == nil {
+		return ""
+	}
+	return *email
+}
+
 func toUserDTO(row accountRow) contract.ResponseUser {
 	var out contract.ResponseUser
 	out.Id = row.ID
-	out.Email = row.Email
+	out.Email = &row.Email
 	out.Status = contract.Status(row.Status)
 	out.IsRestricted = rbac.IsProtectedRole(row.RoleSlug, row.PositionIsSystem)
 	out.Role.Id = row.RoleID

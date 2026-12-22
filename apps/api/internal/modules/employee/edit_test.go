@@ -157,7 +157,7 @@ func TestE_AC28_TheActivityLineOfAnEditNamesTheFieldsAndHoldsNoValue(t *testing.
 			t.Fatalf("activity line %q lacks %q", line, want)
 		}
 	}
-	for _, banned := range []string{"1991-02-03", "1990-05-01", "private.person", string(in.Email), "test.local"} {
+	for _, banned := range []string{"1991-02-03", "1990-05-01", "private.person", string(*in.Email), "test.local"} {
 		if strings.Contains(line, banned) {
 			t.Fatalf("activity line %q holds the value %q", line, banned)
 		}

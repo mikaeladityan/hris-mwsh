@@ -41,7 +41,7 @@ func TestE_AC11_TheDetailHoldsTheAccountSummaryAndTheEffectivePrimaryAssignment(
 	if got.Id != e.Id || got.EmployeeNumber != e.EmployeeNumber || got.Status != contract.EmployeeStatus("ACTIVE") || got.FullName != in.FullName {
 		t.Fatalf("detail = %+v, want the created employee %s", got, e.EmployeeNumber)
 	}
-	if got.Account == nil || string(got.Account.Email) != strings.ToLower(string(in.Email)) || got.Account.Status != contract.Status("ACTIVE") {
+	if got.Account == nil || got.Account.Email == nil || *got.Account.Email != strings.ToLower(string(*in.Email)) || got.Account.Status != contract.Status("ACTIVE") {
 		t.Fatalf("account summary = %+v, want the login email and ACTIVE", got.Account)
 	}
 	pa := got.PrimaryAssignment
