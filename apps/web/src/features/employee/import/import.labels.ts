@@ -1,4 +1,5 @@
-import type { ResponseEmployeeImportBatchDTO, ResponseEmployeeImportConfigDTO } from "@/lib/contract-types";
+import type { ResponseEmployeeImportBatchDTO, ResponseEmployeeImportConfigDTO, ResponseEmployeeImportRowDTO } from "@/lib/contract-types";
+import type { QueryEmployeeImportRowDTO } from "@hris/shared/employee/employee-import-query.schema";
 
 /** The Indonesian name of each import column (`employee/ui.md` → Import wizard, step 1). The keys follow the contract enum. */
 export type ImportColumnKey = ResponseEmployeeImportConfigDTO["columns"][number]["key"];
@@ -102,6 +103,72 @@ export const IMPORT_STATUS_STYLES: Readonly<Record<ImportBatchStatus, string>> =
     CANCELLED: "border-border bg-muted text-muted-foreground",
     FAILED: "border-destructive/25 bg-destructive/10 text-destructive",
     EXPIRED: "border-border bg-muted text-muted-foreground",
+};
+
+type ImportIssue = ResponseEmployeeImportRowDTO["issues"][number];
+export type ImportIssueCode = ImportIssue["code"];
+
+/** One fixed Indonesian message per issue code (`employee/ui.md` → Import issue messages). A message never holds a cell value (BR28). */
+export const IMPORT_ISSUE_MESSAGES: Readonly<Record<ImportIssueCode, string>> = {
+    REQUIRED: "Wajib diisi",
+    FORMULA_CHARACTER: "Tidak boleh diawali karakter rumus (=, +, -, @)",
+    TOO_LONG: "Terlalu panjang",
+    INVALID_VALUE: "Nilai tidak sesuai daftar yang diizinkan",
+    INVALID_EMAIL: "Format email tidak valid",
+    EMAIL_RESERVED_DOMAIN: "Domain email ini tidak boleh dipakai",
+    EMAIL_TAKEN: "Email sudah dipakai akun lain",
+    INVALID_DATE: "Tanggal harus berformat TTTT-BB-HH",
+    RESIGN_BEFORE_JOIN: "Tanggal resign tidak boleh sebelum tanggal masuk",
+    INVALID_PHONE: "Nomor telepon tidak valid",
+    INVALID_NIK: "NIK harus 16 digit angka",
+    INVALID_NUMBER_FORMAT: "Format nomor karyawan tidak valid",
+    NUMBER_GENERATED_SHAPE: "Nomor karyawan menyerupai nomor otomatis",
+    NUMBER_REPEATED_IN_FILE: "Nomor karyawan muncul lebih dari sekali di file",
+    COMPANY_NOT_FOUND: "Perusahaan tidak ditemukan",
+    DIVISION_NOT_FOUND: "Divisi tidak ditemukan",
+    LOCATION_NOT_FOUND: "Lokasi tidak ditemukan",
+    LOCATION_COMPANY_MISMATCH: "Lokasi bukan milik perusahaan baris ini",
+    EMPLOYEE_TYPE_NOT_FOUND: "Tipe karyawan tidak ditemukan",
+    WORK_ARRANGEMENT_NOT_FOUND: "Pola kerja tidak ditemukan",
+    JABATAN_NOT_ASSIGNABLE: "Jabatan tidak dapat Anda berikan",
+    JABATAN_CREATE_FORBIDDEN: "Anda tidak berhak membuat posisi atau jabatan baru",
+    NEW_POSITION_LIMIT: "Jumlah posisi baru melebihi batas",
+    NEW_POSITION: "Posisi baru akan dibuat",
+    NEW_JABATAN: "Jabatan baru akan dibuat",
+    VALUE_UNMAPPED: "Nilai tidak dikenali dan dikosongkan",
+    MANAGER_NOT_FOUND: "Atasan tidak ditemukan; dikosongkan",
+    POSSIBLE_DUPLICATE_PERSON: "Nama dan tanggal lahir sama dengan karyawan yang ada",
+};
+
+/** "Kolom: pesan" for one issue. The text holds the column label and the fixed message, never the cell (AC54, AC55). */
+export const importIssueText = (issue: ImportIssue): string =>
+    `${IMPORT_COLUMN_LABELS[issue.column]}: ${IMPORT_ISSUE_MESSAGES[issue.code] ?? "Ada masalah pada kolom ini"}`;
+
+/** The status tabs of the row list; the value is the URL and API `state` filter. */
+export type ImportRowFilter = NonNullable<QueryEmployeeImportRowDTO["state"]>;
+export const IMPORT_ROW_FILTER_LABELS: Readonly<Record<ImportRowFilter, string>> = {
+    all: "Semua",
+    error: "Error",
+    warning: "Peringatan",
+    duplicate: "Duplikat",
+    ready: "Siap",
+};
+
+export const IMPORT_ROW_STATE_LABELS: Readonly<Record<ResponseEmployeeImportRowDTO["state"], string>> = {
+    READY: "Siap",
+    DUPLICATE: "Duplikat",
+    ERROR: "Error",
+};
+
+export const IMPORT_ROW_STATE_STYLES: Readonly<Record<ResponseEmployeeImportRowDTO["state"], string>> = {
+    READY: "border-success/25 bg-success/10 text-success",
+    DUPLICATE: "border-border bg-muted text-muted-foreground",
+    ERROR: "border-destructive/25 bg-destructive/10 text-destructive",
+};
+
+export const IMPORT_SOURCE_LABELS: Readonly<Record<NonNullable<ResponseEmployeeImportBatchDTO["source_format"]>, string>> = {
+    HRIS_TEMPLATE: "Templat HRIS",
+    TALENTA: "Ekspor Talenta",
 };
 
 export const IMPORT_NEW_POSITION_NOTE = "Posisi yang belum ada akan dibuat di divisi yang sudah ada.";

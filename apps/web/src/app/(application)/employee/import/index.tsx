@@ -18,6 +18,14 @@ function ImportWizardRoute() {
     usePageTitle("Impor Karyawan");
     const { batch } = Route.useSearch();
     const navigate = useNavigate({ from: Route.fullPath });
-    // The batch id goes in the URL, so a reload resumes at the same step.
-    return <ImportWizard batchId={batch} onUploaded={(id) => navigate({ search: { batch: id } })} />;
+    return (
+        <ImportWizard
+            batchId={batch}
+            // The batch id goes in the URL, so a reload resumes at the same batch.
+            onUploaded={(id) => navigate({ search: { batch: id } })}
+            onRestart={() => navigate({ search: {} })}
+            // The submitted batch is read-only here: its page shows the state (SUBMITTED).
+            onSubmitted={(id) => navigate({ to: "/employee/import/batches/$id", params: { id } })}
+        />
+    );
 }
