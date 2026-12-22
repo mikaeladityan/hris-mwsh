@@ -27,12 +27,12 @@ erDiagram
 | Table | Purpose | Key constraints (the DB enforces the invariant) | BR |
 |---|---|---|---|
 | `schedule_patterns` | One work pattern: company, name, type (FIXED, FLEXIBLE, SHIFT), active flag | Unique `(company_id, lower(name))`. `UNIQUE (id, pattern_type)` for the composite FKs below | BR1 |
-| `schedule_pattern_versions` | One version with a `daterange` period and a type snapshot | FK `(pattern_id, pattern_type)` → patterns (type cannot drift). `EXCLUDE USING gist (pattern_id WITH =, period WITH &&) WHERE cancelled_at IS NULL`. CHECK: `substitute_start` and `substitute_end` both set or both null. CHECK: cancelled_at and reason both set or both null | BR2 |
+| `schedule_pattern_versions` | One version with a `daterange` period and a type snapshot | FK `(pattern_id, pattern_type)` → patterns (type cannot drift). `EXCLUDE USING gist (pattern_id WITH =, period WITH &&) WHERE cancelled_at IS NULL`. CHECK: `substitute_start` and `substitute_end` both set or both null. CHECK: cancelled_at and reason both set or both null. `row_version` for D12. An unbegun version is edited in place by a full replace of its days or shifts in one transaction. The service refuses a begun version (`VERSION_BEGUN`); "begun" depends on location time zones, so a CHECK cannot hold it. An edit of `valid_from` moves the upper bound of the previous version in the same transaction, and the EXCLUDE constraint is the backstop. One activity line per edit holds the values before and after | BR2 |
 | `schedule_pattern_days` | Weekday rows of a FIXED or FLEXIBLE version | PK `(version_id, weekday)`; CHECK weekday 1 to 7; CHECK day off XOR times; CHECK per type (FIXED has start and end, FLEXIBLE has the window columns) | BR1 |
-| `schedule_shifts` | Shifts of a SHIFT version | Unique `(version_id, code)`; version type CHECK through composite FK; CHECK `(ends_next_day AND end_time < start_time) OR (NOT ends_next_day AND end_time > start_time)`; CHECK break minutes ≥ 0 | BR1, BR7 |
+| `schedule_shifts` | Shifts of a SHIFT version | Unique `(version_id, code)`; version type CHECK through composite FK; CHECK `(ends_next_day AND end_time < start_time) OR (NOT ends_next_day AND end_time > start_time)`; CHECK break minutes ≥ 0. A shift is "used" when its version has begun or any `schedule_roster_entries` row references it (BR38). A used shift never changes: the service checks it under the company roster entries lock. Removal of a used shift is also stopped by the FK from the entries (RESTRICT). Shift hours are not versioned | BR1, BR7, BR38 |
 | `schedule_assignments` | A pattern assigned to one target (company, location, division, position, employee type, employee) for a period | CHECK exactly one target column matches `target_level`. Generated `target_key`. `EXCLUDE USING gist (company_id WITH =, target_key WITH =, period WITH &&) WHERE cancelled_at IS NULL`. CHECK cancelled_at and reason together | BR3, BR4 |
 | `schedule_rosters` | One roster revision of a location and period | `UNIQUE (location_id, period_start, revision_no)`. Partial unique `(location_id, period_start) WHERE status IN ('DRAFT','SUBMITTED','APPROVED')` (one open revision, changed by review r2-F2). CHECK `revision_kind IN ('NORMAL','CORRECTION')`. FK `pattern_version_id` to a SHIFT version (composite with the type). `row_version` for D12. `is_current` boolean, true only for a LOCKED revision. Partial unique `(location_id, period_start) WHERE is_current`: one current LOCKED revision per chain (BR33). CHECK `NOT is_current OR status = 'LOCKED'`. `settings_used` jsonb keeps the Settings versions read at submit | BR11, BR13, BR16, BR33 |
-| `schedule_roster_entries` | One employee on one date: a shift or a day off | `UNIQUE (roster_id, employee_id, work_date)`. CHECK `is_day_off = (shift_id IS NULL)`. Composite FK `(shift_id, pattern_version_id)` so the shift belongs to the roster's version | BR12 |
+| `schedule_roster_entries` | One employee on one date: a shift or a day off | `UNIQUE (roster_id, employee_id, work_date)`. CHECK `is_day_off = (shift_id IS NULL)`. Composite FK `(shift_id, pattern_version_id)` so the shift belongs to the roster's version; FK to the shift is RESTRICT. A cell "Ikut pola" has no row (BR37) | BR12, BR37 |
 | `schedule_roster_warn_reasons` | The reason text for each fired WARN rule at submit | `UNIQUE (roster_id, rule_code)` | BR15 |
 | `schedule_roster_notices` | Marks that an employee was notified for a roster revision | `UNIQUE (roster_id, employee_id)`: a repeat lock never notifies twice | BR23 |
 | `schedule_requests` | Idempotency identity (S11), also for the entry save | `UNIQUE (actor_account_id, idempotency_key)`; stores `request_hash` and the result (for the entry save: the new `row_version` and the findings) | S11, BR32 |
@@ -67,11 +67,11 @@ Ids only cross the module boundary. A reader answer holds the ids of the version
 
 ## Enums
 
-Parity with the spec (`components/schedule.yaml`): `pattern_type` FIXED, FLEXIBLE, SHIFT; `target_level` COMPANY, LOCATION, DIVISION, POSITION, EMPLOYEE_TYPE, EMPLOYEE; `roster_status` DRAFT, SUBMITTED, APPROVED, LOCKED; `revision_kind` NORMAL, CORRECTION; `plan_status` PLANNED, DAY_OFF, NO_SCHEDULE_MATCH, SCHEDULE_AMBIGUOUS, SUBSTITUTE_UNDEFINED; `plan_reason` NO_ASSIGNMENT, NO_ROSTER_ENTRY, NO_PATTERN_VERSION; `rule_code` EMPTY_SHIFT, DOUBLE_ASSIGNMENT, OVERLAP, INACTIVE_EMPLOYEE, WEEKLY_OFF_COUNT, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH; `severity` BLOCK, WARN.
+Parity with the spec (`components/schedule.yaml`): `pattern_type` FIXED, FLEXIBLE, SHIFT; `target_level` COMPANY, LOCATION, DIVISION, POSITION, EMPLOYEE_TYPE, EMPLOYEE; `roster_status` DRAFT, SUBMITTED, APPROVED, LOCKED; `revision_kind` NORMAL, CORRECTION; `plan_status` PLANNED, DAY_OFF, NO_SCHEDULE_MATCH, SCHEDULE_AMBIGUOUS, SUBSTITUTE_UNDEFINED; `plan_reason` NO_ASSIGNMENT, NO_ROSTER_ENTRY, NO_PATTERN_VERSION, OUTSIDE_EMPLOYMENT; `rule_code` EMPTY_SHIFT, DOUBLE_ASSIGNMENT, OVERLAP, INACTIVE_EMPLOYEE, WEEKLY_OFF_COUNT, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH; `severity` BLOCK, WARN.
 
 ## Delete strategy (D11)
 
-No row is deleted once it is used. A pattern is deactivated. A version, an assignment, and a revision are cancelled with a reason, only while unbegun (BR2, A7). A LOCKED roster is never edited (BR16). A DRAFT revision that was never submitted may be discarded by its maker through `Batal` before it is saved (no row exists then).
+No row is deleted once it is used. A pattern is deactivated. A version and an assignment are cancelled with a reason, only while unbegun (BR2, A7). An unbegun version may also be edited in place (BR2, answer a). A revision is never deleted. A bulk fill (BR36) only creates DRAFT rosters; a DRAFT it creates is cancelled by the normal flow, never deleted. A LOCKED roster is never edited (BR16). A DRAFT revision that was never submitted may be discarded by its maker through `Batal` before it is saved (no row exists then).
 
 ## Queries
 
@@ -84,8 +84,8 @@ Names only. The ledger assigns the numbers in the plan, from the registry in `.a
 | Lock | Scope | Taken by |
 |---|---|---|
 | `schedule idempotency request` | actor and key hash | every route with an idempotency key, first statement |
-| `schedule roster entries by company` | company | entry save, submit, lock, revision, correction (cross-roster double assignment) |
-| `schedule roster by location and period` | location and period start (the roster chain) | roster create, revision, lock, correction |
+| `schedule roster entries by company` | company | entry save, bulk fill, submit, lock, revision, correction, version edit that touches a shift (cross-roster double assignment, shift in use) |
+| `schedule roster by location and period` | location and period start (the roster chain) | roster create, bulk fill (one lock per period, taken in ascending period order), revision, lock, correction |
 
 Order: idempotency first, then the company lock, then the location lock. Each side effect (insert, notify) comes after its lock.
 

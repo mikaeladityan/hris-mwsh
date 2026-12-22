@@ -50,7 +50,9 @@ Lock order: idempotency request, then roster entries by company, then roster by 
 
 ```mermaid
 flowchart TD
-  A["employee and date"] --> B["effective placement on the date"]
+  A["employee and date"] --> A2{"inside employment period"}
+  A2 -->|no| N0["NO_SCHEDULE_MATCH, reason OUTSIDE_EMPLOYMENT"]
+  A2 -->|yes| B["effective placement on the date"]
   B --> C["assignments by level: employee, employee type, position, division, location, company"]
   C -->|none| N1["NO_SCHEDULE_MATCH, reason NO_ASSIGNMENT"]
   C -->|several at one level| N2["SCHEDULE_AMBIGUOUS"]
@@ -66,6 +68,23 @@ flowchart TD
 ```
 
 A roster entry (APPROVED or LOCKED) beats the pattern (BR5). The work date is the local start date of the shift (BR7). The reader never writes.
+
+## Bulk fill (BR36)
+
+```mermaid
+flowchart TD
+  R["request: employees, weekdays, value, range"] --> V{"all employees on the board list and range within the limit"}
+  V -->|no| X["422, nothing saved"]
+  V -->|yes| P["for each period in ascending order: take the chain lock"]
+  P --> S{"chain state"}
+  S -->|"none"| C["create DRAFT revision 1"]
+  S -->|"DRAFT"| F["fill the DRAFT"]
+  S -->|"other or open revision"| K["skip and list the period"]
+  C --> F
+  F --> Q["skip and count cells: attendance, missing shift code"]
+```
+
+The whole request runs in one transaction. A dry run only counts and takes no write lock. "Ikut pola" removes the entry of the date (BR37).
 
 ## Copy previous (BR11)
 

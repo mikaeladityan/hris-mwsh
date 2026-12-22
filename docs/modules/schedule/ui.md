@@ -23,6 +23,8 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Roster board | Object page with a week × employee grid (user Q9), not a list | The task is to fill cells of one store week |
 | Board save | One `Simpan Draft` button saves the whole week (user D4). Edits stay local until then. An unsaved-changes guard asks before leaving (DS-O05) | Atomic save, one row version (D12) |
 | Board primary action | One primary per state and per edit status. DRAFT with unsaved changes: `Simpan Draft` is primary and `Ajukan` is disabled with the reason "Simpan perubahan dulu". DRAFT without unsaved changes: `Ajukan` is primary and `Simpan Draft` is secondary and disabled. SUBMITTED `Setujui`, APPROVED `Kunci`, LOCKED none | DS-B01; the state and the edit status decide (review s2-F1) |
+| Bulk fill | Side panel `Isi Massal` (5 fields: employees from the grid checkboxes, weekdays, value, range, preview). "Minggu ini saja" fills the screen cells only. "Sampai tanggal" is disabled while unsaved edits exist, shows a preview with the counts, then saves one DRAFT roster per period (BR36, answer b) | Few fields, no line items (DS-F04) |
+| Cell values | The cell menu offers each shift of the roster, `Libur`, and `Ikut pola` (removes the entry, BR37). A used shift in a version edit is read-only (BR38) | Answer c, d3 |
 | Findings | A panel under the grid: BLOCK first, then WARN, each row names the employee, the date, and the rule | The user decides from the facts |
 | Submit with WARN | `Dialog` with one required reason field per fired WARN rule | BR15 |
 | Lock | `ConfirmDialog` (irreversible: only a revision changes it) | DS-M03 |
@@ -79,6 +81,7 @@ Entry point of an employee: the login landing of BR26. An account without `emplo
 | `/schedule/patterns/new` | Tambah Pola | object page (create) | `schedule:manage` | planned |
 | `/schedule/patterns/$id` | Detail pola and versions | object page | `schedule:read` | planned |
 | `/schedule/patterns/$id/versions/new` | Tambah Versi | object page (create) | `schedule:manage` | planned |
+| `/schedule/patterns/$id/versions/$versionId/edit` | Ubah Versi (unbegun version, same form) | object page (edit) | `schedule:manage` | planned |
 | `/schedule/assignments` | Penetapan Pola (list and panel) | list report | `schedule:read` | planned |
 | `/schedule/rosters` | Roster Toko (list and panel) | list report | `schedule:read` | planned |
 | `/schedule/rosters/$id` | Papan roster | object page | `schedule:read` | planned |
@@ -154,10 +157,11 @@ Hari atau shift dari versi yang dipilih @table
 | Version table | `version_no`, `valid_from`, `valid_until`, status label from dates and `cancelled_at`: Akan Berlaku, Berlaku, Berakhir, Dibatalkan | select a row → shows its days or shifts | `schedule:read` | AC32 |
 | Days or shifts table | the days (types Tetap, Fleksibel) or shifts (type Shift) of the selected version | – | `schedule:read` | AC1–AC3 |
 | `Tambah Versi` | – | → `/schedule/patterns/$id/versions/new` | `schedule:manage` | AC32 |
+| Row action `Ubah Versi` (menu, unbegun versions only) | – | → `/schedule/patterns/$id/versions/$versionId/edit` (the Tambah Versi form with the saved values; `PATCH /api/app/schedule/patterns/{id}/versions/{version_id}`) | `schedule:manage` | AC74, AC79 |
 | Row action `Batalkan Versi` | reason | dialog → `POST /api/app/schedule/patterns/{id}/versions/{version_id}/cancel` | `schedule:manage` | AC54, AC55 |
 | `Nonaktifkan`, `Aktifkan` | – | `PATCH /api/app/schedule/patterns/{id}` | `schedule:manage` | AC1 |
 
-A version row that has begun shows no edit and no cancel action (BR2, AC33).
+A version row that has begun shows no edit and no cancel action (BR2, AC33). In the edit form, a shift that is used (BR38) shows its fields read-only with the hint "Shift ini sudah dipakai. Buat shift baru." and cannot be removed; a save that changes it answers `SHIFT_IN_USE` at the row.
 
 ### Tambah Versi `/schedule/patterns/$id/versions/new`
 
@@ -222,6 +226,7 @@ Batal @muted | Ajukan (aktif bila tidak ada perubahan) @primary | Simpan Draft (
 | Grid | rows: employees with a placement at the location in the period, plus added employees; columns: dates with calendar badges; cell: shift code or `Libur` (select of the shifts of the roster, DRAFT only) | local edit until `Simpan Draft` | `schedule:roster:manage` | AC10, AC17 |
 | `Tambah Pegawai` | search by name or number | combobox → `GET /api/app/schedule/rosters/{id}/candidates?search` | `schedule:roster:manage` | AC46 |
 | `Simpan Draft` (primary while unsaved changes exist) | whole entry set, `row_version`, `idempotency_key` | `PUT /api/app/schedule/rosters/{id}/entries` | `schedule:roster:manage` | AC17, AC18, AC62, AC64 |
+| `Isi Massal` (side panel) | `employee_ids[]` (from the row checkboxes, `Pilih semua`), `weekdays[]`, `value` (shift, `Libur`, `Ikut pola`), range (`Minggu ini saja` or `Sampai tanggal`, at most the Settings limit of periods, seed 13), `dry_run` | preview → `POST /api/app/schedule/rosters/bulk-fill` with `dry_run`, then the save. Preview text: "Akan diubah: N sel, M roster baru. Dilewati: X sudah ada presensi, Y roster bukan Draft, Z shift tidak ada." 422 `EMPLOYEE_NOT_ON_BOARD`: "Data pegawai tidak cocok dengan roster ini. Muat ulang halaman lalu ulangi." (nothing saved) | `schedule:roster:manage` | AC75–AC77 |
 | `Salin Minggu Lalu` (in `Lainnya`) | `row_version` | replaces the saved entries of this DRAFT with the entries of the previous period (the server copies, so no unsaved cell is lost silently: the action first asks to save or discard local edits) → `POST /api/app/schedule/rosters/{id}/copy-previous`. At create, `copy_previous` does the same | `schedule:roster:manage` | AC16 |
 | Findings panel | rule code label, employee, date (for WEEKLY_OFF_COUNT: the week), severity (BLOCK, WARN), message. WARN shows one row per employee per week and never blocks `Simpan Draft` (CHANGED, decision 3) | read with the roster; refreshed after each save | `schedule:read` | AC18–AC22, AC73 |
 | Save error `ATTENDANCE_EXISTS` | the cells with attendance are marked and a page `Alert` says "Tanggal ini sudah punya presensi dan tidak dapat diubah." | from `PUT .../entries`, a lock, or a correction | – | AC69, AC70 |

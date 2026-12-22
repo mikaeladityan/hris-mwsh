@@ -15,6 +15,7 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 | GET | `/patterns/{id}` | `schedule:read` | Detail pola | Pattern, all versions with days or shifts | AC1, AC32 |
 | PATCH | `/patterns/{id}` | `schedule:manage` | Detail pola, list row | `name`, `active`; type and company never change (BR1) | AC1 |
 | POST | `/patterns/{id}/versions` | `schedule:manage` | Tambah Versi | 201; `idempotency_key`; `valid_from` has not begun; closes the open version (BR2) | AC32, AC33 |
+| PATCH | `/patterns/{id}/versions/{version_id}` | `schedule:manage` | Tambah Versi form in edit mode | NEW (answer a). Edits an unbegun version in place: `row_version`, `valid_from`, days or shifts, substitute hours. A begun version answers 422 `VERSION_BEGUN`. A used shift answers 422 `SHIFT_IN_USE` (BR38). The previous version end moves with `valid_from`. Writes one activity line with the values before and after. A full replace, so no idempotency key (D12 `row_version` guards it) | AC74, AC33, AC79 |
 | POST | `/patterns/{id}/versions/{version_id}/cancel` | `schedule:manage` | Detail pola | Body `reason`; a begun version answers 422; the previous version is open-ended again | AC54, AC55 |
 | GET | `/assignments` | `schedule:read` | Penetapan Pola | Paged; `search`, `pattern_id`, `target_level`, `status` | AC4–AC7 |
 | POST | `/assignments` | `schedule:manage` | Penetapan panel | 201; `idempotency_key`; closes the previous row of the same target (BR3) | AC4, AC5, AC34 |
@@ -25,6 +26,7 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 | POST | `/rosters` | `schedule:roster:manage` | Roster panel | 201; `idempotency_key`; revision 1 of a location and period; `copy_previous` | AC16, AC43 |
 | GET | `/rosters/{id}` | `schedule:read` | Papan roster | Roster, shifts, entries, employees of the board, calendar day entries per date, findings, revision list. Query `revision` selects a revision of the same chain | AC10, AC17–AC22 |
 | PUT | `/rosters/{id}/entries` | `schedule:roster:manage` | Papan roster `Simpan Draft` | Replaces all entries of a DRAFT. Body: `idempotency_key`, `row_version`, `entries[]` (max 4000). A retry with the same key and body returns the stored result (BR32). 409 `STALE_VERSION`, 409 `DOUBLE_ASSIGNMENT`, 409 `IDEMPOTENCY_KEY_REUSED`, 422 `DUPLICATE_ENTRY`, 422 `ATTENDANCE_EXISTS` (BR34). A WARN finding never refuses the save (BR15) | AC17, AC18, AC46, AC62, AC64, AC69, AC73 |
+| POST | `/rosters/bulk-fill` | `schedule:roster:manage` | Papan roster `Isi Massal` | NEW (answer b, BR36). Body: `idempotency_key`, `location_id`, `from_period_start`, `until_date`, `employee_ids[]`, `weekdays[]`, `value` (shift code, day off, or follow pattern), `dry_run`. With `dry_run` it returns the counts and saves nothing (200). Otherwise it creates or fills one DRAFT roster per period (201). At most N periods (Settings). 422 `EMPLOYEE_NOT_ON_BOARD` refuses the whole request | AC75–AC77 |
 | POST | `/rosters/{id}/copy-previous` | `schedule:roster:manage` | Papan roster | Body `row_version`; DRAFT only; copies the previous period (BR11) | AC57 |
 | GET | `/rosters/{id}/candidates` | `schedule:roster:manage` | Papan roster `Tambah Pegawai` | `search`, `take` ≤ 50; fields `id`, `employee_number`, `name` | AC46 |
 | POST | `/rosters/{id}/submit` | `schedule:roster:manage` | Submit dialog | Body `row_version`, `warn_reasons[]`; 422 on a BLOCK finding or a missing reason | AC18, AC19, AC24 |
@@ -35,7 +37,7 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 | POST | `/rosters/{id}/corrections` | `schedule:roster:lock` | `Koreksi Entri` | 201; `idempotency_key`; creates a LOCKED revision of kind CORRECTION (BR18) | AC35–AC38, AC42 |
 | GET | `/api/app/me/schedule` (module `me`) | none (own rows) | Jadwal Saya | Optional `from` (date, default today, at most 60 days away); returns 14 days. Always the own employee; no id parameter | AC39, AC40 |
 
-There is no edit or delete route for a begun pattern version, a live assignment row, a roster entry of a LOCKED roster, or a revision (BR2, BR16, AC26, AC33).
+There is no delete route for a pattern version. There is no edit or delete route for a begun pattern version (the PATCH above refuses it, BR2), a live assignment row, a roster entry of a LOCKED roster, or a revision (BR2, BR16, AC26, AC33).
 
 The employee shell, the profile route move (BR30), and the web app manifest (BR29) are web-only. They add no endpoint. The only auth delta is the additive nullable `employee_id` on `GET /api/auth/me` (BR26).
 
@@ -62,6 +64,10 @@ Group `schedule`. The self-service route and the three lookups need no key.
 | 409 | `PATTERN_NAME_TAKEN` | Same name (any letter case) in one company |
 | 409 | `ASSIGNMENT_OVERLAP` | Overlap on one target (BR3) |
 | 409 | `ROSTER_EXISTS` | A roster of that location and period start exists, or an open DRAFT, SUBMITTED, or APPROVED revision exists (BR11, BR33) |
+| 422 | `VERSION_BEGUN` | An edit or cancel of a version that has begun (BR2) |
+| 422 | `SHIFT_IN_USE` | A change or removal of a used shift (BR38) |
+| 422 | `EMPLOYEE_NOT_ON_BOARD` | A bulk fill holds an employee outside the board list (BR36) |
+| 422 | `RANGE_TOO_LONG` | A bulk fill range is above the Settings limit of periods (BR36) |
 | 409 | `REVISION_OPEN` | A correction while the chain has an open revision (BR33) |
 | 422 | `ATTENDANCE_EXISTS` | A save, a lock, or a correction changes an entry on a date that has attendance. The body lists the cells (BR34) |
 | 409 | `STALE_VERSION` | `row_version` differs (D12) |
@@ -78,7 +84,7 @@ Group `schedule`. The self-service route and the three lookups need no key.
 
 ## Idempotency (S11)
 
-`POST` of a pattern, a version, an assignment, a roster, a revision, and a correction, and `PUT /rosters/{id}/entries`, take `idempotency_key`. The stored result of a `PUT` is the new `row_version` and the findings, so a retry after a lost answer never answers `STALE_VERSION` (BR32). The table `schedule_requests` holds (actor, key, `request_hash`, result id). Same key and same hash replays the result. Same key and another hash answers 409 `IDEMPOTENCY_KEY_REUSED`. The row is inserted in the transaction of the effect, after the advisory lock of the key ([data.md](data.md)). State transitions need no key: a repeat finds the wrong state and answers 409 `INVALID_STATE` (D12). A resend of `PUT .../entries` with the same key and the same body always replays the stored result (BR32). `STALE_VERSION` is only for a new key or a changed body whose `row_version` is old: the page then reloads.
+`POST` of a pattern, a version, an assignment, a roster, a bulk fill (not a dry run), a revision, and a correction, and `PUT /rosters/{id}/entries`, take `idempotency_key`. The stored result of a `PUT` is the new `row_version` and the findings, so a retry after a lost answer never answers `STALE_VERSION` (BR32). The table `schedule_requests` holds (actor, key, `request_hash`, result id). Same key and same hash replays the result. Same key and another hash answers 409 `IDEMPOTENCY_KEY_REUSED`. The row is inserted in the transaction of the effect, after the advisory lock of the key ([data.md](data.md)). State transitions need no key: a repeat finds the wrong state and answers 409 `INVALID_STATE` (D12). A resend of `PUT .../entries` with the same key and the same body always replays the stored result (BR32). `STALE_VERSION` is only for a new key or a changed body whose `row_version` is old: the page then reloads.
 
 ## Contract changes
 
