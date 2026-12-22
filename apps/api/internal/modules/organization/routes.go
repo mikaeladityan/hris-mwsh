@@ -6,7 +6,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -17,7 +16,7 @@ const basePath = "/api/app/organization"
 // before 403, and 403 before 422 (S01). policy reads the Settings values of an assignment write (BR25).
 //
 // There is no edit route for an assignment (BR8, AC10): a PATCH or PUT on these paths is answered by the router.
-func Register(mux *http.ServeMux, d deps.Deps, policy placement.Policy) {
+func Register(mux *http.ServeMux, d deps.Deps, policy Policy) {
 	h := handler{svc: NewService(d.Pool, d.Logger, policy, d.Now, d.Config.BusinessTimeZone)}
 
 	route := func(pattern string, fn func(http.ResponseWriter, *http.Request) error, perm httpx.Middleware) {

@@ -54,6 +54,10 @@ func (failClosedPolicy) BackdateMaxDays(context.Context, placement.DBTX, time.Ti
 	return 0, errors.New("app: the Settings policy of the assignment write is not wired yet")
 }
 
+func (failClosedPolicy) FixedTermMaxYears(context.Context, placement.DBTX, time.Time) (int, error) {
+	return 0, errors.New("app: the Settings policy of the contract write is not wired yet")
+}
+
 // uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go).
 var uploadPaths = []string{"/api/app/me/photo", "/api/app/me/signature"}
 

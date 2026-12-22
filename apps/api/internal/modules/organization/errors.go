@@ -37,6 +37,8 @@ func notFoundEmployee() *httpx.AppError { return httpx.NotFound("Karyawan tidak 
 
 func notFoundAssignment() *httpx.AppError { return httpx.NotFound("Penugasan tidak ditemukan", "") }
 
+func notFoundContract() *httpx.AppError { return httpx.NotFound("Kontrak tidak ditemukan", "") }
+
 func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 
 // pgConstraint returns the constraint name of a Postgres error, or "" when err is not one.

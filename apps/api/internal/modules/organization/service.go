@@ -18,6 +18,14 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
+// Policy reads the Settings values that the writes of this module need (BR25: the code holds no value). It adds
+// the fixed-term limit of BR19 to placement.Policy, which gives the priority of BR2 and the backdate limit N of BR9.
+type Policy interface {
+	placement.Policy
+	// FixedTermMaxYears returns L of BR19 (`organization.contract.fixed_term_max_years`) on the business date.
+	FixedTermMaxYears(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error)
+}
+
 // Service is the data-access and business layer of the module (ADR 0031 §4). A function that makes two or
 // more writes runs in one transaction (D03); a read uses the pool.
 type Service struct {
@@ -25,6 +33,7 @@ type Service struct {
 	log      *slog.Logger
 	activity *activity.Writer
 	placer   *placement.Writer
+	policy   Policy
 	// now is the clock; a test fixes it.
 	now func() time.Time
 	// zone is the zone of the business date of a read that sends no date (BUSINESS_TIME_ZONE).
@@ -34,10 +43,10 @@ type Service struct {
 // defaultBusinessZone is the zone of platform/config when the variable is not set.
 const defaultBusinessZone = "Asia/Jakarta"
 
-// NewService returns the Service on the pool. policy reads the Settings values of an assignment write
-// (BR25); the wiring in app.go passes the Settings adapter, a test passes a fake. now is the clock (nil means
-// time.Now). zoneName is the IANA zone of the default business date (empty means Asia/Jakarta).
-func NewService(pool *pgxpool.Pool, log *slog.Logger, policy placement.Policy, now func() time.Time, zoneName string) *Service {
+// NewService returns the Service on the pool. policy reads the Settings values of an assignment or contract
+// write (BR25); the wiring in app.go passes the Settings adapter, a test passes a fake. now is the clock (nil
+// means time.Now). zoneName is the IANA zone of the default business date (empty means Asia/Jakarta).
+func NewService(pool *pgxpool.Pool, log *slog.Logger, policy Policy, now func() time.Time, zoneName string) *Service {
 	if now == nil {
 		now = time.Now
 	}
@@ -50,7 +59,7 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger, policy placement.Policy, n
 	}
 	return &Service{
 		pool: pool, log: log, activity: activity.New(pool, log),
-		placer: placement.New(policy, now), now: now, zone: zone,
+		placer: placement.New(policy, now), policy: policy, now: now, zone: zone,
 	}
 }
 

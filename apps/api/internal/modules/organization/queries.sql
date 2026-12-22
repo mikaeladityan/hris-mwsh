@@ -120,6 +120,89 @@ SET name = COALESCE(sqlc.narg(name)::text, name),
 WHERE id = @id::text
 RETURNING id, name, category, default_months, active;
 
+-- ── contracts (BR17 to BR20) ──────────────────────────────────────────────────
+
+-- name: LockEmployeeForContract :one
+-- Lock step 3: the employee row. The state decides BR14, and the lock serialises every contract write of the employee.
+SELECT id, company_id, employee_number, status::text AS status
+FROM employees
+WHERE id = @id::text
+FOR UPDATE;
+
+-- name: GetContractType :one
+-- FOR SHARE keeps a category change or a delete of the type out until this transaction ends.
+SELECT id, name, category, default_months, active
+FROM contract_types
+WHERE id = @id::text
+FOR SHARE;
+
+-- name: GetContractOwner :one
+SELECT c.employee_id, e.company_id, e.employee_number
+FROM employee_contracts c
+JOIN employees e ON e.id = c.employee_id
+WHERE c.id = @id::text;
+
+-- name: CancelContract :execrows
+-- D12: the conditional update decides, so two parallel cancels give one success.
+UPDATE employee_contracts
+SET cancelled_at = now(), cancel_reason = @reason::text, cancelled_by_account_id = @cancelled_by_account_id::text,
+    updated_at = now()
+WHERE id = @id::text AND cancelled_at IS NULL;
+
+-- name: CountLiveContracts :one
+SELECT count(*)::int AS live
+FROM employee_contracts
+WHERE employee_id = @employee_id::text AND cancelled_at IS NULL;
+
+-- name: FindOpenContract :one
+-- The live contract with no last day: the row that a new contract closes (BR20). The exclusion allows only one.
+SELECT id, lower(period)::date AS starts_on
+FROM employee_contracts
+WHERE employee_id = @employee_id::text AND cancelled_at IS NULL AND upper_inf(period);
+
+-- name: CloseLiveContract :execrows
+-- Sets the end of the period to the start of the new row, so the last day is the day before it (D12).
+UPDATE employee_contracts
+SET period = daterange(lower(period), @ends_on::date, '[)'),
+    updated_at = now()
+WHERE id = @id::text AND cancelled_at IS NULL AND upper_inf(period);
+
+-- name: SumFixedTermDays :one
+-- BR19: the calendar days (first and last day included) of the live FIXED_TERM contracts, and the earliest start.
+-- The period is [start, last day + 1), so the length is the upper bound minus the lower bound. It runs after the
+-- employee row lock, so no other writer of this employee changes the rows under it (N6).
+SELECT COALESCE(sum(upper(period) - lower(period)), 0)::int AS days,
+       min(lower(period))::date AS earliest
+FROM employee_contracts
+WHERE employee_id = @employee_id::text AND category = 'FIXED_TERM' AND cancelled_at IS NULL;
+
+-- name: InsertContract :one
+-- The period holds the last day: daterange(start, last day, '[]'), stored as [start, last day + 1). No last day is open.
+INSERT INTO employee_contracts (employee_id, contract_type_id, category, contract_number, period, updated_at)
+VALUES (@employee_id, @contract_type_id, @category, @contract_number,
+        daterange(@starts_on::date, sqlc.narg(last_day)::date, '[]'), now())
+RETURNING id;
+
+-- name: SelectContracts :many
+-- One query for the list and the single read. last_day is the last day included, NULL when the row has no end.
+SELECT c.id,
+       c.employee_id,
+       c.contract_type_id,
+       t.name AS contract_type_name,
+       c.category,
+       c.contract_number,
+       lower(c.period)::date AS starts_on,
+       (upper(c.period) - 1)::date AS last_day,
+       c.cancelled_at,
+       c.cancel_reason,
+       c.created_at
+FROM employee_contracts c
+JOIN contract_types t ON t.id = c.contract_type_id
+WHERE (sqlc.narg(employee_id)::text IS NULL OR c.employee_id = sqlc.narg(employee_id)::text)
+  AND (sqlc.narg(id)::text IS NULL OR c.id = sqlc.narg(id)::text)
+  AND (sqlc.narg(as_of)::date IS NULL OR (c.cancelled_at IS NULL AND c.period @> sqlc.narg(as_of)::date))
+ORDER BY lower(c.period) DESC, c.id;
+
 -- name: DeleteContractType :one
 -- A type that a contract references is refused by the RESTRICT foreign key (BR16).
 DELETE FROM contract_types WHERE id = @id::text RETURNING name;

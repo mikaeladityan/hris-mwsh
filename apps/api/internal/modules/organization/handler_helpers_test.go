@@ -19,7 +19,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
 )
 
 const testKeyHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
@@ -34,7 +33,7 @@ type httpEnv struct {
 
 func newHTTPEnv(t *testing.T) *httpEnv { return newHTTPEnvWith(t, defaultPolicy()) }
 
-func newHTTPEnvWith(t *testing.T, policy placement.Policy) *httpEnv {
+func newHTTPEnvWith(t *testing.T, policy organization.Policy) *httpEnv {
 	t.Helper()
 	e := newEnvAt(t, "2026-12-22", defaultPolicy())
 	tk, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)

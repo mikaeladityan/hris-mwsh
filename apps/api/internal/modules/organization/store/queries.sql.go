@@ -35,6 +35,62 @@ func (q *Queries) CancelAssignment(ctx context.Context, arg CancelAssignmentPara
 	return result.RowsAffected(), nil
 }
 
+const cancelContract = `-- name: CancelContract :execrows
+UPDATE employee_contracts
+SET cancelled_at = now(), cancel_reason = $1::text, cancelled_by_account_id = $2::text,
+    updated_at = now()
+WHERE id = $3::text AND cancelled_at IS NULL
+`
+
+type CancelContractParams struct {
+	Reason               string
+	CancelledByAccountID string
+	ID                   string
+}
+
+// D12: the conditional update decides, so two parallel cancels give one success.
+func (q *Queries) CancelContract(ctx context.Context, arg CancelContractParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelContract, arg.Reason, arg.CancelledByAccountID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const closeLiveContract = `-- name: CloseLiveContract :execrows
+UPDATE employee_contracts
+SET period = daterange(lower(period), $1::date, '[)'),
+    updated_at = now()
+WHERE id = $2::text AND cancelled_at IS NULL AND upper_inf(period)
+`
+
+type CloseLiveContractParams struct {
+	EndsOn pgtype.Date
+	ID     string
+}
+
+// Sets the end of the period to the start of the new row, so the last day is the day before it (D12).
+func (q *Queries) CloseLiveContract(ctx context.Context, arg CloseLiveContractParams) (int64, error) {
+	result, err := q.db.Exec(ctx, closeLiveContract, arg.EndsOn, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const countLiveContracts = `-- name: CountLiveContracts :one
+SELECT count(*)::int AS live
+FROM employee_contracts
+WHERE employee_id = $1::text AND cancelled_at IS NULL
+`
+
+func (q *Queries) CountLiveContracts(ctx context.Context, employeeID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countLiveContracts, employeeID)
+	var live int32
+	err := row.Scan(&live)
+	return live, err
+}
+
 const countLookupContractTypes = `-- name: CountLookupContractTypes :one
 SELECT count(*)::int AS total
 FROM contract_types
@@ -58,6 +114,25 @@ func (q *Queries) DeleteContractType(ctx context.Context, id string) (string, er
 	var name string
 	err := row.Scan(&name)
 	return name, err
+}
+
+const findOpenContract = `-- name: FindOpenContract :one
+SELECT id, lower(period)::date AS starts_on
+FROM employee_contracts
+WHERE employee_id = $1::text AND cancelled_at IS NULL AND upper_inf(period)
+`
+
+type FindOpenContractRow struct {
+	ID       string
+	StartsOn pgtype.Date
+}
+
+// The live contract with no last day: the row that a new contract closes (BR20). The exclusion allows only one.
+func (q *Queries) FindOpenContract(ctx context.Context, employeeID string) (FindOpenContractRow, error) {
+	row := q.db.QueryRow(ctx, findOpenContract, employeeID)
+	var i FindOpenContractRow
+	err := row.Scan(&i.ID, &i.StartsOn)
+	return i, err
 }
 
 const getAssignmentOwner = `-- name: GetAssignmentOwner :one
@@ -85,6 +160,55 @@ func (q *Queries) GetAssignmentOwner(ctx context.Context, id string) (GetAssignm
 		&i.CompanyID,
 		&i.EmployeeNumber,
 		&i.Cancelled,
+	)
+	return i, err
+}
+
+const getContractOwner = `-- name: GetContractOwner :one
+SELECT c.employee_id, e.company_id, e.employee_number
+FROM employee_contracts c
+JOIN employees e ON e.id = c.employee_id
+WHERE c.id = $1::text
+`
+
+type GetContractOwnerRow struct {
+	EmployeeID     string
+	CompanyID      string
+	EmployeeNumber string
+}
+
+func (q *Queries) GetContractOwner(ctx context.Context, id string) (GetContractOwnerRow, error) {
+	row := q.db.QueryRow(ctx, getContractOwner, id)
+	var i GetContractOwnerRow
+	err := row.Scan(&i.EmployeeID, &i.CompanyID, &i.EmployeeNumber)
+	return i, err
+}
+
+const getContractType = `-- name: GetContractType :one
+SELECT id, name, category, default_months, active
+FROM contract_types
+WHERE id = $1::text
+FOR SHARE
+`
+
+type GetContractTypeRow struct {
+	ID            string
+	Name          string
+	Category      string
+	DefaultMonths pgtype.Int4
+	Active        bool
+}
+
+// FOR SHARE keeps a category change or a delete of the type out until this transaction ends.
+func (q *Queries) GetContractType(ctx context.Context, id string) (GetContractTypeRow, error) {
+	row := q.db.QueryRow(ctx, getContractType, id)
+	var i GetContractTypeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Category,
+		&i.DefaultMonths,
+		&i.Active,
 	)
 	return i, err
 }
@@ -133,6 +257,37 @@ func (q *Queries) GetOrganizationRequest(ctx context.Context, arg GetOrganizatio
 	var i GetOrganizationRequestRow
 	err := row.Scan(&i.RequestHash, &i.ResultType, &i.ResultID)
 	return i, err
+}
+
+const insertContract = `-- name: InsertContract :one
+INSERT INTO employee_contracts (employee_id, contract_type_id, category, contract_number, period, updated_at)
+VALUES ($1, $2, $3, $4,
+        daterange($5::date, $6::date, '[]'), now())
+RETURNING id
+`
+
+type InsertContractParams struct {
+	EmployeeID     string
+	ContractTypeID string
+	Category       string
+	ContractNumber string
+	StartsOn       pgtype.Date
+	LastDay        pgtype.Date
+}
+
+// The period holds the last day: daterange(start, last day, '[]'), stored as [start, last day + 1). No last day is open.
+func (q *Queries) InsertContract(ctx context.Context, arg InsertContractParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertContract,
+		arg.EmployeeID,
+		arg.ContractTypeID,
+		arg.Category,
+		arg.ContractNumber,
+		arg.StartsOn,
+		arg.LastDay,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertContractType = `-- name: InsertContractType :one
@@ -196,6 +351,35 @@ func (q *Queries) InsertOrganizationRequest(ctx context.Context, arg InsertOrgan
 		arg.ResultID,
 	)
 	return err
+}
+
+const lockEmployeeForContract = `-- name: LockEmployeeForContract :one
+
+SELECT id, company_id, employee_number, status::text AS status
+FROM employees
+WHERE id = $1::text
+FOR UPDATE
+`
+
+type LockEmployeeForContractRow struct {
+	ID             string
+	CompanyID      string
+	EmployeeNumber string
+	Status         string
+}
+
+// ── contracts (BR17 to BR20) ──────────────────────────────────────────────────
+// Lock step 3: the employee row. The state decides BR14, and the lock serialises every contract write of the employee.
+func (q *Queries) LockEmployeeForContract(ctx context.Context, id string) (LockEmployeeForContractRow, error) {
+	row := q.db.QueryRow(ctx, lockEmployeeForContract, id)
+	var i LockEmployeeForContractRow
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.EmployeeNumber,
+		&i.Status,
+	)
+	return i, err
 }
 
 const lockEmployeeRow = `-- name: LockEmployeeRow :exec
@@ -378,6 +562,101 @@ func (q *Queries) SelectAssignments(ctx context.Context, arg SelectAssignmentsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const selectContracts = `-- name: SelectContracts :many
+SELECT c.id,
+       c.employee_id,
+       c.contract_type_id,
+       t.name AS contract_type_name,
+       c.category,
+       c.contract_number,
+       lower(c.period)::date AS starts_on,
+       (upper(c.period) - 1)::date AS last_day,
+       c.cancelled_at,
+       c.cancel_reason,
+       c.created_at
+FROM employee_contracts c
+JOIN contract_types t ON t.id = c.contract_type_id
+WHERE ($1::text IS NULL OR c.employee_id = $1::text)
+  AND ($2::text IS NULL OR c.id = $2::text)
+  AND ($3::date IS NULL OR (c.cancelled_at IS NULL AND c.period @> $3::date))
+ORDER BY lower(c.period) DESC, c.id
+`
+
+type SelectContractsParams struct {
+	EmployeeID pgtype.Text
+	ID         pgtype.Text
+	AsOf       pgtype.Date
+}
+
+type SelectContractsRow struct {
+	ID               string
+	EmployeeID       string
+	ContractTypeID   string
+	ContractTypeName string
+	Category         string
+	ContractNumber   string
+	StartsOn         pgtype.Date
+	LastDay          pgtype.Date
+	CancelledAt      pgtype.Timestamptz
+	CancelReason     pgtype.Text
+	CreatedAt        pgtype.Timestamptz
+}
+
+// One query for the list and the single read. last_day is the last day included, NULL when the row has no end.
+func (q *Queries) SelectContracts(ctx context.Context, arg SelectContractsParams) ([]SelectContractsRow, error) {
+	rows, err := q.db.Query(ctx, selectContracts, arg.EmployeeID, arg.ID, arg.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SelectContractsRow{}
+	for rows.Next() {
+		var i SelectContractsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.ContractTypeID,
+			&i.ContractTypeName,
+			&i.Category,
+			&i.ContractNumber,
+			&i.StartsOn,
+			&i.LastDay,
+			&i.CancelledAt,
+			&i.CancelReason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const sumFixedTermDays = `-- name: SumFixedTermDays :one
+SELECT COALESCE(sum(upper(period) - lower(period)), 0)::int AS days,
+       min(lower(period))::date AS earliest
+FROM employee_contracts
+WHERE employee_id = $1::text AND category = 'FIXED_TERM' AND cancelled_at IS NULL
+`
+
+type SumFixedTermDaysRow struct {
+	Days     int32
+	Earliest pgtype.Date
+}
+
+// BR19: the calendar days (first and last day included) of the live FIXED_TERM contracts, and the earliest start.
+// The period is [start, last day + 1), so the length is the upper bound minus the lower bound. It runs after the
+// employee row lock, so no other writer of this employee changes the rows under it (N6).
+func (q *Queries) SumFixedTermDays(ctx context.Context, employeeID string) (SumFixedTermDaysRow, error) {
+	row := q.db.QueryRow(ctx, sumFixedTermDays, employeeID)
+	var i SumFixedTermDaysRow
+	err := row.Scan(&i.Days, &i.Earliest)
+	return i, err
 }
 
 const takeRequestLock = `-- name: TakeRequestLock :exec

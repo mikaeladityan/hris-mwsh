@@ -16,7 +16,10 @@ import (
 const RequestLockNamespace int32 = 7_306_001
 
 // Result types that `organization_requests` stores (the CHECK of the table lists them).
-const resultAssignment = "assignment"
+const (
+	resultAssignment = "assignment"
+	resultContract   = "contract"
+)
 
 // request is one write that carries an `idempotency_key` (S11). The key is lower case in the lock, the lookup,
 // the stored row, and the hash (L469). The hash covers the operation and the request fields without the key,
