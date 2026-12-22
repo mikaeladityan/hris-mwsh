@@ -122,10 +122,12 @@ func (e *env) token(t *testing.T, id string) string {
 	t.Helper()
 	claims := auth.AccessClaims{Sub: id, Role: "r", Email: id + "@example.test", Fid: "fam-" + id}
 	switch id {
+	// The reader and the cleaner of the tests written before the company scope hold company:access:all, so they
+	// keep the all-rows view and the clean (BR-L2, BR-L6). A scoped reader comes from scopedToken.
 	case userReader:
-		claims.Perms = []string{rbac.ActivityLogRead}
+		claims.Perms = []string{rbac.ActivityLogRead, rbac.CompanyAccessAll}
 	case userCleaner:
-		claims.Perms = []string{rbac.ActivityLogClean}
+		claims.Perms = []string{rbac.ActivityLogClean, rbac.CompanyAccessAll}
 	case userSuper:
 		claims.IsSystem = true
 	}

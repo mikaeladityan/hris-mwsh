@@ -55,10 +55,32 @@ describe the old schema. Every item here is `planned`.
 | `InsertActivity` (exists) | `Log`, `LogTx`, `LogFor`, `LogAs`, `LogAsTx` | Writes `company_id` NULL (untagged, fail closed) | implemented |
 | `InsertActivityForCompanies` (new) | `LogCompanies`, `LogTxCompanies`, `LogAsTxCompanies` | One statement: `INSERT ... SELECT unnest(@company_ids::text[])` with the same email, activity, and description. No loop (N+1). An empty array writes one untagged row through `InsertActivity` | planned |
 | `ListActivityLogs`, `CountActivityLogs`, `CountActivityLogsCapped` (exist) | the all-companies reader | Unchanged text. `ListActivityLogs` adds a `LEFT JOIN companies` for `company_code` (at most 500 rows per page) | planned |
-| `ListActivityLogsScoped`, `CountActivityLogsScoped`, `CountActivityLogsCappedScoped` (new) | a reader without the all-companies scope | Rows come from a top-N-per-company lateral read over `unnest(@company_ids)`, each branch `WHERE company_id = c.id AND <filters> ORDER BY created_at DESC, id DESC LIMIT <window>`, merged with `ORDER BY created_at DESC, id DESC LIMIT take OFFSET skip`. `<window>` is `skip + take` and at most 10,000 (ADR 0013). One statement, never a loop in Go. The count uses `company_id = ANY(@company_ids)` and the same bounded `LIMIT 10001` rule (BR8) | planned |
+| `ListActivityLogsScopedBranch` (new, replaces `ListActivityLogsScoped`), `CountActivityLogsScoped`, `CountActivityLogsCappedScoped` (new) | a reader without the all-companies scope | The list runs **one statement per company** of the reader scope: `WHERE company_id = @company_id AND <filters> ORDER BY created_at DESC, id DESC LIMIT <window>`. The statements go in one `pgx.Batch` inside one read transaction that starts with `SET LOCAL plan_cache_mode = force_custom_plan`. Go merges the per-company windows in the total order `created_at DESC, id DESC` (the unique id ends the order, so a page boundary never repeats or skips a row), then cuts `skip` and `take`. `<window>` is `skip + take` and at most 10,000 (ADR 0013). The count uses `company_id = ANY(@company_ids)` and the same bounded `LIMIT 10001` rule (BR8) | planned |
 
-The scoped list is a separate query because the lateral shape would slow the all-companies reader, which keeps its plan
-(AC-L6, D02). A scope with an empty `company_ids` returns an empty page without a query.
+The scoped list is a separate query because the shape would slow the all-companies reader, which keeps its plan
+(AC-L6, D02). A scope with an empty `company_ids` returns an empty page without a query. A company with no row returns
+no row from its statement and does not change the merge.
+
+**Decision D02-A (2026-12-23, ARC).** The lateral single statement failed the plan check: for an unknown lateral
+parameter the planner scans `logging_activities_created_at_idx` and filters by company (364 ms for an empty company and
+1.1 s for three companies at 5,000,000 rows; `docs/benchmarks/company-access-scope.md`). The fix is the per-company
+statement above. A constant company id lets the planner read the real selectivity: 0.42 ms for an empty company and
+0.40 ms for a 100-row company (benchmark section Fix options, option (a)). `force_custom_plan` keeps the plan custom
+from the 6th execution on.
+
+- **Why this is not N+1 (D03).** The number of statements is bounded by the company list of the reader, not by the
+  number of rows. All statements go in one `pgx.Batch`, so the cost is one round trip. A reader holds a small
+  list of companies; a list that grows with the data is not allowed.
+- **Rejected.** `random_page_cost` (global, and S11 gets slower), `n_distinct` (S4 684 ms), a statistics target and a
+  second partial index (no plan change), and dropping `created_at_idx` (the all-scope page takes 149 ms).
+- **Accepted residual risk.** A filter that matches no row (or very few rows) inside a dense company still reads the
+  whole `created_at_idx`: about 376 ms per statement at 5,000,000 rows (benchmark scopes S3 and S8). The
+  planner assumes `company_id` and `activity` are independent. AB-L6 keeps the count bounded; this cost is bounded by
+  one scan per request and is accepted until real data shows otherwise.
+- **Paging.** The contract keeps `page` and `take`. The merged order is the keyset order `created_at DESC, id DESC`, so
+  consecutive pages never overlap. The branch limit is `skip + take`, which ADR 0013 caps at 10,000 rows per company.
+  A branch returns the keys only (`id`, `created_at`), so the merge holds small rows: at most companies × 10,000 keys.
+  One more read (`ListActivityLogsByIDs`, at most 500 ids) loads the page rows and the company code (S22, security review of T20).
 
 ### Normalization
 

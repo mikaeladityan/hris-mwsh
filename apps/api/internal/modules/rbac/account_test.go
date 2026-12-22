@@ -31,7 +31,9 @@ func newAccountSetup(t *testing.T) *accountSetup {
 	t.Helper()
 	e := newEnv(t)
 	s := &accountSetup{e: e}
-	actorRole := e.fixture("actor", fixtureOptions{perms: []string{rbac.SystemAccountAssign, rbac.ActivityLogRead}})
+	// The default actor holds the all-companies key, so the tests written before the company scope keep their
+	// all-accounts view (T14). A scoped actor comes from scopeWorld.
+	actorRole := e.fixture("actor", fixtureOptions{perms: []string{rbac.SystemAccountAssign, rbac.ActivityLogRead, rbac.CompanyAccessAll}})
 	s.actorRoleID = actorRole.RoleID
 	s.actorID = e.account("actor@test.local", "ACTIVE", actorRole.RoleID, "Actor")
 	s.start = e.fixture("start", fixtureOptions{})
@@ -39,7 +41,7 @@ func newAccountSetup(t *testing.T) *accountSetup {
 	s.rich = e.fixture("rich", fixtureOptions{perms: []string{rbac.ActivityLogRead, rbac.MasterUserRead}})
 	s.system = e.fixture("system", fixtureOptions{system: true})
 	s.hidden = e.fixture("hidden", fixtureOptions{hidden: true})
-	s.assign = e.token(s.actorID, []string{rbac.SystemAccountAssign}, false)
+	s.assign = e.token(s.actorID, []string{rbac.SystemAccountAssign, rbac.CompanyAccessAll}, false)
 	s.selfToken = s.assign
 	s.superToken = e.superToken
 	s.noPerm = e.staff()
@@ -319,7 +321,8 @@ func TestAccountOldPositionPathIsGone(t *testing.T) {
 func TestAssignRoleRefusesTheRealActorOfAnActAsSession(t *testing.T) {
 	s := newAccountSetup(t)
 	top := s.e.position("Top", "top", ptr(1), false)
-	realRole := s.e.role(s.start.DivisionID, top, "real-top", nil)
+	// The real actor holds the all-companies scope, so the company predicate of act-as keeps the session (T11).
+	realRole := s.e.role(s.start.DivisionID, top, "real-top", []string{rbac.CompanyAccessAll})
 	realID := s.e.account("real@test.local", "ACTIVE", realRole, "Real")
 	dbtest.SeedActAsGrant(t, s.e.pool, realID, s.actorRoleDivision())
 	session, _, err := rbac.NewActAsStore(dbtest.Redis(t, redisSlot)).Start(context.Background(), realID, s.actorID, time.Now())

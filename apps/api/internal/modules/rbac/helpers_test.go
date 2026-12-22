@@ -225,6 +225,13 @@ func (e *env) staff(perms ...string) string {
 	return e.token(id, perms, false)
 }
 
+// staffAll is staff with company:access:all in the token. The write routes of Division, Position, and Role need
+// it after the manage key (BR-R4); a test of the refusal uses staff without it.
+func (e *env) staffAll(perms ...string) string {
+	e.t.Helper()
+	return e.staff(append(append([]string{}, perms...), platformrbac.CompanyAccessAll)...)
+}
+
 func itoa(n int64) string {
 	b, _ := json.Marshal(n)
 	return string(b)
