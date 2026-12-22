@@ -15,7 +15,7 @@ import { Route as EmployeeDetailRoute } from "@/app/(application)/employee/$id/i
 import { Route as AssignmentNewRoute } from "@/app/(application)/employee/$id/assignments/new";
 import { Route as ExpiringRoute } from "@/app/(application)/organization/contracts/expiring";
 import { Route as ChangePasswordRoute } from "@/app/(application)/me/change-password/index";
-import { Route as ContractTypesRoute } from "@/app/(application)/system-settings/master-data/contract-types";
+import { Route as ContractTypesRoute } from "@/app/(application)/master-data/contract-types";
 
 type Guarded = { options: { beforeLoad?: (context: never) => unknown } };
 
@@ -54,7 +54,7 @@ const GUARDED: ReadonlyArray<readonly [string, Guarded, PermissionKey]> = [
     ["/employee/$id", EmployeeDetailRoute, PERMISSIONS.employee.read],
     ["/employee/$id/assignments/new", AssignmentNewRoute, PERMISSIONS.employee.manage],
     ["/organization/contracts/expiring", ExpiringRoute, PERMISSIONS.employee.read],
-    ["/system-settings/master-data/contract-types", ContractTypesRoute, PERMISSIONS.masterData.manage],
+    ["/master-data/contract-types", ContractTypesRoute, PERMISSIONS.masterData.manage],
 ];
 
 describe("hr-core route guards (E-AC24, E-AC35, O-AC22; UX only, the API RequirePerm decides)", () => {
