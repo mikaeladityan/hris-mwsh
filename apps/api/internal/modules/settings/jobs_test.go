@@ -115,6 +115,54 @@ func TestEscalationSendsNothingForAStepThatIsDecided(t *testing.T) {
 	}
 }
 
+func TestEscalationSendsNothingForAnExpiredChange(t *testing.T) { // D12
+	clock := newMovingClock(time.Date(2027, 3, 1, 10, 0, 0, 0, jakarta))
+	e, id, _, target := escalationFixture(t, clock)
+	clock.set(time.Date(2027, 6, 2, 0, 30, 0, 0, jakarta)) // the start date 2027-06-01 began
+	if err := e.runExpiry(); err != nil {
+		t.Fatal(err)
+	}
+	if st := e.changeRowByID(id).Status; st != "expired" {
+		t.Fatalf("change status = %s, want expired", st)
+	}
+
+	if err := e.runEscalation(id, 1); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.notificationsOf(target.ID); n != 0 {
+		t.Fatalf("target has %d notifications for an expired change, want 0", n)
+	}
+}
+
+// The expiry has written the change but not committed yet. The escalation must wait on the change row
+// and, after the commit, see a change that is no longer pending (D12).
+func TestEscalationWaitsForAnExpiryInFlightAndSendsNothing(t *testing.T) {
+	clock := newMovingClock(time.Date(2027, 3, 1, 10, 0, 0, 0, jakarta))
+	e, id, _, target := escalationFixture(t, clock)
+	ctx := context.Background()
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) })
+	if _, err := tx.Exec(ctx, `UPDATE settings_changes SET status = 'expired', decided_at = now() WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- e.runEscalation(id, 1) }()
+	time.Sleep(300 * time.Millisecond) // the escalation reaches its UPDATE and waits on the row lock
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if n := e.notificationsOf(target.ID); n != 0 {
+		t.Fatalf("target has %d notifications for a change that expired first, want 0", n)
+	}
+}
+
 func TestEscalationCancelsAPayloadThatNoRetryCanFix(t *testing.T) { // J06
 	e := newEnv(t)
 	for name, args := range map[string]settings.StepEscalationArgs{

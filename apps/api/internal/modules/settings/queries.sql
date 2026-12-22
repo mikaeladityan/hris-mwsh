@@ -911,11 +911,18 @@ RETURNING due_at;
 -- name: EscalateChangeStep :execrows
 -- BR23, J03: one conditional UPDATE marks the escalation once. 0 rows means the step was decided, the
 -- change is not pending, the step is not the current one, or an earlier run already escalated it.
+-- The CTE locks the change row (FOR SHARE), so an expiry or a decision that is in flight finishes first
+-- and the status is read again after it (D12): no notice follows an expired change.
+WITH pending AS (
+    SELECT id, current_step FROM settings_changes
+    WHERE id = @change_id AND status = 'pending'
+    FOR SHARE
+)
 UPDATE settings_change_steps cs
 SET escalated_at = now(), updated_at = now()
-FROM settings_changes c
-WHERE c.id = cs.change_id AND cs.change_id = @change_id AND cs.step_order = @step_order
-  AND c.status = 'pending' AND c.current_step = cs.step_order
+FROM pending c
+WHERE c.id = cs.change_id AND cs.step_order = @step_order
+  AND c.current_step = cs.step_order
   AND cs.status = 'waiting' AND cs.escalated_at IS NULL;
 
 -- name: GetChangeNotice :one

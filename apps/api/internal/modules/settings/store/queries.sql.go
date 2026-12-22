@@ -675,23 +675,30 @@ func (q *Queries) DeleteReferenceItem(ctx context.Context, arg DeleteReferenceIt
 }
 
 const escalateChangeStep = `-- name: EscalateChangeStep :execrows
+WITH pending AS (
+    SELECT id, current_step FROM settings_changes
+    WHERE id = $2 AND status = 'pending'
+    FOR SHARE
+)
 UPDATE settings_change_steps cs
 SET escalated_at = now(), updated_at = now()
-FROM settings_changes c
-WHERE c.id = cs.change_id AND cs.change_id = $1 AND cs.step_order = $2
-  AND c.status = 'pending' AND c.current_step = cs.step_order
+FROM pending c
+WHERE c.id = cs.change_id AND cs.step_order = $1
+  AND c.current_step = cs.step_order
   AND cs.status = 'waiting' AND cs.escalated_at IS NULL
 `
 
 type EscalateChangeStepParams struct {
-	ChangeID  string
 	StepOrder int32
+	ChangeID  string
 }
 
 // BR23, J03: one conditional UPDATE marks the escalation once. 0 rows means the step was decided, the
 // change is not pending, the step is not the current one, or an earlier run already escalated it.
+// The CTE locks the change row (FOR SHARE), so an expiry or a decision that is in flight finishes first
+// and the status is read again after it (D12): no notice follows an expired change.
 func (q *Queries) EscalateChangeStep(ctx context.Context, arg EscalateChangeStepParams) (int64, error) {
-	result, err := q.db.Exec(ctx, escalateChangeStep, arg.ChangeID, arg.StepOrder)
+	result, err := q.db.Exec(ctx, escalateChangeStep, arg.StepOrder, arg.ChangeID)
 	if err != nil {
 		return 0, err
 	}
