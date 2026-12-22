@@ -24,13 +24,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
         </a>
     ),
 }));
-vi.mock("@/features/settings/approval/use.approval", () => ({
+// The read is a fake; the decision hooks are the real ones (nothing is sent in this suite).
+vi.mock("@/features/settings/approval/use.approval", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/settings/approval/use.approval")>()),
     useApprovalDetail: () => hooks.detail,
-    useActionApproval: () => ({
-        approve: { mutateAsync: vi.fn(), isPending: false },
-        reject: { mutateAsync: vi.fn(), isPending: false },
-        resetKey: vi.fn(),
-    }),
 }));
 
 import { ApprovalDetail } from "@/features/settings/approval/components/approval-detail";

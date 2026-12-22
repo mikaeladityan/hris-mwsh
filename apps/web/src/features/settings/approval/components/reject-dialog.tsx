@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
@@ -10,11 +10,11 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponseSettingsChangeDTO } from "@/lib/contract-types";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
-import { invalidateKeys } from "@/features/rbac/rbac-keys";
-import { CloseUncertainDialog, UncertainOutcomeNotice, useUncertainWrite } from "@/features/settings/components/uncertain-outcome";
-import { SETTINGS_KEYS } from "@/features/settings/settings-keys";
+import { LockedByOtherNotice } from "@/features/settings/components/locked-by-other-notice";
+import { CloseUncertainDialog, UncertainOutcomeNotice } from "@/features/settings/components/uncertain-outcome";
+import { SESSION_CHANGED_MESSAGE, writeAnswer } from "@/features/settings/settings-command";
 import { RejectFormSchema, type RejectFormValues, toRejectBody } from "../approval-form.schema";
-import { useActionApproval } from "../use.approval";
+import { useActionReject, type DecisionSlot } from "../use.approval";
 import { handleDecisionFailure } from "./decision-error";
 
 interface Props {
@@ -23,66 +23,88 @@ interface Props {
     onOpenChange: (open: boolean) => void;
     /** Runs once after a rejection that the API accepted. */
     onDecided: () => void;
+    /** The decision slot of the page that stays mounted while this dialog hides (FS12). */
+    slot: DecisionSlot;
 }
 
 /** Dialog "Tolak perubahan?": the note is optional (D9). */
-export function RejectDialog({ change, open, onOpenChange, onDecided }: Props) {
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md">
-                <RejectForm change={change} onClose={() => onOpenChange(false)} onDecided={onDecided} />
-            </DialogContent>
-        </Dialog>
-    );
+export function RejectDialog({ open, ...props }: Props) {
+    return open ? <RejectBody {...props} /> : null;
 }
 
-/** Mounts with the dialog content, so every open starts with an empty note and a new idempotency key (FS10). */
-function RejectForm({ change, onClose, onDecided }: Pick<Props, "change" | "onDecided"> & { onClose: () => void }) {
-    const { reject } = useActionApproval();
+/** Mounts with the open dialog, so every open starts with a fresh form. The slot keeps an uncertain attempt (FS12). */
+function RejectBody({ change, onOpenChange, onDecided, slot }: Omit<Props, "open">) {
+    const write = useActionReject(slot, change.id);
     const qc = useQueryClient();
     const setError = useSetAtom(errorAtom);
-    const write = useUncertainWrite<RejectFormValues>();
     const [confirmClose, setConfirmClose] = useState(false);
-    const form = useForm<RejectFormValues>({ resolver: zodResolver(RejectFormSchema), defaultValues: { note: "" } });
+    const restored = write.attempt?.payload.kind === "reject" ? write.attempt.payload.body : undefined;
+    const form = useForm<RejectFormValues>({ resolver: zodResolver(RejectFormSchema), defaultValues: { note: restored?.note ?? "" } });
+    const onClose = () => onOpenChange(false);
 
-    const send = (values: RejectFormValues) => reject.mutateAsync({ changeId: change.id, body: toRejectBody(values) });
+    // One close flow for Escape, a click outside, "Batal", and the X (DS-M07): never drop the attempt silently.
+    const requestClose = () => {
+        if (write.isSaving) return;
+        if (write.uncertain) setConfirmClose(true);
+        else onClose();
+    };
 
-    const submit = async (values: RejectFormValues) => {
+    const reportError = (error: unknown) => {
+        const answer = writeAnswer(error);
+        if (answer === "uncertain") return;
+        if (answer === "identity") return setError({ message: SESSION_CHANGED_MESSAGE, details: [] });
+        write.settle();
+        if (handleDecisionFailure(error, { qc, toast: (message) => setError({ message, details: [] }), close: onClose })) return;
+        if (handleApiFormError(error, form.setError)) return;
+        setError({ message: error instanceof Error ? error.message : "Penolakan gagal diproses. Coba lagi.", details: [] });
+    };
+
+    const run = async (send: () => Promise<{ sent: boolean }>) => {
         try {
-            const outcome = await write.attempt(values, send);
-            if (outcome.uncertain) return;
+            const result = await send();
+            if (!result.sent) return;
             onClose();
             onDecided();
         } catch (error) {
-            if (handleDecisionFailure(error, { qc, toast: (message) => setError({ message, details: [] }), close: onClose })) return;
-            if (handleApiFormError(error, form.setError)) return;
-            setError({ message: error instanceof Error ? error.message : "Penolakan gagal diproses. Coba lagi.", details: [] });
+            reportError(error);
         }
     };
 
-    const refresh = () => invalidateKeys(qc, [SETTINGS_KEYS.approval]);
-    const pending = reject.isPending || form.formState.isSubmitting;
-    const requestClose = () => (write.isUncertain ? setConfirmClose(true) : onClose());
+    const submit = (values: RejectFormValues) =>
+        run(() => write.submit({ kind: "reject", changeId: change.id, body: toRejectBody(values) }));
+    const submitForm = form.handleSubmit(submit);
+    // An uncertain form resends the stored attempt: the field is read-only and the stored value stays as it is.
+    const onSubmit = (event: FormEvent) => {
+        if (!write.uncertain) return submitForm(event);
+        event.preventDefault();
+        return run(write.resend);
+    };
 
+    const blocked = write.isSaving || form.formState.isSubmitting || write.lockedByOther;
     return (
         <>
-            <DialogHeader>
-                <DialogTitle>Tolak perubahan?</DialogTitle>
-            </DialogHeader>
-            <Form methods={form} noValidate onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4">
-                {write.isUncertain && <UncertainOutcomeNotice onCheck={refresh} />}
-                <fieldset disabled={write.isUncertain} className="contents">
-                    <TextareaForm name="note" control={form.control} label="Catatan" maxLength={500} rows={3} error={form.formState.errors.note} />
-                </fieldset>
-                <DialogFooter>
-                    <Button type="button" variant="outline" size="sm" onClick={requestClose} disabled={pending}>
-                        Batal
-                    </Button>
-                    <Button type="submit" size="sm" variant="destructive" className="font-bold" disabled={pending}>
-                        {pending ? "Memproses..." : write.isUncertain ? "Kirim Ulang" : "Tolak"}
-                    </Button>
-                </DialogFooter>
-            </Form>
+            <Dialog open onOpenChange={(open) => !open && requestClose()}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Tolak perubahan?</DialogTitle>
+                    </DialogHeader>
+                    <Form methods={form} noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+                        {write.uncertain && <UncertainOutcomeNotice onCheck={() => void write.periksaData()} />}
+                        {write.lockedByOther && <LockedByOtherNotice />}
+                        <fieldset disabled={write.uncertain || write.lockedByOther} className="contents">
+                            <TextareaForm name="note" control={form.control} label="Catatan" maxLength={500} rows={3} error={form.formState.errors.note} />
+                        </fieldset>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" size="sm" onClick={requestClose} disabled={write.isSaving}>
+                                Batal
+                            </Button>
+                            <Button type="submit" size="sm" variant="destructive" className="font-bold" disabled={blocked}>
+                                {write.isSaving ? "Memproses..." : write.uncertain ? "Kirim Ulang" : "Tolak"}
+                            </Button>
+                        </DialogFooter>
+                    </Form>
+                </DialogContent>
+            </Dialog>
             <CloseUncertainDialog open={confirmClose} onOpenChange={setConfirmClose} onClose={onClose} />
         </>
     );

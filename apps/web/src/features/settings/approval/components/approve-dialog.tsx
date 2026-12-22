@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
@@ -13,12 +13,12 @@ import type { ResponseSettingsChangeDTO } from "@/lib/contract-types";
 import { formatCalendarDate } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
-import { invalidateKeys } from "@/features/rbac/rbac-keys";
-import { CloseUncertainDialog, UncertainOutcomeNotice, useUncertainWrite } from "@/features/settings/components/uncertain-outcome";
-import { SETTINGS_KEYS } from "@/features/settings/settings-keys";
+import { LockedByOtherNotice } from "@/features/settings/components/locked-by-other-notice";
+import { CloseUncertainDialog, UncertainOutcomeNotice } from "@/features/settings/components/uncertain-outcome";
+import { SESSION_CHANGED_MESSAGE, writeAnswer } from "@/features/settings/settings-command";
 import { formatScope } from "@/features/settings/parameter/parameter.labels";
 import { ApproveFormSchema, type ApproveFormValues, toApproveBody } from "../approval-form.schema";
-import { useActionApproval } from "../use.approval";
+import { useActionApprove, type DecisionSlot } from "../use.approval";
 import { handleDecisionFailure } from "./decision-error";
 
 export const WRONG_PASSWORD_MESSAGE = "Password salah. Masukkan password yang benar.";
@@ -32,31 +32,40 @@ interface Props {
     onOpenChange: (open: boolean) => void;
     /** Runs once after an approval that the API accepted. */
     onDecided: () => void;
+    /** The decision slot of the page that stays mounted while this dialog hides (FS12). */
+    slot: DecisionSlot;
 }
 
 /** Dialog "Setujui perubahan?": the checker enters the password again (BR16). */
-export function ApproveDialog({ change, open, onOpenChange, onDecided }: Props) {
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md">
-                <ApproveForm change={change} onClose={() => onOpenChange(false)} onDecided={onDecided} />
-            </DialogContent>
-        </Dialog>
-    );
+export function ApproveDialog({ open, ...props }: Props) {
+    return open ? <ApproveBody {...props} /> : null;
 }
 
-/** Mounts with the dialog content, so every open starts with empty fields and a new idempotency key (FS10). */
-function ApproveForm({ change, onClose, onDecided }: Pick<Props, "change" | "onDecided"> & { onClose: () => void }) {
-    const { approve } = useActionApproval();
+/** Mounts with the open dialog, so every open starts with a fresh form. The slot keeps an uncertain attempt (FS12). */
+function ApproveBody({ change, onOpenChange, onDecided, slot }: Omit<Props, "open">) {
+    const write = useActionApprove(slot, change.id);
     const qc = useQueryClient();
     const setError = useSetAtom(errorAtom);
-    const write = useUncertainWrite<ApproveFormValues>();
     const [confirmClose, setConfirmClose] = useState(false);
-    const form = useForm<ApproveFormValues>({ resolver: zodResolver(ApproveFormSchema), defaultValues: { password: "", note: "" } });
+    const restored = write.attempt?.payload.kind === "approve" ? write.attempt.payload.body : undefined;
+    const form = useForm<ApproveFormValues>({
+        resolver: zodResolver(ApproveFormSchema),
+        defaultValues: { password: restored?.password ?? "", note: restored?.note ?? "" },
+    });
+    const onClose = () => onOpenChange(false);
 
-    const send = (values: ApproveFormValues) => approve.mutateAsync({ changeId: change.id, body: toApproveBody(values) });
+    // One close flow for Escape, a click outside, "Batal", and the X (DS-M07): never drop the attempt silently.
+    const requestClose = () => {
+        if (write.isSaving) return;
+        if (write.uncertain) setConfirmClose(true);
+        else onClose();
+    };
 
     const reportError = (error: unknown) => {
+        const answer = writeAnswer(error);
+        if (answer === "uncertain") return;
+        if (answer === "identity") return setError({ message: SESSION_CHANGED_MESSAGE, details: [] });
+        write.settle();
         if (error instanceof ApiClientError && (error.status === 401 || error.status === 429)) {
             form.setError("password", { type: "server", message: error.status === 401 ? WRONG_PASSWORD_MESSAGE : TOO_MANY_ATTEMPTS_MESSAGE });
             return;
@@ -66,10 +75,10 @@ function ApproveForm({ change, onClose, onDecided }: Pick<Props, "change" | "onD
         setError({ message: error instanceof Error ? error.message : "Persetujuan gagal diproses. Coba lagi.", details: [] });
     };
 
-    const submit = async (values: ApproveFormValues) => {
+    const run = async (send: () => Promise<{ sent: boolean }>) => {
         try {
-            const outcome = await write.attempt(values, send);
-            if (outcome.uncertain) return;
+            const result = await send();
+            if (!result.sent) return;
             onClose();
             onDecided();
         } catch (error) {
@@ -77,41 +86,53 @@ function ApproveForm({ change, onClose, onDecided }: Pick<Props, "change" | "onD
         }
     };
 
-    const refresh = () => invalidateKeys(qc, [SETTINGS_KEYS.approval]);
-    const pending = approve.isPending || form.formState.isSubmitting;
-    const requestClose = () => (write.isUncertain ? setConfirmClose(true) : onClose());
+    const submit = (values: ApproveFormValues) =>
+        run(() => write.submit({ kind: "approve", changeId: change.id, body: toApproveBody(values) }));
+    const submitForm = form.handleSubmit(submit);
+    // An uncertain form resends the stored attempt: the fields are read-only and the stored values stay as they are.
+    const onSubmit = (event: FormEvent) => {
+        if (!write.uncertain) return submitForm(event);
+        event.preventDefault();
+        return run(write.resend);
+    };
 
+    const blocked = write.isSaving || form.formState.isSubmitting || write.lockedByOther;
     return (
         <>
-            <DialogHeader>
-                <DialogTitle>Setujui perubahan?</DialogTitle>
-                <DialogDescription>
-                    {`${change.target_key} berlaku mulai ${formatCalendarDate(new Date(change.effective_from))} untuk ${formatScope(change.scope)}. Masukkan password Anda untuk menyetujui.`}
-                </DialogDescription>
-            </DialogHeader>
-            <Form methods={form} noValidate onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4">
-                {write.isUncertain && <UncertainOutcomeNotice onCheck={refresh} />}
-                <fieldset disabled={write.isUncertain} className="flex flex-col gap-4">
-                    <InputForm
-                        name="password"
-                        control={form.control}
-                        label="Password"
-                        type="password"
-                        autoComplete="current-password"
-                        required
-                        error={form.formState.errors.password}
-                    />
-                    <TextareaForm name="note" control={form.control} label="Catatan" maxLength={500} rows={3} error={form.formState.errors.note} />
-                </fieldset>
-                <DialogFooter>
-                    <Button type="button" variant="outline" size="sm" onClick={requestClose} disabled={pending}>
-                        Batal
-                    </Button>
-                    <Button type="submit" size="sm" className="font-bold" disabled={pending}>
-                        {pending ? "Memproses..." : write.isUncertain ? "Kirim Ulang" : "Setujui"}
-                    </Button>
-                </DialogFooter>
-            </Form>
+            <Dialog open onOpenChange={(open) => !open && requestClose()}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Setujui perubahan?</DialogTitle>
+                        <DialogDescription>
+                            {`${change.target_key} berlaku mulai ${formatCalendarDate(new Date(change.effective_from))} untuk ${formatScope(change.scope)}. Masukkan password Anda untuk menyetujui.`}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Form methods={form} noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
+                        {write.uncertain && <UncertainOutcomeNotice onCheck={() => void write.periksaData()} />}
+                        {write.lockedByOther && <LockedByOtherNotice />}
+                        <fieldset disabled={write.uncertain || write.lockedByOther} className="flex flex-col gap-4">
+                            <InputForm
+                                name="password"
+                                control={form.control}
+                                label="Password"
+                                type="password"
+                                autoComplete="current-password"
+                                required
+                                error={form.formState.errors.password}
+                            />
+                            <TextareaForm name="note" control={form.control} label="Catatan" maxLength={500} rows={3} error={form.formState.errors.note} />
+                        </fieldset>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" size="sm" onClick={requestClose} disabled={write.isSaving}>
+                                Batal
+                            </Button>
+                            <Button type="submit" size="sm" className="font-bold" disabled={blocked}>
+                                {write.isSaving ? "Memproses..." : write.uncertain ? "Kirim Ulang" : "Setujui"}
+                            </Button>
+                        </DialogFooter>
+                    </Form>
+                </DialogContent>
+            </Dialog>
             <CloseUncertainDialog open={confirmClose} onOpenChange={setConfirmClose} onClose={onClose} />
         </>
     );

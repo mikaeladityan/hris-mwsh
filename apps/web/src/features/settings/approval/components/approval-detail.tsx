@@ -16,7 +16,7 @@ import { formatCalendarDate, formatWib } from "@/lib/utils";
 import { CHANGE_ACTION_LABELS, formatScope } from "@/features/settings/parameter/parameter.labels";
 import { formatChangeValue } from "../approval-tabs";
 import { CHANGE_STATUS_LABELS, CHANGE_STATUS_STYLES, STEP_STATUS_LABELS, TARGET_TYPE_LABELS } from "../approval.labels";
-import { useApprovalDetail } from "../use.approval";
+import { useApprovalDecisionSlot, useApprovalDetail, type DecisionSlot } from "../use.approval";
 import { ApproveDialog } from "./approve-dialog";
 import { RejectDialog } from "./reject-dialog";
 
@@ -25,6 +25,8 @@ type Detail = ResponseSettingsChangeDetailDTO;
 /** Approval detail (`ui.md` → Detail): object page in display mode, with the decision pair in the footer (DS-B03). */
 export function ApprovalDetail({ changeId }: { changeId: string }) {
     const detail = useApprovalDetail(changeId);
+    // The decision attempt lives here: this component stays mounted while the dialogs and the footer hide (FS12).
+    const decisionSlot = useApprovalDecisionSlot();
     const user = useAtomValue(currentUserAtom);
 
     if (detail.isLoading) return <Skeleton className="h-64 w-full" />;
@@ -88,7 +90,7 @@ export function ApprovalDetail({ changeId }: { changeId: string }) {
 
             <StepsSection change={change} />
 
-            {change.can_decide && <DecisionFooter change={change} />}
+            {change.can_decide && <DecisionFooter change={change} slot={decisionSlot} />}
         </div>
     );
 }
@@ -155,7 +157,7 @@ function StepsSection({ change }: { change: Detail }) {
 }
 
 /** The decision pair (DS-B03). It shows only when the API says `can_decide`; the API still decides. */
-function DecisionFooter({ change }: { change: Detail }) {
+function DecisionFooter({ change, slot }: { change: Detail; slot: DecisionSlot }) {
     const navigate = useNavigate();
     const [dialog, setDialog] = useState<"approve" | "reject" | null>(null);
     const backToList = () => void navigate({ to: "/system-settings/approvals" });
@@ -169,8 +171,8 @@ function DecisionFooter({ change }: { change: Detail }) {
                     Setujui
                 </Button>
             </div>
-            <ApproveDialog change={change} open={dialog === "approve"} onOpenChange={(open) => setDialog(open ? "approve" : null)} onDecided={backToList} />
-            <RejectDialog change={change} open={dialog === "reject"} onOpenChange={(open) => setDialog(open ? "reject" : null)} onDecided={backToList} />
+            <ApproveDialog change={change} slot={slot} open={dialog === "approve"} onOpenChange={(open) => setDialog(open ? "approve" : null)} onDecided={backToList} />
+            <RejectDialog change={change} slot={slot} open={dialog === "reject"} onOpenChange={(open) => setDialog(open ? "reject" : null)} onDecided={backToList} />
         </>
     );
 }

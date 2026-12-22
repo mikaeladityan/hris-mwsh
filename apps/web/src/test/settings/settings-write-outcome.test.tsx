@@ -1,0 +1,313 @@
+/** @vitest-environment jsdom */
+// FQ08: every Settings write hook that uses the outcome layer (FS12) on the five required paths.
+import { QueryClient, QueryClientProvider, QueryObserver, onlineManager } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import { SETTINGS_KEYS } from "@/features/settings/settings-keys";
+import { CHANGE_ID, changeDetail, userWith } from "./approval-fixtures";
+
+vi.mock("@/features/settings/parameter/parameter.service", () => ({
+    list: vi.fn(),
+    detail: vi.fn(),
+    listVersions: vi.fn(),
+    listHistory: vi.fn(),
+    impact: vi.fn(),
+    createVersion: vi.fn(),
+    updateVersion: vi.fn(),
+    cancelVersion: vi.fn(),
+}));
+vi.mock("@/features/settings/approval/approval.service", () => ({ list: vi.fn(), detail: vi.fn(), approve: vi.fn(), reject: vi.fn() }));
+
+import * as approvalService from "@/features/settings/approval/approval.service";
+import { useActionApprove, useActionReject, useApprovalDecisionSlot } from "@/features/settings/approval/use.approval";
+import * as parameterService from "@/features/settings/parameter/parameter.service";
+import {
+    useActionParameterVersion,
+    useCancelVersionSlot,
+    useFormParameterVersion,
+    useParameterVersionSlot,
+} from "@/features/settings/parameter/use.parameter";
+
+const VERSION_ID = "0e8f1c3a-7b2d-4c5e-9f10-2a3b4c5d6e7f";
+const VERSION_BODY = {
+    scope_level: "global" as const,
+    value: 8,
+    effective_from: "2027-04-01",
+    reason: "Menyesuaikan",
+};
+
+interface Command {
+    submit: (payload: never) => Promise<{ sent: boolean }>;
+    resend: () => Promise<{ sent: boolean }>;
+    checkData: () => Promise<boolean>;
+    settle: () => boolean;
+    status: string;
+    canResend: boolean;
+    isSaving: boolean;
+    attempt: unknown;
+}
+
+interface Case {
+    name: string;
+    service: () => ReturnType<typeof vi.fn>;
+    /** Where the idempotency key sits in the service arguments. */
+    bodyAt: number;
+    useCommand: () => Command;
+    payload: unknown;
+    otherPayload: unknown;
+    reply: unknown;
+    postReplay: readonly string[];
+}
+
+const CASES: Case[] = [
+    {
+        name: "version create",
+        service: () => vi.mocked(parameterService.createVersion) as never,
+        bodyAt: 1,
+        useCommand: () => useFormParameterVersion(useParameterVersionSlot()) as unknown as Command,
+        payload: { key: "test.max_items", body: VERSION_BODY },
+        otherPayload: { key: "test.max_items", body: { ...VERSION_BODY, value: 9 } },
+        reply: { id: VERSION_ID },
+        postReplay: [],
+    },
+    {
+        name: "version update",
+        service: () => vi.mocked(parameterService.updateVersion) as never,
+        bodyAt: 2,
+        useCommand: () => useFormParameterVersion(useParameterVersionSlot()) as unknown as Command,
+        payload: { key: "test.max_items", versionId: VERSION_ID, body: VERSION_BODY },
+        otherPayload: { key: "test.max_items", versionId: VERSION_ID, body: { ...VERSION_BODY, value: 9 } },
+        reply: { id: VERSION_ID },
+        postReplay: [],
+    },
+    {
+        name: "version cancel",
+        service: () => vi.mocked(parameterService.cancelVersion) as never,
+        bodyAt: 2,
+        useCommand: () => useActionParameterVersion(useCancelVersionSlot(), VERSION_ID) as unknown as Command,
+        payload: { key: "test.max_items", versionId: VERSION_ID, body: { reason: "Salah tanggal" } },
+        otherPayload: { key: "test.max_items", versionId: VERSION_ID, body: { reason: "Alasan lain" } },
+        reply: { id: VERSION_ID },
+        postReplay: [],
+    },
+    {
+        name: "approve",
+        service: () => vi.mocked(approvalService.approve) as never,
+        bodyAt: 1,
+        useCommand: () => useActionApprove(useApprovalDecisionSlot(), CHANGE_ID) as unknown as Command,
+        payload: { kind: "approve", changeId: CHANGE_ID, body: { password: "rahasia" } },
+        otherPayload: { kind: "approve", changeId: CHANGE_ID, body: { password: "rahasia", note: "Lain" } },
+        reply: changeDetail({ status: "approved" }),
+        postReplay: ["CHANGE_EXPIRED"],
+    },
+    {
+        name: "reject",
+        service: () => vi.mocked(approvalService.reject) as never,
+        bodyAt: 1,
+        useCommand: () => useActionReject(useApprovalDecisionSlot(), CHANGE_ID) as unknown as Command,
+        payload: { kind: "reject", changeId: CHANGE_ID, body: { note: "Tidak sesuai" } },
+        otherPayload: { kind: "reject", changeId: CHANGE_ID, body: { note: "Alasan lain" } },
+        reply: changeDetail({ status: "rejected" }),
+        postReplay: ["CHANGE_EXPIRED"],
+    },
+];
+
+const DEPENDENT_ROOTS: Record<string, readonly (readonly string[])[]> = {
+    "version create": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
+    "version update": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
+    "version cancel": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
+    approve: [SETTINGS_KEYS.approval, SETTINGS_KEYS.parameter, SETTINGS_KEYS.workflow, SETTINGS_KEYS.template],
+    reject: [SETTINGS_KEYS.approval],
+};
+
+const LOST = () => new ApiOutcomeUnknownError("network", new Error("offline"));
+const failure = (status: number, code: string, details?: unknown) =>
+    new ApiClientError(status, "Gagal", { code, ...(details ? { details } : {}) });
+
+function setup(useCommand: () => Command, accountId = "acc-a") {
+    const store = createStore();
+    store.set(currentUserAtom, userWith([], accountId));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>
+            <JotaiProvider store={store}>{children}</JotaiProvider>
+        </QueryClientProvider>
+    );
+    return { store, qc, ...renderHook(useCommand, { wrapper }) };
+}
+
+// A reset drops the unused once-values of an earlier test too.
+beforeEach(() => vi.resetAllMocks());
+afterEach(() => onlineManager.setOnline(true));
+
+describe.each(CASES)("$name write (FQ08)", (testCase) => {
+    it("unlocks the form after a server rejection", async () => {
+        testCase.service().mockRejectedValueOnce(failure(422, "VALIDATION_ERROR", [{ path: "reason", message: "Wajib" }]));
+        const { result } = setup(testCase.useCommand);
+
+        await act(async () => {
+            await expect(result.current.submit(testCase.payload as never)).rejects.toBeInstanceOf(ApiClientError);
+        });
+
+        expect(result.current.status).toBe("failure");
+        expect(result.current.canResend).toBe(false);
+    });
+
+    it("sends the same key and payload on Kirim Ulang after a lost answer, and returns the replay", async () => {
+        const service = testCase.service();
+        service.mockRejectedValueOnce(LOST()).mockResolvedValueOnce(testCase.reply);
+        const { result } = setup(testCase.useCommand);
+
+        await act(async () => {
+            await expect(result.current.submit(testCase.payload as never)).rejects.toBeInstanceOf(ApiOutcomeUnknownError);
+        });
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.canResend).toBe(true);
+
+        await act(async () => {
+            expect((await result.current.resend()).sent).toBe(true);
+        });
+
+        expect(service).toHaveBeenCalledTimes(2);
+        const [first, second] = service.mock.calls;
+        expect(second).toEqual(first);
+        const key = (first[testCase.bodyAt] as { idempotency_key: string }).idempotency_key;
+        expect(key).toMatch(/^[0-9a-f-]{36}$/);
+        expect(result.current.status).toBe("success");
+    });
+
+    it.each([
+        ["429", failure(429, "TOO_MANY_REQUESTS")],
+        ["generic 422", failure(422, "VALIDATION_ERROR")],
+    ])("keeps the uncertain state after a resend rejected with %s", async (_label, rejection) => {
+        const service = testCase.service();
+        service.mockRejectedValueOnce(LOST()).mockRejectedValueOnce(rejection);
+        const { result } = setup(testCase.useCommand);
+        await act(async () => {
+            await result.current.submit(testCase.payload as never).catch(() => undefined);
+        });
+
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+
+        expect(result.current.status).toBe("uncertain");
+        await act(async () => {
+            expect((await result.current.submit(testCase.otherPayload as never)).sent).toBe(false);
+        });
+        expect(service).toHaveBeenCalledTimes(2);
+    });
+
+    it("sends nothing when the identity changed before the resend", async () => {
+        const service = testCase.service();
+        service.mockRejectedValueOnce(LOST());
+        const { result, store } = setup(testCase.useCommand);
+        await act(async () => {
+            await result.current.submit(testCase.payload as never).catch(() => undefined);
+        });
+
+        act(() => store.set(currentUserAtom, userWith([], "acc-b")));
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+
+        expect(service).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the success and shows the saved-but-stale notice when the refresh fails", async () => {
+        testCase.service().mockResolvedValueOnce(testCase.reply);
+        const { result, qc, store } = setup(testCase.useCommand);
+        const rootKey = testCase.name.startsWith("version")
+            ? SETTINGS_KEYS.parameter
+            : SETTINGS_KEYS.approval;
+        let fail = false;
+        // A mounted read: its observer makes the query active, so the refresh targets it.
+        const observer = new QueryObserver(qc, {
+            queryKey: [...rootKey, "acc-a", "list"],
+            queryFn: async () => {
+                if (fail) throw new Error("read failed");
+                return "old";
+            },
+        });
+        const unsubscribe = observer.subscribe(() => undefined);
+        await waitFor(() => expect(observer.getCurrentResult().data).toBe("old"));
+        fail = true;
+
+        await act(async () => {
+            expect((await result.current.submit(testCase.payload as never)).sent).toBe(true);
+        });
+
+        await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+        expect(store.get(errorAtom).message).toBeFalsy();
+        expect(store.get(notificationAtom).message).toMatch(/Tersimpan, tetapi data terbaru gagal dimuat/);
+        unsubscribe();
+    });
+
+    it("marks the dependent reads stale after the commit (type all, no fetch of its own)", async () => {
+        testCase.service().mockResolvedValueOnce(testCase.reply);
+        const { result, qc } = setup(testCase.useCommand);
+        const invalidate = vi.spyOn(qc, "invalidateQueries");
+
+        await act(async () => {
+            await result.current.submit(testCase.payload as never);
+        });
+
+        for (const root of DEPENDENT_ROOTS[testCase.name] ?? []) {
+            expect(invalidate).toHaveBeenCalledWith({ queryKey: root, type: "all", refetchType: "none" });
+        }
+    });
+
+    it("keeps one key through confirmed rejections, and renews it after a success and after IDEMPOTENCY_KEY_REUSED (FS10)", async () => {
+        const service = testCase.service();
+        const keyOf = (call: number) => (service.mock.calls[call]?.[testCase.bodyAt] as { idempotency_key: string }).idempotency_key;
+        service
+            .mockRejectedValueOnce(failure(422, "VALIDATION_ERROR", [{ path: "reason", message: "Wajib" }]))
+            .mockResolvedValueOnce(testCase.reply)
+            .mockResolvedValueOnce(testCase.reply)
+            .mockRejectedValueOnce(failure(409, "IDEMPOTENCY_KEY_REUSED"))
+            .mockResolvedValueOnce(testCase.reply);
+        const { result } = setup(testCase.useCommand);
+        const send = async () => {
+            await act(async () => {
+                await result.current.submit(testCase.payload as never).catch(() => undefined);
+                result.current.settle();
+            });
+        };
+
+        await send(); // rejected: the slot goes, the key stays for the same payload
+        await send(); // same payload, same key, success
+        await send(); // after success: a new key
+        await send(); // 409 IDEMPOTENCY_KEY_REUSED: the key is released
+        await send(); // so the next send has a new key
+
+        expect(keyOf(1)).toBe(keyOf(0));
+        expect(keyOf(2)).not.toBe(keyOf(1));
+        expect(keyOf(4)).not.toBe(keyOf(3));
+    });
+
+    it(testCase.postReplay.length > 0 ? "resolves a resend rejected with a post-replay code" : "keeps the uncertain state after a resend rejected with 409 CONFLICT", async () => {
+        const service = testCase.service();
+        const code = testCase.postReplay[0] ?? "CONFLICT";
+        service.mockRejectedValueOnce(LOST()).mockRejectedValueOnce(failure(409, code));
+        const { result } = setup(testCase.useCommand);
+        await act(async () => {
+            await result.current.submit(testCase.payload as never).catch(() => undefined);
+        });
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+        act(() => {
+            result.current.settle();
+        });
+
+        // CONFLICT is also what a replay answers when the stored result left the scope: it proves nothing.
+        expect(result.current.status).toBe(testCase.postReplay.length > 0 ? "failure" : "uncertain");
+        expect(result.current.canResend).toBe(testCase.postReplay.length === 0);
+    });
+});
