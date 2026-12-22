@@ -86,7 +86,7 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         expect(reader[1]?.items.map((item) => [item.title, item.url])).toEqual([
             ["Pola Kerja", "/schedule/patterns"],
             ["Penetapan Pola", "/schedule/assignments"],
-            ["Roster Toko", "/schedule/rosters"],
+            ["Jadwal Mingguan", "/schedule/rosters"],
         ]);
     });
 

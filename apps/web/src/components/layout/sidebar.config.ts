@@ -72,11 +72,11 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   },
   {
     label: "Jadwal Kerja",
-    keywords: ["jadwal", "shift", "roster", "pola kerja"],
+    keywords: ["jadwal", "shift", "jadwal mingguan", "pola kerja"],
     items: [
       { title: "Pola Kerja", url: "/schedule/patterns", icon: CalendarClock, perm: PERMISSIONS.schedule.read },
       { title: "Penetapan Pola", url: "/schedule/assignments", icon: CalendarRange, perm: PERMISSIONS.schedule.read },
-      { title: "Roster Toko", url: "/schedule/rosters", icon: CalendarDays, perm: PERMISSIONS.schedule.read },
+      { title: "Jadwal Mingguan", url: "/schedule/rosters", icon: CalendarDays, perm: PERMISSIONS.schedule.read },
     ],
   },
   {
