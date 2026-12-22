@@ -130,7 +130,7 @@ function PublishBody({ onOpenChange, announcementId, version, correction, publis
               {mode === "schedule" ? (
                 <div className="grid grid-cols-2 gap-3">
                   <DatePickerForm name="publish_date" control={form.control} label="Tanggal terbit" error={errors.publish_date} />
-                  <InputForm name="publish_time" control={form.control} label="Jam terbit (WIB)" type="time" error={errors.publish_time} />
+                  <InputForm name="publish_time" control={form.control} label="Jam terbit (WIB)" placeholder="HH:MM" inputMode="numeric" maxLength={5} autoComplete="off" error={errors.publish_time} />
                 </div>
               ) : null}
             </fieldset>

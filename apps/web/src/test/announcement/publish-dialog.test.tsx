@@ -134,6 +134,19 @@ describe("PublishDialog", () => {
     await waitFor(() => expect(mocks.onOpenChange).toHaveBeenCalledWith(false));
   });
 
+  it("shows the HH:MM hint and refuses a time that is not HH:MM (AC18)", async () => {
+    renderDialog();
+    fireEvent.click(screen.getByRole("radio", { name: "Jadwalkan" }));
+    const field = screen.getByLabelText(/Jam terbit/) as HTMLInputElement;
+    expect(field.type).toBe("text");
+    expect(field.placeholder).toBe("HH:MM");
+    fireEvent.change(field, { target: { value: "25:00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Jadwalkan" }));
+
+    expect(await screen.findByText("Jam tidak valid")).toBeTruthy();
+    expect((mocks.schedule as FakeWrite).submit).not.toHaveBeenCalled();
+  });
+
   it("asks for a day and a time before it schedules (AC18)", async () => {
     renderDialog();
     fireEvent.click(screen.getByRole("radio", { name: "Jadwalkan" }));
