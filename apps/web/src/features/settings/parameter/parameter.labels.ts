@@ -11,6 +11,11 @@ export const SCOPE_LEVEL_LABELS: Record<ScopeLevel, string> = {
     employee: "Karyawan",
 };
 
+/** A scope as a cell shows it: "Global", or the level and the target name. Used by history and approvals. */
+export function formatScope(scope: { level: ScopeLevel; name: string | null }): string {
+    return scope.level === "global" ? "Global" : `${SCOPE_LEVEL_LABELS[scope.level]} · ${scope.name ?? "—"}`;
+}
+
 export const VALUE_TYPE_LABELS: Record<ResponseSettingsParameterDTO["value_type"], string> = {
     integer: "Bilangan bulat",
     decimal: "Desimal",

@@ -59,7 +59,7 @@ export function useActionApproval() {
                 approvalService.approve(vars.changeId, { ...vars.body, idempotency_key }),
             ),
         onSuccess: () => {
-            setNotif({ title: "Setujui Perubahan", message: "Keputusan Anda tercatat." });
+            setNotif({ title: "Setujui Perubahan", message: "Perubahan disetujui" });
             invalidateKeys(qc, APPROVE_DEPENDENTS);
         },
     });
@@ -73,7 +73,7 @@ export function useActionApproval() {
                 approvalService.reject(vars.changeId, { ...vars.body, idempotency_key }),
             ),
         onSuccess: () => {
-            setNotif({ title: "Tolak Perubahan", message: "Perubahan ditolak." });
+            setNotif({ title: "Tolak Perubahan", message: "Perubahan ditolak" });
             invalidateKeys(qc, [SETTINGS_KEYS.approval]);
         },
     });

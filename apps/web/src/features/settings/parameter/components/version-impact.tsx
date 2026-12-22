@@ -1,12 +1,8 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { QuerySettingsImpactDTO } from "@/lib/contract-types";
-import { formatCalendarDate, formatNumber } from "@/lib/utils";
+import { ImpactSummary } from "@/features/settings/components/impact-summary";
 import { useParameterImpact } from "../use.parameter";
-import { formatParameterValue } from "../parameter-value";
-
-const CHANGE_LABELS = { ended: "Diakhiri", replaced: "Diganti" } as const;
 
 /** Section "Dampak": the versions that the change ends or replaces, and the account count (BR33). Not a gate (DS-O04). */
 export function VersionImpact({ paramKey, query, unit }: { paramKey: string; query: QuerySettingsImpactDTO | null; unit: string | null }) {
@@ -31,40 +27,5 @@ function ImpactBody({ query, impact, unit }: { query: QuerySettingsImpactDTO | n
             </Alert>
         );
     }
-    const { account_count: accounts, affected_versions: affected } = impact.data;
-    return (
-        <div className="flex flex-col gap-3">
-            <p className="text-sm text-foreground">
-                {accounts === null ? (
-                    "Jumlah karyawan tersedia setelah modul Data Karyawan dibuat"
-                ) : (
-                    <span className="font-bold tabular-nums">{`${formatNumber(accounts)} akun`}</span>
-                )}
-            </p>
-            {affected.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Tidak ada versi yang diakhiri atau diganti.</p>
-            ) : (
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Berlaku Mulai</TableHead>
-                            <TableHead>Berlaku Sampai</TableHead>
-                            <TableHead>Nilai</TableHead>
-                            <TableHead>Perubahan</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {affected.map((version) => (
-                            <TableRow key={version.version_id}>
-                                <TableCell>{formatCalendarDate(new Date(version.effective_from))}</TableCell>
-                                <TableCell>{version.effective_to ? formatCalendarDate(new Date(version.effective_to)) : "Tanpa batas"}</TableCell>
-                                <TableCell>{formatParameterValue(version.value, unit)}</TableCell>
-                                <TableCell>{CHANGE_LABELS[version.change]}</TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-            )}
-        </div>
-    );
+    return <ImpactSummary impact={impact.data} unit={unit} />;
 }

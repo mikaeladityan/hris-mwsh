@@ -7,7 +7,7 @@ import { formatCalendarDate, formatWib } from "@/lib/utils";
 import { FeedEmpty, FeedError } from "@/features/settings/components/feed-state";
 import { feedRows } from "@/features/settings/settings-feed";
 import { formatParameterValue } from "../parameter-value";
-import { CHANGE_ACTION_LABELS, SCOPE_LEVEL_LABELS } from "../parameter.labels";
+import { CHANGE_ACTION_LABELS, formatScope } from "../parameter.labels";
 import { useParameterHistory } from "../use.parameter";
 
 const noop = () => undefined;
@@ -19,9 +19,7 @@ function historyColumns(unit: string | null): ColumnDef<ResponseSettingsHistoryD
         {
             id: "scope",
             header: "Cakupan",
-            cell: ({ row }) => (
-                <span>{row.original.scope.level === "global" ? "Global" : `${SCOPE_LEVEL_LABELS[row.original.scope.level]} · ${row.original.scope.name}`}</span>
-            ),
+            cell: ({ row }) => <span>{formatScope(row.original.scope)}</span>,
         },
         { id: "old_value", header: "Nilai Lama", cell: ({ row }) => <span className="tabular-nums">{formatParameterValue(row.original.old_value, unit)}</span> },
         { id: "new_value", header: "Nilai Baru", cell: ({ row }) => <span className="tabular-nums">{formatParameterValue(row.original.new_value, unit)}</span> },
