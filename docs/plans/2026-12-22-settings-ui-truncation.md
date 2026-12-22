@@ -52,6 +52,8 @@ its hand-off.
 | T1 | T1 | claude:sonnet (Orca run_e0ba6c793162, ctx_0904fb12f854) | b4f453d → 2c6df21 | `test:ui -- src/test/settings`; `typecheck` | 0; 0 | 357 tests passed; transcript has no forbidden command |
 | T1 check | T1 | claude:opus-5-5 | 2c6df21 | `typecheck` rerun; Chrome probe with the app CSS at 1440 x 900 | 0 | `sm:w-44` trigger 176px, value scrollWidth 103 = clientWidth 103 (before: 103 over 94) |
 | security | T1 | claude:opus-5-5 | 2c6df21 → evidence commit | `check:security --base f41b5bc` | 0 | `security-quality: PASS (3 changed files, 1 security scope(s))`; `docs/reviews/2026-12-22-settings-ui-truncation-fe-security.md` |
+| CODE r1 | T1 | codex:gpt-6-luna high | 0def09b | `codex exec -s read-only` (prompt-review CODE) | 0 | APPROVED, no finding; `docs/reviews/2026-12-22-settings-ui-truncation-code-branch-r1.md` |
+| lessons | – | claude:opus-5-5 | – | `lessons.ts check` | 0 | L587 created; `lessons: ok` |
 
 ## Record
 
@@ -61,9 +63,9 @@ Fix: `sm:w-36` → `sm:w-44` (2c6df21).
 Test: Chrome probe — before 103 over 94 (cut), after 103 = 103 in a 176px trigger. Presentation-only, so no new component test (testing policy).
 Verification: `test:ui -- src/test/settings` exit 0 (357 passed); `typecheck` exit 0 (worker and orchestrator rerun); `check:security` PASS. The full gate follows in `branch-finish` §2.
 Security: none — checked: permission layers, session, CSRF, server functions, XSS, env, dependencies (class change only).
-Review: PENDING
+Review: `docs/reviews/2026-12-22-settings-ui-truncation-code-branch-r1.md` — APPROVED (codex:gpt-6-luna high, round 1, 0def09b)
 Related risks: none; the other Settings filters fit (measured in the plan ## Design).
 
 QA report: n/a — presentation-only fix of one filter width; no endpoint, form, or flow change
 
-Lessons: PENDING
+Lessons: L587

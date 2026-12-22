@@ -627,3 +627,4 @@ Lesson ids on staging differ from main for these lessons:
 | L584 | 2026-12-22 | process | Before a disposition names a fix pattern, cite its owning rule row; copy a neighbor only when that row agrees. | disposition, orchestrator, fs12, outcome, uncertain, idempotency, pattern | active |
 | L585 | 2026-12-22 | docs | Join two actions in one matrix row only when one scope rule covers both actions. | permission, matrix, ui.md, scope, company-access, template, br27, qa | active |
 | L586 | 2026-12-22 | tooling | Run `bun run test:scripts` in the final verify; the CI workflow job runs it. | ci, test:scripts, workflow, parity, module, verify, branch-finish | active |
+| L587 | 2026-12-22 | frontend | Size a fixed-width Select trigger for its longest option label plus 48px of padding, gap, and icon. | select, trigger, width, truncate, label, filter, sm:w, poppins | active |
