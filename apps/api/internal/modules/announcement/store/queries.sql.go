@@ -32,6 +32,19 @@ func (q *Queries) ClaimRecipientSnapshot(ctx context.Context, arg ClaimRecipient
 	return result.RowsAffected(), nil
 }
 
+const countRecipients = `-- name: CountRecipients :one
+SELECT count(*)::int FROM announcement_recipients WHERE announcement_id = $1::text
+`
+
+// The stored recipient count of an announcement (audience count with announcement_id). Served by the unique key
+// (announcement_id, employee_id).
+func (q *Queries) CountRecipients(ctx context.Context, announcementID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countRecipients, announcementID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteAnnouncement = `-- name: DeleteAnnouncement :execrows
 DELETE FROM announcements WHERE id = $1::text AND recipients_fixed_at IS NULL
 `
@@ -915,11 +928,12 @@ func (q *Queries) LockRequestKey(ctx context.Context, arg LockRequestKeyParams) 
 }
 
 const searchEmployeesInScope = `-- name: SearchEmployeesInScope :many
-SELECT id, employee_number, full_name, company_id, status
-FROM employees
-WHERE ($1::boolean OR company_id = ANY ($2::text[]))
-  AND (full_name ILIKE '%' || $3::text || '%' OR employee_number ILIKE '%' || $3::text || '%')
-ORDER BY full_name, id
+SELECT e.id, e.employee_number, e.full_name, e.status, c.id AS company_id, c.code AS company_code, c.legal_name AS company_name
+FROM employees e
+JOIN companies c ON c.id = e.company_id
+WHERE ($1::boolean OR e.company_id = ANY ($2::text[]))
+  AND (e.full_name ILIKE '%' || $3::text || '%' OR e.employee_number ILIKE '%' || $3::text || '%')
+ORDER BY e.full_name, e.id
 LIMIT $4::int
 `
 
@@ -934,8 +948,10 @@ type SearchEmployeesInScopeRow struct {
 	ID             string
 	EmployeeNumber string
 	FullName       string
-	CompanyID      string
 	Status         EmployeeStatus
+	CompanyID      string
+	CompanyCode    string
+	CompanyName    string
 }
 
 // The employee lookup (BR27). A company outside the list is never returned; has_all_companies lifts the filter.
@@ -958,8 +974,10 @@ func (q *Queries) SearchEmployeesInScope(ctx context.Context, arg SearchEmployee
 			&i.ID,
 			&i.EmployeeNumber,
 			&i.FullName,
-			&i.CompanyID,
 			&i.Status,
+			&i.CompanyID,
+			&i.CompanyCode,
+			&i.CompanyName,
 		); err != nil {
 			return nil, err
 		}

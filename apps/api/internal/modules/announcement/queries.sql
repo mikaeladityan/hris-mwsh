@@ -225,12 +225,18 @@ SELECT id, company_id FROM employees WHERE id = ANY (sqlc.arg(employee_ids)::tex
 -- name: SearchEmployeesInScope :many
 -- The employee lookup (BR27). A company outside the list is never returned; has_all_companies lifts the filter.
 -- The caller escapes the wildcards of search. Served by the trigram indexes of 00006_employee.sql.
-SELECT id, employee_number, full_name, company_id, status
-FROM employees
-WHERE (sqlc.arg(has_all_companies)::boolean OR company_id = ANY (sqlc.arg(company_ids)::text[]))
-  AND (full_name ILIKE '%' || sqlc.arg(search)::text || '%' OR employee_number ILIKE '%' || sqlc.arg(search)::text || '%')
-ORDER BY full_name, id
+SELECT e.id, e.employee_number, e.full_name, e.status, c.id AS company_id, c.code AS company_code, c.legal_name AS company_name
+FROM employees e
+JOIN companies c ON c.id = e.company_id
+WHERE (sqlc.arg(has_all_companies)::boolean OR e.company_id = ANY (sqlc.arg(company_ids)::text[]))
+  AND (e.full_name ILIKE '%' || sqlc.arg(search)::text || '%' OR e.employee_number ILIKE '%' || sqlc.arg(search)::text || '%')
+ORDER BY e.full_name, e.id
 LIMIT sqlc.arg(take)::int;
+
+-- name: CountRecipients :one
+-- The stored recipient count of an announcement (audience count with announcement_id). Served by the unique key
+-- (announcement_id, employee_id).
+SELECT count(*)::int FROM announcement_recipients WHERE announcement_id = sqlc.arg(announcement_id)::text;
 
 -- ── recipients (BR8, BR9) ────────────────────────────────────────────────────
 
