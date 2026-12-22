@@ -139,8 +139,8 @@ The three `be` tracks share one branch because solo mode has one holder; they ne
 - Positions: `SA=solo; ARC=solo; BE=solo; FE=solo; QA=solo`
 - QA report: `docs/qa/2026-12-23-master-data-import.md` (black box AC12–AC17, AC45–AC48, AC62–AC88; white box BR9–BR12, BR27–BR30, BR41–BR59); the user may defer it (N10)
 - Start condition: met. `feature/csv-import-platform` is merged into `staging` (PR #95), and this branch contains that merge (merge commit 048a306f)
-- Contract SHA: `PENDING`
-- Fork SHA (track worktrees start here): `PENDING`
+- Contract SHA: `3f80a28b` (`3f80a28b2f6272f1323cbe5edd0ed963e4cfab32`): 16 import routes (settings 4, organization 4, rbac 8), schemas on the platform `import.yaml`, regenerated files, `api-paths.ts`, `contract-types.ts`. No migration, no permission key.
+- Fork SHA (track worktrees start here): `3f80a28b` (the commit after it changes this file only)
 - Base commit: `f5f372d` (`staging`), design head `3790b8b6`; `staging` merged at `048a306f` (platform PR #95)
 - Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `PENDING`
 
@@ -151,3 +151,5 @@ Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | start bundle | – | Claude Sonnet 5.5 (Orca worker) | `3790b8b6` → this commit | `git merge --no-ff origin/staging` (conflict in `docs/modules/rbac/ui.md`: both sides kept); `migrate`; `test:setup`; platform names matched to code (`eab05eb4`); record bundle and mode 1 | 0 | Execution Context filled; PRD row `planned` |
+| docs | T14, T24, T25 | Claude Sonnet 5.5 (Orca worker) | `70bc7ff9` → `27863c7a` | user decision (coordinator answer A, 2026-12-23): rbac import routes need `company:access:all`; rbac BR12, AC17, `api.md`, `ui.md`, and the tasks updated | 0 | The staging merge added `x-permission-also: company:access:all` to every manual write route of divisions and positions; the import now matches it. T14 gets the 403 row for a manage key without the second key |
+| contract | T4 | Claude Sonnet 5.5 (Orca worker) | `27863c7a` → `3f80a28b` | `bun install`; `packages/contract bundle`; `generate`; `go build ./...` (apps/api); `packages/contract gate`; `packages/shared gate` | 0 each (the first gate run failed the spec test: three template routes lacked `400`; fixed, lock amended) | Contract gate: lint valid, 15 tests pass, generated files clean; shared gate 193 pass; `ImportRunStatus` of the platform is now unused (the module status schemas extend `result` with `rejected`); `check:parity` and the typechecks of both apps are left to CI (N12) |
