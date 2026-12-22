@@ -107,7 +107,7 @@ Full research notes: `/tmp/settings-module/research.md` (session scratch).
 | Settings maker | Propose a value version, a workflow version, or a template version; correct or cancel a future version | `settings:manage` (manage; depends on `settings:read`) | Scopes inside the actor's companies; global scope needs the all-companies key (BR27) | planned |
 | Settings checker | Approve or reject a pending change of another maker | `settings:approve` (full; depends on `settings:read`) | Same as the maker | planned |
 | Master data administrator | Create, edit, deactivate companies, locations, employee types, and list items | `master-data:manage` (full) | Companies in the actor's access list; a new company needs the all-companies key | planned |
-| Group administrator | Access every company, also companies created later | all-companies key (full; name set in design, Q10) | Every company | planned |
+| Group administrator | Access every company, also companies created later | `company:access:all` (full; Q10, D1) | Every company | planned |
 | Account administrator | Set the company access list of an account | `system:account:assign` (existing, full) | Every account | planned |
 | Any active account | Read reference data through `/lookups` (id, code, name, active) | none | Companies in its access list and their locations; employee types: all (Q29) | planned |
 | Feature module (code) | Read a value and its version id for a scope and a business date | none (in-process reader) | n/a | planned |
