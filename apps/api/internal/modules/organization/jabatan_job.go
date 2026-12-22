@@ -203,8 +203,9 @@ func recheckReason(err error) (string, bool) {
 }
 
 // reject leaves the account and the row unchanged. It writes one log line and one notification for each holder of
-// employee:manage in the company scope. The link names the row and the day, so a second run the same day finds
-// the notification and sends nothing more (AC41). The log line goes with the first notification of the day.
+// employee:manage in the company scope. The link names the row and the day: each account gets at most one
+// notification for it, so a rerun sends nothing more, and an account that becomes a holder later the same day gets
+// its own (AC41). The log line is written only when no account had the notification yet.
 func (s *JabatanSync) reject(ctx context.Context, tx pgx.Tx, emp store.LockEmployeeForSyncRow, rowID string, day time.Time, reason string) error {
 	link := fmt.Sprintf("/employees/%s#jabatan-%s-%s", emp.ID, rowID, day.Format(time.DateOnly))
 	recipients, err := store.New(tx).ListJabatanSyncRecipients(ctx, store.ListJabatanSyncRecipientsParams{Link: link, CompanyID: emp.CompanyID})
@@ -220,16 +221,15 @@ func (s *JabatanSync) reject(ctx context.Context, tx pgx.Tx, emp store.LockEmplo
 		}
 		fresh = append(fresh, r.ID)
 	}
-	if repeat {
-		return nil
+	if !repeat {
+		description := fmt.Sprintf("Perubahan jabatan karyawan %s (%s) tidak diterapkan, penugasan %s tetap berlaku: %s",
+			emp.EmployeeNumber, emp.ID, rowID, reason)
+		if err := s.activity.LogAsTx(ctx, tx, syncActorEmail, "", activity.Update, description); err != nil {
+			return fmt.Errorf("write activity log: %w", err)
+		}
+		s.log.WarnContext(ctx, "organization jabatan sync: the recheck failed, the account keeps its Jabatan",
+			"employee_number", emp.EmployeeNumber, "assignment_id", rowID, "reason", reason)
 	}
-	description := fmt.Sprintf("Perubahan jabatan karyawan %s (%s) tidak diterapkan, penugasan %s tetap berlaku: %s",
-		emp.EmployeeNumber, emp.ID, rowID, reason)
-	if err := s.activity.LogAsTx(ctx, tx, syncActorEmail, "", activity.Update, description); err != nil {
-		return fmt.Errorf("write activity log: %w", err)
-	}
-	s.log.WarnContext(ctx, "organization jabatan sync: the recheck failed, the account keeps its Jabatan",
-		"employee_number", emp.EmployeeNumber, "assignment_id", rowID, "reason", reason)
 	message := fmt.Sprintf("Jabatan akun karyawan %s belum dapat diubah sesuai penugasan utama. Penyebab: %s. Pekerjaan harian akan memeriksa lagi besok.",
 		emp.EmployeeNumber, reason)
 	if err := notify.Insert(ctx, tx, fresh, "Perubahan jabatan tertunda", message, link); err != nil {

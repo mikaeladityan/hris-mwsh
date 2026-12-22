@@ -200,6 +200,35 @@ func TestO_AC41_OnlyTheHoldersInTheCompanyScopeAreNotified(t *testing.T) {
 	}
 }
 
+// A holder that becomes eligible later the same day gets its own notification; the others get no second one and the
+// log line stays one (review o4-F1, BR13).
+func TestO_AC41_ALaterHolderOfTheSameDayIsNotifiedOnceAndTheLogLineStaysOne(t *testing.T) {
+	e := newEnv(t)
+	_, rowID := e.futureChange("2027-01-01")
+	e.breakJ2()
+	e.covers("hr", e.companyA)
+	e.covers("hr2", e.companyA)
+	base := map[string]int{"hr": e.notificationsOf("hr"), "hr2": e.notificationsOf("hr2")}
+
+	e.runSync("2027-01-01") // run 1: hr and hr2
+	dbtest.SeedAccount(t, e.pool, "hr3", "ACTIVE", "hrrole")
+	e.covers("hr3", e.companyA)
+	e.runSync("2027-01-01") // run 2: only hr3
+	e.runSync("2027-01-01") // run 3: nobody
+
+	for _, acc := range []string{"hr", "hr2"} {
+		if got := e.notificationsOf(acc) - base[acc]; got != 1 {
+			t.Fatalf("O-AC41: notifications of %s = %d, want 1", acc, got)
+		}
+	}
+	if got := e.notificationsOf("hr3"); got != 1 {
+		t.Fatalf("O-AC41: notifications of the later holder hr3 = %d, want 1", got)
+	}
+	if got := e.logLines(rowID); got != 1 {
+		t.Fatalf("O-AC41: log lines = %d, want 1", got)
+	}
+}
+
 func TestO_AC42_TheJobAppliesTheChangeTheDayAfterTheCauseIsRemoved(t *testing.T) {
 	e := newEnv(t)
 	employeeID, rowID := e.futureChange("2027-01-01")
