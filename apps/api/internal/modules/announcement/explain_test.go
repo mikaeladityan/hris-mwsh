@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 )
 
 // otherAnnouncements is the number of other announcements with the same ceiling of recipients. They make the version
@@ -69,13 +67,7 @@ func (s *sEnv) explain(sql string, args ...any) string {
 // sequential scan of the table would read rows beyond the version. The test logs the plans for the ledger.
 func TestExplainRecipientListPlans(t *testing.T) {
 	const ceiling = 20_000
-	// Registered before newSEnv, so it runs after the env cleanup has emptied the announcement tables: the bulk
-	// employees and accounts must not stay in the clone of the package (other tests count employees).
-	pool := dbtest.Pool(t)
-	t.Cleanup(func() {
-		mustExec(t, pool, `DELETE FROM employees WHERE account_id LIKE 'xacc%'`)
-		mustExec(t, pool, `DELETE FROM accounts WHERE id LIKE 'xacc%'`)
-	})
+	// The bulk rows stay in the clone of the package: every test starts with newEnv, which truncates the tables.
 	s := newSEnv(t, map[string]string{"announcement.max_recipients": "20000"})
 	code := queryString(t, s.pool, `SELECT code FROM companies WHERE id = $1`, s.company)
 
@@ -108,9 +100,11 @@ func TestExplainRecipientListPlans(t *testing.T) {
 		JOIN employees e ON e.id = r.employee_id
 		JOIN announcement_versions v ON v.id = $2
 		WHERE r.n % 2 = 0`, target.AnnouncementID, target.VersionID)
-	mustExec(t, s.pool, `ANALYZE announcement_recipients`)
-	mustExec(t, s.pool, `ANALYZE announcement_acknowledgements`)
-	mustExec(t, s.pool, `ANALYZE employees`)
+	// VACUUM sets the visibility map, as autovacuum does on a live table: the unique key
+	// (announcement_id, id, employee_id) then serves the recipient scan as an index-only scan.
+	mustExec(t, s.pool, `VACUUM (ANALYZE) announcement_recipients`)
+	mustExec(t, s.pool, `VACUUM (ANALYZE) announcement_acknowledgements`)
+	mustExec(t, s.pool, `VACUUM (ANALYZE) employees`)
 
 	if got := queryInt(t, s.pool, `SELECT count(*)::int FROM announcement_acknowledgements WHERE version_id = $1`, target.VersionID); got != ceiling/2 {
 		t.Fatalf("acknowledgements = %d, want %d", got, ceiling/2)
