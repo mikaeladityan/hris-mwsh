@@ -297,6 +297,16 @@ func (s *Service) checkAttendance(ctx context.Context, d store.DBTX, saved []sto
 	if len(changed) == 0 {
 		return nil
 	}
+	// Lock step 4 (S2, T80): the employees of the changed cells, exclusive, in ascending id, after the company and
+	// chain locks and before the port call. A clock-in holds the shared lock until it commits, so the port answer
+	// below includes it.
+	employees := make([]string, 0, len(changed))
+	for _, c := range changed {
+		employees = append(employees, c.EmployeeID)
+	}
+	if err := plannedwork.LockEmployeesExclusive(ctx, d, employees); err != nil {
+		return err
+	}
 	have, err := s.attendance.WithAttendance(ctx, d, changed)
 	if err != nil {
 		return fmt.Errorf("attendance port: %w", err)
