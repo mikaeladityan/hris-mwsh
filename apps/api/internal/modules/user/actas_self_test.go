@@ -27,13 +27,13 @@ func (e *env) actAsWorld() string {
 	e.seedWorld()
 	rank := 1
 	dbtest.SeedPosition(e.t, e.pool, posTop, &rank, false)
-	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1::text, $1::text, $2, $3, '{}'::text[], now())`, roleTop, divFin, posTop)
+	e.exec(`INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at) VALUES ($1::text, $1::text, $2, $3, ARRAY['company:access:all']::text[], now())`, roleTop, divFin, posTop)
 	dbtest.SeedAccount(e.t, e.pool, accReal, "ACTIVE", roleTop)
 	e.profile(accReal, "Real", "Actor")
 	dbtest.SeedActAsGrant(e.t, e.pool, accReal, divActor)
 	// accActor holds every key the five routes need.
 	e.exec(`UPDATE roles SET permissions = $2::text[] WHERE id = $1`, roleActor,
-		[]string{rbac.UserRead, rbac.UserCreate, rbac.UserUpdate, rbac.UserDelete, rbac.ActivityLogRead})
+		[]string{rbac.UserRead, rbac.UserCreate, rbac.UserUpdate, rbac.UserDelete, rbac.ActivityLogRead, rbac.CompanyAccessAll})
 
 	session, _, err := rbac.NewActAsStore(dbtest.Redis(e.t, redisSlot)).Start(context.Background(), accReal, accActor, time.Now())
 	if err != nil {

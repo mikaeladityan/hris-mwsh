@@ -105,6 +105,70 @@ func (w *Writer) write(ctx context.Context, db store.DBTX, id identity, activity
 	return nil
 }
 
+// distinctCompanies drops empty and repeated company ids and keeps the order of the first sighting.
+func distinctCompanies(ids []string) []string {
+	seen := make(map[string]struct{}, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
+}
+
+// writeCompanies writes one row per distinct company in one INSERT ... unnest statement (BR-L1, N4). An
+// empty list writes one untagged row, as write does.
+func (w *Writer) writeCompanies(ctx context.Context, db store.DBTX, id identity, companyIDs []string, activity, description string) error {
+	companies := distinctCompanies(companyIDs)
+	if len(companies) == 0 {
+		return w.write(ctx, db, id, activity, description)
+	}
+	err := store.New(db).InsertActivityCompanies(ctx, store.InsertActivityCompaniesParams{
+		Email:       id.email,
+		Activity:    store.LogActivities(activity),
+		Description: describe(id.target, description),
+		CompanyIds:  companies,
+	})
+	if err != nil {
+		return fmt.Errorf("activity: write %s entry for %d companies: %w", activity, len(companies), err)
+	}
+	return nil
+}
+
+// LogCompanies is Log with the companies the action touched: one row per company, the same text and
+// actor. An empty list writes one untagged row. It is fail-safe like Log.
+func (w *Writer) LogCompanies(ctx context.Context, companyIDs []string, activity, description string) {
+	id, ok := identityOf(ctx)
+	if !ok {
+		w.log.WarnContext(ctx, "activity log entry skipped: no request user", "activity", activity)
+		return
+	}
+	if err := w.writeCompanies(context.WithoutCancel(ctx), w.db, id, companyIDs, activity, description); err != nil {
+		w.log.ErrorContext(ctx, "failed to write activity log", "activity", activity, "error", err.Error())
+	}
+}
+
+// LogTxCompanies is LogTx with the companies the action touched, in the caller's transaction, so a
+// rollback removes every row. It returns the error.
+func (w *Writer) LogTxCompanies(ctx context.Context, tx store.DBTX, companyIDs []string, activity, description string) error {
+	id, ok := identityOf(ctx)
+	if !ok {
+		return fmt.Errorf("activity: no request user in the context for a %s entry", activity)
+	}
+	return w.writeCompanies(ctx, tx, id, companyIDs, activity, description)
+}
+
+// LogAsTxCompanies is LogAsTx with the companies the action touched.
+func (w *Writer) LogAsTxCompanies(ctx context.Context, tx store.DBTX, actorEmail, actAsTarget string, companyIDs []string, activity, description string) error {
+	return w.writeCompanies(ctx, tx, identity{email: actorEmail, target: actAsTarget}, companyIDs, activity, description)
+}
+
 // Log writes one entry for the request user, named in ctx by authenticate. It is fail-safe: a failure is
 // logged and never breaks the request. A context without a request user writes nothing.
 func (w *Writer) Log(ctx context.Context, activity, description string) {

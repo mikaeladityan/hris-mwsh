@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/rbac/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -105,11 +106,15 @@ func readAccountCompanies(ctx context.Context, q *store.Queries, accountID strin
 // companies in the scope of the actor.
 func (s *Service) GetAccountCompanies(ctx context.Context, actor auth.User, accountID string) (accountCompaniesDTO, error) {
 	q := store.New(s.pool)
-	if err := assertCompanyAccessManageable(ctx, q, actor.ID, accountID); err != nil {
+	scope, err := readScope(ctx, s.pool, actor)
+	if err != nil {
 		return accountCompaniesDTO{}, err
 	}
-	scope, err := rbac.CompanyScope(ctx, s.pool, actor)
-	if err != nil {
+	// BR-R2: a hidden account answers 404 like an unknown id, before the 403 rules.
+	if err := assertAccountVisible(ctx, q, scope, actor, accountID); err != nil {
+		return accountCompaniesDTO{}, err
+	}
+	if err := assertCompanyAccessManageable(ctx, q, actor.ID, accountID); err != nil {
 		return accountCompaniesDTO{}, err
 	}
 	return readAccountCompanies(ctx, q, accountID, scope)
@@ -144,11 +149,15 @@ func (s *Service) ReplaceAccountCompanies(ctx context.Context, actor auth.User, 
 		} else if err != nil {
 			return err
 		}
-		if err := assertCompanyAccessManageable(ctx, q, actor.ID, accountID); err != nil {
+		scope, err := readScope(ctx, tx, actor)
+		if err != nil {
 			return err
 		}
-		scope, err := rbac.CompanyScope(ctx, tx, actor)
-		if err != nil {
+		// BR-R2: a hidden account answers 404 like an unknown id, before the 403 rules and the replay check.
+		if err := assertAccountVisible(ctx, q, scope, actor, accountID); err != nil {
+			return err
+		}
+		if err := assertCompanyAccessManageable(ctx, q, actor.ID, accountID); err != nil {
 			return err
 		}
 
@@ -203,7 +212,21 @@ func (s *Service) ReplaceAccountCompanies(ctx context.Context, actor auth.User, 
 			return err
 		}
 		out, err = readAccountCompanies(ctx, q, accountID, scope)
-		return err
+		if err != nil {
+			return err
+		}
+		// One log row per company that the change touches: the list before and after, as a union (A5, activity-log
+		// flow). It is in this transaction, so a failed row rolls the change back (S02).
+		final, err := q.ListAccountCompanyIds(ctx, accountID)
+		if err != nil {
+			return err
+		}
+		touched := slices.Clone(current)
+		touched = append(touched, final...)
+		slices.Sort(touched)
+		touched = slices.Compact(touched)
+		return s.activity.LogTxCompanies(ctx, tx, touched, activity.Update,
+			fmt.Sprintf("Akses perusahaan akun %s diubah menjadi %d perusahaan", accountID, len(out.CompanyIDs)))
 	})
 	if err != nil {
 		return accountCompaniesDTO{}, false, wrap("replace account companies", err)

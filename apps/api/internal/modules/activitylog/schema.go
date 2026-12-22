@@ -41,6 +41,8 @@ type logItem struct {
 	Activity    string
 	Description string
 	CreatedAt   time.Time
+	// CompanyCode is the code of the company of the row; nil for an untagged row (BR-L9).
+	CompanyCode *string
 }
 
 // listResult is the `data` of the list response, without the query echo.
@@ -156,7 +158,7 @@ func formatTime(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05
 func (it logItem) toWire() map[string]any {
 	return map[string]any{
 		"id": it.ID, "email": it.Email, "activity": it.Activity,
-		"description": it.Description, "created_at": formatTime(it.CreatedAt),
+		"description": it.Description, "company_code": it.CompanyCode, "created_at": formatTime(it.CreatedAt),
 	}
 }
 

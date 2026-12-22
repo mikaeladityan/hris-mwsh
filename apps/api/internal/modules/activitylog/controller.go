@@ -14,6 +14,8 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
 type controller struct {
@@ -38,7 +40,17 @@ func (c *controller) list(w http.ResponseWriter, r *http.Request) error {
 	if len(issues) > 0 {
 		return validationError(issues)
 	}
-	res, err := c.svc.list(r.Context(), q)
+	// The scope comes from the database on each request, never from the token (ADR 0035 §4). In an act-as
+	// session the user is the target, so the scope is the one of the target (BR-L3).
+	user, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
+	scope, err := rbac.CompanyScope(r.Context(), c.deps.Pool, user)
+	if err != nil {
+		return err
+	}
+	res, err := c.svc.listFor(r.Context(), q, scope)
 	if err != nil {
 		return err
 	}
@@ -81,6 +93,7 @@ func (c *controller) clean(w http.ResponseWriter, r *http.Request) error {
 			return httpx.Conflict("Pembersihan log sedang berjalan", "", nil)
 		}
 		jobID = res.Job.ID
+		// The clean is global (BR-L6), so its row has no company: untagged, visible to the all scope only.
 		return c.audit.LogTx(r.Context(), tx, activity.Clean,
 			"Memulai pembersihan log lebih lama dari "+strconv.Itoa(body.Days)+" hari")
 	})

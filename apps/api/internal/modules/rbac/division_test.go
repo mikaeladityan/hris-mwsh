@@ -70,7 +70,7 @@ func TestDivisionValidationComesAfterPermission(t *testing.T) {
 
 func TestDivisionCreate(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 
 	rec := e.do("POST", divBase, manager, map[string]any{"name": "  Finance  "})
 	wantStatus(t, rec, 201)
@@ -99,7 +99,7 @@ func TestDivisionCreate(t *testing.T) {
 
 func TestDivisionCreateHiddenParentAndSiblingClash(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	hiddenParent := e.division("Hidden Parent", "hidden-parent", "", true)
 	wantStatus(t, e.do("POST", divBase, manager, map[string]any{"name": "Under Hidden", "parent_id": hiddenParent}), 404)
 
@@ -113,7 +113,7 @@ func TestDivisionCreateHiddenParentAndSiblingClash(t *testing.T) {
 
 func TestDivisionSameNameUnderAnotherParentGetsSuffix(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	a := e.division("Branch A", "branch-a", "", false)
 	b := e.division("Branch B", "branch-b", "", false)
 	first := e.do("POST", divBase, manager, map[string]any{"name": "Keuangan", "parent_id": a})
@@ -164,7 +164,7 @@ func TestDivisionList(t *testing.T) {
 
 func TestDivisionListVisibility(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	assignOnly := e.staff(rbac.SystemAccountAssign)
 	parent := e.division("Vis Parent", "vis-parent", "", false)
 	visible := e.division("Vis Visible", "vis-visible", parent, false)
@@ -226,7 +226,7 @@ func TestDivisionListSearchIsLiteral(t *testing.T) {
 
 func TestDivisionUpdate(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	a := e.division("Move A", "move-a", "", false)
 	b := e.division("Move B", "move-b", "", false)
 
@@ -258,7 +258,7 @@ func TestDivisionUpdate(t *testing.T) {
 
 func TestDivisionUpdateCycle(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	a := e.division("Cycle A", "cycle-a", "", false)
 	b := e.division("Cycle B", "cycle-b", a, false)
 	c := e.division("Cycle C", "cycle-c", b, false)
@@ -273,7 +273,7 @@ func TestDivisionUpdateCycle(t *testing.T) {
 
 func TestDivisionUpdateNewParentMustBeVisible(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	div := e.division("Move Hidden", "move-hidden", "", false)
 	hidden := e.division("Hidden Target", "hidden-target", "", true)
 	wantStatus(t, e.do("PATCH", divBase+"/"+div, manager, map[string]any{"parent_id": hidden}), 404)
@@ -282,7 +282,7 @@ func TestDivisionUpdateNewParentMustBeVisible(t *testing.T) {
 
 func TestDivisionSystemDivisionCannotMove(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	system := queryString(t, e.pool, `SELECT id FROM divisions WHERE slug = 'system'`)
 	target := e.division("System Target", "system-target", "", false)
 	wantStatus(t, e.do("PATCH", divBase+"/"+system, manager, map[string]any{"parent_id": target}), 409)
@@ -293,7 +293,7 @@ func TestDivisionSystemDivisionCannotMove(t *testing.T) {
 
 func TestDivisionUpdateSiblingNameClash(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	p := e.division("Clash Parent", "clash-parent", "", false)
 	e.division("Clash", "clash-in-p", p, false)
 	other := e.division("Clash", "clash-root", "", false)
@@ -302,7 +302,7 @@ func TestDivisionUpdateSiblingNameClash(t *testing.T) {
 
 func TestDivisionParallelMovesFormNoCycle(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	a := e.division("Par A", "par-a", "", false)
 	b := e.division("Par B", "par-b", a, false)
 	c := e.division("Par C", "par-c", "", false)
@@ -340,7 +340,7 @@ func TestDivisionParallelMovesFormNoCycle(t *testing.T) {
 
 func TestDivisionVisibility(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	div := e.division("Route Vis", "route-vis", "", false)
 
 	rec := e.do("PATCH", divBase+"/"+div+"/visibility?action=hide", manager, nil)
@@ -372,7 +372,7 @@ func TestDivisionVisibility(t *testing.T) {
 
 func TestDivisionHideNeedsEmptyDivision(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	parent := e.division("Hide Parent", "hide-parent", "", false)
 	e.division("Hide Child", "hide-child", parent, false)
 	body := wantError(t, e.do("PATCH", divBase+"/"+parent+"/visibility?action=hide", manager, nil), 409, "ConflictError", "CONFLICT")
@@ -387,7 +387,7 @@ func TestDivisionHideNeedsEmptyDivision(t *testing.T) {
 
 func TestDivisionShowNeedsVisibleParent(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	parent := e.division("Show Parent", "show-parent", "", false)
 	child := e.division("Show Child", "show-child", parent, false)
 	wantStatus(t, e.do("PATCH", divBase+"/"+child+"/visibility?action=hide", manager, nil), 200)
@@ -410,7 +410,7 @@ func TestDivisionSystemDivisionCannotBeHiddenOrDeleted(t *testing.T) {
 
 func TestDivisionHardDelete(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 
 	parent := e.division("Del Parent", "del-parent", "", false)
 	e.division("Del Child", "del-child", parent, true) // a hidden child still blocks

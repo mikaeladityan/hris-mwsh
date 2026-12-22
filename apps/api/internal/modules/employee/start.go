@@ -133,7 +133,7 @@ func (s *Service) startOne(ctx context.Context, id, reasonID string) (startOutco
 		}
 		description := fmt.Sprintf("Status karyawan %s (%s) diubah dari %s ke %s karena tanggal bergabung tiba",
 			locked.EmployeeNumber, id, locked.Status, store.EmployeeStatusACTIVE)
-		if err := s.activity.LogAsTx(ctx, tx, systemActorEmail, "", activity.Update, description); err != nil {
+		if err := s.activity.LogAsTxCompanies(ctx, tx, systemActorEmail, "", []string{locked.CompanyID}, activity.Update, description); err != nil {
 			return fmt.Errorf("write activity log: %w", err)
 		}
 		outcome = startDone
