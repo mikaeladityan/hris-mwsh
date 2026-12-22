@@ -37,6 +37,8 @@ deployment tetap belum dirancang.
 | Act-as | Sesi ketika satu Account bertindak sebagai Account lain dalam divisi yang diizinkan (`ActAsGrantDivision`). |
 | Activity log | Jejak audit aktivitas user (CREATE, UPDATE, DELETE, CLEAN, LOGIN, LOGOUT). |
 | Notifikasi | Pesan in-app per Account: judul, pesan, dan link opsional. |
+| Web Push | Pesan yang dikirim ke perangkat Account lewat layanan push browser. Pelengkap Notifikasi in-app: baris Notifikasi tetap ada, apa pun hasil push. |
+| Subscription (Web Push) | Pendaftaran satu browser untuk satu Account agar menerima Web Push. Satu endpoint punya satu pemilik. Satu Account memegang paling banyak 3 Subscription. |
 | Perusahaan (Company) | Badan hukum di dalam satu deployment. Satu tingkat struktur organisasi, bukan tenant (ADR 0035). |
 | Daftar akses perusahaan (Company access list) | Perusahaan yang datanya boleh dibaca dan diubah oleh satu Account. Key `company:access:all` memberi semua perusahaan. |
 | Lokasi (Location) | Tempat kerja satu perusahaan, dengan jenis lokasi dan zona waktu IANA. |

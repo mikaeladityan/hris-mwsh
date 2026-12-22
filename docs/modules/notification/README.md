@@ -281,7 +281,7 @@ Source of every answer: orchestrator on user delegation, 2026-12-22 (the user sa
 - ASSUMPTION A6: the send result is logged as a counter with `log/slog` and is not stored in a table.
 - ASSUMPTION A7: no mute setting per account. An account turns off a device to stop push.
 - ASSUMPTION A8: a click on the device notification does not mark the row read. The bell does that (AC38).
-- ASSUMPTION A9: the content mode parameter is `Sensitive` (it needs an approval). The type list and the TTL are not. Design adds "Subscription" and "Web Push" to the vocabulary of `docs/product-context.md`.
+- ASSUMPTION A9: the content mode parameter is `Sensitive` (it needs an approval). The type list and the TTL are not. Closed: "Subscription (Web Push)" and "Web Push" are in the vocabulary of `docs/product-context.md`.
 - ASSUMPTION A10: after the browser rotates an endpoint, the app registers the new endpoint at its next open, only when this account had push on for this browser. The design chooses the local marker `hris:push:account` (`ui.md` → Behavior at app start). The service worker calls no API (BR47).
 
 ### Session 2026-12-22 (design)
