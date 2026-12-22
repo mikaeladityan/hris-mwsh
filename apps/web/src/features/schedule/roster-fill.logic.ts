@@ -59,7 +59,9 @@ export function toBulkFillRequest(input: BulkFillInput): RequestScheduleBulkFill
 }
 
 /** The preview sentence of a dry run (ui.md → Isi Sekaligus; DS-W03). Zero skips are left out. */
-export function bulkFillPreview(result: Pick<ResponseScheduleBulkFillDTO, "cells_to_change" | "rosters_to_create" | "skipped_attendance" | "skipped_missing_shift" | "skipped_cells">): string {
+export function bulkFillPreview(
+    result: Pick<ResponseScheduleBulkFillDTO, "cells_to_change" | "rosters_to_create" | "skipped_attendance" | "skipped_missing_shift" | "skipped_cells"> & Partial<Pick<ResponseScheduleBulkFillDTO, "skipped_periods">>,
+): string {
     const reason = (code: string) => (result.skipped_cells ?? []).filter((cell) => cell.reason === code).length;
     const skips = [
         [result.skipped_attendance, "sudah ada absensi"],
@@ -69,7 +71,26 @@ export function bulkFillPreview(result: Pick<ResponseScheduleBulkFillDTO, "cells
         [reason("NOT_ON_BOARD"), "karyawan tidak ada di jadwal"],
     ].filter(([count]) => Number(count) > 0);
     const base = `Akan diubah: ${result.cells_to_change} sel, ${result.rosters_to_create} jadwal baru.`;
-    return skips.length === 0 ? base : `${base} Dilewati: ${skips.map(([count, label]) => `${count} ${label}`).join(", ")}.`;
+    const cells = skips.length === 0 ? base : `${base} Dilewati: ${skips.map(([count, label]) => `${count} ${label}`).join(", ")}.`;
+    const periods = result.skipped_periods ?? [];
+    if (periods.length === 0) return cells;
+    // A period that is not a Konsep stays as it was (BR36): each one is named with its state, so the user sees why (AC84).
+    const listed = periods.map((period) => `${dayMonthYear(period.period_start)} (${periodState(period.status, period.open_revision === true)})`);
+    return `${cells} Periode dilewati: ${listed.join(", ")}.`;
+}
+
+const dayMonthYear = (date: string): string => `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+
+const PERIOD_STATE: Record<NonNullable<ResponseScheduleBulkFillDTO["skipped_periods"][number]["status"]>, string> = {
+    DRAFT: "Konsep",
+    SUBMITTED: "Diajukan",
+    APPROVED: "Disetujui",
+    LOCKED: "Terkunci",
+};
+
+function periodState(status: keyof typeof PERIOD_STATE | null, openRevision: boolean): string {
+    const label = status === null ? "Belum ada jadwal" : PERIOD_STATE[status];
+    return openRevision ? `${label}, ada revisi terbuka` : label;
 }
 
 export interface CycleFillResult {

@@ -42,6 +42,7 @@ import { Route as applicationSchedulePatternsIndexRouteImport } from './app/(app
 import { Route as applicationSchedulePatternsNewRouteImport } from './app/(application)/schedule/patterns/new'
 import { Route as applicationScheduleRostersIndexRouteImport } from './app/(application)/schedule/rosters/index'
 import { Route as applicationScheduleRostersIdRouteImport } from './app/(application)/schedule/rosters/$id'
+import { Route as applicationScheduleRostersEntryRouteImport } from './app/(application)/schedule/rosters/entry'
 import { Route as applicationScheduleRostersWeekRouteImport } from './app/(application)/schedule/rosters/week'
 import { Route as applicationSystemSettingsApprovalsIndexRouteImport } from './app/(application)/system-settings/approvals/index'
 import { Route as applicationSystemSettingsApprovalsChangeIdRouteImport } from './app/(application)/system-settings/approvals/$changeId'
@@ -242,6 +243,12 @@ const applicationScheduleRostersIdRoute =
     path: '/schedule/rosters/$id',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationScheduleRostersEntryRoute =
+  applicationScheduleRostersEntryRouteImport.update({
+    id: '/schedule/rosters/entry',
+    path: '/schedule/rosters/entry',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationScheduleRostersWeekRoute =
   applicationScheduleRostersWeekRouteImport.update({
     id: '/schedule/rosters/week',
@@ -368,6 +375,7 @@ export interface FileRoutesByFullPath {
   '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/schedule/rosters/$id': typeof applicationScheduleRostersIdRoute
+  '/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
   '/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
@@ -416,6 +424,7 @@ export interface FileRoutesByTo {
   '/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/schedule/rosters/$id': typeof applicationScheduleRostersIdRoute
+  '/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
   '/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
@@ -468,6 +477,7 @@ export interface FileRoutesById {
   '/(application)/schedule/cycles/new': typeof applicationScheduleCyclesNewRoute
   '/(application)/schedule/patterns/new': typeof applicationSchedulePatternsNewRoute
   '/(application)/schedule/rosters/$id': typeof applicationScheduleRostersIdRoute
+  '/(application)/schedule/rosters/entry': typeof applicationScheduleRostersEntryRoute
   '/(application)/schedule/rosters/week': typeof applicationScheduleRostersWeekRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
@@ -519,6 +529,7 @@ export interface FileRouteTypes {
     | '/schedule/cycles/new'
     | '/schedule/patterns/new'
     | '/schedule/rosters/$id'
+    | '/schedule/rosters/entry'
     | '/schedule/rosters/week'
     | '/system-settings/approvals/$changeId'
     | '/employee/$id/'
@@ -567,6 +578,7 @@ export interface FileRouteTypes {
     | '/schedule/cycles/new'
     | '/schedule/patterns/new'
     | '/schedule/rosters/$id'
+    | '/schedule/rosters/entry'
     | '/schedule/rosters/week'
     | '/system-settings/approvals/$changeId'
     | '/employee/$id'
@@ -618,6 +630,7 @@ export interface FileRouteTypes {
     | '/(application)/schedule/cycles/new'
     | '/(application)/schedule/patterns/new'
     | '/(application)/schedule/rosters/$id'
+    | '/(application)/schedule/rosters/entry'
     | '/(application)/schedule/rosters/week'
     | '/(application)/system-settings/approvals/$changeId'
     | '/(application)/employee/$id/'
@@ -882,6 +895,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationScheduleRostersIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/schedule/rosters/entry': {
+      id: '/(application)/schedule/rosters/entry'
+      path: '/schedule/rosters/entry'
+      fullPath: '/schedule/rosters/entry'
+      preLoaderRoute: typeof applicationScheduleRostersEntryRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/schedule/rosters/week': {
       id: '/(application)/schedule/rosters/week'
       path: '/schedule/rosters/week'
@@ -1062,6 +1082,7 @@ interface applicationRouteRouteChildren {
   applicationScheduleCyclesNewRoute: typeof applicationScheduleCyclesNewRoute
   applicationSchedulePatternsNewRoute: typeof applicationSchedulePatternsNewRoute
   applicationScheduleRostersIdRoute: typeof applicationScheduleRostersIdRoute
+  applicationScheduleRostersEntryRoute: typeof applicationScheduleRostersEntryRoute
   applicationScheduleRostersWeekRoute: typeof applicationScheduleRostersWeekRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationScheduleAssignmentsIndexRoute: typeof applicationScheduleAssignmentsIndexRoute
@@ -1095,6 +1116,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationScheduleCyclesNewRoute: applicationScheduleCyclesNewRoute,
   applicationSchedulePatternsNewRoute: applicationSchedulePatternsNewRoute,
   applicationScheduleRostersIdRoute: applicationScheduleRostersIdRoute,
+  applicationScheduleRostersEntryRoute: applicationScheduleRostersEntryRoute,
   applicationScheduleRostersWeekRoute: applicationScheduleRostersWeekRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
   applicationScheduleAssignmentsIndexRoute:

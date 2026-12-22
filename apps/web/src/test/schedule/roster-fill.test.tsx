@@ -149,6 +149,29 @@ describe("AC75, AC76: Isi Sekaligus", () => {
         await waitFor(() => expect(props.onDone).toHaveBeenCalled());
     });
 
+    it("AC84: the preview of four periods names the two that are skipped, with their state", async () => {
+        mocks.preview.mockResolvedValueOnce(
+            previewResult({
+                cells_to_change: 20,
+                rosters_to_create: 2,
+                skipped_attendance: 0,
+                skipped_periods: [
+                    { period_start: "2027-03-15", status: "APPROVED" },
+                    { period_start: "2027-03-22", status: "LOCKED", open_revision: false },
+                ],
+            }),
+        );
+        renderPanel("BULK");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Ana" }));
+        fireEvent.click(screen.getByRole("option", { name: "WFO" }));
+        fireEvent.click(screen.getByRole("radio", { name: "Sampai tanggal" }));
+        fireEvent.change(screen.getByLabelText("Sampai tanggal"), { target: { value: "2027-04-04" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Pratinjau" }));
+
+        expect((await screen.findByRole("status")).textContent).toBe("Akan diubah: 20 sel, 2 jadwal baru. Periode dilewati: 15/03/2027 (Disetujui), 22/03/2027 (Terkunci).");
+    });
+
     it("a change after the preview asks for a new preview", async () => {
         renderPanel("BULK");
         fireEvent.click(screen.getByRole("checkbox", { name: "Ana" }));

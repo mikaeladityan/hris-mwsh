@@ -72,7 +72,7 @@ describe("AC122: the badge count", () => {
 
 describe("the badge on the item", () => {
     const groupsOf = () => SIDEBAR_GROUPS.filter((group) => group.label === "Jadwal Kerja");
-    const rosterItem = (groups: ReturnType<typeof groupsOf>) => groups[0]?.items.find((item) => item.url === "/schedule/rosters");
+    const rosterItem = (groups: ReturnType<typeof groupsOf>) => groups[0]?.items.find((item) => item.url === "/schedule/rosters/entry");
 
     it("sets the count and a link that opens on the counted status", () => {
         const item = rosterItem(withRosterBadge(groupsOf(), rosterBadgeOf({ approve: 4, lock: null })));

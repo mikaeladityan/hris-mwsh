@@ -31,6 +31,8 @@ interface Props {
     areas: readonly { id: string; name: string }[];
     calendarDays: readonly ScheduleCalendarDayDTO[];
     findings: readonly ScheduleFindingDTO[];
+    /** Cells that the last save refused because the date has attendance (BR34, AC69). */
+    attendanceKeys?: ReadonlySet<string>;
     /** The chip that paints. `null` is select mode. */
     palette: PaletteValue | null;
     readOnly: boolean;
@@ -43,7 +45,7 @@ interface Props {
  * The grid of employees by days (ui.md → Jadwal Mingguan). Paint: a click, or a drag over a run or a block, sets the chip value.
  * Keyboard path: arrow keys move between cells, `Enter` opens the cell menu with the same values, `Esc` clears the chip.
  */
-export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDays, findings, palette, readOnly, onPaint, onSetCell, onClearPalette }: Props) {
+export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDays, findings, attendanceKeys, palette, readOnly, onPaint, onSetCell, onClearPalette }: Props) {
     const [drag, setDrag] = useState<{ from: { row: number; col: number }; to: { row: number; col: number } } | null>(null);
     const [menuKey, setMenuKey] = useState<string | null>(null);
     const refs = useRef(new Map<string, HTMLButtonElement>());
@@ -119,7 +121,8 @@ export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDay
                                     const key = cellKey(employee.id, date);
                                     const periods = cells.get(key) ?? [];
                                     const labels = cellLabels(periods, areaName);
-                                    const problems = marks.get(key) ?? [];
+                                    const locked = attendanceKeys?.has(key) === true;
+                                    const problems = [...(marks.get(key) ?? []), ...(locked ? ["Tanggal ini sudah punya absensi."] : [])];
                                     const empty = periods.length === 0;
                                     const button = (
                                         <Button
@@ -137,6 +140,7 @@ export function RosterGrid({ employees, dates, cells, shifts, areas, calendarDay
                                                 empty && holidays.has(date) && "bg-muted text-muted-foreground",
                                                 dragKeys.has(key) && "border-primary bg-primary/20",
                                                 problems.length > 0 && "border-warning",
+                                                locked && "border-destructive",
                                             )}
                                             onPointerDown={(event) => {
                                                 if (event.button !== 0 || readOnly || !palette) return;

@@ -14,6 +14,7 @@ import type { ResponseScheduleBoardDTO } from "@/lib/contract-types";
 import { formatCalendarDate } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { newAttemptKey } from "../attempt-key";
+import { ATTENDANCE_EXISTS_MESSAGE, attendanceCellsOf, errorCodeOf } from "../roster-board.errors";
 import { boardReducer, cellsFromEntries, datesOf, initialBoardState, skippedRows, toEntryInputs, type PaletteValue } from "../roster-board.cells";
 import { ROSTER_STATUS_LABELS } from "../schedule.labels";
 import { hasBoardFilter, type RosterBoardFilters } from "../roster-board.search";
@@ -52,6 +53,8 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
     const [palette, setPalette] = useState<PaletteValue | null>(null);
     const [areaId, setAreaId] = useState<string | null>(null);
     const [stale, setStale] = useState(false);
+    const [attendanceAlert, setAttendanceAlert] = useState(false);
+    const [attendanceKeys, setAttendanceKeys] = useState<ReadonlySet<string>>(new Set());
     const [fillMode, setFillMode] = useState<FillMode | null>(null);
     const [copyOpen, setCopyOpen] = useState(false);
     // The filters live in the URL (ui.md → List state in the URL). The rows in view are the scope of every edit and save (BR60).
@@ -107,6 +110,11 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
             })
             .catch((error: { status?: number; body?: unknown }) => {
                 if (error.status === 409 && /STALE_SCOPE/.test(JSON.stringify(error.body ?? ""))) setStale(true);
+                // BR34: a date with attendance cannot change. The Alert says it, the named cells get a mark, and the local cells stay.
+                if (error.status === 422 && errorCodeOf(error.body) === "ATTENDANCE_EXISTS") {
+                    setAttendanceKeys(attendanceCellsOf(error.body));
+                    setAttendanceAlert(true);
+                }
                 return null;
             });
         if (!result) return;
@@ -196,6 +204,12 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
                 )}
             </div>
 
+            {attendanceAlert && (
+                <Alert variant="destructive" role="alert">
+                    <AlertTitle>Jadwal belum tersimpan</AlertTitle>
+                    <AlertDescription>{ATTENDANCE_EXISTS_MESSAGE}</AlertDescription>
+                </Alert>
+            )}
             {stale && (
                 <Alert variant="destructive" role="alert">
                     <AlertTitle>Jadwal diubah orang lain</AlertTitle>
@@ -249,6 +263,7 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
                     areas={board.wfa_areas}
                     calendarDays={board.calendar_days}
                     findings={board.findings}
+                    attendanceKeys={attendanceKeys}
                     palette={palette}
                     readOnly={readOnly}
                     onPaint={paint}

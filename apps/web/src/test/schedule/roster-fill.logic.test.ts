@@ -70,6 +70,36 @@ describe("AC75, AC76: the bulk fill request and the preview", () => {
         expect(bulkFillPreview({ cells_to_change: 0, rosters_to_create: 0, skipped_attendance: 0, skipped_missing_shift: 0, skipped_cells: [] })).toBe("Akan diubah: 0 sel, 0 jadwal baru.");
     });
 
+    it("AC84: lists the skipped periods with their state, so the user sees why a period stays as it was", () => {
+        const text = bulkFillPreview({
+            cells_to_change: 20,
+            rosters_to_create: 1,
+            skipped_attendance: 0,
+            skipped_missing_shift: 0,
+            skipped_cells: [],
+            skipped_periods: [
+                { period_start: "2027-03-15", status: "APPROVED" },
+                { period_start: "2027-03-22", status: "LOCKED", open_revision: false },
+                { period_start: "2027-03-29", status: "LOCKED", open_revision: true },
+            ],
+        });
+
+        expect(text).toBe("Akan diubah: 20 sel, 1 jadwal baru. Periode dilewati: 15/03/2027 (Disetujui), 22/03/2027 (Terkunci), 29/03/2027 (Terkunci, ada revisi terbuka).");
+    });
+
+    it("AC84: shows skipped cells and skipped periods together", () => {
+        const text = bulkFillPreview({
+            cells_to_change: 5,
+            rosters_to_create: 0,
+            skipped_attendance: 1,
+            skipped_missing_shift: 0,
+            skipped_cells: [],
+            skipped_periods: [{ period_start: "2027-03-15", status: "SUBMITTED" }],
+        });
+
+        expect(text).toBe("Akan diubah: 5 sel, 0 jadwal baru. Dilewati: 1 sudah ada absensi. Periode dilewati: 15/03/2027 (Diajukan).");
+    });
+
     it("reads the Monday-based weekday", () => {
         expect([isoWeekday("2027-03-08"), isoWeekday("2027-03-14")]).toEqual([1, 7]);
     });

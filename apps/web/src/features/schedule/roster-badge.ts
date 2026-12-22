@@ -21,7 +21,7 @@ export function rosterBadgeOf(totals: { approve: number | null; lock: number | n
     return { count: 0 };
 }
 
-const ROSTER_URL = "/schedule/rosters";
+const ROSTER_URL = "/schedule/rosters/entry";
 
 /** The sidebar with the badge on the item "Jadwal Mingguan". A zero count leaves the item as it was. */
 export function withRosterBadge(groups: SidebarGroupConfig[], badge: RosterBadge): SidebarGroupConfig[] {

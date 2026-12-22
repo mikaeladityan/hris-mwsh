@@ -51,7 +51,8 @@ export function useActionScheduleBoardSave() {
         },
         // 409 STALE_SCOPE shows as an Alert on the page, not as a toast.
         onError: (err) => {
-            if (!/STALE_SCOPE/.test(JSON.stringify(err.body ?? ""))) setErr({ message: err.message });
+            // ATTENDANCE_EXISTS shows as a page Alert with cell marks (BR34, AC69), also not as a toast.
+            if (!/STALE_SCOPE|ATTENDANCE_EXISTS/.test(JSON.stringify(err.body ?? ""))) setErr({ message: err.message });
         },
     });
 

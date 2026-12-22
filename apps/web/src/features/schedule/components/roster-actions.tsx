@@ -123,12 +123,15 @@ function CorrectionDialog({ board, dates }: { board: ResponseScheduleBoardDTO; d
     const [employeeId, setEmployeeId] = useState("");
     const [date, setDate] = useState("");
     const [kind, setKind] = useState("");
+    const [areaId, setAreaId] = useState("");
     const [reason, setReason] = useState("");
     const toValue = (): ScheduleCellValueDTO | null => {
         if (kind === "") return null;
         if (kind === "Libur") return { kind: "DAY_OFF", shift_code: null };
         if (kind === "Ikut Pola Kerja") return { kind: "FOLLOW_PATTERN", shift_code: null };
-        if (kind === "WFO" || kind === "WFA") return { kind: "WORK_MODE", shift_code: null, work_mode: kind };
+        // The area belongs to WFA only and is optional (BR49): WFO never carries one, even after the user chose an area and changed the mode.
+        if (kind === "WFA") return { kind: "WORK_MODE", shift_code: null, work_mode: "WFA", ...(areaId !== "" ? { wfa_area_id: areaId } : {}) };
+        if (kind === "WFO") return { kind: "WORK_MODE", shift_code: null, work_mode: "WFO" };
         return { kind: "SHIFT", shift_code: kind };
     };
     const value = toValue();
@@ -136,6 +139,7 @@ function CorrectionDialog({ board, dates }: { board: ResponseScheduleBoardDTO; d
         setEmployeeId("");
         setDate("");
         setKind("");
+        setAreaId("");
         setReason("");
     };
     return (
@@ -203,6 +207,20 @@ function CorrectionDialog({ board, dates }: { board: ResponseScheduleBoardDTO; d
                         ))}
                     </SelectContent>
                 </Select>
+                {kind === "WFA" && board.wfa_areas.length > 0 && (
+                    <Select value={areaId} onValueChange={setAreaId}>
+                        <SelectTrigger aria-label="Area WFA">
+                            <SelectValue placeholder="Area WFA (opsional)" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {board.wfa_areas.map((area) => (
+                                <SelectItem key={area.id} value={area.id}>
+                                    {area.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                )}
                 <Textarea aria-label="Alasan perubahan" value={reason} maxLength={500} onChange={(event) => setReason(event.target.value)} />
             </ConfirmDialog>
         </>

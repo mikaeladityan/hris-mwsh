@@ -70,6 +70,16 @@ export function useScheduleCycle(id: string | undefined) {
     return useQuery({ ...options, queryFn: id && user && has(PERMISSIONS.schedule.read) ? options.queryFn : skipToken });
 }
 
+/**
+ * The own primary placement location and the earliest valid date (BR55): the lookup without a company, so it answers the data of the
+ * own placement. Waits only for the account (a lookup has no key).
+ */
+export function useScheduleOwnLocation(enabled = true) {
+    const user = useAtomValue(currentUserAtom);
+    const options = scheduleQueries.startDate(user?.id ?? "", {});
+    return useQuery({ ...options, queryFn: enabled && user ? options.queryFn : skipToken });
+}
+
 /** The Settings defaults of "Atur Jam Kerja" (AC125). Never fetches without `schedule:manage`. */
 export function useSchedulePatternDefaults() {
     const user = useAtomValue(currentUserAtom);

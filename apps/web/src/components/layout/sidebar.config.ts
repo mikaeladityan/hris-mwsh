@@ -77,7 +77,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     items: [
       { title: "Pola Kerja", url: "/schedule/patterns", icon: CalendarClock, perm: PERMISSIONS.schedule.read },
       { title: "Penetapan Pola", url: "/schedule/assignments", icon: CalendarRange, perm: PERMISSIONS.schedule.read },
-      { title: "Jadwal Mingguan", url: "/schedule/rosters", icon: CalendarDays, perm: PERMISSIONS.schedule.read },
+      // The entry route sends a manager to the grid of the own location and everyone else to the list (BR55); the item stays active on every roster page.
+      { title: "Jadwal Mingguan", url: "/schedule/rosters/entry", match: ["/schedule/rosters"], icon: CalendarDays, perm: PERMISSIONS.schedule.read },
       { title: "Siklus", url: "/schedule/cycles", icon: Repeat, perm: PERMISSIONS.schedule.read },
     ],
   },

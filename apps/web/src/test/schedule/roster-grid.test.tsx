@@ -287,6 +287,33 @@ describe("the save and the findings", () => {
         expect(cell(ANA, "2026-12-21").textContent).toBe("Libur");
     });
 
+    it("a 422 ATTENDANCE_EXISTS shows the Alert, marks the cell that the body names, and keeps the local cells (AC69)", async () => {
+        mocks.mutateAsync.mockRejectedValueOnce({ status: 422, body: { code: "ATTENDANCE_EXISTS", details: [{ employee_id: ANA, work_date: "2026-12-22" }] } });
+        renderBoard();
+        fireEvent.click(chip("Libur"));
+        fireEvent.click(cell(ANA, "2026-12-22"));
+        fireEvent.click(cell(ANA, "2026-12-23"));
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Konsep" }));
+
+        expect((await screen.findByRole("alert")).textContent).toContain("Tanggal ini sudah punya absensi dan tidak dapat diubah.");
+        expect(cell(ANA, "2026-12-22").getAttribute("aria-label")).toContain("sudah punya absensi");
+        expect(cell(ANA, "2026-12-23").getAttribute("aria-label")).not.toContain("absensi");
+        expect(cell(ANA, "2026-12-22").textContent).toBe("Libur");
+        expect(mocks.refetch).not.toHaveBeenCalled();
+    });
+
+    it("an ATTENDANCE_EXISTS body with no cell list still shows the Alert", async () => {
+        mocks.mutateAsync.mockRejectedValueOnce({ status: 422, body: { code: "ATTENDANCE_EXISTS" } });
+        renderBoard();
+        fireEvent.click(chip("Libur"));
+        fireEvent.click(cell(ANA, "2026-12-22"));
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Konsep" }));
+
+        expect((await screen.findByRole("alert")).textContent).toContain("sudah punya absensi");
+    });
+
     it("lists the findings in two groups and marks the cell (AC109)", () => {
         mocks.board = boardOf({
             findings: [

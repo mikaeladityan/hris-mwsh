@@ -59,7 +59,7 @@ describe("shared navigation visibility", () => {
         const { result } = setup(user([], extra));
         expect(result.current.accountItems.map(item => item.url)).toContain("/settings");
         expect(sidebarUrls(result)).toEqual(["/", "/employee", "/organization/contracts/expiring",
-            "/schedule/patterns", "/schedule/assignments", "/schedule/rosters", "/user", "/settings",
+            "/schedule/patterns", "/schedule/assignments", "/schedule/rosters/entry", "/schedule/cycles", "/user", "/settings",
             "/master-data/companies", "/master-data/assignment-types", "/master-data/contract-types", "/system-settings", "/activity-log"]);
     });
 });
