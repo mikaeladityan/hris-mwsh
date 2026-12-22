@@ -89,7 +89,7 @@ Detection rules:
 1. The current branch prefix wins. On `bugfix/x`, the job is `bugfix`; do not ask again.
 2. Otherwise classify the request with the table. If two jobs fit, ask with both as options.
 3. State one line before any edit, and let the user correct it:
-   `Job: bugfix · Branch: bugfix/po-total-rounding · Entry: bug-fix · Reviewer: codex:<model>`.
+   `Job: bugfix · Branch: bugfix/leave-balance-rounding · Entry: bug-fix · Reviewer: codex:<model>`.
 4. The tier, not the job, decides the roster: every job on Standard or Full runs
    `start-feature` step 4. Escalation: a `bugfix` or `refactor` that hits a Standard or Full
    trigger changes its tier, not its branch. Before the next edit, run `start-feature` step 4

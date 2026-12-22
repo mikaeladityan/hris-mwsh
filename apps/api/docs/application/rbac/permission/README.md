@@ -94,7 +94,7 @@ export type ResponsePermissionDTO = z.infer<typeof ResponsePermissionSchema>;
   data: Array<{
     key:         string;  // e.g. "user:read"
     description: string;  // e.g. "Lihat data akun"
-    module:      string;  // e.g. "INVENTORY"
+    module:      string;  // e.g. "USER"
   }>
 }
 ```

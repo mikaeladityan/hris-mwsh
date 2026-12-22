@@ -258,7 +258,7 @@ describe("printTableReportInHost", () => {
     });
 });
 
-describe("printHtmlInHost (wo-single-approval AC47)", () => {
+describe("printHtmlInHost (print host rule)", () => {
     let open: ReturnType<typeof vi.spyOn>;
     beforeEach(() => {
         vi.useFakeTimers();
