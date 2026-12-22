@@ -67,6 +67,18 @@ export const scheduleEmployeeLookupFn = createServerFn({ method: "GET" })
   .validator(apiInput<"/api/app/schedule/lookups/employees", "get">())
   .handler(({ data, context }) => bffCall(context, "/api/app/schedule/lookups/employees", "get", data));
 
+/** The earliest start date of a new pattern or assignment of a company (BR57, AC125). A lookup: it needs no key. */
+export const scheduleStartDateFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/schedule/lookups/start-date", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/schedule/lookups/start-date", "get", data));
+
+/** The Settings defaults of "Atur Jam Kerja" (BR59, AC125). The key is `schedule:manage`: the form needs no `settings:read`. */
+export const schedulePatternDefaultsFn = createServerFn({ method: "GET" })
+  .middleware([requireSessionMiddleware])
+  .validator(apiInput<"/api/app/schedule/lookups/pattern-defaults", "get">())
+  .handler(({ data, context }) => bffCall(context, "/api/app/schedule/lookups/pattern-defaults", "get", data));
+
 // ── Rosters ───────────────────────────────────────────────────────────────────
 export const scheduleRosterListFn = createServerFn({ method: "GET" })
   .middleware([requireSessionMiddleware])

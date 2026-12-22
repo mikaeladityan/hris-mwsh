@@ -3,6 +3,7 @@ import type {
     QueryMeScheduleDTO,
     QueryScheduleAssignmentListDTO,
     QueryScheduleEmployeeLookupDTO,
+    QueryScheduleStartDateDTO,
     QuerySchedulePatternListDTO,
     QueryScheduleRosterCandidateDTO,
     QueryScheduleRosterDetailDTO,
@@ -48,6 +49,18 @@ export const scheduleQueries = {
             queryKey: [...SCHEDULE_KEY, accountScope, "employee-lookup", params] as const,
             queryFn: () => scheduleService.lookupEmployees(params),
             staleTime: SCHEDULE_LIST_STALE_TIME,
+        }),
+    patternDefaults: (accountScope: string) =>
+        queryOptions({
+            queryKey: [...SCHEDULE_KEY, accountScope, "pattern-defaults"] as const,
+            queryFn: () => scheduleService.lookupPatternDefaults(),
+            staleTime: SCHEDULE_LIST_STALE_TIME,
+        }),
+    startDate: (accountScope: string, params: QueryScheduleStartDateDTO) =>
+        queryOptions({
+            queryKey: [...SCHEDULE_KEY, accountScope, "start-date", params] as const,
+            queryFn: () => scheduleService.lookupStartDate(params),
+            staleTime: 0,
         }),
     rosters: (accountScope: string, params: QueryScheduleRosterListDTO) =>
         queryOptions({

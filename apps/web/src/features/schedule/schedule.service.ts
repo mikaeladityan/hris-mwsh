@@ -3,6 +3,9 @@ import type {
     QueryMeScheduleDTO,
     QueryScheduleAssignmentListDTO,
     QueryScheduleEmployeeLookupDTO,
+    QueryScheduleStartDateDTO,
+    ResponseScheduleStartDateDTO,
+    ResponseSchedulePatternDefaultsDTO,
     QuerySchedulePatternListDTO,
     QueryScheduleRosterCandidateDTO,
     QueryScheduleRosterDetailDTO,
@@ -44,6 +47,8 @@ import {
     scheduleBulkFillFn,
     scheduleCopyPreviousFn,
     scheduleEmployeeLookupFn,
+    scheduleStartDateFn,
+    schedulePatternDefaultsFn,
     scheduleEntriesSaveFn,
     scheduleMineFn,
     schedulePatternCreateFn,
@@ -110,6 +115,12 @@ export const cancelAssignment = async (id: string, body: RequestScheduleAssignme
 
 export const lookupEmployees = async (query: QueryScheduleEmployeeLookupDTO): Promise<ResponseScheduleEmployeeLookupListDTO> =>
     unwrapBff(await scheduleEmployeeLookupFn({ data: { query } }));
+
+export const lookupStartDate = async (query: QueryScheduleStartDateDTO): Promise<ResponseScheduleStartDateDTO> =>
+    unwrapBff(await scheduleStartDateFn({ data: { query } }));
+
+export const lookupPatternDefaults = async (): Promise<ResponseSchedulePatternDefaultsDTO> =>
+    unwrapBff(await schedulePatternDefaultsFn({ data: {} }));
 
 // ── Rosters ───────────────────────────────────────────────────────────────────
 export const listRosters = async (query: QueryScheduleRosterListDTO = {}): Promise<ResponseScheduleRosterListDTO> =>

@@ -52,6 +52,21 @@ export function useScheduleAssignments(params: QueryScheduleAssignmentListDTO) {
     return useQuery({ ...options, queryFn: user && has(PERMISSIONS.schedule.read) ? options.queryFn : skipToken });
 }
 
+/** The Settings defaults of "Atur Jam Kerja" (AC125). Never fetches without `schedule:manage`. */
+export function useSchedulePatternDefaults() {
+    const user = useAtomValue(currentUserAtom);
+    const { has } = usePermissions();
+    const options = scheduleQueries.patternDefaults(user?.id ?? "");
+    return useQuery({ ...options, queryFn: user && has(PERMISSIONS.schedule.manage) ? options.queryFn : skipToken });
+}
+
+/** The earliest start date of a company (AC125). It is a lookup without a key, so it waits only for the account and a company id. */
+export function useScheduleStartDate(companyId: string | undefined) {
+    const user = useAtomValue(currentUserAtom);
+    const options = scheduleQueries.startDate(user?.id ?? "", { company_id: companyId ?? "" });
+    return useQuery({ ...options, queryFn: companyId && user ? options.queryFn : skipToken });
+}
+
 /** The employee picker of an assignment. Never fetches without `schedule:manage`. */
 export function useScheduleEmployeeLookup(params: QueryScheduleEmployeeLookupDTO, enabled = true) {
     const user = useAtomValue(currentUserAtom);
