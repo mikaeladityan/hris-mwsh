@@ -78,13 +78,12 @@ export const ScheduleShiftBaseSchema = z
   })
   .strict();
 // AC3: a shift ends after it starts, or it ends the next day and then ends before it starts.
-export const ScheduleShiftSchema = ScheduleShiftBaseSchema.refine(
-  (value) =>
-    value.ends_next_day
-      ? minutesOfDay(value.end_time) < minutesOfDay(value.start_time)
-      : minutesOfDay(value.end_time) > minutesOfDay(value.start_time),
-  { message: "Jam selesai harus setelah jam mulai, atau centang selesai hari berikutnya", path: ["end_time"] },
-);
+const SHIFT_TIMES_MESSAGE = "Jam selesai harus setelah jam mulai, atau centang selesai hari berikutnya";
+const shiftTimesValid = (shift: { start_time: string; end_time: string; ends_next_day: boolean }): boolean =>
+  shift.ends_next_day
+    ? minutesOfDay(shift.end_time) < minutesOfDay(shift.start_time)
+    : minutesOfDay(shift.end_time) > minutesOfDay(shift.start_time);
+export const ScheduleShiftSchema = ScheduleShiftBaseSchema.refine(shiftTimesValid, { message: SHIFT_TIMES_MESSAGE, path: ["end_time"] });
 export type ScheduleShiftFormValues = z.input<typeof ScheduleShiftSchema>;
 export const toScheduleShift = (values: z.output<typeof ScheduleShiftSchema>) =>
   ({
@@ -120,6 +119,10 @@ const versionContentIssues = (
   }
   if (type === "SHIFT") {
     if (!value.shifts || value.shifts.length === 0) ctx.addIssue({ code: "custom", path: ["shifts"], message: "Tambah minimal satu shift" });
+    // AC3: the array holds the unrefined shift, so the shift time rule runs here with the path of the row.
+    value.shifts?.forEach((shift, index) => {
+      if (!shiftTimesValid(shift)) ctx.addIssue({ code: "custom", path: ["shifts", index, "end_time"], message: SHIFT_TIMES_MESSAGE });
+    });
     return;
   }
   if (!value.days || value.days.length !== 7) {
