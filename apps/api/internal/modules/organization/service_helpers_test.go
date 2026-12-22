@@ -117,7 +117,8 @@ func newEnvAt(t *testing.T, today string, policy fakePolicy) *env {
 	t.Helper()
 	pool := dbtest.Pool(t)
 	dbtest.ResetAccessData(t, pool)
-	mustExec(t, pool, `TRUNCATE employees CASCADE`)
+	mustExec(t, pool, `TRUNCATE employees CASCADE`) // also empties employee_contracts
+	mustExec(t, pool, `DELETE FROM contract_types`)
 	mustExec(t, pool, `DELETE FROM locations`)
 	mustExec(t, pool, `DELETE FROM companies`)
 	// Division and position ids are GUIDs: the response validator checks the spec pattern. The fixtures of

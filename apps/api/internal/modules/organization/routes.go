@@ -30,4 +30,5 @@ func Register(mux *http.ServeMux, d deps.Deps, policy placement.Policy) {
 	route("GET "+basePath+"/employees/{id}/assignments", h.listAssignments, read)
 	route("POST "+basePath+"/employees/{id}/assignments", h.createAssignment, manage)
 	route("POST "+basePath+"/assignments/{id}/cancel", h.cancelAssignment, manage)
+	registerContractTypeRoutes(mux, d, h)
 }

@@ -35,6 +35,31 @@ func (q *Queries) CancelAssignment(ctx context.Context, arg CancelAssignmentPara
 	return result.RowsAffected(), nil
 }
 
+const countLookupContractTypes = `-- name: CountLookupContractTypes :one
+SELECT count(*)::int AS total
+FROM contract_types
+WHERE $1::text IS NULL OR strpos(lower(name), lower($1::text)) > 0
+`
+
+func (q *Queries) CountLookupContractTypes(ctx context.Context, search pgtype.Text) (int32, error) {
+	row := q.db.QueryRow(ctx, countLookupContractTypes, search)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const deleteContractType = `-- name: DeleteContractType :one
+DELETE FROM contract_types WHERE id = $1::text RETURNING name
+`
+
+// A type that a contract references is refused by the RESTRICT foreign key (BR16).
+func (q *Queries) DeleteContractType(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, deleteContractType, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const getAssignmentOwner = `-- name: GetAssignmentOwner :one
 SELECT a.id, a.employee_id, e.company_id, e.employee_number, (a.cancelled_at IS NOT NULL)::boolean AS cancelled
 FROM employee_assignments a
@@ -110,6 +135,45 @@ func (q *Queries) GetOrganizationRequest(ctx context.Context, arg GetOrganizatio
 	return i, err
 }
 
+const insertContractType = `-- name: InsertContractType :one
+INSERT INTO contract_types (name, category, default_months, updated_at, updated_by)
+VALUES ($1, $2, $3, now(), $4)
+RETURNING id, name, category, default_months, active
+`
+
+type InsertContractTypeParams struct {
+	Name          string
+	Category      string
+	DefaultMonths pgtype.Int4
+	UpdatedBy     pgtype.Text
+}
+
+type InsertContractTypeRow struct {
+	ID            string
+	Name          string
+	Category      string
+	DefaultMonths pgtype.Int4
+	Active        bool
+}
+
+func (q *Queries) InsertContractType(ctx context.Context, arg InsertContractTypeParams) (InsertContractTypeRow, error) {
+	row := q.db.QueryRow(ctx, insertContractType,
+		arg.Name,
+		arg.Category,
+		arg.DefaultMonths,
+		arg.UpdatedBy,
+	)
+	var i InsertContractTypeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Category,
+		&i.DefaultMonths,
+		&i.Active,
+	)
+	return i, err
+}
+
 const insertOrganizationRequest = `-- name: InsertOrganizationRequest :exec
 INSERT INTO organization_requests (actor_account_id, idempotency_key, request_hash, result_type, result_id)
 VALUES ($1, $2, $3, $4, $5)
@@ -142,6 +206,57 @@ SELECT id FROM employees WHERE id = $1::text FOR UPDATE
 func (q *Queries) LockEmployeeRow(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, lockEmployeeRow, id)
 	return err
+}
+
+const lookupContractTypes = `-- name: LookupContractTypes :many
+
+SELECT id, name, category, default_months, active
+FROM contract_types
+WHERE $1::text IS NULL OR strpos(lower(name), lower($1::text)) > 0
+ORDER BY lower(name) ASC, id ASC
+LIMIT $3::int OFFSET $2::int
+`
+
+type LookupContractTypesParams struct {
+	Search    pgtype.Text
+	RowOffset int32
+	RowLimit  int32
+}
+
+type LookupContractTypesRow struct {
+	ID            string
+	Name          string
+	Category      string
+	DefaultMonths pgtype.Int4
+	Active        bool
+}
+
+// ── contract types (BR16, BR24) ───────────────────────────────────────────────
+// All types, active and inactive. Only the five lookup fields leave the query (BR24).
+func (q *Queries) LookupContractTypes(ctx context.Context, arg LookupContractTypesParams) ([]LookupContractTypesRow, error) {
+	rows, err := q.db.Query(ctx, lookupContractTypes, arg.Search, arg.RowOffset, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupContractTypesRow{}
+	for rows.Next() {
+		var i LookupContractTypesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Category,
+			&i.DefaultMonths,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const selectAssignments = `-- name: SelectAssignments :many
@@ -284,4 +399,57 @@ type TakeRequestLockParams struct {
 func (q *Queries) TakeRequestLock(ctx context.Context, arg TakeRequestLockParams) error {
 	_, err := q.db.Exec(ctx, takeRequestLock, arg.Namespace, arg.RequestKey)
 	return err
+}
+
+const updateContractType = `-- name: UpdateContractType :one
+UPDATE contract_types
+SET name = COALESCE($1::text, name),
+    category = COALESCE($2::text, category),
+    default_months = CASE WHEN $3::boolean THEN $4::int ELSE default_months END,
+    active = COALESCE($5::boolean, active),
+    updated_at = now(),
+    updated_by = $6::text
+WHERE id = $7::text
+RETURNING id, name, category, default_months, active
+`
+
+type UpdateContractTypeParams struct {
+	Name             pgtype.Text
+	Category         pgtype.Text
+	SetDefaultMonths bool
+	DefaultMonths    pgtype.Int4
+	Active           pgtype.Bool
+	UpdatedBy        string
+	ID               string
+}
+
+type UpdateContractTypeRow struct {
+	ID            string
+	Name          string
+	Category      string
+	DefaultMonths pgtype.Int4
+	Active        bool
+}
+
+// A partial update. default_months may be set to NULL on purpose, so a flag says whether the request sent it.
+// A category change of a used type is refused by the composite foreign key (ON UPDATE RESTRICT, BR16).
+func (q *Queries) UpdateContractType(ctx context.Context, arg UpdateContractTypeParams) (UpdateContractTypeRow, error) {
+	row := q.db.QueryRow(ctx, updateContractType,
+		arg.Name,
+		arg.Category,
+		arg.SetDefaultMonths,
+		arg.DefaultMonths,
+		arg.Active,
+		arg.UpdatedBy,
+		arg.ID,
+	)
+	var i UpdateContractTypeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Category,
+		&i.DefaultMonths,
+		&i.Active,
+	)
+	return i, err
 }

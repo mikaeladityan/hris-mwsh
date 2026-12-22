@@ -86,3 +86,40 @@ SET cancelled_at = now(),
     cancelled_by_account_id = @cancelled_by_account_id::text,
     updated_at = now()
 WHERE id = @id::text AND cancelled_at IS NULL;
+
+-- ── contract types (BR16, BR24) ───────────────────────────────────────────────
+
+-- name: LookupContractTypes :many
+-- All types, active and inactive. Only the five lookup fields leave the query (BR24).
+SELECT id, name, category, default_months, active
+FROM contract_types
+WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0
+ORDER BY lower(name) ASC, id ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountLookupContractTypes :one
+SELECT count(*)::int AS total
+FROM contract_types
+WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0;
+
+-- name: InsertContractType :one
+INSERT INTO contract_types (name, category, default_months, updated_at, updated_by)
+VALUES (@name, @category, sqlc.narg(default_months), now(), @updated_by)
+RETURNING id, name, category, default_months, active;
+
+-- name: UpdateContractType :one
+-- A partial update. default_months may be set to NULL on purpose, so a flag says whether the request sent it.
+-- A category change of a used type is refused by the composite foreign key (ON UPDATE RESTRICT, BR16).
+UPDATE contract_types
+SET name = COALESCE(sqlc.narg(name)::text, name),
+    category = COALESCE(sqlc.narg(category)::text, category),
+    default_months = CASE WHEN @set_default_months::boolean THEN sqlc.narg(default_months)::int ELSE default_months END,
+    active = COALESCE(sqlc.narg(active)::boolean, active),
+    updated_at = now(),
+    updated_by = @updated_by::text
+WHERE id = @id::text
+RETURNING id, name, category, default_months, active;
+
+-- name: DeleteContractType :one
+-- A type that a contract references is refused by the RESTRICT foreign key (BR16).
+DELETE FROM contract_types WHERE id = @id::text RETURNING name;
