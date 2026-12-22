@@ -253,7 +253,8 @@ SELECT n.id AS notification_id, s.id AS subscription_id
 FROM notifications n
 JOIN push_subscriptions s ON s.account_id = n.account_id
 WHERE n.id = ANY(sqlc.arg(notification_ids)::text[])
-ORDER BY n.id, s.id;
+ORDER BY n.id, s.id
+LIMIT sqlc.arg(max_rows)::bigint;
 
 -- name: GetPushSendRow :one
 -- BR38, AC74: the send job reads the notification and the subscription in one statement and joins them on

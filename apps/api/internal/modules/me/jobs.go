@@ -48,9 +48,17 @@ func (w *PushFanoutWorker) Work(ctx context.Context, job *river.Job[notify.Fanou
 	if len(ids) == 0 {
 		return river.JobCancel(errors.New("me: push fan-out payload has no notification id"))
 	}
-	targets, err := store.New(w.pool).ListPushTargets(ctx, ids)
+	if len(ids) > notify.MaxFanoutNotifications {
+		return river.JobCancel(fmt.Errorf("me: push fan-out names %d notifications, the most is %d", len(ids), notify.MaxFanoutNotifications))
+	}
+	// The cap of devices for each account bounds the rows (S22): no job reads more than this many.
+	limit := len(ids) * maxPushDevices
+	targets, err := store.New(w.pool).ListPushTargets(ctx, store.ListPushTargetsParams{NotificationIds: ids, MaxRows: int64(limit)})
 	if err != nil {
 		return fmt.Errorf("me: list push targets: %w", err)
+	}
+	if len(targets) == limit {
+		w.log.WarnContext(ctx, "push fan-out reached its row bound", "notifications", len(ids), "bound", limit)
 	}
 	if len(targets) == 0 {
 		w.log.InfoContext(ctx, "push fan-out: no subscription", "notifications", len(ids))

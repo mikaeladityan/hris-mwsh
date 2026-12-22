@@ -45,6 +45,11 @@ var liveStates = []rivertype.JobState{
 	rivertype.JobStateRetryable, rivertype.JobStateScheduled,
 }
 
+// MaxFanoutNotifications is the most notification ids that one fan-out job names (S22). The cap of
+// subscriptions for each account bounds the rows that the job reads. InsertAndPush splits a larger write
+// into several jobs, and the worker cancels a job that names more.
+const MaxFanoutNotifications = 100
+
 // FanoutArgs is the payload of the fan-out job: the ids of the new notification rows. Ids only (J04).
 type FanoutArgs struct {
 	NotificationIDs []string `json:"notification_ids"`
@@ -103,8 +108,13 @@ func (p *Pusher) InsertAndPush(ctx context.Context, tx pgx.Tx, today time.Time, 
 	if err != nil || !listed {
 		return err
 	}
-	if _, err := p.Jobs.InsertTx(ctx, tx, FanoutArgs{NotificationIDs: ids}, nil); err != nil {
-		return fmt.Errorf("notify: insert the push fan-out job: %w", err)
+	// One job names at most MaxFanoutNotifications rows, so a job reads a bounded number of subscriptions (S22).
+	var params []river.InsertManyParams
+	for chunk := range slices.Chunk(ids, MaxFanoutNotifications) {
+		params = append(params, river.InsertManyParams{Args: FanoutArgs{NotificationIDs: chunk}})
+	}
+	if _, err := p.Jobs.InsertManyTx(ctx, tx, params); err != nil {
+		return fmt.Errorf("notify: insert the push fan-out jobs: %w", err)
 	}
 	return nil
 }

@@ -729,7 +729,13 @@ FROM notifications n
 JOIN push_subscriptions s ON s.account_id = n.account_id
 WHERE n.id = ANY($1::text[])
 ORDER BY n.id, s.id
+LIMIT $2::bigint
 `
+
+type ListPushTargetsParams struct {
+	NotificationIds []string
+	MaxRows         int64
+}
 
 type ListPushTargetsRow struct {
 	NotificationID string
@@ -738,8 +744,8 @@ type ListPushTargetsRow struct {
 
 // BR34: one row for each subscription of the account of each notification, in one statement (no N+1). The
 // fan-out job turns each row into one send job. The join on account_id is the owner rule of BR38.
-func (q *Queries) ListPushTargets(ctx context.Context, notificationIds []string) ([]ListPushTargetsRow, error) {
-	rows, err := q.db.Query(ctx, listPushTargets, notificationIds)
+func (q *Queries) ListPushTargets(ctx context.Context, arg ListPushTargetsParams) ([]ListPushTargetsRow, error) {
+	rows, err := q.db.Query(ctx, listPushTargets, arg.NotificationIds, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}

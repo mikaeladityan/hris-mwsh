@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -250,6 +251,42 @@ func TestPushFanoutCancelsAnEmptyPayload(t *testing.T) {
 
 	if !isCancel(err) {
 		t.Fatalf("err = %v, want a cancel (J06)", err)
+	}
+}
+
+// S22, D10: the fan-out query reads at most len(ids) times the device cap. An account with more rows than the
+// cap (rows from before a lower cap) gets the first rows only, and the job logs that it reached the bound.
+func TestPushFanoutReadsNoMoreThanTheBound(t *testing.T) { // S22
+	p := newPushJobEnv(t, &fakeSender{}, "3600", "")
+	p.account("fl")
+	seedNotification(t, p.env, "n-fl", "fl", "T", "M", 0)
+	for i := 0; i < maxPushDevices+2; i++ {
+		seedSubscription(t, p.env, "fl", fmt.Sprintf("https://push.example.test/send/fl%d", i), currentKeyID(t))
+	}
+
+	if err := newFanout(t, p.env).Work(context.Background(),
+		&river.Job[notify.FanoutArgs]{JobRow: &rivertype.JobRow{ID: 1}, Args: notify.FanoutArgs{NotificationIDs: []string{"n-fl"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := len(sendJobPairs(t, p.env)); got != maxPushDevices {
+		t.Fatalf("send jobs = %d, want the bound %d (1 notification times the cap)", got, maxPushDevices)
+	}
+}
+
+// J06: a fan-out payload with more ids than the cap is cancelled before any read.
+func TestPushFanoutCancelsAPayloadAboveTheCap(t *testing.T) {
+	p := newPushJobEnv(t, &fakeSender{}, "3600", "")
+	ids := make([]string, notify.MaxFanoutNotifications+1)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("n-%d", i)
+	}
+
+	err := newFanout(t, p.env).Work(context.Background(),
+		&river.Job[notify.FanoutArgs]{JobRow: &rivertype.JobRow{ID: 1}, Args: notify.FanoutArgs{NotificationIDs: ids}})
+
+	if !isCancel(err) {
+		t.Fatalf("err = %v, want a cancel", err)
 	}
 }
 
