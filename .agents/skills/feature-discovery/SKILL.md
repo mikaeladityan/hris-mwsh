@@ -85,8 +85,9 @@ Write the example map (Example Mapping):
 - **Example:** one concrete case per rule in Given/When/Then → one `ACn` row that names its
   `BRn`. Add a negative example for each rule that rejects something. QA runs these rows as
   black-box cases. Before Ready, compute every number in an example against its rule; a wrong
-  example becomes a wrong test. Plan a 429 acceptance case as QA black box; rateLimiter skips every request under NODE_ENV=test (L190).
-  Before an AC names a status code for an existing field, read the route `validate(...)` status for it (L292).
+  example becomes a wrong test. Plan a 429 acceptance case as QA black box; `middleware.RateLimit` is off under NODE_ENV=test (L190).
+  Before an AC names a status code for an existing field, read the status that the route's request validator answers for it
+  (`apps/api/internal/platform/httpx/middleware/validator.go`, L292).
   Check each example setup against the unique keys of its table (L313).
   Check each example setup against the state guards of the code before Ready (L528).
   Check a float sum example in every addition order (L313).

@@ -7,7 +7,7 @@ Each check finds a caller, test, or file that needs an owner row. Each line name
 
 - Before extending a shared constant object or a request converter, find its exact-object assertions. List each affected test file (L148).
 - Before adding a named DB constraint, find exact-list assertions of constraint names. List each test file (L148).
-- Before adding a golden fixture set, list `golden-fixtures.arch.test.ts` and its exact folder list in the task files (L148).
+- Before adding a golden fixture set, list its `testdata/golden/` folder and its Go runner test in the task files (L148).
 - Before a lock adds a column field to a read schema, add it to every `*_REPORT_COLUMN_KEYS` list
   that names those columns (L438).
 
