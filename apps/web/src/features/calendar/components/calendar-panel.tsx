@@ -1,17 +1,12 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState } from "react";
 import { useForm, type FieldValues, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
-import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useLookupCompanies } from "@/features/settings/lookup/use.lookup";
-import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { ApiClientError, apiErrorCode } from "@/lib/api-error";
 import type { ResponseCalendarListItemDTO } from "@/lib/contract-types";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -27,6 +22,7 @@ import {
 } from "@hris/shared/calendar/calendar.schema";
 import { CALENDAR_IN_USE_MESSAGE, DEFAULT_EXISTS_MESSAGE, NAME_TAKEN_MESSAGE } from "../calendar.labels";
 import { useFormCalendar } from "../use.calendar";
+import { PanelFrame } from "./panel-frame";
 
 type Props = {
     open: boolean;
@@ -48,64 +44,6 @@ export function CalendarPanel({ open, mode, calendar, onClose }: Props) {
                 {open && mode === "edit" && calendar && <EditBody key={calendar.id} calendar={calendar} onClose={onClose} />}
             </SheetContent>
         </Sheet>
-    );
-}
-
-interface FrameProps<TValues extends FieldValues> {
-    title: string;
-    description: string;
-    form: UseFormReturn<TValues>;
-    onSubmit: (event: FormEvent) => void;
-    submitLabel: string;
-    pending: boolean;
-    /** Edit keeps Simpan off until a field changes. */
-    submitDisabled?: boolean;
-    formMessage: string | null;
-    onClose: () => void;
-    children: ReactNode;
-}
-
-/** Header, fields area, footer, and the "Buang perubahan?" guard (DS-O05) that both bodies share. */
-function PanelFrame<TValues extends FieldValues>({
-    title, description, form, onSubmit, submitLabel, pending, submitDisabled = false, formMessage, onClose, children,
-}: FrameProps<TValues>) {
-    const guard = usePanelGuard({ dirty: form.formState.isDirty, onClose });
-    return (
-        <>
-            <SheetHeader className="border-b border-border p-4 pr-12">
-                <SheetTitle className="text-base font-bold text-foreground">{title}</SheetTitle>
-                <SheetDescription className="text-xs">{description}</SheetDescription>
-            </SheetHeader>
-            <Form methods={form} onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-                <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-                    {formMessage && (
-                        <Alert variant="destructive">
-                            <AlertDescription>{formMessage}</AlertDescription>
-                        </Alert>
-                    )}
-                    {children}
-                </div>
-                <SheetFooter className="flex-row justify-end gap-2 border-t border-border p-4">
-                    <Button type="button" variant="outline" onClick={guard.requestClose} disabled={pending}>
-                        Batal
-                    </Button>
-                    <Button type="submit" className="font-bold" disabled={pending || submitDisabled}>
-                        {pending ? "Menyimpan..." : submitLabel}
-                    </Button>
-                </SheetFooter>
-            </Form>
-            {[guard.discard, guard.leave].map((state, index) => (
-                <ConfirmDialog
-                    key={index}
-                    open={state.open}
-                    onOpenChange={state.onOpenChange}
-                    title="Buang perubahan?"
-                    description="Perubahan yang belum disimpan akan hilang."
-                    confirmLabel="Buang"
-                    onConfirm={state.onConfirm}
-                />
-            ))}
-        </>
     );
 }
 

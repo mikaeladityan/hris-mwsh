@@ -15,6 +15,7 @@ import { Route as applicationSystemSettingsRouteRouteImport } from './app/(appli
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationCalendarIndexRouteImport } from './app/(application)/calendar/index'
+import { Route as applicationCalendarIdRouteImport } from './app/(application)/calendar/$id'
 import { Route as applicationEmployeeIndexRouteImport } from './app/(application)/employee/index'
 import { Route as applicationEmployeeNewRouteImport } from './app/(application)/employee/new'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
@@ -74,6 +75,11 @@ const applicationCalendarIndexRoute =
     path: '/calendar/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationCalendarIdRoute = applicationCalendarIdRouteImport.update({
+  id: '/calendar/$id',
+  path: '/calendar/$id',
+  getParentRoute: () => applicationRouteRoute,
+} as any)
 const applicationEmployeeIndexRoute =
   applicationEmployeeIndexRouteImport.update({
     id: '/employee/',
@@ -232,6 +238,7 @@ export interface FileRoutesByFullPath {
   '/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/calendar/$id': typeof applicationCalendarIdRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
@@ -264,6 +271,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/calendar/$id': typeof applicationCalendarIdRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
@@ -299,6 +307,7 @@ export interface FileRoutesById {
   '/(application)/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
+  '/(application)/calendar/$id': typeof applicationCalendarIdRoute
   '/(application)/employee/new': typeof applicationEmployeeNewRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
@@ -334,6 +343,7 @@ export interface FileRouteTypes {
     | '/system-settings'
     | '/login'
     | '/'
+    | '/calendar/$id'
     | '/employee/new'
     | '/api/files/avatar'
     | '/api/files/signature'
@@ -366,6 +376,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/'
+    | '/calendar/$id'
     | '/employee/new'
     | '/api/files/avatar'
     | '/api/files/signature'
@@ -400,6 +411,7 @@ export interface FileRouteTypes {
     | '/(application)/system-settings'
     | '/(auth)/login'
     | '/(application)/'
+    | '/(application)/calendar/$id'
     | '/(application)/employee/new'
     | '/api/files/avatar'
     | '/api/files/signature'
@@ -479,6 +491,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar/'
       preLoaderRoute: typeof applicationCalendarIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/calendar/$id': {
+      id: '/(application)/calendar/$id'
+      path: '/calendar/$id'
+      fullPath: '/calendar/$id'
+      preLoaderRoute: typeof applicationCalendarIdRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/': {
@@ -722,6 +741,7 @@ const applicationSystemSettingsRouteRouteWithChildren =
 interface applicationRouteRouteChildren {
   applicationSystemSettingsRouteRoute: typeof applicationSystemSettingsRouteRouteWithChildren
   applicationIndexRoute: typeof applicationIndexRoute
+  applicationCalendarIdRoute: typeof applicationCalendarIdRoute
   applicationEmployeeNewRoute: typeof applicationEmployeeNewRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
   applicationCalendarIndexRoute: typeof applicationCalendarIndexRoute
@@ -740,6 +760,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSystemSettingsRouteRoute:
     applicationSystemSettingsRouteRouteWithChildren,
   applicationIndexRoute: applicationIndexRoute,
+  applicationCalendarIdRoute: applicationCalendarIdRoute,
   applicationEmployeeNewRoute: applicationEmployeeNewRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
   applicationCalendarIndexRoute: applicationCalendarIndexRoute,
@@ -778,3 +799,4 @@ declare module '@tanstack/react-start' {
     config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }
+

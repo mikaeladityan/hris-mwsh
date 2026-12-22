@@ -12,6 +12,8 @@ export const CALENDAR_ACTIVE_LABELS: Record<"active" | "inactive", string> = { a
 export const CALENDAR_IN_USE_MESSAGE = "Kalender masih dipakai. Lepas lokasi atau pilih kalender default lain dulu.";
 export const NAME_TAKEN_MESSAGE = "Nama kalender sudah dipakai.";
 export const DEFAULT_EXISTS_MESSAGE = "Perusahaan sudah punya kalender default.";
+/** 409 `ASSIGNMENT_OVERLAP` of "Tautkan Lokasi" (C-AC19). */
+export const ASSIGNMENT_OVERLAP_MESSAGE = "Lokasi sudah punya kalender di periode ini.";
 
 export const CALENDAR_EFFECT_LABELS: Record<Schema<"CalendarEffect">, string> = {
     OFF: "Libur",
