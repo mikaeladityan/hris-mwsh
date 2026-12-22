@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -20,27 +22,54 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
-// The d3-F1 measurement (plan T10, flow.md rule 9). It publishes one batch of 500 READY rows over three companies
-// (every fifth row has a manager) through the real worker and records the time and the statements per row.
-// Run it without -race for the timing:
+// The d3-F1 measurement (plan T10 r2, flow.md rule 9, BR52). It publishes one batch of 1,000 READY rows over three
+// companies through the real worker: every fifth row has a manager, every tenth is a resign row, every seventh has no
+// email. A query tracer counts the statements and takes two times: the transaction window (BEGIN to COMMIT) and the
+// whole job (the hash phase included). Run it without -race for the timing:
 //
 //	go test -count=1 -v -run TestImportPublishMeasure ./internal/modules/employee/...
 const (
-	measureRows         = 500
-	measureMaxSeconds   = 30.0
+	measureRows         = 1000
+	measureMaxWindow    = 60.0  // seconds, BEGIN to COMMIT
+	measureMaxJob       = 150.0 // seconds, the whole job
 	measureMaxPerRow    = 40.0
 	measureManagerEvery = 5
+	measureResignEvery  = 10
+	measureNoEmailEvery = 7
 )
 
-// statementCounter counts every statement that the pool sends (a pgx query tracer).
-type statementCounter struct{ n atomic.Int64 }
+// statementCounter counts every statement that the pool sends (a pgx query tracer) and notes when the publish
+// transaction began and committed.
+type statementCounter struct {
+	n                  atomic.Int64
+	mu                 sync.Mutex
+	firstBegin, commit time.Time
+}
 
-func (*statementCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+func (c *statementCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.EqualFold(strings.TrimSpace(data.SQL), "begin") {
+		c.mu.Lock()
+		if c.firstBegin.IsZero() {
+			c.firstBegin = time.Now()
+		}
+		c.mu.Unlock()
+	}
 	return ctx
 }
 
-func (c *statementCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {
+func (c *statementCounter) TraceQueryEnd(_ context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
 	c.n.Add(1)
+	if data.CommandTag.String() == "COMMIT" {
+		c.mu.Lock()
+		c.commit = time.Now()
+		c.mu.Unlock()
+	}
+}
+
+func (c *statementCounter) window() time.Duration {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.commit.Sub(c.firstBegin)
 }
 
 func TestImportPublishMeasure(t *testing.T) {
@@ -78,8 +107,16 @@ func TestImportPublishMeasure(t *testing.T) {
 		if i%measureManagerEvery == 0 {
 			manager = s.managerNumber
 		}
+		var email any = fmt.Sprintf("measure%d@test.local", i)
+		if i%measureNoEmailEvery == 0 {
+			email = nil // the placeholder account (BR43)
+		}
+		join := "2026-12-22"
+		if i%measureResignEvery == 0 {
+			join = "2020-01-01" // a resign row ends INACTIVE (BR46)
+		}
 		cells := [15]any{
-			s.code, fmt.Sprintf("Karyawan Ukur %d", i), nil, fmt.Sprintf("measure%d@test.local", i), "2026-12-22", "1990-05-01", nil,
+			s.code, fmt.Sprintf("Karyawan Ukur %d", i), nil, email, join, "1990-05-01", nil,
 			"081234567890", fmt.Sprintf("pm%d@test.local", i), e.division, e.position, s.locationCode, "TEST_ET", "FULL_WFO", manager,
 		}
 		rows = append(rows, staged{cells: cells, site: s})
@@ -103,6 +140,9 @@ func TestImportPublishMeasure(t *testing.T) {
 			VALUES ($1, $2, 'READY', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
 				$18, $19, $20, $21, $22, $23, $24)`,
 			append([]any{batchID, i + 1}, append(r.cells[:], r.site.company, e.division, e.position, r.site.location, e.employeeType, e.workArrangement, managerID)...)...)
+		if (i+1)%measureResignEvery == 0 {
+			mustExec(t, e.pool, `UPDATE employee_import_rows SET resign_date = '2024-06-30', is_resigned = true WHERE batch_id = $1 AND row_number = $2`, batchID, i+1)
+		}
 	}
 	mustExec(t, e.pool, `ANALYZE employee_import_rows`)
 
@@ -144,12 +184,19 @@ func TestImportPublishMeasure(t *testing.T) {
 		t.Fatalf("batch = %+v, want PUBLISHED with created %d", got, measureRows)
 	}
 
-	line := fmt.Sprintf("T10 MEASURE rows=%d elapsed=%.2fs statements=%d per_row=%.2f (limits: %.0fs, %.0f per row)",
-		measureRows, elapsed.Seconds(), statements, perRow, measureMaxSeconds, measureMaxPerRow)
+	window := counter.window()
+	line := fmt.Sprintf("T10 MEASURE rows=%d window=%.2fs job=%.2fs statements=%d per_row=%.2f (limits: window %.0fs, job %.0fs, %.0f per row)",
+		measureRows, window.Seconds(), elapsed.Seconds(), statements, perRow, measureMaxWindow, measureMaxJob, measureMaxPerRow)
 	t.Log(line)
 	fmt.Println(line)
-	if elapsed.Seconds() > measureMaxSeconds {
-		t.Errorf("elapsed %.2fs is over the limit of %.0fs", elapsed.Seconds(), measureMaxSeconds)
+	if window <= 0 {
+		t.Errorf("the tracer saw no BEGIN and COMMIT of the publish (window %s)", window)
+	}
+	if window.Seconds() > measureMaxWindow {
+		t.Errorf("the transaction window %.2fs is over the limit of %.0fs", window.Seconds(), measureMaxWindow)
+	}
+	if elapsed.Seconds() > measureMaxJob {
+		t.Errorf("the whole job %.2fs is over the limit of %.0fs", elapsed.Seconds(), measureMaxJob)
 	}
 	if perRow > measureMaxPerRow {
 		t.Errorf("%.2f statements per row is over the limit of %.0f", perRow, measureMaxPerRow)
