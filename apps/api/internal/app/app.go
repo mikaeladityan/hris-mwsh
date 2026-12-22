@@ -46,8 +46,23 @@ const (
 	defaultBodyLimit = 1 << 20
 )
 
-// uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go).
-var uploadPaths = []string{"/api/app/me/photo", "/api/app/me/signature"}
+// uploadPaths are the routes with their own multipart limit above defaultBodyLimit (me/routes.go and the
+// import preview routes). Each entry is an exact literal path: DefaultBodyLimit does not match a pattern
+// such as {list} (master-data-import N5, S06, S19).
+var uploadPaths = []string{
+	"/api/app/me/photo", "/api/app/me/signature",
+	// Data Master import previews: the seven settings lists, contract types, divisions, positions.
+	"/api/app/settings/master-data/import/companies/preview",
+	"/api/app/settings/master-data/import/locations/preview",
+	"/api/app/settings/master-data/import/location-types/preview",
+	"/api/app/settings/master-data/import/employee-types/preview",
+	"/api/app/settings/master-data/import/work-arrangements/preview",
+	"/api/app/settings/master-data/import/assignment-types/preview",
+	"/api/app/settings/master-data/import/status-change-reasons/preview",
+	"/api/app/organization/contract-types/import/preview",
+	"/api/app/rbac/divisions/import/preview",
+	"/api/app/rbac/positions/import/preview",
+}
 
 // ProcessDeps is what the process owns: the one pool, the Redis client, the insert-only River client,
 // the object storage, and the parsed environment. NewHandler builds the rest from them.
