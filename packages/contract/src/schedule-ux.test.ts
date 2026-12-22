@@ -199,14 +199,36 @@ describe("schedule UX delta contract (T56)", async () => {
     expect(day.required).not.toContain("week_no");
     expect(day.properties.week_no).toMatchObject({ minimum: 1, maximum: 4 });
     const days = (schemas.RequestSchedulePatternCreate!.properties as Record<string, { maxItems?: number }>).days!;
-    expect(days.maxItems).toBe(28);
+    expect(days.maxItems).toBe(84);
     expect(Object.keys(schemas.SchedulePlannedWork!.properties ?? {})).toContain("cycle_week");
+  });
+
+  test("split shifts: period_no is optional and bounded on every row that holds a period (BR62)", () => {
+    expect(schemas.SchedulePeriodNo).toMatchObject({ type: "integer", minimum: 1, maximum: 3, default: 1 });
+    for (const name of ["ScheduleDay", "ScheduleEntryInput", "ScheduleEntry", "ScheduleCellValue", "ScheduleCycleCell", "ResponseScheduleCycleCell", "SchedulePlannedWork"]) {
+      const schema = schemas[name]!;
+      expect(Object.keys(schema.properties ?? {}), name).toContain(name === "SchedulePlannedWork" ? "occurrence_no" : "period_no");
+      expect(schema.required ?? [], name).not.toContain("period_no");
+      expect(schema.required ?? [], name).not.toContain("occurrence_no");
+    }
+  });
+
+  test("the day of the me route lists the occurrences, at most three (BR62, attendance A11)", () => {
+    const day = schemas.ResponseMeScheduleDay as Schema & { properties: Record<string, { maxItems?: number }> };
+    expect(day.required).not.toContain("occurrences");
+    expect(day.properties.occurrences).toMatchObject({ maxItems: 3 });
+  });
+
+  test("the migration holds the period columns, the keys, and the overlap constraint of the days (BR62)", () => {
+    expect(migration).toContain(`PRIMARY KEY ("version_id", "week_no", "weekday", "period_no")`);
+    expect(migration).toContain(`UNIQUE ("roster_id", "employee_id", "work_date", "period_no")`);
+    expect(migration).toContain(`PRIMARY KEY ("cycle_id", "employee_id", "day_no", "period_no")`);
+    expect(migration).toContain(`EXCLUDE USING gist ("version_id" WITH =, "week_no" WITH =, "weekday" WITH =, "span" WITH &&)`);
   });
 
   test("the migration holds the cycle weeks columns, the week key, and the week check (BR61)", () => {
     expect(migration).toContain(`ADD COLUMN "cycle_weeks" SMALLINT NOT NULL DEFAULT 1`);
     expect(migration).toContain(`ADD COLUMN "cycle_anchor" DATE`);
-    expect(migration).toContain(`PRIMARY KEY ("version_id", "week_no", "weekday")`);
     expect(migration).toContain(`"week_no" <= "cycle_weeks"`);
   });
 

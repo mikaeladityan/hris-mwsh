@@ -17,6 +17,15 @@ export const ScheduleTimeSchema = z
 /** A form time that may stay empty. */
 export const ScheduleOptionalTimeSchema = z.union([z.literal(""), ScheduleTimeSchema]);
 
+/** The bound of the contract for the periods of one date (BR62, split shifts). */
+export const ScheduleMaxPeriods = 3;
+
+export const SchedulePeriodNoSchema = z
+  .number({ message: "Nomor periode harus berupa angka" })
+  .int("Nomor periode tidak valid")
+  .min(1, "Nomor periode minimal 1")
+  .max(ScheduleMaxPeriods, "Maksimal 3 periode dalam satu hari");
+
 export const ScheduleRowVersionSchema = z
   .number({ message: "Versi data harus berupa angka" })
   .int("Versi data tidak valid")

@@ -48,6 +48,8 @@ Lock order: idempotency request, then roster entries by company, then roster by 
 
 ## Reader resolution (BR4 to BR10, BR19)
 
+**Split shifts (BR62).** The resolution below runs for each period. The weekday row read returns 1 to 3 rows of the picked week (BR61), and a roster entry read returns 1 to 3 entries of the date. The answer is a list of occurrences in time order, `occurrence_no` 1 to 3, each with its own window, break, work place, and area. A calendar HALF entry (BR10) is applied to each occurrence, and an occurrence with an empty intersection drops out; a calendar OFF entry (BR8) gives one DAY_OFF answer. A Tempat Kerja entry of period k takes the hours of period k of the pattern day; without it the answer is NO_SCHEDULE_MATCH with the reason NO_HOURS_FOR_MODE. `NextPlannedStart` reads the first occurrence that starts after the instant. **Findings:** OVERLAP reads the windows of every period of every date (also across midnight). MIN_REST measures the rest from the last period of one date to the first period of the next date; two periods of one date have no rest rule. WEEKLY_OFF_COUNT counts a date with a period as a work day. The save checks the overlap of the periods of one date before the findings (422 `PERIOD_OVERLAP`).
+
 ```mermaid
 flowchart TD
   A["employee and date"] --> A2{"inside employment period: join date to exit date, exit date included. Until the column resign_date exists: an INACTIVE employee ends on the local date its status was set (temporary fallback, BR39)"}

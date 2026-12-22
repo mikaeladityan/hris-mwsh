@@ -158,6 +158,15 @@ ScheduleEmployeeRef:
       type: string
 
 # ----- Pattern: days and shifts -----
+SchedulePeriodNo:
+  type: integer
+  minimum: 1
+  maximum: 3
+  default: 1
+  description: >-
+    The number of a work period on one date (BR62, split shifts). A day holds up to 3 periods, numbered in time order
+    and with no overlap. Absent means 1. A day off is one period (1) and has no other. 3 is the bound of the contract.
+
 SchedulePatternCycleWeeks:
   type: integer
   minimum: 1
@@ -204,6 +213,8 @@ ScheduleDay:
       description: >-
         The week of the cycle that this row belongs to (BR61). Absent means 1. It never exceeds the `cycle_weeks`
         of the version (422 `VALIDATION_ERROR`).
+    period_no:
+      $ref: "#/SchedulePeriodNo"
     is_day_off:
       type: boolean
     start_time:
@@ -314,10 +325,11 @@ RequestSchedulePatternCreate:
       $ref: "#/ScheduleDate"
     days:
       type: array
-      maxItems: 28
+      maxItems: 84
       description: >-
-        Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the
-        rows hold no `week_no` or `week_no` 1.
+        At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A
+        working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With
+        `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1.
       items:
         $ref: "#/ScheduleDay"
     cycle_weeks:
@@ -361,10 +373,11 @@ RequestScheduleVersionCreate:
       $ref: "#/ScheduleDate"
     days:
       type: array
-      maxItems: 28
+      maxItems: 84
       description: >-
-        Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the
-        rows hold no `week_no` or `week_no` 1.
+        At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A
+        working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With
+        `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1.
       items:
         $ref: "#/ScheduleDay"
     cycle_weeks:
@@ -397,10 +410,11 @@ RequestScheduleVersionUpdate:
       $ref: "#/ScheduleDate"
     days:
       type: array
-      maxItems: 28
+      maxItems: 84
       description: >-
-        Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the
-        rows hold no `week_no` or `week_no` 1.
+        At least one row for each weekday of each week of the cycle (BR61), so at least `7 × cycle_weeks` rows. A
+        working weekday may hold up to 3 rows, one for each period (BR62, `period_no`), so at most 84 rows. With
+        `cycle_weeks` 1 the rows hold no `week_no` or `week_no` 1.
       items:
         $ref: "#/ScheduleDay"
     cycle_weeks:
@@ -668,7 +682,9 @@ ScheduleCellValue:
   description: >-
     The new value of a cell. `shift_code` is required for SHIFT and null for DAY_OFF, FOLLOW_PATTERN, and WORK_MODE.
     WORK_MODE needs `work_mode` and may hold `wfa_area_id` when the mode is WFA (BR46, BR49); another kind holds
-    neither (422 `VALIDATION_ERROR`).
+    neither (422 `VALIDATION_ERROR`). A SHIFT or WORK_MODE value writes the period `period_no` (BR62; absent means 1)
+    and the other periods of the date stay. DAY_OFF and FOLLOW_PATTERN clear every period of the date and take no
+    `period_no` above 1.
   required: [kind, shift_code]
   additionalProperties: false
   properties:
@@ -681,13 +697,17 @@ ScheduleCellValue:
       oneOf: [{ $ref: "#/ScheduleWorkMode" }, { type: "null" }]
     wfa_area_id:
       oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
+    period_no:
+      $ref: "#/SchedulePeriodNo"
 
 ScheduleEntryInput:
   type: object
   description: >-
     One cell of the roster. `shift_code` null with no `work_mode` is an explicit day off. `shift_code` null with a
     `work_mode` is a Tempat Kerja entry (BR46); `wfa_area_id` is allowed only with WFA (BR49). A shift code together
-    with a mode answers 422 `VALIDATION_ERROR`. A cell "Ikut pola" has no entry (BR37).
+    with a mode answers 422 `VALIDATION_ERROR`. A cell "Ikut pola" has no entry (BR37). Split shifts (BR62): a date may
+    hold up to 3 entries of one employee, one for each period (`period_no`, absent means 1), numbered in time order
+    with no overlap (422 `PERIOD_OVERLAP`). A day off is one entry with period 1 and no other entry on that date.
   required: [employee_id, work_date, shift_code]
   additionalProperties: false
   properties:
@@ -695,6 +715,8 @@ ScheduleEntryInput:
       $ref: "./common.yaml#/Guid"
     work_date:
       $ref: "#/ScheduleDate"
+    period_no:
+      $ref: "#/SchedulePeriodNo"
     shift_code:
       type: [string, "null"]
       maxLength: 20
@@ -707,12 +729,15 @@ ScheduleEntry:
   type: object
   description: >-
     `work_mode` and `wfa_area_id` are absent or null for a shift and a day off. `wfa_area_name` names the area (BR49).
+    `period_no` is the period of the date (BR62; absent means 1); a date with split shifts has one entry for each period.
   required: [employee_id, work_date, shift_id, shift_code, is_day_off]
   properties:
     employee_id:
       $ref: "./common.yaml#/Guid"
     work_date:
       $ref: "#/ScheduleDate"
+    period_no:
+      $ref: "#/SchedulePeriodNo"
     shift_id:
       oneOf: [{ $ref: "./common.yaml#/Guid" }, { type: "null" }]
     shift_code:
@@ -1443,7 +1468,7 @@ ScheduleCycleCell:
   type: object
   description: >-
     One cell of a Siklus. `day_no` counts from 1 over the days of the weeks of the Siklus; a day with no cell means
-    "Ikut Pola Kerja". Exactly one of `shift_code`, `is_day_off` true, and `work_mode` is set (422
+    "Ikut Pola Kerja". A day number holds up to 3 cells, one for each period (`period_no`, BR62; a day off is one cell). Exactly one of `shift_code`, `is_day_off` true, and `work_mode` is set (422
     `VALIDATION_ERROR` otherwise). `wfa_area_id` is allowed only with WFA (BR49). A shift cell holds the code, not
     the id, because a Siklus outlives pattern versions.
   required: [employee_id, day_no, shift_code, is_day_off]
@@ -1455,6 +1480,8 @@ ScheduleCycleCell:
       type: integer
       minimum: 1
       maximum: 364
+    period_no:
+      $ref: "#/SchedulePeriodNo"
     shift_code:
       type: [string, "null"]
       maxLength: 20
@@ -1587,6 +1614,8 @@ ResponseScheduleCycleCell:
     day_no:
       type: integer
       minimum: 1
+    period_no:
+      $ref: "#/SchedulePeriodNo"
     shift_code:
       type: [string, "null"]
     is_day_off:
@@ -1648,7 +1677,8 @@ SchedulePlannedWork:
   description: >-
     The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the
     answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1).
-    It is one occurrence for the work date (A12).
+    It is one occurrence of the work date (BR62): a date with split shifts has one answer for each period, in time
+    order, numbered by `occurrence_no`.
   required:
     - work_date
     - status
@@ -1694,6 +1724,8 @@ SchedulePlannedWork:
       type: [boolean, "null"]
     holiday_work:
       type: boolean
+    occurrence_no:
+      $ref: "#/SchedulePeriodNo"
     pattern_type:
       description: >-
         The type of the pattern that gave the hours (S4). Null when no pattern day answered. Attendance reads it to
@@ -1752,9 +1784,17 @@ SchedulePlannedWork:
 ResponseMeScheduleDay:
   type: object
   required: [planned, roster_status, calendar_days]
+  description: >-
+    `planned` is the first occurrence of the day. `occurrences` lists every occurrence in time order, one for each
+    period of the date (BR62); it holds one item for a day without split shifts.
   properties:
     planned:
       $ref: "#/SchedulePlannedWork"
+    occurrences:
+      type: array
+      maxItems: 3
+      items:
+        $ref: "#/SchedulePlannedWork"
     roster_status:
       description: The state of the roster that gave the entry of the day, or null when the pattern answered.
       oneOf: [{ $ref: "#/ScheduleRosterStatus" }, { type: "null" }]
