@@ -109,6 +109,8 @@ sequenceDiagram
 
 The web server makes the two calls in order. A lost answer repeats with the same keys. Opening a period never creates a row.
 
+With a filter (Divisi or Siklus, BR60) the save is scoped: `PUT .../entries` carries `scope_employee_ids` and replaces only those employees' entries. Two team leads who save different teams in turn both succeed without a version clash; `Ajukan` needs the current `row_version`, so it answers 409 after any later save and the page reloads (the submit covers the whole location roster).
+
 ## Siklus generation (BR52, BR53)
 
 ```mermaid
@@ -122,6 +124,8 @@ flowchart TD
   F --> M["for each member on the board: replace the entry with the cell, or remove it when no cell"]
   M --> Q["skip and list: attendance, missing shift code, calendar OFF, not on board, not ACTIVE"]
 ```
+
+A calendar OFF date is skipped with no entry; the board shows the holiday mark in that cell and gives no EMPTY_WORK_MODE warning. The next week continues by its date, so the holiday shifts nothing (BR53, AC137).
 
 One transaction for the whole range, as the bulk fill (flow "Bulk fill"). A dry run counts only.
 

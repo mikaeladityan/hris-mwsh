@@ -127,6 +127,8 @@ Locks (D14): a Siklus save takes no advisory lock beyond the unique name key; it
 
 Queries (all in `queries.sql`, `= ANY($1)` for batches): the cycle read with members and cells; the board read gains `work_mode` and `wfa_area_id` per entry and the area names; the generation reads the cells of the members for each date of the range, the board list, the calendar OFF dates (port), the attendance pairs (port), and the live roster chains of the periods, each as one batched read.
 
+No schema change for the filter and the scoped save (BR60): the unique key `(location_id, period_start, revision_no)` and the one-roster-per-chain rule stay. A scoped save is `DELETE` of the entries of the scoped employees and a bulk `INSERT` in one transaction under the company lock and the chain lock, and it bumps `row_version`.
+
 Settings keys added (BR59): `schedule.pattern.default_break`, `schedule.work_mode.by_arrangement`, `schedule.cycle.max_weeks`; `schedule.conflict.rules` gains `MODE_ON_DAY_OFF`, `MODE_ARRANGEMENT_MISMATCH`, `EMPTY_WORK_MODE`. The rows for the Settings README delta are in the plan (task T57).
 
 ## CSV import of assignments (BR40–BR45)
