@@ -266,3 +266,97 @@ RETURNING id;
 -- One row per scope key of a new live entry, in one statement (D09).
 INSERT INTO calendar_entry_scopes (entry_id, calendar_id, entry_date, scope_key, live)
 SELECT @entry_id::text, @calendar_id::text, @entry_date::date, k, true FROM unnest(@scope_keys::text[]) AS k;
+
+-- Worklist and detail (api.md endpoints 8 and 10) -----------------------------------------------------------
+
+-- name: ListChangeWorklist :many
+-- One page of a worklist scope (BR11). The CTE marks, for every request inside the company scope, whether it waits
+-- for the account (the current step key is held, or its escalation key after the due time, and the account is not the
+-- maker), whether the account made it, and whether the account decided one of its steps.
+WITH scoped AS (
+    SELECT c.id, c.calendar_id, cal.name AS calendar_name, c.maker_account_id, c.origin, c.submitted_at, c.status,
+           (c.status = 'PENDING' AND (c.maker_account_id IS NULL OR c.maker_account_id <> @account_id::text) AND EXISTS (
+                SELECT 1 FROM calendar_change_steps s
+                WHERE s.change_id = c.id AND s.status = 'WAITING'
+                  AND s.step_order = (SELECT min(m.step_order) FROM calendar_change_steps m WHERE m.change_id = c.id AND m.status = 'WAITING')
+                  AND (@is_system::boolean OR s.approver_permission = ANY(@perms::text[])
+                       OR (s.escalation_permission = ANY(@perms::text[]) AND s.due_at IS NOT NULL AND s.due_at <= @now::timestamptz))
+           )) AS is_waiting_me,
+           (c.maker_account_id = @account_id::text) AS is_mine,
+           EXISTS (SELECT 1 FROM calendar_change_steps d WHERE d.change_id = c.id AND d.decided_by = @account_id::text) AS is_decided
+    FROM calendar_changes c
+    JOIN calendars cal ON cal.id = c.calendar_id
+    WHERE (@all_companies::boolean OR cal.company_id = ANY(@company_ids::text[]))
+)
+SELECT s.id, s.calendar_id, s.calendar_name, s.maker_account_id,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, '')::text AS maker_name,
+       s.origin, s.submitted_at, s.status,
+       (SELECT count(*) FROM calendar_change_items i WHERE i.change_id = s.id)::int AS item_count,
+       COALESCE((SELECT min(m.step_order) FROM calendar_change_steps m WHERE m.change_id = s.id AND m.status = 'WAITING'), 0)::int AS current_step
+FROM scoped s
+LEFT JOIN accounts a ON a.id = s.maker_account_id
+LEFT JOIN users u ON u.account_id = s.maker_account_id AND u.deleted_at IS NULL
+WHERE (@scope::text = 'waiting_me' AND s.is_waiting_me)
+   OR (@scope::text = 'mine' AND s.is_mine)
+   OR (@scope::text = 'decided' AND s.is_decided)
+ORDER BY s.submitted_at DESC, s.id ASC
+LIMIT @take_rows OFFSET @skip_rows;
+
+-- name: CountChangeWorklist :one
+-- The three counts of the tabs, on the same marks as the list. The count of the chosen scope is the total of the page.
+WITH scoped AS (
+    SELECT c.id, c.maker_account_id,
+           (c.status = 'PENDING' AND (c.maker_account_id IS NULL OR c.maker_account_id <> @account_id::text) AND EXISTS (
+                SELECT 1 FROM calendar_change_steps s
+                WHERE s.change_id = c.id AND s.status = 'WAITING'
+                  AND s.step_order = (SELECT min(m.step_order) FROM calendar_change_steps m WHERE m.change_id = c.id AND m.status = 'WAITING')
+                  AND (@is_system::boolean OR s.approver_permission = ANY(@perms::text[])
+                       OR (s.escalation_permission = ANY(@perms::text[]) AND s.due_at IS NOT NULL AND s.due_at <= @now::timestamptz))
+           )) AS is_waiting_me,
+           (c.maker_account_id = @account_id::text) AS is_mine,
+           EXISTS (SELECT 1 FROM calendar_change_steps d WHERE d.change_id = c.id AND d.decided_by = @account_id::text) AS is_decided
+    FROM calendar_changes c
+    JOIN calendars cal ON cal.id = c.calendar_id
+    WHERE (@all_companies::boolean OR cal.company_id = ANY(@company_ids::text[]))
+)
+SELECT (count(*) FILTER (WHERE is_waiting_me))::int AS waiting_me,
+       (count(*) FILTER (WHERE is_mine))::int AS mine,
+       (count(*) FILTER (WHERE is_decided))::int AS decided
+FROM scoped;
+
+-- name: GetChangeDetailHeader :one
+SELECT c.id, c.calendar_id, cal.name AS calendar_name, c.status, c.origin, c.reason, c.submitted_at, c.decided_at,
+       c.maker_account_id,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, '')::text AS maker_name,
+       c.source_run_id, r.finished_at AS run_finished_at,
+       (SELECT count(*) FROM calendar_change_items i WHERE i.change_id = c.id)::int AS item_count
+FROM calendar_changes c
+JOIN calendars cal ON cal.id = c.calendar_id
+LEFT JOIN accounts a ON a.id = c.maker_account_id
+LEFT JOIN users u ON u.account_id = c.maker_account_id AND u.deleted_at IS NULL
+LEFT JOIN calendar_source_runs r ON r.id = c.source_run_id
+WHERE c.id = @id;
+
+-- name: ListChangeStepsDetail :many
+SELECT s.step_order, s.approver_permission, s.status, s.due_at, s.decided_by, s.decided_at, s.reason,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, s.decided_by, '')::text AS decider_name
+FROM calendar_change_steps s
+LEFT JOIN accounts a ON a.id = s.decided_by
+LEFT JOIN users u ON u.account_id = s.decided_by AND u.deleted_at IS NULL
+WHERE s.change_id = @change_id
+ORDER BY s.step_order ASC;
+
+-- name: ListChangeItemsDetail :many
+-- Every item with the day type of the item and the current state of the entry that it names, with the source value.
+SELECT i.seq, i.action, i.entry_id, i.entry_date, i.effect, i.work_from, i.work_until, i.name, i.employee_type_ids,
+       di.id AS day_type_id, di.code AS day_type_code, di.name AS day_type_name,
+       e.entry_date AS e_date, e.effect AS e_effect, e.work_from AS e_work_from, e.work_until AS e_work_until,
+       e.name AS e_name, e.status AS e_status, e.origin AS e_origin,
+       e.source_date AS e_source_date, e.source_name AS e_source_name, e.source_day_kind AS e_source_day_kind,
+       ei.id AS e_day_type_id, ei.code AS e_day_type_code, ei.name AS e_day_type_name
+FROM calendar_change_items i
+LEFT JOIN reference_list_items di ON di.kind = i.day_type_kind AND di.id = i.day_type_id
+LEFT JOIN calendar_entries e ON e.id = i.entry_id
+LEFT JOIN reference_list_items ei ON ei.kind = e.day_type_kind AND ei.id = e.day_type_id
+WHERE i.change_id = @change_id
+ORDER BY i.seq ASC;

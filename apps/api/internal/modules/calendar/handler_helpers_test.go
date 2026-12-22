@@ -37,6 +37,13 @@ type httpEnv struct {
 
 func newHTTPEnv(t *testing.T) *httpEnv {
 	t.Helper()
+	return newHTTPEnvWith(t, nil)
+}
+
+// newHTTPEnvWith is newHTTPEnv with a change of the Deps before the module is mounted. The default Deps has the
+// environment "test", so the limiter of the submit route is off and needs no Redis.
+func newHTTPEnvWith(t *testing.T, change func(*deps.Deps)) *httpEnv {
+	t.Helper()
 	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	e := newEnvAt(t, now)
 	tk, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
@@ -57,6 +64,10 @@ func newHTTPEnv(t *testing.T) *httpEnv {
 		Pool: e.pool, Tokens: tk, Guard: guard, Validate: validate,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Now:    func() time.Time { return now },
+	}
+	d.Config.Env = "test"
+	if change != nil {
+		change(&d)
 	}
 	calendar.Register(mux, d)
 	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk}

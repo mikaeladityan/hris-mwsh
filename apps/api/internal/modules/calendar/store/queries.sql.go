@@ -105,6 +105,58 @@ func (q *Queries) CountCalendars(ctx context.Context, arg CountCalendarsParams) 
 	return count, err
 }
 
+const countChangeWorklist = `-- name: CountChangeWorklist :one
+WITH scoped AS (
+    SELECT c.id, c.maker_account_id,
+           (c.status = 'PENDING' AND (c.maker_account_id IS NULL OR c.maker_account_id <> $1::text) AND EXISTS (
+                SELECT 1 FROM calendar_change_steps s
+                WHERE s.change_id = c.id AND s.status = 'WAITING'
+                  AND s.step_order = (SELECT min(m.step_order) FROM calendar_change_steps m WHERE m.change_id = c.id AND m.status = 'WAITING')
+                  AND ($2::boolean OR s.approver_permission = ANY($3::text[])
+                       OR (s.escalation_permission = ANY($3::text[]) AND s.due_at IS NOT NULL AND s.due_at <= $4::timestamptz))
+           )) AS is_waiting_me,
+           (c.maker_account_id = $1::text) AS is_mine,
+           EXISTS (SELECT 1 FROM calendar_change_steps d WHERE d.change_id = c.id AND d.decided_by = $1::text) AS is_decided
+    FROM calendar_changes c
+    JOIN calendars cal ON cal.id = c.calendar_id
+    WHERE ($5::boolean OR cal.company_id = ANY($6::text[]))
+)
+SELECT (count(*) FILTER (WHERE is_waiting_me))::int AS waiting_me,
+       (count(*) FILTER (WHERE is_mine))::int AS mine,
+       (count(*) FILTER (WHERE is_decided))::int AS decided
+FROM scoped
+`
+
+type CountChangeWorklistParams struct {
+	AccountID    string
+	IsSystem     bool
+	Perms        []string
+	Now          pgtype.Timestamptz
+	AllCompanies bool
+	CompanyIds   []string
+}
+
+type CountChangeWorklistRow struct {
+	WaitingMe int32
+	Mine      int32
+	Decided   int32
+}
+
+// The three counts of the tabs, on the same marks as the list. The count of the chosen scope is the total of the page.
+func (q *Queries) CountChangeWorklist(ctx context.Context, arg CountChangeWorklistParams) (CountChangeWorklistRow, error) {
+	row := q.db.QueryRow(ctx, countChangeWorklist,
+		arg.AccountID,
+		arg.IsSystem,
+		arg.Perms,
+		arg.Now,
+		arg.AllCompanies,
+		arg.CompanyIds,
+	)
+	var i CountChangeWorklistRow
+	err := row.Scan(&i.WaitingMe, &i.Mine, &i.Decided)
+	return i, err
+}
+
 const countOpenAssignmentsOfCalendar = `-- name: CountOpenAssignmentsOfCalendar :one
 SELECT count(*) FROM calendar_location_assignments
 WHERE calendar_id = $1 AND (upper_inf(period) OR upper(period) > $2::date)
@@ -276,6 +328,57 @@ func (q *Queries) GetCalendarRow(ctx context.Context, id string) (GetCalendarRow
 		&i.IsDefault,
 		&i.FollowsSource,
 		&i.Active,
+	)
+	return i, err
+}
+
+const getChangeDetailHeader = `-- name: GetChangeDetailHeader :one
+SELECT c.id, c.calendar_id, cal.name AS calendar_name, c.status, c.origin, c.reason, c.submitted_at, c.decided_at,
+       c.maker_account_id,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, '')::text AS maker_name,
+       c.source_run_id, r.finished_at AS run_finished_at,
+       (SELECT count(*) FROM calendar_change_items i WHERE i.change_id = c.id)::int AS item_count
+FROM calendar_changes c
+JOIN calendars cal ON cal.id = c.calendar_id
+LEFT JOIN accounts a ON a.id = c.maker_account_id
+LEFT JOIN users u ON u.account_id = c.maker_account_id AND u.deleted_at IS NULL
+LEFT JOIN calendar_source_runs r ON r.id = c.source_run_id
+WHERE c.id = $1
+`
+
+type GetChangeDetailHeaderRow struct {
+	ID             string
+	CalendarID     string
+	CalendarName   string
+	Status         CalendarChangeStatus
+	Origin         CalendarChangeOrigin
+	Reason         string
+	SubmittedAt    pgtype.Timestamptz
+	DecidedAt      pgtype.Timestamptz
+	MakerAccountID pgtype.Text
+	MakerName      string
+	SourceRunID    pgtype.Text
+	RunFinishedAt  pgtype.Timestamptz
+	ItemCount      int32
+}
+
+func (q *Queries) GetChangeDetailHeader(ctx context.Context, id string) (GetChangeDetailHeaderRow, error) {
+	row := q.db.QueryRow(ctx, getChangeDetailHeader, id)
+	var i GetChangeDetailHeaderRow
+	err := row.Scan(
+		&i.ID,
+		&i.CalendarID,
+		&i.CalendarName,
+		&i.Status,
+		&i.Origin,
+		&i.Reason,
+		&i.SubmittedAt,
+		&i.DecidedAt,
+		&i.MakerAccountID,
+		&i.MakerName,
+		&i.SourceRunID,
+		&i.RunFinishedAt,
+		&i.ItemCount,
 	)
 	return i, err
 }
@@ -857,6 +960,96 @@ func (q *Queries) ListCalendars(ctx context.Context, arg ListCalendarsParams) ([
 	return items, nil
 }
 
+const listChangeItemsDetail = `-- name: ListChangeItemsDetail :many
+SELECT i.seq, i.action, i.entry_id, i.entry_date, i.effect, i.work_from, i.work_until, i.name, i.employee_type_ids,
+       di.id AS day_type_id, di.code AS day_type_code, di.name AS day_type_name,
+       e.entry_date AS e_date, e.effect AS e_effect, e.work_from AS e_work_from, e.work_until AS e_work_until,
+       e.name AS e_name, e.status AS e_status, e.origin AS e_origin,
+       e.source_date AS e_source_date, e.source_name AS e_source_name, e.source_day_kind AS e_source_day_kind,
+       ei.id AS e_day_type_id, ei.code AS e_day_type_code, ei.name AS e_day_type_name
+FROM calendar_change_items i
+LEFT JOIN reference_list_items di ON di.kind = i.day_type_kind AND di.id = i.day_type_id
+LEFT JOIN calendar_entries e ON e.id = i.entry_id
+LEFT JOIN reference_list_items ei ON ei.kind = e.day_type_kind AND ei.id = e.day_type_id
+WHERE i.change_id = $1
+ORDER BY i.seq ASC
+`
+
+type ListChangeItemsDetailRow struct {
+	Seq             int16
+	Action          CalendarChangeAction
+	EntryID         pgtype.Text
+	EntryDate       pgtype.Date
+	Effect          NullCalendarEffect
+	WorkFrom        pgtype.Time
+	WorkUntil       pgtype.Time
+	Name            pgtype.Text
+	EmployeeTypeIds []string
+	DayTypeID       pgtype.Text
+	DayTypeCode     pgtype.Text
+	DayTypeName     pgtype.Text
+	EDate           pgtype.Date
+	EEffect         NullCalendarEffect
+	EWorkFrom       pgtype.Time
+	EWorkUntil      pgtype.Time
+	EName           pgtype.Text
+	EStatus         NullCalendarEntryStatus
+	EOrigin         NullCalendarEntryOrigin
+	ESourceDate     pgtype.Date
+	ESourceName     pgtype.Text
+	ESourceDayKind  NullCalendarSourceDayKind
+	EDayTypeID      pgtype.Text
+	EDayTypeCode    pgtype.Text
+	EDayTypeName    pgtype.Text
+}
+
+// Every item with the day type of the item and the current state of the entry that it names, with the source value.
+func (q *Queries) ListChangeItemsDetail(ctx context.Context, changeID string) ([]ListChangeItemsDetailRow, error) {
+	rows, err := q.db.Query(ctx, listChangeItemsDetail, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChangeItemsDetailRow{}
+	for rows.Next() {
+		var i ListChangeItemsDetailRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.Action,
+			&i.EntryID,
+			&i.EntryDate,
+			&i.Effect,
+			&i.WorkFrom,
+			&i.WorkUntil,
+			&i.Name,
+			&i.EmployeeTypeIds,
+			&i.DayTypeID,
+			&i.DayTypeCode,
+			&i.DayTypeName,
+			&i.EDate,
+			&i.EEffect,
+			&i.EWorkFrom,
+			&i.EWorkUntil,
+			&i.EName,
+			&i.EStatus,
+			&i.EOrigin,
+			&i.ESourceDate,
+			&i.ESourceName,
+			&i.ESourceDayKind,
+			&i.EDayTypeID,
+			&i.EDayTypeCode,
+			&i.EDayTypeName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChangeItemsForApply = `-- name: ListChangeItemsForApply :many
 SELECT i.seq, i.action, i.entry_id, i.entry_date, i.effect, i.work_from, i.work_until, i.day_type_id, i.name, i.employee_type_ids,
        e.entry_date AS old_date, e.effect AS old_effect, e.work_from AS old_work_from, e.work_until AS old_work_until,
@@ -966,6 +1159,158 @@ func (q *Queries) ListChangeSteps(ctx context.Context, changeID string) ([]ListC
 			&i.TimeLimitHours,
 			&i.Status,
 			&i.DueAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChangeStepsDetail = `-- name: ListChangeStepsDetail :many
+SELECT s.step_order, s.approver_permission, s.status, s.due_at, s.decided_by, s.decided_at, s.reason,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, s.decided_by, '')::text AS decider_name
+FROM calendar_change_steps s
+LEFT JOIN accounts a ON a.id = s.decided_by
+LEFT JOIN users u ON u.account_id = s.decided_by AND u.deleted_at IS NULL
+WHERE s.change_id = $1
+ORDER BY s.step_order ASC
+`
+
+type ListChangeStepsDetailRow struct {
+	StepOrder          int16
+	ApproverPermission string
+	Status             CalendarStepStatus
+	DueAt              pgtype.Timestamptz
+	DecidedBy          pgtype.Text
+	DecidedAt          pgtype.Timestamptz
+	Reason             pgtype.Text
+	DeciderName        string
+}
+
+func (q *Queries) ListChangeStepsDetail(ctx context.Context, changeID string) ([]ListChangeStepsDetailRow, error) {
+	rows, err := q.db.Query(ctx, listChangeStepsDetail, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChangeStepsDetailRow{}
+	for rows.Next() {
+		var i ListChangeStepsDetailRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.Status,
+			&i.DueAt,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.Reason,
+			&i.DeciderName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChangeWorklist = `-- name: ListChangeWorklist :many
+
+WITH scoped AS (
+    SELECT c.id, c.calendar_id, cal.name AS calendar_name, c.maker_account_id, c.origin, c.submitted_at, c.status,
+           (c.status = 'PENDING' AND (c.maker_account_id IS NULL OR c.maker_account_id <> $4::text) AND EXISTS (
+                SELECT 1 FROM calendar_change_steps s
+                WHERE s.change_id = c.id AND s.status = 'WAITING'
+                  AND s.step_order = (SELECT min(m.step_order) FROM calendar_change_steps m WHERE m.change_id = c.id AND m.status = 'WAITING')
+                  AND ($5::boolean OR s.approver_permission = ANY($6::text[])
+                       OR (s.escalation_permission = ANY($6::text[]) AND s.due_at IS NOT NULL AND s.due_at <= $7::timestamptz))
+           )) AS is_waiting_me,
+           (c.maker_account_id = $4::text) AS is_mine,
+           EXISTS (SELECT 1 FROM calendar_change_steps d WHERE d.change_id = c.id AND d.decided_by = $4::text) AS is_decided
+    FROM calendar_changes c
+    JOIN calendars cal ON cal.id = c.calendar_id
+    WHERE ($8::boolean OR cal.company_id = ANY($9::text[]))
+)
+SELECT s.id, s.calendar_id, s.calendar_name, s.maker_account_id,
+       COALESCE(NULLIF(btrim(u.first_name || ' ' || COALESCE(u.last_name, '')), ''), a.email, '')::text AS maker_name,
+       s.origin, s.submitted_at, s.status,
+       (SELECT count(*) FROM calendar_change_items i WHERE i.change_id = s.id)::int AS item_count,
+       COALESCE((SELECT min(m.step_order) FROM calendar_change_steps m WHERE m.change_id = s.id AND m.status = 'WAITING'), 0)::int AS current_step
+FROM scoped s
+LEFT JOIN accounts a ON a.id = s.maker_account_id
+LEFT JOIN users u ON u.account_id = s.maker_account_id AND u.deleted_at IS NULL
+WHERE ($1::text = 'waiting_me' AND s.is_waiting_me)
+   OR ($1::text = 'mine' AND s.is_mine)
+   OR ($1::text = 'decided' AND s.is_decided)
+ORDER BY s.submitted_at DESC, s.id ASC
+LIMIT $3 OFFSET $2
+`
+
+type ListChangeWorklistParams struct {
+	Scope        string
+	SkipRows     int32
+	TakeRows     int32
+	AccountID    string
+	IsSystem     bool
+	Perms        []string
+	Now          pgtype.Timestamptz
+	AllCompanies bool
+	CompanyIds   []string
+}
+
+type ListChangeWorklistRow struct {
+	ID             string
+	CalendarID     string
+	CalendarName   string
+	MakerAccountID pgtype.Text
+	MakerName      string
+	Origin         CalendarChangeOrigin
+	SubmittedAt    pgtype.Timestamptz
+	Status         CalendarChangeStatus
+	ItemCount      int32
+	CurrentStep    int32
+}
+
+// Worklist and detail (api.md endpoints 8 and 10) -----------------------------------------------------------
+// One page of a worklist scope (BR11). The CTE marks, for every request inside the company scope, whether it waits
+// for the account (the current step key is held, or its escalation key after the due time, and the account is not the
+// maker), whether the account made it, and whether the account decided one of its steps.
+func (q *Queries) ListChangeWorklist(ctx context.Context, arg ListChangeWorklistParams) ([]ListChangeWorklistRow, error) {
+	rows, err := q.db.Query(ctx, listChangeWorklist,
+		arg.Scope,
+		arg.SkipRows,
+		arg.TakeRows,
+		arg.AccountID,
+		arg.IsSystem,
+		arg.Perms,
+		arg.Now,
+		arg.AllCompanies,
+		arg.CompanyIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChangeWorklistRow{}
+	for rows.Next() {
+		var i ListChangeWorklistRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CalendarID,
+			&i.CalendarName,
+			&i.MakerAccountID,
+			&i.MakerName,
+			&i.Origin,
+			&i.SubmittedAt,
+			&i.Status,
+			&i.ItemCount,
+			&i.CurrentStep,
 		); err != nil {
 			return nil, err
 		}

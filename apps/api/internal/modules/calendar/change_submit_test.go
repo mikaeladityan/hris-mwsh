@@ -35,7 +35,12 @@ func newFixture(t *testing.T) *fixture {
 
 func newFixtureAt(t *testing.T, now time.Time) *fixture {
 	t.Helper()
-	e := newEnvAt(t, now)
+	return fixtureOf(t, newEnvAt(t, now))
+}
+
+// fixtureOf seeds the workflow, the day type, the employee types, and the default calendar on an env that exists.
+func fixtureOf(t *testing.T, e *env) *fixture {
+	t.Helper()
 	f := &fixture{env: e, versionID: seedWorkflow(t, e)}
 	item := func(kind, code, name string) string {
 		mustExec(t, e.pool, `INSERT INTO reference_list_kinds (kind) VALUES ($1) ON CONFLICT DO NOTHING`, kind)
