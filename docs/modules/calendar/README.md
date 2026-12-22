@@ -327,6 +327,8 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | S15 | `POST /source/runs` is rate limited and allows one active run | BR33 |
 | S21, S23 | The source host is process configuration; the client reuses the pattern of `platform/push` | BR30 |
 | H06 | The API is new: additive only; no breaking change | New module |
+| BR17, J02 | A notification failure never rolls back a decision (savepoint). The escalation job insert commits with its data and rolls back with it | BR17 says the decision stands; J02 says the job commits with its data. Both hold, each for its own write |
+| D12 (T13 to T16) | Accepted deviations are listed in `api.md` → Notes on endpoints 8 to 13, and the lock order in `flow.md` → Lock order | Recorded by the be-calendar track |
 | S02 | The sync worker writes one activity log line per run and per created request, with the system as the actor | BR20 |
 
 ## Coverage

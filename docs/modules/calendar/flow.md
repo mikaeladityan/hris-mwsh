@@ -76,7 +76,7 @@ The escalation key may decide the step after `due_at`. The same conditional upda
 
 Expiry rule (BR39):
 
-1. Candidate selection. The job selects the ids of requests with `status = 'PENDING'` whose earliest touched date (rule 3) is not after the latest possible local date in any time zone that a location of the company uses, that is, `now()` converted to the most advanced zone of the active locations of the company. This query is a cheap filter and it may select a request whose date has not begun in every zone. It takes no lock and changes nothing.
+1. Candidate selection. The job selects the ids of requests with `status = 'PENDING'` that touch a date not after the horizon. The horizon is the business date (`BUSINESS_TIME_ZONE`, default `Asia/Jakarta`) plus one day, in keyset batches of 500 by id. The extra day covers a location east of the business zone. This query is a cheap filter and it may select a request whose date has not begun in every zone. It takes no lock and changes nothing.
    1. For each candidate id the job runs one transaction. It takes the calendar lock, then the request row, then the step rows (the same order as the final approval).
    2. Under the locks it reads the status again and checks the touched dates against the business date of each active location of the company in its own time zone (BR8).
    3. Outcome expire: the request is still `PENDING` and a touched date has begun. The job runs `UPDATE calendar_changes SET status = 'EXPIRED', decided_at = now() WHERE id = $1 AND status = 'PENDING'`, sets every open (`WAITING`) step to `EXPIRED` with `decided_by` null in the same transaction, commits, and then notifies.
@@ -85,6 +85,19 @@ Expiry rule (BR39):
 3. A date "touched" by an item is the date of an ADD, the date of the entry of a CHANGE or a REMOVE, and both the old date and the new date of a MOVE. A date has begun when it is not after the most advanced local date of an active location of the company (BR8).
 4. If one touched date has begun, the whole request expires. Reason: the approvers decided on the whole set, and a partial apply would change the meaning of the request. The expiry applies no item.
 5. The open steps become `EXPIRED` with `decided_by` null. The step check of `data.md` allows this.
+
+### Lock order (D12, L061)
+
+Each lock has its own namespace from the registry in `backend-database` → `references/queries.md`. The calendar entries lock is `7_308_001` (key: the calendar id). The submit idempotency lock is `7_308_002`.
+
+| Writer | Order |
+|---|---|
+| Submit (T13) | account row `KEY SHARE`, then `7_308_002`, then `7_308_001` |
+| Final approval (T14) | `7_308_001`, then the request row `FOR UPDATE`, then the step rows |
+| Expiry job (T16), reconcile (T19) | `7_308_001`, then the request row, then the step rows |
+| Approval at an earlier step, reject, cancel, escalation | The request row and the step rows only. No calendar lock |
+
+The escalation job uses one conditional `UPDATE` of the step (`WAITING`, `escalated_at IS NULL`, `due_at` not after now, no earlier step waiting, request `PENDING`). It has no clock skew tolerance. A job that finds 0 rows notifies nobody, so a rerun sends nothing.
 
 ## F4. Source sync (weekly or manual)
 

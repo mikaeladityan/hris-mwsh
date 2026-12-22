@@ -111,6 +111,22 @@ Body: `reason` (0 to 500). The decision of any step rejects the request. The cal
 
 Body: none. Only the maker, only while `PENDING`. A conditional `UPDATE` sets `CANCELLED` and its open steps `SKIPPED`. A request with the origin `SYNC` has no maker and answers 409 `NOT_CANCELLABLE` (BR36).
 
+### Notes on endpoints 8 to 13 (built in T13 to T16)
+
+These are accepted deviations and clarifications. The code is the source for the details.
+
+1. Route key and step key. Endpoints 11 and 12 chain `RequirePerm(calendar:approve)`. The service then checks the key of the current step (or the escalation key after `due_at`). An account that decides a step whose key is not `calendar:approve` must hold both keys.
+2. A reject or approve by the maker answers 403. A cancel by an account that is not the maker answers 403. A cancel of a SYNC request answers 409 `NOT_CANCELLABLE` before the maker check.
+3. `CONFLICT` (409) names the first conflicting item only, not the full list.
+4. An approved SYNC `CHANGE` item stores the new source fields (origin `SOURCE`), as flow F2 says.
+5. The escalation key may decide the step only after `due_at` of that step.
+6. The service does not send notifications itself. It calls two ports, `ChangeNotifier` (submit) and `DecisionNotifier` (every other event), inside its transaction. `NewNotifyingService` wires the real notifier (T16).
+7. Notifications (BR17): templates `calendar.change_submitted`, `calendar.change_decided`, `calendar.step_escalated`. A notification is written in a savepoint. A failure is logged and rolls back only the savepoint, so it never rolls back the decision. The insert of the escalation job is not in a savepoint: a failed insert rolls back the whole transaction (J02).
+8. Recipients. Submit and step opening: holders of the step key, the maker left out. Approve, reject, expire: the maker; for a SYNC request, the holders of the first step key (BR36). Cancel: the maker and the holders of the step that waited, both with the decided template. Escalation: the holders of the escalation key.
+9. The routes of endpoints 9 to 13 are rate limited with the global limiter pattern. The limiter is off only when `NODE_ENV` is `test`.
+10. An activity line that a job writes has the email `system` (`LogAsTx`). A request writes the line of the user.
+11. The job kind names `calendar_step_escalation` and `calendar_expire_changes` are constants of `modules/calendar/jobs.go`, not of `platform/jobs`.
+
 ### 14. `GET /source/status`
 
 Answer: `enabled` (the Settings parameter `calendar.sync.enabled`), `configured` (the source host is set), `source_host` (the host name only), `last_success_at`, `last_failure` (`at`, `error_code`, `message`) or null, `next_run_at`.
