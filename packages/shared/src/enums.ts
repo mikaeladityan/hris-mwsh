@@ -24,3 +24,8 @@ export const AnnouncementVersionStatuses = [
   "ARCHIVED",
 ] as const satisfies readonly ContractSchema<"AnnouncementVersionStatus">[];
 export const AnnouncementAudienceModes = ["filters", "employees"] as const satisfies readonly ContractSchema<"AnnouncementAudienceMode">[];
+export const CalendarEffects = ["OFF", "WORK", "HALF"] as const satisfies readonly ContractSchema<"CalendarEffect">[];
+export const CalendarChangeActions = ["ADD", "MOVE", "REMOVE", "CHANGE"] as const satisfies readonly ContractSchema<"CalendarChangeAction">[];
+export const CalendarChangeScopes = ["waiting_me", "mine", "decided"] as const satisfies readonly ContractSchema<"CalendarChangeScope">[];
+export const PrivacyNoticeStatuses = ["DRAFT", "IN_REVIEW", "PUBLISHED"] as const satisfies readonly ContractSchema<"PrivacyNoticeStatus">[];
+export const PrivacyNoticeScopes = ["all", "waiting_me"] as const satisfies readonly ContractSchema<"PrivacyNoticeScope">[];

@@ -37,6 +37,14 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         id: "announcement", module: "announcement", label: "Pengumuman", breadcrumb: ["Karyawan", "Pengumuman"], prefixes: ["announcement:"],
         description: "Melihat, menulis, dan menerbitkan pengumuman untuk karyawan beserta konfirmasi bacanya.",
     },
+    {
+        id: "calendar", module: "calendar", label: "Kalender", breadcrumb: ["Kalender", "Kalender Kerja"], prefixes: ["calendar:"],
+        description: "Melihat kalender, mengajukan perubahan, dan menyetujui perubahan hari libur.",
+    },
+    {
+        id: "privacy-notice", module: "privacyNotice", label: "Pemberitahuan Privasi", breadcrumb: ["Pemberitahuan Privasi", "Versi"], prefixes: ["privacy-notice:"],
+        description: "Menyusun, meninjau, dan menerbitkan versi pemberitahuan privasi.",
+    },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];
 

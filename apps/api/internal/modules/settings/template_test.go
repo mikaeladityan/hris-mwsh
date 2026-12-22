@@ -189,8 +189,15 @@ func TestTheTemplateEndpointsReadTemplatesAndVersions(t *testing.T) {
 	}
 	rec = e.do(http.MethodGet, templatesPath, reader.Token, nil)
 	strictData(t, rec, &list)
-	if list.Total != 3 {
-		t.Fatalf("total = %d, want the 3 templates", list.Total)
+	// Other modules add their templates to the catalog, so the list is checked by name, not by count.
+	keys := map[string]bool{}
+	for _, item := range list.Items {
+		keys[item.Key] = true
+	}
+	for _, want := range []string{pendingTemplate, "settings.change_decided", "settings.step_escalated"} {
+		if !keys[want] {
+			t.Fatalf("template %s is not in the list %v", want, keys)
+		}
 	}
 
 	rec = e.do(http.MethodGet, templatesPath+"/"+pendingTemplate, reader.Token, nil)

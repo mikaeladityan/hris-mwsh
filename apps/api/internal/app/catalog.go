@@ -36,7 +36,7 @@ func NewCatalog() (*platformsettings.Registry, error) {
 		return nil, fmt.Errorf("catalog: me module: %w", err)
 	}
 	if err := hrsettings.RegisterCatalog(reg); err != nil {
-		return nil, fmt.Errorf("catalog: hr-core parameters: %w", err)
+		return nil, fmt.Errorf("catalog: hrsettings (hr-core, calendar, and privacy-notice entries): %w", err)
 	}
 	if err := announcement.RegisterCatalog(reg); err != nil {
 		return nil, fmt.Errorf("catalog: announcement module: %w", err)

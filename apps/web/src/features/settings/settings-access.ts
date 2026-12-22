@@ -35,6 +35,8 @@ export const MASTER_DATA_LISTS = [
     "work-arrangements",
     "assignment-types",
     "status-change-reasons",
+    "day-types",
+    "privacy-change-categories",
 ] as const;
 export type MasterDataList = (typeof MASTER_DATA_LISTS)[number];
 /** The lists that are reference list kinds (BR30): they share one view, one panel, and one form. */

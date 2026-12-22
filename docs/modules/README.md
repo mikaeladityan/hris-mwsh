@@ -21,6 +21,8 @@ them in full.
 | `employee` | implemented | Employee record, number, state machine, account creation (`hr-core`; backoffice shell, [ADR 0037](../architecture/0037-two-shells-one-web-app.md)) | [`employee/`](employee/README.md) |
 | `organization` | implemented | Assignments, contracts, contract types, reporting line, division and position lookups (`hr-core`) | [`organization/`](organization/README.md) |
 | `announcement` | ready (design written, plan not yet) | Announcements with a recipient snapshot, immutable versions, limited Markdown text, and acknowledgement of the exact version; HR screens (backoffice shell) and `/me/announcements` plus a home card (mobile-only employee shell, route group `(employee)` of ADR 0039 from the schedule pipeline) | [`announcement/`](announcement/README.md) |
+| `calendar` | planned (design written 2026-12-22) | Work calendars per company, holiday source sync, location links, approved change requests; reader `platform/calendar` | [`calendar/`](calendar/README.md) |
+| `privacy-notice` | planned (design written 2026-12-22) | Versioned privacy notice, review chain, employee acknowledgement, compliance reader for attendance | [`privacy-notice/`](privacy-notice/README.md) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |
 
 Cross-module docs in this folder:

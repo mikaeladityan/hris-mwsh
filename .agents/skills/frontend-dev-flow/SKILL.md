@@ -39,7 +39,7 @@ route, new service or mutation, new form or action, new permission or auth chang
 cross-feature behavior, destructive action, unclear business rule, or a bug with an unknown
 root cause.
 → Write the plan mini (`feature-plan`). Wait for the Plan stop (L316). Read only the affected files. Make the change. Adjust its test. Run `frontend-verify`.
-For changes to a list filter, table toolbar, row action, or layout, load `frontend-design` before `frontend-ui`.
+Always load `frontend-design` before `frontend-ui` when the change adds or changes a route, page, component, dialog, form, table, or UI text. Only a pure logic task (service, query, hook, schema, server function with no UI) may skip it.
 A Fast change to `apps/web/src/` still needs the Fast security check (`docs/ai-development-flow.md` §2.1): the
 checklist on the diff and the evidence file; it stops only for a high or medium finding.
 Fast path too: run `bun .agents/skills/lessons-learned/scripts/lessons.ts find <tool> <layer>` before the edit.
@@ -74,7 +74,7 @@ Work in this order. Each layer type-checks against the one before it.
 
 | Step | Layer | Skill |
 |---|---|---|
-| 0 | Screen design for a new or changed screen: floorplan, dialog or page, action placement, message channel, states, Indonesian wording | `frontend-design` |
+| 0 | Screen design for every task that renders UI (route, page, component, dialog, form, table, UI text): SAP Fiori floorplan, dialog or page, action placement, message channel, states, Indonesian wording. Skip only for a pure logic task | `frontend-design` |
 | A | Contract use (`@/lib/contract-types`), `<feature>.functions.ts` and `<feature>.service.ts` (server functions, `unwrapBff`), `<feature>.queries.ts`, `use.<feature>.ts` hooks, `ApiClientError` handling | `frontend-api-client` |
 | B | Route file: `beforeLoad` guard, `validateSearch`, `loaderDeps`, loader prefetch, TableState hook, invalidation | `frontend-route` |
 | C | Form schema (`satisfies` the contract type, `.extend()` + converter), react-hook-form, `handleApiFormError`, form dialogs, destructive confirms | `frontend-forms` |

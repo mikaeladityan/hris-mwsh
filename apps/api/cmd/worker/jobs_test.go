@@ -12,8 +12,10 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
@@ -51,8 +53,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(periodic) != 9 {
-		t.Fatalf("periodic jobs = %d, want 9 (refresh token cleanup, activity log retention, settings expiry, employee start, Jabatan sync, contract expiry, announcement publish due, announcement expire due, announcement remind)", len(periodic))
+	if len(periodic) != 11 {
+		t.Fatalf("periodic jobs = %d, want 11 (refresh token cleanup, activity log retention, settings expiry, employee start, Jabatan sync, contract expiry, announcement publish due, announcement expire due, announcement remind, calendar expiry, calendar source sync)", len(periodic))
 	}
 	client, err := jobs.NewWorkerClient(pool, workers, periodic)
 	if err != nil {
@@ -74,6 +76,9 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		{"activity log cleanup", activitylog.CleanArgs{Days: 400, ActorEmail: "a@example.test"}, false},
 		{"settings step escalation", settings.StepEscalationArgs{ChangeID: "c1", StepOrder: 1}, false},
 		{"settings expiry", settings.ExpireChangesArgs{}, false},
+		{"calendar step escalation", calendar.StepEscalationArgs{ChangeID: "c1", StepOrder: 1}, false},
+		{"calendar expiry", calendar.ExpireChangesArgs{}, false},
+		{"calendar source sync", calendar.SourceSyncArgs{RunID: "r1"}, false},
 		{"employee start", employee.StartArgs{}, false},
 		{"organization Jabatan sync", organization.JabatanSyncArgs{}, false},
 		{"organization contract expiry", organization.ExpiryArgs{}, false},
@@ -81,6 +86,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		{"announcement expire due", announcement.ExpireDueArgs{}, false},
 		{"announcement notify chunk", announcement.NotifyArgs{AnnouncementID: "a1", VersionID: "v1"}, false},
 		{"announcement remind", announcement.RemindArgs{}, false},
+		{"privacy notice publish notify", privacynotice.PublishNotifyArgs{VersionID: "v1"}, false},
+		{"privacy notice step escalation", privacynotice.StepEscalationArgs{VersionID: "v1", Round: 1, StepOrder: 1}, false},
 		{"push fan-out", notify.FanoutArgs{NotificationIDs: []string{"n1"}}, false},
 		{"push send", notify.SendArgs{NotificationID: "n1", SubscriptionID: "s1"}, false},
 		{"a kind nobody registered", strangerArgs{}, true},

@@ -23,6 +23,14 @@ export const PERMISSION_KEYS = [
   "announcement:read",
   "announcement:manage",
   "announcement:publish",
+  "calendar:read",
+  "calendar:manage",
+  "calendar:approve",
+  "privacy-notice:read",
+  "privacy-notice:manage",
+  "privacy-notice:review:security",
+  "privacy-notice:review:legal",
+  "privacy-notice:approve",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -192,6 +200,62 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     level: "full",
     dependsOn: ["announcement:manage"],
   },
+  {
+    key: "calendar:read",
+    group: "calendar",
+    description: "Lihat kalender, hari libur, penautan lokasi, dan permintaan perubahan",
+    level: "view",
+    dependsOn: [],
+  },
+  {
+    key: "calendar:manage",
+    group: "calendar",
+    description: "Kelola kalender, ajukan perubahan, tautkan lokasi, dan jalankan sinkronisasi libur",
+    level: "manage",
+    dependsOn: ["calendar:read"],
+  },
+  {
+    key: "calendar:approve",
+    group: "calendar",
+    description: "Setujui atau tolak permintaan perubahan kalender",
+    level: "full",
+    dependsOn: ["calendar:read"],
+  },
+  {
+    key: "privacy-notice:read",
+    group: "privacyNotice",
+    description: "Lihat versi pemberitahuan privasi dan status pengakuannya",
+    level: "view",
+    dependsOn: [],
+  },
+  {
+    key: "privacy-notice:manage",
+    group: "privacyNotice",
+    description: "Buat, ubah, hapus draf, dan ajukan versi pemberitahuan privasi",
+    level: "manage",
+    dependsOn: ["privacy-notice:read"],
+  },
+  {
+    key: "privacy-notice:review:security",
+    group: "privacyNotice",
+    description: "Tinjau keamanan versi pemberitahuan privasi sebagai langkah persetujuan",
+    level: "manage",
+    dependsOn: ["privacy-notice:read"],
+  },
+  {
+    key: "privacy-notice:review:legal",
+    group: "privacyNotice",
+    description: "Tinjau aspek hukum versi pemberitahuan privasi sebagai langkah persetujuan",
+    level: "manage",
+    dependsOn: ["privacy-notice:read"],
+  },
+  {
+    key: "privacy-notice:approve",
+    group: "privacyNotice",
+    description: "Setujui terbit versi pemberitahuan privasi pada langkah akhir",
+    level: "full",
+    dependsOn: ["privacy-notice:read"],
+  },
 ];
 
 export const PERMISSIONS = {
@@ -234,5 +298,17 @@ export const PERMISSIONS = {
     read: "announcement:read",
     manage: "announcement:manage",
     publish: "announcement:publish",
+  },
+  calendar: {
+    read: "calendar:read",
+    manage: "calendar:manage",
+    approve: "calendar:approve",
+  },
+  privacyNotice: {
+    read: "privacy-notice:read",
+    manage: "privacy-notice:manage",
+    reviewSecurity: "privacy-notice:review:security",
+    reviewLegal: "privacy-notice:review:legal",
+    approve: "privacy-notice:approve",
   },
 } as const;
