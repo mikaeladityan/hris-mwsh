@@ -41,11 +41,15 @@ func wantParameters() []wantParameter {
 		{plannedwork.KeyRosterCorrectionMaxDays, settings.ValueInteger, "days", wide, `7`},
 		{plannedwork.KeyConflictRules, settings.ValueObject, "", wide,
 			`{"EMPTY_SHIFT":{"enabled":true},"WEEKLY_OFF_COUNT":{"enabled":true},"MIN_REST":{"enabled":true},` +
-				`"TIME_ZONE":{"enabled":true},"PLACEMENT_MISMATCH":{"enabled":true}}`},
+				`"TIME_ZONE":{"enabled":true},"PLACEMENT_MISMATCH":{"enabled":true},"MODE_ON_DAY_OFF":{"enabled":true},` +
+				`"MODE_ARRANGEMENT_MISMATCH":{"enabled":true},"EMPTY_WORK_MODE":{"enabled":true}}`},
 		{plannedwork.KeyRestMinHoursBetweenShifts, settings.ValueInteger, "hours", wide, `11`},
 		{plannedwork.KeyRestWeeklyWindowDays, settings.ValueInteger, "days", wide, `7`},
 		{plannedwork.KeyRestWeeklyDaysOff, settings.ValueInteger, "days", wide, `1`},
 		{plannedwork.KeyRosterBulkMaxPeriods, settings.ValueInteger, "periods", wide, `13`},
+		{plannedwork.KeyPatternDefaultBreak, settings.ValueObject, "", wide, `{"minutes":60,"paid":false}`},
+		{plannedwork.KeyWorkModeByArrangement, settings.ValueObject, "", wide, `{}`},
+		{plannedwork.KeyCycleMaxWeeks, settings.ValueInteger, "weeks", wide, `8`},
 	}
 }
 
@@ -60,16 +64,17 @@ func registry(t *testing.T) *settings.Registry {
 
 func compact(s string) string { return strings.NewReplacer(" ", "", "\n", "", "\t", "").Replace(s) }
 
-// AC29, BR20, N5: the catalog holds exactly the eleven schedule keys. Each has its type, unit, scope
+// AC29, AC127, BR20, BR59, N5: the catalog holds the eleven keys of T8 and the three keys of T57 (fourteen).
+// The two import keys of T44 bring the total to the sixteen of AC127. Each key has its type, unit, scope
 // levels, and first value, is not sensitive, and belongs to the owner module "schedule".
-func TestRegisterCatalogHoldsTheElevenScheduleKeysWithTheirDefaults(t *testing.T) {
+func TestRegisterCatalogHoldsTheFourteenScheduleKeysWithTheirDefaults(t *testing.T) {
 	got := map[string]settings.Parameter{}
 	for _, p := range registry(t).Parameters() {
 		got[p.Key.String()] = p
 	}
 	want := wantParameters()
-	if len(got) != len(want) || len(want) != 11 {
-		t.Fatalf("parameters = %d, want %d (eleven keys)", len(got), len(want))
+	if len(got) != len(want) || len(want) != 14 {
+		t.Fatalf("parameters = %d, want %d (fourteen keys)", len(got), len(want))
 	}
 	for _, w := range want {
 		name := w.key.String()
@@ -103,17 +108,23 @@ func TestRegisterCatalogHoldsTheElevenScheduleKeysWithTheirDefaults(t *testing.T
 func TestConflictRulesSchemaHasNoSeverityAndNoBlockRule(t *testing.T) {
 	base := parameterOf(t, plannedwork.KeyConflictRules)
 	good := `{"EMPTY_SHIFT":{"enabled":true},"WEEKLY_OFF_COUNT":{"enabled":false},"MIN_REST":{"enabled":true},` +
-		`"TIME_ZONE":{"enabled":true},"PLACEMENT_MISMATCH":{"enabled":true}}`
+		`"TIME_ZONE":{"enabled":true},"PLACEMENT_MISMATCH":{"enabled":true},"MODE_ON_DAY_OFF":{"enabled":true},` +
+		`"MODE_ARRANGEMENT_MISMATCH":{"enabled":false},"EMPTY_WORK_MODE":{"enabled":true}}`
 	for name, tc := range map[string]struct {
 		value  string
 		accept bool
 	}{
-		"a switch turned off":   {good, true},
-		"a severity field":      {strings.Replace(good, `"EMPTY_SHIFT":{"enabled":true}`, `"EMPTY_SHIFT":{"enabled":true,"severity":"BLOCK"}`, 1), false},
-		"a BLOCK rule entry":    {strings.TrimSuffix(good, "}") + `,"OVERLAP":{"enabled":false}}`, false},
-		"a missing rule":        {`{"EMPTY_SHIFT":{"enabled":true}}`, false},
-		"a non-boolean switch":  {strings.Replace(good, `"MIN_REST":{"enabled":true}`, `"MIN_REST":{"enabled":"yes"}`, 1), false},
-		"a rule without switch": {strings.Replace(good, `"TIME_ZONE":{"enabled":true}`, `"TIME_ZONE":{}`, 1), false},
+		"a switch turned off": {good, true},
+		// A version stored before the UX delta holds the first five entries only (BR3 sync).
+		"the five older rules": {`{"EMPTY_SHIFT":{"enabled":true},"WEEKLY_OFF_COUNT":{"enabled":true},"MIN_REST":{"enabled":true},` +
+			`"TIME_ZONE":{"enabled":true},"PLACEMENT_MISMATCH":{"enabled":true}}`, true},
+		"a work-mode severity":     {strings.Replace(good, `"EMPTY_WORK_MODE":{"enabled":true}`, `"EMPTY_WORK_MODE":{"enabled":true,"severity":"BLOCK"}`, 1), false},
+		"MODE_WITHOUT_HOURS entry": {strings.TrimSuffix(good, "}") + `,"MODE_WITHOUT_HOURS":{"enabled":false}}`, false},
+		"a severity field":         {strings.Replace(good, `"EMPTY_SHIFT":{"enabled":true}`, `"EMPTY_SHIFT":{"enabled":true,"severity":"BLOCK"}`, 1), false},
+		"a BLOCK rule entry":       {strings.TrimSuffix(good, "}") + `,"OVERLAP":{"enabled":false}}`, false},
+		"a missing rule":           {`{"EMPTY_SHIFT":{"enabled":true}}`, false},
+		"a non-boolean switch":     {strings.Replace(good, `"MIN_REST":{"enabled":true}`, `"MIN_REST":{"enabled":"yes"}`, 1), false},
+		"a rule without switch":    {strings.Replace(good, `"TIME_ZONE":{"enabled":true}`, `"TIME_ZONE":{}`, 1), false},
 	} {
 		t.Run(name, func(t *testing.T) { expectSchema(t, base, tc.value, tc.accept) })
 	}
@@ -145,6 +156,14 @@ func TestValueSchemasHoldTheLimitsOfTheSettingsDelta(t *testing.T) {
 		{plannedwork.KeyRestWeeklyWindowDays, []string{`1`, `31`}, []string{`0`, `32`}},
 		{plannedwork.KeyRestWeeklyDaysOff, []string{`0`, `7`}, []string{`-1`, `8`}},
 		{plannedwork.KeyRosterBulkMaxPeriods, []string{`1`, `52`}, []string{`0`, `53`}},
+		{plannedwork.KeyCycleMaxWeeks, []string{`1`, `52`}, []string{`0`, `53`}},
+		{plannedwork.KeyPatternDefaultBreak,
+			[]string{`{"minutes":0,"paid":true}`, `{"minutes":480,"paid":false}`},
+			[]string{`{"minutes":-1,"paid":true}`, `{"minutes":481,"paid":true}`, `{"minutes":60}`, `{"minutes":60,"paid":"no"}`}},
+		// BR48: a code that no item has is valid here; the reader ignores it. An unknown word is refused.
+		{plannedwork.KeyWorkModeByArrangement,
+			[]string{`{}`, `{"FULL_WFO":"ALWAYS_WFO","NO_SUCH_ITEM":"SCHEDULED","FULL_WFA":"ALWAYS_WFA"}`},
+			[]string{`{"FULL_WFO":"ALWAYS_HOME"}`, `{"FULL_WFO":1}`, `[]`}},
 	} {
 		base := parameterOf(t, e.key)
 		for _, v := range e.ok {

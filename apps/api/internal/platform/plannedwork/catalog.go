@@ -10,7 +10,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
-// The eleven keys. Each is declared in RegisterCatalog (BR35).
+// The fourteen keys (sixteen with the import keys of T44). Each is declared in RegisterCatalog (BR35).
 var (
 	// KeyRosterPeriodDays is the length of a roster period in days (BR11).
 	KeyRosterPeriodDays = settings.NewKey("schedule.roster.period_days")
@@ -34,6 +34,12 @@ var (
 	KeyRestWeeklyDaysOff = settings.NewKey("schedule.rest.weekly_days_off")
 	// KeyRosterBulkMaxPeriods is the limit of roster periods in one bulk fill (BR36).
 	KeyRosterBulkMaxPeriods = settings.NewKey("schedule.roster.bulk_max_periods")
+	// KeyPatternDefaultBreak is {"minutes", "paid"}: the break that the quick form shows for a new group (BR59).
+	KeyPatternDefaultBreak = settings.NewKey("schedule.pattern.default_break")
+	// KeyWorkModeByArrangement maps the code of a Mode Kerja item to ALWAYS_WFO, ALWAYS_WFA, or SCHEDULED (BR48).
+	KeyWorkModeByArrangement = settings.NewKey("schedule.work_mode.by_arrangement")
+	// KeyCycleMaxWeeks is the largest number of weeks that one Siklus may hold (BR52, BR59).
+	KeyCycleMaxWeeks = settings.NewKey("schedule.cycle.max_weeks")
 )
 
 const ownerModule = "schedule"
@@ -52,7 +58,7 @@ func limits(lo, hi string) json.RawMessage {
 const ruleSwitchSchema = `{"type":"object","required":["enabled"],"additionalProperties":false,` +
 	`"properties":{"enabled":{"type":"boolean"}}}`
 
-// RegisterCatalog adds the eleven schedule parameters to the registry (plan N5). None is sensitive and
+// RegisterCatalog adds the fourteen schedule parameters to the registry (plan N5, N24). None is sensitive and
 // none has an approval flow. The scope levels and first values follow the Settings delta "schedule
 // parameters". A seed marked [Guessing] in the module README (A3, A8) needs review before a deployment.
 func RegisterCatalog(reg *settings.Registry) error {
@@ -139,14 +145,19 @@ func RegisterCatalog(reg *settings.Registry) error {
 			Key:         KeyConflictRules,
 			OwnerModule: ownerModule,
 			Name:        "Aturan konflik roster",
-			Description: "Saklar untuk lima aturan peringatan: EMPTY_SHIFT, WEEKLY_OFF_COUNT, MIN_REST, TIME_ZONE, dan PLACEMENT_MISMATCH. Aturan penolak tidak punya saklar.",
+			Description: "Saklar untuk delapan aturan peringatan: EMPTY_SHIFT, WEEKLY_OFF_COUNT, MIN_REST, TIME_ZONE, PLACEMENT_MISMATCH, MODE_ON_DAY_OFF, MODE_ARRANGEMENT_MISMATCH, dan EMPTY_WORK_MODE. Aturan penolak tidak punya saklar.",
 			ValueType:   settings.ValueObject,
+			// The three work-mode rules (BR51) are not required: a version stored before the UX delta has
+			// only the first five entries, and the catalog sync refuses a schema that rejects it (BR3).
 			ValueSchema: json.RawMessage(`{"type":"object","additionalProperties":false,` +
 				`"required":["EMPTY_SHIFT","WEEKLY_OFF_COUNT","MIN_REST","TIME_ZONE","PLACEMENT_MISMATCH"],"properties":{` +
 				`"EMPTY_SHIFT":` + ruleSwitchSchema + `,"WEEKLY_OFF_COUNT":` + ruleSwitchSchema + `,"MIN_REST":` + ruleSwitchSchema + `,` +
-				`"TIME_ZONE":` + ruleSwitchSchema + `,"PLACEMENT_MISMATCH":` + ruleSwitchSchema + `}}`),
+				`"TIME_ZONE":` + ruleSwitchSchema + `,"PLACEMENT_MISMATCH":` + ruleSwitchSchema + `,` +
+				`"MODE_ON_DAY_OFF":` + ruleSwitchSchema + `,"MODE_ARRANGEMENT_MISMATCH":` + ruleSwitchSchema + `,` +
+				`"EMPTY_WORK_MODE":` + ruleSwitchSchema + `}}`),
 			FirstValue: json.RawMessage(`{"EMPTY_SHIFT":{"enabled":true},"WEEKLY_OFF_COUNT":{"enabled":true},` +
-				`"MIN_REST":{"enabled":true},"TIME_ZONE":{"enabled":true},"PLACEMENT_MISMATCH":{"enabled":true}}`),
+				`"MIN_REST":{"enabled":true},"TIME_ZONE":{"enabled":true},"PLACEMENT_MISMATCH":{"enabled":true},` +
+				`"MODE_ON_DAY_OFF":{"enabled":true},"MODE_ARRANGEMENT_MISMATCH":{"enabled":true},"EMPTY_WORK_MODE":{"enabled":true}}`),
 			ScopeLevels: wide,
 		},
 		{
@@ -195,6 +206,40 @@ func RegisterCatalog(reg *settings.Registry) error {
 			ValueSchema: intSchema("1", "52"),
 			Limits:      limits("1", "52"),
 			FirstValue:  json.RawMessage(`13`),
+			ScopeLevels: wide,
+		},
+		{
+			Key:         KeyPatternDefaultBreak,
+			OwnerModule: ownerModule,
+			Name:        "Istirahat bawaan pola kerja",
+			Description: "Istirahat yang tampil untuk satu kelompok baru di form Atur Jam Kerja: jumlah menit dan apakah dibayar.",
+			ValueType:   settings.ValueObject,
+			ValueSchema: json.RawMessage(`{"type":"object","required":["minutes","paid"],"additionalProperties":false,` +
+				`"properties":{"minutes":{"type":"integer","minimum":0,"maximum":480},"paid":{"type":"boolean"}}}`),
+			FirstValue:  json.RawMessage(`{"minutes":60,"paid":false}`),
+			ScopeLevels: wide,
+		},
+		{
+			Key:         KeyWorkModeByArrangement,
+			OwnerModule: ownerModule,
+			Name:        "Pemetaan Mode Kerja ke tempat kerja",
+			Description: "Kode item Mode Kerja dipetakan ke ALWAYS_WFO, ALWAYS_WFA, atau SCHEDULED. Kode yang tidak dikenal diabaikan.",
+			ValueType:   settings.ValueObject,
+			ValueSchema: json.RawMessage(`{"type":"object","additionalProperties":` +
+				`{"type":"string","enum":["ALWAYS_WFO","ALWAYS_WFA","SCHEDULED"]}}`),
+			FirstValue:  json.RawMessage(`{}`),
+			ScopeLevels: wide,
+		},
+		{
+			Key:         KeyCycleMaxWeeks,
+			OwnerModule: ownerModule,
+			Name:        "Batas minggu Siklus",
+			Description: "Jumlah minggu paling banyak dalam satu Siklus.",
+			ValueType:   settings.ValueInteger,
+			Unit:        "weeks",
+			ValueSchema: intSchema("1", "52"),
+			Limits:      limits("1", "52"),
+			FirstValue:  json.RawMessage(`8`),
 			ScopeLevels: wide,
 		},
 	}
