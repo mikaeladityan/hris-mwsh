@@ -82,7 +82,7 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 
 ### Data Master `Jenis Kontrak`
 
-Floorplan: list report without a filter row, because the lookup returns every type (DS-F01, DS-F02). The title is `Kontrak & Status`, with the tabs of settings BR39 below it. The button `Tambah Jenis Kontrak` stays beside the title. The link back to Pengaturan is removed.
+Floorplan: list report without a filter row, because the screen keeps its one lookup page of up to 100 types, active and inactive (DS-F01, DS-F02). The title is `Kontrak & Status`, with the tabs of settings BR39 below it. The button `Tambah Jenis Kontrak` stays beside the title. The link back to Pengaturan is removed.
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|

@@ -268,7 +268,7 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC58 | BR40 | Given an account with `settings:read` and `master-data:manage`, when it opens Pengaturan, then the tabs are Parameter, Persetujuan, Workflow, Template. | `/system-settings` | component test |
 | AC59 | BR39 | Given a master data administrator, when it types "mode kerja" in "Cari menu", then the result is the submenu Penempatan. | sidebar search | component test |
 | AC60 | BR39 | Given a master data administrator, when it opens the submenu "Penempatan", then the tabs are Tipe Penempatan, Tipe Karyawan, Mode Kerja in this order, and Tipe Penempatan is selected. | `/master-data/assignment-types` | component test |
-| AC61 | BR39 | Given the text "Jakarta" typed in the search of Lokasi, when the administrator opens the tab Perusahaan, also before the search applies, then Perusahaan shows its active rows with an empty search. | `/master-data/companies` | component test |
+| AC61 | BR39 | Given Lokasi with the search "Jakarta", a company filter, and the status Nonaktif, when the administrator opens the tab Perusahaan before or after the search reaches the URL, then the search is empty, the status is Aktif, and the URL holds no `search` and no `company_id`, also 500 ms later. | `/master-data/companies` | component test |
 
 QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Master menu job adds AC52–AC61 and BR38–BR40.
 
@@ -460,7 +460,7 @@ Findings:
 - `usePageTitle` keeps the last title until the next call (`apps/web/src/components/providers/page-title.tsx:32-37`). Each page needs its own call.
 - Development data: not read. No rule depends on it.
 - Practice: side navigation groups related items and has at most three levels (SAP Fiori for Web 1.154, Side Navigation → Anatomy, https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/side-navigation/usage; read in the local copy of the `sap-fiori` skill). DS-L06 sets the same limit.
-- Practice: use tabs when views hold different object types (SAP Fiori for Web 1.154, List Report, https://www.sap.com/design-system/fiori-design-web/v1-154/page-types/floorplans/list-report-floorplan-sap-fiori-element/usage). A select hides its options until it opens (same edition, Select → When to Use).
+- Practice: use tabs when views hold different object types (SAP Fiori for Web 1.154, List Report, https://www.sap.com/design-system/fiori-design-web/v1-154/page-types/floorplans/list-report-floorplan-sap-fiori-element/usage). A select hides its options until it opens (same edition, Select → When to Use, https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/select/usage).
 
 Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-goals above). C4 Clear (BR38–BR40, AC52–AC61). C5, C6, C9 N/A (no data or job change). C7 Clear (Q31, Q32; list mode stays as Q18). C8 Clear (AC53, AC57). C10 N/A (no new data). C11 Clear (affected modules above). C12 Clear (list names stay). C13 Clear (AC52–AC61).
 
