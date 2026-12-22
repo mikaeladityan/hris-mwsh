@@ -3452,6 +3452,12 @@ export interface components {
             source_format?: components["schemas"]["EmployeeImportSource"];
             /** @description The positions that the publish creates (BR50). */
             new_position_count?: number;
+            /** @description The creatable rows with a `resign_date`; each becomes an INACTIVE employee (BR46). For wizard steps 2 and 3. */
+            resign_count: number;
+            /** @description The creatable rows that bring their own employee number (BR42). */
+            file_number_count: number;
+            /** @description The creatable rows that get a generated employee number (BR42). */
+            auto_number_count: number;
             /** @description The Jabatan that the publish creates (BR50). */
             new_jabatan_count?: number;
             /** @description The positions and Jabatan that the publish creates, one item per name and division, for the section "Posisi dan jabatan baru" of the review step (BR50). */
@@ -3487,11 +3493,16 @@ export interface components {
         EmployeeImportRowState: "READY" | "DUPLICATE" | "ERROR";
         /** @enum {string} */
         EmployeeImportIssueSeverity: "ERROR" | "WARNING";
+        /**
+         * @description The fixed code of a row problem (BR28). The screen maps each code to one Indonesian message (`ui.md` → Import issue messages) and never shows a cell value. ERROR codes: REQUIRED (a required cell is empty, BR9, BR46), FORMULA_CHARACTER (a text cell starts with `=`, `+`, `-`, `@`, tab, or carriage return, BR28, BR48), TOO_LONG, INVALID_VALUE (a fixed list or a format check fails: gender, religion, marital status, blood type, grade), INVALID_EMAIL, EMAIL_RESERVED_DOMAIN (the domain `no-email.invalid`, BR43), EMAIL_TAKEN (BR34), INVALID_DATE, RESIGN_BEFORE_JOIN (BR46), INVALID_PHONE (BR48), INVALID_NIK (BR44), INVALID_NUMBER_FORMAT (BR42 item 1), NUMBER_GENERATED_SHAPE (BR42 item 3), NUMBER_REPEATED_IN_FILE (BR34), COMPANY_NOT_FOUND (also a company outside the uploader's list, BR25), DIVISION_NOT_FOUND (BR50), LOCATION_NOT_FOUND, LOCATION_COMPANY_MISMATCH, EMPLOYEE_TYPE_NOT_FOUND, WORK_ARRANGEMENT_NOT_FOUND, JABATAN_NOT_ASSIGNABLE (BR28), JABATAN_CREATE_FORBIDDEN (BR50), and NEW_POSITION_LIMIT (more new positions than `employee.import.max_new_positions`, BR50). WARNING codes: NEW_POSITION and NEW_JABATAN (BR50), VALUE_UNMAPPED (a Talenta text matches no list entry and the field stays empty, BR45), MANAGER_NOT_FOUND (BR51), and POSSIBLE_DUPLICATE_PERSON (same full name and birth date in the company, BR34).
+         * @enum {string}
+         */
+        EmployeeImportIssueCode: "REQUIRED" | "FORMULA_CHARACTER" | "TOO_LONG" | "INVALID_VALUE" | "INVALID_EMAIL" | "EMAIL_RESERVED_DOMAIN" | "EMAIL_TAKEN" | "INVALID_DATE" | "RESIGN_BEFORE_JOIN" | "INVALID_PHONE" | "INVALID_NIK" | "INVALID_NUMBER_FORMAT" | "NUMBER_GENERATED_SHAPE" | "NUMBER_REPEATED_IN_FILE" | "COMPANY_NOT_FOUND" | "DIVISION_NOT_FOUND" | "LOCATION_NOT_FOUND" | "LOCATION_COMPANY_MISMATCH" | "EMPLOYEE_TYPE_NOT_FOUND" | "WORK_ARRANGEMENT_NOT_FOUND" | "JABATAN_NOT_ASSIGNABLE" | "JABATAN_CREATE_FORBIDDEN" | "NEW_POSITION_LIMIT" | "NEW_POSITION" | "NEW_JABATAN" | "VALUE_UNMAPPED" | "MANAGER_NOT_FOUND" | "POSSIBLE_DUPLICATE_PERSON";
         /** @description One problem of a row. It holds the column and a fixed code, never the cell value (BR28). */
         ResponseEmployeeImportIssue: {
             severity: components["schemas"]["EmployeeImportIssueSeverity"];
             column: components["schemas"]["EmployeeImportColumn"];
-            code: string;
+            code: components["schemas"]["EmployeeImportIssueCode"];
         };
         /** @description The cells of the row, trimmed, with the tidied name and position (BR47). A cell that was empty is null. It has no address and no full NIK (BR44). */
         ResponseEmployeeImportRowValues: {

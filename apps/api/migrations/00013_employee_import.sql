@@ -160,6 +160,10 @@ CREATE TABLE "employee_import_batches" (
     -- BR50: derived from the rows and stored for the list and the dialog.
     "new_position_count" INTEGER NOT NULL DEFAULT 0,
     "new_jabatan_count" INTEGER NOT NULL DEFAULT 0,
+    -- BR46, BR42: counts of the creatable rows for steps 2 and 3 of the wizard.
+    "resign_count" INTEGER NOT NULL DEFAULT 0,
+    "file_number_count" INTEGER NOT NULL DEFAULT 0,
+    "auto_number_count" INTEGER NOT NULL DEFAULT 0,
     "warnings_ack_at" TIMESTAMPTZ(3),
     "warnings_ack_by" TEXT,
     "submitted_at" TIMESTAMPTZ(3),
@@ -190,6 +194,12 @@ CREATE TABLE "employee_import_batches" (
     CONSTRAINT "employee_import_batches_warning_rows_check" CHECK ("warning_rows" <= "ready_rows"),
     -- A Jabatan can be new for an old position, so the only check on the two counts is that they are not negative.
     CONSTRAINT "employee_import_batches_new_counts_check" CHECK ("new_position_count" >= 0 AND "new_jabatan_count" >= 0),
+    -- The three counts describe creatable rows (not DUPLICATE, not ERROR), so none passes `ready_rows`, and a row has one number kind.
+    CONSTRAINT "employee_import_batches_row_kind_counts_check" CHECK (
+        "resign_count" >= 0 AND "file_number_count" >= 0 AND "auto_number_count" >= 0
+        AND "resign_count" <= "ready_rows"
+        AND "file_number_count" + "auto_number_count" <= "ready_rows"
+    ),
     -- BR31: a batch with an error row cannot go on.
     CONSTRAINT "employee_import_batches_error_rows_check" CHECK ("status" NOT IN ('SUBMITTED', 'APPROVED', 'PUBLISHING', 'PUBLISHED') OR "error_rows" = 0),
     CONSTRAINT "employee_import_batches_rejected_reason_check" CHECK ("status" <> 'REJECTED' OR "decision_reason" IS NOT NULL),
