@@ -641,3 +641,81 @@ SELECT account_id FROM employees WHERE id = ANY(sqlc.arg(employee_ids)::text[]) 
 UPDATE schedule_rosters SET row_version = row_version + 1, updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
 WHERE id = sqlc.arg(id)::text
 RETURNING row_version;
+
+-- ── Siklus (BR52) ─────────────────────────────────────────────────────────────
+
+-- name: InsertCycle :one
+INSERT INTO schedule_cycles (location_id, name, weeks, anchor_date, created_by_account_id, updated_by_account_id, updated_at)
+VALUES (sqlc.arg(location_id)::text, sqlc.arg(name)::text, sqlc.arg(weeks)::int, sqlc.arg(anchor_date)::date,
+        sqlc.arg(account_id)::text, sqlc.arg(account_id)::text, now())
+RETURNING id;
+
+-- name: GetCycle :one
+SELECT c.id, c.location_id, c.name, c.weeks, c.anchor_date, c.active, c.row_version, c.updated_at,
+       l.company_id, l.code AS location_code, l.name AS location_name, l.time_zone
+FROM schedule_cycles c JOIN locations l ON l.id = c.location_id
+WHERE c.id = sqlc.arg(id)::text;
+
+-- name: LockCycle :one
+-- The row lock of a replace or a state change (D14).
+SELECT c.id, c.location_id, c.active, c.row_version, l.company_id
+FROM schedule_cycles c JOIN locations l ON l.id = c.location_id
+WHERE c.id = sqlc.arg(id)::text FOR UPDATE OF c;
+
+-- name: UpdateCycleHeader :execrows
+-- D12: the row version is part of the WHERE. Zero rows means a stale version. The name key may raise 23505.
+UPDATE schedule_cycles
+SET name = sqlc.arg(name)::text, weeks = sqlc.arg(weeks)::int, anchor_date = sqlc.arg(anchor_date)::date,
+    row_version = row_version + 1, updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
+WHERE id = sqlc.arg(id)::text AND row_version = sqlc.arg(row_version)::int;
+
+-- name: SetCycleActive :execrows
+-- Zero rows means the Siklus already has that state (a repeat answers 200).
+UPDATE schedule_cycles
+SET active = sqlc.arg(active)::boolean, row_version = row_version + 1, updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
+WHERE id = sqlc.arg(id)::text AND active <> sqlc.arg(active)::boolean;
+
+-- name: DeleteCycleMembers :exec
+-- The cells go with the members (FK cascade). The cycle row itself is never deleted (D11).
+DELETE FROM schedule_cycle_members WHERE cycle_id = sqlc.arg(cycle_id)::text;
+
+-- name: InsertCycleMembers :exec
+INSERT INTO schedule_cycle_members (cycle_id, employee_id)
+SELECT sqlc.arg(cycle_id)::text, unnest(sqlc.arg(employee_ids)::text[]);
+
+-- name: InsertCycleCells :exec
+-- A batch insert of all cells (no query per row). An empty shift code, mode, or area is NULL.
+INSERT INTO schedule_cycle_cells (cycle_id, employee_id, day_no, period_no, shift_code, is_day_off, work_mode, wfa_area_id)
+SELECT sqlc.arg(cycle_id)::text, (sqlc.arg(employee_ids)::text[])[i], (sqlc.arg(day_nos)::int[])[i], (sqlc.arg(period_nos)::int[])[i],
+       NULLIF((sqlc.arg(shift_codes)::text[])[i], ''), (sqlc.arg(day_offs)::boolean[])[i],
+       NULLIF((sqlc.arg(work_modes)::text[])[i], '')::schedule_work_mode, NULLIF((sqlc.arg(area_ids)::text[])[i], '')
+FROM generate_series(1, cardinality(sqlc.arg(employee_ids)::text[])) AS i;
+
+-- name: ListCycleMembers :many
+SELECT e.id, e.employee_number, e.full_name
+FROM schedule_cycle_members m JOIN employees e ON e.id = m.employee_id
+WHERE m.cycle_id = sqlc.arg(cycle_id)::text
+ORDER BY e.full_name, e.id;
+
+-- name: ListCycleCells :many
+SELECT x.employee_id, x.day_no, x.period_no::int AS period_no, x.shift_code, x.is_day_off,
+       COALESCE(x.work_mode::text, '')::text AS work_mode, x.wfa_area_id, COALESCE(ai.name, '')::text AS wfa_area_name
+FROM schedule_cycle_cells x
+LEFT JOIN reference_list_items ai ON ai.id = x.wfa_area_id
+WHERE x.cycle_id = sqlc.arg(cycle_id)::text
+ORDER BY x.employee_id, x.day_no, x.period_no;
+
+-- name: ListCycles :many
+-- The page of Siklus inside the company scope. A team lead sees its own location only (restrict_location).
+SELECT c.id, c.name, c.weeks, c.anchor_date, c.active, c.row_version, l.id AS location_id, l.code AS location_code,
+       l.name AS location_name, l.time_zone, l.company_id,
+       (SELECT count(*) FROM schedule_cycle_members m WHERE m.cycle_id = c.id)::int AS member_count,
+       count(*) OVER () AS total
+FROM schedule_cycles c JOIN locations l ON l.id = c.location_id
+WHERE (sqlc.arg(scope_all)::boolean OR l.company_id = ANY(sqlc.arg(company_ids)::text[]))
+  AND (NOT sqlc.arg(restrict_location)::boolean OR c.location_id = sqlc.arg(own_location_id)::text)
+  AND (sqlc.arg(location_id)::text = '' OR c.location_id = sqlc.arg(location_id)::text)
+  AND (sqlc.narg(active)::boolean IS NULL OR c.active = sqlc.narg(active)::boolean)
+  AND (sqlc.arg(search)::text = '' OR strpos(lower(c.name), lower(sqlc.arg(search)::text)) > 0)
+ORDER BY lower(c.name), c.id
+LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;

@@ -270,6 +270,16 @@ func (q *Queries) CurrentRevisionOfChain(ctx context.Context, arg CurrentRevisio
 	return id, err
 }
 
+const deleteCycleMembers = `-- name: DeleteCycleMembers :exec
+DELETE FROM schedule_cycle_members WHERE cycle_id = $1::text
+`
+
+// The cells go with the members (FK cascade). The cycle row itself is never deleted (D11).
+func (q *Queries) DeleteCycleMembers(ctx context.Context, cycleID string) error {
+	_, err := q.db.Exec(ctx, deleteCycleMembers, cycleID)
+	return err
+}
+
 const deleteDays = `-- name: DeleteDays :exec
 DELETE FROM schedule_pattern_days WHERE version_id = $1::text
 `
@@ -337,6 +347,48 @@ type EndAssignmentParams struct {
 func (q *Queries) EndAssignment(ctx context.Context, arg EndAssignmentParams) error {
 	_, err := q.db.Exec(ctx, endAssignment, arg.ValidUntil, arg.ID)
 	return err
+}
+
+const getCycle = `-- name: GetCycle :one
+SELECT c.id, c.location_id, c.name, c.weeks, c.anchor_date, c.active, c.row_version, c.updated_at,
+       l.company_id, l.code AS location_code, l.name AS location_name, l.time_zone
+FROM schedule_cycles c JOIN locations l ON l.id = c.location_id
+WHERE c.id = $1::text
+`
+
+type GetCycleRow struct {
+	ID           string
+	LocationID   string
+	Name         string
+	Weeks        int32
+	AnchorDate   pgtype.Date
+	Active       bool
+	RowVersion   int32
+	UpdatedAt    pgtype.Timestamptz
+	CompanyID    string
+	LocationCode string
+	LocationName string
+	TimeZone     string
+}
+
+func (q *Queries) GetCycle(ctx context.Context, id string) (GetCycleRow, error) {
+	row := q.db.QueryRow(ctx, getCycle, id)
+	var i GetCycleRow
+	err := row.Scan(
+		&i.ID,
+		&i.LocationID,
+		&i.Name,
+		&i.Weeks,
+		&i.AnchorDate,
+		&i.Active,
+		&i.RowVersion,
+		&i.UpdatedAt,
+		&i.CompanyID,
+		&i.LocationCode,
+		&i.LocationName,
+		&i.TimeZone,
+	)
+	return i, err
 }
 
 const getLocation = `-- name: GetLocation :one
@@ -532,6 +584,85 @@ func (q *Queries) InsertAssignment(ctx context.Context, arg InsertAssignmentPara
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertCycle = `-- name: InsertCycle :one
+
+INSERT INTO schedule_cycles (location_id, name, weeks, anchor_date, created_by_account_id, updated_by_account_id, updated_at)
+VALUES ($1::text, $2::text, $3::int, $4::date,
+        $5::text, $5::text, now())
+RETURNING id
+`
+
+type InsertCycleParams struct {
+	LocationID string
+	Name       string
+	Weeks      int32
+	AnchorDate pgtype.Date
+	AccountID  string
+}
+
+// ── Siklus (BR52) ─────────────────────────────────────────────────────────────
+func (q *Queries) InsertCycle(ctx context.Context, arg InsertCycleParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertCycle,
+		arg.LocationID,
+		arg.Name,
+		arg.Weeks,
+		arg.AnchorDate,
+		arg.AccountID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const insertCycleCells = `-- name: InsertCycleCells :exec
+INSERT INTO schedule_cycle_cells (cycle_id, employee_id, day_no, period_no, shift_code, is_day_off, work_mode, wfa_area_id)
+SELECT $1::text, ($2::text[])[i], ($3::int[])[i], ($4::int[])[i],
+       NULLIF(($5::text[])[i], ''), ($6::boolean[])[i],
+       NULLIF(($7::text[])[i], '')::schedule_work_mode, NULLIF(($8::text[])[i], '')
+FROM generate_series(1, cardinality($2::text[])) AS i
+`
+
+type InsertCycleCellsParams struct {
+	CycleID     string
+	EmployeeIds []string
+	DayNos      []int32
+	PeriodNos   []int32
+	ShiftCodes  []string
+	DayOffs     []bool
+	WorkModes   []string
+	AreaIds     []string
+}
+
+// A batch insert of all cells (no query per row). An empty shift code, mode, or area is NULL.
+func (q *Queries) InsertCycleCells(ctx context.Context, arg InsertCycleCellsParams) error {
+	_, err := q.db.Exec(ctx, insertCycleCells,
+		arg.CycleID,
+		arg.EmployeeIds,
+		arg.DayNos,
+		arg.PeriodNos,
+		arg.ShiftCodes,
+		arg.DayOffs,
+		arg.WorkModes,
+		arg.AreaIds,
+	)
+	return err
+}
+
+const insertCycleMembers = `-- name: InsertCycleMembers :exec
+INSERT INTO schedule_cycle_members (cycle_id, employee_id)
+SELECT $1::text, unnest($2::text[])
+`
+
+type InsertCycleMembersParams struct {
+	CycleID     string
+	EmployeeIds []string
+}
+
+func (q *Queries) InsertCycleMembers(ctx context.Context, arg InsertCycleMembersParams) error {
+	_, err := q.db.Exec(ctx, insertCycleMembers, arg.CycleID, arg.EmployeeIds)
+	return err
 }
 
 const insertDay = `-- name: InsertDay :exec
@@ -1140,6 +1271,176 @@ func (q *Queries) ListCopySkippedEntries(ctx context.Context, arg ListCopySkippe
 	for rows.Next() {
 		var i ListCopySkippedEntriesRow
 		if err := rows.Scan(&i.EmployeeID, &i.WorkDate, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCycleCells = `-- name: ListCycleCells :many
+SELECT x.employee_id, x.day_no, x.period_no::int AS period_no, x.shift_code, x.is_day_off,
+       COALESCE(x.work_mode::text, '')::text AS work_mode, x.wfa_area_id, COALESCE(ai.name, '')::text AS wfa_area_name
+FROM schedule_cycle_cells x
+LEFT JOIN reference_list_items ai ON ai.id = x.wfa_area_id
+WHERE x.cycle_id = $1::text
+ORDER BY x.employee_id, x.day_no, x.period_no
+`
+
+type ListCycleCellsRow struct {
+	EmployeeID  string
+	DayNo       int32
+	PeriodNo    int32
+	ShiftCode   pgtype.Text
+	IsDayOff    bool
+	WorkMode    string
+	WfaAreaID   pgtype.Text
+	WfaAreaName string
+}
+
+func (q *Queries) ListCycleCells(ctx context.Context, cycleID string) ([]ListCycleCellsRow, error) {
+	rows, err := q.db.Query(ctx, listCycleCells, cycleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCycleCellsRow{}
+	for rows.Next() {
+		var i ListCycleCellsRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.DayNo,
+			&i.PeriodNo,
+			&i.ShiftCode,
+			&i.IsDayOff,
+			&i.WorkMode,
+			&i.WfaAreaID,
+			&i.WfaAreaName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCycleMembers = `-- name: ListCycleMembers :many
+SELECT e.id, e.employee_number, e.full_name
+FROM schedule_cycle_members m JOIN employees e ON e.id = m.employee_id
+WHERE m.cycle_id = $1::text
+ORDER BY e.full_name, e.id
+`
+
+type ListCycleMembersRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+}
+
+func (q *Queries) ListCycleMembers(ctx context.Context, cycleID string) ([]ListCycleMembersRow, error) {
+	rows, err := q.db.Query(ctx, listCycleMembers, cycleID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCycleMembersRow{}
+	for rows.Next() {
+		var i ListCycleMembersRow
+		if err := rows.Scan(&i.ID, &i.EmployeeNumber, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCycles = `-- name: ListCycles :many
+SELECT c.id, c.name, c.weeks, c.anchor_date, c.active, c.row_version, l.id AS location_id, l.code AS location_code,
+       l.name AS location_name, l.time_zone, l.company_id,
+       (SELECT count(*) FROM schedule_cycle_members m WHERE m.cycle_id = c.id)::int AS member_count,
+       count(*) OVER () AS total
+FROM schedule_cycles c JOIN locations l ON l.id = c.location_id
+WHERE ($1::boolean OR l.company_id = ANY($2::text[]))
+  AND (NOT $3::boolean OR c.location_id = $4::text)
+  AND ($5::text = '' OR c.location_id = $5::text)
+  AND ($6::boolean IS NULL OR c.active = $6::boolean)
+  AND ($7::text = '' OR strpos(lower(c.name), lower($7::text)) > 0)
+ORDER BY lower(c.name), c.id
+LIMIT $9::int OFFSET $8::int
+`
+
+type ListCyclesParams struct {
+	ScopeAll         bool
+	CompanyIds       []string
+	RestrictLocation bool
+	OwnLocationID    string
+	LocationID       string
+	Active           pgtype.Bool
+	Search           string
+	Skip             int32
+	Take             int32
+}
+
+type ListCyclesRow struct {
+	ID           string
+	Name         string
+	Weeks        int32
+	AnchorDate   pgtype.Date
+	Active       bool
+	RowVersion   int32
+	LocationID   string
+	LocationCode string
+	LocationName string
+	TimeZone     string
+	CompanyID    string
+	MemberCount  int32
+	Total        int64
+}
+
+// The page of Siklus inside the company scope. A team lead sees its own location only (restrict_location).
+func (q *Queries) ListCycles(ctx context.Context, arg ListCyclesParams) ([]ListCyclesRow, error) {
+	rows, err := q.db.Query(ctx, listCycles,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.RestrictLocation,
+		arg.OwnLocationID,
+		arg.LocationID,
+		arg.Active,
+		arg.Search,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCyclesRow{}
+	for rows.Next() {
+		var i ListCyclesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Weeks,
+			&i.AnchorDate,
+			&i.Active,
+			&i.RowVersion,
+			&i.LocationID,
+			&i.LocationCode,
+			&i.LocationName,
+			&i.TimeZone,
+			&i.CompanyID,
+			&i.MemberCount,
+			&i.Total,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1998,6 +2299,34 @@ func (q *Queries) LockAssignment(ctx context.Context, id string) (LockAssignment
 	return i, err
 }
 
+const lockCycle = `-- name: LockCycle :one
+SELECT c.id, c.location_id, c.active, c.row_version, l.company_id
+FROM schedule_cycles c JOIN locations l ON l.id = c.location_id
+WHERE c.id = $1::text FOR UPDATE OF c
+`
+
+type LockCycleRow struct {
+	ID         string
+	LocationID string
+	Active     bool
+	RowVersion int32
+	CompanyID  string
+}
+
+// The row lock of a replace or a state change (D14).
+func (q *Queries) LockCycle(ctx context.Context, id string) (LockCycleRow, error) {
+	row := q.db.QueryRow(ctx, lockCycle, id)
+	var i LockCycleRow
+	err := row.Scan(
+		&i.ID,
+		&i.LocationID,
+		&i.Active,
+		&i.RowVersion,
+		&i.CompanyID,
+	)
+	return i, err
+}
+
 const lockRoster = `-- name: LockRoster :one
 SELECT r.id, r.location_id, r.period_start, r.period_end, r.status::text AS status, r.row_version, r.pattern_version_id, l.company_id
 FROM schedule_rosters r JOIN locations l ON l.id = r.location_id
@@ -2257,6 +2586,27 @@ func (q *Queries) RosterOfPeriod(ctx context.Context, arg RosterOfPeriodParams) 
 	return i, err
 }
 
+const setCycleActive = `-- name: SetCycleActive :execrows
+UPDATE schedule_cycles
+SET active = $1::boolean, row_version = row_version + 1, updated_by_account_id = $2::text, updated_at = now()
+WHERE id = $3::text AND active <> $1::boolean
+`
+
+type SetCycleActiveParams struct {
+	Active    bool
+	AccountID string
+	ID        string
+}
+
+// Zero rows means the Siklus already has that state (a repeat answers 200).
+func (q *Queries) SetCycleActive(ctx context.Context, arg SetCycleActiveParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setCycleActive, arg.Active, arg.AccountID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setVersionEnd = `-- name: SetVersionEnd :exec
 UPDATE schedule_pattern_versions
 SET period = daterange(lower(period), $1::date), updated_at = now()
@@ -2408,6 +2758,38 @@ func (q *Queries) TouchRoster(ctx context.Context, arg TouchRosterParams) (int32
 	var row_version int32
 	err := row.Scan(&row_version)
 	return row_version, err
+}
+
+const updateCycleHeader = `-- name: UpdateCycleHeader :execrows
+UPDATE schedule_cycles
+SET name = $1::text, weeks = $2::int, anchor_date = $3::date,
+    row_version = row_version + 1, updated_by_account_id = $4::text, updated_at = now()
+WHERE id = $5::text AND row_version = $6::int
+`
+
+type UpdateCycleHeaderParams struct {
+	Name       string
+	Weeks      int32
+	AnchorDate pgtype.Date
+	AccountID  string
+	ID         string
+	RowVersion int32
+}
+
+// D12: the row version is part of the WHERE. Zero rows means a stale version. The name key may raise 23505.
+func (q *Queries) UpdateCycleHeader(ctx context.Context, arg UpdateCycleHeaderParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateCycleHeader,
+		arg.Name,
+		arg.Weeks,
+		arg.AnchorDate,
+		arg.AccountID,
+		arg.ID,
+		arg.RowVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updatePattern = `-- name: UpdatePattern :one

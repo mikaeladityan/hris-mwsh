@@ -60,17 +60,8 @@ func (s *Service) authorizeLocation(ctx context.Context, q *store.Queries, user 
 // rosterPeriod resolves the period length and the start weekday from Settings at the location, on the period start
 // (BR11, AC31). A roster keeps the length that it was created with, because the end date is stored.
 func (s *Service) rosterPeriod(ctx context.Context, d store.DBTX, companyID, locationID string, start time.Time) (days int, err error) {
-	subject := platformsettings.Subject{CompanyID: companyID, LocationID: locationID}
 	read := func(key platformsettings.Key) (int, error) {
-		res, err := s.settings.Resolve(ctx, d, key, subject, start)
-		if err != nil {
-			return 0, fmt.Errorf("resolve %s: %w", key, err)
-		}
-		var n int
-		if err := json.Unmarshal(res.Value, &n); err != nil {
-			return 0, fmt.Errorf("decode %s: %w", key, err)
-		}
-		return n, nil
+		return s.settingInt(ctx, d, key, companyID, locationID, start)
 	}
 	weekday, err := read(plannedwork.KeyRosterStartWeekday)
 	if err != nil {
@@ -87,6 +78,19 @@ func (s *Service) rosterPeriod(ctx context.Context, d store.DBTX, companyID, loc
 		return defaultRosterPeriod, fmt.Errorf("roster period days %d out of range", days)
 	}
 	return days, nil
+}
+
+// settingInt resolves an integer Settings parameter at the company and location on a date.
+func (s *Service) settingInt(ctx context.Context, d store.DBTX, key platformsettings.Key, companyID, locationID string, on time.Time) (int, error) {
+	res, err := s.settings.Resolve(ctx, d, key, platformsettings.Subject{CompanyID: companyID, LocationID: locationID}, on)
+	if err != nil {
+		return 0, fmt.Errorf("resolve %s: %w", key, err)
+	}
+	var n int
+	if err := json.Unmarshal(res.Value, &n); err != nil {
+		return 0, fmt.Errorf("decode %s: %w", key, err)
+	}
+	return n, nil
 }
 
 // isoWeekday is Monday 1 to Sunday 7.
