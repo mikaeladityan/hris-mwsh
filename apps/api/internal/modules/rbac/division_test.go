@@ -105,7 +105,7 @@ func TestDivisionCreateHiddenParentAndSiblingClash(t *testing.T) {
 
 	parent := e.division("Sib Parent", "sib-parent", "", false)
 	e.division("HR", "hr", parent, false)
-	wantError(t, e.do("POST", divBase, manager, map[string]any{"name": "qc", "parent_id": parent}), 409, "ConflictError", "CONFLICT")
+	wantError(t, e.do("POST", divBase, manager, map[string]any{"name": "hr", "parent_id": parent}), 409, "ConflictError", "CONFLICT")
 	// A hidden sibling counts.
 	e.division("Hidden Sib", "hidden-sib", parent, true)
 	wantStatus(t, e.do("POST", divBase, manager, map[string]any{"name": "HIDDEN SIB", "parent_id": parent}), 409)
@@ -218,7 +218,7 @@ func TestDivisionListSearchIsLiteral(t *testing.T) {
 	if len(list) != 1 || str(list[0], "name") != "100% Sales" {
 		t.Fatalf("search %% = %v", list)
 	}
-	rec = e.do("GET", divBase+"?search=GUDANG", e.superToken, nil)
+	rec = e.do("GET", divBase+"?search=KEUANGAN", e.superToken, nil)
 	if list := items(t, rec); len(list) != 1 {
 		t.Fatalf("case-insensitive search = %v", list)
 	}
