@@ -99,7 +99,7 @@ With r2 the list has 13 values; the text "11 values" above is the r1 state. The 
 
 The staged rows hold personal data of people who may never become employees. They live in Postgres only (A16), are returned only to the uploader and to the approvers of the companies, are never logged (BR41), and are deleted by the cleanup job (BR36). The uploaded file is not stored.
 
-Parameters (Settings catalog, planned; the delta is in `docs/modules/settings/README.md`): `employee.import.max_rows` (seed 1,000; r2), `employee.import.expiry_days` (seed 7; r2, replaces `employee.import.retention_days`), `employee.import.max_new_positions` (seed 20; r2), `employee.password_change.deadline_days`.
+Parameters (Settings catalog, planned; the delta is in `docs/modules/settings/README.md`): `employee.import.max_rows` (seed 1,000; r2), `employee.import.expiry_days` (seed 7; r2, replaces `employee.import.retention_days`), `employee.import.max_new_positions` (seed 20; r2), `employee.import.credential_ttl_hours` (seed 24, 1 to 72; r2b), `employee.password_change.deadline_days`. Process configuration (not Settings, secret): `IMPORT_CREDENTIAL_KEY` (r2b).
 
 ### Revision r2 (planned)
 
@@ -133,6 +133,19 @@ Every writer of a real `accounts.email` or of an employee number for an employee
 
 `accounts.email` stays `NOT NULL` and `UNIQUE` (answer Q2 = B). A new check allows the domain `no-email.invalid` only in the placeholder form: `CHECK (email !~ '@no-email\.invalid$' OR email ~ '^[a-z0-9._/-]+@no-email\.invalid$')`. A placeholder derives from the employee number, so it is unique with it.
 
+**`employee_import_credentials` (new table, r2b, planned; BR53, BR55).** One row per published batch: the encrypted credential file.
+
+| Column | Type | Constraint |
+|---|---|---|
+| `batch_id` | `TEXT` | `PRIMARY KEY`; FK `employee_import_batches(id)` `ON DELETE RESTRICT` (a batch is never deleted) |
+| `ciphertext` | `BYTEA NOT NULL` | AES-256-GCM output: nonce (12 bytes) + ciphertext + tag; `CHECK (octet_length(ciphertext) BETWEEN 29 AND 1048576)` |
+| `account_count` | `INTEGER NOT NULL` | `CHECK (account_count > 0)` (for the activity line; a count, no value) |
+| `created_at` | `TIMESTAMPTZ(3) NOT NULL` | default `now()`; the cleanup job reads it with `credential_ttl_hours` |
+
+Index: `(created_at)` for the cleanup. The plain passwords are never a column and never a query parameter that is logged. The key is not in the database: `IMPORT_CREDENTIAL_KEY` is process configuration (`caarlos0/env`, S04), 32 bytes in base64; the API and the worker refuse to start with an empty or short key. The additional data of the encryption is the batch id, so a ciphertext cannot be moved to another batch. Key rotation is an open item for `ARC` (the first byte of the stored value can name the key id later). The row goes by the download (BR55) or by the cleanup job; it is the only place where the initial passwords live after the job ends, and only as ciphertext.
+
+Queries (r2b): `InsertImportCredentials` (publish transaction), `LockImportCredentials` (`SELECT ... FOR UPDATE`, download), `DeleteImportCredentials` (download, cleanup older than the TTL).
+
 **`employee_import_batches`: changes.** New columns: `source_format` (enum `employee_import_source`: `HRIS_TEMPLATE`, `TALENTA`), `batch_company_id` (FK `companies`, set for a Talenta batch, null otherwise), `default_work_arrangement_id` (FK to the reference item, set for a Talenta batch), `new_position_count` and `new_jabatan_count` (integers ≥ 0, derived and stored for the list and the dialog; `CHECK (new_jabatan_count >= new_position_count)` is wrong because a Jabatan can be new for an old position, so the only check is `>= 0`). `failed_code` gains two values, 13 in all: `NUMBER_TAKEN` (a file number now belongs to an employee, AC107) and `JABATAN_CREATE_FORBIDDEN` (the uploader lost `system:position:manage` or `system:role:manage`, BR50, AC97); the CHECK, the spec enum `EmployeeImportFailure`, `api.md`, and `ui.md` change together. `EMAIL_TAKEN` stays. `rows_purged_at` is set in the transaction that deletes the rows (BR36). The partial index for the row purge (`rows_purged_at IS NULL AND status IN (...)`) is dropped; the expiry index stays. `CHECK (created_count = 0 OR status = 'PUBLISHED')` stays.
 
 **`employee_import_rows`: changes.** The columns of the earlier text change as follows.
@@ -163,7 +176,7 @@ Every writer of a real `accounts.email` or of an employee number for an employee
 
 The shared create code for a position and a Jabatan (`CreatePosition`, `CreateRole`, BR50) keeps its queries; they move with the code to `platform/` (the queries of `rbac` that they use are copied into the shared package, not imported).
 
-**Delete strategy (r2).** `employee_import_rows`: hard delete in the transaction of PUBLISHED, REJECTED, CANCELLED, and EXPIRED, and by the expiry after `employee.import.expiry_days` (the earlier text with `retention_days` is replaced). FAILED: **[OPEN Q6]**. `login_identifiers`: the cascade of the account.
+**Delete strategy (r2).** `employee_import_rows`: hard delete in the transaction of PUBLISHED, REJECTED, CANCELLED, and EXPIRED, and by the expiry after `employee.import.expiry_days` (the earlier text with `retention_days` is replaced). FAILED: also deleted, in the second transaction that marks FAILED (user answer Q6 = A, 2026-12-23). `employee_import_credentials` (r2b): the row is deleted by the one download or by the cleanup job after `employee.import.credential_ttl_hours` (BR55). `login_identifiers`: the cascade of the account.
 
 **Normalization (r2).** The raw cell, the tidied value, and the mapped enum value of a staged row are three columns on purpose: the raw cell is the evidence (and the input of the content hash), the tidied and mapped values are what the preview showed and the publish writes, so a later change of the tidy function cannot change a previewed row (BR47). `new_position_count` and `new_jabatan_count` are derived and stored like the other counters.
 

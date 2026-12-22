@@ -100,6 +100,25 @@ Every item is `planned`. The details of each rule are in the README.
 | POST | `/api/app/employee/import/batches/{id}/submit` | A new Jabatan or position counts as a warning for `warnings_acknowledged` | BR50 |
 | GET | `/api/app/employee/import/batches/{id}` after a final state | The rows are deleted at PUBLISHED, REJECTED, CANCELLED, EXPIRED; the page shows counts | BR36 |
 
+**Revision r2b (user answer Q5, 2026-12-23): initial passwords and the restricted session.**
+
+| Method | Path | Purpose | Permission | Success | Errors |
+|---|---|---|---|---|---|
+| GET | `/api/app/employee/import/batches/{id}/credentials` | **New, one time.** Returns the credential CSV of a PUBLISHED batch: employee number, full name, initial password, active-from date. Content type `text/csv`, `Cache-Control: no-store`, file name `kredensial-<reference>.csv`. The first success deletes the stored file; a second call answers 404. `x-guards: [forbid-act-as]` | `employee:import` (uploader only) | 200 | 401, 403 (not the uploader; act-as), 404 (outside the company scope, no file, expired, or already downloaded), 409 (batch not PUBLISHED), 500 (decrypt failed, the file stays) |
+
+Check order (as `submit`): 401, 403 permission, 404 scope, 403 not the uploader, 409 state, then the read. The reply never goes into a log or the activity line (BR55, AC117). The activity line holds the batch id, the account count, and the actor. The BFF streams the file to the browser as a download and keeps no copy (ADR 0033; the route is a file route like the template download).
+
+The batch detail response gains `credentials_available` (boolean: the file exists and has not expired) so that the screen shows the download button only when it can work; it never holds a password. The allowlist of BR23 and BR54 does not change: no import route is on it. The import never returns a password anywhere else.
+
+Account effects (changed, r2b): the row "Import publish job" of the table "Account effects of a call" now reads: one account per created row, ACTIVE with the flag and **its own random initial password** (BR53), or PENDING; a row with a Resign Date gets a SUSPENDED account with an unusable hash.
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 409 | `CONFLICT` | The credential download of a batch that is not PUBLISHED (AC116) | planned |
+| 500 | `INTERNAL` | The stored file does not decrypt (AC118) | planned |
+
+Other modules (r2b): `auth` login and refresh replies keep `must_change_password`; no new field. `me` `PATCH /api/app/me/password` stays the one call that clears the flag. A route test (AC112) closes the allowlist. Configuration: the API and the worker need `IMPORT_CREDENTIAL_KEY` (a new process variable, `.env.example` and the deployment documents change in the plan).
+
 The upload route keeps its own limit in `uploadPaths`, now 5 MiB plus the multipart envelope (S06). Row errors stay out of HTTP status codes.
 
 **Changes to endpoints of other modules (r2).**

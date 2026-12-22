@@ -181,7 +181,7 @@ Rules of the publish transaction:
 
 1. One transaction holds all rows (BR32). Its length is bounded by `employee.import.max_rows`.
 2. The actor of the create function is the uploader. The worker loads the uploader's permissions and company access list fresh from Postgres (the shape of the `auth.User` that `createRecords` takes). A uploader without an account, without `employee:import`, or without the keys of a Jabatan fails the batch (BR33, AC70). The approver is only recorded.
-3. The default password is hashed once per job, before the transaction, and the same hash string is stored for every new account (S25). The hash is of the shared default password, so the shared value reveals nothing that the default does not reveal (accepted risk R1). One hash replaces up to `max_rows` hash calls of about 50 ms each inside the lock window.
+3. **[r2b changed: replaced by the random passwords below, BR53]** (r1 text, no longer valid:) The default password is hashed once per job, before the transaction, and the same hash string is stored for every new account (S25). The hash is of the shared default password, so the shared value reveals nothing that the default does not reveal (accepted risk R1). One hash replaces up to `max_rows` hash calls of about 50 ms each inside the lock window.
 4. Rows are processed in the order `(company_id, row_number)`. The counter row of each company is then taken in ascending company id (lock step 6), and the numbers inside one company follow the file order (AC66). The companies of rows with a manager take the company advisory lock (step 2) first, in ascending id.
 5. SOP deviation of D09 (a per-row call of a shared helper inside a bulk writer, L145), accepted for this job: the rules of BR32 require the same create function as the form (DRY, BR8). The rows hold resolved ids, so the loop reads no master data. Each row still runs the statements of `createRecords` (counter, account, profile, access row, employee, history, assignment). The bound is the row cap and the job context (not a request, J01). The measurement is a plan task (rule 9); the design phase cannot run code, so rules 6 to 8 give an estimate, hard limits, and a fallback instead (DESIGN review r1, finding d3-F1).
 6. Estimate (reasoned, not measured). One row runs about 25 to 30 statements in `createRecords` (read on the lines of `apps/api/internal/modules/employee/create.go`: company and location checks, required-field read, `RBAC_GRANT` lock, Jabatan resolve and assignable check, number counter upsert, account, profile, access row, employee, two reference reads, history, the assignment of `placement.Add`, the activity line) plus 1 statement to set `employee_import_rows.employee_id`. At 30 statements per row, 500 rows are about 15,000 statements. One round trip costs about 0.3 ms on the same host and about 1 ms to a separate database host, so the transaction lasts about 5 s to 15 s (one hash call is outside it, rule 3). Locks held until COMMIT: the batch row, the `RBAC_GRANT` advisory lock (other Jabatan changes, user creates, and employee creates wait that long), the counter row of each company, and the company advisory lock of each company that has a manager row. The expected wait of another writer is therefore 5 s to 15 s at the seed row cap. [Guessing]: the per-statement times come from general experience with pgx on Postgres, not from a measurement of this code.
@@ -237,7 +237,7 @@ Changed rules of the publish transaction:
 - Rule 7 (r2): `lock_timeout` 10 s and `statement_timeout` 30 s stay; the River `Timeout` is 300 s. The batch holds `RBAC_GRANT` and, when a creation is needed, `DIVISION_TREE` and `POSITION_ORDER` until COMMIT, so the RBAC screen waits for a position or division write during the publish (at most about a minute at the measured pass limit). Failure codes added: `NUMBER_TAKEN` (a file number was taken after approve, 23505 on `employees_employee_number_key`) and `JABATAN_CREATE_FORBIDDEN`.
 - Rule 9 (r2): the measurement runs with 1,000 rows (BR52): total at most 60 s and at most 40 statements per row. A fail lowers `employee.import.max_rows` to the largest multiple of 50 that passes and stops the task (AC46, AC57, AB22 reopen).
 - Rule 12 (r2, new): the staged rows are deleted at the end of the same transaction (BR36). After the commit the partial unique index on `employee_id` no longer guards a rerun, because the rows are gone; the batch state guards it: a rerun finds PUBLISHED and stops (AC105). A crash before the commit rolls back the delete with everything else.
-- Rule 13 (r2, new): a REJECTED, CANCELLED, or EXPIRED transition deletes the rows in its own transaction (`DeleteImportRowsOfBatch` after the conditional update). FAILED follows **[OPEN Q6]**: option A deletes them in the second transaction that marks FAILED; option B keeps them to the expiry.
+- Rule 13 (r2, new): a REJECTED, CANCELLED, or EXPIRED transition deletes the rows in its own transaction (`DeleteImportRowsOfBatch` after the conditional update). FAILED deletes them in the second transaction that marks FAILED (user answer Q6 = A, 2026-12-23).
 
 **Lock order (r2).** Step 0 (batch row) stays first. The import adds two advisory locks that the RBAC screen already uses: `DIVISION_TREE` (step 4.1) and `POSITION_ORDER` (step 4.2), taken in that order and only when a creation is needed, before `RBAC_GRANT` (step 5). Open item for `ARC`: confirm that no `rbac` path takes `RBAC_GRANT` before `DIVISION_TREE` or `POSITION_ORDER` (`CreateRole` and `CreatePosition` take neither `RBAC_GRANT` nor the reverse today [Likely]; the lock registry test must cover the new order). No new namespace.
 
@@ -254,7 +254,44 @@ Changed rules of the publish transaction:
 3. One query joins `login_identifiers` to the account. If no row exists, the service verifies the password against the dummy hash, so the time is the same, and answers the same message as for a wrong password.
 4. The rest (flag, status check, session) is unchanged.
 
-**Cleanup job (r2).** The job `employee-import-cleanup` now has one task: move STAGED and SUBMITTED batches that no one touched for `employee.import.expiry_days` to EXPIRED and delete their rows in the same transaction (a conditional update, then the delete). The purge of final batches is removed (the transition does it), except for FAILED under Q6 option B. Idempotency: the conditional update; a rerun finds no row.
+### Revision r2b (planned): random initial passwords, one-time delivery, restricted session
+
+**Publish with random passwords (BR53, BR55).** Order inside the job:
+
+1. Load the batch (read only) and count the accounts that can log in (rows without a Resign Date).
+2. **Before BEGIN:** make one random password per such row, hash each with argon2id in a bounded pool (the pool size is at most the CPU count and at most 4; each hash uses the memory cost of the existing hash function, so the pool bounds memory). 1,000 hashes of about 50 ms are about 50 s of CPU, about 13 s with 4 workers [Guessing]. This phase holds no lock and no transaction. A job retry makes new passwords.
+3. BEGIN (the transaction of rule 1 to 13), re-check, create positions and Jabatan, then each row through `createRecords` with the hash of its own password (a resign row gets one shared hash of random bytes that nobody holds). The employee numbers and the plain passwords are kept in memory in row order.
+4. Before the commit the worker builds the credential CSV in memory, encrypts it with AES-256-GCM (key `IMPORT_CREDENTIAL_KEY`, random 12-byte nonce, the batch id as additional data), and inserts one row into `employee_import_credentials`. The plain values are then dropped from memory.
+5. COMMIT. The employees, the accounts, the encrypted file, and PUBLISHED commit together. A rollback leaves nothing.
+
+Rule 6 and rule 9 of the publish transaction change: the hash phase is outside the lock window. The measurement of BR52 reports two numbers: the **transaction window** (BEGIN to COMMIT; pass at most 60 s and 40 statements per row, as before) and the **whole job** (hash phase included; pass at most 150 s, well below the `Timeout` of 300 s) **[Guessing: both limits are proposals for the DESIGN review]**. A fail lowers `employee.import.max_rows` as BR52 says.
+
+**Credential download (BR55).**
+
+```mermaid
+sequenceDiagram
+    participant U as Uploader
+    participant API as GET /import/batches/{id}/credentials
+    participant DB as Postgres
+    U->>API: request (session, not act-as)
+    API->>DB: scope check (404), uploader check (403), state PUBLISHED (409)
+    API->>DB: BEGIN, SELECT ciphertext FROM employee_import_credentials WHERE batch_id = id FOR UPDATE
+    alt no row (second call, expired, or none)
+        API-->>U: 404
+    else row
+        API->>API: AES-GCM decrypt (key from configuration); a failure rolls back and answers 500 (the row stays)
+        API->>DB: DELETE the row, activity line (batch id, count, actor; no value), COMMIT
+        API-->>U: 200 text/csv, Cache-Control no-store, fixed file name
+    end
+```
+
+Note: a transient failure must not lose the file. The service runs `SELECT ... FOR UPDATE`, decrypts, deletes the row, writes the activity line, and commits; a decrypt failure rolls back and leaves the row (AC118), and two parallel calls serialize on the row lock so only one returns the file. The reply body is written after the commit. If the connection breaks after the commit, the file is lost and HR resets the passwords (BR55).
+
+The cleanup job deletes `employee_import_credentials` rows older than `employee.import.credential_ttl_hours` (seed 24; BR55) and writes one activity line per run with the count. The accounts stay.
+
+**Restricted session on the server (BR54).** One request path, for every `/api/app/*` route: `Authenticate` → `RequireActive` (reads the account status and `must_change_password` from the database on each request) → `RequirePerm` → guards → `Validate`. When the flag is true and the route is not on the allowlist of `api.md`, `RequireActive` answers 403 `PASSWORD_CHANGE_REQUIRED` before any permission or data code runs. The routes outside `/api/app` that a flagged session may call are `GET /api/auth/me`, `POST /api/auth/refresh`, and `POST /api/auth/logout`; `GET /api/auth/me` returns the own permission list and no employee data. The login reply (and the refresh reply) hold `must_change_password`, so the web app sends the session to `/me/change-password`. This is a test of the route table (AC112) and not only a UI redirect (AC114). The new credential download is an `/api/app` route, so a flagged account cannot call it.
+
+**Cleanup job (r2, r2b).** The job `employee-import-cleanup` has two tasks (the second is r2b: delete `employee_import_credentials` rows older than `credential_ttl_hours`, with one activity line of the count). The first task: move STAGED and SUBMITTED batches that no one touched for `employee.import.expiry_days` to EXPIRED and delete their rows in the same transaction (a conditional update, then the delete). The purge of final batches is removed (the transition does it), except for FAILED under Q6 option B. Idempotency: the conditional update; a rerun finds no row.
 
 ### Cleanup job (BR36)
 

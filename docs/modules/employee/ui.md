@@ -206,7 +206,24 @@ The Edit data panel (r2) gets the fields `birth_place`, `religion`, `marital_sta
 
 **Import wizard, step 3 Ajukan (r2).** The summary adds: "Posisi baru N, Jabatan baru N (tanpa hak akses)", "Karyawan nonaktif (resign) N", and "Nomor dari file N, nomor otomatis N". The acknowledge checkbox counts warning rows and new Jabatan together.
 
-**Batch detail (r2).** After PUBLISHED, REJECTED, CANCELLED, or EXPIRED the row tabs are hidden and the Alert says "Baris sudah dihapus saat batch selesai." (the earlier text "sesuai masa simpan" is replaced; AC104). The counts group stays. For STAGED and SUBMITTED a line says "Batch kedaluwarsa bila tidak ada tindakan dalam N hari." (`expiry_days` from the detail response). The approve dialog adds: "N posisi dan N jabatan baru akan dibuat tanpa hak akses." when the counts are above 0, and "N karyawan nonaktif akan dibuat." when there are resign rows. FAILED and the rows: **[OPEN Q6]**.
+**Batch detail (r2).** After PUBLISHED, REJECTED, CANCELLED, or EXPIRED the row tabs are hidden and the Alert says "Baris sudah dihapus saat batch selesai." (the earlier text "sesuai masa simpan" is replaced; AC104). The counts group stays. For STAGED and SUBMITTED a line says "Batch kedaluwarsa bila tidak ada tindakan dalam N hari." (`expiry_days` from the detail response). The approve dialog adds: "N posisi dan N jabatan baru akan dibuat tanpa hak akses." when the counts are above 0, and "N karyawan nonaktif akan dibuat." when there are resign rows. After FAILED the rows are deleted too (user answer Q6 = A): the page shows the counts, the failure message, and the failed row number only.
+
+**Credential download (r2b, BR55).** For the uploader only (`uploaded_by_me` and `employee:import`), a PUBLISHED batch whose `credentials_available` is true shows a group "Kata sandi awal" with a warning `Alert` and one button:
+
+```wireframe
+Kata Sandi Awal @primary
+Daftar kata sandi awal tersedia satu kali. Simpan di tempat aman dan bagikan langsung ke karyawan. @muted
+Unduh Daftar (sekali) @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Alert "Kata sandi awal" | "Daftar ini hanya dapat diunduh satu kali dan kedaluwarsa dalam N jam setelah batch selesai. Setelah itu kata sandi tidak dapat ditampilkan lagi; gunakan reset kata sandi di menu Pengguna." (warning `Alert`; N is `credential_ttl_hours` from the detail response) | – | `employee:import` (uploader) | AC115, AC116 |
+| Unduh Daftar (sekali) (secondary button) | – | A confirm dialog first (DS-M03: an action that cannot be repeated): "Unduh daftar kata sandi awal? Daftar hanya bisa diunduh satu kali." Buttons "Unduh" and "Batal". On "Unduh" the BFF file route streams `GET /api/app/employee/import/batches/:id/credentials` as a download; after success the page reloads the detail and the group shows "Daftar sudah diunduh." | `employee:import` (uploader) | AC115 |
+| After the download or the expiry | "Daftar kata sandi awal sudah diunduh atau kedaluwarsa. Gunakan reset kata sandi untuk karyawan yang belum masuk." (info `Alert`) | – | same | AC116 |
+| Failure | A 404 or a 500 on the download shows the same Alert with the reset advice; no password ever shows on the page, in a toast, or in the URL | – | same | AC117, AC118 |
+
+Other readers (a holder of either key who did not upload the batch, and an approver) see no group "Kata sandi awal" and no download button (AC116). The approve dialog adds one line: "Setiap akun mendapat kata sandi acak sendiri. Pengunggah mengunduh daftarnya satu kali setelah batch selesai." The first-login screen is unchanged: a flagged account sees only `/me/change-password` and the sidebar and every other route stay out of reach (BR54, AC114); a direct call of another page or route sends the session back to that screen, and the API answers 403 (AC112).
 
 Failure messages added (r2):
 
