@@ -363,8 +363,14 @@ ORDER BY e.work_date, e.employee_id, e.period_no;
 
 -- name: ListBoardEmployees :many
 -- The employees of the board: placed at the location during the period, plus the ones that hold an entry.
-SELECT e.id, e.employee_number, e.full_name
+SELECT e.id, e.employee_number, e.full_name,
+       COALESCE(dv.id, '')::text AS division_id, COALESCE(dv.name, '')::text AS division_name
 FROM employees e
+LEFT JOIN LATERAL (
+    SELECT pa.division_id FROM employee_assignments pa
+    WHERE pa.employee_id = e.id AND pa.cancelled_at IS NULL AND pa.period @> sqlc.arg(period_start)::date
+    ORDER BY pa.priority DESC, lower(pa.period) DESC LIMIT 1) pl ON true
+LEFT JOIN divisions dv ON dv.id = pl.division_id
 WHERE e.company_id = sqlc.arg(company_id)::text
   AND (EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = sqlc.arg(roster_id)::text AND x.employee_id = e.id)
        OR (e.status = 'ACTIVE' AND EXISTS (
@@ -408,6 +414,17 @@ WHERE location_id = sqlc.arg(location_id)::text AND period_end = sqlc.arg(period
 ORDER BY is_current DESC, revision_no DESC
 LIMIT 1;
 
+-- name: RosterOfPeriod :one
+-- The roster of a source period start (the copy of another week, BR56): the current revision, else the highest one.
+SELECT id, period_start, pattern_version_id
+FROM schedule_rosters
+WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date
+ORDER BY is_current DESC, revision_no DESC
+LIMIT 1;
+
+-- name: ListActiveWfaAreas :many
+SELECT id, name FROM reference_list_items WHERE kind = 'wfa_area' AND active ORDER BY sort_order, name, id;
+
 -- name: CopyEntriesFromPrevious :one
 -- Copies the entries of the previous roster into the roster, shifted by the day offset, for ACTIVE employees only and
 -- for shift codes that the new version holds. It answers the number of rows written.
@@ -421,6 +438,7 @@ WITH moved AS (
   LEFT JOIN schedule_shifts os ON os.id = x.shift_id
   LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::text AND ns.code = os.code
   WHERE x.roster_id = sqlc.arg(previous_roster_id)::text
+    AND (cardinality(sqlc.arg(employee_ids)::text[]) = 0 OR x.employee_id = ANY(sqlc.arg(employee_ids)::text[]))
     AND x.work_date + sqlc.arg(day_offset)::int BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date
     AND (x.is_day_off OR x.work_mode IS NOT NULL OR ns.id IS NOT NULL)
   RETURNING 1)
@@ -436,6 +454,7 @@ JOIN employees e ON e.id = x.employee_id
 LEFT JOIN schedule_shifts os ON os.id = x.shift_id
 LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::text AND ns.code = os.code
 WHERE x.roster_id = sqlc.arg(previous_roster_id)::text
+  AND (cardinality(sqlc.arg(employee_ids)::text[]) = 0 OR x.employee_id = ANY(sqlc.arg(employee_ids)::text[]))
   AND x.work_date + sqlc.arg(day_offset)::int BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date;
 
 -- name: ListCopySkippedEntries :many
@@ -446,6 +465,7 @@ JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
 JOIN schedule_shifts os ON os.id = x.shift_id
 LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::text AND ns.code = os.code
 WHERE x.roster_id = sqlc.arg(previous_roster_id)::text AND ns.id IS NULL
+  AND (cardinality(sqlc.arg(employee_ids)::text[]) = 0 OR x.employee_id = ANY(sqlc.arg(employee_ids)::text[]))
   AND x.work_date + sqlc.arg(day_offset)::int BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date
 ORDER BY x.work_date, x.employee_id;
 
@@ -571,6 +591,13 @@ WHERE id = sqlc.arg(id)::text AND status = 'SUBMITTED';
 -- name: CurrentRevisionOfChain :one
 SELECT id FROM schedule_rosters
 WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date AND is_current;
+
+-- name: LatestRevisionOfChain :one
+-- The revision that the board shows: the current LOCKED one, else the highest revision (the open one).
+SELECT id FROM schedule_rosters
+WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date
+ORDER BY is_current DESC, revision_no DESC
+LIMIT 1;
 
 -- name: ClearCurrentOfChain :exec
 UPDATE schedule_rosters SET is_current = false, updated_at = now()

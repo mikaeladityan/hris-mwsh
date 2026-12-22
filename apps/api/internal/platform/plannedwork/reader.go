@@ -206,6 +206,8 @@ type PatternInfo struct {
 	// true when the item maps to SCHEDULED (BR48).
 	Arrangement WorkMode
 	Scheduled   bool
+	// Kind is the pattern type of the version that applies (FIXED, FLEXIBLE, or SHIFT), empty when none applies.
+	Kind Kind
 }
 
 // resolveBase answers from the roster entries or the pattern, before the calendar. It returns one answer for each

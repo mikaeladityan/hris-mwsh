@@ -288,6 +288,27 @@ func (s *Service) checkAttendance(ctx context.Context, d store.DBTX, saved []sto
 		c := cell{e.EmployeeId, dayOf(e.WorkDate.Time)}
 		after[c] = append(after[c], fmt.Sprintf("%d|%t|%s|%s|%s", period, e.ShiftCode == nil && e.WorkMode == nil, code, mode, area))
 	}
+	return s.checkChangedCells(ctx, d, before, after)
+}
+
+// cellsOfRows groups stored rows by employee and date in the canonical text of checkAttendance.
+func cellsOfRows(rows []store.ListRosterEntriesRow) map[cell][]string {
+	out := map[cell][]string{}
+	for _, e := range rows {
+		c := cell{e.EmployeeID, e.WorkDate.Time}
+		out[c] = append(out[c], fmt.Sprintf("%d|%t|%s|%s|%s", e.PeriodNo, e.IsDayOff, e.ShiftCode.String, e.WorkMode, e.WfaAreaID.String))
+	}
+	return out
+}
+
+// checkRowsChange is checkChangedCells for a write that the service already made in the transaction (the copy, the
+// bulk fill): it compares the rows before and after, takes the employee locks of the changed cells, and asks the port.
+func (s *Service) checkRowsChange(ctx context.Context, d store.DBTX, before, after []store.ListRosterEntriesRow) error {
+	return s.checkChangedCells(ctx, d, cellsOfRows(before), cellsOfRows(after))
+}
+
+// checkChangedCells locks the employees of the cells that differ (S2, T80) and asks the attendance port about them (BR34).
+func (s *Service) checkChangedCells(ctx context.Context, d store.DBTX, before, after map[cell][]string) error {
 	var changed []plannedwork.EmployeeDate
 	for c, v := range after {
 		if old, ok := before[c]; !ok || cellValue(old) != cellValue(v) {

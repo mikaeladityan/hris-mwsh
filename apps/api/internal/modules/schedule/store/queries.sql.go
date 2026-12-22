@@ -136,7 +136,8 @@ WITH moved AS (
   LEFT JOIN schedule_shifts os ON os.id = x.shift_id
   LEFT JOIN schedule_shifts ns ON ns.version_id = $3::text AND ns.code = os.code
   WHERE x.roster_id = $4::text
-    AND x.work_date + $2::int BETWEEN $5::date AND $6::date
+    AND (cardinality($5::text[]) = 0 OR x.employee_id = ANY($5::text[]))
+    AND x.work_date + $2::int BETWEEN $6::date AND $7::date
     AND (x.is_day_off OR x.work_mode IS NOT NULL OR ns.id IS NOT NULL)
   RETURNING 1)
 SELECT count(*) FROM moved
@@ -147,6 +148,7 @@ type CopyEntriesFromPreviousParams struct {
 	DayOffset        int32
 	PatternVersionID string
 	PreviousRosterID string
+	EmployeeIds      []string
 	PeriodStart      pgtype.Date
 	PeriodEnd        pgtype.Date
 }
@@ -159,6 +161,7 @@ func (q *Queries) CopyEntriesFromPrevious(ctx context.Context, arg CopyEntriesFr
 		arg.DayOffset,
 		arg.PatternVersionID,
 		arg.PreviousRosterID,
+		arg.EmployeeIds,
 		arg.PeriodStart,
 		arg.PeriodEnd,
 	)
@@ -216,12 +219,14 @@ JOIN employees e ON e.id = x.employee_id
 LEFT JOIN schedule_shifts os ON os.id = x.shift_id
 LEFT JOIN schedule_shifts ns ON ns.version_id = $1::text AND ns.code = os.code
 WHERE x.roster_id = $2::text
-  AND x.work_date + $3::int BETWEEN $4::date AND $5::date
+  AND (cardinality($3::text[]) = 0 OR x.employee_id = ANY($3::text[]))
+  AND x.work_date + $4::int BETWEEN $5::date AND $6::date
 `
 
 type CountCopySkippedParams struct {
 	PatternVersionID string
 	PreviousRosterID string
+	EmployeeIds      []string
 	DayOffset        int32
 	PeriodStart      pgtype.Date
 	PeriodEnd        pgtype.Date
@@ -238,6 +243,7 @@ func (q *Queries) CountCopySkipped(ctx context.Context, arg CountCopySkippedPara
 	row := q.db.QueryRow(ctx, countCopySkipped,
 		arg.PatternVersionID,
 		arg.PreviousRosterID,
+		arg.EmployeeIds,
 		arg.DayOffset,
 		arg.PeriodStart,
 		arg.PeriodEnd,
@@ -838,6 +844,26 @@ func (q *Queries) InsertWarnReason(ctx context.Context, arg InsertWarnReasonPara
 	return err
 }
 
+const latestRevisionOfChain = `-- name: LatestRevisionOfChain :one
+SELECT id FROM schedule_rosters
+WHERE location_id = $1::text AND period_start = $2::date
+ORDER BY is_current DESC, revision_no DESC
+LIMIT 1
+`
+
+type LatestRevisionOfChainParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+// The revision that the board shows: the current LOCKED one, else the highest revision (the open one).
+func (q *Queries) LatestRevisionOfChain(ctx context.Context, arg LatestRevisionOfChainParams) (string, error) {
+	row := q.db.QueryRow(ctx, latestRevisionOfChain, arg.LocationID, arg.PeriodStart)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listActiveLocationZones = `-- name: ListActiveLocationZones :many
 
 SELECT DISTINCT time_zone FROM locations WHERE company_id = $1::text AND active
@@ -857,6 +883,35 @@ func (q *Queries) ListActiveLocationZones(ctx context.Context, companyID string)
 			return nil, err
 		}
 		items = append(items, time_zone)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveWfaAreas = `-- name: ListActiveWfaAreas :many
+SELECT id, name FROM reference_list_items WHERE kind = 'wfa_area' AND active ORDER BY sort_order, name, id
+`
+
+type ListActiveWfaAreasRow struct {
+	ID   string
+	Name string
+}
+
+func (q *Queries) ListActiveWfaAreas(ctx context.Context) ([]ListActiveWfaAreasRow, error) {
+	rows, err := q.db.Query(ctx, listActiveWfaAreas)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveWfaAreasRow{}
+	for rows.Next() {
+		var i ListActiveWfaAreasRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -974,22 +1029,28 @@ func (q *Queries) ListAssignments(ctx context.Context, arg ListAssignmentsParams
 }
 
 const listBoardEmployees = `-- name: ListBoardEmployees :many
-SELECT e.id, e.employee_number, e.full_name
+SELECT e.id, e.employee_number, e.full_name,
+       COALESCE(dv.id, '')::text AS division_id, COALESCE(dv.name, '')::text AS division_name
 FROM employees e
-WHERE e.company_id = $1::text
-  AND (EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = $2::text AND x.employee_id = e.id)
+LEFT JOIN LATERAL (
+    SELECT pa.division_id FROM employee_assignments pa
+    WHERE pa.employee_id = e.id AND pa.cancelled_at IS NULL AND pa.period @> $1::date
+    ORDER BY pa.priority DESC, lower(pa.period) DESC LIMIT 1) pl ON true
+LEFT JOIN divisions dv ON dv.id = pl.division_id
+WHERE e.company_id = $2::text
+  AND (EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = $3::text AND x.employee_id = e.id)
        OR (e.status = 'ACTIVE' AND EXISTS (
             SELECT 1 FROM employee_assignments ea
-            WHERE ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.location_id = $3::text
-              AND ea.period && daterange($4::date, $5::date + 1))))
+            WHERE ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.location_id = $4::text
+              AND ea.period && daterange($1::date, $5::date + 1))))
 ORDER BY e.full_name, e.id
 `
 
 type ListBoardEmployeesParams struct {
+	PeriodStart pgtype.Date
 	CompanyID   string
 	RosterID    string
 	LocationID  string
-	PeriodStart pgtype.Date
 	PeriodEnd   pgtype.Date
 }
 
@@ -997,15 +1058,17 @@ type ListBoardEmployeesRow struct {
 	ID             string
 	EmployeeNumber string
 	FullName       string
+	DivisionID     string
+	DivisionName   string
 }
 
 // The employees of the board: placed at the location during the period, plus the ones that hold an entry.
 func (q *Queries) ListBoardEmployees(ctx context.Context, arg ListBoardEmployeesParams) ([]ListBoardEmployeesRow, error) {
 	rows, err := q.db.Query(ctx, listBoardEmployees,
+		arg.PeriodStart,
 		arg.CompanyID,
 		arg.RosterID,
 		arg.LocationID,
-		arg.PeriodStart,
 		arg.PeriodEnd,
 	)
 	if err != nil {
@@ -1015,7 +1078,13 @@ func (q *Queries) ListBoardEmployees(ctx context.Context, arg ListBoardEmployees
 	items := []ListBoardEmployeesRow{}
 	for rows.Next() {
 		var i ListBoardEmployeesRow
-		if err := rows.Scan(&i.ID, &i.EmployeeNumber, &i.FullName); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.DivisionID,
+			&i.DivisionName,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1033,7 +1102,8 @@ JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
 JOIN schedule_shifts os ON os.id = x.shift_id
 LEFT JOIN schedule_shifts ns ON ns.version_id = $2::text AND ns.code = os.code
 WHERE x.roster_id = $3::text AND ns.id IS NULL
-  AND x.work_date + $1::int BETWEEN $4::date AND $5::date
+  AND (cardinality($4::text[]) = 0 OR x.employee_id = ANY($4::text[]))
+  AND x.work_date + $1::int BETWEEN $5::date AND $6::date
 ORDER BY x.work_date, x.employee_id
 `
 
@@ -1041,6 +1111,7 @@ type ListCopySkippedEntriesParams struct {
 	DayOffset        int32
 	PatternVersionID string
 	PreviousRosterID string
+	EmployeeIds      []string
 	PeriodStart      pgtype.Date
 	PeriodEnd        pgtype.Date
 }
@@ -1057,6 +1128,7 @@ func (q *Queries) ListCopySkippedEntries(ctx context.Context, arg ListCopySkippe
 		arg.DayOffset,
 		arg.PatternVersionID,
 		arg.PreviousRosterID,
+		arg.EmployeeIds,
 		arg.PeriodStart,
 		arg.PeriodEnd,
 	)
@@ -2156,6 +2228,33 @@ func (q *Queries) RosterChainCount(ctx context.Context, arg RosterChainCountPara
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const rosterOfPeriod = `-- name: RosterOfPeriod :one
+SELECT id, period_start, pattern_version_id
+FROM schedule_rosters
+WHERE location_id = $1::text AND period_start = $2::date
+ORDER BY is_current DESC, revision_no DESC
+LIMIT 1
+`
+
+type RosterOfPeriodParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+type RosterOfPeriodRow struct {
+	ID               string
+	PeriodStart      pgtype.Date
+	PatternVersionID pgtype.Text
+}
+
+// The roster of a source period start (the copy of another week, BR56): the current revision, else the highest one.
+func (q *Queries) RosterOfPeriod(ctx context.Context, arg RosterOfPeriodParams) (RosterOfPeriodRow, error) {
+	row := q.db.QueryRow(ctx, rosterOfPeriod, arg.LocationID, arg.PeriodStart)
+	var i RosterOfPeriodRow
+	err := row.Scan(&i.ID, &i.PeriodStart, &i.PatternVersionID)
+	return i, err
 }
 
 const setVersionEnd = `-- name: SetVersionEnd :exec

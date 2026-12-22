@@ -9,6 +9,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
 )
 
 // GetRoster answers one roster with its shifts, board, entries, revisions, and reasons (BR11, BR24). The findings and
@@ -75,9 +76,48 @@ func (s *Service) fillRoster(ctx context.Context, q *store.Queries, head store.G
 		return fmt.Errorf("list board: %w", err)
 	}
 	out.Employees = make([]contract.ScheduleBoardEmployee, 0, len(board))
+	ids := make([]string, 0, len(board))
 	for _, e := range board {
-		out.Employees = append(out.Employees, contract.ScheduleBoardEmployee{Id: e.ID, EmployeeNumber: e.EmployeeNumber, Name: e.FullName})
+		ids = append(ids, e.ID)
 	}
+	// One batched read for the pattern type and the arrangement rule of every board employee on the first day (D09).
+	infos, err := s.planned.PatternInfoBoard(ctx, s.pool, ids, head.PeriodStart.Time, head.PeriodStart.Time)
+	if err != nil {
+		return fmt.Errorf("read board patterns: %w", err)
+	}
+	for _, e := range board {
+		item := contract.ScheduleBoardEmployee{Id: e.ID, EmployeeNumber: e.EmployeeNumber, Name: e.FullName}
+		if e.DivisionID != "" {
+			item.Division = &contract.ScheduleNamedRef{Id: e.DivisionID, Name: e.DivisionName}
+		}
+		info := infos[plannedwork.BoardKey{EmployeeID: e.ID, Date: head.PeriodStart.Time}]
+		if info.Kind != plannedwork.KindNone {
+			item.PatternType = ptr(contract.SchedulePatternType(info.Kind))
+		}
+		switch {
+		case info.Arrangement == plannedwork.WorkModeWFO:
+			item.ArrangementRule = ptr(contract.ALWAYSWFO)
+		case info.Arrangement == plannedwork.WorkModeWFA:
+			item.ArrangementRule = ptr(contract.ALWAYSWFA)
+		case info.Scheduled:
+			item.ArrangementRule = ptr(contract.SCHEDULED)
+		}
+		out.Employees = append(out.Employees, item)
+	}
+	versions, err := employeeVersions(ctx, q, head.ID, ids)
+	if err != nil {
+		return err
+	}
+	out.EmployeeVersions = ptr(contract.ScheduleEmployeeVersions(versions))
+	areas, err := q.ListActiveWfaAreas(ctx)
+	if err != nil {
+		return fmt.Errorf("list areas: %w", err)
+	}
+	wfa := make([]contract.ScheduleNamedRef, 0, len(areas))
+	for _, a := range areas {
+		wfa = append(wfa, contract.ScheduleNamedRef{Id: a.ID, Name: a.Name})
+	}
+	out.WfaAreas = &wfa
 	entries, err := q.ListRosterEntries(ctx, head.ID)
 	if err != nil {
 		return fmt.Errorf("list entries: %w", err)

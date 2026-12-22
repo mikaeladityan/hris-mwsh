@@ -12,6 +12,12 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule/store"
 )
 
+// emptyVersion is the version of an employee with no row: the SHA-256 of the empty string.
+func emptyVersion() string {
+	sum := sha256.Sum256(nil)
+	return hex.EncodeToString(sum[:])
+}
+
 const (
 	fieldSeparator = "\x1f"
 	rowSeparator   = "\x1e"

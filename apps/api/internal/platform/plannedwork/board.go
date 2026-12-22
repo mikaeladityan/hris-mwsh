@@ -88,7 +88,11 @@ func (r *Reader) PatternInfoBoard(ctx context.Context, d DBTX, employeeIDs []str
 			}
 			if winner, ambiguous := pickAssignment(candidates); winner != nil && !ambiguous {
 				for _, v := range versions {
-					if v.PatternID != winner.PatternID || v.ValidFrom.Time.After(date) || !date.Before(v.ValidUntil.Time) || v.PatternType == string(KindShift) {
+					if v.PatternID != winner.PatternID || v.ValidFrom.Time.After(date) || !date.Before(v.ValidUntil.Time) {
+						continue
+					}
+					info.Kind = Kind(v.PatternType)
+					if v.PatternType == string(KindShift) {
 						continue
 					}
 					week := cycleWeekOf(date, v.CycleAnchor.Time, int(v.CycleWeeks))

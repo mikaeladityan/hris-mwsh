@@ -180,7 +180,7 @@ func (s *Service) CreateRoster(ctx context.Context, in contract.RequestScheduleR
 			return fmt.Errorf("insert roster: %w", err)
 		}
 		if copyPrevious {
-			if _, err := copyPreviousInto(ctx, q, id, loc.ID, start, end, versionID); err != nil {
+			if _, err := copyPreviousInto(ctx, q, id, loc.ID, start, end, versionID, nil, nil); err != nil {
 				return err
 			}
 		}
