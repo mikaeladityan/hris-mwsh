@@ -17,6 +17,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -32,6 +33,8 @@ type Service struct {
 	zone *time.Location
 	// jobs is the River client that inserts the escalation job (nil in a process that inserts none).
 	jobs *river.Client[pgx.Tx]
+	// pusher adds a push fan-out job to each notification write (nil: rows only).
+	pusher *notify.Pusher
 }
 
 // defaultBusinessZone is the zone of platform/config when the variable is not set.

@@ -19,6 +19,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 )
 
 // Storage is the object storage that a module uses (avatar, signature). It is the one interface
@@ -42,7 +43,9 @@ type Deps struct {
 	Config config.Config
 	Logger *slog.Logger
 	// Jobs is the insert-only River client. A module enqueues a job with it; cmd/worker runs the job.
-	Jobs    *river.Client[pgx.Tx]
+	Jobs *river.Client[pgx.Tx]
+	// Pusher adds a Web Push fan-out job to a notification write. Nil means rows only (no VAPID keys).
+	Pusher  *notify.Pusher
 	Storage Storage
 	// Tokens issues and reads the access and refresh tokens.
 	Tokens *auth.Tokens
