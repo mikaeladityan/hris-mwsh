@@ -5968,21 +5968,9 @@ paths:
         - $ref: '#/components/parameters/IdPath'
         - name: state
           in: query
+          description: The status tab. The default is `all`.
           schema:
-            type: string
-            enum:
-              - all
-              - error
-              - warning
-              - duplicate
-              - ready
-            x-enum-varnames:
-              - ImportRowTabAll
-              - ImportRowTabError
-              - ImportRowTabWarning
-              - ImportRowTabDuplicate
-              - ImportRowTabReady
-            default: all
+            $ref: '#/components/schemas/EmployeeImportRowFilter'
         - name: page
           in: query
           schema:
@@ -10757,6 +10745,15 @@ components:
           type: string
           maxLength: 100
           description: A code or a name of the reference list `work_arrangement`. Used for a Talenta file only.
+    EmployeeImportRowFilter:
+      type: string
+      description: The status tab of the row list.
+      enum:
+        - all
+        - error
+        - warning
+        - duplicate
+        - ready
     EmployeeImportRowState:
       type: string
       enum:
