@@ -108,6 +108,35 @@ func (q *Queries) GetCreateRequest(ctx context.Context, arg GetCreateRequestPara
 	return i, err
 }
 
+const getEmployeeState = `-- name: GetEmployeeState :one
+
+SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = $1
+`
+
+type GetEmployeeStateRow struct {
+	ID             string
+	EmployeeNumber string
+	CompanyID      string
+	AccountID      pgtype.Text
+	Status         EmployeeStatus
+}
+
+// ── the state change (BR5, BR6, BR12, D12) ───────────────────────────────────────────────────────────
+// A read without a lock. The state change reads the state here, checks the transition, then takes the row
+// lock and compares: another request that moved the employee in between answers 409 (E-AC8).
+func (q *Queries) GetEmployeeState(ctx context.Context, id string) (GetEmployeeStateRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeState, id)
+	var i GetEmployeeStateRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeNumber,
+		&i.CompanyID,
+		&i.AccountID,
+		&i.Status,
+	)
+	return i, err
+}
+
 const getEmployeeView = `-- name: GetEmployeeView :one
 
 SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth_date, e.gender,
@@ -260,6 +289,22 @@ func (q *Queries) GetPrimaryAssignment(ctx context.Context, arg GetPrimaryAssign
 	return i, err
 }
 
+const getReasonForMove = `-- name: GetReasonForMove :one
+SELECT id, active FROM reference_list_items WHERE kind = 'status_change_reason' AND id = $1
+`
+
+type GetReasonForMoveRow struct {
+	ID     string
+	Active bool
+}
+
+func (q *Queries) GetReasonForMove(ctx context.Context, id string) (GetReasonForMoveRow, error) {
+	row := q.db.QueryRow(ctx, getReasonForMove, id)
+	var i GetReasonForMoveRow
+	err := row.Scan(&i.ID, &i.Active)
+	return i, err
+}
+
 const getReferenceItemByCode = `-- name: GetReferenceItemByCode :one
 SELECT id, active FROM reference_list_items WHERE kind = $1 AND code = $2
 `
@@ -362,8 +407,9 @@ func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) 
 }
 
 const insertStatusHistory = `-- name: InsertStatusHistory :exec
-INSERT INTO employee_status_history (employee_id, from_status, to_status, reason_id, actor_account_id, actor_name)
-VALUES ($1, $2::employee_status, $3::employee_status, $4, $5::text, $6)
+INSERT INTO employee_status_history (employee_id, from_status, to_status, reason_id, note, actor_account_id, actor_name)
+VALUES ($1, $2::employee_status, $3::employee_status, $4, $5::text,
+        $6::text, $7)
 `
 
 type InsertStatusHistoryParams struct {
@@ -371,17 +417,19 @@ type InsertStatusHistoryParams struct {
 	FromStatus     EmployeeStatus
 	ToStatus       EmployeeStatus
 	ReasonID       string
+	Note           pgtype.Text
 	ActorAccountID pgtype.Text
 	ActorName      string
 }
 
-// The first row of an employee: from DRAFT (BR5, BR6). The actor name is stored (data.md).
+// One history row (BR5, BR6): the first row of an employee comes from DRAFT. The actor name is stored (data.md).
 func (q *Queries) InsertStatusHistory(ctx context.Context, arg InsertStatusHistoryParams) error {
 	_, err := q.db.Exec(ctx, insertStatusHistory,
 		arg.EmployeeID,
 		arg.FromStatus,
 		arg.ToStatus,
 		arg.ReasonID,
+		arg.Note,
 		arg.ActorAccountID,
 		arg.ActorName,
 	)
@@ -541,6 +589,54 @@ func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([
 	return items, nil
 }
 
+const listStatusHistory = `-- name: ListStatusHistory :many
+SELECT h.id, h.from_status, h.to_status, h.reason_id, r.name AS reason_name, h.note, h.actor_name, h.created_at
+FROM employee_status_history h
+JOIN reference_list_items r ON r.kind = h.reason_kind AND r.id = h.reason_id
+WHERE h.employee_id = $1
+ORDER BY h.created_at DESC, h.id DESC
+`
+
+type ListStatusHistoryRow struct {
+	ID         string
+	FromStatus EmployeeStatus
+	ToStatus   EmployeeStatus
+	ReasonID   string
+	ReasonName string
+	Note       pgtype.Text
+	ActorName  string
+	CreatedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListStatusHistory(ctx context.Context, employeeID string) ([]ListStatusHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listStatusHistory, employeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStatusHistoryRow{}
+	for rows.Next() {
+		var i ListStatusHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FromStatus,
+			&i.ToStatus,
+			&i.ReasonID,
+			&i.ReasonName,
+			&i.Note,
+			&i.ActorName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockActorAccount = `-- name: LockActorAccount :exec
 
 
@@ -664,6 +760,36 @@ func (q *Queries) UpdateEmployeePersonal(ctx context.Context, arg UpdateEmployee
 		arg.ID,
 	)
 	return err
+}
+
+const updateEmployeeStatus = `-- name: UpdateEmployeeStatus :execrows
+UPDATE employees SET
+    status = $1::employee_status,
+    account_id = CASE WHEN $2::boolean THEN NULL ELSE account_id END,
+    updated_at = now()
+WHERE id = $3 AND status = $4::employee_status
+`
+
+type UpdateEmployeeStatusParams struct {
+	ToStatus     EmployeeStatus
+	ClearAccount bool
+	ID           string
+	FromStatus   EmployeeStatus
+}
+
+// The conditional update (D12): it matches only while the state is still the one that the caller checked.
+// A CANCELLED employee has no account any more, so the same statement clears the link (BR12).
+func (q *Queries) UpdateEmployeeStatus(ctx context.Context, arg UpdateEmployeeStatusParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateEmployeeStatus,
+		arg.ToStatus,
+		arg.ClearAccount,
+		arg.ID,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateProfileName = `-- name: UpdateProfileName :exec

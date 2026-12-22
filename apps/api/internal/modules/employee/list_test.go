@@ -17,7 +17,7 @@ import (
 // tokenFor is a token of an account other than "acc". The account must exist (see scopedActor).
 func (h *httpEnv) tokenFor(accountID string, perms ...string) string {
 	h.t.Helper()
-	family := "fam" + accountID
+	family := strings.ReplaceAll(accountID, "-", "") // refresh_tokens.family_id is varchar(32)
 	dbtest.SeedRefreshToken(h.t, h.pool, "rt-"+accountID, accountID, family, time.Hour, false)
 	tok, err := h.tokens.EncryptAccess(
 		auth.AccessClaims{Sub: accountID, Role: "role", Perms: perms, IsSystem: false, Email: accountID + "@example.test", Fid: family},
@@ -33,11 +33,17 @@ func (h *httpEnv) tokenFor(accountID string, perms ...string) string {
 // companies only (no company:access:all).
 func (h *httpEnv) scopedActor(id string, companyIDs ...string) string {
 	h.t.Helper()
+	h.seedScoped(id, companyIDs...)
+	return h.tokenFor(id, platformrbac.EmployeeRead, platformrbac.EmployeeManage)
+}
+
+// seedScoped inserts an active account with the given company access list.
+func (h *httpEnv) seedScoped(id string, companyIDs ...string) {
+	h.t.Helper()
 	dbtest.SeedAccount(h.t, h.pool, id, "ACTIVE", "role")
 	for _, company := range companyIDs {
 		mustExec(h.t, h.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, id, company)
 	}
-	return h.tokenFor(id, platformrbac.EmployeeRead, platformrbac.EmployeeManage)
 }
 
 func (h *httpEnv) readerToken() string {

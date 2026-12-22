@@ -31,13 +31,16 @@ const (
 )
 
 // httpEnv is env with the module mounted on a test mux as cmd/api mounts it (chain order of
-// internal/modules/doc.go). It needs no Redis: the routes under test take no act-as token, and the guard
-// reads the act-as store only for such a token.
+// internal/modules/doc.go). Redis holds the act-as session of the forbid-act-as test.
 type httpEnv struct {
 	*env
 	handler http.Handler
 	tokens  *auth.Tokens
+	actAs   *platformrbac.ActAsStore
 }
+
+// Redis slot of this package (list in dbtest.go).
+const redisSlot = 14
 
 func newHTTPEnv(t *testing.T) *httpEnv { return newHTTPEnvAt(t, clock) }
 
@@ -57,10 +60,12 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	guard := middleware.NewGuard(middleware.GuardOptions{DB: e.pool, Tokens: tk, ActAs: platformrbac.NewActAsStore(nil)})
+	redis := dbtest.Redis(t, redisSlot)
+	actAs := platformrbac.NewActAsStore(redis)
+	guard := middleware.NewGuard(middleware.GuardOptions{DB: e.pool, Tokens: tk, ActAs: actAs})
 	mux := httpx.NewRouter()
 	employee.Register(mux, deps.Deps{
-		Pool: e.pool, Config: config.Config{NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta"}, Tokens: tk, Guard: guard,
+		Pool: e.pool, Redis: redis, Config: config.Config{NewAccountDefaultPassword: defaultPassword, BusinessTimeZone: "Asia/Jakarta"}, Tokens: tk, Guard: guard,
 		Validate: validate, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: now,
 	})
 	// The contract requires GUIDs for the division and the position; the service tests use plain ids.
@@ -70,7 +75,7 @@ func newHTTPEnvAt(t *testing.T, now func() time.Time) *httpEnv {
 		VALUES (gen_random_uuid()::text, 'Http Position', 'http-position', 10, false, now()) RETURNING id`)
 	mustExec(t, e.pool, `INSERT INTO roles (id, slug, division_id, position_id, permissions, updated_at)
 		VALUES (gen_random_uuid()::text, 'http-role', $1, $2, '{}'::text[], now())`, e.division, e.position)
-	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk}
+	return &httpEnv{env: e, handler: dbtest.ValidateResponses(t, httpx.Base(mux)), tokens: tk, actAs: actAs}
 }
 
 // token returns an access token of the seeded account "acc" with the given permissions. IsSystem is false, so

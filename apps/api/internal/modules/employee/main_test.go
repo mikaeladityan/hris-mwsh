@@ -7,7 +7,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 )
 
-// This package needs no Redis slot: the create function touches only Postgres. The route tests (T18) take one.
+// The route tests use Redis slot 14 (redisSlot in handler_test.go) for the act-as session.
 func TestMain(m *testing.M) {
 	os.Exit(dbtest.Run(m, "employee"))
 }

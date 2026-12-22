@@ -62,9 +62,10 @@ VALUES (
 RETURNING id;
 
 -- name: InsertStatusHistory :exec
--- The first row of an employee: from DRAFT (BR5, BR6). The actor name is stored (data.md).
-INSERT INTO employee_status_history (employee_id, from_status, to_status, reason_id, actor_account_id, actor_name)
-VALUES (@employee_id, @from_status::employee_status, @to_status::employee_status, @reason_id, sqlc.narg(actor_account_id)::text, @actor_name);
+-- One history row (BR5, BR6): the first row of an employee comes from DRAFT. The actor name is stored (data.md).
+INSERT INTO employee_status_history (employee_id, from_status, to_status, reason_id, note, actor_account_id, actor_name)
+VALUES (@employee_id, @from_status::employee_status, @to_status::employee_status, @reason_id, sqlc.narg(note)::text,
+        sqlc.narg(actor_account_id)::text, @actor_name);
 
 -- ── the result of a create ───────────────────────────────────────────────────────────────────────────
 
@@ -184,3 +185,29 @@ WHERE id = @id;
 -- Keeps the profile name of the login account in step with the full name (create splits it the same way).
 UPDATE users SET first_name = @first_name, last_name = sqlc.narg(last_name)::text, updated_at = now()
 WHERE account_id = @account_id;
+
+-- ── the state change (BR5, BR6, BR12, D12) ───────────────────────────────────────────────────────────
+
+-- name: GetEmployeeState :one
+-- A read without a lock. The state change reads the state here, checks the transition, then takes the row
+-- lock and compares: another request that moved the employee in between answers 409 (E-AC8).
+SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = @id;
+
+-- name: GetReasonForMove :one
+SELECT id, active FROM reference_list_items WHERE kind = 'status_change_reason' AND id = @id;
+
+-- name: UpdateEmployeeStatus :execrows
+-- The conditional update (D12): it matches only while the state is still the one that the caller checked.
+-- A CANCELLED employee has no account any more, so the same statement clears the link (BR12).
+UPDATE employees SET
+    status = @to_status::employee_status,
+    account_id = CASE WHEN @clear_account::boolean THEN NULL ELSE account_id END,
+    updated_at = now()
+WHERE id = @id AND status = @from_status::employee_status;
+
+-- name: ListStatusHistory :many
+SELECT h.id, h.from_status, h.to_status, h.reason_id, r.name AS reason_name, h.note, h.actor_name, h.created_at
+FROM employee_status_history h
+JOIN reference_list_items r ON r.kind = h.reason_kind AND r.id = h.reason_id
+WHERE h.employee_id = @employee_id
+ORDER BY h.created_at DESC, h.id DESC;

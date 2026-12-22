@@ -106,6 +106,30 @@ func (h handler) update(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// changeStatus is POST /employees/{id}/status.
+func (h handler) changeStatus(w http.ResponseWriter, r *http.Request) error {
+	var in contract.RequestEmployeeStatusChange
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		return httpx.HTTPException(http.StatusBadRequest, "Malformed JSON in request body")
+	}
+	out, err := h.svc.ChangeStatus(r.Context(), r.PathValue("id"), in)
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
+// statusHistory is GET /employees/{id}/status-history.
+func (h handler) statusHistory(w http.ResponseWriter, r *http.Request) error {
+	out, err := h.svc.StatusHistory(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	httpx.WriteSuccess(w, http.StatusOK, out)
+	return nil
+}
+
 // getFormConfig is GET /form-config.
 func (h handler) getFormConfig(w http.ResponseWriter, r *http.Request) error {
 	out, err := h.svc.FormConfig(r.Context())
