@@ -62,3 +62,11 @@ A second sweep reads `outlet`, `fragrance`, `PPIC`, `CSCO`, `FG`, `RM`, `stock`,
 | build | T3 | claude:opus-5-5 | 12fd23e | `bun run --cwd apps/web test:ui` | 0 | 78 files, 720 tests pass |
 | build | T3 | claude:opus-5-5 | 12fd23e | `bun test scripts` | 0 | 267 pass |
 | build | T3 | claude:opus-5-5 | f95341b | `bun run check:skills`; `bun scripts/check-parity.ts --strict`; `check:security` | 0 | 39 skills ok; parity 0 error; security-quality PASS |
+| merge | – | claude:opus-5-5 | 3af9d61 | `git merge origin/staging` (f41b5bc, 460cf03, fa50544) | 0 | lesson renumbered L587 → L588 (L118) |
+| verify | final | claude:opus-5-5 | 3af9d61 | `bun run --cwd apps/api gate`; `bun run --cwd apps/api test`; `bun run --cwd apps/api vulncheck` | 0 | 30 packages ok; no vulnerabilities |
+| verify | final | claude:opus-5-5 | 3af9d61 | web `gate`; `test:ui`; `build` | 0 | 1116 and 720 tests pass; build ok |
+| verify | final | claude:opus-5-5 | 3af9d61 | contract and shared gates; `bun run test:scripts`; `check:skills`; lessons check; parity; `git diff --check`; ERP grep | 0 (grep 1) | 358 pass; 0 error |
+| verify | final | claude:opus-5-5 | 3af9d61 | `bun run check:security -- --base <merge-base> --head HEAD` | 0 | PASS (164 files, 2 scopes) |
+| review | T4 | codex:gpt-6-luna medium | b2b3510 | DESIGN review, 3 rounds | 0 | APPROVED; `docs/reviews/2026-12-22-remove-erp-residue-design.md` |
+| review | CODE | codex:gpt-6-luna medium | 3af9d61 | CODE review, 2 rounds | 0 | APPROVED; `docs/reviews/2026-12-22-remove-erp-residue-code.md` |
+| qa | – | claude:opus-5-5 | 3af9d61 | QA report | – | white box PASS; black box PENDING user; `docs/qa/2026-12-22-remove-erp-residue.md` |
