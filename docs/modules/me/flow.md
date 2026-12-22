@@ -1,6 +1,6 @@
 # Me — image upload flow
 
-Status: implemented (JPEG and PNG output); planned (WebP output, `image-webp`)
+Status: implemented (own profile, photo, signature, JPEG and PNG output); planned (WebP image storage, `image-webp`)
 Scope: the delta for `image-webp`. Other `me` flows are in the legacy doc
 `apps/api/docs/application/me/README.md`.
 
@@ -33,11 +33,12 @@ flowchart TD
     J --> K[write row, delete old object]
 ```
 
-Steps A to F exist today. Only step G to I change (planned).
+Steps A to F are implemented and do not change. Steps G to I are implemented with JPEG and PNG
+output today. Their WebP output is planned.
 
-## Changes (planned)
+## Changes
 
-| Part | Today | After |
+| Part | Today (implemented) | After (planned) |
 |---|---|---|
 | `outputFormat` for the photo (`formatJPEG`) | `image/jpeg`, `jpg` | lossy WebP: `image/webp`, `webp` |
 | `outputFormat` for the signature (`formatPNG`) | `image/png`, `png` | lossless WebP: `image/webp`, `webp` |

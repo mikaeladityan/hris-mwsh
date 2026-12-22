@@ -1,6 +1,6 @@
 # Me
 
-Status: implemented (own profile, photo, signature); planned (WebP image storage, `image-webp`)
+Status: implemented (own profile, photo, signature, JPEG and PNG output); planned (WebP image storage, `image-webp`)
 Owner modules: backend `apps/api/internal/modules/me/`, contract `packages/contract/openapi/paths/me.yaml`, frontend `apps/web/src/features/me/`
 Base path: `/api/app/me`
 Plans: not written yet (`feature-plan` creates `docs/plans/2026-12-22-image-webp.md`)
@@ -139,7 +139,7 @@ and object unchanged (`upload.go` `readImage`, `profile.go` `uploadPhoto`).
 | AC1 | BR6, BR8 | Given an active account, when it uploads a JPEG photo, then the response holds a presigned URL, the stored key matches `accounts/<id>/<random>.webp`, and the content type is `image/webp` | `/me` profile | Go handler test (planned) |
 | AC2 | BR6 | Given a photo of 2000 x 1000 pixels, when it is uploaded, then the stored image is 512 x 256 and decodes as WebP | `/me` profile | Go test (planned) |
 | AC3 | BR7, BR8 | Given a PNG signature with a transparent background, when it is uploaded, then the stored key ends in `.webp`, the content type is `image/webp`, and the stored image has the same pixels, including alpha, as the fitted source | `/me` signature | Go test (planned) |
-| AC4 | BR4 | Given a JPEG with GPS EXIF and orientation 6, when it is uploaded as a photo, then the stored bytes hold no `EXIF`, `XMP `, or `ICCP` chunk and the image is rotated | `/me` profile | Go test (planned) |
+| AC4 | BR4 | Given a JPEG of 200 x 100 pixels with GPS EXIF, an XMP block, an ICC profile, and orientation 6, when it is uploaded as a photo, then the stored bytes decode as WebP, the stored image is 100 x 200 pixels (the pixels move as orientation 6 says), and the RIFF chunk list of the output holds only `VP8`, `VP8L`, `VP8X`, and `ALPH` chunks: no `EXIF`, `XMP `, or `ICCP` chunk | `/me` profile | Go test on the RIFF chunk list and the decoded image (planned) |
 | AC5 | BR9 | Given an account whose photo key ends in `.jpg`, when it reads its profile, then the presigned URL is returned and the object is not changed | `/me` profile | Go test (planned) |
 | AC6 | BR9 | Given an account whose photo key ends in `.jpg`, when it uploads a new photo, then the new key ends in `.webp` and the old object is deleted | `/me` profile | Go test (planned) |
 | AC7 | BR1 | Given HTML bytes declared as `image/png`, when they are uploaded, then the answer is 422 and nothing is stored | `/me` profile | existing test |
@@ -147,9 +147,10 @@ and object unchanged (`upload.go` `readImage`, `profile.go` `uploadPhoto`).
 | AC9 | BR1, BR6 | Given a WebP photo, when it is uploaded, then it is decoded, fitted, and stored as lossy WebP quality 80 | `/me` profile | Go test (planned) |
 | AC10 | BR2 | Given a photo of 5 MiB plus 1 byte, when it is uploaded, then the answer is 413 `IMAGE_TOO_LARGE` | `/me` profile | existing test |
 | AC11 | BR10 | Given the final commit, when `bun run --cwd apps/api vulncheck` runs, then it reports no vulnerability, and the security evidence file names the new encoder | `-` | CI, QA white box |
-| AC12 | BR8, BR11 | Given a browser that supports WebP, when the page shows the new photo or signature, then the image renders | `/me` | visual evidence |
+| AC12 | BR8, BR11 | Given a browser that supports WebP, when the page shows the new photo or signature stored as WebP, then the image renders | `/me` | visual evidence |
+| AC13 | BR9 | Given an account whose photo object is JPEG and whose active signature object is PNG, and a second account whose photo and signature are new WebP objects, when each account opens its pages, then all four images render and the two old objects are not changed | `/me` | Go test (the `.png` signature presigns) and visual evidence (planned) |
 
-QA scope: black box AC1–AC12, white box BR1–BR11 (`docs/qa/README.md`).
+QA report: deferred by the user (2026-12-23). The plan has no QA task.
 
 ## Abuse cases
 
@@ -157,7 +158,7 @@ QA scope: black box AC1–AC12, white box BR1–BR11 (`docs/qa/README.md`).
 |---|---|---|---|---|---|---|
 | AB1 | Wrong content | HTML bytes with an image content type | 422, nothing stored | S19 | existing `image_test.go` | implemented |
 | AB2 | Decompression bomb | A small file whose header claims a huge image | 422 `dimensions`, no pixel decode | C01, S19 | existing `reencode_test.go` | implemented |
-| AB3 | Metadata leak | A photo with GPS in EXIF, or an XMP block | The stored WebP holds no metadata chunk | S19 | Go test on the output bytes | planned |
+| AB3 | Metadata leak | A photo with GPS in EXIF, or an XMP block | The RIFF chunk list of the stored WebP holds only `VP8`, `VP8L`, `VP8X`, and `ALPH` chunks | S19 | Go test on the RIFF chunk list | planned |
 | AB4 | Crafted WebP input | A malformed lossless WebP (the CVE-2023-4863 class) | The pure Go decoder returns an error; the answer is 500 `IMAGE_PROCESS_ERROR`; the process stays up | S19, C01 | Go test with a truncated WebP | planned |
 | AB5 | Encoder memory | A 40-million-pixel upload | The encoder sees only the fitted image (800 pixels or less per side) | C01 | Go test of the encoder input size | planned |
 | AB6 | Other account | Upload or delete for another account | Not possible: the identity comes from the token only | S05 | existing tests | implemented |
@@ -179,7 +180,7 @@ QA scope: black box AC1–AC12, white box BR1–BR11 (`docs/qa/README.md`).
 | C1 | Problem and outcome | Clear | user request 2026-12-22 |
 | C2 | Actors, permissions, scope | Clear | `me/` S01 exception; token account only |
 | C3 | Scope and non-goals | Clear | user request, Q3, Q4 |
-| C4 | Rules and examples | Clear | BR1–BR11, AC1–AC12 |
+| C4 | Rules and examples | Clear | BR1–BR11, AC1–AC13 |
 | C5 | Data, lifecycle, delete strategy | Clear | the key column keeps its value; old objects stay; no migration (`profile.go` `uploadPhoto`) |
 | C6 | States and transitions | N/A | no status; an upload replaces the active image |
 | C7 | UX flow and list mode | N/A | no screen change; the screens use `<img>` with a presigned URL |
@@ -188,7 +189,7 @@ QA scope: black box AC1–AC12, white box BR1–BR11 (`docs/qa/README.md`).
 | C10 | Non-functional, privacy, compliance | Clear | BR4 (UU 27/2022 personal data: no GPS in storage), BR10 |
 | C11 | Impact on modules and contract | Clear | no OpenAPI change (`paths/me.yaml:87` names only the input types, which stay); `auth` and `user` read only the key |
 | C12 | Terminology | Clear | terms exist in `docs/product-context.md` (foto, tanda tangan) |
-| C13 | Completion signal | Clear | AC1–AC12 |
+| C13 | Completion signal | Clear | AC1–AC13 |
 
 ## Clarifications
 
@@ -207,13 +208,8 @@ Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` s
 
 SA hand-off (solo mode, no screens): the design delta is [`flow.md`](flow.md). Self-review of the
 README and `flow.md` (feature-design step 6, parts A and B) passed on 2026-12-22.
-Open items for `ARC` and the plan:
-- Contract lock: none (no OpenAPI, permission, or migration change). The plan has no contract task.
-- Plan tasks from the unverified items: add the module and run `vulncheck`; scan the output bytes
-  for `EXIF`, `XMP `, and `ICCP` chunks (AB3); test the alpha round trip and the `Exact` choice;
-  measure the sizes against the old JPEG and PNG output; update the tests that assert JPEG or PNG
-  (`reencode_test.go` lines 191, 215, 229, 252; `photo_test.go:36`); write the security evidence file.
-- Check the CI and deploy architecture for the library assembly (`flow.md` → Dependency).
+For `ARC`: no contract lock (no OpenAPI, permission, or migration change). The work items are in
+the plan, not in this file.
 
 ## Open questions
 
