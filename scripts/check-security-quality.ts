@@ -33,6 +33,17 @@ const NO_PERMISSION_MODULES: ReadonlySet<string> = new Set(["auth", "me"]);
 const isGeneratedGo = (file: string): boolean =>
     file.includes("/store/") || file.startsWith("apps/api/internal/contract/");
 
+// The one named BSEC001 exception (ADR 0036 decision 8, S01): the Settings lookup routes need an active
+// session and no permission key. It holds for a direct registration of a GET pattern under the lookup
+// prefix, in the Settings route file only, and only when the chain still authenticates and requires an
+// active account. Any other registration, method, or module keeps the full check.
+const LOOKUP_ROUTE_FILE = "apps/api/internal/modules/settings/routes.go";
+const isNamedLookupException = (file: string, registration: string): boolean =>
+    file === LOOKUP_ROUTE_FILE &&
+    /^\w+\.Handle(?:Func)?\s*\(\s*"GET \/api\/app\/settings\/lookups\//.test(registration) &&
+    /\bAuthenticate\b/.test(registration) &&
+    /\bRequireActive\b/.test(registration);
+
 const isBackendProduction = (file: string): boolean => {
     if (!file.startsWith(BACKEND_ROOT)) return false;
     if (file.endsWith(".go")) {
@@ -101,6 +112,7 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
             const bodyStart = match.index + match[0].length;
             const stop = code.slice(bodyStart).search(/\n\s*\n|\n\}|\b\w+\.Handle(?:Func)?\s*\(/);
             const registration = code.slice(match.index, stop >= 0 ? bodyStart + stop : code.length);
+            if (isNamedLookupException(file, registration)) continue;
             if (!hasPermission.test(registration) && !/\b(?:protected|route)\s*\(/.test(registration)) {
                 findings.push(finding(
                     "BSEC001",
