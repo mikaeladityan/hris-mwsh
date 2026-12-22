@@ -65,6 +65,29 @@ func (q *Queries) CountActiveChildDivisions(ctx context.Context, parentID pgtype
 	return total, err
 }
 
+const countAssignmentsInDivision = `-- name: CountAssignmentsInDivision :one
+SELECT count(*)::int AS total FROM employee_assignments WHERE division_id = $1
+`
+
+// Every row, cancelled rows included: the RESTRICT foreign key keeps the history (D13).
+func (q *Queries) CountAssignmentsInDivision(ctx context.Context, divisionID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssignmentsInDivision, divisionID)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countAssignmentsInPosition = `-- name: CountAssignmentsInPosition :one
+SELECT count(*)::int AS total FROM employee_assignments WHERE position_id = $1
+`
+
+func (q *Queries) CountAssignmentsInPosition(ctx context.Context, positionID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countAssignmentsInPosition, positionID)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const countChildDivisions = `-- name: CountChildDivisions :one
 SELECT count(*)::int AS total FROM divisions WHERE parent_id = $1
 `
