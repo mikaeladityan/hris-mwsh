@@ -25,6 +25,9 @@ const (
 	UserCreate           = "user:create"
 	UserUpdate           = "user:update"
 	UserDelete           = "user:delete"
+	AnnouncementRead     = "announcement:read"
+	AnnouncementManage   = "announcement:manage"
+	AnnouncementPublish  = "announcement:publish"
 )
 
 // Keys lists every permission key in catalog order.
@@ -48,6 +51,9 @@ var Keys = []string{
 	UserCreate,
 	UserUpdate,
 	UserDelete,
+	AnnouncementRead,
+	AnnouncementManage,
+	AnnouncementPublish,
 }
 
 // Entry is one row of the permission catalog.
@@ -81,4 +87,7 @@ var Catalog = []Entry{
 	{UserCreate, "user", "Tambah user baru", "manage", []string{UserRead}},
 	{UserUpdate, "user", "Edit profil, posisi, status, reset password, suspend user", "manage", []string{UserRead}},
 	{UserDelete, "user", "Hapus permanen user", "full", []string{UserRead}},
+	{AnnouncementRead, "announcement", "Lihat pengumuman, versi, penerima, dan status konfirmasi baca", "view", nil},
+	{AnnouncementManage, "announcement", "Buat dan ubah draf pengumuman, buat koreksi, dan hapus draf", "manage", []string{AnnouncementRead}},
+	{AnnouncementPublish, "announcement", "Terbitkan, jadwalkan, batalkan jadwal, akhiri, dan arsipkan pengumuman", "full", []string{AnnouncementManage}},
 }

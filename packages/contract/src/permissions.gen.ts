@@ -20,6 +20,9 @@ export const PERMISSION_KEYS = [
   "user:create",
   "user:update",
   "user:delete",
+  "announcement:read",
+  "announcement:manage",
+  "announcement:publish",
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_KEYS)[number];
@@ -168,6 +171,27 @@ export const PERMISSION_CATALOG: readonly PermissionCatalogEntry[] = [
     level: "full",
     dependsOn: ["user:read"],
   },
+  {
+    key: "announcement:read",
+    group: "announcement",
+    description: "Lihat pengumuman, versi, penerima, dan status konfirmasi baca",
+    level: "view",
+    dependsOn: [],
+  },
+  {
+    key: "announcement:manage",
+    group: "announcement",
+    description: "Buat dan ubah draf pengumuman, buat koreksi, dan hapus draf",
+    level: "manage",
+    dependsOn: ["announcement:read"],
+  },
+  {
+    key: "announcement:publish",
+    group: "announcement",
+    description: "Terbitkan, jadwalkan, batalkan jadwal, akhiri, dan arsipkan pengumuman",
+    level: "full",
+    dependsOn: ["announcement:manage"],
+  },
 ];
 
 export const PERMISSIONS = {
@@ -205,5 +229,10 @@ export const PERMISSIONS = {
     create: "user:create",
     update: "user:update",
     delete: "user:delete",
+  },
+  announcement: {
+    read: "announcement:read",
+    manage: "announcement:manage",
+    publish: "announcement:publish",
   },
 } as const;

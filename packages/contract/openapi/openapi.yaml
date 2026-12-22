@@ -35,6 +35,8 @@ tags:
     description: Employee records, account creation, and the employment state.
   - name: organization
     description: Assignments, contracts, contract types, and the division and position lookups.
+  - name: announcement
+    description: Announcements with versions, an audience, and the acknowledgement of the exact version.
 security:
   - bearerAuth: []
 paths:
@@ -86,6 +88,12 @@ paths:
     $ref: "./paths/me.yaml#/~1api~1app~1me~1push~1subscriptions"
   "/api/app/me/push/subscriptions/{endpoint_hash}":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1push~1subscriptions~1{endpoint_hash}"
+  "/api/app/me/announcements":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1announcements"
+  "/api/app/me/announcements/{id}":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1announcements~1{id}"
+  "/api/app/me/announcements/{id}/acknowledgements":
+    $ref: "./paths/me.yaml#/~1api~1app~1me~1announcements~1{id}~1acknowledgements"
   "/api/app/me/signature":
     $ref: "./paths/me.yaml#/~1api~1app~1me~1signature"
   "/api/app/users":
@@ -222,6 +230,32 @@ paths:
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1divisions"
   "/api/app/organization/lookups/positions":
     $ref: "./paths/organization.yaml#/~1api~1app~1organization~1lookups~1positions"
+  "/api/app/announcement/announcements":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements"
+  "/api/app/announcement/announcements/{id}":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}"
+  "/api/app/announcement/announcements/{id}/versions":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions"
+  "/api/app/announcement/announcements/{id}/versions/{number}":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}"
+  "/api/app/announcement/announcements/{id}/versions/{number}/publish":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1publish"
+  "/api/app/announcement/announcements/{id}/versions/{number}/schedule":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1schedule"
+  "/api/app/announcement/announcements/{id}/versions/{number}/cancel-schedule":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1cancel-schedule"
+  "/api/app/announcement/announcements/{id}/versions/{number}/expire":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1expire"
+  "/api/app/announcement/announcements/{id}/versions/{number}/archive":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1archive"
+  "/api/app/announcement/announcements/{id}/versions/{number}/recipients":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1announcements~1{id}~1versions~1{number}~1recipients"
+  "/api/app/announcement/audience-count":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1audience-count"
+  "/api/app/announcement/employee-lookup":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1employee-lookup"
+  "/api/app/announcement/form-config":
+    $ref: "./paths/announcement.yaml#/~1api~1app~1announcement~1form-config"
 components:
   securitySchemes:
     bearerAuth:

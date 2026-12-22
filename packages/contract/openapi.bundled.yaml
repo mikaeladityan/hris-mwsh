@@ -30,6 +30,8 @@ tags:
     description: Employee records, account creation, and the employment state.
   - name: organization
     description: Assignments, contracts, contract types, and the division and position lookups.
+  - name: announcement
+    description: Announcements with versions, an audience, and the acknowledgement of the exact version.
 paths:
   /api/auth/login:
     post:
@@ -1397,6 +1399,171 @@ paths:
           $ref: '#/components/responses/NotFound'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/announcements:
+    get:
+      operationId: meListAnnouncements
+      tags:
+        - me
+      summary: List the announcements that the token account received
+      description: 'The versions PUBLISHED or EXPIRED of the own recipient rows. The order is pending acknowledgement first, then `published_at` descending, then id descending. The page is a keyset page: `cursor` is the opaque `next_cursor` of the previous answer and a client never builds it. A malformed cursor answers 422. The list has no `page` and no total. `filter=pending` keeps only PUBLISHED versions that require acknowledgement and have no own acknowledgement; it feeds the home card (BR29). An unknown `filter` value answers 422. An account with no employee gets an empty list.'
+      x-permission: '-'
+      parameters:
+        - name: cursor
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+        - name: filter
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+            x-enum-varnames:
+              - OwnFilterPending
+      responses:
+        '200':
+          description: A keyset page of own announcements.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseOwnAnnouncementList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/announcements/{id}:
+    get:
+      operationId: meGetAnnouncement
+      tags:
+        - me
+      summary: Read one own announcement
+      description: The id is the announcement id. The answer holds the current visible version and the own acknowledgement of it. An account with no employee, a row that is not own, an announcement with no visible version (only DRAFT, SCHEDULED, or ARCHIVED versions), and an unknown id all answer the same 404 (AC32).
+      x-permission: '-'
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The own announcement.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseOwnAnnouncement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/announcements/{id}/acknowledgements:
+    post:
+      operationId: meAcknowledgeAnnouncement
+      tags:
+        - me
+      summary: Acknowledge the exact version of an own announcement
+      description: The body names `version_id` and `content_hash` only; an employee id or any other key answers 422 (AC30). The first acknowledgement answers 201. A repeat of the same recipient, version, and hash answers 200 with the same row, also when a newer version exists (BR16). A recipient with no row for the version, and an old version, an expired version, a version that does not require acknowledgement, or another hash, answer 409 `VERSION_NOT_CURRENT`, and the body names the current version (BR15). An account with no employee or a row that is not own answers 404. An act-as session answers 403 `ACT_AS_BLOCKED`. The route has an account rate limit (S15, 429).
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAnnouncementAcknowledge'
+      responses:
+        '200':
+          description: A repeat. The existing acknowledgement.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementAcknowledgement'
+        '201':
+          description: The new acknowledgement.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementAcknowledgement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -6282,6 +6449,871 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements:
+    get:
+      operationId: announcementList
+      tags:
+        - announcement
+      summary: List the announcements in scope
+      description: '`page × take` stays at or below 10,000 (ADR 0013, ADR 0026). The row holds the shown version, the audience summary, and the counts. `ack_count` is null for a version that does not require acknowledgement. The default order is `updated_at` descending, then the announcement id.'
+      x-permission: announcement:read
+      parameters:
+        - name: status
+          in: query
+          description: The status of the shown version. SUPERSEDED is never the shown one.
+          schema:
+            type: string
+            enum:
+              - DRAFT
+              - SCHEDULED
+              - PUBLISHED
+              - EXPIRED
+              - ARCHIVED
+            x-enum-varnames:
+              - ListStatusDraft
+              - ListStatusScheduled
+              - ListStatusPublished
+              - ListStatusExpired
+              - ListStatusArchived
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 25
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum:
+              - updated_at
+              - title
+              - published_at
+            x-enum-varnames:
+              - SortByUpdatedAt
+              - SortByTitle
+              - SortByPublishedAt
+            default: updated_at
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            x-enum-varnames:
+              - SortOrderAsc
+              - SortOrderDesc
+            default: desc
+      responses:
+        '200':
+          description: A page of announcements.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: announcementCreate
+      tags:
+        - announcement
+      summary: Create an announcement with its first version as a DRAFT
+      description: One transaction writes the announcement, its audience rows, and version 1 as a DRAFT (BR1, BR6). A company or an employee outside the access list, and an unknown id, answer the same 404 (BR7, BR27). An audience of every company needs `company:access:all` (404 without it). A body that breaks the Markdown rules of BR28 answers 422 on the field `body`. A list of employees over `announcement.max_listed_employees` answers 422 `AUDIENCE_TOO_LARGE`.
+      x-permission: announcement:manage
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAnnouncementCreate'
+      responses:
+        '201':
+          description: The new announcement.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}:
+    get:
+      operationId: announcementGet
+      tags:
+        - announcement
+      summary: Get an announcement
+      description: The detail holds the audience, the current version with its counts, an open DRAFT or SCHEDULED correction, and the version history. An announcement out of company scope answers 404 (BR24).
+      x-permission: announcement:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The announcement.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}/versions:
+    post:
+      operationId: announcementCreateCorrection
+      tags:
+        - announcement
+      summary: Create a correction as a new DRAFT version
+      description: The request has no body. The new DRAFT copies the text and the flags of the current published version and keeps the audience and the recipient snapshot (BR4, BR10). An announcement with no published version answers 409 `NO_PUBLISHED_VERSION`. An announcement that already holds a DRAFT or SCHEDULED version answers 409 `DRAFT_EXISTS`.
+      x-permission: announcement:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '201':
+          description: The new DRAFT version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}/versions/{number}:
+    get:
+      operationId: announcementGetVersion
+      tags:
+        - announcement
+      summary: Get one version with its counts
+      description: A `number` that does not exist for the announcement answers 404.
+      x-permission: announcement:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    patch:
+      operationId: announcementUpdateVersion
+      tags:
+        - announcement
+      summary: Edit a DRAFT version
+      description: A version that is not a DRAFT answers 409 `NOT_DRAFT`. An audience change after the first publish answers 409 `AUDIENCE_LOCKED`. The body is checked against the Markdown rules of BR28 at every save (422 on `body`).
+      x-permission: announcement:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAnnouncementUpdate'
+      responses:
+        '200':
+          description: The edited version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: announcementDeleteVersion
+      tags:
+        - announcement
+      summary: Delete a DRAFT version
+      description: A version that is not a DRAFT answers 409 `NOT_DRAFT`. Deleting version 1 removes the announcement and its audience too (BR2).
+      x-permission: announcement:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+      responses:
+        '204':
+          description: The DRAFT is gone.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}/versions/{number}/publish:
+    post:
+      operationId: announcementPublish
+      tags:
+        - announcement
+      summary: Publish a version now
+      description: The first publish fixes the recipients once (BR8). A correction keeps the snapshot and supersedes the previous PUBLISHED version in the same transaction (BR4). The same `idempotency_key` and body replay the first result (200). The same key with another body answers 409 `IDEMPOTENCY_CONFLICT`. Another key for a version that already left the status answers 409 `INVALID_TRANSITION`. An audience with no ACTIVE employee answers 422 `NO_RECIPIENTS`. A match over `announcement.max_recipients` answers 422 `AUDIENCE_TOO_LARGE`. An audience of every company needs `company:access:all` (404 without it).
+      x-permission: announcement:publish
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAnnouncementPublish'
+      responses:
+        '200':
+          description: The published version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}/versions/{number}/schedule:
+    post:
+      operationId: announcementSchedule
+      tags:
+        - announcement
+      summary: Schedule the publish of a DRAFT version
+      description: '`publish_at` must be in the future, else 422. A River job publishes the version at that time (BR11). The replay and conflict rules are the rules of the publish.'
+      x-permission: announcement:publish
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAnnouncementSchedule'
+      responses:
+        '200':
+          description: The scheduled version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}/versions/{number}/cancel-schedule:
+    post:
+      operationId: announcementCancelSchedule
+      tags:
+        - announcement
+      summary: Move a SCHEDULED version back to DRAFT
+      description: The request has no body. A version that is no longer SCHEDULED answers 409 `INVALID_TRANSITION`.
+      x-permission: announcement:publish
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+      responses:
+        '200':
+          description: The version, a DRAFT again.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}/versions/{number}/expire:
+    post:
+      operationId: announcementExpire
+      tags:
+        - announcement
+      summary: End a PUBLISHED version now
+      description: The version becomes EXPIRED and `ended_at` is set (BR12). A version that is not PUBLISHED answers 409 `INVALID_TRANSITION`. The replay and conflict rules are the rules of the publish.
+      x-permission: announcement:publish
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAnnouncementExpire'
+      responses:
+        '200':
+          description: The expired version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}/versions/{number}/archive:
+    post:
+      operationId: announcementArchive
+      tags:
+        - announcement
+      summary: Archive an EXPIRED version
+      description: An archived version leaves the own list of the employee. HR still reads it with its acknowledgement history (BR13). A version that is not EXPIRED answers 409 `INVALID_TRANSITION`. The replay and conflict rules are the rules of the publish.
+      x-permission: announcement:publish
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAnnouncementArchive'
+      responses:
+        '200':
+          description: The archived version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/announcements/{id}/versions/{number}/recipients:
+    get:
+      operationId: announcementListRecipients
+      tags:
+        - announcement
+      summary: List the recipients of an announcement with their state for one version
+      description: Sorted by employee number, then the recipient id. The route never returns the body of the announcement or a hash. The `take` maximum of 500 follows ADR 0026; the plan runs `EXPLAIN` for this query at the ceiling of recipients.
+      x-permission: announcement:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - $ref: '#/components/parameters/AnnouncementVersionNumberPath'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - acknowledged
+            x-enum-varnames:
+              - RecipientStatusPending
+              - RecipientStatusAcknowledged
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 25
+      responses:
+        '200':
+          description: A page of recipients.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementRecipientList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/audience-count:
+    get:
+      operationId: announcementAudienceCount
+      tags:
+        - announcement
+      summary: Count the ACTIVE employees that match an audience today
+      description: With `announcement_id` the answer is the stored recipient count of that announcement (`fixed` true). Without it, the audience fields of the query give the count of today. An id outside the access list answers 404. A match over `announcement.max_recipients` answers 422 `AUDIENCE_TOO_LARGE`. The same query keys as the create request, as arrays.
+      x-permission: announcement:manage
+      parameters:
+        - name: announcement_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: audience_mode
+          in: query
+          schema:
+            $ref: '#/components/schemas/AnnouncementAudienceMode'
+        - name: all_companies
+          in: query
+          schema:
+            type: boolean
+        - name: company_ids
+          in: query
+          style: form
+          explode: true
+          schema:
+            $ref: '#/components/schemas/AnnouncementCompanyIdList'
+        - name: employee_type_ids
+          in: query
+          style: form
+          explode: true
+          schema:
+            $ref: '#/components/schemas/AnnouncementEmployeeTypeIdList'
+        - name: division_ids
+          in: query
+          style: form
+          explode: true
+          schema:
+            $ref: '#/components/schemas/AnnouncementDivisionIdList'
+        - name: position_ids
+          in: query
+          style: form
+          explode: true
+          schema:
+            $ref: '#/components/schemas/AnnouncementPositionIdList'
+        - name: location_ids
+          in: query
+          style: form
+          explode: true
+          schema:
+            $ref: '#/components/schemas/AnnouncementLocationIdList'
+        - name: employee_ids
+          in: query
+          style: form
+          explode: true
+          schema:
+            $ref: '#/components/schemas/AnnouncementEmployeeIdList'
+      responses:
+        '200':
+          description: The count.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementAudienceCount'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/employee-lookup:
+    get:
+      operationId: announcementEmployeeLookup
+      tags:
+        - announcement
+      summary: Search the employees in the company scope for the picker
+      description: '`search` matches the full name (trigram) or the employee number. An employee outside the company scope is never returned. `take` is at most 20.'
+      x-permission: announcement:manage
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 20
+      responses:
+        '200':
+          description: The matching employees.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementEmployeeLookup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/announcement/form-config:
+    get:
+      operationId: announcementFormConfig
+      tags:
+        - announcement
+      summary: Read the Settings defaults of the form
+      description: It reads `announcement.ack_required_default` and `announcement.default_display_days`. A parameter with no value fails closed (no code default, Settings BR7).
+      x-permission: announcement:manage
+      responses:
+        '200':
+          description: The defaults.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAnnouncementFormConfig'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
 components:
   securitySchemes:
     bearerAuth:
@@ -7087,6 +8119,166 @@ components:
       properties:
         endpoint_hash:
           $ref: '#/components/schemas/PushEndpointHash'
+    AnnouncementDateTime:
+      type: string
+      format: date-time
+      description: A point in time, RFC 3339.
+    AnnouncementDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
+    ResponseOwnAnnouncementItem:
+      type: object
+      description: 'One own row: the visible version (PUBLISHED or EXPIRED) of an announcement that the employee received. `pending` is true when the version is PUBLISHED, requires acknowledgement, and has no own acknowledgement. `overdue` is true when `pending` and the due date has passed.'
+      required:
+        - id
+        - version_id
+        - version_number
+        - title
+        - status
+        - published_at
+        - ack_required
+        - due_date
+        - pending
+        - overdue
+        - acknowledged_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        version_id:
+          $ref: '#/components/schemas/Guid'
+        version_number:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        status:
+          type: string
+          enum:
+            - PUBLISHED
+            - EXPIRED
+        published_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+        ack_required:
+          type: boolean
+        due_date:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDate'
+            - type: 'null'
+        pending:
+          type: boolean
+        overdue:
+          type: boolean
+        acknowledged_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+    ResponseOwnAnnouncementList:
+      type: object
+      description: A keyset page. `next_cursor` is an opaque string, or null at the end. The list has no `page` and no total.
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseOwnAnnouncementItem'
+        next_cursor:
+          type:
+            - string
+            - 'null'
+    AnnouncementContentHash:
+      type: string
+      description: The lower-case hex SHA-256 of the JSON array `[title, body]` (data.md → Text format).
+      pattern: ^[0-9a-f]{64}$
+    ResponseOwnAnnouncement:
+      type: object
+      description: One own announcement with its current visible version, the raw Markdown body, the hash that the acknowledge request sends back, and the own acknowledgement of this version (null when none).
+      required:
+        - id
+        - version_id
+        - version_number
+        - title
+        - body
+        - status
+        - content_hash
+        - published_at
+        - display_ends_at
+        - ack_required
+        - due_date
+        - pending
+        - overdue
+        - acknowledged_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        version_id:
+          $ref: '#/components/schemas/Guid'
+        version_number:
+          type: integer
+          minimum: 1
+        title:
+          type: string
+        body:
+          type: string
+        status:
+          type: string
+          enum:
+            - PUBLISHED
+            - EXPIRED
+        content_hash:
+          $ref: '#/components/schemas/AnnouncementContentHash'
+        published_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+        display_ends_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+        ack_required:
+          type: boolean
+        due_date:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDate'
+            - type: 'null'
+        pending:
+          type: boolean
+        overdue:
+          type: boolean
+        acknowledged_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+    RequestAnnouncementAcknowledge:
+      type: object
+      description: 'The body names the version and its hash only. It never holds an employee id or an account id: an extra key answers 422 (BR17, AC30).'
+      required:
+        - version_id
+        - content_hash
+      additionalProperties: false
+      properties:
+        version_id:
+          $ref: '#/components/schemas/Guid'
+        content_hash:
+          $ref: '#/components/schemas/AnnouncementContentHash'
+    ResponseAnnouncementAcknowledgement:
+      type: object
+      description: The acknowledgement row. The first request answers 201; a repeat of the same recipient, version, and hash answers 200 with the same row.
+      required:
+        - id
+        - announcement_id
+        - version_id
+        - content_hash
+        - acknowledged_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        announcement_id:
+          $ref: '#/components/schemas/Guid'
+        version_id:
+          $ref: '#/components/schemas/Guid'
+        content_hash:
+          $ref: '#/components/schemas/AnnouncementContentHash'
+        acknowledged_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
     ResponseSignature:
       type: object
       required:
@@ -9864,6 +11056,587 @@ components:
                 $ref: '#/components/schemas/ResponseOrganizationLookupItem'
             query:
               $ref: '#/components/schemas/QueryEcho'
+    AnnouncementVersionStatus:
+      type: string
+      enum:
+        - DRAFT
+        - SCHEDULED
+        - PUBLISHED
+        - SUPERSEDED
+        - EXPIRED
+        - ARCHIVED
+    AnnouncementAudienceMode:
+      type: string
+      enum:
+        - filters
+        - employees
+    AnnouncementCompanyRef:
+      type: object
+      required:
+        - id
+        - code
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          type: string
+        name:
+          type: string
+    ResponseAnnouncementAudienceSummary:
+      type: object
+      description: The audience in short form for the list. It holds the mode, the companies, and the size of each dimension.
+      required:
+        - audience_mode
+        - all_companies
+        - companies
+        - employee_type_count
+        - division_count
+        - position_count
+        - location_count
+        - employee_count
+      properties:
+        audience_mode:
+          $ref: '#/components/schemas/AnnouncementAudienceMode'
+        all_companies:
+          type: boolean
+        companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementCompanyRef'
+        employee_type_count:
+          type: integer
+          minimum: 0
+        division_count:
+          type: integer
+          minimum: 0
+        position_count:
+          type: integer
+          minimum: 0
+        location_count:
+          type: integer
+          minimum: 0
+        employee_count:
+          type: integer
+          minimum: 0
+    ResponseAnnouncementListItem:
+      type: object
+      description: One announcement with the shown version. The shown version is the current version (see the detail). `ack_count` is null for a version that does not require acknowledgement (A5).
+      required:
+        - id
+        - title
+        - version_number
+        - status
+        - audience
+        - recipient_count
+        - ack_count
+        - published_at
+        - created_by_name
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        title:
+          type: string
+        version_number:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/AnnouncementVersionStatus'
+        audience:
+          $ref: '#/components/schemas/ResponseAnnouncementAudienceSummary'
+        recipient_count:
+          type: integer
+          minimum: 0
+        ack_count:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        published_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        created_by_name:
+          type: string
+        updated_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+    ResponseAnnouncementList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseAnnouncementListItem'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    AnnouncementTitle:
+      type: string
+      minLength: 1
+      maxLength: 200
+    AnnouncementBody:
+      type: string
+      minLength: 1
+      maxLength: 20000
+      description: 'Markdown text in the closed subset of BR28: paragraphs, line breaks, one-level bullet lists with `- `, bold `**text**`, and links `[text](https://…)`. A link target that is not `https://`, is over 2,048 characters, or holds a space, and image syntax `![text](target)`, answer 422 `VALIDATION_ERROR` on the field `body`. Any other character is literal text. The server checks the body at every draft save and again at the publish.'
+    AnnouncementCompanyIdList:
+      type: array
+      maxItems: 100
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/Guid'
+    AnnouncementEmployeeTypeIdList:
+      type: array
+      maxItems: 100
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/Guid'
+    AnnouncementDivisionIdList:
+      type: array
+      maxItems: 500
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/Guid'
+    AnnouncementPositionIdList:
+      type: array
+      maxItems: 500
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/Guid'
+    AnnouncementLocationIdList:
+      type: array
+      maxItems: 500
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/Guid'
+    AnnouncementEmployeeIdList:
+      type: array
+      maxItems: 1000
+      uniqueItems: true
+      description: The listed employees of the mode `employees`. The hard ceiling is 1,000; the Settings value `announcement.max_listed_employees` is lower or equal and answers 422 `AUDIENCE_TOO_LARGE` (BR27).
+      items:
+        $ref: '#/components/schemas/Guid'
+    RequestAnnouncementCreate:
+      type: object
+      description: 'It creates the announcement, its audience, and its first version as a DRAFT (BR1, BR6). Every field is sent explicitly: the server never fills `ack_required` or the display end from a Settings default (the form reads `GET /form-config`). `due_date` needs `ack_required` true. A company or an employee outside the access list of the actor answers 404, the same as an unknown id (BR7, BR27).'
+      required:
+        - title
+        - body
+        - ack_required
+        - audience_mode
+      additionalProperties: false
+      properties:
+        title:
+          $ref: '#/components/schemas/AnnouncementTitle'
+        body:
+          $ref: '#/components/schemas/AnnouncementBody'
+        ack_required:
+          type: boolean
+        due_date:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDate'
+            - type: 'null'
+        display_ends_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        audience_mode:
+          $ref: '#/components/schemas/AnnouncementAudienceMode'
+        all_companies:
+          type: boolean
+        company_ids:
+          $ref: '#/components/schemas/AnnouncementCompanyIdList'
+        employee_type_ids:
+          $ref: '#/components/schemas/AnnouncementEmployeeTypeIdList'
+        division_ids:
+          $ref: '#/components/schemas/AnnouncementDivisionIdList'
+        position_ids:
+          $ref: '#/components/schemas/AnnouncementPositionIdList'
+        location_ids:
+          $ref: '#/components/schemas/AnnouncementLocationIdList'
+        employee_ids:
+          $ref: '#/components/schemas/AnnouncementEmployeeIdList'
+    AnnouncementNamedRef:
+      type: object
+      description: The id and the name of a division, position, location, or reference list item.
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+    AnnouncementEmployeeRef:
+      type: object
+      required:
+        - id
+        - employee_number
+        - full_name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        full_name:
+          type: string
+    ResponseAnnouncementAudience:
+      type: object
+      description: The audience as stored. The dimension lists are empty when the mode does not use them.
+      required:
+        - audience_mode
+        - all_companies
+        - companies
+        - employee_types
+        - divisions
+        - positions
+        - locations
+        - employees
+      properties:
+        audience_mode:
+          $ref: '#/components/schemas/AnnouncementAudienceMode'
+        all_companies:
+          type: boolean
+        companies:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementCompanyRef'
+        employee_types:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementNamedRef'
+        divisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementNamedRef'
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementNamedRef'
+        locations:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementNamedRef'
+        employees:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnouncementEmployeeRef'
+    ResponseAnnouncementVersion:
+      type: object
+      description: One version. `content_hash` and `published_at` are null while the version is a DRAFT or SCHEDULED. The counts are present on the version read (#4) and on the current version of the detail (#3); `ack_count` and `pending_count` are null for a version that does not require acknowledgement (A5). `settings_versions` maps a parameter key to the Settings version id that the publish read (BR23, AC43).
+      required:
+        - id
+        - number
+        - status
+        - title
+        - body
+        - ack_required
+        - due_date
+        - display_ends_at
+        - publish_at
+        - published_at
+        - content_hash
+        - settings_versions
+        - ended_at
+        - recipient_count
+        - ack_count
+        - pending_count
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        number:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/AnnouncementVersionStatus'
+        title:
+          type: string
+        body:
+          type: string
+        ack_required:
+          type: boolean
+        due_date:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDate'
+            - type: 'null'
+        display_ends_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        publish_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        published_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        content_hash:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementContentHash'
+            - type: 'null'
+        settings_versions:
+          oneOf:
+            - type: object
+              additionalProperties:
+                type: string
+            - type: 'null'
+        ended_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        recipient_count:
+          type: integer
+          minimum: 0
+        ack_count:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        pending_count:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        created_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+        updated_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+    ResponseAnnouncementVersionSummary:
+      type: object
+      description: One row of the version history of the detail. It holds no text.
+      required:
+        - id
+        - number
+        - status
+        - published_at
+        - ended_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        number:
+          type: integer
+          minimum: 1
+        status:
+          $ref: '#/components/schemas/AnnouncementVersionStatus'
+        published_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        ended_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        updated_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+    ResponseAnnouncement:
+      type: object
+      description: The detail. `current_version` is the latest PUBLISHED version, or the first version while it is a DRAFT or SCHEDULED. `open_version` is a DRAFT or SCHEDULED correction beyond a published version, else null. `versions` holds the whole history, newest first.
+      required:
+        - id
+        - audience
+        - recipients_fixed_at
+        - created_by_name
+        - created_at
+        - updated_at
+        - current_version
+        - open_version
+        - versions
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        audience:
+          $ref: '#/components/schemas/ResponseAnnouncementAudience'
+        recipients_fixed_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        created_by_name:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+        updated_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+        current_version:
+          $ref: '#/components/schemas/ResponseAnnouncementVersion'
+        open_version:
+          oneOf:
+            - $ref: '#/components/schemas/ResponseAnnouncementVersion'
+            - type: 'null'
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseAnnouncementVersionSummary'
+    RequestAnnouncementUpdate:
+      type: object
+      description: It edits a DRAFT version. A body has at least one key. A missing key keeps the value; `null` clears `due_date` and `display_ends_at`. The audience fields change only before the first publish (409 `AUDIENCE_LOCKED` after it, BR10). A version that is not a DRAFT answers 409 `NOT_DRAFT` (BR3).
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title:
+          $ref: '#/components/schemas/AnnouncementTitle'
+        body:
+          $ref: '#/components/schemas/AnnouncementBody'
+        ack_required:
+          type: boolean
+        due_date:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDate'
+            - type: 'null'
+        display_ends_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        audience_mode:
+          $ref: '#/components/schemas/AnnouncementAudienceMode'
+        all_companies:
+          type: boolean
+        company_ids:
+          $ref: '#/components/schemas/AnnouncementCompanyIdList'
+        employee_type_ids:
+          $ref: '#/components/schemas/AnnouncementEmployeeTypeIdList'
+        division_ids:
+          $ref: '#/components/schemas/AnnouncementDivisionIdList'
+        position_ids:
+          $ref: '#/components/schemas/AnnouncementPositionIdList'
+        location_ids:
+          $ref: '#/components/schemas/AnnouncementLocationIdList'
+        employee_ids:
+          $ref: '#/components/schemas/AnnouncementEmployeeIdList'
+    RequestAnnouncementPublish:
+      type: object
+      description: The same key and body make one transition (BR14, S11). The same key with another body answers 409 `IDEMPOTENCY_CONFLICT`.
+      required:
+        - idempotency_key
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    RequestAnnouncementSchedule:
+      type: object
+      description: '`publish_at` must be in the future, else 422.'
+      required:
+        - idempotency_key
+        - publish_at
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+        publish_at:
+          $ref: '#/components/schemas/AnnouncementDateTime'
+    RequestAnnouncementExpire:
+      type: object
+      required:
+        - idempotency_key
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    RequestAnnouncementArchive:
+      type: object
+      required:
+        - idempotency_key
+      additionalProperties: false
+      properties:
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    ResponseAnnouncementRecipient:
+      type: object
+      description: One recipient with its state for the version. `acknowledged_at` is null while pending. `overdue` is true when the due date has passed and the row is pending.
+      required:
+        - employee_id
+        - employee_number
+        - full_name
+        - employee_status
+        - acknowledged_at
+        - overdue
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        full_name:
+          type: string
+        employee_status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        acknowledged_at:
+          oneOf:
+            - $ref: '#/components/schemas/AnnouncementDateTime'
+            - type: 'null'
+        overdue:
+          type: boolean
+    ResponseAnnouncementRecipientList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseAnnouncementRecipient'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    ResponseAnnouncementAudienceCount:
+      type: object
+      description: The number of ACTIVE employees that match the audience today, or, with `announcement_id`, the stored recipient count (`fixed` true). A count over `announcement.max_recipients` answers 422 `AUDIENCE_TOO_LARGE` instead.
+      required:
+        - matching_count
+        - fixed
+      properties:
+        matching_count:
+          type: integer
+          minimum: 0
+        fixed:
+          type: boolean
+    ResponseAnnouncementEmployeeLookupItem:
+      type: object
+      required:
+        - id
+        - employee_number
+        - full_name
+        - company
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        full_name:
+          type: string
+        company:
+          $ref: '#/components/schemas/AnnouncementCompanyRef'
+    ResponseAnnouncementEmployeeLookup:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseAnnouncementEmployeeLookupItem'
+    ResponseAnnouncementFormConfig:
+      type: object
+      description: The Settings defaults that the form shows. The request sends explicit values; the server never fills them.
+      required:
+        - ack_required_default
+        - default_display_days
+      properties:
+        ack_required_default:
+          type: boolean
+        default_display_days:
+          type: integer
+          minimum: 1
+          maximum: 365
   responses:
     BadRequest:
       description: A guard refused the request before the handler ran. A malformed JSON body answers `HTTP_EXCEPTION`. A query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters) answers `INVALID_INPUT`.
@@ -9944,3 +11717,10 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Guid'
+    AnnouncementVersionNumberPath:
+      name: number
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1

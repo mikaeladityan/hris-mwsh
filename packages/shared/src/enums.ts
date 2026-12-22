@@ -15,3 +15,12 @@ export const EmployeeStatuses = [
 export const Genders = ["MALE", "FEMALE"] as const satisfies readonly ContractSchema<"Gender">[];
 export const ContractCategories = ["PERMANENT", "FIXED_TERM", "OTHER"] as const satisfies readonly ContractSchema<"ContractCategory">[];
 export const LogActivities = ["CREATE", "UPDATE", "DELETE", "CLEAN", "LOGIN", "LOGOUT"] as const satisfies readonly ContractSchema<"LogActivity">[];
+export const AnnouncementVersionStatuses = [
+  "DRAFT",
+  "SCHEDULED",
+  "PUBLISHED",
+  "SUPERSEDED",
+  "EXPIRED",
+  "ARCHIVED",
+] as const satisfies readonly ContractSchema<"AnnouncementVersionStatus">[];
+export const AnnouncementAudienceModes = ["filters", "employees"] as const satisfies readonly ContractSchema<"AnnouncementAudienceMode">[];

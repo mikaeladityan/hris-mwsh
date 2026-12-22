@@ -105,3 +105,20 @@ permissions:
     level: full
     depends_on:
       - "user:read"
+  - key: "announcement:read"
+    group: announcement
+    description: "Lihat pengumuman, versi, penerima, dan status konfirmasi baca"
+    level: view
+    depends_on: []
+  - key: "announcement:manage"
+    group: announcement
+    description: "Buat dan ubah draf pengumuman, buat koreksi, dan hapus draf"
+    level: manage
+    depends_on:
+      - "announcement:read"
+  - key: "announcement:publish"
+    group: announcement
+    description: "Terbitkan, jadwalkan, batalkan jadwal, akhiri, dan arsipkan pengumuman"
+    level: full
+    depends_on:
+      - "announcement:manage"
