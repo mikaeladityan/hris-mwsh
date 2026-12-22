@@ -21,6 +21,11 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 | POST | `/assignments` | `schedule:manage` | Penetapan panel | 201; `idempotency_key`; closes the previous row of the same target (BR3) | AC4, AC5, AC34 |
 | POST | `/assignments/{id}/end` | `schedule:manage` | End dialog | Body `valid_until` (date that has not begun) | AC56 |
 | POST | `/assignments/{id}/cancel` | `schedule:manage` | Cancel dialog | Body `reason`; only a row that has not begun | AC56 |
+| GET | `/assignments/import/template` | `schedule:manage` | Impor Penetapan, `Unduh Template` | NEW (BR41). CSV file: header row and one example row, UTF-8 BOM, CRLF. Written by the template writer of the platform; the header list comes from the contract | AC86 |
+| POST | `/assignments/import/preview` | `schedule:manage` | Impor Penetapan, upload | NEW. `multipart/form-data` with one `file`; 201. Parse, validate, batched database checks, cache the result for the actor with a TTL. Writes nothing. 400 (file, header, separator), 413 (bytes or rows over the Settings limit). Needs a `BodyLimit` and a path in `uploadPaths` (S06, S19) | AC87–AC89, AC91–AC93 |
+| GET | `/assignments/import/preview/{import_id}` | `schedule:manage` | Impor Penetapan (reload of the preview) | NEW. Owner only; another actor or an expired id answers 404 | AC92 |
+| POST | `/assignments/import/execute` | `schedule:manage` | Impor Penetapan `Mulai Impor` | NEW. Body `{ import_id }` (no mode: the import only creates, BR40); 202 `{ import_id, state }`. River job unique by `import_id`, `InsertTx`. 400 when valid is 0 or the preview expired; 409 when a job for the id exists | AC94, AC95, AC97 |
+| GET | `/assignments/import/status/{import_id}` | `schedule:manage` | Impor Penetapan (polling) | NEW. `{ import_id, state (queued, active, completed, failed), progress 0 to 100, failed_reason, result }`. Owner only, else 404. `result` holds total, created, closed, skipped, and the issue list with row numbers | AC94, AC96, AC99, AC102 |
 | GET | `/lookups/employees` | `schedule:manage` | Assignment panel target | `search` (name or number), `take` ≤ 50; fields `id`, `employee_number`, `name`, `company_id` only; inside the access list | AC6 |
 | GET | `/rosters` | `schedule:read` | Roster Toko | Paged; `location_id`, `status`, `period_from`, `period_to`, `company_id`; a Store Head sees its own location only (BR24) | AC16, AC30, AC43 |
 | POST | `/rosters` | `schedule:roster:manage` | Roster panel | 201; `idempotency_key`; revision 1 of a location and period; `copy_previous` | AC16, AC43 |
@@ -36,6 +41,8 @@ All routes chain Authenticate → RequireActive → RequirePerm → Validate (S0
 | POST | `/rosters/{id}/revisions` | `schedule:roster:lock` | `Buat Revisi` | 201; `idempotency_key`; copies the LOCKED head into a DRAFT revision | AC25 |
 | POST | `/rosters/{id}/corrections` | `schedule:roster:lock` | `Koreksi Entri` | 201; `idempotency_key`; creates a LOCKED revision of kind CORRECTION (BR18) | AC35–AC38, AC42 |
 | GET | `/api/app/me/schedule` (module `me`) | none (own rows) | Jadwal Saya | Optional `from` (date, default today, at most 60 days away); returns 14 days. Always the own employee; no id parameter | AC39, AC40 |
+
+The five import routes sit under `/assignments/import/`. The literal segment `import` and the `{id}` of `/assignments/{id}/end` do not collide on the `net/http` router (a literal wins over a wildcard); the route test covers it. Every import route chains Authenticate → RequireActive → RequirePerm (`schedule:manage`) → Validate (S01). Execute writes the activity log (S02, BR45).
 
 There is no delete route for a pattern version. There is no edit or delete route for a begun pattern version (the PATCH above refuses it, BR2), a live assignment row, a roster entry of a LOCKED roster, or a revision (BR2, BR16, AC26, AC33).
 
@@ -82,7 +89,27 @@ Group `schedule`. The self-service route and the three lookups need no key.
 | 422 | `CORRECTION_WINDOW` | A correction older than N days, for a date that has not begun, or without a reason (BR18) |
 | 422 | `EMPLOYEE_COMPANY` | The employee is not in the company of the location (BR12) |
 
+## CSV import of assignments (BR40–BR45)
+
+Shared platform that this feature uses (branch `feature/csv-import-platform`; names from its brief, confirmed when its design lands, A16). The module writes no second parser and no second upload component.
+
+| Part | Where | Used for |
+|---|---|---|
+| CSV reader (limits for bytes and rows, BOM, comma or semicolon, header check, formula-character check, row error list) | Go `apps/api/internal/platform/csvimport` | Preview step: the module passes the header list, the required headers, and the limits it reads from Settings |
+| Template writer (BOM, CRLF, header row and example rows) | Go `platform/csvimport` | `GET /assignments/import/template` |
+| Import run record and River job helper (state, progress, unique by import id, resume offset) | Go `platform/csvimport`, if the platform design makes it generic; else the pattern only and this module writes the job (T-import-be) | Execute and status |
+| `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors` | Web `apps/web/src/components/import/` | The screen of [ui.md](ui.md) |
+| Existing parts: `import-steps.tsx`, `import-run-alerts.tsx`, `csv-rules-alert.tsx`, `import-status-poll.ts` | Web `apps/web/src/components/import/`, `apps/web/src/lib/` | Steps, alerts, polling that stops on a terminal state and on 401, 403, 429 |
+
+Module side (not in the platform): the header list `COMPANY_CODE`, `PATTERN_NAME`, `TARGET_LEVEL`, `TARGET`, `VALID_FROM`, `VALID_UNTIL` (one list in the spec; the template and the validation use it), the row loader, and the rule function that the manual create shares (BR40).
+
+Row loader (preview and execute share it): one batched read of the companies of the access list by code, the patterns by `(company, lower(name))`, and the targets by key (locations by `(company, code)`, employee types by reference list code, employees by number; divisions and positions by Q-I1), then one batched read of the live assignments of the target keys for the overlap check (D09). Execute re-runs the rule function per chunk inside the chunk transaction (BR43).
+
+Error codes of the import: 400 `INVALID_FILE` (not CSV, no header, missing required header, unreadable separator), 400 `IMPORT_EXPIRED` and `NOTHING_TO_IMPORT` (execute), 404 `NOT_FOUND` (foreign or unknown `import_id`), 409 `IMPORT_RUNNING` (a job exists for the id), 413 `FILE_TOO_LARGE` and `TOO_MANY_ROWS` (limits of BR45). Row messages are fixed Indonesian text; a raw database error never reaches the client (E04).
+
 ## Idempotency (S11)
+
+The import execute needs no `idempotency_key`: the River job is unique by `import_id`, and a second execute answers 409 (BR43). The job resumes from a committed chunk offset, so a retry never writes a row twice.
 
 `POST` of a pattern, a version, an assignment, a roster, a bulk fill (not a dry run), a revision, and a correction, and `PUT /rosters/{id}/entries`, take `idempotency_key`. The stored result of a `PUT` is the new `row_version` and the findings, so a retry after a lost answer never answers `STALE_VERSION` (BR32). The table `schedule_requests` holds (actor, key, `request_hash`, result id). Same key and same hash replays the result. Same key and another hash answers 409 `IDEMPOTENCY_KEY_REUSED`. The row is inserted in the transaction of the effect, after the advisory lock of the key ([data.md](data.md)). State transitions need no key: a repeat finds the wrong state and answers 409 `INVALID_STATE` (D12). A resend of `PUT .../entries` with the same key and the same body always replays the stored result (BR32). `STALE_VERSION` is only for a new key or a changed body whose `row_version` is old: the page then reloads.
 
@@ -94,4 +121,5 @@ Group `schedule`. The self-service route and the three lookups need no key.
 | `permissions.yaml` | Five keys above | no | planned |
 | `paths/me.yaml` | New `GET /api/app/me/schedule` (`x-permission: "-"`). The route code lives in `modules/me`. Parallel pipelines `image-webp` and `announcement` touch `me`: the plan orders this task after them | no | planned |
 | `components/auth.yaml` (`ResponseAuthMe.account`) | New optional nullable `employee_id`; additive. The web guard reads it (BR26). A client that parses strictly ignores a new key only when it allows extra keys; the parity test and the web gate check this (L034) | no (additive) | planned |
+| `paths/schedule.yaml`, `components/schedule.yaml` (import) | Five paths under `/assignments/import/`, the header list `ScheduleAssignmentImportHeader`, the preview row, preview, execute request, enqueue, status, and result schemas, and the state enum `ScheduleAssignmentImportState`. The platform may own a shared status and error-row schema; then these refer to it. The permission is `schedule:manage` (Q-I3 option 1): no `permissions.yaml` change | no | planned |
 | Planned-work answer | Fields: `status`, `reason`, `work_date`, `time_zone`, `local_start`, `local_end`, `starts_at`, `ends_at` (UTC), `planned_minutes`, `break_minutes`, `break_paid`, `holiday_work`, `window_before_minutes`, `window_after_minutes`, ids (`assignment_id`, `pattern_version_id`, `roster_entry_id`, `roster_id`, `revision_no`, `calendar_entry_ids`, `settings_version_ids`). The enums `status` and `reason` follow BR6 | – | planned |

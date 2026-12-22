@@ -86,6 +86,42 @@ flowchart TD
 
 The whole request runs in one transaction: it takes the company lock first, then the chain locks in ascending order, and one failure in any period rolls back every period (AC83). A period in a state other than DRAFT or none is skipped, not failed (AC84). A dry run only counts and takes no write lock. "Ikut pola" removes the entry of the date (BR37).
 
+## CSV import of assignments (BR40–BR45)
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant W as Web server (BFF)
+  participant S as Schedule service
+  participant P as platform csvimport
+  participant J as River worker
+  participant DB as Postgres
+  B->>W: upload file (BFF file route)
+  W->>S: POST preview (multipart)
+  S->>P: read file: limits, BOM, separator, header, formula check
+  S->>DB: batched reads: companies, patterns, targets, live assignments
+  S-->>W: 201 import_id, counts, row errors (cached for the actor)
+  B->>W: Mulai Impor
+  W->>S: POST execute (import_id)
+  S->>DB: InsertTx unique job by import_id, activity summary
+  S-->>W: 202 queued
+  loop poll until completed or failed
+    W->>S: GET status
+    S-->>W: state, progress, result
+  end
+  J->>DB: per chunk (one transaction): re-check rows, close previous rows, insert, activity lines, progress offset
+  J-->>S: state completed or failed with result
+```
+
+Rules of the flow:
+
+1. The preview is synchronous: parse, validate, and batched reads under the row cap. It writes nothing (A16).
+2. A row is checked in file order by the rule function that the manual create uses. A row that overlaps an earlier row of the same file is an error; a row never closes an earlier row of the file (BR42, A15).
+3. Execute is a River job, unique by `import_id`. It takes the valid rows from the cache, writes them in chunks, and commits the progress offset in each chunk transaction. A retry resumes at the offset (AC99).
+4. At execute the job checks each row again. A row that now begins, overlaps, or lost its target is skipped and listed. The other rows still write (BR43, AC96). Q-I2 option 2 would instead refuse the file at the preview and the job would not skip.
+5. The previous live row of a target closes in the same chunk transaction as the insert of the new row (BR3).
+6. The job ends in `completed` or `failed`. `failed` keeps the written rows and shows a fixed message (E04).
+
 ## Copy previous (BR11)
 
 The service reads the entries of the previous period of the same location and maps each shift by its code to the shift of the new roster. A code with no match becomes an empty cell and a finding. The copy runs in the same transaction as the create or the replace.
@@ -108,7 +144,7 @@ The guard is UX only. The API `RequirePerm` stays the authority.
 
 ## Jobs
 
-No new River job in v1. A lock, a revision lock, and a correction notify in the same transaction (`notify.Insert`, BR23). The notice names the changed dates and links to `/me/schedule`. The employee reads it through the bell and `/me/notifications` of the employee shell (BR35). Reminders are out of scope.
+One River job: the assignment import (BR43, kind constant in `apps/api/internal/platform/jobs/jobs.go`, registered in `apps/api/cmd/worker/jobs.go`; if the platform provides the job helper, the module only supplies the chunk function). It sends no notification. Otherwise no new River job in v1. A lock, a revision lock, and a correction notify in the same transaction (`notify.Insert`, BR23). The notice names the changed dates and links to `/me/schedule`. The employee reads it through the bell and `/me/notifications` of the employee shell (BR35). Reminders are out of scope.
 
 ## Attendance port (BR34)
 
