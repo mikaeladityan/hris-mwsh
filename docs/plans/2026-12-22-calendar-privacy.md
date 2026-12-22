@@ -208,7 +208,7 @@ No QA track exists: QA is deferred by the user (2026-12-23) and is added later a
 - Verification: CI only (user decision 2026-12-23, temporary deviation; no local gates or suites, generators still run).
 - Review cap: until APPROVED. Execution scope: up to the fe track and O7 integration; O7b QA deferred by the user. Finish: push, draft PR, and a CI check. GitHub tracking: no. Team mode: solo. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: deferred by the user (2026-12-22); no QA task; the file path is chosen when QA runs
-- Contract SHA: PENDING; Fork SHA: PENDING; Base commit: e3ad584 (origin/staging at the branch start)
+- Contract SHA: 15ae56f45e02fd1d9efb91ecdfc1545da11be46c (T5); Fork SHA: 693f664cc0e09f189086c5b9de1f95f22b9fd374 (T6, the last code and skill commit; the T7 record commit only changes this plan); Base commit: e3ad584 (origin/staging at the branch start)
 - Environment per track:
   - contract (feature worktree ~/orca/workspaces/hris-mwsh/calendar-privacy): dev hris_cal_contract, test template hris_cal_contract_test, Redis server 127.0.0.1:6388 (test REDIS_DB 1, range 1-14; dev index 15), API port 3510
   - be-calendar (feature/calendar-privacy-be-calendar): dev hris_cal_be, test template hris_cal_be_test, Redis 127.0.0.1:6388 (test REDIS_DB 1, dev index 15) after the contract track settles, API port 3520. This track runs the calendar and the privacy-notice tasks (N2)
