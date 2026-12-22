@@ -36,6 +36,15 @@ func (f fakePolicy) BackdateMaxDays(context.Context, placement.DBTX, time.Time) 
 	return f.backdate, nil
 }
 
+// Fixture ids of divisions and positions (GUIDs, as the spec requires).
+const (
+	divID  = "00000000-0000-4000-8000-0000000000d1"
+	div2ID = "00000000-0000-4000-8000-0000000000d2"
+	div3ID = "00000000-0000-4000-8000-0000000000d3"
+	posID  = "00000000-0000-4000-8000-0000000000a1"
+	pos2ID = "00000000-0000-4000-8000-0000000000a2"
+)
+
 // defaultPolicy is the priority order of ASSUMPTION A3 and the backdate limit N = 90.
 func defaultPolicy() fakePolicy {
 	return fakePolicy{priorities: map[string]int32{"PRIMARY": 1, "TEMPORARY": 2, "BUSINESS_TRAVEL": 3}, backdate: 90}
@@ -111,12 +120,17 @@ func newEnvAt(t *testing.T, today string, policy fakePolicy) *env {
 	mustExec(t, pool, `TRUNCATE employees CASCADE`)
 	mustExec(t, pool, `DELETE FROM locations`)
 	mustExec(t, pool, `DELETE FROM companies`)
-	dbtest.SeedBase(t, pool, nil)
-	dbtest.SeedDivision(t, pool, "div2", "")
-	rank := 5
-	dbtest.SeedPosition(t, pool, "pos2", &rank, false)
-	dbtest.SeedRole(t, pool, "role2", "div2", "pos", []string{"employee:read"})
-	dbtest.SeedRole(t, pool, "hrrole", "div", "pos2", []string{"employee:read", "employee:manage"})
+	// Division and position ids are GUIDs: the response validator checks the spec pattern. The fixtures of
+	// dbtest.SeedBase use text ids, so they are seeded by hand here.
+	rank10, rank5 := 10, 5
+	dbtest.SeedDivision(t, pool, divID, "")
+	dbtest.SeedDivision(t, pool, div2ID, "")
+	dbtest.SeedPosition(t, pool, posID, &rank10, false)
+	dbtest.SeedPosition(t, pool, pos2ID, &rank5, false)
+	dbtest.SeedRole(t, pool, "role", divID, posID, nil)
+	dbtest.SeedAccount(t, pool, "acc", "ACTIVE", "role")
+	dbtest.SeedRole(t, pool, "role2", div2ID, posID, []string{"employee:read"})
+	dbtest.SeedRole(t, pool, "hrrole", divID, pos2ID, []string{"employee:read", "employee:manage"})
 	dbtest.SeedAccount(t, pool, "hr", "ACTIVE", "hrrole")
 	dbtest.SeedAccount(t, pool, "hr2", "ACTIVE", "hrrole")
 
@@ -201,7 +215,7 @@ func actorCtx(accountID string, extra ...string) context.Context {
 // input is a primary assignment in company A that starts on the date.
 func (e *env) input(start string) organization.AssignmentInput {
 	return organization.AssignmentInput{
-		IdempotencyKey: newKey(), AssignmentTypeID: e.typePrimary, DivisionID: "div", PositionID: "pos",
+		IdempotencyKey: newKey(), AssignmentTypeID: e.typePrimary, DivisionID: divID, PositionID: posID,
 		LocationID: e.locA, EmployeeTypeID: e.employeeType, WorkArrangementID: e.waFull, StartDate: date(start),
 	}
 }

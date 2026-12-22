@@ -115,17 +115,17 @@ func TestO_AC14_ARenameAndMoveOfADivisionDoNotChangeAPastRead(t *testing.T) {
 	e := newEnvAt(t, "2026-03-05", defaultPolicy())
 	emp := e.employee(e.companyA, "ACTIVE")
 	in := e.input("2026-03-01")
-	in.DivisionID = "div"
+	in.DivisionID = divID
 	e.mustAdd(e.hr(), emp, in)
 
-	mustExec(t, e.pool, `UPDATE divisions SET name = 'Commerce', slug = 'commerce', parent_id = 'div2', updated_at = now() WHERE id = 'div'`)
+	mustExec(t, e.pool, `UPDATE divisions SET name = 'Commerce', slug = 'commerce', parent_id = $1, updated_at = now() WHERE id = $2`, div2ID, divID)
 
 	rows, err := e.svc.ListAssignments(e.hr(), emp, ptr(date("2026-03-01")))
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("rows = %+v, err = %v; want 1 row", rows, err)
 	}
-	if rows[0].Division.Id != "div" {
-		t.Fatalf("division id = %q, want %q", rows[0].Division.Id, "div")
+	if rows[0].Division.Id != divID || rows[0].Division.Name != "Commerce" {
+		t.Fatalf("division = %+v, want id %q (the name is the live name)", rows[0].Division, divID)
 	}
 }
 
@@ -259,7 +259,7 @@ func TestO_AC16_TheServiceAppliesTheJabatanOfAnEffectivePrimaryRow(t *testing.T)
 	dbtest.SeedRefreshToken(t, e.pool, "rt-1", account, "fam-1", time.Hour, false)
 	e.mustAdd(e.hr(), emp, e.input("2026-12-01"))
 	in := e.input("2026-12-22")
-	in.DivisionID = "div2"
+	in.DivisionID = div2ID
 
 	e.mustAdd(e.hr(), emp, in)
 
@@ -276,9 +276,9 @@ func TestO_AC18_APairWithoutJabatanRollsBackTheCloseOfThePreviousRow(t *testing.
 	e := newEnv(t)
 	emp := e.employee(e.companyA, "ACTIVE")
 	e.mustAdd(e.hr(), emp, e.input("2026-12-01"))
-	dbtest.SeedDivision(t, e.pool, "div3", "")
+	dbtest.SeedDivision(t, e.pool, div3ID, "")
 	in := e.input("2026-12-22")
-	in.DivisionID = "div3"
+	in.DivisionID = div3ID
 
 	_, err := e.svc.AddAssignment(e.hr(), emp, in)
 
