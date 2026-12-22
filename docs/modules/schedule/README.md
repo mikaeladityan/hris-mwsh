@@ -1,8 +1,10 @@
 # Schedule
 
-Status: discovery complete, waiting for the Ready stop (no design yet)
-Owner modules: backend `apps/api/internal/modules/schedule/`, contract `packages/contract/openapi/paths/schedule.yaml`, form schemas `packages/shared/src/schedule/`, frontend `apps/web/src/features/schedule/`
+Status: designed (2026-12-23, solo mode); no plan yet. Items are `planned` until a plan lands.
+Owner modules: backend `apps/api/internal/modules/schedule/`, contract `packages/contract/openapi/paths/schedule.yaml`, form schemas `packages/shared/src/schedule/`, frontend `apps/web/src/features/schedule/` (routes in `apps/web/src/app/(application)/schedule/` and, for "Jadwal Saya", in the new employee shell group `apps/web/src/app/(employee)/`)
+Shared code: reader `apps/api/internal/platform/plannedwork/`. The self-service route is in module `me` (`GET /api/app/me/schedule`).
 Base path: `/api/app/schedule`
+Design files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); [ADR 0038](../../architecture/0038-employee-shell-minimal.md)
 Plans: none yet
 Design scope: `product` (`docs/prd/README.md` → Design session scope). Tier Full. One module, two PRD rows.
 
@@ -132,7 +134,7 @@ Source "R1" means the round 1 answers of 2026-12-23, and "Qn" the round 2 answer
 | BR3 | A pattern assignment links one pattern to one target (company, location, division, position, employee type, or employee) for a period `[from, to)`. One target has at most one live assignment on a date. The target belongs to the company of the pattern. The start date must not have begun (BR2 meaning); there is no backdate. A change adds a new row and closes the previous row at the new start date. | Issue #21; PostgreSQL range types; user R1 (Q2), Q10 | DB exclusion + service | proposed |
 | BR4 | For an employee and a date, the reader takes the effective placement of that date (`platform/placement`) and resolves the assignment by the order employee, employee type, position, division, location, company. It stops at the first level with a live assignment that covers the date. A division without its own assignment uses its nearest ancestor division. | Settings BR5, BR6; Oracle schedule resolution; user R1 (Q2) | reader | proposed |
 | BR5 | A roster entry of the employee on the date, in a roster that is APPROVED or LOCKED, beats the pattern of BR4. A DRAFT or SUBMITTED roster never changes the answer. | User R1 (Q2) | reader | proposed |
-| BR6 | The reader answers one status: PLANNED (with the planned window), DAY_OFF, NO_SCHEDULE_MATCH (no assignment and no roster entry), SCHEDULE_AMBIGUOUS (more than one live match at the winning level), or SUBSTITUTE_UNDEFINED (BR9). It never picks one match silently and never returns a value from code. | Issue #21 AC; user R1 (Q2, Q3) | reader | proposed |
+| BR6 | The reader answers one status: PLANNED (with the planned window), DAY_OFF, NO_SCHEDULE_MATCH, SCHEDULE_AMBIGUOUS (more than one live match at the winning level), or SUBSTITUTE_UNDEFINED (BR9). NO_SCHEDULE_MATCH carries a `reason`: NO_ASSIGNMENT (no assignment at any level and no roster entry), NO_ROSTER_ENTRY (the resolved pattern is of type SHIFT and no APPROVED or LOCKED roster entry exists for the date), or NO_PATTERN_VERSION (the assignment exists but no live version of its pattern covers the date). It never picks one match silently and never returns a value from code. | Issue #21 AC; user R1 (Q2, Q3); user D3 (reason NO_ROSTER_ENTRY); NO_PATTERN_VERSION is an agent addition for the edge where the version period has a gap | reader | planned |
 | BR7 | The work date of an occurrence is the local date of its start in the time zone of the location. A shift that ends after midnight is one occurrence on its start date. The reader returns local start and end with the IANA zone, and the UTC instants. | Issues #21, #34; `locations.time_zone` | reader | proposed |
 | BR8 | When the calendar entry of the date has the effect OFF, the reader answers DAY_OFF with the entry id, except when an APPROVED or LOCKED roster entry exists; that entry is returned and flagged `holiday_work`. | Calendar BR2, BR15; analysis line 213 | reader | proposed (needs calendar branch) |
 | BR9 | When the calendar entry has the effect WORK and the pattern has a day off on that weekday, the planned window is the optional "substitute day hours" of the pattern. When that field is empty, the status is SUBSTITUTE_UNDEFINED and HR fills the day through a roster entry. | User R1 (Q3); [Guessing] for the field name | reader | proposed |
@@ -149,6 +151,10 @@ Source "R1" means the round 1 answers of 2026-12-23, and "Qn" the round 2 answer
 | BR20 | The code holds no business value. Settings holds: roster period length and start weekday, attendance time window before and after the planned start, flexible start and end limits, rest limits (BR14), the break limit (BR10), and the rule switches and severities. The lists (shift definitions are pattern data, not a list). The only fixed values are invariants: the enums, the state machine, begun-date immutability, and no overlap. | Issues #21, #32 AC; user decision "no hardcode"; Settings BR35 | catalog seed + archtest | proposed |
 | BR21 | An actor reads and writes patterns, assignments, and rosters only for companies in its company access list; others get 404. | ADR 0035; Settings BR26 | service | planned |
 | BR22 | An employee reads only its own planned work ("Jadwal Saya") with no permission key: the next 14 days from today, each with the answer of the reader (BR19) and the calendar day entries. Only APPROVED or LOCKED rosters count. An account without an employee gets an empty answer, not an error. | User Q8; S05; analysis line 93 | service | planned |
+| BR26 | Shell choice (ADR 0038, user design Q5). `GET /api/auth/me` returns an additive, nullable `employee_id` (the employee that owns the account). After login the web server picks the landing shell: an account that has at least one backoffice sidebar destination goes to `/` (backoffice); another account with an `employee_id` goes to `/schedule/me` (employee shell); an account with neither goes to `/` as today. No permission key selects a shell. The rule is UX; the API `RequirePerm` stays the authority (FS01). | User design Q5; ADR 0037 §3 | `apps/web` guard + auth contract | planned |
+| BR27 | The employee shell is a second route group of the same web app, with the same session, CSRF, and CSP. It has a mobile-first top bar and a bottom navigation with two items: "Jadwal" (`/schedule/me`) and "Akun". Its guard is the guard of the backoffice shell (a session, an active account, a forced password change). Today it holds only "Jadwal Saya". An account without an `employee_id` that opens `/schedule/me` sees an empty state, not an error. | User design Q6; D2; ADR 0038 | `apps/web` route group | planned |
+| BR28 | Each shell links to the other only when the account may use it: the backoffice account menu shows "Buka Aplikasi Karyawan" when `employee_id` is set; the "Akun" item of the employee shell shows "Buka Backoffice" when the account has a backoffice destination, and "Profil Saya" (a backoffice route) and "Keluar". | User design Q5, Q6 | `apps/web` | planned |
+| BR29 | This job adds no PWA manifest and no service worker. The employee shell pages keep the no-shared-cache headers of `userDataHeaders`. | User design Q7; ADR 0037 Consequences | `apps/web` + archtest | planned |
 | BR23 | The system sends an in-app notification (`platform/notify`) to an employee when a roster with an entry of that employee becomes LOCKED, and when a LOCKED revision changes the shift or day off of that employee against the previous revision. It sends one notification per employee, roster, and revision. A re-run sends no second one. | User Q8 | service + `platform/notify` | planned |
 | BR24 | A holder of `schedule:roster:manage` writes the roster of a location only when that location is the location of the effective placement (today) of the employee that owns the actor account. An actor without an employee has no location and gets 404. A holder of `schedule:roster:lock` or `schedule:manage` is limited by the company access list only. | User Q6 | service | planned |
 | BR25 | The key set is `schedule:read`, `schedule:manage`, `schedule:roster:manage`, `schedule:roster:approve`, `schedule:roster:lock` with the levels and dependencies of the actors table. | User Q6; rbac BR1 | `permissions.yaml` | planned |
@@ -166,7 +172,7 @@ Week of the examples: Monday 2027-03-08 to Sunday 2027-03-14. Location L is stor
 | AC5 | BR3 | Given a live assignment for target L on 2027-03-08, when a second live assignment for L overlaps that date, then 409. | `/schedule/assignments` | service test |
 | AC6 | BR4 | Given company C has pattern PC, location L has PL, and employee E has PE, when the reader resolves E on 2027-03-08, then it returns PE. After PE ends it returns PL; after PL ends it returns PC. | - | service test |
 | AC7 | BR4 | Given an assignment on the position of E and another on the division of E, when the reader resolves E, then the position assignment wins (the more specific level). | - | service test |
-| AC8 | BR4, BR6 | Given no assignment at any level and no roster entry, when the reader resolves E, then NO_SCHEDULE_MATCH and no hours. | - | service test |
+| AC8 | BR4, BR6 | Given no assignment at any level and no roster entry, when the reader resolves E, then NO_SCHEDULE_MATCH with reason NO_ASSIGNMENT and no hours. | - | service test |
 | AC9 | BR6 | Given test data that holds two live assignments at the winning level for one target (inserted below the service through a fixture), when the reader resolves E, then SCHEDULE_AMBIGUOUS and no pattern is picked. | - | service test |
 | AC10 | BR5 | Given E has the FIXED pattern (Monday 09:00–17:30) and an APPROVED roster entry for Monday 2027-03-08 with shift "III" 13:00–22:00, when the reader resolves E, then it returns 13:00–22:00 and the roster entry id. A SUBMITTED entry for the same date does not change the answer. | - | service test |
 | AC11 | BR7 | Given location L2 in zone `Asia/Makassar` (WITA, UTC+8) and an entry with shift "N" 22:00–06:00 (ends next day) on 2027-03-08, when the reader resolves E, then the work date is 2027-03-08, the end is 2027-03-09 06:00 WITA, and the UTC instants are 2027-03-08T14:00Z and 2027-03-08T22:00Z. | - | service test |
@@ -205,8 +211,18 @@ Week of the examples: Monday 2027-03-08 to Sunday 2027-03-14. Location L is stor
 | AC44 | BR24 | Given an account that owns no employee and holds `schedule:roster:manage`, when it lists or writes a roster, then 404 for each roster. | - | service test |
 | AC45 | BR25 | Given the permission catalog, then the five keys exist with the levels view, manage, manage, full, full and the dependencies on `schedule:read`; a shared test checks each key once. | - | contract test |
 | AC46 | BR12 | Given employee E of company B, when a Store Head of company A adds E to a roster of a location of A, then 422. E of company A whose placement is another location of A is accepted; the roster shows the finding PLACEMENT_MISMATCH (WARN). | `/schedule/rosters/$id` | service test |
+| AC47 | BR6 | Given a SHIFT pattern assigned to location L and no APPROVED or LOCKED roster entry for E on 2027-03-09 (a DRAFT entry exists), when the reader resolves E, then NO_SCHEDULE_MATCH with reason NO_ROSTER_ENTRY. | - | service test |
+| AC48 | BR6 | Given an assignment of pattern P whose only version starts 2027-04-01, when the reader resolves E on 2027-03-09, then NO_SCHEDULE_MATCH with reason NO_PATTERN_VERSION. | - | service test |
+| AC49 | BR26 | Given an account with `employee:read` (a backoffice destination) and an `employee_id`, when it logs in, then the landing is `/`. | `/login` | UI test |
+| AC50 | BR26 | Given an account with no backoffice destination and an `employee_id`, when it logs in, then the landing is `/schedule/me`. | `/login` | UI test |
+| AC51 | BR26 | Given an account with no backoffice destination and no `employee_id`, when it logs in, then the landing is `/` as today; `/auth/me` returns `employee_id` as null (never an empty string). | `/login` | UI test + contract test |
+| AC52 | BR28 | Given an account with `employee_id` and a backoffice destination, then the backoffice account menu shows "Buka Aplikasi Karyawan" and the "Akun" page of the employee shell shows "Buka Backoffice". An employee-only account sees no "Buka Backoffice". | `/schedule/me` | UI test |
+| AC53 | BR29 | Given the web build, when the repository is searched for a web manifest or a service worker registration, then none exists. | - | archtest |
+| AC54 | BR2 | Given a pattern version V2 that starts 2027-04-01 (not begun), when HR cancels it with a reason, then V2 never applies, V1 is open-ended again, and no overlap error appears. | `/schedule/patterns/$id` | service test |
+| AC55 | BR2 | Given a version that has begun, when HR cancels it, then 422 and the version is unchanged. A cancel without a reason is 422. | `/schedule/patterns/$id` | service test |
+| AC56 | BR3 | Given an assignment that has begun, when HR cancels it, then 422; when HR ends it on a date that has not begun, then its period ends there; an end date that has begun gives 422. A not-begun assignment can be cancelled with a reason. | `/schedule/assignments` | service test (fixed clock) |
 
-QA scope: black box AC1–AC46, white box BR1–BR25. `feature-plan` copies this line into `Execution Context`.
+QA scope: black box AC1–AC56, white box BR1–BR29. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -260,6 +276,12 @@ QA scope: black box AC1–AC46, white box BR1–BR25. `feature-plan` copies this
 - Q5 (flow) → A: follow RBAC. DRAFT → SUBMITTED → APPROVED by a holder of the approve key (the submitter may approve) → LOCKED. No staged Settings workflow. A change after LOCKED is a new revision. Conflict rules have a switch and a severity in Settings as proposed: BLOCK stops submit; WARN lets submit continue with a reason (user).
   - Risk recorded: the same person may submit and approve, so no separation of duties (NIST SP 800-53 AC-5). The user accepted it; the activity log keeps who did each step.
 
+### Session 2026-12-23 (design batch 2, all option 1)
+
+- Q5 (shell choice) → A: no new permission key; additive nullable `employee_id` on `/auth/me`; an account with a backoffice sidebar destination goes to `/`, another account with `employee_id` goes to `/schedule/me`, otherwise `/` as today; the account menu links to the other shell when allowed; written as BR26, BR28 and AC49–AC52 here and in ADR 0038 (user, option 1).
+- Q6 (employee shell layout) → A: mobile-first top bar plus a bottom navigation with "Jadwal" and "Akun" (user, option 1). BR27.
+- Q7 (PWA) → A: no manifest and no service worker now (user, option 1). BR29, AC53.
+
 ### Session 2026-12-23 (design batch 1)
 
 - D1 (menu) → A: new sidebar group "Jadwal Kerja" with Pola Kerja, Penetapan Pola, Roster Toko; "Jadwal Saya" under the account group Akun Saya (user, option 1).
@@ -283,21 +305,26 @@ The weak points of the request are answered by rounds 1 and 2.
 
 ## Open questions
 
-Design batch 1 (D1–D4) was answered by the user on 2026-12-23 (see Clarifications, session "design"). Design batch 2 (Q5–Q7, the minimal employee shell) was sent through `ask` and the coordinator stopped without an answer, so the design stops at a checkpoint (no design file is written yet). Recommended options (none decided):
-- Q5 (shell choice): no new permission key; `/auth/me` gets an additive nullable `employee_id`; after login an account with a backoffice destination goes to `/`, another account with `employee_id` goes to `/schedule/me`, neither goes to `/` as today; the account menu links to the other shell when allowed. Blocks: ADR amendment, `ui.md`, `auth` contract delta.
-- Q6 (employee shell layout): mobile-first top bar plus a bottom navigation with "Jadwal" and "Akun". Blocks: ADR amendment, `ui.md`.
-- Q7 (PWA): no manifest and no service worker now. Blocks: ADR amendment.
-- List modes are already decided (user Q9). Pattern create and edit is a page, assignment create is a side panel, by DS-F04; these need no question.
+DESIGN IS NOT FINISHED (checkpoint). `ui.md` and `api.md` are drafts written before the user decision "mobile-only employee shell, PWA manifest now" (2026-12-23). `data.md`, `flow.md`, ADR 0038, the settings delta, and the index row are not written. The draft still says: URL `/schedule/me` (target: `/me/schedule`), BR29 "no manifest" (target: a web app manifest now, no service worker), a two-item bottom nav (target: Jadwal, Pengumuman, Akun), and no Profil Saya move (target: Q8).
 
-No business question is open. Rounds 1 and 2 are answered (Clarifications). Items for `feature-design` (ARC), not for the user:
-- The shared place of the notification and the roster state code (A08); `platform/notify` is the existing path.
-- The shape of the calendar reader, read from `feature/calendar-privacy` when it is merged (A4).
+Open design question, batch 3 (sent through `ask`, no answer):
+- Q8 (profile of an account without `employee_id`): recommended option 1: two route sets and one component set. Employee shell `/me/*` (mobile-only) for accounts with `employee_id`; backoffice `/account/*` (same components, backoffice layout) for accounts without it; the forced password-change guard goes to `/me/change-password` or `/account/change-password` by `employee_id`. Option 2: only a minimal backoffice password page (admin loses address, photo, signature pages). Option 3: `/me/*` in the employee shell for every account. Blocks: ADR 0038, `ui.md` Profil Saya, BR26–BR28, the auth guard.
+
+Agent decisions to confirm in the DESIGN review: the Jadwal Saya URL `/me/schedule` (matches `/me/announcements` and `/me/privacy-notice` of the other pipelines); the bottom nav items Jadwal, Pengumuman, Akun, with the privacy notice as a shell banner and an item in Akun.
+
+Decisions of the design (ARC), not business rules; the DESIGN review checks them:
+- The planned-work reader lives in `platform/plannedwork` so that `attendance` and the self-service route of `me` call it without a module import (A02, A08). See [data.md](data.md) and [flow.md](flow.md).
+- The self-service route `GET /api/app/me/schedule` belongs to module `me` (S01 exception covers only `modules/me`). Delta for `me` and `auth` contracts: [api.md](api.md) → Contract changes.
+- The shape of the calendar reader comes from `feature/calendar-privacy` (A4); the plan orders the tasks after that branch merges.
 - The Settings category view (PRD row "Settings category view") groups the new parameters of this module.
+- Pipelines in parallel that touch the same files: `image-webp` (`me` module), `calendar-privacy` (calendar reader, shared step code), `company-access-scope` (scope helper).
 
 ASSUMPTION rows (the start bundle shows them):
 - A1: a store may roster an employee whose placement is another location; the rule PLACEMENT_MISMATCH is a WARN (BR12, BR14) [Guessing].
 - A2: a break counts only when the planned window is longer than a Settings limit of continuous work (seed 4 hours) [Likely: UU 13/2003 Pasal 79, rest after 4 hours].
 - A3: the substitute-day field name and the seeds of the conflict severities are [Guessing].
 - A4: the calendar reader contract comes from `feature/calendar-privacy` (not on staging); BR8–BR10 need it. A calendar change after the Ready stop changes these rows.
-
-- A5: the correction revision of BR18 is LOCKED at once by the actor that holds `schedule:roster:lock`; it does not pass SUBMITTED and APPROVED again [Guessing].
+- A5: the correction revision of BR18 is LOCKED at once by the actor that holds `schedule:roster:lock`; it does not pass SUBMITTED and APPROVED again (decision, user at Ready).
+- A6 (design, agent): a revision of a LOCKED roster is started by a holder of `schedule:roster:lock` (the "revise" action of the actors table); the Store Head then edits and submits the new DRAFT [Guessing].
+- A7 (design, agent): HR may cancel a pattern version that has not begun, and end or cancel an assignment that has not begun, each with a reason (AC54–AC56). BR2 and BR3 imply it; without it a wrong future row blocks the exclusion constraint [Likely].
+- A8 (design, agent): the seeds of the Settings parameters (attendance window, flexible limits, break limit 240 minutes, minimum rest 11 hours, weekly window 7 days, correction limit 7 days) are first values that HR changes in Settings [Guessing for each number except 7 days and 4 hours].

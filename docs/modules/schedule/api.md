@@ -1,0 +1,86 @@
+# Schedule — API
+
+Base `/api/app/schedule`. After the contract lock the source is `packages/contract/openapi/paths/schedule.yaml` and `apps/api/internal/modules/schedule/routes.go`. This file lists endpoints, permissions, and error cases; it copies no schema field. Error envelope: `apps/api/docs/ERROR_HANDLING.md`. Rules: [README](README.md). Every item is `planned`.
+
+The browser never calls these endpoints; the web server does, with the BFF credential (ADR 0033).
+
+All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01). Exceptions: the three lookups of this module chain Authenticate and RequireActive and need no key, except the employee lookup (`schedule:manage`). The self-service route is in module `me` (S01 exception of `modules/me`). A mutating route writes the activity log (S02). A row outside the company access list of the actor answers 404, and a list leaves it out (S05, BR21). The date of "today" and "has begun" uses the time zone of the location (Settings BR9 pattern).
+
+## Endpoints
+
+| Method | Path | Permission | Consumer (screen) | Notes | AC |
+|---|---|---|---|---|---|
+| GET | `/patterns` | `schedule:read` | Pola Kerja | Paged (`page`, `take` ≤ 100, default 25); `search`, `pattern_type`, `company_id`, `active`; `sortBy` enum (`name`, `created_at`), stable tie-break `id` | AC1, AC30 |
+| POST | `/patterns` | `schedule:manage` | Tambah Pola | 201; creates the pattern and its first version in one transaction; `idempotency_key` | AC1–AC3 |
+| GET | `/patterns/{id}` | `schedule:read` | Detail pola | Pattern, all versions with days or shifts | AC1, AC32 |
+| PATCH | `/patterns/{id}` | `schedule:manage` | Detail pola, list row | `name`, `active`; type and company never change (BR1) | AC1 |
+| POST | `/patterns/{id}/versions` | `schedule:manage` | Tambah Versi | 201; `idempotency_key`; `valid_from` has not begun; closes the open version (BR2) | AC32, AC33 |
+| POST | `/patterns/{id}/versions/{version_id}/cancel` | `schedule:manage` | Detail pola | Body `reason`; a begun version answers 422; the previous version is open-ended again | AC54, AC55 |
+| GET | `/assignments` | `schedule:read` | Penetapan Pola | Paged; `search`, `pattern_id`, `target_level`, `status` | AC4–AC7 |
+| POST | `/assignments` | `schedule:manage` | Penetapan panel | 201; `idempotency_key`; closes the previous row of the same target (BR3) | AC4, AC5, AC34 |
+| POST | `/assignments/{id}/end` | `schedule:manage` | End dialog | Body `valid_until` (date that has not begun) | AC56 |
+| POST | `/assignments/{id}/cancel` | `schedule:manage` | Cancel dialog | Body `reason`; only a row that has not begun | AC56 |
+| GET | `/lookups/employees` | `schedule:manage` | Assignment panel target | `search` (name or number), `take` ≤ 50; fields `id`, `employee_number`, `name`, `company_id` only; inside the access list | AC6 |
+| GET | `/rosters` | `schedule:read` | Roster Toko | Paged; `location_id`, `status`, `period_from`, `period_to`, `company_id`; a Store Head sees its own location only (BR24) | AC16, AC30, AC43 |
+| POST | `/rosters` | `schedule:roster:manage` | Roster panel | 201; `idempotency_key`; revision 1 of a location and period; `copy_previous` | AC16, AC43 |
+| GET | `/rosters/{id}` | `schedule:read` | Papan roster | Roster, shifts, entries, employees of the board, calendar day entries per date, findings, revision list. Query `revision` selects a revision of the same chain | AC10, AC17–AC22 |
+| PUT | `/rosters/{id}/entries` | `schedule:roster:manage` | Papan roster `Simpan Draft` | Replaces all entries of a DRAFT. Body: `row_version`, `entries[]` (max 4000). 409 `STALE_VERSION`, 409 `DOUBLE_ASSIGNMENT` | AC17, AC18, AC46 |
+| POST | `/rosters/{id}/copy-previous` | `schedule:roster:manage` | Papan roster | Body `row_version`; DRAFT only; copies the previous period (BR11) | AC57 |
+| GET | `/rosters/{id}/candidates` | `schedule:roster:manage` | Papan roster `Tambah Pegawai` | `search`, `take` ≤ 50; fields `id`, `employee_number`, `name` | AC46 |
+| POST | `/rosters/{id}/submit` | `schedule:roster:manage` | Submit dialog | Body `row_version`, `warn_reasons[]`; 422 on a BLOCK finding or a missing reason | AC18, AC19, AC24 |
+| POST | `/rosters/{id}/return` | `schedule:roster:approve` | Return dialog | Body `reason`; SUBMITTED → DRAFT | AC23 |
+| POST | `/rosters/{id}/approve` | `schedule:roster:approve` | `Setujui` | SUBMITTED → APPROVED | AC23, AC27 |
+| POST | `/rosters/{id}/lock` | `schedule:roster:lock` | `Kunci` | APPROVED → LOCKED; notifies the employees (BR23) | AC24, AC41 |
+| POST | `/rosters/{id}/revisions` | `schedule:roster:lock` | `Buat Revisi` | 201; `idempotency_key`; copies the LOCKED head into a DRAFT revision | AC25 |
+| POST | `/rosters/{id}/corrections` | `schedule:roster:lock` | `Koreksi Entri` | 201; `idempotency_key`; creates a LOCKED revision of kind CORRECTION (BR18) | AC35–AC38, AC42 |
+| GET | `/api/app/me/schedule` (module `me`) | none (own rows) | Jadwal Saya | Optional `from` (date, default today, at most 60 days away); returns 14 days. Always the own employee; no id parameter | AC39, AC40 |
+
+There is no edit or delete route for a begun pattern version, a live assignment row, a roster entry of a LOCKED roster, or a revision (BR2, BR16, AC26, AC33).
+
+External reader: `platform/plannedwork` is called in process by `me` (the route above) and later by `attendance`. It has no HTTP endpoint of its own.
+
+## Permission keys
+
+| Key | Level | Depends on | Description (Indonesian, for `permissions.yaml`) | Status |
+|---|---|---|---|---|
+| `schedule:read` | view | – | "Lihat pola kerja, penetapan pola, dan roster toko" | planned |
+| `schedule:manage` | manage | `schedule:read` | "Kelola pola kerja dan penetapan pola" | planned |
+| `schedule:roster:manage` | manage | `schedule:read` | "Susun, ubah, dan ajukan roster toko lokasi sendiri" | planned |
+| `schedule:roster:approve` | full | `schedule:read` | "Setujui atau kembalikan roster toko" | planned |
+| `schedule:roster:lock` | full | `schedule:read` | "Kunci roster, buat revisi, dan koreksi entri roster" | planned |
+
+Group `schedule`. The self-service route and the three lookups need no key.
+
+## Error cases
+
+| Status | Code | Case |
+|---|---|---|
+| 404 | `NOT_FOUND` | Row outside the company access list, another location for `roster:manage`, an account with no employee (BR21, BR24) |
+| 403 | `FORBIDDEN` | Missing key (for example `roster:manage` calling `lock`) |
+| 409 | `PATTERN_NAME_TAKEN` | Same name (any letter case) in one company |
+| 409 | `ASSIGNMENT_OVERLAP` | Overlap on one target (BR3) |
+| 409 | `ROSTER_EXISTS` | A roster of that location and period start exists, or an open DRAFT or SUBMITTED revision exists (BR11) |
+| 409 | `STALE_VERSION` | `row_version` differs (D12) |
+| 409 | `INVALID_STATE` | A transition from the wrong state (BR13) |
+| 409 | `DOUBLE_ASSIGNMENT` | The employee already has an entry on that date in another roster (BR12) |
+| 409 | `IDEMPOTENCY_KEY_REUSED` | Same key, other payload (S11) |
+| 422 | `START_BEGUN` | A version or assignment starts on a begun date (BR2, BR3) |
+| 422 | `VALIDATION_ERROR` | Field rules: type fields, times, shift flags, 7 days, `substitute_*` both or none |
+| 422 | `BLOCK_FINDINGS` | Submit with a BLOCK finding (BR15); `details` lists them |
+| 422 | `WARN_REASON_REQUIRED` | A fired WARN rule has no reason (BR15) |
+| 422 | `CORRECTION_WINDOW` | A correction older than N days, for a date that has not begun, or without a reason (BR18) |
+| 422 | `EMPLOYEE_COMPANY` | The employee is not in the company of the location (BR12) |
+
+## Idempotency (S11)
+
+`POST` of a pattern, a version, an assignment, a roster, a revision, and a correction take `idempotency_key`. The table `schedule_requests` holds (actor, key, `request_hash`, result id). Same key and same hash replays the result. Same key and another hash answers 409 `IDEMPOTENCY_KEY_REUSED`. The row is inserted in the transaction of the effect, after the advisory lock of the key ([data.md](data.md)). State transitions need no key: a repeat finds the wrong state and answers 409 `INVALID_STATE` (D12). `PUT .../entries` replaces a whole set, so a resend gives the same set (a lost answer is safe to resend with the same `row_version`; the second call answers 409 `STALE_VERSION` only when the first one committed, and the page then reloads).
+
+## Contract changes
+
+| Item | Change | Breaking (H06) | Status |
+|---|---|---|---|
+| `paths/schedule.yaml`, `components/schedule.yaml` | New files with the paths above and their schemas, enums, and the planned-work answer | no | planned |
+| `permissions.yaml` | Five keys above | no | planned |
+| `paths/me.yaml` | New `GET /api/app/me/schedule` (`x-permission: "-"`). The route code lives in `modules/me`. Parallel pipelines `image-webp` and `announcement` touch `me`: the plan orders this task after them | no | planned |
+| `components/auth.yaml` (`ResponseAuthMe.account`) | New optional nullable `employee_id`; additive. The web guard reads it (BR26). A client that parses strictly ignores a new key only when it allows extra keys; the parity test and the web gate check this (L034) | no (additive) | planned |
+| Planned-work answer | Fields: `status`, `reason`, `work_date`, `time_zone`, `local_start`, `local_end`, `starts_at`, `ends_at` (UTC), `planned_minutes`, `break_minutes`, `break_paid`, `holiday_work`, `window_before_minutes`, `window_after_minutes`, ids (`assignment_id`, `pattern_version_id`, `roster_entry_id`, `roster_id`, `revision_no`, `calendar_entry_ids`, `settings_version_ids`). The enums `status` and `reason` follow BR6 | – | planned |
