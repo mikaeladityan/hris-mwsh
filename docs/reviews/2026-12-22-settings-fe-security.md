@@ -204,10 +204,38 @@ Permission matrix (18 lines), checked against the UI layers:
 5. A wrong password on approve answers 401 with no session revoke; the rate limit answers 429 (AB9).
 6. `ACT_AS_BLOCKED` is returned for a write that starts or decides an approval during act-as.
 
-Findings: F1 (must fix, FS-1 confirmed for settings keys), F2 (FE-D4 confirmed), F3 (FE-D3 confirmed, plus missing "Periksa Data" in two panels), F4 (FE-D1 confirmed, 7 texts), F5 (Elements E1, E2, E3; E4 is informational), F6 and F7 (nits). 7 findings, all open.
+Findings: F1 (must fix, FS-1 confirmed for settings keys), F2 (FE-D4 confirmed), F3 (FE-D3 confirmed, plus missing "Periksa Data" in two panels), F4 (FE-D1 confirmed, 7 texts), F5 (Elements E1, E2, E3; E4 is informational), F6 and F7 (nits). 7 findings.
 
-Remediation: proposed per finding above. None applied in this launch. The continuation launch applies the accepted fixes and runs the scan loop.
+Remediation: the continuation launch applied the accepted fixes. See Disposition.
 
-Re-review: not run in this launch. No fix was applied, so there is nothing to check again. The continuation launch records the `check:security` output here after the fixes.
+## Disposition
+
+Section result: all accepted findings are fixed. Four parts are accepted risk or rejected for code, with the reason.
+
+| Finding | Result | Commit |
+| --- | --- | --- |
+| F1 query keys not scoped by account | Fixed. All 7 `SETTINGS_KEYS` roots carry the signed-in account id as the second key part, through `useSettingsScope()`. Option 2, as in `rbac/account/account.queries.ts`. Logic test `settings-scope.test.ts`: two accounts get different keys, and a cached entry of A is not returned for B. | `5c6d26e` |
+| F2 company filter of the locations list | Fixed. The filter is a searchable combobox with server search. It shows the name of a company id from the URL. | `83fb303` |
+| F3 uncertain outcome | Fixed in part. The company access dialog uses the uncertain-outcome layer (read-only fields, notice, close question, "Kirim Ulang"). `template-version-panel.tsx` and `master-data-panel-frame.tsx` pass `onCheck` ("Periksa Data"). One UI test per component. | `e10ad26` |
+| F3, delete and toggle actions | Accepted risk, low. The contract has no idempotency key for them. | none |
+| F3, "Data terbaru gagal dimuat" | Accepted risk, low. A failed refetch shows the list error state (DS-G06). | none |
+| F4 success toast texts | Fixed. The ui.md texts are used: "Versi dijadwalkan", "Versi dikoreksi", "Perubahan diajukan", "Akses perusahaan disimpan". "<Objek> diaktifkan" stays in code until the T30 docs task adds it to ui.md. | `abaf641` |
+| F5 E1, E2 | Fixed. The approval detail shows "Aksi" and a "Diputuskan" column. Riwayat Perubahan shows "Berlaku Sampai" ("Tanpa batas" when empty) and "Diputuskan". | `2d09bba` |
+| F5 E3, E4 | Rejected for code. T30 changes ui.md. | none |
+| F6 | Nit, no change. | none |
+| F7 | Goes to the user. It is not a code change. | none |
+
+Test fix: `57d0f82` wraps `role-account-section.test.tsx` in a `QueryClientProvider`. The company access dialog now calls `useQueryClient` (F3).
+
+## Verification run (continuation launch)
+
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: exit 0. Logic tests: 135 files, 1138 tests passed.
+- `bun run --cwd apps/web test:ui src/test/settings src/test/rbac`: exit 0, 18 files, 178 tests passed. The first run failed one test (missing `QueryClientProvider`). Fixed in `57d0f82`.
+- `bun run --cwd apps/web typecheck`: exit 0.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 0, no hit.
+- `bun run check:parity`: exit 0, 0 error, 1 warn (`settings` has no Go module folder; the BE track is separate).
+- Gate and parity did not run in the T27 launch. They ran here for the first time.
+
+Re-review: `bun run check:security -- --base fe9451a --head HEAD` exited 1 with "EVIDENCE Evidence is missing backend-security-review" and "security-quality: FAIL (0 finding(s), 1 evidence error(s))". The scan found 0 code findings. The same result came with `--base` set to the merge base with the base branch (`b1255c2`). The diff holds 12 generated `apps/api` files and the contract files from the contract lock. The scan therefore needs a `backend-security-review` evidence file. That file belongs to the BE track and is outside the ownership paths of this track. All fe fixes are done and the fe checks are green. The open item is the BE evidence file.
 
 Status: FAIL
