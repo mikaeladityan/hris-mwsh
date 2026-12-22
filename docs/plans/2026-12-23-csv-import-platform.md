@@ -92,12 +92,13 @@ No path appears in two tracks. The shared §6.3 files (`jobs.go`, `cmd/worker/jo
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `PENDING` (`inline` | `cli` | `orca`)
-- Orchestrator: `PENDING`
+- Start bundle: approved 2026-12-23 by the user's standing instruction (build everything without more questions, merge when CI is green; import rules in `/tmp/next/import-common.md`). DESIGN and PLAN reviewed at commit `153b04d`.
+- Execution mode: `1` (Full execution)
+- Transport: `orca`
+- Orchestrator: `Orca coordinator session e1805c75`
 - Doc author: `Claude Sonnet 5.5` (this design session)
-- Doc reviewer: `PENDING` (a model of another family, `docs/ai-development-flow.md` §7; Standard: one DESIGN+PLAN review)
-- Main executor (contract, or the only track; solo: may also run `be`): `PENDING`
+- Doc reviewer: `codex, rounds 1 to 7` (another family, `docs/ai-development-flow.md` §7). Round 7 runs on `153b04d`; a late finding comes as a follow-up.
+- Main executor (contract, or the only track; solo: may also run `be`): `Claude Sonnet 5.5` (Orca worker, contract track)
 - Parallel executors (one per other track): `be = PENDING; fe = PENDING`
 - Code reviewer: `PENDING`
 - Review cap: `PENDING`
@@ -109,7 +110,7 @@ No path appears in two tracks. The shared §6.3 files (`jobs.go`, `cmd/worker/jo
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
 - Base commit: `f5f372d` (staging at branch creation)
-- Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `PENDING`
+- Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `contract: hris_imppf_contract / hris_imppf_contract_test; be: hris_imppf_be / hris_imppf_be_test; Redis port 6400 with 64 databases; the other values PENDING`
 
 ## Ledger
 
@@ -117,3 +118,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| start bundle | – | Claude Sonnet 5.5 (Orca worker) | `153b04d` → this commit | merge `origin/staging` (conflict in `docs/prd/README.md` resolved: stale idea row dropped); record bundle and mode 1 | 0 | Execution Context filled; PRD row `planned` |
