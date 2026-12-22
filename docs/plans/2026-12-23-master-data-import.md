@@ -123,12 +123,13 @@ The three `be` tracks share one branch because solo mode has one holder; they ne
 
 ## Execution Context
 
-- Execution mode: `PENDING`
-- Transport: `PENDING` (`inline` | `cli` | `orca`)
-- Orchestrator: `PENDING`
-- Doc author: `PENDING`
-- Doc reviewer: `PENDING`
-- Main executor (contract, or the only track; solo: may also run `be`): `PENDING`
+- Start bundle: approved 2026-12-23 by the user's standing instruction (build everything, merge when CI is green; import rules in `/tmp/next/import-common.md`). DESIGN and PLAN reviewed by codex rounds 1 to 4; round 4 `APPROVED`.
+- Execution mode: `1` (Full execution)
+- Transport: `orca`
+- Orchestrator: `Orca coordinator session e1805c75`
+- Doc author: `Claude Sonnet 5.5` (design session)
+- Doc reviewer: `codex, rounds 1 to 4` (another family, `docs/ai-development-flow.md` §7)
+- Main executor (contract, or the only track; solo: may also run `be`): `Claude Sonnet 5.5` (Orca worker, contract track)
 - Parallel executors (one per other track): `be = PENDING; fe = PENDING`
 - Code reviewer: `PENDING`
 - Review cap: `PENDING`
@@ -140,7 +141,7 @@ The three `be` tracks share one branch because solo mode has one holder; they ne
 - Start condition: met. `feature/csv-import-platform` is merged into `staging` (PR #95), and this branch contains that merge (merge commit 048a306f)
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `f5f372d` (`staging`), design head `PENDING`
+- Base commit: `f5f372d` (`staging`), design head `3790b8b6`; `staging` merged at `048a306f` (platform PR #95)
 - Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `PENDING`
 
 ## Ledger
@@ -149,3 +150,4 @@ Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| start bundle | – | Claude Sonnet 5.5 (Orca worker) | `3790b8b6` → this commit | `git merge --no-ff origin/staging` (conflict in `docs/modules/rbac/ui.md`: both sides kept); `migrate`; `test:setup`; platform names matched to code (`eab05eb4`); record bundle and mode 1 | 0 | Execution Context filled; PRD row `planned` |
