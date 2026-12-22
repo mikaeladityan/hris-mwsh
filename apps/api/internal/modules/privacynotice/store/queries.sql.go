@@ -34,6 +34,7 @@ FROM privacy_notice_versions v
 WHERE NOT EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c
         WHERE c.version_id = v.id AND NOT ($1::boolean OR c.company_id = ANY($2::text[])))
+  AND ($1::boolean OR EXISTS (SELECT 1 FROM privacy_notice_version_companies a WHERE a.version_id = v.id))
   AND ($3::privacy_notice_status IS NULL OR v.status = $3::privacy_notice_status)
   AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c WHERE c.version_id = v.id AND c.company_id = $4::text))
@@ -84,6 +85,7 @@ WHERE v.status = 'IN_REVIEW'
   AND NOT EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c
         WHERE c.version_id = v.id AND NOT ($2::boolean OR c.company_id = ANY($3::text[])))
+  AND ($2::boolean OR EXISTS (SELECT 1 FROM privacy_notice_version_companies a WHERE a.version_id = v.id))
   AND EXISTS (
         SELECT 1 FROM privacy_notice_steps st
         WHERE st.version_id = v.id AND st.round = v.submit_round AND st.status = 'WAITING'
@@ -1044,6 +1046,7 @@ FROM privacy_notice_versions v
 WHERE NOT EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c
         WHERE c.version_id = v.id AND NOT ($1::boolean OR c.company_id = ANY($2::text[])))
+  AND ($1::boolean OR EXISTS (SELECT 1 FROM privacy_notice_version_companies a WHERE a.version_id = v.id))
   AND ($3::privacy_notice_status IS NULL OR v.status = $3::privacy_notice_status)
   AND ($4::text IS NULL OR EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c WHERE c.version_id = v.id AND c.company_id = $4::text))

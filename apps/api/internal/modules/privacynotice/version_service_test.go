@@ -71,6 +71,8 @@ func newEnv(t *testing.T) *env {
 	dbtest.ResetAccessData(t, pool)
 	clean := func() {
 		mustExec(t, pool, `TRUNCATE privacy_notice_versions CASCADE`)
+		// account_companies restricts its company; the scoped account seeded below owns rows there.
+		mustExec(t, pool, `DELETE FROM account_companies`)
 		mustExec(t, pool, `DELETE FROM companies`)
 	}
 	clean()
@@ -427,6 +429,41 @@ func TestVersionOfACompanyOutOfScopeIsHidden_PAC11(t *testing.T) {
 	}
 	if all.Total != 3 {
 		t.Fatalf("the all scope lists %d versions, want 3", all.Total)
+	}
+}
+
+// BR8, BR18, P-AC11: an empty audience is not "all companies". A version with no audience row (a defect state: BR8
+// needs one company) is hidden from an actor with a narrow scope on read, write, delete, and in the list. Only the
+// all scope sees it.
+func TestVersionWithNoAudienceIsHiddenFromANarrowScope_PAC11(t *testing.T) {
+	e := newEnv(t)
+	orphan := e.draft("Tanpa audiens", e.companyA)
+	inScope := e.draft("Hanya A", e.companyA)
+	mustExec(t, e.pool, `DELETE FROM privacy_notice_version_companies WHERE version_id = $1`, orphan.ID)
+
+	_, err := e.svc.GetVersion(e.as(e.scopedA), orphan.ID)
+	wantApp(t, err, 404, "")
+	_, err = e.svc.UpdateVersion(e.as(e.scopedA), orphan.ID, privacynotice.UpdateVersionInput{Title: ptr("Ubah")})
+	wantApp(t, err, 404, "")
+	wantApp(t, e.svc.DeleteVersion(e.as(e.scopedA), orphan.ID), 404, "")
+
+	list, err := e.svc.ListVersions(e.as(e.scopedA), privacynotice.ListVersionsInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list.Total != 1 || len(list.Items) != 1 || list.Items[0].ID != inScope.ID {
+		t.Fatalf("scoped list = total %d, items %+v, want only the version of company A", list.Total, list.Items)
+	}
+
+	if got, err := e.svc.GetVersion(e.as(e.hr), orphan.ID); err != nil || got.Title != "Tanpa audiens" {
+		t.Fatalf("all scope reads the version with no audience = %v, %v, want it", got, err)
+	}
+	all, err := e.svc.ListVersions(e.as(e.hr), privacynotice.ListVersionsInput{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all.Total != 2 {
+		t.Fatalf("the all scope lists %d versions, want 2", all.Total)
 	}
 }
 

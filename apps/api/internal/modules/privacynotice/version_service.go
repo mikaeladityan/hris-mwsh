@@ -38,6 +38,8 @@ const (
 
 const (
 	pgForeignKeyViolation = "23503"
+	// pgRestrictViolation is the SQLSTATE of an ON DELETE RESTRICT key; NO ACTION gives 23503.
+	pgRestrictViolation = "23001"
 
 	maxTitleLength = 200
 	maxBodyLength  = 20000
@@ -392,7 +394,7 @@ func (s *Service) DeleteVersion(ctx context.Context, id string) error {
 			return err
 		}
 		n, err := q.DeleteVersion(ctx, id)
-		if db.ErrorCode(err) == pgForeignKeyViolation {
+		if code := db.ErrorCode(err); code == pgForeignKeyViolation || code == pgRestrictViolation {
 			return alreadySubmitted() // a step row exists: the RESTRICT key refuses the delete (D11)
 		}
 		if err != nil {
@@ -578,14 +580,15 @@ func requireVisible(ctx context.Context, q *store.Queries, scope rbac.Scope, id 
 		refs[i] = Ref{ID: c.CompanyID}
 	}
 	if len(refs) == 0 {
-		// A version with no audience row does not exist for the caller; a draft always has at least one company.
+		// BR8: an audience has at least one company, so an empty list is not "all companies". A version with no
+		// audience row belongs to no company, and no company access list covers it: only the all scope
+		// (`company:access:all`) may see it. Any other actor gets 404 (BR18, S05).
 		if _, err := q.GetVersionRow(ctx, id); err != nil {
 			if isNoRows(err) {
 				return notFoundVersion()
 			}
 			return err
 		}
-		return nil
 	}
 	if !allowsAll(scope, refs) {
 		return notFoundVersion()
@@ -593,7 +596,12 @@ func requireVisible(ctx context.Context, q *store.Queries, scope rbac.Scope, id 
 	return nil
 }
 
+// allowsAll reports whether every company of the audience is in the scope. BR8: an audience has at least one
+// company, so an empty list is not "all companies"; no access list covers it, and only the all scope allows it.
 func allowsAll(scope rbac.Scope, companies []Ref) bool {
+	if len(companies) == 0 {
+		return scope.All
+	}
 	for _, c := range companies {
 		if !scope.Allows(c.ID) {
 			return false

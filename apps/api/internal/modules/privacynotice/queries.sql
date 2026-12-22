@@ -50,6 +50,7 @@ FROM privacy_notice_versions v
 WHERE NOT EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c
         WHERE c.version_id = v.id AND NOT (@scope_all::boolean OR c.company_id = ANY(@scope_company_ids::text[])))
+  AND (@scope_all::boolean OR EXISTS (SELECT 1 FROM privacy_notice_version_companies a WHERE a.version_id = v.id))
   AND (sqlc.narg(status)::privacy_notice_status IS NULL OR v.status = sqlc.narg(status)::privacy_notice_status)
   AND (sqlc.narg(company_id)::text IS NULL OR EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c WHERE c.version_id = v.id AND c.company_id = sqlc.narg(company_id)::text))
@@ -72,6 +73,7 @@ FROM privacy_notice_versions v
 WHERE NOT EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c
         WHERE c.version_id = v.id AND NOT (@scope_all::boolean OR c.company_id = ANY(@scope_company_ids::text[])))
+  AND (@scope_all::boolean OR EXISTS (SELECT 1 FROM privacy_notice_version_companies a WHERE a.version_id = v.id))
   AND (sqlc.narg(status)::privacy_notice_status IS NULL OR v.status = sqlc.narg(status)::privacy_notice_status)
   AND (sqlc.narg(company_id)::text IS NULL OR EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c WHERE c.version_id = v.id AND c.company_id = sqlc.narg(company_id)::text))
@@ -96,6 +98,7 @@ WHERE v.status = 'IN_REVIEW'
   AND NOT EXISTS (
         SELECT 1 FROM privacy_notice_version_companies c
         WHERE c.version_id = v.id AND NOT (@scope_all::boolean OR c.company_id = ANY(@scope_company_ids::text[])))
+  AND (@scope_all::boolean OR EXISTS (SELECT 1 FROM privacy_notice_version_companies a WHERE a.version_id = v.id))
   AND EXISTS (
         SELECT 1 FROM privacy_notice_steps st
         WHERE st.version_id = v.id AND st.round = v.submit_round AND st.status = 'WAITING'
