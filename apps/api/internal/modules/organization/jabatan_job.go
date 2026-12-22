@@ -207,7 +207,7 @@ func recheckReason(err error) (string, bool) {
 // notification for it, so a rerun sends nothing more, and an account that becomes a holder later the same day gets
 // its own (AC41). The log line is written only when no account had the notification yet.
 func (s *JabatanSync) reject(ctx context.Context, tx pgx.Tx, emp store.LockEmployeeForSyncRow, rowID string, day time.Time, reason string) error {
-	link := fmt.Sprintf("/employees/%s#jabatan-%s-%s", emp.ID, rowID, day.Format(time.DateOnly))
+	link := fmt.Sprintf("/employee/%s#jabatan-%s-%s", emp.ID, rowID, day.Format(time.DateOnly))
 	recipients, err := store.New(tx).ListJabatanSyncRecipients(ctx, store.ListJabatanSyncRecipientsParams{Link: link, CompanyID: emp.CompanyID})
 	if err != nil {
 		return fmt.Errorf("list recipients: %w", err)

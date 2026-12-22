@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// T39: the create page `/employees/new` (employee/ui.md; E-AC11 to E-AC14, E-AC17, E-AC43). The real page, fields, slot,
+// T39: the create page `/employee/new` (employee/ui.md; E-AC11 to E-AC14, E-AC17, E-AC43). The real page, fields, slot,
 // and session command; fakes only for the service call, the lookups, the form config, and the router.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -122,7 +122,7 @@ describe("create page layout (E-AC11, DS-F04, DS-O01)", () => {
         expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Karyawan Baru"]);
         for (const group of ["Data Pribadi", "Penempatan", "Akun Login"]) expect(screen.getByRole("heading", { name: group })).toBeTruthy();
         expect(screen.getByRole("button", { name: "Simpan" })).toBeTruthy();
-        expect(screen.getByRole("link", { name: "Batal" }).getAttribute("href")).toBe("/employees");
+        expect(screen.getByRole("link", { name: "Batal" }).getAttribute("href")).toBe("/employee");
         expect(screen.queryByLabelText(/Nomor/)).toBeNull();
     });
 
@@ -153,7 +153,7 @@ describe("a valid create (E-AC11, E-AC12, E-AC13)", () => {
         fillValid();
         submit();
 
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employees/$id", params: { id: IDS.created } }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employee/$id", params: { id: IDS.created } }));
         expect(mocks.create).toHaveBeenCalledTimes(1);
         const body = mocks.create.mock.calls[0]![0] as Record<string, unknown>;
         expect(body).toMatchObject({
@@ -214,7 +214,7 @@ describe("a lost answer (E-AC13, E-AC43, DS-M07)", () => {
         expect(mocks.navigate).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
 
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employees/$id", params: { id: IDS.created } }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employee/$id", params: { id: IDS.created } }));
         expect(mocks.create).toHaveBeenCalledTimes(2);
         expect(mocks.create.mock.calls[1]![0]).toEqual(mocks.create.mock.calls[0]![0]);
     });

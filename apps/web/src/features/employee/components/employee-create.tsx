@@ -29,7 +29,7 @@ function toCommand(values: ReturnType<typeof EmployeeCreateFormSchema.parse>): E
 }
 
 /**
- * `/employees/new`: object page, create mode, three groups (employee/ui.md; DS-F03). One attempt slot lives in this
+ * `/employee/new`: object page, create mode, three groups (employee/ui.md; DS-F03). One attempt slot lives in this
  * component, which stays mounted while the form shows. A lost answer locks the form until "Kirim Ulang" (DS-M07, BR8).
  */
 export function EmployeeCreate() {
@@ -66,7 +66,7 @@ export function EmployeeCreate() {
         write,
         toCommand: (values) => toCommand(EmployeeCreateFormSchema.parse(values)),
         // A replay answer (201 with the first result) is a success like any other (E-AC43).
-        onSent: (response) => navigate({ to: "/employees/$id", params: { id: response.id } }),
+        onSent: (response) => navigate({ to: "/employee/$id", params: { id: response.id } }),
         failedMessage: SAVE_FAILED_MESSAGE,
         // An email that another account holds (E-AC17).
         conflictField: "email",
@@ -76,7 +76,7 @@ export function EmployeeCreate() {
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <Link to="/employees" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+                <Link to="/employee" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
                     <ChevronLeft aria-hidden className="size-4" /> Daftar Karyawan
                 </Link>
                 <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Karyawan Baru</h1>
@@ -94,7 +94,7 @@ export function EmployeeCreate() {
                     </CardContent>
                     <CardFooter className="flex justify-end gap-2 border-t border-border p-4 md:px-6">
                         <Button asChild type="button" variant="outline">
-                            <Link to="/employees">Batal</Link>
+                            <Link to="/employee">Batal</Link>
                         </Button>
                         <Button type="submit" disabled={flow.isSaving || flow.lockedByOther}>
                             {flow.submitLabel}

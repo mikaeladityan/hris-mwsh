@@ -15,7 +15,7 @@ const toOptions = (items: { id: string; name: string }[] | undefined): Option[] 
     (items ?? []).map((item) => ({ value: item.id, label: item.name }));
 
 /**
- * Filter row of `/employees` (DS-F02, DS-G01): search, Perusahaan, Status, Divisi, Lokasi. A change applies at once and
+ * Filter row of `/employee` (DS-F02, DS-G01): search, Perusahaan, Status, Divisi, Lokasi. A change applies at once and
  * lives in the URL. Options come from the lookups, which need no permission key (`employee/ui.md`).
  * A lookup shows its first page; the search box of a select filters that page.
  */

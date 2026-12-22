@@ -9,12 +9,12 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { classifyPermission } from "@/features/rbac/permission/permission-scopes";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
-import { Route as EmployeeListRoute } from "@/app/(application)/employees/index";
-import { Route as EmployeeNewRoute } from "@/app/(application)/employees/new";
-import { Route as EmployeeDetailRoute } from "@/app/(application)/employees/$id/index";
-import { Route as AssignmentNewRoute } from "@/app/(application)/employees/$id/assignments/new";
-import { Route as ExpiringRoute } from "@/app/(application)/contracts/expiring";
-import { Route as ChangePasswordRoute } from "@/app/(application)/change-password/index";
+import { Route as EmployeeListRoute } from "@/app/(application)/employee/index";
+import { Route as EmployeeNewRoute } from "@/app/(application)/employee/new";
+import { Route as EmployeeDetailRoute } from "@/app/(application)/employee/$id/index";
+import { Route as AssignmentNewRoute } from "@/app/(application)/employee/$id/assignments/new";
+import { Route as ExpiringRoute } from "@/app/(application)/organization/contracts/expiring";
+import { Route as ChangePasswordRoute } from "@/app/(application)/me/change-password/index";
 import { Route as ContractTypesRoute } from "@/app/(application)/system-settings/master-data/contract-types";
 
 type Guarded = { options: { beforeLoad?: (context: never) => unknown } };
@@ -49,11 +49,11 @@ function redirects(route: Guarded, permissions: string[] | null): boolean {
 }
 
 const GUARDED: ReadonlyArray<readonly [string, Guarded, PermissionKey]> = [
-    ["/employees", EmployeeListRoute, PERMISSIONS.employee.read],
-    ["/employees/new", EmployeeNewRoute, PERMISSIONS.employee.manage],
-    ["/employees/$id", EmployeeDetailRoute, PERMISSIONS.employee.read],
-    ["/employees/$id/assignments/new", AssignmentNewRoute, PERMISSIONS.employee.manage],
-    ["/contracts/expiring", ExpiringRoute, PERMISSIONS.employee.read],
+    ["/employee", EmployeeListRoute, PERMISSIONS.employee.read],
+    ["/employee/new", EmployeeNewRoute, PERMISSIONS.employee.manage],
+    ["/employee/$id", EmployeeDetailRoute, PERMISSIONS.employee.read],
+    ["/employee/$id/assignments/new", AssignmentNewRoute, PERMISSIONS.employee.manage],
+    ["/organization/contracts/expiring", ExpiringRoute, PERMISSIONS.employee.read],
     ["/system-settings/master-data/contract-types", ContractTypesRoute, PERMISSIONS.masterData.manage],
 ];
 
@@ -77,7 +77,7 @@ describe("hr-core route guards (E-AC24, E-AC35, O-AC22; UX only, the API Require
         expect(redirects(EmployeeNewRoute, [PERMISSIONS.employee.manage])).toBe(false);
     });
 
-    it("/change-password is authenticated-only: no permission guard (BR23)", () => {
+    it("/me/change-password is authenticated-only: no permission guard (BR23)", () => {
         expect(ChangePasswordRoute.options.beforeLoad).toBeUndefined();
     });
 });
@@ -90,25 +90,25 @@ const search = (route: { options: object }, input: Record<string, unknown>): Rec
 };
 
 describe("validateSearch uses the shared URL schema and never throws (FD04)", () => {
-    it("/employees keeps valid filters from the URL (E-AC34)", () => {
+    it("/employee keeps valid filters from the URL (E-AC34)", () => {
         const parsed = search(EmployeeListRoute, { status: "ACTIVE", page: "2", search: "budi" });
         expect(parsed).toMatchObject({ status: "ACTIVE", page: 2, search: "budi" });
     });
 
-    it("/employees falls back to the default for a bad value", () => {
+    it("/employee falls back to the default for a bad value", () => {
         const parsed = search(EmployeeListRoute, { status: "FIRED", take: "9999" });
         expect(parsed.status).toBeUndefined();
         expect(parsed.take).toBe(25);
     });
 
-    it("/employees/$id keeps a known tab and a real as_of date, and drops the rest (O-AC44)", () => {
+    it("/employee/$id keeps a known tab and a real as_of date, and drops the rest (O-AC44)", () => {
         expect(search(EmployeeDetailRoute, { tab: "riwayat", as_of: "2026-12-22" })).toMatchObject({ tab: "riwayat", as_of: "2026-12-22" });
         const parsed = search(EmployeeDetailRoute, { tab: "gaji", as_of: "besok" });
         expect(parsed.tab).toBeUndefined();
         expect(parsed.as_of).toBeUndefined();
     });
 
-    it("/contracts/expiring keeps within_days and drops a value outside 1 to 365 (O-AC32)", () => {
+    it("/organization/contracts/expiring keeps within_days and drops a value outside 1 to 365 (O-AC32)", () => {
         expect(search(ExpiringRoute, { within_days: "45", page: "2" })).toMatchObject({ within_days: 45, page: 2 });
         expect(search(ExpiringRoute, { within_days: "999" }).within_days).toBeUndefined();
     });
@@ -124,8 +124,8 @@ describe("sidebar group Karyawan (employee/ui.md Screen flow)", () => {
     it("shows Daftar Karyawan and Kontrak Segera Habis with employee:read", () => {
         const group = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.employee.read])).find((g) => g.label === "Karyawan");
         expect(group?.items.map((item) => [item.title, item.url])).toEqual([
-            ["Daftar Karyawan", "/employees"],
-            ["Kontrak Segera Habis", "/contracts/expiring"],
+            ["Daftar Karyawan", "/employee"],
+            ["Kontrak Segera Habis", "/organization/contracts/expiring"],
         ]);
     });
 
@@ -147,13 +147,13 @@ describe("each new key has a permission scope (N4)", () => {
 const sources = import.meta.glob<string>("/src/app/**/*.tsx", { query: "?raw", import: "default", eager: true });
 
 describe("shells link to each other and stay thin (FA01)", () => {
-    // `employees/index.tsx` (T38), `employees/new.tsx` (T39), `employees/$id/index.tsx` (T40), and
-    // `change-password/index.tsx` (T37) hold their real components now: their links are tested in the component tests.
-    // `employees/$id/assignments/new.tsx` (T42) too: the link to the Penempatan tab is tested in `assignment.test.tsx`.
-    // `contracts/expiring.tsx` (T44) and `contract-types.tsx` (T45) too: the links are tested in `expiring.test.tsx` and
+    // `employee/index.tsx` (T38), `employee/new.tsx` (T39), `employee/$id/index.tsx` (T40), and
+    // `me/change-password/index.tsx` (T37) hold their real components now: their links are tested in the component tests.
+    // `employee/$id/assignments/new.tsx` (T42) too: the link to the Penempatan tab is tested in `assignment.test.tsx`.
+    // `organization/contracts/expiring.tsx` (T44) and `contract-types.tsx` (T45) too: the links are tested in `expiring.test.tsx` and
     // `contract-type.test.tsx`. The thin check below still covers them.
     it("no route file calls a service or a server function (FD07)", () => {
-        for (const file of Object.keys(sources).filter((f) => /employees|contracts|change-password|contract-types/.test(f))) {
+        for (const file of Object.keys(sources).filter((f) => /\/employee\/|contracts|change-password|contract-types/.test(f))) {
             expect(sources[file]).not.toMatch(/\.service"|\.functions"|process\.env/);
         }
     });

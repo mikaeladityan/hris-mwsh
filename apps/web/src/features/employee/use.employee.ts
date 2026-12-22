@@ -11,8 +11,8 @@ import { employeeQueries } from "./employee.queries";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
-const ROUTE_ID = "/(application)/employees/";
-const ROUTE_PATH = "/employees/";
+const ROUTE_ID = "/(application)/employee/";
+const ROUTE_PATH = "/employee/";
 
 /** Page size of the employee list (`employee/ui.md` → List mode, ADR 0026). */
 export const EMPLOYEE_LIST_TAKE = 25;

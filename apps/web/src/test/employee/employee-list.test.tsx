@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// T38: the employee list `/employees` (employee/ui.md; E-AC34, E-AC24, E-AC25). The real component, columns, and `DataTable`;
+// T38: the employee list `/employee` (employee/ui.md; E-AC34, E-AC24, E-AC25). The real component, columns, and `DataTable`;
 // fakes only for the data hooks, the router link, and the page title.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -131,7 +131,7 @@ describe("employee list rows (E-AC24, E-AC25)", () => {
     it("opens the detail from the employee number link", () => {
         renderList();
         const link = screen.getByRole("link", { name: "MDL202612220042" });
-        expect(link.getAttribute("href")).toBe("/employees/emp-1");
+        expect(link.getAttribute("href")).toBe("/employee/emp-1");
     });
 
     it("puts the identifier first and the status last", () => {
@@ -201,7 +201,7 @@ describe("filtered result (E-AC34, DS-G01, FD04)", () => {
 describe("permission matrix for + Tambah Karyawan (AC11)", () => {
     it("shows the link beside the title for employee:manage", () => {
         renderList([PERMISSIONS.employee.read, PERMISSIONS.employee.manage]);
-        expect(screen.getByRole("link", { name: /Tambah Karyawan/ }).getAttribute("href")).toBe("/employees/new");
+        expect(screen.getByRole("link", { name: /Tambah Karyawan/ }).getAttribute("href")).toBe("/employee/new");
     });
 
     it("hides the link for employee:read only", () => {

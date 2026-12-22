@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// T40: the employee object page `/employees/$id` (employee/ui.md; E-AC10, E-AC33, E-AC9 display, BR14). The real page,
+// T40: the employee object page `/employee/$id` (employee/ui.md; E-AC10, E-AC33, E-AC9 display, BR14). The real page,
 // tabs, edit panel, and status history; fakes only for the read hooks, the service call, and the router.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -144,7 +144,7 @@ describe("header and Ringkasan (E-AC1, E-AC24)", () => {
         // "Aktif" is also the account status in the key facts, so look inside the title row.
         expect(within(screen.getByRole("heading", { level: 1 }).parentElement!).getByText("Aktif")).toBeTruthy();
         expect(screen.getAllByText("PT Maju").length).toBeGreaterThan(0);
-        expect(screen.getByRole("link", { name: /Daftar Karyawan/ }).getAttribute("href")).toBe("/employees");
+        expect(screen.getByRole("link", { name: /Daftar Karyawan/ }).getAttribute("href")).toBe("/employee");
     });
 
     it("shows the personal data and the account in Ringkasan, and a dash for a missing value", () => {

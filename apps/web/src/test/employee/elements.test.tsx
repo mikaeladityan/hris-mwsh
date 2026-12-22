@@ -211,14 +211,14 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-describe("List `/employees` (employee/ui.md → Elements → List)", () => {
+describe("List `/employee` (employee/ui.md → Elements → List)", () => {
     it("List: table row shows number, name, company, division, position, location, and the status badge (E-AC24, E-AC25)", () => {
         renderWith(<EmployeeList />, MANAGE);
         const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
         for (const label of ["Nomor", "Nama", "Perusahaan", "Divisi", "Posisi", "Lokasi", "Status"]) expect(headers.join("|"), label).toContain(label);
         const row = screen.getAllByRole("row")[1]!;
         for (const value of ["MDL202612220042", "Budi Santoso", "PT Maju", "Produksi", "Operator", "Jakarta"]) expect(within(row).getByText(value), value).toBeTruthy();
-        expect(within(row).getByRole("link", { name: "MDL202612220042" }).getAttribute("href")).toBe("/employees/emp-1");
+        expect(within(row).getByRole("link", { name: "MDL202612220042" }).getAttribute("href")).toBe("/employee/emp-1");
     });
 
     it("List: filter options come from the lookups and each choice goes to the URL state (E-AC34)", () => {
@@ -236,7 +236,7 @@ describe("List `/employees` (employee/ui.md → Elements → List)", () => {
     });
 });
 
-describe("Create `/employees/new` (employee/ui.md → Elements → Create)", () => {
+describe("Create `/employee/new` (employee/ui.md → Elements → Create)", () => {
     it("Create: each select shows the items of its own lookup, and the kinds are employee_type and work_arrangement (E-AC11)", () => {
         renderWith(<EmployeeCreate />, MANAGE);
         expect(optionsOf(/Perusahaan/)).toEqual(["PT Maju"]);
@@ -291,7 +291,7 @@ describe("Create `/employees/new` (employee/ui.md → Elements → Create)", () 
     it("Create: after Simpan the page opens the detail and the notice names the default password without showing it (E-AC11)", async () => {
         renderWith(<EmployeeCreate />, MANAGE);
         await submitValid();
-        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employees/$id", params: { id: "emp-new" } }));
+        await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/employee/$id", params: { id: "emp-new" } }));
         expect(store.get(notificationAtom)).toMatchObject({
             message: "Karyawan dibuat. Akun login memakai kata sandi default; minta karyawan masuk dan menggantinya.",
         });
@@ -308,7 +308,7 @@ describe("Create `/employees/new` (employee/ui.md → Elements → Create)", () 
     });
 });
 
-describe("Detail `/employees/$id` (employee/ui.md → Elements → Detail, Edit data panel, Change state dialog)", () => {
+describe("Detail `/employee/$id` (employee/ui.md → Elements → Detail, Edit data panel, Change state dialog)", () => {
     it("Edit panel: six fields (full_name, preferred_name, birth_date, gender, phone, personal_email) and a changed personal email is sent (E-AC33, E-AC3)", async () => {
         renderWith(<EmployeeDetail id="emp-1" onTabChange={vi.fn()} />, MANAGE);
         fireEvent.click(screen.getByRole("button", { name: "Ubah Data" }));

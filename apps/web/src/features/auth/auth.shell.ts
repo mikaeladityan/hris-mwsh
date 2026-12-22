@@ -14,7 +14,7 @@ type Store = typeof jotaiStore;
 export type ShellOutcome = "ready" | "login" | "inactive" | "change-password";
 
 /** The only route a session with `must_change_password` may use (BR23). A fixed path: the guard never copies a request path. */
-export const CHANGE_PASSWORD_PATH = "/change-password";
+export const CHANGE_PASSWORD_PATH = "/me/change-password";
 
 /**
  * Account jadi non-ACTIVE/terhapus saat sesi berjalan → BE `/api/auth/me` lempar 401 "Invalid credentials",
@@ -37,7 +37,7 @@ export function isInactiveSessionError(err: unknown): boolean {
  * A 401 is "no session" (login) or "inactive account". Another error is not a session answer: it is rethrown, so
  * the route error page shows instead of a silent logout.
  *
- * A session with `must_change_password` gets `change-password` on every path except `/change-password` (BR23). The
+ * A session with `must_change_password` gets `change-password` on every path except `/me/change-password` (BR23). The
  * flag of the own account only counts: an act-as target with the flag does not trap the administrator. This is UX; the API
  * answers 403 `PASSWORD_CHANGE_REQUIRED` for every other route and stays the authority. `pathname` is only compared
  * with the fixed path, never used as a redirect target.

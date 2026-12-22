@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// T44: the worklist `/contracts/expiring` (organization/ui.md; O-AC30, O-AC32). The real component, columns, and
+// T44: the worklist `/organization/contracts/expiring` (organization/ui.md; O-AC30, O-AC32). The real component, columns, and
 // `DataTable`; fakes only for the data hooks, the lookups, the router link, and the page title.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
@@ -95,7 +95,7 @@ describe("worklist rows (O-AC30)", () => {
 
     it("opens the employee from the number link", () => {
         render(<ExpiringList />);
-        expect(screen.getByRole("link", { name: "MDL202612220042" }).getAttribute("href")).toBe("/employees/emp-1");
+        expect(screen.getByRole("link", { name: "MDL202612220042" }).getAttribute("href")).toBe("/employee/emp-1");
     });
 
     it("puts the identifier first and the days left last (DS-G02, DS-G03)", () => {

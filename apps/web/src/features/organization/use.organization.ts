@@ -28,8 +28,8 @@ import * as organizationService from "./organization.service";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
-const ROUTE_ID = "/(application)/contracts/expiring";
-const ROUTE_PATH = "/contracts/expiring";
+const ROUTE_ID = "/(application)/organization/contracts/expiring";
+const ROUTE_PATH = "/organization/contracts/expiring";
 
 // ── READ ──────────────────────────────────────────────────────────────────────
 // The reads of one employee and the worklist wait for `employee:read` (L073). The API `RequirePerm` stays the authority.

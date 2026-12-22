@@ -43,24 +43,24 @@ afterEach(() => {
 describe("resolveShell with the flag (E-AC36 UI side, BR23)", () => {
   it("sends a flagged session on another path to the change-password outcome", async () => {
     vi.spyOn(authService, "me").mockResolvedValue(answer(true));
-    expect(await resolveShell(store, queryClient, "/employees")).toBe("change-password");
+    expect(await resolveShell(store, queryClient, "/employee")).toBe("change-password");
     expect(store.get(currentUserAtom)?.must_change_password).toBe(true);
   });
 
-  it("keeps a flagged session on /change-password: no redirect loop", async () => {
+  it("keeps a flagged session on /me/change-password: no redirect loop", async () => {
     vi.spyOn(authService, "me").mockResolvedValue(answer(true));
-    expect(await resolveShell(store, queryClient, "/change-password")).toBe("ready");
+    expect(await resolveShell(store, queryClient, "/me/change-password")).toBe("ready");
   });
 
-  it("does not trap an unflagged session on /change-password or elsewhere", async () => {
+  it("does not trap an unflagged session on /me/change-password or elsewhere", async () => {
     vi.spyOn(authService, "me").mockResolvedValue(answer(false));
-    expect(await resolveShell(store, queryClient, "/change-password")).toBe("ready");
-    expect(await resolveShell(store, queryClient, "/employees")).toBe("ready");
+    expect(await resolveShell(store, queryClient, "/me/change-password")).toBe("ready");
+    expect(await resolveShell(store, queryClient, "/employee")).toBe("ready");
   });
 
   it("treats an answer without the field as unflagged (older API)", async () => {
     vi.spyOn(authService, "me").mockResolvedValue(answer(undefined));
-    expect(await resolveShell(store, queryClient, "/employees")).toBe("ready");
+    expect(await resolveShell(store, queryClient, "/employee")).toBe("ready");
   });
 
   it("treats a flagged session as flagged when the caller gives no path", async () => {
@@ -78,13 +78,13 @@ describe("resolveShell with the flag (E-AC36 UI side, BR23)", () => {
       },
     });
     vi.spyOn(authService, "meOfActAs").mockResolvedValue(answer(true, "t1"));
-    expect(await resolveShell(store, queryClient, "/employees")).toBe("ready");
+    expect(await resolveShell(store, queryClient, "/employee")).toBe("ready");
   });
 });
 
 describe("shellRedirect for the change-password outcome", () => {
   it("goes to the fixed path and never copies the current path into the target (FS04)", () => {
-    expect(shellRedirect("change-password", "/employees?search=budi")).toEqual({ to: "/change-password" });
+    expect(shellRedirect("change-password", "/employee?search=budi")).toEqual({ to: "/me/change-password" });
   });
 });
 
@@ -98,32 +98,32 @@ const USER: AuthUser = {
   profile: { first_name: "O", last_name: null, photo: null },
 };
 
-describe("the API answer PASSWORD_CHANGE_REQUIRED redirects to /change-password (E-AC36)", () => {
+describe("the API answer PASSWORD_CHANGE_REQUIRED redirects to /me/change-password (E-AC36)", () => {
   beforeEach(() => {
     registerAuthHandlers();
     jotaiStore.set(setSessionAtom, { user: USER });
   });
 
-  it("marks the user, keeps the session, loads /change-password, and still throws the API error", () => {
+  it("marks the user, keeps the session, loads /me/change-password, and still throws the API error", () => {
     const assign = vi.fn();
-    vi.stubGlobal("location", { ...window.location, pathname: "/employees", assign });
+    vi.stubGlobal("location", { ...window.location, pathname: "/employee", assign });
 
     expect(() => unwrapBff(fail(403, "Ganti kata sandi", { code: "PASSWORD_CHANGE_REQUIRED" }))).toThrow(ApiClientError);
 
-    expect(assign).toHaveBeenCalledWith("/change-password");
+    expect(assign).toHaveBeenCalledWith("/me/change-password");
     expect(jotaiStore.get(currentUserAtom)).toMatchObject({ id: "own", must_change_password: true });
   });
 
-  it("does not reload when the tab is on /change-password already", () => {
+  it("does not reload when the tab is on /me/change-password already", () => {
     const assign = vi.fn();
-    vi.stubGlobal("location", { ...window.location, pathname: "/change-password", assign });
+    vi.stubGlobal("location", { ...window.location, pathname: "/me/change-password", assign });
     expect(() => unwrapBff(fail(403, "x", { code: "PASSWORD_CHANGE_REQUIRED" }))).toThrow(ApiClientError);
     expect(assign).not.toHaveBeenCalled();
   });
 
   it("ignores a 403 with another code", () => {
     const assign = vi.fn();
-    vi.stubGlobal("location", { ...window.location, pathname: "/employees", assign });
+    vi.stubGlobal("location", { ...window.location, pathname: "/employee", assign });
     expect(() => unwrapBff(fail(403, "Forbidden", { code: "FORBIDDEN" }))).toThrow(ApiClientError);
     expect(assign).not.toHaveBeenCalled();
     expect(jotaiStore.get(currentUserAtom)?.must_change_password).toBeUndefined();
@@ -133,13 +133,13 @@ describe("the API answer PASSWORD_CHANGE_REQUIRED redirects to /change-password 
 describe("markPasswordChanged (used after PATCH /me/password)", () => {
   it("clears the flag in the store and in the cached /me answer, so the guard does not send the user back", async () => {
     const me = vi.spyOn(authService, "me").mockResolvedValue(answer(true));
-    await resolveShell(store, queryClient, "/change-password");
+    await resolveShell(store, queryClient, "/me/change-password");
 
     markPasswordChanged(store, queryClient);
 
     expect(store.get(currentUserAtom)?.must_change_password).toBe(false);
     expect(queryClient.getQueryData(authQueries.me(null).queryKey)).toMatchObject({ account: { must_change_password: false } });
-    expect(await resolveShell(store, queryClient, "/employees")).toBe("ready");
+    expect(await resolveShell(store, queryClient, "/employee")).toBe("ready");
     expect(me).toHaveBeenCalledTimes(1);
   });
 });

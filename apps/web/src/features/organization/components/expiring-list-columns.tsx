@@ -10,7 +10,7 @@ const text = (value: string) => <span className="text-sm text-foreground">{value
 export const daysLeftLabel = (days: number) => (days === 0 ? "Hari ini" : `${days} hari`);
 
 /**
- * Columns of `/contracts/expiring` (organization/ui.md): the employee number first and bold, as the link that opens
+ * Columns of `/organization/contracts/expiring` (organization/ui.md): the employee number first and bold, as the link that opens
  * the employee on the tab Kontrak (DS-G02); the days left last (DS-G03).
  */
 export const ExpiringListColumns = (): ColumnDef<ResponseExpiringContractDTO>[] => [
@@ -19,7 +19,7 @@ export const ExpiringListColumns = (): ColumnDef<ResponseExpiringContractDTO>[] 
         meta: { label: "Nomor Karyawan" },
         header: () => plainHeader("Nomor Karyawan"),
         cell: ({ row }) => (
-            <Link to="/employees/$id" params={{ id: row.original.employee_id }} search={{ tab: "kontrak" }} className="text-sm font-bold text-foreground hover:underline">
+            <Link to="/employee/$id" params={{ id: row.original.employee_id }} search={{ tab: "kontrak" }} className="text-sm font-bold text-foreground hover:underline">
                 {row.original.employee_number}
             </Link>
         ),
