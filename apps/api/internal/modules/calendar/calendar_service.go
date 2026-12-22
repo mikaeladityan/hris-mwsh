@@ -69,6 +69,8 @@ type Service struct {
 	now func() time.Time
 	// zone is the zone of the business date (BUSINESS_TIME_ZONE).
 	zone *time.Location
+	// notifier queues the notification of a new request in the transaction of the submit (J02). Nil means none.
+	notifier ChangeNotifier
 }
 
 // NewService returns the Service on the pool. now is the clock (nil means time.Now). zoneName is the IANA zone of

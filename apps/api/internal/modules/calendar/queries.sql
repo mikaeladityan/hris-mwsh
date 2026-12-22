@@ -123,3 +123,67 @@ FROM calendar_entry_scopes s
 LEFT JOIN reference_list_items i ON i.kind = 'employee_type' AND i.id = s.scope_key
 WHERE s.entry_id = ANY(@entry_ids::text[])
 ORDER BY s.entry_id ASC, COALESCE(i.name, s.scope_key) ASC, s.scope_key ASC;
+
+-- Change submit (api.md endpoint 9) -----------------------------------------------------------------------
+
+-- name: LockAccountForRequest :one
+-- The first lock of a submit (D14): the foreign key of `calendar_requests` needs the account row, so the row
+-- is locked before any advisory lock. `FOR KEY SHARE` does not block another submit of the same account.
+SELECT id FROM accounts WHERE id = @id FOR KEY SHARE;
+
+-- name: TakeRequestLock :exec
+-- Transaction-scoped advisory lock of one (account, key) pair (namespace 7_308_002 of the registry).
+SELECT pg_advisory_xact_lock(@namespace::int, hashtext(@request_key::text));
+
+-- name: GetCalendarRequest :one
+SELECT request_hash, change_id FROM calendar_requests WHERE account_id = @account_id AND idempotency_key = @idempotency_key;
+
+-- name: InsertCalendarRequest :exec
+INSERT INTO calendar_requests (account_id, idempotency_key, request_hash, change_id)
+VALUES (@account_id, @idempotency_key, @request_hash, @change_id);
+
+-- name: ListActiveLocationZones :many
+-- The time zones of the active locations of a company (BR8): a date has begun when it has begun in any of them.
+SELECT DISTINCT time_zone FROM locations WHERE company_id = @company_id AND active ORDER BY time_zone ASC;
+
+-- name: ListLiveEntryScopes :many
+-- One row per live scope of the live entries of a calendar that are on one of the dates or are one of the ids.
+-- The service groups the rows by entry. An id of a cancelled entry, or of another calendar, returns no row.
+SELECT e.id AS entry_id, e.entry_date, s.scope_key
+FROM calendar_entries e
+JOIN calendar_entry_scopes s ON s.entry_id = e.id AND s.live
+WHERE e.calendar_id = @calendar_id AND e.status = 'LIVE'
+  AND (e.entry_date = ANY(@dates::date[]) OR e.id = ANY(@entry_ids::text[]))
+ORDER BY e.entry_date ASC, e.id ASC, s.scope_key ASC;
+
+-- name: ListActiveListItemIDs :many
+-- The ids among `ids` that are active items of the reference list kind (BR3).
+SELECT id FROM reference_list_items WHERE kind = @kind AND active AND id = ANY(@ids::text[]) ORDER BY id ASC;
+
+-- name: InsertChange :one
+INSERT INTO calendar_changes (calendar_id, status, origin, maker_account_id, reason, workflow_version_id, submitted_at, updated_at)
+VALUES (@calendar_id, 'PENDING', 'MANUAL', @maker_account_id, @reason, @workflow_version_id, @submitted_at, now())
+RETURNING id, calendar_id, status, origin, reason, workflow_version_id, submitted_at;
+
+-- name: InsertChangeItem :exec
+INSERT INTO calendar_change_items (change_id, seq, action, entry_id, entry_date, effect, work_from, work_until,
+                                   day_type_id, name, employee_type_ids)
+VALUES (@change_id, @seq, @action::calendar_change_action, sqlc.narg(entry_id)::text, sqlc.narg(entry_date)::date,
+        sqlc.narg(effect)::calendar_effect, sqlc.narg(work_from)::time, sqlc.narg(work_until)::time,
+        sqlc.narg(day_type_id)::text, sqlc.narg(name)::text, @employee_type_ids::text[]);
+
+-- name: InsertChangeStep :exec
+-- Every step starts WAITING; only the first one has a due time (the next one gets it when it becomes current).
+INSERT INTO calendar_change_steps (change_id, step_order, approver_permission, escalation_permission, time_limit_hours,
+                                   status, due_at, maker_account_id, updated_at)
+VALUES (@change_id, @step_order, @approver_permission, sqlc.narg(escalation_permission)::text, sqlc.narg(time_limit_hours)::int,
+        'WAITING', sqlc.narg(due_at)::timestamptz, @maker_account_id, now());
+
+-- name: GetChangeHeader :one
+SELECT id, calendar_id, status, origin, reason, workflow_version_id, submitted_at,
+       (SELECT count(*) FROM calendar_change_items i WHERE i.change_id = c.id)::int AS item_count
+FROM calendar_changes c WHERE c.id = @id;
+
+-- name: ListChangeSteps :many
+SELECT step_order, approver_permission, escalation_permission, time_limit_hours, status, due_at
+FROM calendar_change_steps WHERE change_id = @change_id ORDER BY step_order ASC;

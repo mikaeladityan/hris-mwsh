@@ -125,6 +125,27 @@ func (q *Queries) GetCalendarDetailRow(ctx context.Context, arg GetCalendarDetai
 	return i, err
 }
 
+const getCalendarRequest = `-- name: GetCalendarRequest :one
+SELECT request_hash, change_id FROM calendar_requests WHERE account_id = $1 AND idempotency_key = $2
+`
+
+type GetCalendarRequestParams struct {
+	AccountID      string
+	IdempotencyKey string
+}
+
+type GetCalendarRequestRow struct {
+	RequestHash []byte
+	ChangeID    string
+}
+
+func (q *Queries) GetCalendarRequest(ctx context.Context, arg GetCalendarRequestParams) (GetCalendarRequestRow, error) {
+	row := q.db.QueryRow(ctx, getCalendarRequest, arg.AccountID, arg.IdempotencyKey)
+	var i GetCalendarRequestRow
+	err := row.Scan(&i.RequestHash, &i.ChangeID)
+	return i, err
+}
+
 const getCalendarRow = `-- name: GetCalendarRow :one
 SELECT id, company_id, name, is_default, follows_source, active FROM calendars WHERE id = $1
 `
@@ -148,6 +169,39 @@ func (q *Queries) GetCalendarRow(ctx context.Context, id string) (GetCalendarRow
 		&i.IsDefault,
 		&i.FollowsSource,
 		&i.Active,
+	)
+	return i, err
+}
+
+const getChangeHeader = `-- name: GetChangeHeader :one
+SELECT id, calendar_id, status, origin, reason, workflow_version_id, submitted_at,
+       (SELECT count(*) FROM calendar_change_items i WHERE i.change_id = c.id)::int AS item_count
+FROM calendar_changes c WHERE c.id = $1
+`
+
+type GetChangeHeaderRow struct {
+	ID                string
+	CalendarID        string
+	Status            CalendarChangeStatus
+	Origin            CalendarChangeOrigin
+	Reason            string
+	WorkflowVersionID string
+	SubmittedAt       pgtype.Timestamptz
+	ItemCount         int32
+}
+
+func (q *Queries) GetChangeHeader(ctx context.Context, id string) (GetChangeHeaderRow, error) {
+	row := q.db.QueryRow(ctx, getChangeHeader, id)
+	var i GetChangeHeaderRow
+	err := row.Scan(
+		&i.ID,
+		&i.CalendarID,
+		&i.Status,
+		&i.Origin,
+		&i.Reason,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+		&i.ItemCount,
 	)
 	return i, err
 }
@@ -263,6 +317,198 @@ func (q *Queries) InsertCalendar(ctx context.Context, arg InsertCalendarParams) 
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertCalendarRequest = `-- name: InsertCalendarRequest :exec
+INSERT INTO calendar_requests (account_id, idempotency_key, request_hash, change_id)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertCalendarRequestParams struct {
+	AccountID      string
+	IdempotencyKey string
+	RequestHash    []byte
+	ChangeID       string
+}
+
+func (q *Queries) InsertCalendarRequest(ctx context.Context, arg InsertCalendarRequestParams) error {
+	_, err := q.db.Exec(ctx, insertCalendarRequest,
+		arg.AccountID,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.ChangeID,
+	)
+	return err
+}
+
+const insertChange = `-- name: InsertChange :one
+INSERT INTO calendar_changes (calendar_id, status, origin, maker_account_id, reason, workflow_version_id, submitted_at, updated_at)
+VALUES ($1, 'PENDING', 'MANUAL', $2, $3, $4, $5, now())
+RETURNING id, calendar_id, status, origin, reason, workflow_version_id, submitted_at
+`
+
+type InsertChangeParams struct {
+	CalendarID        string
+	MakerAccountID    pgtype.Text
+	Reason            string
+	WorkflowVersionID string
+	SubmittedAt       pgtype.Timestamptz
+}
+
+type InsertChangeRow struct {
+	ID                string
+	CalendarID        string
+	Status            CalendarChangeStatus
+	Origin            CalendarChangeOrigin
+	Reason            string
+	WorkflowVersionID string
+	SubmittedAt       pgtype.Timestamptz
+}
+
+func (q *Queries) InsertChange(ctx context.Context, arg InsertChangeParams) (InsertChangeRow, error) {
+	row := q.db.QueryRow(ctx, insertChange,
+		arg.CalendarID,
+		arg.MakerAccountID,
+		arg.Reason,
+		arg.WorkflowVersionID,
+		arg.SubmittedAt,
+	)
+	var i InsertChangeRow
+	err := row.Scan(
+		&i.ID,
+		&i.CalendarID,
+		&i.Status,
+		&i.Origin,
+		&i.Reason,
+		&i.WorkflowVersionID,
+		&i.SubmittedAt,
+	)
+	return i, err
+}
+
+const insertChangeItem = `-- name: InsertChangeItem :exec
+INSERT INTO calendar_change_items (change_id, seq, action, entry_id, entry_date, effect, work_from, work_until,
+                                   day_type_id, name, employee_type_ids)
+VALUES ($1, $2, $3::calendar_change_action, $4::text, $5::date,
+        $6::calendar_effect, $7::time, $8::time,
+        $9::text, $10::text, $11::text[])
+`
+
+type InsertChangeItemParams struct {
+	ChangeID        string
+	Seq             int16
+	Action          CalendarChangeAction
+	EntryID         pgtype.Text
+	EntryDate       pgtype.Date
+	Effect          NullCalendarEffect
+	WorkFrom        pgtype.Time
+	WorkUntil       pgtype.Time
+	DayTypeID       pgtype.Text
+	Name            pgtype.Text
+	EmployeeTypeIds []string
+}
+
+func (q *Queries) InsertChangeItem(ctx context.Context, arg InsertChangeItemParams) error {
+	_, err := q.db.Exec(ctx, insertChangeItem,
+		arg.ChangeID,
+		arg.Seq,
+		arg.Action,
+		arg.EntryID,
+		arg.EntryDate,
+		arg.Effect,
+		arg.WorkFrom,
+		arg.WorkUntil,
+		arg.DayTypeID,
+		arg.Name,
+		arg.EmployeeTypeIds,
+	)
+	return err
+}
+
+const insertChangeStep = `-- name: InsertChangeStep :exec
+INSERT INTO calendar_change_steps (change_id, step_order, approver_permission, escalation_permission, time_limit_hours,
+                                   status, due_at, maker_account_id, updated_at)
+VALUES ($1, $2, $3, $4::text, $5::int,
+        'WAITING', $6::timestamptz, $7, now())
+`
+
+type InsertChangeStepParams struct {
+	ChangeID             string
+	StepOrder            int16
+	ApproverPermission   string
+	EscalationPermission pgtype.Text
+	TimeLimitHours       pgtype.Int4
+	DueAt                pgtype.Timestamptz
+	MakerAccountID       pgtype.Text
+}
+
+// Every step starts WAITING; only the first one has a due time (the next one gets it when it becomes current).
+func (q *Queries) InsertChangeStep(ctx context.Context, arg InsertChangeStepParams) error {
+	_, err := q.db.Exec(ctx, insertChangeStep,
+		arg.ChangeID,
+		arg.StepOrder,
+		arg.ApproverPermission,
+		arg.EscalationPermission,
+		arg.TimeLimitHours,
+		arg.DueAt,
+		arg.MakerAccountID,
+	)
+	return err
+}
+
+const listActiveListItemIDs = `-- name: ListActiveListItemIDs :many
+SELECT id FROM reference_list_items WHERE kind = $1 AND active AND id = ANY($2::text[]) ORDER BY id ASC
+`
+
+type ListActiveListItemIDsParams struct {
+	Kind string
+	Ids  []string
+}
+
+// The ids among `ids` that are active items of the reference list kind (BR3).
+func (q *Queries) ListActiveListItemIDs(ctx context.Context, arg ListActiveListItemIDsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listActiveListItemIDs, arg.Kind, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveLocationZones = `-- name: ListActiveLocationZones :many
+SELECT DISTINCT time_zone FROM locations WHERE company_id = $1 AND active ORDER BY time_zone ASC
+`
+
+// The time zones of the active locations of a company (BR8): a date has begun when it has begun in any of them.
+func (q *Queries) ListActiveLocationZones(ctx context.Context, companyID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listActiveLocationZones, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var time_zone string
+		if err := rows.Scan(&time_zone); err != nil {
+			return nil, err
+		}
+		items = append(items, time_zone)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAssignmentsOfCalendar = `-- name: ListAssignmentsOfCalendar :many
@@ -396,6 +642,47 @@ func (q *Queries) ListCalendars(ctx context.Context, arg ListCalendarsParams) ([
 	return items, nil
 }
 
+const listChangeSteps = `-- name: ListChangeSteps :many
+SELECT step_order, approver_permission, escalation_permission, time_limit_hours, status, due_at
+FROM calendar_change_steps WHERE change_id = $1 ORDER BY step_order ASC
+`
+
+type ListChangeStepsRow struct {
+	StepOrder            int16
+	ApproverPermission   string
+	EscalationPermission pgtype.Text
+	TimeLimitHours       pgtype.Int4
+	Status               CalendarStepStatus
+	DueAt                pgtype.Timestamptz
+}
+
+func (q *Queries) ListChangeSteps(ctx context.Context, changeID string) ([]ListChangeStepsRow, error) {
+	rows, err := q.db.Query(ctx, listChangeSteps, changeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListChangeStepsRow{}
+	for rows.Next() {
+		var i ListChangeStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.TimeLimitHours,
+			&i.Status,
+			&i.DueAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntriesOfCalendar = `-- name: ListEntriesOfCalendar :many
 
 SELECT e.id, e.entry_date, e.effect, e.work_from, e.work_until,
@@ -477,6 +764,49 @@ func (q *Queries) ListEntriesOfCalendar(ctx context.Context, arg ListEntriesOfCa
 	return items, nil
 }
 
+const listLiveEntryScopes = `-- name: ListLiveEntryScopes :many
+SELECT e.id AS entry_id, e.entry_date, s.scope_key
+FROM calendar_entries e
+JOIN calendar_entry_scopes s ON s.entry_id = e.id AND s.live
+WHERE e.calendar_id = $1 AND e.status = 'LIVE'
+  AND (e.entry_date = ANY($2::date[]) OR e.id = ANY($3::text[]))
+ORDER BY e.entry_date ASC, e.id ASC, s.scope_key ASC
+`
+
+type ListLiveEntryScopesParams struct {
+	CalendarID string
+	Dates      []pgtype.Date
+	EntryIds   []string
+}
+
+type ListLiveEntryScopesRow struct {
+	EntryID   string
+	EntryDate pgtype.Date
+	ScopeKey  string
+}
+
+// One row per live scope of the live entries of a calendar that are on one of the dates or are one of the ids.
+// The service groups the rows by entry. An id of a cancelled entry, or of another calendar, returns no row.
+func (q *Queries) ListLiveEntryScopes(ctx context.Context, arg ListLiveEntryScopesParams) ([]ListLiveEntryScopesRow, error) {
+	rows, err := q.db.Query(ctx, listLiveEntryScopes, arg.CalendarID, arg.Dates, arg.EntryIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLiveEntryScopesRow{}
+	for rows.Next() {
+		var i ListLiveEntryScopesRow
+		if err := rows.Scan(&i.EntryID, &i.EntryDate, &i.ScopeKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listScopeKeysOfEntries = `-- name: ListScopeKeysOfEntries :many
 SELECT s.entry_id, s.scope_key, COALESCE(i.name, s.scope_key)::text AS type_name
 FROM calendar_entry_scopes s
@@ -511,6 +841,21 @@ func (q *Queries) ListScopeKeysOfEntries(ctx context.Context, entryIds []string)
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAccountForRequest = `-- name: LockAccountForRequest :one
+
+SELECT id FROM accounts WHERE id = $1 FOR KEY SHARE
+`
+
+// Change submit (api.md endpoint 9) -----------------------------------------------------------------------
+// The first lock of a submit (D14): the foreign key of `calendar_requests` needs the account row, so the row
+// is locked before any advisory lock. `FOR KEY SHARE` does not block another submit of the same account.
+func (q *Queries) LockAccountForRequest(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, lockAccountForRequest, id)
+	var id_2 string
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const lockCalendarForShare = `-- name: LockCalendarForShare :one
@@ -587,6 +932,21 @@ type TakeCalendarLockParams struct {
 // every path that takes it (data.md → Locks).
 func (q *Queries) TakeCalendarLock(ctx context.Context, arg TakeCalendarLockParams) error {
 	_, err := q.db.Exec(ctx, takeCalendarLock, arg.Namespace, arg.CalendarID)
+	return err
+}
+
+const takeRequestLock = `-- name: TakeRequestLock :exec
+SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))
+`
+
+type TakeRequestLockParams struct {
+	Namespace  int32
+	RequestKey string
+}
+
+// Transaction-scoped advisory lock of one (account, key) pair (namespace 7_308_002 of the registry).
+func (q *Queries) TakeRequestLock(ctx context.Context, arg TakeRequestLockParams) error {
+	_, err := q.db.Exec(ctx, takeRequestLock, arg.Namespace, arg.RequestKey)
 	return err
 }
 
