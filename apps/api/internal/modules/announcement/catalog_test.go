@@ -181,11 +181,20 @@ func TestSyncWritesEachFirstValueOnceAndTheReaderReturnsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The archtest settings-key-declared reads only string literals, so the keys come from the module constants.
+	keyOf := map[string]settings.Key{
+		"announcement.ack_required_default": announcement.KeyAckRequiredDefault,
+		"announcement.default_display_days": announcement.KeyDefaultDisplayDays,
+		"announcement.reminder_offsets":     announcement.KeyReminderOffsets,
+		"announcement.max_recipients":       announcement.KeyMaxRecipients,
+		"announcement.max_listed_employees": announcement.KeyMaxListedEmployees,
+		"announcement.reminder_hour":        announcement.KeyReminderHour,
+	}
 	for key, seed := range wantSeeds {
 		if n := queryInt(t, e.pool, `SELECT count(*)::int FROM settings_parameter_versions WHERE parameter_key = $1`, key); n != 1 {
 			t.Fatalf("%s has %d versions after two syncs, want 1", key, n)
 		}
-		got, err := settings.NewReader().Resolve(ctx, e.pool, settings.NewKey(key), settings.Subject{}, on)
+		got, err := settings.NewReader().Resolve(ctx, e.pool, keyOf[key], settings.Subject{}, on)
 		if err != nil {
 			t.Fatalf("resolve %s: %v", key, err)
 		}
