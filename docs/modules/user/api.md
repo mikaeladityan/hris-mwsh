@@ -48,6 +48,11 @@ the service, after the key check, so 401 comes before 403 and 403 before 404.
   learns how many other companies an account holds. A group administrator sees the full count.
 - `company_all` is true for an account whose Jabatan holds `company:access:all`, or whose Position is a system one (same
   rule as `ListRbacAccounts`).
+- The two fields tell three account kinds apart; no extra field is needed. Kind 1: `company_all` true (all-key or system
+  Position). Kind 2: `company_all` false and `company_count` 0 (an empty list). Kind 3: `company_all` false and
+  `company_count` 1 or more. A non-all actor never receives kind 1 or kind 2: BR1 leaves those rows out, and a row whose
+  companies all lie outside the actor scope is left out too (404 on the detail). So for a non-all actor the count is
+  always 1 or more, and `company_count` 0 means "empty list" only for an all-scope actor.
 - The out-of-scope 404 uses the same status, code, and text as a missing account (AC5).
 
 ## Contract changes
