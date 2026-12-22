@@ -28,6 +28,22 @@ func submitLimiter(d deps.Deps) middleware.RateLimitOptions {
 	}
 }
 
+// The limit of a manual source run per account (S15). The unique index of one active run is the real guard; the limit
+// only stops a script from pressing the button in a loop.
+const (
+	sourceRunRateMax    = 5
+	sourceRunRateWindow = 10 * time.Minute
+)
+
+// sourceRunLimiter sets the limiter of the manual source run route. The tests turn it off with NODE_ENV "test".
+func sourceRunLimiter(d deps.Deps) middleware.RateLimitOptions {
+	return middleware.RateLimitOptions{
+		Redis: d.Redis, Tokens: d.Tokens, Namespace: "calendar-source-run",
+		MaxRequests: sourceRunRateMax, Window: sourceRunRateWindow, BlockDuration: sourceRunRateWindow,
+		Enabled: d.Config.Env != "test", EnableBlocking: false, EnableLogging: d.Config.IsProduction(),
+	}
+}
+
 // Register mounts the module routes on the mux. Each route is registered with its method and chains, in this
 // order: authenticate, requireActive, the permission check, the request validator, and the handler. So 401 comes
 // before 403, and 403 before 422 (S01).
@@ -63,4 +79,11 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("POST "+basePath+"/changes/{id}/approve", h.approveChange, approve)
 	route("POST "+basePath+"/changes/{id}/reject", h.rejectChange, approve)
 	route("POST "+basePath+"/changes/{id}/cancel", h.cancelChange, manage)
+
+	// The source routes read the database only, except the start, which queues a job. No handler calls the holiday
+	// source: only the worker does (BR24, C-AC36).
+	route("GET "+basePath+"/source/status", h.getSourceStatus, read)
+	route("GET "+basePath+"/source/runs", h.listSourceRuns, read)
+	route("POST "+basePath+"/source/runs", h.startSourceRun, manage, middleware.RateLimit(sourceRunLimiter(d)))
+	route("GET "+basePath+"/source/days", h.listSourceDays, read)
 }

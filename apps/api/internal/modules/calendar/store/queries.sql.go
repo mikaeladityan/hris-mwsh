@@ -38,6 +38,19 @@ func (q *Queries) CancelEntry(ctx context.Context, arg CancelEntryParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const claimSourceRun = `-- name: ClaimSourceRun :execrows
+UPDATE calendar_source_runs SET status = 'RUNNING', updated_at = now() WHERE id = $1 AND status IN ('QUEUED', 'RUNNING')
+`
+
+// The worker takes a QUEUED run. A RUNNING run is taken again, so a retry of the job after a crash goes on (D12).
+func (q *Queries) ClaimSourceRun(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, claimSourceRun, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const closeOpenAssignmentAt = `-- name: CloseOpenAssignmentAt :execrows
 UPDATE calendar_location_assignments
 SET period = daterange(lower(period), $1::date, '[)'), updated_at = now()
@@ -565,6 +578,33 @@ func (q *Queries) GetEffectiveTemplateVersion(ctx context.Context, arg GetEffect
 	return i, err
 }
 
+const getLastSourceFailure = `-- name: GetLastSourceFailure :one
+SELECT finished_at, error_code FROM calendar_source_runs WHERE status = 'FAILED' ORDER BY finished_at DESC, id DESC LIMIT 1
+`
+
+type GetLastSourceFailureRow struct {
+	FinishedAt pgtype.Timestamptz
+	ErrorCode  pgtype.Text
+}
+
+func (q *Queries) GetLastSourceFailure(ctx context.Context) (GetLastSourceFailureRow, error) {
+	row := q.db.QueryRow(ctx, getLastSourceFailure)
+	var i GetLastSourceFailureRow
+	err := row.Scan(&i.FinishedAt, &i.ErrorCode)
+	return i, err
+}
+
+const getLastSourceSuccess = `-- name: GetLastSourceSuccess :one
+SELECT finished_at FROM calendar_source_runs WHERE status = 'SUCCEEDED' ORDER BY finished_at DESC, id DESC LIMIT 1
+`
+
+func (q *Queries) GetLastSourceSuccess(ctx context.Context) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getLastSourceSuccess)
+	var finished_at pgtype.Timestamptz
+	err := row.Scan(&finished_at)
+	return finished_at, err
+}
+
 const getLocationRow = `-- name: GetLocationRow :one
 
 SELECT id, company_id, name, time_zone FROM locations WHERE id = $1
@@ -586,6 +626,44 @@ func (q *Queries) GetLocationRow(ctx context.Context, id string) (GetLocationRow
 		&i.CompanyID,
 		&i.Name,
 		&i.TimeZone,
+	)
+	return i, err
+}
+
+const getSourceRun = `-- name: GetSourceRun :one
+SELECT id, trigger, kind, status, started_at, finished_at, error_code, rows_fetched, requests_created, skipped_overrides, skipped_past
+FROM calendar_source_runs WHERE id = $1
+`
+
+type GetSourceRunRow struct {
+	ID               string
+	Trigger          CalendarSourceTrigger
+	Kind             CalendarSourceKind
+	Status           CalendarRunStatus
+	StartedAt        pgtype.Timestamptz
+	FinishedAt       pgtype.Timestamptz
+	ErrorCode        pgtype.Text
+	RowsFetched      int32
+	RequestsCreated  int32
+	SkippedOverrides int32
+	SkippedPast      int32
+}
+
+func (q *Queries) GetSourceRun(ctx context.Context, id string) (GetSourceRunRow, error) {
+	row := q.db.QueryRow(ctx, getSourceRun, id)
+	var i GetSourceRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.Trigger,
+		&i.Kind,
+		&i.Status,
+		&i.StartedAt,
+		&i.FinishedAt,
+		&i.ErrorCode,
+		&i.RowsFetched,
+		&i.RequestsCreated,
+		&i.SkippedOverrides,
+		&i.SkippedPast,
 	)
 	return i, err
 }
@@ -925,6 +1003,38 @@ func (q *Queries) InsertSourceDays(ctx context.Context, arg InsertSourceDaysPara
 		arg.FetchedAt,
 	)
 	return err
+}
+
+const insertSourceRun = `-- name: InsertSourceRun :one
+
+INSERT INTO calendar_source_runs (trigger, kind, status, started_by, started_at, finished_at, updated_at)
+VALUES ($1::calendar_source_trigger, 'API', $2::calendar_run_status, $3::text, $4,
+        $5::timestamptz, now())
+RETURNING id
+`
+
+type InsertSourceRunParams struct {
+	Trigger    CalendarSourceTrigger
+	Status     CalendarRunStatus
+	StartedBy  pgtype.Text
+	StartedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+}
+
+// Source runs: the worker, the manual start, and the status screen (BR24, BR29, BR33) ------------------------------
+// A run of the API source: QUEUED for the worker, or SKIPPED (already finished) when the kill switch or the missing
+// source configuration stops it. The partial unique index allows one QUEUED or RUNNING run (BR33).
+func (q *Queries) InsertSourceRun(ctx context.Context, arg InsertSourceRunParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertSourceRun,
+		arg.Trigger,
+		arg.Status,
+		arg.StartedBy,
+		arg.StartedAt,
+		arg.FinishedAt,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertSourceRunYears = `-- name: InsertSourceRunYears :exec
@@ -1886,6 +1996,104 @@ func (q *Queries) ListScopeKeysOfEntries(ctx context.Context, entryIds []string)
 	return items, nil
 }
 
+const listSourceDaysOfYear = `-- name: ListSourceDaysOfYear :many
+SELECT d.source_date, d.day_kind, d.name, r.finished_at AS run_finished_at
+FROM calendar_source_days d
+JOIN calendar_source_runs r ON r.id = d.run_id
+WHERE d.run_id = (
+        SELECT y.run_id FROM calendar_source_run_years y
+        JOIN calendar_source_runs ry ON ry.id = y.run_id
+        WHERE y.year = $1::smallint AND ry.status = 'SUCCEEDED'
+        ORDER BY ry.finished_at DESC, ry.id DESC LIMIT 1)
+  AND d.source_date >= make_date($1::int, 1, 1) AND d.source_date <= make_date($1::int, 12, 31)
+ORDER BY d.source_date ASC
+`
+
+type ListSourceDaysOfYearRow struct {
+	SourceDate    pgtype.Date
+	DayKind       CalendarSourceDayKind
+	Name          string
+	RunFinishedAt pgtype.Timestamptz
+}
+
+// The days of the latest SUCCEEDED run that covers the year (a year with no holiday is covered too, BR37).
+func (q *Queries) ListSourceDaysOfYear(ctx context.Context, year int16) ([]ListSourceDaysOfYearRow, error) {
+	rows, err := q.db.Query(ctx, listSourceDaysOfYear, year)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSourceDaysOfYearRow{}
+	for rows.Next() {
+		var i ListSourceDaysOfYearRow
+		if err := rows.Scan(
+			&i.SourceDate,
+			&i.DayKind,
+			&i.Name,
+			&i.RunFinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSourceRuns = `-- name: ListSourceRuns :many
+SELECT id, trigger, kind, status, started_at, finished_at, error_code, rows_fetched, requests_created, skipped_overrides, skipped_past
+FROM calendar_source_runs ORDER BY started_at DESC, id DESC LIMIT 20
+`
+
+type ListSourceRunsRow struct {
+	ID               string
+	Trigger          CalendarSourceTrigger
+	Kind             CalendarSourceKind
+	Status           CalendarRunStatus
+	StartedAt        pgtype.Timestamptz
+	FinishedAt       pgtype.Timestamptz
+	ErrorCode        pgtype.Text
+	RowsFetched      int32
+	RequestsCreated  int32
+	SkippedOverrides int32
+	SkippedPast      int32
+}
+
+// The last 20 runs, newest first (api.md endpoint: no paging).
+func (q *Queries) ListSourceRuns(ctx context.Context) ([]ListSourceRunsRow, error) {
+	rows, err := q.db.Query(ctx, listSourceRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSourceRunsRow{}
+	for rows.Next() {
+		var i ListSourceRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Trigger,
+			&i.Kind,
+			&i.Status,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.ErrorCode,
+			&i.RowsFetched,
+			&i.RequestsCreated,
+			&i.SkippedOverrides,
+			&i.SkippedPast,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAccountForRequest = `-- name: LockAccountForRequest :one
 
 SELECT id FROM accounts WHERE id = $1 FOR KEY SHARE
@@ -2027,6 +2235,33 @@ type OpenChangeStepParams struct {
 func (q *Queries) OpenChangeStep(ctx context.Context, arg OpenChangeStepParams) error {
 	_, err := q.db.Exec(ctx, openChangeStep, arg.DueAt, arg.ChangeID, arg.StepOrder)
 	return err
+}
+
+const stopSourceRun = `-- name: StopSourceRun :execrows
+UPDATE calendar_source_runs
+SET status = $1::calendar_run_status, finished_at = $2, error_code = $3::text, updated_at = now()
+WHERE id = $4 AND status IN ('QUEUED', 'RUNNING')
+`
+
+type StopSourceRunParams struct {
+	Status     CalendarRunStatus
+	FinishedAt pgtype.Timestamptz
+	ErrorCode  pgtype.Text
+	ID         string
+}
+
+// The conditional end of a run that did not succeed: FAILED with a code, or SKIPPED (D12).
+func (q *Queries) StopSourceRun(ctx context.Context, arg StopSourceRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stopSourceRun,
+		arg.Status,
+		arg.FinishedAt,
+		arg.ErrorCode,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const takeCalendarLock = `-- name: TakeCalendarLock :exec

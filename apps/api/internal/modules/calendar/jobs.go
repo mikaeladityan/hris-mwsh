@@ -13,6 +13,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // Job kind names. A kind name is stored in the river_job table: never rename one (J07). They live here and not in
@@ -83,9 +84,12 @@ func ExpireSchedule() river.PeriodicSchedule {
 	return schedule
 }
 
-// jobService builds the service of a job worker. A worker has no request user and inserts no job.
+// jobService builds the service of a job worker. A worker has no request user. A source run creates SYNC requests, so
+// the worker needs the submit notifier too, and d.Jobs (an insert-only client) for the escalation job of each request.
 func jobService(d deps.Deps) *Service {
-	return NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone).WithDecisionNotifier(newNotifier(d))
+	n := newNotifier(d)
+	return NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone).WithNotifier(n).WithDecisionNotifier(n).
+		WithSourceSync(settings.NewReader(), nil, sourceFetcherOf(d))
 }
 
 // StepEscalationWorker runs the escalation job in cmd/worker.
@@ -137,12 +141,22 @@ func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, er
 	if err := river.AddWorkerSafely(workers, NewExpireChangesWorker(d)); err != nil {
 		return nil, fmt.Errorf("calendar: register expiry worker: %w", err)
 	}
-	job := river.NewPeriodicJob(
+	if err := river.AddWorkerSafely(workers, NewSourceSyncWorker(d)); err != nil {
+		return nil, fmt.Errorf("calendar: register source sync worker: %w", err)
+	}
+	expire := river.NewPeriodicJob(
 		ExpireSchedule(),
 		func() (river.JobArgs, *river.InsertOpts) { return ExpireChangesArgs{}, nil },
 		&river.PeriodicJobOpts{ID: expireJobID},
 	)
-	return []*river.PeriodicJob{job}, nil
+	// The weekly source run. The kill switch is read in the job, not here, so a change of the parameter needs no
+	// restart (BR29). The fixed ID keeps one schedule across worker restarts (J09).
+	sourceSync := river.NewPeriodicJob(
+		SourceSyncSchedule(d.Config.BusinessTimeZone),
+		func() (river.JobArgs, *river.InsertOpts) { return SourceSyncArgs{}, nil },
+		&river.PeriodicJobOpts{ID: sourceSyncJobID},
+	)
+	return []*river.PeriodicJob{expire, sourceSync}, nil
 }
 
 // escalateStep marks the step escalated and tells the escalation target, in one transaction (BR18, J03). A step that

@@ -382,6 +382,54 @@ INSERT INTO calendar_changes (calendar_id, status, origin, source_run_id, maker_
 VALUES (@calendar_id, 'PENDING', 'SYNC', @source_run_id, NULL, @reason, @workflow_version_id, @submitted_at, now())
 RETURNING id;
 
+-- Source runs: the worker, the manual start, and the status screen (BR24, BR29, BR33) ------------------------------
+
+-- name: InsertSourceRun :one
+-- A run of the API source: QUEUED for the worker, or SKIPPED (already finished) when the kill switch or the missing
+-- source configuration stops it. The partial unique index allows one QUEUED or RUNNING run (BR33).
+INSERT INTO calendar_source_runs (trigger, kind, status, started_by, started_at, finished_at, updated_at)
+VALUES (@trigger::calendar_source_trigger, 'API', @status::calendar_run_status, sqlc.narg(started_by)::text, @started_at,
+        sqlc.narg(finished_at)::timestamptz, now())
+RETURNING id;
+
+-- name: ClaimSourceRun :execrows
+-- The worker takes a QUEUED run. A RUNNING run is taken again, so a retry of the job after a crash goes on (D12).
+UPDATE calendar_source_runs SET status = 'RUNNING', updated_at = now() WHERE id = @id AND status IN ('QUEUED', 'RUNNING');
+
+-- name: StopSourceRun :execrows
+-- The conditional end of a run that did not succeed: FAILED with a code, or SKIPPED (D12).
+UPDATE calendar_source_runs
+SET status = @status::calendar_run_status, finished_at = @finished_at, error_code = sqlc.narg(error_code)::text, updated_at = now()
+WHERE id = @id AND status IN ('QUEUED', 'RUNNING');
+
+-- name: GetSourceRun :one
+SELECT id, trigger, kind, status, started_at, finished_at, error_code, rows_fetched, requests_created, skipped_overrides, skipped_past
+FROM calendar_source_runs WHERE id = @id;
+
+-- name: ListSourceRuns :many
+-- The last 20 runs, newest first (api.md endpoint: no paging).
+SELECT id, trigger, kind, status, started_at, finished_at, error_code, rows_fetched, requests_created, skipped_overrides, skipped_past
+FROM calendar_source_runs ORDER BY started_at DESC, id DESC LIMIT 20;
+
+-- name: ListSourceDaysOfYear :many
+-- The days of the latest SUCCEEDED run that covers the year (a year with no holiday is covered too, BR37).
+SELECT d.source_date, d.day_kind, d.name, r.finished_at AS run_finished_at
+FROM calendar_source_days d
+JOIN calendar_source_runs r ON r.id = d.run_id
+WHERE d.run_id = (
+        SELECT y.run_id FROM calendar_source_run_years y
+        JOIN calendar_source_runs ry ON ry.id = y.run_id
+        WHERE y.year = @year::smallint AND ry.status = 'SUCCEEDED'
+        ORDER BY ry.finished_at DESC, ry.id DESC LIMIT 1)
+  AND d.source_date >= make_date(@year::int, 1, 1) AND d.source_date <= make_date(@year::int, 12, 31)
+ORDER BY d.source_date ASC;
+
+-- name: GetLastSourceSuccess :one
+SELECT finished_at FROM calendar_source_runs WHERE status = 'SUCCEEDED' ORDER BY finished_at DESC, id DESC LIMIT 1;
+
+-- name: GetLastSourceFailure :one
+SELECT finished_at, error_code FROM calendar_source_runs WHERE status = 'FAILED' ORDER BY finished_at DESC, id DESC LIMIT 1;
+
 -- Worklist and detail (api.md endpoints 8 and 10) -----------------------------------------------------------
 
 -- name: ListChangeWorklist :many

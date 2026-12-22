@@ -73,6 +73,8 @@ type Service struct {
 	notifier ChangeNotifier
 	// decisions queues the notification of a decision in the transaction of the decision (J02). Nil means none.
 	decisions DecisionNotifier
+	// source holds what the source runs need: the Settings reader, the job client, and the fetcher. Nil means none.
+	source *sourceSync
 }
 
 // NewService returns the Service on the pool. now is the clock (nil means time.Now). zoneName is the IANA zone of

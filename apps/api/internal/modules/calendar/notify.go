@@ -17,6 +17,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // systemMakerName is what a notification says for a request with no maker (BR36).
@@ -71,7 +72,8 @@ func newNotifier(d deps.Deps) *notifier {
 // NewNotifyingService builds the service with the real notifier: the escalation job and the notification rows.
 func NewNotifyingService(d deps.Deps) *Service {
 	n := newNotifier(d)
-	return NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone).WithNotifier(n).WithDecisionNotifier(n)
+	return NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone).WithNotifier(n).WithDecisionNotifier(n).
+		WithSourceSync(settings.NewReader(), d.Jobs, sourceFetcherOf(d))
 }
 
 // ChangeSubmitted schedules the escalation of the first step and tells the holders of its key (BR17).

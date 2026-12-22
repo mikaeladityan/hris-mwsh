@@ -158,8 +158,8 @@ func TestJobKindsAndTheScheduleAreTheStoredNames(t *testing.T) {
 		t.Fatalf("next run = %v, want 11:00 UTC: the schedule is hourly", next)
 	}
 	periodic, err := calendar.RegisterJobs(river.NewWorkers(), deps.Deps{})
-	if err != nil || len(periodic) != 1 {
-		t.Fatalf("periodic jobs = %d, err = %v, want 1 (J09)", len(periodic), err)
+	if err != nil || len(periodic) != 2 {
+		t.Fatalf("periodic jobs = %d, err = %v, want 2: expiry and source sync (J09)", len(periodic), err)
 	}
 }
 

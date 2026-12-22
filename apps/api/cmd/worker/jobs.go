@@ -16,6 +16,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/push"
 )
 
@@ -46,7 +47,15 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	if err != nil {
 		return nil, nil, err
 	}
-	calendarPeriodic, err := calendar.RegisterJobs(workers, d)
+	// A source run creates SYNC requests, and each request schedules an escalation job in the same transaction (J02).
+	// The worker has no client of its own at this point, so the calendar gets an insert-only client on the same pool.
+	insertClient, err := jobs.NewInsertOnlyClient(pool)
+	if err != nil {
+		return nil, nil, err
+	}
+	calendarDeps := d
+	calendarDeps.Jobs = insertClient
+	calendarPeriodic, err := calendar.RegisterJobs(workers, calendarDeps)
 	if err != nil {
 		return nil, nil, err
 	}
