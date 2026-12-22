@@ -6,6 +6,7 @@ import { isRedirect } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 import { SIDEBAR_GROUPS, isSidebarLeafActive, type SidebarItemConfig } from "@/components/layout/sidebar.config";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { isMasterDataList } from "@/features/settings/settings-access";
 
 type RouteModule = { Route: { options: { beforeLoad?: (context: never) => unknown } } };
 
@@ -20,7 +21,11 @@ const sidebarLeaves = SIDEBAR_GROUPS.flatMap((group) => leaves(group.items));
 
 function routeFile(url: string): string | undefined {
     const base = `/src/app/(application)${url === "/" ? "" : url}`;
-    return [`${base}/index.tsx`, `${base}.tsx`].find((file) => file in routeSources);
+    const segments = base.split("/");
+    const last = segments.pop() ?? "";
+    // `$list.tsx` serves only the lists it knows; any other last segment is not found.
+    const dynamic = isMasterDataList(last) ? [`${segments.join("/")}/$list.tsx`] : [];
+    return [`${base}/index.tsx`, `${base}.tsx`, ...dynamic].find((file) => file in routeSources);
 }
 
 function redirectTargets(source: string): string[] {
@@ -32,6 +37,11 @@ const cases = sidebarLeaves.map((item) => [item.url ?? "", item] as const);
 describe("sidebar links and their routes (L060)", () => {
     it.each(cases)("%s has a route file", (url) => {
         expect(routeFile(url)).toBeDefined();
+    });
+
+    it("finds no route file for an unknown list or a list outside /master-data", () => {
+        expect(routeFile("/master-data/positions")).toBeUndefined();
+        expect(routeFile("/user/companies")).toBeUndefined();
     });
 
     it.each(cases)("%s declares activeOn for each redirect to another path", (url, item) => {

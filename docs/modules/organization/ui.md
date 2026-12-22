@@ -1,6 +1,6 @@
 # Organization — UI
 
-All screens are backoffice screens (ADR 0037). Every item is `implemented`. The web paths follow the module name (user decision 2026-12-22, parity rule): `/employee/...` for the employee page and `/organization/contracts/expiring` for the worklist. API paths under `/api/app` are unchanged. Rules: [README](README.md). Employee screens that host these tabs: [`employee/ui.md`](../employee/ui.md).
+All screens are backoffice screens (ADR 0037). Every item is `implemented`, except a row that says `planned`. The web paths follow the module name (user decision 2026-12-22, parity rule): `/employee/...` for the employee page and `/organization/contracts/expiring` for the worklist. API paths under `/api/app` are unchanged. Rules: [README](README.md). Employee screens that host these tabs: [`employee/ui.md`](../employee/ui.md).
 
 ## Screen design decisions
 
@@ -13,7 +13,7 @@ All screens are backoffice screens (ADR 0037). Every item is `implemented`. The 
 | Change in place | None. Rows have no edit action (BR8) | Rows are history |
 | History lists | Shown in full, no paging | One employee has few rows |
 | Worklist `Kontrak Segera Habis` | Paged list, page size 25, URL filters | Grows with the workforce (list mode answer of design batch 1) |
-| Contract type master data | Screen `Jenis Kontrak` in Data Master at `/system-settings/master-data/contract-types` | The user asked for a small Data Master screen |
+| Contract type master data | Tab `Jenis Kontrak` of the Data Master submenu `Kontrak & Status` at `/master-data/contract-types`; implemented (`docs/plans/2026-12-23-data-master-menu.md`) | The user asked for a small Data Master screen; settings BR39 gives it a menu entry |
 | Primary action per screen | One per screen: `Tambah Penempatan`, `Tambah Kontrak`, `Simpan`, `Tambah Jenis Kontrak` | DS-F |
 
 ## Screen flow
@@ -30,7 +30,7 @@ flowchart LR
     DM[Jenis Kontrak] -->|Tambah / Ubah| TYP[Type panel]
 ```
 
-Entry point: HR opens `/employee/$id` or `/organization/contracts/expiring`. An administrator opens `Jenis Kontrak`.
+Entry point: HR opens `/employee/$id` or `/organization/contracts/expiring`. An administrator opens Data Master › Kontrak & Status in the sidebar, then the tab `Jenis Kontrak`.
 
 ## Screens
 
@@ -40,7 +40,7 @@ Entry point: HR opens `/employee/$id` or `/organization/contracts/expiring`. An 
 | `/employee/$id/assignments/new` | Add assignment page | implemented |
 | `/employee/$id` (tab `Kontrak`) | Contract history and panel | implemented |
 | `/organization/contracts/expiring` | Worklist `Kontrak Segera Habis` | implemented |
-| `/system-settings/master-data/contract-types` | Data Master `Jenis Kontrak` | implemented |
+| `/master-data/contract-types` | Data Master `Jenis Kontrak` | implemented (`docs/plans/2026-12-23-data-master-menu.md`): new path and tabs |
 
 ## Elements
 
@@ -81,6 +81,8 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 | Filters | Window in days (default W), company | Filter | same | `employee:read` | AC32 |
 
 ### Data Master `Jenis Kontrak`
+
+Floorplan: list report without a filter row, because the screen keeps its one lookup page of up to 100 types, active and inactive (DS-F01, DS-F02). The title is `Kontrak & Status`, with the tabs of settings BR39 below it. The button `Tambah Jenis Kontrak` stays beside the title. The link back to Pengaturan is removed.
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|

@@ -1,11 +1,13 @@
 # Settings — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/settings/`. Routes:
-`apps/web/src/app/(application)/system-settings/`. Company access dialog: `apps/web/src/features/rbac/`
+`apps/web/src/app/(application)/system-settings/` and `apps/web/src/app/(application)/master-data/`.
+Company access dialog: `apps/web/src/features/rbac/`
 (module `rbac`, `docs/modules/rbac/ui.md`). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-settings.md`.
 
 This file comes first (`feature-design` step 3). `api.md` lists the endpoints that the `Elements`
-tables name; `data.md` holds the fields they show. Every item is `implemented (`docs/plans/2026-12-22-settings.md`)`.
+tables name; `data.md` holds the fields they show. Every item is `implemented (`docs/plans/2026-12-22-settings.md`)`,
+except a row that names another plan. The menu "Data Master" (BR38–BR40) is implemented (`docs/plans/2026-12-23-data-master-menu.md`).
 
 ## Screen design decisions
 
@@ -22,7 +24,7 @@ tables name; `data.md` holds the fields they show. Every item is `implemented (`
 | Workflow version form `/system-settings/workflows/$key/versions/new` | A maker writes ordered steps; rarely | Object page (create mode) | Page: line items (steps) | Ajukan (footer) | DS-F04 (line items) |
 | Templates `/system-settings/templates` | A maker finds one template; rarely | List report | – (template keys come from seeds) | none | DS-F02 |
 | Template detail `/system-settings/templates/$key` | A maker reads the versions, then adds one | Object page (display) | Side panel: 4 fields, one group | + Tambah Versi | DS-F04 |
-| Master data `/system-settings/master-data/$list` | A master data administrator keeps companies, locations, and reference list items; monthly | List report, one list per `$list` | Side panel: at most 6 fields, one group | + Tambah | DS-F02, DS-F04 |
+| Master data `/master-data/$list` | A master data administrator keeps companies, locations, and reference list items; monthly | List report; the lists of one group are tabs, and each tab is its own route | Side panel: at most 6 fields, one group | + Tambah <Objek>, beside the title | DS-F02, DS-F04, DS-L06; implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 | Company access dialog (Struktur Organisasi) | An account administrator sets the companies of one account; when staff join or move | Dialog with one multi-select field | Dialog by user decision D2; the editor opens from inside the Jabatan side panel, so a second side panel would stack | Simpan | D2; precedent `docs/modules/act-as/ui.md` → Dialog "Atur act-as" |
 
 Recommendation: keep the route `/system-settings`, rename its sidebar entry to "Pengaturan" (D3), and
@@ -34,7 +36,7 @@ route per tab gives each tab its own permission guard, loader, and URL state (FD
 ### Maker and viewer: parameters
 
 Entry point: sidebar "Pengaturan" opens the first tab that the account may see (order Parameter,
-Persetujuan, Workflow, Template, Data Master).
+Persetujuan, Workflow, Template).
 
 ```mermaid
 flowchart LR
@@ -82,7 +84,13 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  mtab(["Tab: Data Master"]) --> mlist["/system-settings/master-data/$list"]
+  menu(["Sidebar: Data Master"]) --> g1["Perusahaan & Lokasi"]
+  menu --> g2["Penempatan"]
+  menu --> g3["Kontrak & Status"]
+  g1 -->|"tab"| mlist["/master-data/$list"]
+  g2 -->|"tab"| mlist
+  g3 -->|"tab"| mlist
+  g3 -->|"tab Jenis Kontrak"| ctype["/master-data/contract-types (module organization)"]
   mlist -->|"+ Tambah or row 'Ubah'"| mpanel[["Master data panel"]]
   mpanel -->|"Tambah or Simpan"| mlist
   mlist -->|"row 'Nonaktifkan', 'Hapus'"| mconfirm{{"Confirm dialog"}}
@@ -95,7 +103,7 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/system-settings` (`app/(application)/system-settings/route.tsx`) | Shell: title "Pengaturan" and the tabs; the index redirects to the first allowed tab | any of `settings:read`, `master-data:manage` | – | implemented |
+| `/system-settings` (`app/(application)/system-settings/route.tsx`) | Shell: title "Pengaturan" and the tabs; the index redirects to the first allowed tab | `settings:read` (BR40) | – | implemented (`docs/plans/2026-12-23-data-master-menu.md`): Data Master leaves the shell |
 | `/system-settings/parameters` | Catalog list | `settings:read` | – | implemented |
 | `/system-settings/parameters/$key` | Parameter detail: versions and change history | `settings:read` | Tambah Versi, Koreksi, Batalkan Versi (`settings:manage`) | implemented |
 | `/system-settings/parameters/$key/versions/new` | Version form, create mode | `settings:manage` | Simpan or Ajukan (`settings:manage`) | implemented |
@@ -107,15 +115,16 @@ flowchart LR
 | `/system-settings/workflows/$key/versions/new` | Workflow version form | `settings:manage` | Ajukan (`settings:manage`) | implemented |
 | `/system-settings/templates` | Template list | `settings:read` | – | implemented |
 | `/system-settings/templates/$key` | Template detail and the version panel | `settings:read` | Tambah Versi (`settings:manage` + `company:access:all`: a template is global, BR27) | implemented |
-| `/system-settings/master-data/$list` | Companies, locations, location types, employee types | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; a new company also needs `company:access:all`) | implemented |
+| `/master-data/$list` | One master data list with the tabs of its group (BR39) | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; Tambah and Hapus of a company also need `company:access:all`) | implemented (`docs/plans/2026-12-23-data-master-menu.md`): new path, tabs instead of the select |
+| `/master-data/contract-types` (module `organization`) | Jenis Kontrak, a tab of Kontrak & Status | `master-data:manage` | `docs/modules/organization/ui.md` | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 | `/settings` (module `rbac`, existing) | Jabatan side panel, account rows: Company access dialog | `system:account:assign` | Simpan (`system:account:assign`) | implemented |
 
-`$list` takes one of `companies`, `locations`, `location-types`, `employee-types`. Location types and
-employee types are reference list kinds (BR30); this job adds no other kind (Q17).
+`$list` takes one of `companies`, `locations`, `location-types`, `employee-types`, `work-arrangements`,
+`assignment-types`, `status-change-reasons`. Every list except the first two is a reference list kind (BR30).
 
-The sidebar entry "Pengaturan System" becomes "Pengaturan" (D3). It shows when the account holds any of
-`settings:read` and `master-data:manage`. Each tab shows only with its read permission. `<Can>`, the
-sidebar, and the route guards are UX only; the API `RequirePerm` is the authority.
+The sidebar entry "Pengaturan" shows with `settings:read`. The sidebar entry "Data Master" shows with
+`master-data:manage`. Each tab shows only with its read permission. `<Can>`, the sidebar, and the route
+guards are UX only; the API `RequirePerm` is the authority.
 
 ## Elements
 
@@ -125,7 +134,7 @@ Floorplan: page title with tabs; each tab is a child route.
 
 ```wireframe
 Sidebar @sidebar | Pengaturan @primary
-Parameter | Persetujuan (n) | Workflow | Template | Data Master
+Parameter | Persetujuan (n) | Workflow | Template
 Tab content @table
 ```
 
@@ -133,7 +142,27 @@ Tab content @table
 |---|---|---|---|---|
 | Tab "Parameter", "Workflow", "Template" | – | navigate to the child route | `settings:read` | AC1 |
 | Tab "Persetujuan" with count | `total` of pending changes that wait for the actor | `GET /api/app/settings/changes?status=pending&assigned_to_me=true&page=1&take=1` | `settings:read` | AC31 |
-| Tab "Data Master" | – | navigate to `/system-settings/master-data/companies` | `master-data:manage` | AC35 |
+
+### Sidebar entry "Data Master"
+
+Place: group Administrasi, directly above Pengaturan. One branch level under the group label (DS-L06).
+
+```wireframe
+ADMINISTRASI @sidebar | Perusahaan & Lokasi | + Tambah Lokasi @primary
+v Data Master @sidebar | Perusahaan | Tipe Lokasi | Lokasi
+Perusahaan & Lokasi @sidebar | Cari kode atau nama | Status | Perusahaan
+Penempatan @sidebar | Table @table
+Kontrak & Status @sidebar | memuat lagi saat gulir @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Entry "Data Master" | – | opens and closes the three submenus | `master-data:manage` | AC52, AC53 |
+| Submenu "Perusahaan & Lokasi" | – | navigate to `/master-data/companies` | `master-data:manage` | AC54, AC56 |
+| Submenu "Penempatan" | – | navigate to `/master-data/assignment-types` | `master-data:manage` | AC52, AC59, AC60 |
+| Submenu "Kontrak & Status" | – | navigate to `/master-data/contract-types` | `master-data:manage` | AC55 |
+
+A submenu is active on every list of its group. "Cari menu" finds it by the name of each list (AC59).
 
 ### List `/system-settings/parameters`
 
@@ -376,13 +405,16 @@ Isi versi terpilih (teks biasa)
 
 The screen renders the title and the body as plain text, never as HTML (AB10).
 
-### List `/system-settings/master-data/$list`
+### List `/master-data/$list`
 
-Floorplan: list report, infinite. A select "Daftar" beside the title switches `$list`.
+Floorplan: list report, infinite. The title is the group name, also in the topbar and the browser title. The tabs switch `$list` and keep no filter of the
+previous list. The primary action names the object, because "Tambah" beside the title "Penempatan" would read as
+"add an assignment" (DS-F02, DS-W01).
 
 ```wireframe
-Pengaturan › Data Master | Daftar: Perusahaan ▾ @primary | + Tambah @primary
-Cari kode atau nama | Status
+Perusahaan & Lokasi | + Tambah Lokasi @primary
+Perusahaan | Tipe Lokasi | Lokasi
+Cari kode atau nama | Status | Perusahaan (Lokasi only)
 Table: Kode | Nama | (Perusahaan | Tipe Lokasi | Zona Waktu) | Status | ⋮ @table
 memuat lagi saat gulir @muted
 ```
@@ -392,10 +424,11 @@ memuat lagi saat gulir @muted
 | Table row, companies | `code`, `legal_name`, `active` | `GET /api/app/settings/companies?search&active&page&take` | `master-data:manage` | AC32, AC34 |
 | Table row, locations | `code`, `name`, `company.name`, `location_type.name`, `time_zone`, `active` | `GET /api/app/settings/locations?search&company_id&active&page&take` | `master-data:manage` | AC35, AC45 |
 | Table row, reference list | `code`, `name`, `sort_order`, `active` | `GET /api/app/settings/reference-lists/:kind/items?search&active&page&take` | `master-data:manage` | AC36 |
-| + Tambah | – | → Master data panel (create) | `master-data:manage`; on `companies` also `company:access:all` | AC33 |
+| Tabs of the group | list names (BR39) | navigate to `/master-data/<list>` | `master-data:manage` | AC54, AC55, AC56, AC60, AC61 |
+| + Tambah <Objek> | – | → Master data panel (create) | `master-data:manage`; on `companies` also `company:access:all` | AC33 |
 | Row menu "Ubah" | – | → Master data panel (edit) | `master-data:manage` | – |
 | Row menu "Nonaktifkan" / "Aktifkan" | – | `PATCH` on the item with `active` | `master-data:manage` | AC37 |
-| Row menu "Hapus" (bottom, separated) | – | `ConfirmDialog` "Hapus <objek> <kode>?" → `DELETE` on the item | `master-data:manage` | AC37 |
+| Row menu "Hapus" (bottom, separated) | – | `ConfirmDialog` "Hapus <objek> <kode>?" → `DELETE` on the item | `master-data:manage`; on `companies` also `company:access:all` | AC37 |
 
 ### Master data panel (side panel)
 
@@ -522,7 +555,7 @@ whose answer was lost follows DS-M07 with "Kirim Ulang" and the same `idempotenc
 | Workflows | table skeleton | "Belum ada workflow" + "Workflow ditambahkan oleh modul fitur."; with a search: "Workflow tidak ditemukan" + reset | "Workflow gagal dimuat." + "Coba Lagi" | route guard |
 | Templates | table skeleton | "Belum ada template" + "Template ditambahkan oleh modul fitur."; with a search or Jenis: "Template tidak ditemukan" + reset | "Template gagal dimuat." + "Coba Lagi" | route guard |
 | Master data | table skeleton | "Belum ada <objek>" + "+ Tambah" when allowed; with a filter: "<Objek> tidak ditemukan" + reset | "… gagal dimuat." + "Coba Lagi" | route guard |
-| Company access dialog | field skeleton | "Belum ada perusahaan. Tambahkan perusahaan di Pengaturan › Data Master." | "Akses perusahaan gagal dimuat." + "Coba Lagi" | row menu hidden; a 403 on open or save closes the dialog with the toast "Anda tidak punya akses untuk mengatur akses perusahaan." |
+| Company access dialog | field skeleton | "Belum ada perusahaan. Tambahkan perusahaan di Data Master › Perusahaan & Lokasi." | "Akses perusahaan gagal dimuat." + "Coba Lagi" | row menu hidden; a 403 on open or save closes the dialog with the toast "Anda tidak punya akses untuk mengatur akses perusahaan." |
 
 Success toasts (DS-W03): "Versi dijadwalkan", "Versi dikoreksi", "Versi dibatalkan", "Perubahan diajukan",
 "Perubahan disetujui", "Perubahan ditolak", "<Objek> ditambahkan", "<Objek> disimpan", "<Objek> diaktifkan", "<Objek>
