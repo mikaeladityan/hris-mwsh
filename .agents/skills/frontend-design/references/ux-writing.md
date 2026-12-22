@@ -2,7 +2,26 @@
 
 UI text is Indonesian (FU08, DS-T03). Identifiers, code, and docs stay English. These rules adapt
 the Fiori writing principles to Indonesian. A row marked **HRIS** is a project decision where the
-Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-W01–W05.
+Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-W01–W11. The glossary of UI
+terms is in `docs/DESIGN.md` → Glossary (UI terms).
+
+## Word choice (DS-W06–W11)
+
+Run this check on every string before you commit it:
+
+1. Is every word Indonesian, or a glossary loanword? "Kata Sandi", not "Password" (W06).
+2. Does the glossary have a term for this meaning? Use it: "Akun" for the login record,
+   "Pengguna" for the person profile, "Karyawan", "Hak Akses", "Unggah", "Ubah" (W07).
+3. Does the text show a developer word (field, endpoint, payload, ID, status code)? Replace it
+   with the business word (W08).
+4. Does the message name the object and the failed action? "Alamat tidak dapat disimpan. Coba
+   lagi." — not "Terjadi kesalahan." (W09).
+5. Is each sentence short, direct, and without "Silakan" or "Mohon"? "Isi email." (W10)
+6. Does the same event read the same on every screen? Title "Ubah Divisi", toast "Divisi diubah"
+   (W11).
+
+Spelling: follow EYD V (Badan Bahasa, 2022) and look a doubtful word up in KBBI Daring before
+you add it to the glossary.
 
 ## Principles
 
@@ -12,7 +31,7 @@ Fiori rule does not transfer. Binding rules: `docs/DESIGN.md` → DS-W01–W05.
 - Write one message per case. Do not reuse one generic message for several causes.
 - State the fix, not only the problem. Never blame the user.
 - Write short, active sentences. No slang, humor, or exclamation marks.
-- Use the direct command form. Avoid "Mohon" and "Silakan" (existing uses are old debt).
+- Use the direct command form. Never use "Mohon" or "Silakan" (DS-W10; existing uses are listed in Known Deviations).
 - Keep abbreviations to the domain terms users already know (NIK, BPJS, PPh 21). Never "Qty" or "Jml".
 - Leave room for longer text. Never size a control to the exact width of its label.
 - When you port UI text from an old commit, check every string against DS-W first (L161).
@@ -49,6 +68,7 @@ Use the label for its meaning only. Do not use two labels for one meaning.
 | Kirim | The system sends something to a person or another system | Ajukan |
 | Kirim Ulang | The user sends the same save again, with the same key and payload, after an uncertain outcome (DS-M07) | Simpan, Kirim |
 | Setujui / Tolak | The user grants or refuses an approval | Terima |
+| Ubah | The user opens a saved object to change it: "Ubah Divisi". Its toast is "Divisi diubah" (DS-W11) | Update, Edit, Perbarui |
 | Hapus | The action destroys a saved object | Keluarkan, Buang |
 | Keluarkan | The action removes only a link, an assignment, or an unsaved line | Hapus |
 | Buang | The action drops unsaved changes or a draft: "Buang Perubahan" | Hapus |

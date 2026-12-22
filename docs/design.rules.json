@@ -578,6 +578,54 @@
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
       "message": "A headline that names the business object, one short description, and an action when the user may act."
+    },
+    {
+      "id": "DS-W06",
+      "title": "Indonesian words",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "UI text uses Indonesian words. Exception: a loanword in the DESIGN.md Glossary (Email, Status, Parameter, Notifikasi, NIK, BPJS). Do: 'Kata Sandi', 'Unggah Foto'. Don't: 'Password', 'Upload Foto', 'Email Address'."
+    },
+    {
+      "id": "DS-W07",
+      "title": "One term per meaning",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "One business meaning has one name in every label, title, toast, and message. Use the DESIGN.md Glossary term and add a new term to it first. Do: 'Akun' (login record), 'Pengguna' (person profile), 'Karyawan'. Don't: 'User', 'Pegawai', 'Izin' for 'Hak Akses'."
+    },
+    {
+      "id": "DS-W08",
+      "title": "No developer words",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**", "packages/shared/src/**"],
+      "enforcement": "review",
+      "message": "User text shows no ID, UUID, null, payload, field, endpoint, token, request, server, HTTP status code, or API key name. Use the business word. Do: 'Isi nama depan atau nama belakang.' Don't: 'Minimal satu field harus diisi'."
+    },
+    {
+      "id": "DS-W09",
+      "title": "No generic message",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Each message names the object and the failed action. A fallback for an unknown error names that action and one next step. The UI never shows an API message that is not Indonesian or not reviewed. Do: 'Alamat tidak dapat disimpan. Coba lagi. Jika tetap gagal, hubungi administrator.' Don't: 'Terjadi kesalahan. Silakan coba lagi.', 'Tidak ada data ditemukan.'."
+    },
+    {
+      "id": "DS-W10",
+      "title": "Plain standard Indonesian",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Standard Indonesian (EYD V, KBBI). One idea per sentence: at most 20 words for an instruction, 25 for a description. Direct form. No 'Silakan', 'Mohon', slang, or English verb. Do: 'Isi email.', 'Ubah Alamat'. Don't: 'Silakan isi email.', 'Update Alamat'. 'Memperbarui data…' stays as refresh wait text."
+    },
+    {
+      "id": "DS-W11",
+      "title": "Same event, same wording",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "The same event has the same wording on every screen: title is the action, toast is the object and the result. The edit verb is 'Ubah', its toast is '<Objek> diubah'. Do: 'Ubah Divisi' with 'Divisi diubah'. Don't: 'Update Profil' with 'Profil berhasil diperbarui'."
     }
   ]
 }

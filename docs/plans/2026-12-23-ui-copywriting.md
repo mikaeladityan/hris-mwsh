@@ -128,7 +128,16 @@ Add to `docs/DESIGN.md` → Known Deviations, with counts from T3:
 - DS-W09: five generic fallbacks; raw API message in the toast; one English API message in the Go API.
 - DS-W10: "Silakan" (about 6) and old "berhasil" and "Ya, <aksi>" debt stay under DS-W03 and DS-W04 rows.
 
-## Open choices (answer at the Plan stop)
+## Plan stop answers (user, 2026-12-23)
+
+1. The word-list check is a separate `chore/` job later. Not in this job.
+2. "User" becomes "Pengguna" (the person) and "Akun" (the login record).
+3. The edit verb is "Ubah"; the toast is "<Objek> diubah".
+4. "Silakan" and "Mohon" are not used in messages. Direct form: "Isi email."
+5. Existing screens: fix them in a separate `refactor/ui-copywriting` branch after this docs branch. This job lists the debt with `file:line` in `docs/DESIGN.md` → Known Deviations.
+6. Backend messages: debt only (one English message listed under DS-W09).
+
+## Open choices (closed at the Plan stop; kept for history)
 
 1. **Where the check goes.** Recommend: review-only now, then a separate `chore/` job for the advisory word-list check. Alternative: write the check in this job (adds a reviewer pass and a script change).
 2. **"User" term.** Recommend "Pengguna" for the person profile and "Akun" for the credential. Alternative: keep "User" as an accepted loanword.
@@ -137,7 +146,7 @@ Add to `docs/DESIGN.md` → Known Deviations, with counts from T3:
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-23 (Plan stop, flow §5)
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. A plan mini never goes to the `orchestrator`
 - Main executor: PENDING (chosen by the user at the Plan stop)
@@ -152,6 +161,7 @@ Add to `docs/DESIGN.md` → Known Deviations, with counts from T3:
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1, T2, T3 | claude:sonnet-5-5 | 60fbdbb → (this commit) | `bun run check:skills` | 0 | `skill-check: 39 skills, descriptions 10652/11000 characters, 0 error`; `python3 -c "import json;json.load(open('docs/design.rules.json'))"` ok. T3 limit: the KBBI and EYD V lookups were not run (no network read of those pages); glossary words stay [Likely] until the CODE review or the user checks them. Debt recounted with grep: "berhasil" 7 lines (the 70 estimate was wrong), "Ya, <aksi>" 0, "Tidak ada data" 1 |
 
 ## Record
 
