@@ -29,16 +29,19 @@ var year2027 = []int{2027}
 // calendar_changes points at them, so the cleanup truncates the changes first.
 func resetSource(t testing.TB, pool *pgxpool.Pool) {
 	t.Helper()
-	clear := func() {
-		mustExec(t, pool, `DELETE FROM calendar_source_days`)
-		mustExec(t, pool, `DELETE FROM calendar_source_run_years`)
-		mustExec(t, pool, `DELETE FROM calendar_source_runs`)
-	}
-	clear()
+	clearSource(t, pool)
 	t.Cleanup(func() {
 		mustExec(t, pool, `TRUNCATE calendars CASCADE`)
-		clear()
+		clearSource(t, pool)
 	})
+}
+
+// clearSource deletes the runs with their days and years (the years and days restrict the run).
+func clearSource(t testing.TB, pool *pgxpool.Pool) {
+	t.Helper()
+	mustExec(t, pool, `DELETE FROM calendar_source_days`)
+	mustExec(t, pool, `DELETE FROM calendar_source_run_years`)
+	mustExec(t, pool, `DELETE FROM calendar_source_runs`)
 }
 
 // syncSetup clears the source tables, makes sure that the two day types of the sync exist and are active, and makes
@@ -118,6 +121,7 @@ func TestARunCreatesOneSyncRequestForACalendarThatFollowsTheSource(t *testing.T)
 	f := newFixture(t)
 	f.syncSetup()
 	other := f.newCalendar(f.companyA, "Kalender Lain", false)
+	systemBefore := queryInt(t, f.pool, `SELECT count(*)::int FROM logging_activities WHERE email = 'system'`)
 	runID := f.startRun()
 
 	res, err := f.promote(runID, year2027, snat("2027-03-11", "Libur Nasional"), scol("2027-03-12", "Cuti Bersama"))
@@ -161,7 +165,7 @@ func TestARunCreatesOneSyncRequestForACalendarThatFollowsTheSource(t *testing.T)
 	if f.entryCount() != 0 {
 		t.Fatalf("entries = %d, want 0: the sync applies nothing", f.entryCount())
 	}
-	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM logging_activities WHERE email = 'system'`); n != 2 {
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM logging_activities WHERE email = 'system'`) - systemBefore; n != 2 {
 		t.Fatalf("activity lines of the system = %d, want 2 (the request and the run)", n)
 	}
 }
@@ -202,8 +206,8 @@ func TestTheDiffReadsTheLiveSourceEntries(t *testing.T) {
 	f.sourceEntry("2027-03-11", "Libur Nasional", "*")
 	gone := f.sourceEntry("2027-03-12", "Libur Lama", "*")
 
-	if res := f.mustPromote(year2027, snat("2027-03-11", "Libur Nasional"), scol("2027-03-12", "Libur Lama")); res.RequestsCreated != 0 {
-		t.Fatalf("an equal snapshot made %d requests (the second entry has the NATIONAL kind, the source says collective)", res.RequestsCreated)
+	if res := f.mustPromote(year2027, snat("2027-03-11", "Libur Nasional"), snat("2027-03-12", "Libur Lama")); res.RequestsCreated != 0 {
+		t.Fatalf("an equal snapshot made %d requests", res.RequestsCreated)
 	}
 	f.pendingSyncEnd()
 
@@ -479,7 +483,7 @@ func TestAnUploadCreatesItsOwnRunAndARunningRunMakesItAnswer409(t *testing.T) {
 	if res.RequestsCreated != 2 || res.RunID == "" || f.entryCount() != 0 {
 		t.Fatalf("result = %+v, entries = %d", res, f.entryCount())
 	}
-	if got := queryString(t, f.pool, `SELECT trigger::text || '|' || kind::text || '|' || status::text || '|' || COALESCE(started_by, '-') FROM calendar_source_runs WHERE id = $1`, res.RunID); got != "UPLOAD|CSV|SUCCEEDED|hr" {
+	if got := queryString(t, f.pool, `SELECT trigger::text || '|' || kind::text || '|' || status::text || '|' || COALESCE(started_by, '-') FROM calendar_source_runs WHERE id = $1`, res.RunID); got != "UPLOAD|CSV|SUCCEEDED|"+f.hr.ID {
 		t.Fatalf("run = %s", got)
 	}
 

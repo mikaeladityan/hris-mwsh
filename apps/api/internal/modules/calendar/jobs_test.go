@@ -15,7 +15,6 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
@@ -110,21 +109,27 @@ func (e *notifyEnv) seedTemplates() {
 // holders from the database, not from a token.
 func (e *notifyEnv) holder(id, key string) auth.User {
 	e.t.Helper()
-	dbtest.SeedRole(e.t, e.pool, "role-"+id, "cal-div", "cal-pos", []string{key})
-	dbtest.SeedAccount(e.t, e.pool, id, "ACTIVE", "role-"+id)
-	mustExec(e.t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, id, e.companyA)
-	return auth.User{ID: id, Email: id + "@example.test", Perms: []string{rbac.CalendarRead, key}}
+	role := seedRoleOf(e.t, e.pool, id, []string{key})
+	accountID := seedAccount(e.t, e.pool, id, "ACTIVE", role)
+	mustExec(e.t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, accountID, e.companyA)
+	return auth.User{ID: accountID, Email: id + "@example.test", Perms: []string{rbac.CalendarRead, key}}
 }
 
 // notified counts the notifications of an account whose title or message holds the text.
 func (e *notifyEnv) notified(account, text string) int {
 	e.t.Helper()
-	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM notifications WHERE account_id = $1 AND (title || ' ' || message) LIKE '%' || $2 || '%'`, account, text)
+	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM notifications WHERE account_id = $1 AND (title || ' ' || message) LIKE '%' || $2 || '%'`, acctID(account), text)
 }
 
 func (e *notifyEnv) notifiedAll(account string) int {
 	e.t.Helper()
-	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM notifications WHERE account_id = $1`, account)
+	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM notifications WHERE account_id = $1`, acctID(account))
+}
+
+// systemLines counts the activity lines of the system: a job has no request user, so its lines name `system` (BR20).
+func (e *notifyEnv) systemLines() int {
+	e.t.Helper()
+	return queryInt(e.t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE email = 'system'`)
 }
 
 func (e *notifyEnv) runExpiry() error {
@@ -383,7 +388,7 @@ func TestTheExpiryJobExpiresTheWholeRequestWhoseDateHasBegun(t *testing.T) {
 	h1 := e.holder("h-1", rbac.CalendarApprove)
 	change := e.mustSubmit(e.add("2026-12-30"))
 	e.mustApprove(h1, change.ID)
-	lines := e.activityLines()
+	lines := e.systemLines()
 
 	e.clock.set(time.Date(2026, 12, 29, 16, 0, 0, 0, time.UTC)) // 2026-12-30 01:00 in Jayapura, still the 29th in Jakarta
 	if err := e.runExpiry(); err != nil {
@@ -396,15 +401,15 @@ func TestTheExpiryJobExpiresTheWholeRequestWhoseDateHasBegun(t *testing.T) {
 	if e.notified("hr", "kedaluwarsa") != 1 || e.notifiedAll("hr") != 1 {
 		t.Fatalf("maker rows = %d, want 1 that says the request expired", e.notifiedAll("hr"))
 	}
-	if e.activityLines()-lines != 1 {
-		t.Fatalf("activity lines = %d, want 1 for the expiry", e.activityLines()-lines)
+	if e.systemLines()-lines != 1 {
+		t.Fatalf("activity lines of the system = %d, want 1 for the expiry", e.systemLines()-lines)
 	}
 
 	if err := e.runExpiry(); err != nil {
 		t.Fatal(err)
 	}
-	if e.notifiedAll("hr") != 1 || e.activityLines()-lines != 1 || e.status(change.ID) != "EXPIRED" {
-		t.Fatalf("after a rerun: maker rows = %d, lines = %d, status = %s, want nothing more", e.notifiedAll("hr"), e.activityLines()-lines, e.status(change.ID))
+	if e.notifiedAll("hr") != 1 || e.systemLines()-lines != 1 || e.status(change.ID) != "EXPIRED" {
+		t.Fatalf("after a rerun: maker rows = %d, lines = %d, status = %s, want nothing more", e.notifiedAll("hr"), e.systemLines()-lines, e.status(change.ID))
 	}
 }
 

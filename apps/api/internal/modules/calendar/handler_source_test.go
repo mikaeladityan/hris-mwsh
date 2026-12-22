@@ -81,7 +81,7 @@ func TestTheStartRouteQueuesTheRunAndAnswers202(t *testing.T) {
 		run.FinishedAt != nil || run.ErrorCode != nil || run.RowsFetched != 0 || run.RequestsCreated != 0 {
 		t.Fatalf("run = %+v", run)
 	}
-	if got := queryString(t, e.pool, `SELECT status::text || '|' || started_by FROM calendar_source_runs WHERE id = $1`, run.Id); got != "QUEUED|hr" {
+	if got := queryString(t, e.pool, `SELECT status::text || '|' || started_by FROM calendar_source_runs WHERE id = $1`, run.Id); got != "QUEUED|"+e.hr.ID {
 		t.Fatalf("run row = %s", got)
 	}
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM river_job WHERE kind = 'calendar_source_sync' AND args->>'run_id' = $1`, run.Id); n != 1 {
@@ -185,7 +185,7 @@ func TestTheStatusRouteSaysThatAnEmptyUrlIsNotConfigured(t *testing.T) {
 // The query needs a year in range.
 func TestTheDaysRouteReadsTheLatestRunOfTheYear(t *testing.T) {
 	e := newSourceHTTPEnv(t, nil)
-	f := fixtureOf(t, e.env)
+	f := &fixture{env: e.env} // newSourceHTTPEnv built the calendar and the workflow already
 	f.mustPromote([]int{2027}, snat("2027-03-11", "Hari Raya Nyepi"), scol("2027-03-12", "Cuti Bersama Nyepi"))
 
 	days := data[contract.ResponseCalendarSourceDayList](t, e.do(http.MethodGet, sourcePath+"/days?year=2027", e.readOnlyToken(), nil), http.StatusOK)

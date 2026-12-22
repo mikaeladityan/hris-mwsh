@@ -96,7 +96,7 @@ func newSyncEnv(t *testing.T) *syncEnv {
 func (e *syncEnv) queuedRun() string {
 	e.t.Helper()
 	return queryString(e.t, e.pool, `INSERT INTO calendar_source_runs (trigger, kind, status, started_by, started_at, updated_at)
-		VALUES ('MANUAL', 'API', 'QUEUED', 'hr', now(), now()) RETURNING id`)
+		VALUES ('MANUAL', 'API', 'QUEUED', $1, now(), now()) RETURNING id`, e.hr.ID)
 }
 
 func (e *syncEnv) runCount() int {
@@ -111,7 +111,7 @@ func (e *syncEnv) runError(runID string) string {
 
 func (e *syncEnv) lastRun() string {
 	e.t.Helper()
-	return queryString(e.t, e.pool, `SELECT id FROM calendar_source_runs ORDER BY started_at DESC, id DESC LIMIT 1`)
+	return queryString(e.t, e.pool, `SELECT id FROM calendar_source_runs ORDER BY updated_at DESC, id DESC LIMIT 1`) // the test clock is fixed: started_at ties
 }
 
 // J07, J09, C-AC46: the kind name is stored, and the schedule is Monday 03:00 in the business zone. The clock is a
@@ -229,8 +229,8 @@ func TestTheManualStartQueuesTheRunAndTheWorkerFinishesIt(t *testing.T) {
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM river_job WHERE kind = 'calendar_source_sync' AND args->>'run_id' = $1`, run.ID); n != 1 {
 		t.Fatalf("source jobs for the run = %d, want 1", n)
 	}
-	if got := queryString(t, e.pool, `SELECT started_by FROM calendar_source_runs WHERE id = $1`, run.ID); got != "hr" {
-		t.Fatalf("started_by = %s, want hr", got)
+	if got := queryString(t, e.pool, `SELECT started_by FROM calendar_source_runs WHERE id = $1`, run.ID); got != e.hr.ID {
+		t.Fatalf("started_by = %s, want %s", got, e.hr.ID)
 	}
 
 	_, err = e.svc.StartSourceRun(ctx)
@@ -361,7 +361,6 @@ func TestARerunOfAFinishedRunChangesNothingAndARunningRunIsTakenAgain(t *testing
 		t.Fatalf("after the rerun: run row = %s (was %s), fetch calls = %d, want no change and 1", e.runRow(done), before, e.fetch.calls.Load())
 	}
 
-	mustExec(t, e.pool, `DELETE FROM calendar_source_runs`)
 	running := queryString(t, e.pool, `INSERT INTO calendar_source_runs (trigger, kind, status, started_at, updated_at)
 		VALUES ('SCHEDULE', 'API', 'RUNNING', now(), now()) RETURNING id`)
 	if err := e.svc.RunSourceSync(context.Background(), running); err != nil {

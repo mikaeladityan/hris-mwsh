@@ -74,13 +74,14 @@ func newHTTPEnvWith(t *testing.T, change func(*deps.Deps)) *httpEnv {
 }
 
 // token returns an access token of the seeded account with the keys. A refresh token row gives the session.
-func (e *httpEnv) token(accountID string, perms ...string) string {
+func (e *httpEnv) token(label string, perms ...string) string {
 	e.t.Helper()
 	e.seq++
-	family := fmt.Sprintf("fam-%s-%d", accountID, e.seq)
+	accountID := acctID(label)
+	family := fmt.Sprintf("fam-%s-%d", label, e.seq)
 	dbtest.SeedRefreshToken(e.t, e.pool, "rt-"+family, accountID, family, time.Hour, false)
 	tok, err := e.tokens.EncryptAccess(
-		auth.AccessClaims{Sub: accountID, Role: "r", Perms: perms, IsSystem: false, Email: accountID + "@example.test", Fid: family},
+		auth.AccessClaims{Sub: accountID, Role: "r", Perms: perms, IsSystem: false, Email: label + "@example.test", Fid: family},
 		auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)},
 	)
 	if err != nil {

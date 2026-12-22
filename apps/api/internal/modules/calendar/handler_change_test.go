@@ -96,8 +96,8 @@ func TestCreateChangeAnswers201ReplaysByKeyAndMapsItsErrors(t *testing.T) {
 
 	first := dataChange(t, e.do(http.MethodPost, changesPath, hr, f.createBody(key, "2027-03-11")), http.StatusCreated)
 
-	if first.Status != contract.CalendarChangeStatusPENDING || first.Origin != contract.CalendarChangeOriginMANUAL || first.Maker == nil || first.Maker.Id != "hr" ||
-		first.Proposer == nil || first.Proposer.Id != "hr" || first.ItemCount != 1 || len(first.Items) != 1 || first.Items[0].Action != contract.CalendarChangeAction("ADD") ||
+	if first.Status != contract.CalendarChangeStatusPENDING || first.Origin != contract.CalendarChangeOriginMANUAL || first.Maker == nil || first.Maker.Id != e.hr.ID ||
+		first.Proposer == nil || first.Proposer.Id != e.hr.ID || first.ItemCount != 1 || len(first.Items) != 1 || first.Items[0].Action != contract.CalendarChangeAction("ADD") ||
 		len(first.Steps) != 2 || first.CurrentStep == nil || *first.CurrentStep != 1 || first.CanDecide || first.SourceRun != nil || first.Decider != nil || first.DecidedAt != nil {
 		t.Fatalf("created change = %+v", first)
 	}
@@ -173,7 +173,7 @@ func TestTheWorklistScopesCountsAndPaging(t *testing.T) {
 		t.Fatalf("step 1 holder, waiting_me = %+v", list)
 	}
 	for _, item := range list.Items {
-		if item.Maker == nil || item.Maker.Id != "hr" || item.CurrentStep == nil || *item.CurrentStep != 1 || item.ItemCount != 1 || item.Calendar.Id != f.cal.ID || item.Status != contract.CalendarChangeStatusPENDING {
+		if item.Maker == nil || item.Maker.Id != e.hr.ID || item.CurrentStep == nil || *item.CurrentStep != 1 || item.ItemCount != 1 || item.Calendar.Id != f.cal.ID || item.Status != contract.CalendarChangeStatusPENDING {
 			t.Fatalf("row = %+v", item)
 		}
 	}
@@ -218,8 +218,8 @@ func TestTheDetailOfAnApprovedMoveShowsTheProposerTheDeciderAndTheSourceValue(t 
 
 	got := dataChange(t, e.do(http.MethodGet, changePath(change.ID), e.readOnlyToken(), nil), http.StatusOK)
 
-	if got.Status != contract.CalendarChangeStatusAPPROVED || got.Maker == nil || got.Maker.Id != "hr" || got.Proposer == nil || got.Proposer.Id != "hr" ||
-		got.Decider == nil || got.Decider.Id != "appr-2" || got.Decider.Name != "appr-2@example.test" || got.DecidedAt == nil || got.CurrentStep != nil || got.CanDecide {
+	if got.Status != contract.CalendarChangeStatusAPPROVED || got.Maker == nil || got.Maker.Id != e.hr.ID || got.Proposer == nil || got.Proposer.Id != e.hr.ID ||
+		got.Decider == nil || got.Decider.Id != acct("appr-2") || got.Decider.Name != "appr-2@example.test" || got.DecidedAt == nil || got.CurrentStep != nil || got.CanDecide {
 		t.Fatalf("header = %+v", got)
 	}
 	if len(got.Items) != 1 {
@@ -236,7 +236,7 @@ func TestTheDetailOfAnApprovedMoveShowsTheProposerTheDeciderAndTheSourceValue(t 
 		entry.Source.Date.Format("2006-01-02") != "2027-03-11" {
 		t.Fatalf("entry = %+v", entry)
 	}
-	if len(got.Steps) != 2 || got.Steps[0].DecidedBy == nil || got.Steps[0].DecidedBy.Id != "appr-1" || got.Steps[1].DecidedBy == nil || got.Steps[1].DecidedBy.Id != "appr-2" ||
+	if len(got.Steps) != 2 || got.Steps[0].DecidedBy == nil || got.Steps[0].DecidedBy.Id != acct("appr-1") || got.Steps[1].DecidedBy == nil || got.Steps[1].DecidedBy.Id != acct("appr-2") ||
 		got.Steps[0].DecidedAt == nil || got.Steps[0].Status != contract.CalendarStepStatus("APPROVED") {
 		t.Fatalf("steps = %+v", got.Steps)
 	}
@@ -309,7 +309,7 @@ func TestTheDecisionRoutesAnswerWithTheDetailAndMapTheirErrors(t *testing.T) {
 	// Step 2 needs calendar:manage, which the step 1 holder lacks: the route lets it in and the service answers 403.
 	wantError(t, e.do(http.MethodPost, changePath(r1.ID)+"/approve", step1, nil), http.StatusForbidden, "")
 	final := dataChange(t, e.do(http.MethodPost, changePath(r1.ID)+"/approve", step2, nil), http.StatusOK)
-	if final.Status != contract.CalendarChangeStatusAPPROVED || final.Decider == nil || final.Decider.Id != "appr-2" || final.Items[0].Result == nil || *final.Items[0].Result != "APPLIED" {
+	if final.Status != contract.CalendarChangeStatusAPPROVED || final.Decider == nil || final.Decider.Id != acct("appr-2") || final.Items[0].Result == nil || *final.Items[0].Result != "APPLIED" {
 		t.Fatalf("final approval = %+v", final)
 	}
 	if f.liveOn("2027-03-11") != 1 {
@@ -326,9 +326,11 @@ func TestTheDecisionRoutesAnswerWithTheDetailAndMapTheirErrors(t *testing.T) {
 	}
 	wantError(t, e.do(http.MethodPost, changePath(r2.ID)+"/reject", step1, map[string]any{}), http.StatusConflict, "NOT_PENDING")
 
-	noBody := dataChange(t, e.do(http.MethodPost, changePath(r3.ID)+"/reject", step1, nil), http.StatusOK)
+	// The spec requires a body, so a call with none answers 422; an empty object is a reject with no reason.
+	wantError(t, e.do(http.MethodPost, changePath(r3.ID)+"/reject", step1, nil), http.StatusUnprocessableEntity, "")
+	noBody := dataChange(t, e.do(http.MethodPost, changePath(r3.ID)+"/reject", step1, map[string]any{}), http.StatusOK)
 	if noBody.Status != contract.CalendarChangeStatusREJECTED || noBody.Steps[0].Reason != nil {
-		t.Fatalf("reject with no body = %+v", noBody)
+		t.Fatalf("reject with an empty body = %+v", noBody)
 	}
 
 	r4 := f.mustSubmit(f.add("2027-03-14"))

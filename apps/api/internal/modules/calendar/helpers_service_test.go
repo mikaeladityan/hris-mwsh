@@ -2,9 +2,13 @@ package calendar_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,6 +20,55 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
+
+// Account ids in a response must be GUIDs (the Guid pattern of the spec). A test names an account by a label such as
+// "hr" or "appr-1"; the account row gets the id acct(label), and its email stays "<label>@example.test".
+var acctLabels sync.Map // id -> label
+
+// acct returns the GUID of the account with the label. The same label gives the same id.
+func acct(label string) string {
+	sum := sha256.Sum256([]byte("calendar-test-account/" + label))
+	h := hex.EncodeToString(sum[:16])
+	id := h[0:8] + "-" + h[8:12] + "-4" + h[13:16] + "-8" + h[17:20] + "-" + h[20:32]
+	acctLabels.Store(id, label)
+	return id
+}
+
+// acctID accepts a label or an id and returns the id.
+func acctID(labelOrID string) string {
+	if len(labelOrID) == 36 {
+		return labelOrID
+	}
+	return acct(labelOrID)
+}
+
+// relabel puts the labels back into a text that holds account ids, so an expectation reads "appr-1" and not a GUID.
+func relabel(text string) string {
+	acctLabels.Range(func(id, label any) bool {
+		text = strings.ReplaceAll(text, id.(string), label.(string))
+		return true
+	})
+	return text
+}
+
+// seedAccount inserts an active or other account under the label and returns its id.
+func seedAccount(t testing.TB, pool *pgxpool.Pool, label, status, roleID string) string {
+	t.Helper()
+	id := acct(label)
+	dbtest.SeedAccount(t, pool, id, status, roleID)
+	mustExec(t, pool, `UPDATE accounts SET email = $2 WHERE id = $1`, id, label+"@example.test")
+	return id
+}
+
+// seedRoleOf inserts a role with its own division and position: the pair of a role is unique.
+func seedRoleOf(t testing.TB, pool *pgxpool.Pool, label string, perms []string) string {
+	t.Helper()
+	rank := 5
+	dbtest.SeedDivision(t, pool, "div-"+label, "")
+	dbtest.SeedPosition(t, pool, "pos-"+label, &rank, false)
+	dbtest.SeedRole(t, pool, "role-"+label, "div-"+label, "pos-"+label, perms)
+	return "role-" + label
+}
 
 // env is one test setup: a clean database and the service with a fixed clock.
 //
@@ -101,11 +154,11 @@ func newEnvAt(t *testing.T, now time.Time) *env {
 	dbtest.SeedDivision(t, pool, "cal-div", "")
 	dbtest.SeedPosition(t, pool, "cal-pos", &rank, false)
 	dbtest.SeedRole(t, pool, "cal-role", "cal-div", "cal-pos", nil)
-	dbtest.SeedAccount(t, pool, "hr", "ACTIVE", "cal-role")
-	dbtest.SeedAccount(t, pool, "scoped-a", "ACTIVE", "cal-role")
-	mustExec(t, pool, `INSERT INTO account_companies (account_id, company_id) VALUES ('scoped-a', $1)`, e.companyA)
-	e.hr = auth.User{ID: "hr", Email: "hr@example.test", Perms: []string{rbac.CalendarRead, rbac.CalendarManage, rbac.CompanyAccessAll}}
-	e.scopedA = auth.User{ID: "scoped-a", Email: "scoped-a@example.test", Perms: []string{rbac.CalendarRead, rbac.CalendarManage}}
+	hrID := seedAccount(t, pool, "hr", "ACTIVE", "cal-role")
+	scopedID := seedAccount(t, pool, "scoped-a", "ACTIVE", "cal-role")
+	mustExec(t, pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, scopedID, e.companyA)
+	e.hr = auth.User{ID: hrID, Email: "hr@example.test", Perms: []string{rbac.CalendarRead, rbac.CalendarManage, rbac.CompanyAccessAll}}
+	e.scopedA = auth.User{ID: scopedID, Email: "scoped-a@example.test", Perms: []string{rbac.CalendarRead, rbac.CalendarManage}}
 	return e
 }
 

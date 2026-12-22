@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -73,6 +72,7 @@ func TestCreateCalendarRefusesABlankOrTooLongName(t *testing.T) {
 func TestCreateAndUpdateCalendarWriteOneActivityLineEach(t *testing.T) {
 	e := newEnv(t)
 	before := queryInt(t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE email = $1`, e.hr.Email)
+	namedBefore := queryInt(t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE email = $1 AND description LIKE '%Kalender Kantor%'`, e.hr.Email)
 	cal := e.newCalendar(e.companyA, "Kalender Kantor", false)
 	if _, err := e.svc.UpdateCalendar(e.as(e.hr), cal.ID, calendar.UpdateCalendarInput{FollowsSource: ptr(true)}); err != nil {
 		t.Fatal(err)
@@ -81,8 +81,8 @@ func TestCreateAndUpdateCalendarWriteOneActivityLineEach(t *testing.T) {
 	if after-before != 2 {
 		t.Fatalf("activity lines = %d, want 2", after-before)
 	}
-	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE email = $1 AND description LIKE '%Kalender Kantor%'`, e.hr.Email); n != 2 {
-		t.Fatalf("lines that name the calendar = %d, want 2", n)
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM logging_activities WHERE email = $1 AND description LIKE '%Kalender Kantor%'`, e.hr.Email); n-namedBefore != 2 {
+		t.Fatalf("lines that name the calendar = %d, want 2", n-namedBefore)
 	}
 
 	// A refused write leaves no line (the entry is in the transaction of the write).
@@ -123,13 +123,13 @@ func TestDeactivatingACalendarWithALiveOrFutureAssignmentAnswers409(t *testing.T
 			VALUES ($1, $2, $3, $4::daterange, 'seed', now())`, location, calendarID, e.companyA, period)
 	}
 	open := e.newCalendar(e.companyA, "Terbuka", false)
-	insert(open.ID, e.locJakarta, "[2026-01-01,)")
+	insert(open.ID, e.locJakarta, "[2026-01-01,2026-12-30)") // live today, ends later
 	future := e.newCalendar(e.companyA, "Mendatang", false)
 	insert(future.ID, e.locJayapura, "[2027-03-01,)")
 	endsLater := e.newCalendar(e.companyA, "Berakhir Nanti", false)
 	insert(endsLater.ID, e.locJakarta, "[2027-01-01,2027-02-01)")
 	ended := e.newCalendar(e.companyA, "Sudah Berakhir", false)
-	insert(ended.ID, e.locJakarta, "[2025-01-01,2026-06-01)")
+	insert(ended.ID, e.locJakarta, "[2025-01-01,2026-01-01)") // one location holds one calendar at a time: no overlap
 
 	for _, c := range []calendar.Calendar{open, future, endsLater} {
 		_, err := e.svc.UpdateCalendar(e.as(e.hr), c.ID, calendar.UpdateCalendarInput{Active: ptr(false)})
@@ -382,9 +382,8 @@ func TestGetCalendarShowsTheApprovalFlowTheWarningsAndTheLastSync(t *testing.T) 
 	versionID := seedWorkflow(t, e)
 	cal := e.newCalendar(e.companyA, "Kalender Kantor", true)
 	// Step 1 key: one active holder inside company A. Step 2 key: nobody.
-	dbtest.SeedRole(t, e.pool, "approver-role", "cal-div", "cal-pos", []string{rbac.CalendarApprove})
-	dbtest.SeedAccount(t, e.pool, "approver", "ACTIVE", "approver-role")
-	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ('approver', $1)`, e.companyA)
+	approver := seedAccount(t, e.pool, "approver", "ACTIVE", seedRoleOf(t, e.pool, "approver", []string{rbac.CalendarApprove}))
+	mustExec(t, e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, approver, e.companyA)
 
 	detail, err := e.svc.GetCalendar(e.as(e.hr), cal.ID)
 	if err != nil {

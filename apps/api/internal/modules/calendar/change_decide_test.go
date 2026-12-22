@@ -14,7 +14,6 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/calendar"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -25,9 +24,9 @@ const calendarLock = 7_308_001
 // flow is calendar:approve and the step 2 key is calendar:manage (seedWorkflow); both escalate to company:access:all.
 func (f *fixture) actor(id string, perms ...string) auth.User {
 	f.t.Helper()
-	dbtest.SeedAccount(f.t, f.pool, id, "ACTIVE", "cal-role")
-	mustExec(f.t, f.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, id, f.companyA)
-	return auth.User{ID: id, Email: id + "@example.test", Perms: append([]string{rbac.CalendarRead}, perms...)}
+	accountID := seedAccount(f.t, f.pool, id, "ACTIVE", "cal-role")
+	mustExec(f.t, f.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, accountID, f.companyA)
+	return auth.User{ID: accountID, Email: id + "@example.test", Perms: append([]string{rbac.CalendarRead}, perms...)}
 }
 
 // approvers are the holder of the step 1 key and the holder of the step 2 key.
@@ -71,8 +70,8 @@ func (f *fixture) status(changeID string) string {
 // steps is "order:status:decider" of every step, with "-" for no decider.
 func (f *fixture) steps(changeID string) string {
 	f.t.Helper()
-	return queryString(f.t, f.pool, `SELECT string_agg(step_order::text || ':' || status::text || ':' || COALESCE(decided_by, '-'), ',' ORDER BY step_order)
-		FROM calendar_change_steps WHERE change_id = $1`, changeID)
+	return relabel(queryString(f.t, f.pool, `SELECT string_agg(step_order::text || ':' || status::text || ':' || COALESCE(decided_by, '-'), ',' ORDER BY step_order)
+		FROM calendar_change_steps WHERE change_id = $1`, changeID))
 }
 
 func (f *fixture) entryCount() int {
@@ -217,8 +216,7 @@ func TestAnAccountWithoutTheStepKeyIsRefusedAndAnEscalationHolderMayDecideAfterT
 func TestARequestOutOfTheCompanyScopeOrUnknownAnswers404(t *testing.T) {
 	f := newFixture(t)
 	change := f.mustSubmit(f.add("2027-03-11"))
-	dbtest.SeedAccount(t, f.pool, "outsider", "ACTIVE", "cal-role")
-	outsider := auth.User{ID: "outsider", Email: "outsider@example.test", Perms: []string{rbac.CalendarRead, rbac.CalendarApprove, rbac.CalendarManage}}
+	outsider := auth.User{ID: seedAccount(t, f.pool, "outsider", "ACTIVE", "cal-role"), Email: "outsider@example.test", Perms: []string{rbac.CalendarRead, rbac.CalendarApprove, rbac.CalendarManage}}
 
 	for _, id := range []string{change.ID, "00000000-0000-4000-8000-0000000000ff"} {
 		_, err := f.approve(outsider, id)
@@ -614,7 +612,7 @@ func TestTheDecisionNotificationsAreQueuedInTheTransactionOfTheDecision(t *testi
 		t.Fatalf("outcomes = %v", outcomes)
 	}
 	opened := notifier.events[0]
-	if opened.ChangeID != change.ID || opened.CompanyID != f.companyA || opened.MakerID != "hr" || opened.ActorID != "appr-1" ||
+	if opened.ChangeID != change.ID || opened.CompanyID != f.companyA || opened.MakerID != f.hr.ID || opened.ActorID != acct("appr-1") ||
 		opened.NextStep == nil || opened.NextStep.Order != 2 || opened.NextStep.DueAt == nil || !opened.NextStep.DueAt.Equal(time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("step opened event = %+v", opened)
 	}

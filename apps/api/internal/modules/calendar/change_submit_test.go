@@ -165,7 +165,7 @@ func TestSubmitChangeStoresTheRequestItemsAndStepsAndAppliesNothing(t *testing.T
 	if change.Steps[1].DueAt != nil {
 		t.Fatalf("step 2 due = %v, want none until it becomes current", change.Steps[1].DueAt)
 	}
-	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM calendar_change_steps WHERE change_id = $1 AND maker_account_id = 'hr'`, change.ID); n != 2 {
+	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM calendar_change_steps WHERE change_id = $1 AND maker_account_id = $2`, change.ID, f.hr.ID); n != 2 {
 		t.Fatalf("steps with the maker copy = %d, want 2", n)
 	}
 	if n := queryInt(t, f.pool, `SELECT count(*)::int FROM calendar_change_items WHERE change_id = $1`, change.ID); n != 3 {
@@ -219,7 +219,7 @@ func TestC_AC9_ALaterWorkflowVersionDoesNotChangeAPendingRequest(t *testing.T) {
 
 	mustExec(t, f.pool, `UPDATE workflow_versions SET effective_to = '2026-12-24' WHERE id = $1`, f.versionID)
 	v2 := queryString(t, f.pool, `INSERT INTO workflow_versions (process_key, effective_from, updated_at) VALUES ('calendar.change_approval', '2026-12-24', now()) RETURNING id`)
-	mustExec(t, f.pool, `INSERT INTO workflow_steps (version_id, step_order, approver_permission, time_limit_hours) VALUES ($1, 1, 'calendar:approve', 12)`, v2)
+	mustExec(t, f.pool, `INSERT INTO workflow_steps (version_id, step_order, approver_permission, escalation_permission, time_limit_hours) VALUES ($1, 1, 'calendar:approve', 'company:access:all', 12)`, v2)
 
 	if got := queryString(t, f.pool, `SELECT workflow_version_id FROM calendar_changes WHERE id = $1`, change.ID); got != f.versionID {
 		t.Fatalf("workflow version = %s, want the version of the submit %s", got, f.versionID)
@@ -587,7 +587,7 @@ func TestSubmitWaitsForTheIdempotencyLockOfItsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7308002, hashtext($1))`, "hr:"+key); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(7308002, hashtext($1))`, f.hr.ID+":"+key); err != nil {
 		t.Fatal(err)
 	}
 
@@ -739,7 +739,7 @@ func TestTheSubmitNotificationIsQueuedInTheTransactionOfTheSubmit(t *testing.T) 
 		t.Fatalf("notifier calls = %d, saw the request in its transaction = %v, want 1 and true", notifier.calls.Load(), notifier.seen)
 	}
 	event := notifier.events[0]
-	if event.ChangeID != change.ID || event.CalendarID != f.cal.ID || event.CompanyID != f.companyA || event.MakerID != "hr" ||
+	if event.ChangeID != change.ID || event.CalendarID != f.cal.ID || event.CompanyID != f.companyA || event.MakerID != f.hr.ID ||
 		event.FirstStep.Order != 1 || event.FirstStep.ApproverPermission != "calendar:approve" {
 		t.Fatalf("event = %+v", event)
 	}
