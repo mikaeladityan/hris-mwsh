@@ -50,7 +50,7 @@ Lock order: idempotency request, then roster entries by company, then roster by 
 
 ```mermaid
 flowchart TD
-  A["employee and date"] --> A2{"inside employment period: join date to exit date, exit date included, no end until the column resign_date exists"}
+  A["employee and date"] --> A2{"inside employment period: join date to exit date, exit date included. Until the column resign_date exists: an INACTIVE employee ends on the local date its status was set (temporary fallback, BR39)"}
   A2 -->|no| N0["NO_SCHEDULE_MATCH, reason OUTSIDE_EMPLOYMENT"]
   A2 -->|yes| B["effective placement on the date"]
   B --> C["assignments by level: employee, employee type, position, division, location, company"]

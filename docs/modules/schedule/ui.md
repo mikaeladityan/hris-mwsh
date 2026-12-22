@@ -242,11 +242,11 @@ Cells of a SUBMITTED, APPROVED, or LOCKED roster are read-only. A cell on a date
 
 ### Employee shell layout (BR27, BR29, BR31)
 
-The layout `(employee)` is mobile-only. A top bar shows the page title and a bell with the unread count (BR35, NEW). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
+The layout `(employee)` is mobile-only. A top bar shows the page title and a bell with the unread count (BR35, NEW). The bell opens `/me/notifications`. The content is one column. On a wide screen the column stays centered with a maximum width. The bottom nav has three items: `Jadwal` (`/me/schedule`), `Pengumuman` (`/me/announcements`), `Akun` (`/me`). A banner slot sits under the top bar. The landing page `/me/schedule` also has a card slot above the day cards, filled by the `announcement` module (at most 5 rows, announcement BR29). The privacy notice shows there (owned by `privacy-notice`). A web app manifest exists (name, icons, `start_url`, `display: standalone`, colors from `styles.css`). No service worker exists.
 
 ### Jadwal Saya `/me/schedule` (employee shell)
 
-Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; 14 day cards from today.
+Floorplan: overview page. Title "Jadwal Saya". One column; no filter, no paging; 14 day cards from today. A card slot sits above the day cards (NEW, review request d5): another module fills it. The `announcement` module puts at most 5 rows there (announcement BR29). This module only renders the slot and its place. An empty slot takes no space.
 
 ```wireframe
 Jadwal Saya @primary
