@@ -5,7 +5,7 @@ After the contract lock, the source of truth is the OpenAPI path file
 `apps/api/internal/modules/settings/routes.go`. This file lists endpoints, permissions, and error
 cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
-Every item is `planned (plan pending)`.
+Every item is `planned (`docs/plans/2026-12-22-settings.md`)`.
 
 Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. The approve,
 reject, workflow version, and template version routes also have `ForbidActAs` (act-as BR7, BR37). A
@@ -138,4 +138,4 @@ version. The client reads the status code, not a flag, to choose the next screen
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-22 | New path file `settings.yaml`; new rbac paths `/accounts/{id}/companies`; optional `company_access` on the account list; keys `settings:read`, `settings:manage`, `settings:approve`, `master-data:manage`, `company:access:all`; key `system:settings:manage` removed | yes for the removed key: the web route guard of `/system-settings` and the sidebar change in the same plan | plan pending |
+| 2026-12-22 | New path file `settings.yaml`; new rbac paths `/accounts/{id}/companies`; optional `company_access` on the account list; keys `settings:read`, `settings:manage`, `settings:approve`, `master-data:manage`, `company:access:all`; key `system:settings:manage` removed | yes for the removed key: the web route guard of `/system-settings` and the sidebar change in the same plan | [plan](../../plans/2026-12-22-settings.md) |

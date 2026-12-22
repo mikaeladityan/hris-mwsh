@@ -1,6 +1,6 @@
 # Settings — Flows
 
-Every item is `planned (plan pending)`. Platform placement: ADR 0036. Company scope: ADR 0035.
+Every item is `planned (`docs/plans/2026-12-22-settings.md`)`. Platform placement: ADR 0036. Company scope: ADR 0035.
 
 ## Business dates and time zones
 

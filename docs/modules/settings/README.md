@@ -1,9 +1,9 @@
 # Settings
 
-Status: planned (plan pending; discovery on `feature/settings`)
+Status: planned (`docs/plans/2026-12-22-settings.md`)
 Owner modules: backend `apps/api/internal/modules/settings/`, contract `packages/contract/openapi/paths/settings.yaml`, form schemas `packages/shared/src/settings/`, frontend `apps/web/src/features/settings/`
 Base path: `/api/app/settings`
-Plans: pending
+Plans: [2026-12-22-settings](../../plans/2026-12-22-settings.md)
 
 ## Purpose
 

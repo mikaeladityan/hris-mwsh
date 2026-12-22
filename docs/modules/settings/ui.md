@@ -5,7 +5,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/settings/`.
 (module `rbac`, `docs/modules/rbac/ui.md`). QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-settings.md`.
 
 This file comes first (`feature-design` step 3). `api.md` lists the endpoints that the `Elements`
-tables name; `data.md` holds the fields they show. Every item is `planned (plan pending)`.
+tables name; `data.md` holds the fields they show. Every item is `planned (`docs/plans/2026-12-22-settings.md`)`.
 
 ## Screen design decisions
 
@@ -493,16 +493,16 @@ Modes 2 and 3 strip `page` and `take` from the URL (`frontend-route/references/l
 
 | Form | Fields (from `packages/shared/src/settings/`) | Server errors mapped | Status |
 |---|---|---|---|
-| Version form | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | 422 → fields (`value`, `effective_from`, `scope_level`, `reason`); 403 scope not bound to one company → `scope_level`; 404 → toast "Target tidak ditemukan atau di luar akses Anda."; 409 → toast and reload | planned (plan pending) |
-| Cancel version | `reason` | 422 → field; 409 → toast and reload | planned (plan pending) |
-| Approve | `password`, `note` | 401 → `password`; 429 → `password`; 409 → toast, close, reload | planned (plan pending) |
-| Reject | `note` (optional) | 409 → toast, close, reload | planned (plan pending) |
-| Workflow version | `company_id`, `effective_from`, `reason`, `steps[]` (`approver_permission`, `condition`, `time_limit_hours`, `escalation_permission`) | 422 → fields, per step row | planned (plan pending) |
-| Template version | `title`, `body`, `effective_from`, `reason` | 422 unknown placeholder → `body` | planned (plan pending) |
-| Company | `code`, `legal_name` | 409 → `code`; 403 → toast | planned (plan pending) |
-| Location | `company_id`, `code`, `name`, `location_type_id`, `time_zone` | 409 → `code`; 422 → fields | planned (plan pending) |
-| Reference list item | `code`, `name`, `sort_order` | 409 → `code`; 422 → fields | planned (plan pending) |
-| Company access | `company_ids` | 422 → field; 404 → toast | planned (plan pending) |
+| Version form | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | 422 → fields (`value`, `effective_from`, `scope_level`, `reason`); 403 scope not bound to one company → `scope_level`; 404 → toast "Target tidak ditemukan atau di luar akses Anda."; 409 → toast and reload | planned (`docs/plans/2026-12-22-settings.md`) |
+| Cancel version | `reason` | 422 → field; 409 → toast and reload | planned (`docs/plans/2026-12-22-settings.md`) |
+| Approve | `password`, `note` | 401 → `password`; 429 → `password`; 409 → toast, close, reload | planned (`docs/plans/2026-12-22-settings.md`) |
+| Reject | `note` (optional) | 409 → toast, close, reload | planned (`docs/plans/2026-12-22-settings.md`) |
+| Workflow version | `company_id`, `effective_from`, `reason`, `steps[]` (`approver_permission`, `condition`, `time_limit_hours`, `escalation_permission`) | 422 → fields, per step row | planned (`docs/plans/2026-12-22-settings.md`) |
+| Template version | `title`, `body`, `effective_from`, `reason` | 422 unknown placeholder → `body` | planned (`docs/plans/2026-12-22-settings.md`) |
+| Company | `code`, `legal_name` | 409 → `code`; 403 → toast | planned (`docs/plans/2026-12-22-settings.md`) |
+| Location | `company_id`, `code`, `name`, `location_type_id`, `time_zone` | 409 → `code`; 422 → fields | planned (`docs/plans/2026-12-22-settings.md`) |
+| Reference list item | `code`, `name`, `sort_order` | 409 → `code`; 422 → fields | planned (`docs/plans/2026-12-22-settings.md`) |
+| Company access | `company_ids` | 422 → field; 404 → toast | planned (`docs/plans/2026-12-22-settings.md`) |
 
 The value field of the version form comes from the JSON Schema of the entry (D4). The browser checks
 only types and required fields for a fast answer; the server validates the full schema (BR3). A save

@@ -4,7 +4,7 @@ Source of truth after migration: the goose files in `apps/api/migrations/`, the 
 `apps/api/internal/modules/settings/queries.sql`, and the platform queries in
 `apps/api/internal/platform/db/queries.sql` (reader, company scope, notification insert; ADR 0036).
 This file shows the tables and the decisions, not every column type. Every item is
-`planned (plan pending)`.
+`planned (`docs/plans/2026-12-22-settings.md`)`.
 
 Ids are `TEXT` from `gen_random_uuid()::text`, as in the existing tables
 (`apps/api/internal/modules/rbac/queries.sql:67-68`). Times are `TIMESTAMPTZ(3)`. Effective dates are `DATE`.

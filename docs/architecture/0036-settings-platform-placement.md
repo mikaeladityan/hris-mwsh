@@ -1,6 +1,6 @@
 # 0036 Settings platform placement
 
-Status: Proposed (2026-12-22, branch `feature/settings`; decision 4 revised by the user, D10). Module docs: `docs/modules/settings/`.
+Status: Accepted (2026-12-22, user, start bundle; decision 4 revised by the user, D10; plan `docs/plans/2026-12-22-settings.md`). Module docs: `docs/modules/settings/`.
 
 ## Context
 
