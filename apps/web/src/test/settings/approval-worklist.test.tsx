@@ -145,4 +145,24 @@ describe("approvals worklist: rows and states", () => {
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         expect(failed.refetch).toHaveBeenCalled();
     });
+
+    // The four tabs share one component, so one tab covers loading; a second tab shows the same error state.
+    it("shows the table skeleton while the list loads", () => {
+        hooks.list.mockReturnValue({ ...page(), data: undefined, isLoading: true });
+        renderWorklist(CHECKER);
+
+        expect(document.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+        expect(screen.queryByText("Tidak ada perubahan yang menunggu Anda")).toBeNull();
+    });
+
+    it("shows the error state with Coba Lagi on the Selesai tab, which is not Menunggu Saya", () => {
+        const failed = { ...page(), data: undefined, isError: true };
+        hooks.list.mockReturnValue(failed);
+        renderWorklist(VIEWER, "decided");
+
+        expect(hooks.list).toHaveBeenCalledWith({ status: "decided" }, true);
+        expect(screen.getByText("Persetujuan gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        expect(failed.refetch).toHaveBeenCalled();
+    });
 });

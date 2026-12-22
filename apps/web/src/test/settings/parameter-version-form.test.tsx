@@ -207,6 +207,15 @@ describe("Version form: Dampak (AC39, AC40)", () => {
         expect(hooks.impactQuery).toHaveBeenLastCalledWith(null);
     });
 
+    it("shows the section skeleton while the impact loads (ui.md States)", () => {
+        hooks.impact = { data: undefined, isLoading: true, isError: false };
+        renderForm(GROUP_MAKER);
+
+        const section = screen.getByRole("heading", { name: "Dampak" }).closest("section") as HTMLElement;
+        expect(section.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+        expect(screen.queryByText("Dampak gagal dimuat. Perubahan tetap bisa disimpan.")).toBeNull();
+    });
+
     it("shows the account count and the versions that the change ends or replaces", () => {
         hooks.impact = {
             data: {

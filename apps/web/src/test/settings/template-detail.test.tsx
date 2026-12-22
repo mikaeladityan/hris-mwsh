@@ -82,7 +82,10 @@ const user = (permissions: string[]): AuthUser => ({
     profile: { first_name: "Mika", last_name: null, photo: null },
 });
 const READER = [PERMISSIONS.settings.read];
-const MAKER = [PERMISSIONS.settings.read, PERMISSIONS.settings.manage];
+// A template is global (BR27): a new version needs `settings:manage` AND `company:access:all`.
+const GROUP_MAKER = [PERMISSIONS.settings.read, PERMISSIONS.settings.manage, PERMISSIONS.company.accessAll];
+const MAKER = GROUP_MAKER;
+const COMPANY_MAKER = [PERMISSIONS.settings.read, PERMISSIONS.settings.manage];
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 
@@ -143,6 +146,26 @@ describe("Template detail: versions", () => {
         renderDetail(READER);
 
         expect(screen.queryByRole("button", { name: "+ Tambah Versi" })).toBeNull();
+    });
+
+    it("hides + Tambah Versi from a maker without company:access:all (BR27)", () => {
+        renderDetail(COMPANY_MAKER);
+
+        expect(screen.queryByRole("button", { name: "+ Tambah Versi" })).toBeNull();
+    });
+
+    it("hides the empty-state + Tambah Versi from a maker without company:access:all (BR27)", () => {
+        hooks.versions = feed(page([]));
+        renderDetail(COMPANY_MAKER);
+
+        expect(screen.getByText("Belum ada versi")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "+ Tambah Versi" })).toBeNull();
+    });
+
+    it("shows + Tambah Versi to a group maker with both keys (BR27)", () => {
+        renderDetail(GROUP_MAKER);
+
+        expect(screen.getByRole("button", { name: "+ Tambah Versi" })).toBeTruthy();
     });
 
     it("shows the empty state with + Tambah Versi for a maker", () => {
