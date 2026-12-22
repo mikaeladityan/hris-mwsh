@@ -267,8 +267,10 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC57 | BR39 | Given a list name `positions`, when an administrator opens `/master-data/positions`, then the page answers not found. | `/master-data/$list` | route test |
 | AC58 | BR40 | Given an account with `settings:read` and `master-data:manage`, when it opens Pengaturan, then the tabs are Parameter, Persetujuan, Workflow, Template. | `/system-settings` | component test |
 | AC59 | BR39 | Given a master data administrator, when it types "mode kerja" in "Cari menu", then the result is the submenu Penempatan. | sidebar search | component test |
+| AC60 | BR39 | Given a master data administrator, when it opens the submenu "Penempatan", then the tabs are Tipe Penempatan, Tipe Karyawan, Mode Kerja in this order, and Tipe Penempatan is selected. | `/master-data/assignment-types` | component test |
+| AC61 | BR39 | Given the text "Jakarta" typed in the search of Lokasi, when the administrator opens the tab Perusahaan, also before the search applies, then Perusahaan shows its active rows with an empty search. | `/master-data/companies` | component test |
 
-QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Master menu job adds AC52–AC59 and BR38–BR40.
+QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Master menu job adds AC52–AC61 and BR38–BR40.
 
 ## Abuse cases
 
@@ -373,6 +375,7 @@ QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Ma
 - Q33: Run → A: inline; frontend executor claude:claude-opus-5-6 (this session); doc and code reviewer codex:gpt-6.3-astra, effort high, cap 2; GitHub tracking: no (user). Finish: push the branch and open a PR into `staging` (user, at the Ready stop; replaces "stop before push").
 - ASSUMPTION: The new paths are `/master-data/$list` and `/master-data/contract-types`. The old paths get no redirect, because Settings is not released on `main`.
 - ASSUMPTION: "Cari menu" finds a submenu by the name of any of its lists (AC59).
+- ASSUMPTION: A tab change drops the filters of the previous list, as the select "Daftar" does today (AC61).
 - ASSUMPTION: The texts that say "Pengaturan › Data Master" change to the new place (company access dialog, permission scope label).
 
 ## Catalog entries of other modules
@@ -444,20 +447,22 @@ Problem and impact:
 - Affected modules: `settings` (shell, routes, seven lists), `organization` (the Jenis Kontrak screen), `rbac` (two texts that name the old place).
 
 Findings:
-- The select "Daftar" holds seven lists (`apps/web/src/features/settings/settings-access.ts`, `MASTER_DATA_LISTS`).
-- Jenis Kontrak is a static route (`apps/web/src/app/(application)/system-settings/master-data/contract-types.tsx`). A link to it: not found in `apps/web/src`.
-- Jenis Kontrak renders its own title inside the Pengaturan shell, so the page has two `h1` titles (`contract-type-list.tsx`, `settings-shell.tsx`).
+- The select "Daftar" holds seven lists (`apps/web/src/features/settings/settings-access.ts:31-39`).
+- Jenis Kontrak is a static route (`apps/web/src/app/(application)/system-settings/master-data/contract-types.tsx:8`). A link to it: not found in `apps/web/src`.
+- Jenis Kontrak renders its own title inside the Pengaturan shell, so the page has two `h1` titles (`apps/web/src/features/organization/components/contract-type-list.tsx:67`, `apps/web/src/features/settings/components/settings-shell.tsx:21`).
 - The assignment form reads `assignment_type`, `employee_type`, and `work_arrangement` together (`apps/web/src/features/organization/components/assignment-form-fields.tsx:26-31`). They form the group Penempatan.
 - A location needs a company and a location type (`apps/api/migrations/00003_settings.sql:96-97`). Lokasi is therefore the last tab of its group.
-- The sidebar supports a branch with children and the extra active paths `match` (`apps/web/src/components/layout/sidebar.config.ts`).
-- "Cari menu" matches item titles and `keywords` (`apps/web/src/components/layout/navigation-search.ts`).
+- The sidebar supports a branch with children and the extra active paths `match` (`apps/web/src/components/layout/sidebar.config.ts:29`, `:111-115`).
+- "Cari menu" matches item titles and `keywords` (`apps/web/src/components/layout/navigation-search.ts:21-32`).
 - Settings is not on `origin/main` (checked 2026-12-23). No API link points to `/system-settings/master-data`.
-- The parity gate needs an entry for a new route folder (`scripts/parity/allowlist.ts`, L567).
+- The parity gate needs an entry for a new route folder (`scripts/parity/allowlist.ts:5-9`, L567).
+- The search text waits 500 ms before it reaches the URL (`apps/web/src/shared/hooks.ts:20-49`). The lists share one route component, so a waiting text can reach the next list. AC61 covers it.
+- `usePageTitle` keeps the last title until the next call (`apps/web/src/components/providers/page-title.tsx:32-37`). Each page needs its own call.
 - Development data: not read. No rule depends on it.
-- Practice: side navigation groups related items and has at most three levels (SAP Fiori for Web 1.154, Side Navigation → Anatomy). DS-L06 sets the same limit.
-- Practice: use tabs when views hold different object types (SAP Fiori for Web 1.154, List Report). A select hides its options until it opens (same edition, Select → When to Use).
+- Practice: side navigation groups related items and has at most three levels (SAP Fiori for Web 1.154, Side Navigation → Anatomy, https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/side-navigation/usage; read in the local copy of the `sap-fiori` skill). DS-L06 sets the same limit.
+- Practice: use tabs when views hold different object types (SAP Fiori for Web 1.154, List Report, https://www.sap.com/design-system/fiori-design-web/v1-154/page-types/floorplans/list-report-floorplan-sap-fiori-element/usage). A select hides its options until it opens (same edition, Select → When to Use).
 
-Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-goals above). C4 Clear (BR38–BR40, AC52–AC59). C5, C6, C9 N/A (no data or job change). C7 Clear (Q31, Q32; list mode stays as Q18). C8 Clear (AC53, AC57). C10 N/A (no new data). C11 Clear (affected modules above). C12 Clear (list names stay). C13 Clear (AC52–AC59).
+Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-goals above). C4 Clear (BR38–BR40, AC52–AC61). C5, C6, C9 N/A (no data or job change). C7 Clear (Q31, Q32; list mode stays as Q18). C8 Clear (AC53, AC57). C10 N/A (no new data). C11 Clear (affected modules above). C12 Clear (list names stay). C13 Clear (AC52–AC61).
 
 Ready: 2026-12-23, user.
 

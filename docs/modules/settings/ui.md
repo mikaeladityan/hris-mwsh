@@ -114,7 +114,7 @@ flowchart LR
 | `/system-settings/workflows/$key/versions/new` | Workflow version form | `settings:manage` | Ajukan (`settings:manage`) | implemented |
 | `/system-settings/templates` | Template list | `settings:read` | – | implemented |
 | `/system-settings/templates/$key` | Template detail and the version panel | `settings:read` | Tambah Versi (`settings:manage` + `company:access:all`: a template is global, BR27) | implemented |
-| `/master-data/$list` | One master data list with the tabs of its group (BR39) | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; a new company also needs `company:access:all`) | planned (`docs/plans/2026-12-23-data-master-menu.md`): new path, tabs instead of the select |
+| `/master-data/$list` | One master data list with the tabs of its group (BR39) | `master-data:manage` | Tambah, Ubah, Nonaktifkan, Aktifkan, Hapus (`master-data:manage`; Tambah and Hapus of a company also need `company:access:all`) | planned (`docs/plans/2026-12-23-data-master-menu.md`): new path, tabs instead of the select |
 | `/master-data/contract-types` (module `organization`) | Jenis Kontrak, a tab of Kontrak & Status | `master-data:manage` | `docs/modules/organization/ui.md` | planned (`docs/plans/2026-12-23-data-master-menu.md`) |
 | `/settings` (module `rbac`, existing) | Jabatan side panel, account rows: Company access dialog | `system:account:assign` | Simpan (`system:account:assign`) | implemented |
 
@@ -158,7 +158,7 @@ Kontrak & Status @sidebar | memuat lagi saat gulir @muted
 |---|---|---|---|---|
 | Entry "Data Master" | – | opens and closes the three submenus | `master-data:manage` | AC52, AC53 |
 | Submenu "Perusahaan & Lokasi" | – | navigate to `/master-data/companies` | `master-data:manage` | AC54, AC56 |
-| Submenu "Penempatan" | – | navigate to `/master-data/assignment-types` | `master-data:manage` | AC52, AC59 |
+| Submenu "Penempatan" | – | navigate to `/master-data/assignment-types` | `master-data:manage` | AC52, AC59, AC60 |
 | Submenu "Kontrak & Status" | – | navigate to `/master-data/contract-types` | `master-data:manage` | AC55 |
 
 A submenu is active on every list of its group. "Cari menu" finds it by the name of each list (AC59).
@@ -406,7 +406,7 @@ The screen renders the title and the body as plain text, never as HTML (AB10).
 
 ### List `/master-data/$list`
 
-Floorplan: list report, infinite. The title is the group name. The tabs switch `$list` and keep no filter of the
+Floorplan: list report, infinite. The title is the group name, also in the topbar and the browser title. The tabs switch `$list` and keep no filter of the
 previous list. The primary action names the object, because "Tambah" beside the title "Penempatan" would read as
 "add an assignment" (DS-F02, DS-W01).
 
@@ -423,11 +423,11 @@ memuat lagi saat gulir @muted
 | Table row, companies | `code`, `legal_name`, `active` | `GET /api/app/settings/companies?search&active&page&take` | `master-data:manage` | AC32, AC34 |
 | Table row, locations | `code`, `name`, `company.name`, `location_type.name`, `time_zone`, `active` | `GET /api/app/settings/locations?search&company_id&active&page&take` | `master-data:manage` | AC35, AC45 |
 | Table row, reference list | `code`, `name`, `sort_order`, `active` | `GET /api/app/settings/reference-lists/:kind/items?search&active&page&take` | `master-data:manage` | AC36 |
-| Tabs of the group | list names (BR39) | navigate to `/master-data/<list>` | `master-data:manage` | AC54, AC55, AC56 |
+| Tabs of the group | list names (BR39) | navigate to `/master-data/<list>` | `master-data:manage` | AC54, AC55, AC56, AC60, AC61 |
 | + Tambah <Objek> | – | → Master data panel (create) | `master-data:manage`; on `companies` also `company:access:all` | AC33 |
 | Row menu "Ubah" | – | → Master data panel (edit) | `master-data:manage` | – |
 | Row menu "Nonaktifkan" / "Aktifkan" | – | `PATCH` on the item with `active` | `master-data:manage` | AC37 |
-| Row menu "Hapus" (bottom, separated) | – | `ConfirmDialog` "Hapus <objek> <kode>?" → `DELETE` on the item | `master-data:manage` | AC37 |
+| Row menu "Hapus" (bottom, separated) | – | `ConfirmDialog` "Hapus <objek> <kode>?" → `DELETE` on the item | `master-data:manage`; on `companies` also `company:access:all` | AC37 |
 
 ### Master data panel (side panel)
 

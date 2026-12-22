@@ -1,6 +1,6 @@
 # Organization — UI
 
-All screens are backoffice screens (ADR 0037). Every item is `implemented`. The web paths follow the module name (user decision 2026-12-22, parity rule): `/employee/...` for the employee page and `/organization/contracts/expiring` for the worklist. API paths under `/api/app` are unchanged. Rules: [README](README.md). Employee screens that host these tabs: [`employee/ui.md`](../employee/ui.md).
+All screens are backoffice screens (ADR 0037). Every item is `implemented`, except a row that says `planned`. The web paths follow the module name (user decision 2026-12-22, parity rule): `/employee/...` for the employee page and `/organization/contracts/expiring` for the worklist. API paths under `/api/app` are unchanged. Rules: [README](README.md). Employee screens that host these tabs: [`employee/ui.md`](../employee/ui.md).
 
 ## Screen design decisions
 
@@ -82,7 +82,7 @@ The existing Settings lookups need no permission key. Kinds `assignment_type`, `
 
 ### Data Master `Jenis Kontrak`
 
-The title is `Kontrak & Status`, with the tabs of settings BR39 below it. The button `Tambah Jenis Kontrak` stays beside the title. The link back to Pengaturan is removed.
+Floorplan: list report without a filter row, because the lookup returns every type (DS-F01, DS-F02). The title is `Kontrak & Status`, with the tabs of settings BR39 below it. The button `Tambah Jenis Kontrak` stays beside the title. The link back to Pengaturan is removed.
 
 | Element | Data shown or sent | Action | Endpoint | Permission | AC |
 |---|---|---|---|---|---|
