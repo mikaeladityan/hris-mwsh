@@ -149,7 +149,7 @@ func TestAccountAssignValidationAndNotFound(t *testing.T) {
 	}
 	wantError(t, s.e.do("PATCH", accountBase+"/"+id+"/role", s.assign, map[string]any{"role_id": missingID}), 404, "NotFoundError", "NOT_FOUND")
 	rec := s.e.do("PATCH", accountBase+"/"+missingID+"/role", s.assign, body)
-	wantMessageContains(t, wantError(t, rec, 404, "NotFoundError", "NOT_FOUND"), "Account tidak ditemukan")
+	wantMessageContains(t, wantError(t, rec, 404, "NotFoundError", "NOT_FOUND"), "Akun tidak ditemukan")
 }
 
 func TestAccountAssignAssignsRoleAndRevokesTokens(t *testing.T) {

@@ -36,7 +36,10 @@ func newScopeWorld(t *testing.T) *scopeWorld {
 	devDivision := e.division("Dev Div", "scope-dev-div", "", false)
 	devRank := 20_000
 	devPosition := e.position("Dev Pos", "scope-dev-pos", &devRank, false)
-	w.dev = w.target(e.role(devDivision, devPosition, "developer", nil))
+	// The slug "developer" is unique and newEnv already inserted that Role, so move it under a plain Position:
+	// the developer rule must hold by slug, not by a system Position.
+	devRole := queryString(t, e.pool, `UPDATE roles SET division_id = $1, position_id = $2 WHERE slug = 'developer' RETURNING id`, devDivision, devPosition)
+	w.dev = w.target(devRole)
 	w.uAll = w.target(e.fixture("scope-all", fixtureOptions{perms: []string{platformrbac.CompanyAccessAll}}).RoleID)
 	w.uSys = w.target(e.fixture("scope-sys", fixtureOptions{system: true}).RoleID)
 	w.link(w.dev, w.x)

@@ -341,6 +341,15 @@ func TestAccountCompaniesPutKeepsLinksOutsideTheActorScope(t *testing.T) {
 	s := newCompanySetup(t)
 	token, _ := s.scopedActor(s.x)
 	s.link(s.targetID, s.x, s.y)
+
+	// Setting a company inside the scope keeps the outside link too.
+	wantStatus(t, s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.x}, "idempotency_key": keyB}), 200)
+	if linked := s.linked(s.targetID); !sameIDs(linked, s.x, s.y) {
+		t.Fatalf("linked = %v", linked)
+	}
+
+	// An empty list removes only the link inside the scope. The account then has only the outside link, so it
+	// leaves the scope of the actor: this is the last write that the actor can make (user BR1).
 	rec := s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{}, "idempotency_key": keyA})
 	wantStatus(t, rec, 200)
 	var got contract.ResponseRbacAccountCompanies
@@ -350,12 +359,6 @@ func TestAccountCompaniesPutKeepsLinksOutsideTheActorScope(t *testing.T) {
 	}
 	if linked := s.linked(s.targetID); !sameIDs(linked, s.y) {
 		t.Fatalf("linked = %v, want only %s", linked, s.y)
-	}
-
-	// Adding a company inside the scope keeps the outside link too.
-	wantStatus(t, s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.x}, "idempotency_key": keyB}), 200)
-	if linked := s.linked(s.targetID); !sameIDs(linked, s.x, s.y) {
-		t.Fatalf("linked = %v", linked)
 	}
 }
 
