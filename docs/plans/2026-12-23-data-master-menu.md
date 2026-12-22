@@ -84,4 +84,4 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 | self-review ARC | plan | claude:claude-opus-5-6 | plan commit | `feature-plan` checklist | 0 | AC52–AC61 and BR38–BR40 map to T2–T4, T9, T10 |
 | review-PLAN | r1 | codex:gpt-6.3-astra high (cli, read-only) | `b8fc6ad` | record `docs/reviews/2026-12-23-data-master-menu-plan-r1.md` | 0 | REVISE: 1 high, 7 medium, 4 low; all accepted and fixed |
 | self-review SA | AC60, AC61 | claude:claude-opus-5-6 | `21744f5` | `feature-design` step 6 part A | 0 | Both ACs name a screen and a component test |
-| review-PLAN | r2 | codex:gpt-6.3-astra high (cli, read-only) | `21744f5` | record `docs/reviews/2026-12-23-data-master-menu-plan-r2.md` | 0 | REVISE: 1 medium, 3 low; all accepted and fixed. The cap of 2 is reached; one scope-limited round on the fix diff follows |
+| review-PLAN | r2 | codex:gpt-6.3-astra high (cli, read-only) | `21744f5` | record `docs/reviews/2026-12-23-data-master-menu-plan-r2.md` | 0 | REVISE: 1 medium, 3 low; all accepted and fixed. Round 2 is the last round on Standard, so no reviewer checked the fix of F2 (medium). The user decides in the start bundle |
