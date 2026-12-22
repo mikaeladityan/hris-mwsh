@@ -1,0 +1,223 @@
+/** @vitest-environment jsdom */
+// T59: the entry import wizard, steps 1 to 3 (calendar/ui.md → Page `/calendar/changes/import`; C-AC70 to C-AC77, C-AC83, C-AC86).
+// The real wizard, the platform `ImportWizard` parts, the form wrappers, and the shared reason schema; fakes only for the
+// import hooks, the router, and the page title.
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiClientError } from "@/lib/api-error";
+import type { EntryImportPreviewDTO, ImportRunStatusDTO } from "@/lib/contract-types";
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const CAL = "22222222-2222-4222-8222-222222222222";
+const CO = "33333333-3333-4333-8333-333333333333";
+
+const mocks = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  search: { import_id: undefined as string | undefined },
+  config: { isPending: false, isError: false, data: undefined as unknown },
+  preview: { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null as unknown, data: undefined as unknown },
+  execute: { mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null as unknown },
+  status: { data: undefined as unknown, error: null as unknown, isError: false, refetch: vi.fn() },
+}));
+
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  useNavigate: () => mocks.navigate,
+  useSearch: () => mocks.search,
+}));
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+vi.mock("@/features/calendar/use.entry-import", () => ({
+  useEntryImportConfig: () => mocks.config,
+  useFormEntryImportPreview: () => mocks.preview,
+  useActionEntryImportExecute: () => mocks.execute,
+  useEntryImportStatus: () => mocks.status,
+}));
+
+import { EntryImportWizard } from "@/features/calendar/components/entry-import-wizard";
+
+const CONFIG = {
+  template_version: 1,
+  columns: [
+    { name: "COMPANY_CODE", required: true },
+    { name: "DATE", required: true },
+    { name: "CALENDAR_NAME", required: false },
+  ],
+  max_rows: 500,
+  max_items: 100,
+  max_file_kib: 256,
+  list_separator: "|",
+};
+
+const flow = { workflow_version_id: "wf-1", steps: [{ step_order: 1, approver_permission: "calendar:approve", escalation_permission: null, time_limit_hours: 72 }], warnings: [] };
+
+const PREVIEW: EntryImportPreviewDTO = {
+  import_id: ID,
+  total_rows: 12,
+  valid_rows: 9,
+  error_rows: 3,
+  warning_rows: 1,
+  issues: Array.from({ length: 25 }, (_unused, index) => ({ row_number: index + 2, column: "DATE", code: "DATE_INVALID", severity: "ERROR" as const })),
+  issues_total: 25,
+  headers: ["COMPANY_CODE", "DATE"],
+  sample_rows: [{ row_number: 2, cells: { COMPANY_CODE: "MDL", DATE: "2027-01-01" } }],
+  expires_at: "2026-12-23T10:30:00Z",
+  groups: [{ calendar: { id: CAL, name: "Kalender Kantor MDL" }, company: { id: CO, code: "MDL" }, item_count: 9, flow }],
+};
+
+const runStatus = (patch: Partial<ImportRunStatusDTO>): ImportRunStatusDTO => ({
+  import_id: ID, state: "active", progress: 40, total_rows: 10, failed_code: null, result: null, ...patch,
+});
+
+beforeEach(() => {
+  mocks.search.import_id = undefined;
+  mocks.config.isPending = false;
+  mocks.config.isError = false;
+  mocks.config.data = CONFIG;
+  mocks.preview.isPending = false;
+  mocks.preview.error = null;
+  mocks.preview.data = undefined;
+  mocks.execute.isPending = false;
+  mocks.execute.isError = false;
+  mocks.execute.error = null;
+  mocks.status.data = undefined;
+  mocks.status.error = null;
+  mocks.status.isError = false;
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+const csv = () => new File(["COMPANY_CODE,DATE\r\nMDL,2027-01-01\r\n"], "hari.csv", { type: "text/csv" });
+const chooseFile = () => fireEvent.change(screen.getByLabelText("Pilih berkas CSV"), { target: { files: [csv()] } });
+const typeReason = (value: string) => fireEvent.change(document.querySelector("textarea[name=reason]") as HTMLTextAreaElement, { target: { value } });
+
+describe("step 1: Unggah (C-AC77, C-AC83, C-AC86)", () => {
+  it("shows the rules from the config, the template button, and the field Alasan", () => {
+    render(<EntryImportWizard />);
+    expect(screen.getByText(/Kolom wajib: COMPANY_CODE, DATE/)).toBeTruthy();
+    expect(screen.queryByText(/CALENDAR_NAME,/)).toBeNull();
+    expect(screen.getByText(/Maksimal 256 KB dan 500 baris/)).toBeTruthy();
+    expect(screen.getByText("Unduh Templat CSV")).toBeTruthy();
+    expect(document.querySelector("textarea[name=reason]")).not.toBeNull();
+  });
+
+  it("shows a skeleton while the config loads and an alert when it fails", () => {
+    mocks.config.isPending = true;
+    const { rerender } = render(<EntryImportWizard />);
+    expect(screen.getByLabelText("Memuat aturan impor")).toBeTruthy();
+    mocks.config.isPending = false;
+    mocks.config.isError = true;
+    mocks.config.data = undefined;
+    rerender(<EntryImportWizard />);
+    expect(screen.getByText(/Aturan impor tidak dapat dimuat/)).toBeTruthy();
+  });
+
+  it("does not upload without a reason and shows the field error", async () => {
+    render(<EntryImportWizard />);
+    chooseFile();
+    fireEvent.click(screen.getByRole("button", { name: "Unggah Berkas" }));
+    await waitFor(() => expect(screen.getByText("Alasan wajib diisi")).toBeTruthy());
+    expect(mocks.preview.mutate).not.toHaveBeenCalled();
+  });
+
+  it("uploads the file with the trimmed reason", async () => {
+    render(<EntryImportWizard />);
+    chooseFile();
+    typeReason("  Libur 2027  ");
+    fireEvent.click(screen.getByRole("button", { name: "Unggah Berkas" }));
+    await waitFor(() => expect(mocks.preview.mutate).toHaveBeenCalledTimes(1));
+    const [variables] = mocks.preview.mutate.mock.calls[0] as [{ file: File; reason: string }];
+    expect(variables.reason).toBe("Libur 2027");
+    expect(variables.file.name).toBe("hari.csv");
+  });
+
+  it("shows Memproses… and disables the buttons while the upload runs (C-AC86)", () => {
+    mocks.preview.isPending = true;
+    render(<EntryImportWizard />);
+    const busy = screen.getByRole("button", { name: "Memproses…" });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Pilih Berkas" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it.each([
+    [new ApiClientError(400, "x", { code: "IMPORT_HEADER_INVALID" }), /Judul kolom tidak sesuai templat/],
+    [new ApiClientError(413, "Berkas melebihi batas ukuran", { code: "PAYLOAD_TOO_LARGE" }), /Berkas melebihi batas ukuran/],
+    [new ApiClientError(429, "Too many requests"), /Terlalu banyak permintaan impor/],
+  ])("shows the message of the upload error %#", (error, text) => {
+    mocks.preview.error = error;
+    render(<EntryImportWizard />);
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+});
+
+describe("step 2: Pratinjau (C-AC69, C-AC76, C-AC77, C-AC78)", () => {
+  beforeEach(() => {
+    mocks.preview.data = PREVIEW;
+  });
+
+  it("shows the counts, one card for each calendar with its flow, the sample, and the issue table paged by 20", () => {
+    render(<EntryImportWizard />);
+    expect(screen.getByRole("group", { name: "Ringkasan pratinjau" }).textContent).toContain("12");
+    expect(screen.getByText("Kalender Kantor MDL")).toBeTruthy();
+    expect(screen.getByText(/MDL · 9 hari/)).toBeTruthy();
+    expect(screen.getByText(/Langkah 1/)).toBeTruthy();
+    expect(screen.getByText("Sampel baris valid (1)")).toBeTruthy();
+    // 25 issues, 20 rows on page 1.
+    expect(screen.getAllByText("Tanggal tidak valid. Tulis dengan format YYYY-MM-DD.")).toHaveLength(20);
+  });
+
+  it("enables Jalankan Impor with valid rows and disables it with none", () => {
+    const { rerender } = render(<EntryImportWizard />);
+    expect((screen.getByRole("button", { name: "Jalankan Impor" }) as HTMLButtonElement).disabled).toBe(false);
+    mocks.preview.data = { ...PREVIEW, valid_rows: 0, groups: [] };
+    rerender(<EntryImportWizard />);
+    expect((screen.getByRole("button", { name: "Jalankan Impor" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Unggah Ulang resets the upload and the URL", () => {
+    render(<EntryImportWizard />);
+    fireEvent.click(screen.getByRole("button", { name: "Unggah Ulang" }));
+    expect(mocks.preview.reset).toHaveBeenCalled();
+    expect(mocks.navigate).toHaveBeenCalledWith({ search: {}, replace: true });
+  });
+
+  it("a reload during step 2 shows step 1: the preview is not stored (C-AC86)", () => {
+    mocks.preview.data = undefined;
+    render(<EntryImportWizard />);
+    expect(screen.getByRole("button", { name: "Unggah Berkas" })).toBeTruthy();
+  });
+});
+
+describe("step 3: Jalankan (C-AC82, C-AC86)", () => {
+  it("a reload with import_id shows the bar before the first status answer", () => {
+    mocks.search.import_id = ID;
+    render(<EntryImportWizard />);
+    expect(screen.getByText("Menunggu status impor…")).toBeTruthy();
+  });
+
+  it("shows the bar with the processed line while the run is active", () => {
+    mocks.search.import_id = ID;
+    mocks.status.data = runStatus({ state: "active", progress: 40, total_rows: 10 });
+    render(<EntryImportWizard />);
+    expect(screen.getByText("Diproses 4 dari 10 baris.")).toBeTruthy();
+  });
+
+  it("an unknown import_id (404) returns to step 1", async () => {
+    mocks.search.import_id = ID;
+    mocks.status.error = new ApiClientError(404, "Tidak ditemukan");
+    mocks.status.isError = true;
+    render(<EntryImportWizard />);
+    await waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ search: {}, replace: true }));
+    expect(screen.queryByText(/Status impor tidak dapat dimuat/)).toBeNull();
+  });
+
+  it("another status error shows the alert with Periksa Status that retries", () => {
+    mocks.search.import_id = ID;
+    mocks.status.error = new ApiClientError(502, "Bad gateway");
+    mocks.status.isError = true;
+    render(<EntryImportWizard />);
+    fireEvent.click(screen.getByRole("button", { name: "Periksa Status" }));
+    expect(mocks.status.refetch).toHaveBeenCalled();
+  });
+});

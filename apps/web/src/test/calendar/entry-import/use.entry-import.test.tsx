@@ -18,14 +18,8 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { CALENDAR_KEY } from "@/features/calendar/calendar.queries";
 import * as entryImportService from "@/features/calendar/entry-import.service";
-import {
-  entryImportErrorMessage,
-  useActionEntryImportExecute,
-  useEntryImportStatus,
-  useFormEntryImportPreview,
-} from "@/features/calendar/use.entry-import";
+import { useActionEntryImportExecute, useEntryImportStatus, useFormEntryImportPreview } from "@/features/calendar/use.entry-import";
 import { ApiClientError } from "@/lib/api-error";
-import { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -75,12 +69,6 @@ describe("entry import hooks (C-AC76, C-AC80, C-AC81, C-AC86)", () => {
     });
     expect(vi.mocked(entryImportService.execute).mock.calls).toEqual([[ID]]);
     await waitFor(() => expect(result.current.error).toMatchObject({ status: 409 }));
-  });
-
-  it("maps the 429 to the import text and keeps the message of the other errors", () => {
-    expect(entryImportErrorMessage(new ApiClientError(429, "Too many requests"))).toBe(IMPORT_RATE_LIMIT_MESSAGE);
-    expect(entryImportErrorMessage(new ApiClientError(413, "Berkas melebihi batas ukuran"))).toBe("Berkas melebihi batas ukuran");
-    expect(entryImportErrorMessage(new Error("boom"))).toBeNull();
   });
 
   it("the status hook does not call the service without an import_id", () => {

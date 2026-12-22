@@ -1,19 +1,12 @@
 import { useEffect, useRef } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { ApiClientError } from "@/lib/api-error";
+import type { ApiClientError } from "@/lib/api-error";
 import type { EntryImportPreviewDTO, ImportEnqueuedDTO } from "@/lib/contract-types";
-import { IMPORT_RATE_LIMIT_MESSAGE } from "@/components/import/import-messages";
 import { PERMISSIONS } from "@/shared/permissions";
 import { CALENDAR_KEY } from "./calendar.queries";
 import { entryImportQueries } from "./entry-import.queries";
 import * as entryImportService from "./entry-import.service";
-
-/** The text of a failed upload or execute: the 429 gets the import text (the limiter answers in English). */
-export const entryImportErrorMessage = (error: unknown): string | null => {
-    if (!(error instanceof ApiClientError)) return null;
-    return error.status === 429 ? IMPORT_RATE_LIMIT_MESSAGE : error.message;
-};
 
 function useCanManage(): boolean {
     return usePermissions().has(PERMISSIONS.calendar.manage);
