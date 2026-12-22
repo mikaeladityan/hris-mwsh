@@ -168,6 +168,21 @@ func (q *Queries) DeleteAccountCompanies(ctx context.Context, accountID string) 
 	return err
 }
 
+const deleteAccountCompaniesIn = `-- name: DeleteAccountCompaniesIn :exec
+DELETE FROM account_companies WHERE account_id = $1 AND company_id = ANY($2::text[])
+`
+
+type DeleteAccountCompaniesInParams struct {
+	AccountID  string
+	CompanyIds []string
+}
+
+// Removes only the links inside the actor scope (ADR 0035 §5). A link outside it stays.
+func (q *Queries) DeleteAccountCompaniesIn(ctx context.Context, arg DeleteAccountCompaniesInParams) error {
+	_, err := q.db.Exec(ctx, deleteAccountCompaniesIn, arg.AccountID, arg.CompanyIds)
+	return err
+}
+
 const deleteDivision = `-- name: DeleteDivision :execrows
 DELETE FROM divisions WHERE id = $1
 `

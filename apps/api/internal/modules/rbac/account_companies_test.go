@@ -2,6 +2,8 @@ package rbac_test
 
 import (
 	"context"
+	"slices"
+	"sort"
 	"testing"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
@@ -39,6 +41,10 @@ func (e *env) company(code, name string, active bool) string {
 func newCompanySetup(t *testing.T) *companySetup {
 	t.Helper()
 	s := &companySetup{accountSetup: newAccountSetup(t)}
+	// The default actor holds the all-companies key (ADR 0035 §3), so it sees and sets every company.
+	// A scoped actor comes from scopedActor.
+	mustExec(t, s.e.pool, `UPDATE roles SET permissions = permissions || ARRAY['company:access:all'] WHERE id = $1`, s.actorRoleID)
+	s.assign = s.e.token(s.actorID, []string{platformrbac.SystemAccountAssign, platformrbac.CompanyAccessAll}, false)
 	s.targetID = s.target(s.plain.RoleID)
 	s.x = s.e.company("T12X", "Company X", true)
 	s.y = s.e.company("T12Y", "Company Y", true)
@@ -226,5 +232,151 @@ func TestAccountListShowsCompanyAccess(t *testing.T) {
 	}
 	if seen != 2 {
 		t.Fatalf("seen %d of 2 accounts", seen)
+	}
+}
+
+// scopedActor creates an account that holds system:account:assign and activity_log:read (so it holds
+// every key of the plain target) and no all-companies key. Its company list is the given ids.
+func (s *companySetup) scopedActor(companyIDs ...string) (token, id string) {
+	s.counter++
+	n := itoa(int64(s.counter))
+	role := s.e.fixture("scoped"+n, fixtureOptions{perms: []string{platformrbac.SystemAccountAssign, platformrbac.ActivityLogRead}})
+	id = s.e.account("scoped"+n+"@test.local", "ACTIVE", role.RoleID, "Scoped")
+	for _, c := range companyIDs {
+		mustExec(s.e.t, s.e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, id, c)
+	}
+	return s.e.token(id, []string{platformrbac.SystemAccountAssign}, false), id
+}
+
+func (s *companySetup) link(accountID string, companyIDs ...string) {
+	for _, c := range companyIDs {
+		mustExec(s.e.t, s.e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, accountID, c)
+	}
+}
+
+func (s *companySetup) linked(accountID string) []string {
+	s.e.t.Helper()
+	rows, err := s.e.pool.Query(context.Background(), `SELECT company_id FROM account_companies WHERE account_id = $1`, accountID)
+	if err != nil {
+		s.e.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			s.e.t.Fatal(err)
+		}
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func sameIDs(got []string, want ...string) bool {
+	want = append([]string(nil), want...)
+	sort.Strings(want)
+	return slices.Equal(got, want)
+}
+
+// T12-F1 (1): S2-F2. A non-system actor manages an account only when it holds every key of the account.
+func TestAccountCompaniesRefuseATargetWithKeysTheActorLacks(t *testing.T) {
+	s := newCompanySetup(t)
+	rich := s.target(s.rich.RoleID) // activity_log:read + master:user:read; the actor lacks the second
+	path := accountBase + "/" + rich + "/companies"
+	wantError(t, s.e.do("GET", path, s.assign, nil), 403, "ForbiddenError", "FORBIDDEN")
+	rec := s.e.do("PUT", path, s.assign, map[string]any{"company_ids": []string{s.x}, "idempotency_key": keyA})
+	wantError(t, rec, 403, "ForbiddenError", "FORBIDDEN")
+	if got := s.linked(rich); len(got) != 0 {
+		t.Fatalf("a refused PUT stored %v", got)
+	}
+	// A system account still passes.
+	wantStatus(t, s.e.do("GET", path, s.e.superToken, nil), 200)
+}
+
+// T12-F1 (2a): ADR 0035 §5. A company outside the actor scope answers 404 and nothing is written.
+func TestAccountCompaniesPutOutsideTheActorScopeIs404(t *testing.T) {
+	s := newCompanySetup(t)
+	token, _ := s.scopedActor(s.x)
+	rec := s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.y}, "idempotency_key": keyA})
+	wantError(t, rec, 404, "NotFoundError", "NOT_FOUND")
+	rec = s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.x, s.y}, "idempotency_key": keyB})
+	wantError(t, rec, 404, "NotFoundError", "NOT_FOUND")
+	if got := s.linked(s.targetID); len(got) != 0 {
+		t.Fatalf("a refused PUT stored %v", got)
+	}
+	// An id inside the scope works.
+	wantStatus(t, s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.x}, "idempotency_key": keyC}), 200)
+	if got := s.linked(s.targetID); !sameIDs(got, s.x) {
+		t.Fatalf("linked = %v", got)
+	}
+}
+
+// T12-F1 (2b): the PUT replaces only the links inside the actor scope.
+func TestAccountCompaniesPutKeepsLinksOutsideTheActorScope(t *testing.T) {
+	s := newCompanySetup(t)
+	token, _ := s.scopedActor(s.x)
+	s.link(s.targetID, s.x, s.y)
+	rec := s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{}, "idempotency_key": keyA})
+	wantStatus(t, rec, 200)
+	var got contract.ResponseRbacAccountCompanies
+	strictData(t, rec, &got)
+	if len(got.CompanyIds) != 0 {
+		t.Fatalf("the reply shows a company outside the scope: %+v", got)
+	}
+	if linked := s.linked(s.targetID); !sameIDs(linked, s.y) {
+		t.Fatalf("linked = %v, want only %s", linked, s.y)
+	}
+
+	// Adding a company inside the scope keeps the outside link too.
+	wantStatus(t, s.e.do("PUT", s.path(), token, map[string]any{"company_ids": []string{s.x}, "idempotency_key": keyB}), 200)
+	if linked := s.linked(s.targetID); !sameIDs(linked, s.x, s.y) {
+		t.Fatalf("linked = %v", linked)
+	}
+}
+
+// T12-F1 (2c): GET lists only the companies inside the actor scope.
+func TestAccountCompaniesGetListsOnlyTheActorScope(t *testing.T) {
+	s := newCompanySetup(t)
+	token, _ := s.scopedActor(s.x)
+	s.link(s.targetID, s.x, s.y)
+	rec := s.e.do("GET", s.path(), token, nil)
+	wantStatus(t, rec, 200)
+	var got contract.ResponseRbacAccountCompanies
+	strictData(t, rec, &got)
+	if len(got.CompanyIds) != 1 || got.CompanyIds[0] != s.x {
+		t.Fatalf("company_ids = %v", got.CompanyIds)
+	}
+	for _, c := range got.Companies {
+		if c.Id != s.x {
+			t.Fatalf("a company outside the scope is listed: %+v", c)
+		}
+	}
+	if len(got.Companies) != 1 {
+		t.Fatalf("companies = %+v", got.Companies)
+	}
+}
+
+// T12-F1 (2): an actor cannot widen its own list beyond its scope.
+func TestAccountCompaniesActorCannotWidenItsOwnList(t *testing.T) {
+	s := newCompanySetup(t)
+	token, id := s.scopedActor(s.x)
+	own := accountBase + "/" + id + "/companies"
+	wantStatus(t, s.e.do("PUT", own, token, map[string]any{"company_ids": []string{s.x}, "idempotency_key": keyA}), 200)
+	rec := s.e.do("PUT", own, token, map[string]any{"company_ids": []string{s.x, s.y}, "idempotency_key": keyB})
+	wantError(t, rec, 404, "NotFoundError", "NOT_FOUND")
+	if got := s.linked(id); !sameIDs(got, s.x) {
+		t.Fatalf("own list = %v", got)
+	}
+}
+
+// T12-F1 (2d): the all-companies key keeps the full behavior.
+func TestAccountCompaniesAllKeyActorSetsAnyCompany(t *testing.T) {
+	s := newCompanySetup(t)
+	s.link(s.targetID, s.x)
+	rec := s.e.do("PUT", s.path(), s.assign, map[string]any{"company_ids": []string{s.y}, "idempotency_key": keyA})
+	wantStatus(t, rec, 200)
+	if got := s.linked(s.targetID); !sameIDs(got, s.y) {
+		t.Fatalf("linked = %v", got)
 	}
 }

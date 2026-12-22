@@ -52,7 +52,11 @@ func (h handler) assignAccountRole(w http.ResponseWriter, r *http.Request) error
 }
 
 func (h handler) getAccountCompanies(w http.ResponseWriter, r *http.Request) error {
-	out, err := h.svc.GetAccountCompanies(r.Context(), r.PathValue("id"))
+	user, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
+	out, err := h.svc.GetAccountCompanies(r.Context(), user, r.PathValue("id"))
 	if err != nil {
 		return err
 	}
@@ -72,7 +76,7 @@ func (h handler) replaceAccountCompanies(w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		return err
 	}
-	out, replayed, err := h.svc.ReplaceAccountCompanies(r.Context(), user.ID, r.PathValue("id"), body.CompanyIDs, body.IdempotencyKey)
+	out, replayed, err := h.svc.ReplaceAccountCompanies(r.Context(), user, r.PathValue("id"), body.CompanyIDs, body.IdempotencyKey)
 	if err != nil {
 		return err
 	}

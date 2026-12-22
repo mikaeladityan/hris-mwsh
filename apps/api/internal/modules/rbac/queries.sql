@@ -346,6 +346,10 @@ SELECT id, active FROM companies WHERE id = ANY(@ids::text[]);
 -- name: DeleteAccountCompanies :exec
 DELETE FROM account_companies WHERE account_id = $1;
 
+-- name: DeleteAccountCompaniesIn :exec
+-- Removes only the links inside the actor scope (ADR 0035 §5). A link outside it stays.
+DELETE FROM account_companies WHERE account_id = @account_id AND company_id = ANY(@company_ids::text[]);
+
 -- name: InsertAccountCompanies :exec
 INSERT INTO account_companies (account_id, company_id)
 SELECT @account_id::text, unnest(@company_ids::text[]);
