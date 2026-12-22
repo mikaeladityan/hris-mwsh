@@ -86,13 +86,13 @@ type Detail struct {
 // reviewKeys are the three keys that open the step routes (api.md endpoints 7 and 8).
 var reviewKeys = []string{rbac.PrivacyNoticeReviewSecurity, rbac.PrivacyNoticeReviewLegal, rbac.PrivacyNoticeApprove}
 
-// heldReviewKeys returns the review keys that the user holds. It is never nil, so the SQL array is never NULL.
+// heldReviewKeys returns the keys that the user may use on a step: every key of the token, because the escalation
+// key of a step is any key of the workflow in Settings, not only a review key (BR4, mayDecide). A system account
+// passes every key, so it also gets the three review keys. It is never nil, so the SQL array is never NULL.
 func heldReviewKeys(user auth.User) []string {
-	held := []string{}
-	for _, key := range reviewKeys {
-		if rbac.HasPerm(user, key) {
-			held = append(held, key)
-		}
+	held := append([]string{}, user.Perms...)
+	if user.IsSystem {
+		held = append(held, reviewKeys...)
 	}
 	return held
 }
