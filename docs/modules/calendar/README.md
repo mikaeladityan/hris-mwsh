@@ -141,6 +141,7 @@ Keys follow `docs/modules/rbac/README.md` levels (L243). The key names are a pro
 | Master data administrator | Manage the list `day_type` | `master-data:manage` (existing) | As Settings | planned |
 | Settings maker, checker | Change the workflow version of `calendar.change_approval` | `settings:manage`, `settings:approve` (existing) | As Settings | planned |
 | Calendar maker (HR) | Also press "Sinkronkan" and upload the SKB CSV (BR24, BR31) | `calendar:manage` | The run is global; the requests it creates go to the calendars of the actor's companies only (BR25) | planned |
+| Calendar maker (HR) | Also download the CSV templates, preview a CSV of entries, and submit it as change requests (BR40–BR53) | `calendar:manage` (no new key: the import is a bulk form of the submit of BR4) | Only rows of companies in the actor's access list (BR41) | planned |
 | Worker (River) | Run the weekly sync and the manual sync, expire requests, escalate steps | n/a | n/a | planned |
 | Feature module (code) | Read the day entries of a date for a location and employee type | none (in-process reader) | n/a | planned |
 
@@ -158,6 +159,7 @@ In scope:
 - A list screen of calendars and a month view, a change request form, an approval list (design decides the screens).
 
 - Holiday source (user 2026-12-22): the snapshot, the weekly sync, the manual "Sinkronkan", the CSV fallback, the override beside the source value, the half day, the kill switch, and the failure state (BR23–BR33).
+- CSV import of entries (user 2026-12-23): extra holidays, special work days, and half days per company, calendar, or location. The import creates change requests, never entries (BR40–BR53). The source CSV (BR31) gets the same CSV reader and a template download (BR51).
 
 Out of scope: see Problem and impact → Non-goals.
 
@@ -213,6 +215,26 @@ Delta 2026-12-22 (user requirement "Indonesian holiday API with overrides", with
 | BR37 | Atomic promotion. A run fetches all its years first and checks all of them (BR30). Only then, in one transaction, it stores the days and the covered years, sets SUCCEEDED, and reconciles (BR34). The current snapshot of a year is the one of the latest SUCCEEDED run that covers the year. A run that fails at any year, any check, or any step of the transaction stores no day and changes nothing that a reader or a screen sees; the earlier snapshot stays active. The CSV upload follows the same transaction for the years of the file. The promotion of the snapshot, the supersede of the old pending SYNC request of each calendar (BR34), and the creation of the replacement request commit together or roll back together, for the worker run and for the CSV upload. If any part fails, the old snapshot and the old pending request stay unchanged and no new request exists. | Design review c1-F4, c2-F2; BR24 | job + service (`db.InTx`) | planned |
 | BR38 | Item fields per action. ADD needs `entry_date`, `effect`, `day_type_id`, `name` (times by BR28, employee types optional) and has no `entry_id`. CHANGE needs `entry_id` and at least one of `effect` (with its times), `day_type_id`, `name`, `employee_type_ids`; it has no `entry_date`; an omitted field keeps the value of the entry. MOVE needs `entry_id` and `entry_date` and nothing else: it keeps every attribute except the date. REMOVE needs `entry_id` and nothing else. A field that the action forbids answers 422. | Design review c2-F1; BR26, BR28 | schema + service | planned |
 | BR39 | Expiry. The expiry is one conditional `UPDATE` of the request from PENDING to EXPIRED. The final approval is one conditional `UPDATE` from PENDING to APPROVED. Both take the locks in the same order: first the calendar lock, then the request row, then the step rows. So one of them wins and the other finds 0 rows (approval answers 409 `CHANGE_EXPIRED`). The final approval, after it holds both locks, checks again every date that an item touches against the most advanced local date of the active locations of the company (BR8; each location uses its own time zone). If any date has begun, the approval does not apply anything: in the same transaction it sets the request EXPIRED and the open steps EXPIRED, commits that expiry, and answers 409 `CHANGE_EXPIRED`. An approval that finds the request not PENDING after it holds the locks answers by the status it finds: 409 `CHANGE_EXPIRED` for EXPIRED, 409 `CHANGE_SUPERSEDED` for SUPERSEDED, and 409 `NOT_PENDING` for APPROVED, REJECTED, or CANCELLED; it changes nothing. A request expires as a whole when any date that an item touches has begun at a location of the company (the old date and the new date of a MOVE, the date of an ADD, CHANGE, or REMOVE entry). A part of the items is never applied, because the approvers decided on the whole set. The expiry job selects as candidates the PENDING requests whose earliest touched date may have begun in some zone, then re-checks the dates under the calendar lock and the request row lock; it expires the request only when a touched date has begun, and otherwise changes nothing and leaves the request PENDING. At expiry the open steps become EXPIRED with no decider; the maker (BR36 for SYNC) is notified. | Design review c3-F2; BR8, BR9 | service + job | planned |
+
+Delta 2026-12-23 (user requirement: "CSV import for every module that can use it; a queue when it is heavy; a loader in the frontend; a template download"). BR40–BR53 and AC69–AC86 are new. They extend BR4 (every entry change is an item of an approved request) and reuse the submit of BR4–BR10, BR17–BR22 without change. The shared CSV platform is `feature/csv-import-platform` (`platform/csvimport` and `apps/web/src/components/import/`). Status of the platform design: not merged, see [Platform dependency](#platform-dependency).
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR40 | HR uploads a CSV of days. The import turns the valid rows into ADD items of change requests. It writes no entry and no request item of another action. Each request is a manual request: origin MANUAL, the uploader is the maker, and BR4 to BR10, BR17, BR18, and BR22 apply without change. The import adds no approval path and no permission key. | User 2026-12-23; BR4 | service | planned |
+| BR41 | A row names `COMPANY_CODE` (required, a company in the access list of the actor) and the target calendar. The target is `CALENDAR_NAME` (an active calendar of the company), or `LOCATION_CODE` (a location of the company: the calendar of its assignment on `DATE`, else the default calendar, as BR12), or neither (the default calendar of the company). When both are given, they must resolve to the same calendar. A company that is unknown or outside the access list gives the same row error `COMPANY_NOT_FOUND` (ADR 0035). A `LOCATION_CODE` row whose calendar serves more than one location gets the warning `LOCATION_SHARED_CALENDAR` with the number of locations; a warning does not block. A calendar holds days for all of its locations. A day for one location only needs a calendar that only that location uses. | User 2026-12-23 ("per company or location"); BR11, BR12, BR16 | service | planned |
+| BR42 | One import makes one change request for each target calendar. The request holds the rows of that calendar as ADD items, in file order. All requests of one import commit in one transaction or none commits. The service takes the calendar locks in ascending calendar id. | User 2026-12-23 ("one change request with many items"); BR9 | service (`db.InTx`) | planned |
+| BR43 | A row follows the item rules of BR38 for ADD: `DATE` (YYYY-MM-DD), `EFFECT` (OFF, WORK, or HALF), `DAY_TYPE_CODE` (an active item of the list `day_type`), `NAME` (1 to 100 characters), `WORK_FROM` and `WORK_UNTIL` (HH:MM, only for HALF, BR28), and `EMPLOYEE_TYPE_CODES` (items of `employee_type`, separated by `\|`; empty means every type). The date must not have begun at any active location of the company (BR8). The row must not repeat a calendar, a date, and an overlapping employee-type scope of an earlier row (`DUPLICATE_IN_FILE`), and must not conflict with a live entry (`ENTRY_EXISTS`, BR10). The preview and the execute use one validation function that the manual submit also uses (DRY). | User 2026-12-23; BR8, BR10, BR28, BR38 | service | planned |
+| BR44 | The execute needs a preview with no row error. A file with one error row stores nothing and shows the errors. HR fixes the file and uploads it again. The approvers decide on the whole file, so the import never skips a row by itself. | Guessing: same reason as BR39 (whole set). Open question Q-IMP2 | service | planned |
+| BR45 | Limits are Settings parameters, with seeds. `calendar.import.max_rows` (seed 500, range 1 to 2,000): data rows in one file. `calendar.import.max_items` (seed 100, range 1 to 100): ADD items in one request; the ceiling is BR22 and the check of `calendar_change_items.seq`. `calendar.import.max_file_kib` (seed 256, range 16 to 2,048): file size. A file over the size or the row cap answers 413 before any row check. A calendar group over `max_items` gets the group error `ITEM_LIMIT` and blocks the execute (BR44). A change of a value needs no code change. | User 2026-12-23 ("item cap from Settings"); no hardcode (BR21) | Settings + service | planned |
+| BR46 | The execute takes one `reason` (1 to 500) for all requests of the import. Each request freezes the effective workflow of its company at the execute (BR6). A company with no step gives 422 `NO_APPROVAL_FLOW` and nothing is stored. The preview shows the steps and the warning `NO_ACTIVE_HOLDER` for each group, as the calendar page does. | BR6, BR19 | service | planned |
+| BR47 | The preview stores the parsed rows in the platform preview cache. The cache holds the actor id and has a time to live. Another account, or an expired id, gets 404. The file itself is not stored. The execute reads the cache, then checks every row again against the current state (BR8, BR10, BR43). A row that no longer passes (a date began, an entry was added, a calendar was deactivated) answers 409 `IMPORT_STALE` with the row numbers, and nothing is stored. | S05; import-pipeline (preview cache) | service | planned |
+| BR48 | The execute is safe to repeat. The key of each request is a UUID v5 of the `import_id` and the calendar id, stored in `calendar_requests` (S11; BR19). The same `import_id` and the same body return the first requests. The same `import_id` with another `reason` answers 409 `IDEMPOTENCY_KEY_REUSED`. Two parallel executes of one `import_id` wait on the idempotency lock of the first key; one set of requests exists. | S11, D13, L455 | DB unique + service | planned |
+| BR49 | The import runs in the request, in two calls: preview (parse, check, cache) and execute (create the requests). No River job is used. The reason: the work is light and the caps bound it. At most 2,000 rows, about 8 queries for the batched checks (companies, calendars, locations, day types, employee types, live entries by calendar and date range, workflows, holders), and at most 20 request inserts in one transaction (2,000 rows at 100 items). A plan task proves it with a test at the maximum caps and a request timeout budget of 5 seconds. If the proof fails, the import moves to a River job (Q-IMP1). The screen shows a loader while a call runs. | User 2026-12-23 ("queue if heavy"; sync only when the cap proves it); J01 | service + test | planned |
+| BR50 | The template is a CSV from the API: UTF-8 BOM, CRLF, a header row, and one example row that starts with `#` (the reader skips it). The header list is one ordered list in the API; the web keeps no copy (H01). The template download is next to the upload control. A template uploaded without a change has no data row and answers 400 `IMPORT_NO_DATA`. | User 2026-12-23; import-pipeline | service | planned |
+| BR51 | The source CSV (BR31) uses the same platform CSV reader (BOM, separator, header check, formula check, row errors) and gets a template download. Its columns (`DATE`, `KIND`, `NAME`), its endpoint, its 64 KiB cap, and its one atomic transaction (BR37) do not change. The two imports share the platform code and the web components. They share no column list, no mapper, and no template file, because their columns and their effect differ: the source CSV feeds the snapshot, and the entry import feeds change requests. The header match ignores case, so the locked lower-case names still work. | User 2026-12-23; DRY (`AGENTS.md` → Coding guidelines 3) | platform + service | planned |
+| BR52 | The import routes need `calendar:manage`; `calendar:read` alone answers 403. Each created request writes the activity log line of BR20 in the same transaction, with the calendar name, the item count, and `via = import`; no cell of the file goes into the log. | S01, S02; BR20 | service | planned |
+| BR53 | Each created request notifies the holders of its first step (BR17). The preview and execute routes are rate limited (S15) and have a body limit (S06). A cell that starts with `=`, `+`, `-`, `@`, a tab, or a carriage return is a row error `FORMULA_CELL` in the platform reader (S06). | BR17; S06, S15 | platform + middleware | planned |
+
 ## Acceptance criteria
 
 QA runs each row as a black-box case; the automated test covers it as well.
@@ -293,7 +315,30 @@ Delta 2026-12-22 (user requirement, source "user 2026-12-22"). AC34–AC53 are n
 | AC65 | BR39 | Given a pending request with items on 2027-03-11 and 2027-03-20, and 2027-03-11 begins, when the expiry job runs, then the whole request is EXPIRED, its open steps are EXPIRED with no decider, and nothing is applied; given a candidate whose dates have not begun in the zones of its company (the candidate filter is wider than the check), when the job runs, then the request and its steps stay unchanged and PENDING. | `/calendar/changes/$id` | job test |
 | AC66 | BR39 | Given the final approval and the expiry run in parallel on one request, when both commit, then one wins: the request is APPROVED or EXPIRED, never both. When the job wins, the approval takes the locks, finds the request EXPIRED, changes nothing, and answers 409 `CHANGE_EXPIRED`; when the approval wins, the job finds the request no longer PENDING. The job that loses finds the request no longer PENDING and changes nothing; both take the calendar lock, then the request row, in that order. | - | concurrency test |
 
-QA scope: report needed: black box AC1–AC68, white box BR1–BR39. `feature-plan` copies this line into `Execution Context`.
+Delta 2026-12-23 (user requirement, CSV import). AC69–AC86 are new.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC69 | BR40, BR42 | Given a valid file with 3 rows for calendar K1 and 2 rows for calendar K2, when HR previews and executes it, then exactly 2 PENDING requests exist with 3 and 2 ADD items, the maker is the uploader, no entry exists yet, and the reader answers as before. | `/calendar/changes/import` | test |
+| AC70 | BR41 | Given location L uses K1 from 2027-01-01, when a row names `LOCATION_CODE` L and a date after it, then the target is K1; given a row with `CALENDAR_NAME` K2 and `LOCATION_CODE` L, then the row error is `TARGET_MISMATCH`; given a row with neither and a company with no default calendar, then the row error is `NO_CALENDAR`; given a row with neither and a default calendar, then the target is the default calendar. | `/calendar/changes/import` | test |
+| AC71 | BR41 | Given an actor whose access list lacks company B, when a row names the code of B, and another row names an unknown code, then both rows show the same error `COMPANY_NOT_FOUND` and the same message. | `/calendar/changes/import` | test |
+| AC72 | BR41 | Given a `LOCATION_CODE` row whose calendar serves 3 locations, when HR previews, then the row shows the warning `LOCATION_SHARED_CALENDAR` with the number 3, the error count is 0, and the execute is allowed. | `/calendar/changes/import` | test |
+| AC73 | BR43 | Given rows with HALF and no time, OFF with a time, WORK with a time, and work-from 13:00 with work-until 12:00, when HR previews, then each row has its error (`TIME_REQUIRED`, `TIME_NOT_ALLOWED`, `TIME_ORDER`) with its row number. | `/calendar/changes/import` | test |
+| AC74 | BR43 | Given the time zone case of AC13 (a Bali and a Jakarta location, 2026-12-25 begun in Bali), when a row has the date 2026-12-25, then the row error is `DATE_BEGUN`. | `/calendar/changes/import` | test |
+| AC75 | BR43 | Given two rows with the same calendar, date, and scope, a row on a date where a live entry has the same scope, and a row for a type-specific scope on a date where a live entry holds all types, when HR previews, then the errors are `DUPLICATE_IN_FILE`, `ENTRY_EXISTS`, and `ENTRY_EXISTS`. | `/calendar/changes/import` | test |
+| AC76 | BR44 | Given a file of 10 rows with 1 error row, when HR previews, then the answer is 201 with `error_count` 1; when the execute is called, then 422 `IMPORT_HAS_ERRORS` and no request exists; the screen disables "Ajukan" while `error_count` is above 0. | `/calendar/changes/import` | test |
+| AC77 | BR45 | Given `calendar.import.max_rows` is 500, when a file has 501 data rows, or is larger than `calendar.import.max_file_kib`, then 413 and no row check ran; given `max_items` is 100 and a calendar has 101 rows, then the group has `ITEM_LIMIT` and the execute is refused; given HR changes a value in Settings, then the next call uses it with no deploy. | `/calendar/changes/import` | test |
+| AC78 | BR46 | Given company A has a workflow and company B has none, when one file holds rows of both and the execute runs, then 422 `NO_APPROVAL_FLOW` and no request exists for A either; the preview showed the steps of each group. | `/calendar/changes/import` | test |
+| AC79 | BR47 | Given a good preview, when the date of a row begins, or another request applies an entry on a row date, before the execute, then the execute answers 409 `IMPORT_STALE` with the row numbers and nothing is stored. | `/calendar/changes/import` | test |
+| AC80 | BR47 | Given an `import_id` of another account, or an expired one, when a call reads or executes it, then 404 and no body about the file. | - | test |
+| AC81 | BR48 | Given an executed import, when the same `import_id` and `reason` run again (one after the other, and two in parallel), then one set of requests exists and the answer lists the same request ids; given another `reason`, then 409 `IDEMPOTENCY_KEY_REUSED`. | `/calendar/changes/import` | test + concurrency test |
+| AC82 | BR49 | Given the caps at their maximum (2,000 rows, 20 calendars of 100 rows), when the preview and the execute run on the test database, then each call ends inside the 5-second budget of the plan. | - | test |
+| AC83 | BR50 | Given the template download, when it is read, then it has the BOM, CRLF, the header list of the API, and one `#` example row; given the file is uploaded as it is, then 400 `IMPORT_NO_DATA`. | `/calendar/changes/import` | test |
+| AC84 | BR51 | Given the source CSV upload, when the file has a BOM, semicolons, lower-case headers, or a cell `=1+1`, then the first three are accepted and the formula cell gives 422 with its line; given the template of the source CSV is downloaded, then it has the headers `DATE`, `KIND`, `NAME`; the 64 KiB cap and the single transaction of BR37 do not change (AC49, AC67). | `/calendar/source` | test |
+| AC85 | BR52, BR53 | Given an actor with `calendar:read` only, when it calls the template, preview, or execute route, then 403; with no session, 401; given an execute that creates 2 requests, then 2 activity log lines exist in the same transaction with no cell of the file, and the holders of step 1 of each request get one notification. | - | test |
+| AC86 | BR49, BR50 | Given the import page, when a call is pending, then a loader shows and the buttons are disabled; given the result, then each request shows its calendar, its item count, and a link to its page; given a 413, 400, or 429, then the page shows the message of its error code. | `/calendar/changes/import` | UI test |
+
+QA scope: report needed: black box AC1–AC86, white box BR1–BR53. `feature-plan` copies this line into `Execution Context`.
 
 ## Abuse cases
 
@@ -313,6 +358,10 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | AB10 | Sync flood | A client presses "Sinkronkan" in a loop | One active run; the next answers 409; the endpoint is rate limited | S15, BR33 | AC51 | planned |
 | AB11 | Oversized or malformed file | An upload of a huge CSV or one with a formula or a bad date | 413 or 422; nothing stored | S06, BR31 | AC49 | planned |
 | AB12 | Override wiped by a sync | A sync tries to re-add a day that HR cancelled | No item is created; the entry stays | BR27 | AC40, AC42 | planned |
+| AB13 | Formula in a cell | A name cell starts with `=` or `@` and a later export opens in a spreadsheet | The platform reader refuses the row (`FORMULA_CELL`); nothing is cached for execute | S06, BR53 | AC84 | planned |
+| AB14 | Cross-company import | A row names a company outside the access list, or probes codes to learn which exist | The same error for unknown and out of scope; no request for that company | S05, BR41 | AC71 | planned |
+| AB15 | Replay or stale execute | The execute is sent twice, or after the state changed | One set of requests, or 409 `IMPORT_STALE`; nothing partial | S11, BR47, BR48 | AC79, AC81 | planned |
+| AB16 | Oversized or huge-row file | A file with millions of rows, a giant line, or a file that is not CSV | 413 or 400 before any row check; the preview cache holds only valid-size data | S06, BR45 | AC77 | planned |
 
 ## SOP decisions
 
@@ -328,6 +377,10 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | S21, S23 | The source host is process configuration; the client reuses the pattern of `platform/push` | BR30 |
 | H06 | The API is new: additive only; no breaking change | New module |
 | S02 | The sync worker writes one activity log line per run and per created request, with the system as the actor | BR20 |
+| S06, S15 | The import routes have a body limit and a rate limit; the reader checks formula cells | BR53 |
+| D03, D12, D13 | The import creates all requests in one `db.InTx`; the idempotency key of each request is a UUID v5 of the `import_id` and the calendar id | BR42, BR48 |
+| J01 | No River job for the entry import: the caps bound the work and a plan test proves the budget. A River job is the fallback if the proof fails | BR49; Q-IMP1 |
+| H06 | Endpoints 19 to 24 are additive; endpoint 18 does not change | New routes only |
 
 ## Coverage
 
@@ -345,7 +398,8 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | C10 | Non-functional, privacy, compliance | Clear | No personal data in the module. Audit BR20. Volume: under 40 dates per company per year |
 | C11 | Impact on modules and contract | Clear | `Codebase findings` → Affected; new OpenAPI paths and keys come in design |
 | C12 | Terminology | Partial | New terms (Kalender, Entri hari, Perubahan kalender, Penunjukan kalender) go to `docs/product-context.md` in a plan task |
-| C13 | Completion signal | Clear | AC1–AC68 |
+| C13 | Completion signal | Clear | AC1–AC86 |
+| C14 | CSV import of entries (delta 2026-12-23) | Partial | BR40–BR53, AC69–AC86. Open questions Q-IMP1 to Q-IMP6 below; the defaults are the design |
 
 ## Clarifications
 
@@ -375,6 +429,31 @@ Round 1 was answered by the user on 2026-12-22: option 1 for Q1, Q2, and Q3. Rou
 - ASSUMPTION A8: the default source in the first deployment is `libur.deno.dev` or an equivalent community JSON API, set in the environment; its licence and availability are checked in the plan probe. If the probe fails, the first deployment uses the CSV path (BR31). [Guessing]
 - ASSUMPTION A9: the sync fetches the current year and one year ahead (`calendar.sync.years_ahead` seed 1) and runs on Monday 03:00 `BUSINESS_TIME_ZONE`. [Guessing for 03:00 and the seed]
 
+### Design session 2026-12-23 (CSV import of entries)
+
+- User requirement 2026-12-23 (relayed by the orchestrator, `/tmp/next/import-common.md`): every module that can import a CSV gets it, with a queue when the work is heavy, a visible loader with progress, and a template download. For calendar: entries (extra holidays, special work days, half days with hours, per company or location) through the same approval as a manual change, with the item cap from Settings.
+- Decision (agent, `ARC`; user can change it): one import makes one change request per target calendar, because a request belongs to one calendar (`calendar_changes.calendar_id`). A file for several calendars makes several requests in one transaction.
+- Decision (agent, `ARC`): the import supports the action ADD only. MOVE, CHANGE, and REMOVE name an existing entry by id; a spreadsheet does not hold an id, and a name-and-date key is ambiguous after a move. HR uses the request form for those.
+- Decision (agent, `ARC`): no new permission key and no new table. `calendar:manage` already means "submit a request". The idempotency table `calendar_requests` and the activity log carry the import (BR48, BR52).
+- Decision (agent, `ARC`): the source CSV and the entry import share the platform reader, the template writer, and the web components. They do not share a column list or a mapper (BR51).
+- Open questions Q-IMP1 to Q-IMP6: see [Open questions](#open-questions).
+
+#### Platform dependency
+
+The shared platform (`feature/csv-import-platform`, Go `apps/api/internal/platform/csvimport`, web `apps/web/src/components/import/`) is designed in parallel and was not on any branch when this delta was written. Calendar needs these parts and writes no second parser or upload component:
+
+| # | Part | Used by | Note |
+|---|---|---|---|
+| P1 | `csvimport` reader: UTF-8 BOM, comma or semicolon, header check that ignores case, byte cap and row cap as arguments, formula-cell check, skip of `#` rows, row error list (`row_number`, `column`, `code`) | entry import, source CSV | The caps are arguments because calendar reads them from Settings |
+| P2 | `csvimport` template writer: BOM, CRLF, header row, one `#` example row | both | The example row is a parameter |
+| P3 | Preview cache: owner-scoped, TTL, parsed rows only | entry import | Not in the scope list of the platform brief. Q-IMP5 |
+| P4 | Web `TemplateDownloadButton`, `CsvUploadPanel` (BFF file route pattern), `ImportRowErrors` | both | `CsvUploadPanel` must also forward a raw `text/csv` body for the source CSV route, or the source panel keeps its own file route |
+| P5 | Web `ImportProgress` with a pending (no polling) mode | entry import | The queue mode (polling) is not used while BR49 holds |
+| P6 | Existing on staging: `ImportSteps`, `CsvRulesAlert`, `ImportRunAlerts`, `IMPORT_RATE_LIMIT_MESSAGE` (`apps/web/src/components/import/`) | entry import | Reused as they are |
+| P7 | Shared error codes and the row error schema in the contract | both | Q-IMP5 |
+
+Not needed from the platform: the import run record and the River job helper (no job, BR49). If Q-IMP1 moves to a job, calendar needs them.
+
 Dependencies on the parallel pipelines (not designed here):
 - `feature/company-access-scope` (user, rbac, activity-log): the activity log lines of calendar hold no personal data, so no blocker. Company filtering of log rows lands there.
 - `feature/employee-import` (employee): no dependency. Calendar reads the placement of an existing employee only.
@@ -390,8 +469,21 @@ SA hand-off (2026-12-22, solo mode):
 - Open items for `ARC`: the place and shape of the shared approval-step package (one design for `calendar` and `privacy-notice`); the permission key names and levels (Decision A5); the exclusion that enforces BR10 for employee-type targets.
 - SA executor: claude:sonnet (this session).
 
+Ready delta (2026-12-23, CSV import): the user decided that every module with a possible CSV import gets it (`/tmp/next/import-common.md`). BR40–BR53 and AC69–AC86 are new; BR1–BR39 and AC1–AC68 are unchanged. The six questions Q-IMP1 to Q-IMP6 stay open with defaults. The Ready of this delta is asked in the start bundle of the plan delta.
+
 Ready delta (2026-12-22): the user added the requirement "Indonesian holiday API with overrides" after the Ready stop, and answered design round 2. BR23–BR33 and AC34–AC53 are new (BR34–BR39 and AC54–AC66 were added by design review 1); BR1–BR22 and AC1–AC33 are unchanged. The orchestrator asks the user for the Ready of the delta in the start bundle.
 
 ## Open questions
 
 - Place and shape of the shared approval-step package — owner: ARC (feature-design), blocks: plan.
+
+CSV import of entries (delta 2026-12-23). Each question has a default; the docs and the plan use the default until the user answers. None of these is answered by the agent.
+
+| ID | Question | Options (first is the default) | Effect of another answer |
+|---|---|---|---|
+| Q-IMP1 | Run path of the entry import | 1 = in the request (preview, then execute), with a test that proves the 5-second budget at the maximum caps (BR49). 2 = a River job for the execute, with the status endpoint, the polling loader, and `platform` run record | Option 2 adds a job task, a status endpoint, a run table, and the polling UI. The user asked for a queue "if heavy"; this design finds it light |
+| Q-IMP2 | A file with an error row | 1 = block the execute until the file is clean (BR44). 2 = import the valid rows and list the skipped rows | Option 2 breaks "the approvers decide on the whole file"; the request would differ from the file |
+| Q-IMP3 | Rows above the item cap of one calendar (BR45) | 1 = refuse with `ITEM_LIMIT`; HR splits the file. 2 = split into several requests of at most the cap. 3 = raise the ceiling above 100 | Option 2 gives several approvals for one file. Option 3 needs an edit of the locked check `seq BETWEEN 1 AND 100` in `00015_calendar.sql` and of BR22 |
+| Q-IMP4 | Actions in the file | 1 = ADD only (the design). 2 = add a column `ACTION` with `REMOVE` and `CHANGE` that name an entry by calendar and date | Option 2 needs a rule for a date with two live entries and for a moved entry |
+| Q-IMP5 | Preview cache and the shared row error schema | 1 = the platform provides them (P3, P7). 2 = the entry import keeps a local cache and local schema until the platform has them | Option 2 is a second implementation that must move later |
+| Q-IMP6 | The target of a `LOCATION_CODE` row | 1 = the calendar of the assignment on the date, with the warning of BR41. 2 = refuse a location whose calendar serves more than one location | Option 2 protects the other locations and forces one calendar per location |
