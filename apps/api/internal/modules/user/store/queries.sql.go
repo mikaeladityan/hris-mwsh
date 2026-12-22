@@ -56,19 +56,6 @@ func (q *Queries) DeleteGrantRows(ctx context.Context, accountID string) error {
 	return err
 }
 
-const deleteSuspendedAccount = `-- name: DeleteSuspendedAccount :execrows
-DELETE FROM accounts WHERE id = $1::text AND status = 'SUSPENDED'
-`
-
-// The status is checked again in the statement: a parallel unsuspend must not purge an active account (TOCTOU).
-func (q *Queries) DeleteSuspendedAccount(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSuspendedAccount, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const getAccountAccess = `-- name: GetAccountAccess :one
 
 SELECT a.id, a.status, r.slug AS role_slug, r.permissions, p.is_system AS position_is_system
@@ -97,35 +84,6 @@ func (q *Queries) GetAccountAccess(ctx context.Context, id string) (GetAccountAc
 		&i.Status,
 		&i.RoleSlug,
 		&i.Permissions,
-		&i.PositionIsSystem,
-	)
-	return i, err
-}
-
-const getRoleForAssignment = `-- name: GetRoleForAssignment :one
-SELECT r.id, r.slug, r.permissions, d.deleted_at AS division_deleted_at, p.is_system AS position_is_system
-FROM roles r
-JOIN divisions d ON d.id = r.division_id
-JOIN positions p ON p.id = r.position_id
-WHERE r.id = $1::text
-`
-
-type GetRoleForAssignmentRow struct {
-	ID                string
-	Slug              string
-	Permissions       []string
-	DivisionDeletedAt pgtype.Timestamp
-	PositionIsSystem  bool
-}
-
-func (q *Queries) GetRoleForAssignment(ctx context.Context, id string) (GetRoleForAssignmentRow, error) {
-	row := q.db.QueryRow(ctx, getRoleForAssignment, id)
-	var i GetRoleForAssignmentRow
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Permissions,
-		&i.DivisionDeletedAt,
 		&i.PositionIsSystem,
 	)
 	return i, err
@@ -186,28 +144,6 @@ func (q *Queries) GetUser(ctx context.Context, id string) (GetUserRow, error) {
 	return i, err
 }
 
-const insertAccount = `-- name: InsertAccount :one
-
-INSERT INTO accounts (id, email, password, status, role_id, created_at, updated_at)
-VALUES (gen_random_uuid()::text, $1, $2, 'ACTIVE', $3,
-        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
-RETURNING id
-`
-
-type InsertAccountParams struct {
-	Email    string
-	Password string
-	RoleID   string
-}
-
-// ── writes ────────────────────────────────────────────────────────────────────
-func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertAccount, arg.Email, arg.Password, arg.RoleID)
-	var id string
-	err := row.Scan(&id)
-	return id, err
-}
-
 const insertGrantRows = `-- name: InsertGrantRows :exec
 INSERT INTO act_as_grant_divisions (account_id, division_id, granted_by, created_at)
 SELECT $1::text, division_id, $2::text, (now() AT TIME ZONE 'UTC')
@@ -226,6 +162,7 @@ func (q *Queries) InsertGrantRows(ctx context.Context, arg InsertGrantRowsParams
 }
 
 const insertUserProfile = `-- name: InsertUserProfile :exec
+
 INSERT INTO users (id, account_id, first_name, last_name, created_at, updated_at)
 VALUES (gen_random_uuid()::text, $1, $2, $3,
         (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
@@ -237,6 +174,7 @@ type InsertUserProfileParams struct {
 	LastName  pgtype.Text
 }
 
+// ── writes ────────────────────────────────────────────────────────────────────
 func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfileParams) error {
 	_, err := q.db.Exec(ctx, insertUserProfile, arg.AccountID, arg.FirstName, arg.LastName)
 	return err
@@ -502,28 +440,6 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	return items, nil
 }
 
-const lockAccountRow = `-- name: LockAccountRow :one
-SELECT id FROM accounts WHERE id = $1::text FOR UPDATE
-`
-
-func (q *Queries) LockAccountRow(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRow(ctx, lockAccountRow, id)
-	var id_2 string
-	err := row.Scan(&id_2)
-	return id_2, err
-}
-
-const lockAccountSessions = `-- name: LockAccountSessions :exec
-SELECT pg_advisory_xact_lock(7302001::int, hashtext($1::text))
-`
-
-// D14: one lock per account for everything that creates or revokes its refresh tokens. Take it FIRST in a
-// transaction, before RBAC_GRANT and before any row write (a reverse order deadlocked with refresh, 40P01).
-func (q *Queries) LockAccountSessions(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, lockAccountSessions, accountID)
-	return err
-}
-
 const lockDivisionsShared = `-- name: LockDivisionsShared :many
 SELECT id, deleted_at FROM divisions WHERE id = ANY($1::text[]) ORDER BY id FOR SHARE
 `
@@ -612,29 +528,6 @@ func (q *Queries) ReadActorAccess(ctx context.Context, id string) (ReadActorAcce
 	return i, err
 }
 
-const revokeRefreshTokens = `-- name: RevokeRefreshTokens :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = $1::text AND revoked_at IS NULL
-`
-
-func (q *Queries) RevokeRefreshTokens(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, revokeRefreshTokens, accountID)
-	return err
-}
-
-const stampAccountRevocation = `-- name: StampAccountRevocation :execrows
-UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = $1::text
-`
-
-// BR3: the revocation time comes from the Postgres clock, and the trigger keeps it from going down. Call it in the
-// transaction that holds the account lock, after the write of that transaction (L168).
-func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, stampAccountRevocation, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const touchAccount = `-- name: TouchAccount :execrows
 UPDATE accounts SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $1::text
 `
@@ -675,23 +568,6 @@ type UpdateAccountRoleParams struct {
 
 func (q *Queries) UpdateAccountRole(ctx context.Context, arg UpdateAccountRoleParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateAccountRole, arg.RoleID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const updateAccountStatus = `-- name: UpdateAccountStatus :execrows
-UPDATE accounts SET status = $1::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $2::text
-`
-
-type UpdateAccountStatusParams struct {
-	Status STATUS
-	ID     string
-}
-
-func (q *Queries) UpdateAccountStatus(ctx context.Context, arg UpdateAccountStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateAccountStatus, arg.Status, arg.ID)
 	if err != nil {
 		return 0, err
 	}

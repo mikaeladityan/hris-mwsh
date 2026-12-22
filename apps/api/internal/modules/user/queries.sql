@@ -92,14 +92,6 @@ SELECT DISTINCT account_id FROM act_as_grant_divisions WHERE account_id = ANY(sq
 -- RBAC_GRANT: the lock that every Role writer takes.
 SELECT pg_advisory_xact_lock(7301003::bigint);
 
--- name: LockAccountSessions :exec
--- D14: one lock per account for everything that creates or revokes its refresh tokens. Take it FIRST in a
--- transaction, before RBAC_GRANT and before any row write (a reverse order deadlocked with refresh, 40P01).
-SELECT pg_advisory_xact_lock(7302001::int, hashtext(sqlc.arg(account_id)::text));
-
--- name: LockAccountRow :one
-SELECT id FROM accounts WHERE id = sqlc.arg(id)::text FOR UPDATE;
-
 -- ── account reads for the rules ───────────────────────────────────────────────
 
 -- name: GetAccountAccess :one
@@ -119,20 +111,7 @@ JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
 WHERE a.id = sqlc.arg(id)::text;
 
--- name: GetRoleForAssignment :one
-SELECT r.id, r.slug, r.permissions, d.deleted_at AS division_deleted_at, p.is_system AS position_is_system
-FROM roles r
-JOIN divisions d ON d.id = r.division_id
-JOIN positions p ON p.id = r.position_id
-WHERE r.id = sqlc.arg(id)::text;
-
 -- ── writes ────────────────────────────────────────────────────────────────────
-
--- name: InsertAccount :one
-INSERT INTO accounts (id, email, password, status, role_id, created_at, updated_at)
-VALUES (gen_random_uuid()::text, sqlc.arg(email), sqlc.arg(password), 'ACTIVE', sqlc.arg(role_id),
-        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
-RETURNING id;
 
 -- name: InsertUserProfile :exec
 INSERT INTO users (id, account_id, first_name, last_name, created_at, updated_at)
@@ -155,23 +134,8 @@ UPDATE accounts SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(
 -- name: UpdateAccountRole :execrows
 UPDATE accounts SET role_id = sqlc.arg(role_id), updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
 
--- name: UpdateAccountStatus :execrows
-UPDATE accounts SET status = sqlc.arg(status)::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
-
 -- name: UpdateAccountPassword :execrows
 UPDATE accounts SET password = sqlc.arg(password) WHERE id = sqlc.arg(id)::text;
-
--- name: RevokeRefreshTokens :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = sqlc.arg(account_id)::text AND revoked_at IS NULL;
-
--- name: StampAccountRevocation :execrows
--- BR3: the revocation time comes from the Postgres clock, and the trigger keeps it from going down. Call it in the
--- transaction that holds the account lock, after the write of that transaction (L168).
-UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = sqlc.arg(id)::text;
-
--- name: DeleteSuspendedAccount :execrows
--- The status is checked again in the statement: a parallel unsuspend must not purge an active account (TOCTOU).
-DELETE FROM accounts WHERE id = sqlc.arg(id)::text AND status = 'SUSPENDED';
 
 -- ── act-as grant ──────────────────────────────────────────────────────────────
 
