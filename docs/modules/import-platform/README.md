@@ -62,7 +62,7 @@ Out of scope:
 | BR4 | A header cell is trimmed and matched without case to the canonical names of the module. A duplicate header, a missing required header, or an unknown header (unless the module allows unknown) gives 400 `IMPORT_HEADER_INVALID` with the header name in `details`. | Employee BR26; skill checklist | `csvimport.Read` | planned |
 | BR5 | A blank line is skipped. A row whose first cell starts with `#` is a comment row and is skipped. A row with a wrong cell count gives 400 `IMPORT_FILE_INVALID` with the line number. A parse error, a NUL byte, or no data row gives the same error. | Employee BR24, BR27 | `csvimport.Read` | planned |
 | BR6 | `row_number` is the source line of the file. The header line is row 1. Skipped rows keep their line numbers. | L405 | `csvimport.Read` | planned |
-| BR7 | A cell that starts with `=`, `@`, a tab, or a carriage return gives the row issue `FORMULA_CHARACTER`. A cell that starts with `+` or `-` gives the same issue, unless the whole cell is a number or a phone number (digits, spaces, and `.,-()` after one optional sign). | OWASP CSV injection; user brief | `csvimport.CheckFormula` | planned |
+| BR7 | A cell that starts with `=`, `@`, a tab, or a carriage return gives the row issue `FORMULA_CHARACTER`. A cell that starts with `+` or `-` gives the same issue, unless its column is declared a number or phone column (`Spec.SignedColumns`) and the whole cell is a number or a phone number (digits, spaces, and `.,-()` after one optional sign). | OWASP CSV injection; decision 2026-12-23 (Q3) | `csvimport.CheckFormula` | planned |
 | BR8 | A row issue is `{row_number, column, code, severity}`. Severity is `ERROR` or `WARNING`. The API keeps the first 200 issues and the exact counts. It sends no free text. The web maps `code` to an Indonesian message. | Employee design (issues with code and message map); E04 | `csvimport.Issues`, `ImportRowErrors` | planned |
 | BR9 | The template is UTF-8 with a BOM and CRLF line ends. It has the header row, then comment rows (a `#` marker row, an example row). The first cell of each comment row starts with `#`, so an unedited template never imports its example. The template route needs the import key and writes no activity line. | User requirement; employee BR27 | `csvimport.WriteTemplate`, module route | planned |
 | BR10 | A run belongs to one module, one import type, and one owner email. A read or execute of a run with another owner, module, or type is 404. | S05 | `importrun.Store.Get` | planned |
@@ -76,6 +76,8 @@ Out of scope:
 | BR18 | The web parts call no API. The module passes the data and the callbacks. The browser reaches the Go API only through a BFF file route (upload), a BFF raw download route (template), and server functions (the rest). | ADR 0033 | web | planned |
 | BR19 | The loader polls the status every 1,000 ms. It stops at `completed` and `failed`, and on 401, 403, and 429. | `import-status-poll.ts` | `ImportProgress`, query factory | planned |
 | BR20 | The employee import keeps its own batch tables and states. It adopts only the reader, the template writer, the issue shape, and the web parts. The adoption is a follow-up row in the PRD. | Task decision | PRD row | planned |
+| BR21 | Review before execute. Every import has a review step after the upload: the preview with every row error and warning (paged, 20 rows per page). Execute is a separate, explicit action. Execute processes the valid rows only. The review shows the count of valid and invalid rows. The confirm text names both counts. The user may fix the file and upload again instead. Execute is refused when the valid count is 0. | User decision 2026-12-23 | module service, `ImportPreview` counts, review step | planned |
+| BR22 | The preview (parse and checks) runs in the request, bounded by the row cap. The execute always runs in a River job with progress. One pattern for every import. | Decision 2026-12-23 (Q2) | BR11 | planned |
 
 ## Acceptance criteria
 
@@ -88,7 +90,7 @@ Out of scope:
 | AC5 | BR5, BR6 | Given a file with a `#` row and a blank line before a bad row, when the reader runs, then the bad row keeps its source line number | – | Go test |
 | AC6 | BR5 | Given a row with one cell too few, when the reader runs, then 400 `IMPORT_FILE_INVALID` with the line number | upload step | Go test |
 | AC7 | BR7 | Given a cell `=SUM(A1)`, when the module checks the row, then the issue `FORMULA_CHARACTER` for that column | preview | Go test |
-| AC8 | BR7 | Given the cells `-5` and `+62 812-555`, when the module checks the row, then no issue | – | Go test |
+| AC8 | BR7 | Given the cell `-5` in a declared number column, when the module checks the row, then no issue; given `-5` in a text column, then `FORMULA_CHARACTER` | – | Go test |
 | AC9 | BR9 | Given a template download, when the file is read, then it starts with the BOM, uses CRLF, and every extra row starts with `#` | upload step | Go test; QA black box |
 | AC10 | BR10 | Given a run of account A, when account B reads its status, then 404 | – | Go test |
 | AC11 | BR11 | Given two parallel execute calls of one `import_id`, when both finish, then one job exists | – | Go test (in each module plan) and `importrun` test |
@@ -98,6 +100,10 @@ Out of scope:
 | AC15 | BR19 | Given a status `active`, when the loader polls, then it shows the progress bar with `aria-live`; given `completed`, then polling stops and the counters show | execute and result steps | UI test; logic test of the poll |
 | AC16 | BR8 | Given 450 row issues, when the preview shows, then the table shows the first 200, the exact count of 450, and the line "Menampilkan 200 dari 450 masalah" | preview | UI test |
 | AC17 | BR18 | Given a CSV file over the client limit, when the user picks it, then the panel shows the limit message and sends nothing | upload step | UI test |
+| AC18 | BR21 | Given a preview of 120 rows with 112 valid and 8 invalid, when the review shows, then the counts show 112 and 8, and the confirm text reads "Impor 112 baris valid? 8 baris tidak valid tidak akan diimpor." | review | UI test |
+| AC19 | BR21 | Given a preview with 0 valid rows, when the user views the review, then "Jalankan Impor" is disabled; an execute call returns 400 | review | UI test; Go test in each module plan |
+| AC20 | BR21 | Given a run with 112 valid and 8 invalid rows, when execute finishes, then only the 112 valid rows were written and the result counts agree | result | Go test in each module plan |
+| AC21 | BR7 | Given a signed column (`SignedColumns`) and the cell `+62 812-555`, then no issue; given the same cell in a text column, then `FORMULA_CHARACTER` | – | Go test |
 
 QA scope: a QA report is needed once a module adopts the platform. The platform plan has no endpoint or screen of its own. It records `QA report: n/a — the platform has no route or screen; the first adopting module covers the black box cases (AC4, AC9, AC15)`. See the plan.
 
@@ -130,27 +136,17 @@ QA scope: a QA report is needed once a module adopts the platform. The platform 
 
 User decisions in the requirement (2026-12-23): all importing modules use a queue when heavy; the screen shows a loader; a CSV template downloads next to the upload control; limits are Settings parameters; the platform is shared. See `/tmp/next/import-common.md`.
 
-ASSUMPTION rows (design choices of the author; the user may change them):
+Decisions of 2026-12-23 (user and ARC). They close the design questions Q1 to Q7. They bind every import.
 
-| ID | Assumption | Status |
+| ID | Decision | Rule |
 |---|---|---|
-| A1 | The platform always queues. No synchronous path. | Open: Q2 |
-| A2 | State and payload live in Postgres table `import_runs`, not in Redis. | Open: Q1 |
-| A3 | The leading `+` and `-` rule of BR7. | Open: Q3 |
-| A4 | The preview holds up to 10 sample rows in the shared schema. | Open: Q4 |
-| A5 | Retention of 30 minutes (preview) and 7 days (finished run). | Open: Q6 |
-| A6 | The issue table is bounded (200) and paged on the client. | Open: Q5 |
+| Q1 | The run store is the Postgres table `import_runs`. | BR10, BR15 |
+| Q2 | The preview (parse and checks) runs in the request, bounded by the row cap. Execute always runs in a River job with progress. No synchronous execute. | BR11, BR22 |
+| Q3 | A cell that starts with `+` or `-` is refused unless its column is a number or phone column (formula guard). | BR7 |
+| Q4 | The shared preview carries up to 10 sample rows (`headers`, `sample_rows`). Decided by ARC. | `ImportPreview` |
+| Q5 | The row error table is paged: 20 rows per page, on the client (the API keeps 200 issues). | BR8, `ImportRowErrors` |
+| Q6 | A preview is kept 30 minutes. A finished run is kept 7 days. | BR16 |
+| Q7 | The platform holds the pure function `deriveImportStep`. A thin shared hook is added only when two imports use the same code. None in this plan. Decided by ARC. | `ui.md` |
+| R1 | Review before execute: execute processes valid rows only, and the confirm text names the valid and invalid counts. | BR21 |
+| M1 | The migration number of `import_runs` is 00029. | plan T5 |
 
-## Open design questions
-
-The user decides these. The text gives the recommendation and its reason.
-
-| ID | Question | Recommendation | Why |
-|---|---|---|---|
-| Q1 | Where does the preview payload and the run state live? 1 = Postgres `import_runs` (one table, owner scope, progress, result for 7 days). 2 = Redis for the payload with a TTL, and the result in River output. | 1 | Survives a restart, gives J10 retention, one place to read. A 10 MiB file stays a few MiB of JSON for a capped row count |
-| Q2 | Does any import get a synchronous path for a very small file? 1 = no, always queue. 2 = yes, below a row cap that the module design proves. | 1 | One screen flow and one test path. A queue job on a small file ends in about one poll |
-| Q3 | A cell that starts with `+` or `-`: 1 = reject unless it is a number or phone number. 2 = reject always. | 1 | Phone numbers (`+62…`) and negative numbers are valid data |
-| Q4 | Does the shared preview carry sample rows? 1 = up to 10 rows (`headers` + `sample_rows`). 2 = counts and issues only. | 1 | A generic preview table needs no module code. The employee import keeps its own row list |
-| Q5 | List loading mode of the issue table (`AGENTS.md` → Open decisions). 1 = client paging, 20 per page (default). 2 = infinite scroll. 3 = infinite plus virtual list. | 1 | The list is capped at 200 items |
-| Q6 | Retention: previewed run 30 minutes, finished run 7 days. Change? | Keep | Short enough to bound storage, long enough to read a result next day |
-| Q7 | Should the platform also hold a shared `useImportWizard` hook? 1 = no, only the pure `deriveImportStep` function. 2 = a full hook. | 1 | The hook ties to the module mutations; the pure function removes the duplicated step logic only |

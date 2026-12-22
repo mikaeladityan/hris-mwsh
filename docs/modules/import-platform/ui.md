@@ -14,7 +14,7 @@ The platform has no route and no screen. It has shared parts. Each importing mod
 | Template link | "Unduh Templat CSV", an outline button next to the file chooser, always visible on the Unggah step | User requirement: template next to the upload control |
 | File chooser | A hidden `<input type="file" accept=".csv,text/csv">` opened by a shadcn `Button`, plus a drop zone | DS-N03; Do's and Don'ts row "Input file tersembunyi" |
 | Loader | `@/components/ui/progress` with percent text and a state line, `aria-live="polite"`. It shows from the moment execute returns 202 | User requirement: the user sees the process |
-| Row errors | A bounded table (20 per page, client paging) with a count line and a truncation line | Q5 default; open question |
+| Row errors | A bounded table (20 per page, client paging) with a count line and a truncation line | Decision Q5 (2026-12-23): paged, 20 rows |
 | Message channel | An `Alert` with `role="alert"` inside the card for upload, preview, and status errors. No toast for these | `import-pipeline` → Error mapping: one channel per wizard |
 | Dark mode | Not used | `AGENTS.md` → Open decisions |
 
@@ -92,6 +92,14 @@ States: `idle` (button disabled until a file is chosen), `file chosen`, `uploadi
 ```
 
 The module owns the counts card and the mode choice (module rule). The platform gives the table of issues and, in the plan, a small sample table built from `headers` and `sample_rows`. "Jalankan Impor" is disabled when `valid_rows` is 0.
+
+This step is the review of BR21. It is separate from the upload and from the execute. The counts card shows the valid and the invalid count. "Jalankan Impor" opens a `ConfirmDialog` with the text of `importConfirmText(valid, invalid)`: "Impor 112 baris valid? 8 baris tidak valid tidak akan diimpor." Only the confirm button calls execute. "Unggah Ulang" returns to the Unggah step: the user fixes the file instead.
+
+| Element | Data | Action | Endpoint | Key | AC |
+|---|---|---|---|---|---|
+| Counts card | `valid_rows`, `error_rows`, `total_rows` | none | – | – | AC18 |
+| "Jalankan Impor" and its confirm dialog | `importConfirmText(valid, invalid)` | execute (valid rows only) | `POST .../execute` | module key | AC18, AC19 |
+| "Unggah Ulang" | – | back to Unggah | – | – | AC18 |
 
 ### ImportRowErrors
 

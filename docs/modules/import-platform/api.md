@@ -11,13 +11,13 @@ Imports the standard library and `platform/httpx` only. No module import (A08).
 | Symbol | Purpose | Rule |
 |---|---|---|
 | `Limits{MaxBytes int64, MaxRows int}` and `Limits.Check() error` | The values come from the module Settings. `Check` fails when a value is zero, negative, or above the ceilings `CeilingBytes` (10 MiB) and `CeilingRows` (5,000). A module calls it at start-up or when it loads the parameters | BR2, BR17 |
-| `Spec{Required, Optional []string; AllowUnknown bool}` | Canonical header names of one import (UPPERCASE or the module style; the match ignores case and outer spaces) | BR4 |
+| `Spec{Required, Optional, SignedColumns []string; AllowUnknown bool}` | Canonical header names of one import (UPPERCASE or the module style; the match ignores case and outer spaces). `SignedColumns` names the number and phone columns where a leading `+` or `-` is allowed (BR7) | BR4, BR7 |
 | `ReadUpload(r *http.Request, spec Spec, lim Limits) (*Table, error)` | Reads the multipart field `file` (exactly one), checks size and text type, then calls `Read` | BR2, S06, S19 |
 | `Read(src io.Reader, spec Spec, lim Limits) (*Table, error)` | Strip BOM, read the separator, check the header, skip blank and `#` rows, check cell counts, count rows against the cap. Wraps `src` in a limit reader of `MaxBytes+1` | BR2–BR6 |
 | `Table{Headers []string, Rows []Row, Separator rune}` and `Table.Col(name string) int` | `Headers` hold the canonical names in file order. `Col` returns the index or -1 | BR4 |
 | `Row{Number int, Cells []string}` | `Number` is the source line (BR6). `Cells` are trimmed at the ends | BR6 |
 | `CheckFormula(cell string) bool` | True when the cell breaks BR7 | BR7 |
-| `CheckRow(t *Table, row Row, issues *Issues)` | Runs `CheckFormula` on every cell and adds a `FORMULA_CHARACTER` issue per cell. A module calls it first, then runs its own rules | BR7, BR8 |
+| `CheckRow(t *Table, row Row, issues *Issues)` | Runs `CheckFormula` on every cell and adds a `FORMULA_CHARACTER` issue per cell. A cell in a `SignedColumns` column may start with `+` or `-` when it is a number or phone number. A module calls it first, then runs its own rules | BR7, BR8 |
 | `Issue{Row int, Column string, Code string, Severity}` | `Column` is the canonical header name or empty. `Severity` is `SeverityError` or `SeverityWarning` | BR8 |
 | `Issues` with `NewIssues(keep int)`, `Add(Issue)`, `Items() []Issue`, `Total() int`, `ErrorRows() int`, `WarningRows() int`, `Truncated() bool` | Keeps the first `keep` (default 200) issues. The counters are exact. `ErrorRows` counts distinct rows | BR8 |
 | `WriteTemplate(w io.Writer, headers []string, noteRows [][]string) error` | BOM (the `\uFEFF` escape, L187), CRLF, header row, then each note row. Fails when the first cell of a note row does not start with `#` | BR9 |
@@ -46,7 +46,7 @@ Uses `pgx` and sqlc (`platform/importrun/queries.sql`, entry in `apps/api/sqlc.y
 | `Store` with `NewStore(pool)` | All queries take a `store.DBTX`, so a module service can pass a transaction | D03 |
 | `Store.Create(ctx, q, CreateParams) (Run, error)` | Insert a `previewed` run: `Module`, `ImportType`, `OwnerEmail`, `TotalRows`, `ChunkSize`, `Preview`, `Payload` (raw JSON of the valid rows), `PayloadHash`. Sets `expires_at` to now + 30 minutes | BR10, BR15, BR16 |
 | `Store.Get(ctx, q, Scope{Module, ImportType, OwnerEmail}, id) (Run, error)` | Returns `ErrNotFound` for a missing id, another owner, another module, or another type | BR10 |
-| `Store.Enqueue(ctx, tx, scope, id, mode) (Run, error)` | Conditional `previewed → queued`. Returns `ErrNotPreviewed` when the run is in another state, `ErrExpired` when `expires_at` passed. The module calls it in the same transaction as `Jobs.InsertTx` and `audit.LogTx` | BR11 |
+| `Store.Enqueue(ctx, tx, scope, id, mode) (Run, error)` | Conditional `previewed → queued`. Returns `ErrNotPreviewed` when the run is in another state, `ErrExpired` when `expires_at` passed, `ErrNoValidRows` when `total_rows` is 0 (BR21, 400). The module calls it in the same transaction as `Jobs.InsertTx` and `audit.LogTx` | BR11 |
 | `Store.Start(ctx, id)` | `queued → active`; `active` stays | BR12 |
 | `RunChunks(ctx, pool, store, run, write ChunkWriter) error` | Loops from `run.ChunksDone` to the last chunk. Per chunk: `db.InTx` → `write(ctx, tx, from, to)` → `AdvanceTx(tx, id, chunksDone+1, progress)`. Stops with the context error and leaves the run `active` for the retry | BR13 |
 | `ChunkWriter` = `func(ctx, tx pgx.Tx, from, to int) error` | The module writes rows `[from, to)` of its payload, one statement per chunk | D09 |
@@ -104,6 +104,7 @@ All in `apps/web/src/components/import/` unless noted. Details of each state: [u
 | `CsvUploadPanel` | `rules {maxBytes, maxRows, requiredHeaders}`, `templateHref`, `templateFilename`, `onFile(file)`, `pending`, `error`. The panel checks the file on the client. The module hook uploads the file (it calls `uploadCsv`) and owns the preview mutation | BR18 |
 | `ImportProgress` | `status` (`ImportRunStatus`), `isError`, `onRetryStatus`, `renderResult?` | BR12, BR19 |
 | `ImportRowErrors` | `issues`, `total`, `messages` (code to Indonesian text), `columnLabels?` | BR8 |
+| `importConfirmText(valid, invalid)` in `import-messages.ts` | The one confirm text of the review step: "Impor {valid} baris valid? {invalid} baris tidak valid tidak akan diimpor." (no second clause when `invalid` is 0) | BR21 |
 | `deriveImportStep(input)` in `import-step.ts` | Pure function: `{file, preview, importId, status}` → `idle` ∣ `uploading` ∣ `previewing` ∣ `executing` ∣ `done` | FT05 |
 
 BFF helpers (new, FE track):

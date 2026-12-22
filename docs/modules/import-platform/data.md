@@ -37,7 +37,7 @@ erDiagram
 | `owner_email` | `NOT NULL` | S05; the job args carry the same email |
 | `state` | `CHECK (state IN ('previewed','queued','active','completed','failed'))` | BR12 |
 | `progress` | `CHECK (progress BETWEEN 0 AND 100)` | BR12 |
-| `total_rows` | `CHECK (total_rows >= 0)`; at most the platform ceiling is a Go check, not a CHECK | A Settings change must not break old rows |
+| `total_rows` | the count of valid rows in the payload (the chunk basis; `Enqueue` refuses 0, BR21). `CHECK (total_rows >= 0)`; at most the platform ceiling is a Go check, not a CHECK | A Settings change must not break old rows |
 | `chunk_size`, `chunks_done` | `CHECK (chunk_size > 0 AND chunks_done >= 0)` | BR13 resume |
 | `payload` | null allowed; `CHECK (state IN ('previewed','queued','active') OR payload IS NULL)` | BR15: no payload after a final state |
 | `failed_code` | `CHECK ((state = 'failed') = (failed_code IS NOT NULL))` | A failure always has a fixed code |
