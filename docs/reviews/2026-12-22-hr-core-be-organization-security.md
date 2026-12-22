@@ -136,6 +136,6 @@ Remediation: item 1 fixed in `4982dc6` (test first, RED: 1 failure, status 422).
 
 Re-review: checked again after the fixes with the full `bun run --cwd apps/api test` (exit 0, parity green), `bun run --cwd apps/api gate` (0 issues), `bun scripts/check-parity.ts --strict` (0 error), and this scan:
 
-RE_REVIEW_SCAN_PLACEHOLDER
+`bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` printed: `security-quality: PASS (218 changed files, 2 security scope(s))`.
 
 Status: PASS
