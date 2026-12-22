@@ -243,6 +243,11 @@ describe("a state change (E-AC9, BR6, BR12)", () => {
         pick(/Alasan/, "Pelanggaran disiplin");
         fireEvent.click(within(dialog).getByRole("button", { name: "Ubah Status" }));
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Perpindahan status tidak diizinkan"));
+        // One channel: the toast. No field error and no form message in the dialog. The only alert left is the
+        // account notice of the chosen state (a warning, not an error).
+        expect(within(dialog).queryByText("Perpindahan status tidak diizinkan")).toBeNull();
+        expect(within(dialog).getAllByRole("alert").map((alert) => alert.textContent)).toEqual(["Akun login karyawan akan dinonaktifkan dan sesi dicabut."]);
+        expect(dialog.querySelector('[aria-invalid="true"]')).toBeNull();
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 

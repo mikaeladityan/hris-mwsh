@@ -236,6 +236,9 @@ describe("panel: edit (AC22)", () => {
         pickCategory("Tetap");
         save();
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Jenis kontrak tidak dapat diubah"));
+        // One channel: the toast. No field error and no form message in the panel.
+        expect(inPanel().queryAllByRole("alert")).toHaveLength(0);
+        expect(screen.getByRole("dialog").querySelector('[aria-invalid="true"]')).toBeNull();
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 });

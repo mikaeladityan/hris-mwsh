@@ -278,6 +278,9 @@ describe("cancel dialog (O-AC13, BR10)", () => {
         fireEvent.change(screen.getByLabelText(/Alasan/), { target: { value: "x" } });
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Batalkan Penempatan" }));
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Penempatan sudah dibatalkan"));
+        // One channel: the toast. No field error and no form message in the dialog.
+        expect(within(screen.getByRole("dialog")).queryAllByRole("alert")).toHaveLength(0);
+        expect(screen.getByRole("dialog").querySelector('[aria-invalid="true"]')).toBeNull();
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 

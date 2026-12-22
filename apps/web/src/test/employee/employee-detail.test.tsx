@@ -246,6 +246,9 @@ describe("edit panel (E-AC33, E-AC3)", () => {
         fireEvent.click(within(panel).getByRole("button", { name: "Simpan" }));
 
         await waitFor(() => expect(store.get(errorAtom).message).toBe("Karyawan sudah final"));
+        // One channel: the toast. No field error and no form message in the panel.
+        expect(within(panel).queryAllByRole("alert")).toHaveLength(0);
+        expect(panel.querySelector('[aria-invalid="true"]')).toBeNull();
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
 
