@@ -51,7 +51,7 @@ export function useFormTemplateVersion() {
                 templateService.createVersion(vars.key, { ...vars.body, idempotency_key }),
             ),
         onSuccess: () => {
-            setNotif({ title: "Ajukan Templat", message: "Perubahan diajukan dan menunggu persetujuan." });
+            setNotif({ title: "Ajukan Templat", message: "Perubahan diajukan" });
             invalidateKeys(qc, [SETTINGS_KEYS.template, SETTINGS_KEYS.approval]);
         },
     });

@@ -63,11 +63,12 @@ export function useFormParameterVersion() {
     const qc = useQueryClient();
     const commandKey = useSettingsCommandKey();
 
-    const onSuccess = (result: VersionWriteResult) => {
+    // The toast texts are the ones of `ui.md` → States (Success toasts).
+    const onSuccess = (saved: string) => (result: VersionWriteResult) => {
         setNotif(
             isSettingsChange(result)
-                ? { title: "Ajukan Perubahan", message: "Perubahan diajukan dan menunggu persetujuan." }
-                : { title: "Simpan Versi", message: "Versi parameter berhasil disimpan." },
+                ? { title: "Ajukan Perubahan", message: "Perubahan diajukan" }
+                : { title: "Simpan Versi", message: saved },
         );
         invalidateKeys(qc, VERSION_DEPENDENTS);
     };
@@ -75,7 +76,7 @@ export function useFormParameterVersion() {
     const create = useMutation<VersionWriteResult, ApiClientError, { key: string; body: WithoutKey<RequestSettingsVersionDTO> }>({
         mutationFn: (vars) =>
             commandKey.send(vars, (idempotency_key) => parameterService.createVersion(vars.key, { ...vars.body, idempotency_key })),
-        onSuccess,
+        onSuccess: onSuccess("Versi dijadwalkan"),
     });
     const update = useMutation<
         VersionWriteResult,
@@ -86,7 +87,7 @@ export function useFormParameterVersion() {
             commandKey.send(vars, (idempotency_key) =>
                 parameterService.updateVersion(vars.key, vars.versionId, { ...vars.body, idempotency_key }),
             ),
-        onSuccess,
+        onSuccess: onSuccess("Versi dikoreksi"),
     });
     return { create, update, resetKey: commandKey.reset };
 }
@@ -109,8 +110,8 @@ export function useActionParameterVersion() {
         onSuccess: (result) => {
             setNotif(
                 isSettingsChange(result)
-                    ? { title: "Batalkan Versi", message: "Pembatalan diajukan dan menunggu persetujuan." }
-                    : { title: "Batalkan Versi", message: "Versi dibatalkan." },
+                    ? { title: "Batalkan Versi", message: "Perubahan diajukan" }
+                    : { title: "Batalkan Versi", message: "Versi dibatalkan" },
             );
             invalidateKeys(qc, VERSION_DEPENDENTS);
         },

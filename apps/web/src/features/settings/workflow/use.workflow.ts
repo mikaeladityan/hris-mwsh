@@ -56,7 +56,7 @@ export function useFormWorkflowVersion() {
                 workflowService.createVersion(vars.key, { ...vars.body, idempotency_key }),
             ),
         onSuccess: () => {
-            setNotif({ title: "Ajukan Alur Persetujuan", message: "Perubahan diajukan dan menunggu persetujuan." });
+            setNotif({ title: "Ajukan Alur Persetujuan", message: "Perubahan diajukan" });
             invalidateKeys(qc, [SETTINGS_KEYS.workflow, SETTINGS_KEYS.approval]);
         },
     });
