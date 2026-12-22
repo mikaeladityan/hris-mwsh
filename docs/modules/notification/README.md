@@ -4,6 +4,8 @@ Status: implemented
 Owner modules: backend `apps/api/internal/modules/me/` (read and mark read) and `apps/api/internal/platform/notify/` (write helper); contract `packages/contract/openapi/paths/me.yaml`; frontend `apps/web/src/features/me/notification/`
 Base path: `/api/app/me/notifications`
 
+Web Push (planned, Full tier): subscription routes under `/api/app/me/push`, table `push_subscriptions`, two River jobs, parameters in the Settings catalog (owner module `notification`), `platform/push` (sender), and a service worker `apps/web/public/sw.js`.
+
 Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
 ## Purpose
@@ -183,7 +185,7 @@ Web Push (delta below) adds a device notification, not a live bell.
 | AC50 | BR35 | Given the list of types that push is empty, when a `GENERAL` notification is written, then the row exists and no push work exists. | - | service test |
 | AC51 | BR35, BR43 | Given mode `generic`, when a push is sent, then the payload has the fixed title and no message. Given mode `full`, the payload has the `title` and `message` of the row. | - | worker test |
 | AC52 | BR35 | Given a maker proposes a value of a push parameter for the scope of one company, then Settings refuses it. | Settings | route test |
-| AC53 | BR36 | Given a signed-in account with the permission granted, when it taps "Aktifkan notifikasi perangkat", then the server stores one subscription for the token account and writes one activity row. | Bell popover | route test, UI test |
+| AC53 | BR36 | Given a signed-in account with the permission granted, when it taps "Aktifkan Notifikasi Perangkat", then the server stores one subscription for the token account and writes one activity row. | Bell popover | route test, UI test |
 | AC54 | BR36 | Given an act-as session, when it registers a subscription, then the answer is 403 `ACT_AS_BLOCKED` and no row exists. | - | route test |
 | AC55 | BR36 | Given no token, when a request registers or removes a subscription, then the answer is 401. | - | route test |
 | AC56 | BR37 | Given an endpoint `http://x.example/p`, or an `https` endpoint of a loopback or private IP literal, when it is registered, then the answer is 422 and no row exists. | - | route test |
@@ -198,11 +200,12 @@ Web Push (delta below) adds a device notification, not a live bell.
 | AC65 | BR42 | Given the VAPID public key changed after a registration, when the worker runs for that subscription, then it sends nothing and deletes the row. | - | worker test |
 | AC66 | BR43 | Given a `push` event with an empty or malformed payload, then the service worker still shows one notification with the generic title. | - | service worker test |
 | AC67 | BR44 | Given a push with link `https://other.example/a` or `//other.example/a`, when the user clicks it, then the app opens the home page. Given link `/settings/changes`, the app opens that path and focuses an open window. | - | service worker test |
-| AC68 | BR45 | Given a subscribed browser, when the account taps "Matikan notifikasi perangkat", then the server deletes the row and the browser drops it. Given another account's endpoint, then the answer is 404 and that row stays. | Bell popover | route test, UI test |
+| AC68 | BR45 | Given a subscribed browser, when the account taps "Matikan Notifikasi Perangkat", then the server deletes the row and the browser drops it. Given another account's endpoint, then the answer is 404 and that row stays. | Bell popover | route test, UI test |
 | AC69 | BR46 | Given iOS Safari outside the Home Screen, then the panel shows the install guidance and no enable button. Given permission denied, then it shows the guidance to allow it. Given no Push support, then the control is hidden. | Bell popover | UI test, QA black box |
 | AC70 | BR47 | Given the service worker source, then it has no `fetch` listener, no cache call, and no network call to the API. | - | arch or UI test |
 | AC71 | BR48 | Given any register, turn off, or logout removal, then one activity row exists with no endpoint or key text, and no response body or log line holds an endpoint or a key. | - | route test |
 | AC72 | BR40 | Given an account with subscriptions, when the account is deleted, then its subscriptions are gone. | - | service test |
+| AC73 | BR40 | Given a browser subscription made for P1 (marker names P1) and P1's session expired without logout, when P2 signs in on that browser and the app loads, then the browser drops its subscription and clears the marker. | Shell load | UI test, QA black box |
 
 ## Abuse cases
 
@@ -230,6 +233,12 @@ Web Push (delta below) adds a device notification, not a live bell.
 | S02 | Register, turn off, and the logout removal write an activity row; the send does not | A send per notification and device would flood the log (BR48) |
 | S11 | Register is an upsert by endpoint, so a repeat is safe without an idempotency key | The endpoint is the natural key (BR38) |
 | D11 | A subscription row is hard-deleted on turn off, logout, 404 or 410, a key change, and an account delete | A subscription is device state with no history value (BR40, BR41, BR42) |
+| D13, D14 | Unique `endpoint_hash` and CHECKs back the endpoint rules. The cap of 10 is a count under `pg_advisory_xact_lock` and has no constraint | A row constraint cannot count rows (`data.md`) |
+| J02, J03, J04, J05, J07 | Fan-out job in the writer's transaction (`InsertTx`); send job unique by args; ids only in args; River owns retry, the worker cancels at the deadline; kinds in `platform/jobs/jobs.go` | BR34, BR41 (`flow.md`) |
+| A06, A07, A08 | The `http.Client` and the sender are built in `cmd/worker` and `platform/push`; `push.Sender` is an interface because it wraps external IO | `platform/` imports no module |
+| S03, S04 | VAPID keys come from `config.Load()`; no log line holds an endpoint, key, or payload | BR42, BR48 |
+| S06, S15 | Register has a body limit and a per-account rate limit | Abuse: a loop of registrations (`api.md`) |
+| S08 | A new Go dependency: `go.sum` committed, `govulncheck` run | Library decision (user, 2026-12-22) |
 
 ## Coverage
 
@@ -269,12 +278,30 @@ Source of every answer: orchestrator on user delegation, 2026-12-22 (the user sa
 - ASSUMPTION A7: no mute setting per account. An account turns off a device to stop push.
 - ASSUMPTION A8: a click on the device notification does not mark the row read. The bell does that (AC38).
 - ASSUMPTION A9: the content mode parameter is `Sensitive` (it needs an approval). The type list and the TTL are not. Design adds "Subscription" and "Web Push" to the vocabulary of `docs/product-context.md`.
-- ASSUMPTION A10: after the browser rotates an endpoint, the app registers the new endpoint at its next open, only when this account had push on for this browser. The design chooses the local marker. The service worker calls no API (BR47).
+- ASSUMPTION A10: after the browser rotates an endpoint, the app registers the new endpoint at its next open, only when this account had push on for this browser. The design chooses the local marker `hris:push:account` (`ui.md` → Behavior at app start). The service worker calls no API (BR47).
+
+### Session 2026-12-22 (design)
+
+- Q Which Go library sends the push? → A: `github.com/SherClockHolmes/webpush-go` with our own `http.Client` and the anti-SSRF dialer (BR37). The plan records the pinned version, the licence check, and `govulncheck` as inputs (user, 2026-12-22).
+- Design check: the RFC text confirms the TTL, Urgency, 404, 413, 429, aes128gcm, and VAPID facts. RFC 8030 §7.3 names 404 for an expired subscription, not 410. BR41 keeps both codes. No BR or AC changed. Details: `flow.md` → Verified protocol facts.
+- Design check: the CSP gets an explicit `worker-src 'self'`. The nonce effect on `'self'` for a service worker has no text source; the plan adds a browser check.
+- Wording: the button labels in AC53 and AC68 now use the title case of DS-W ("Aktifkan Notifikasi Perangkat", "Matikan Notifikasi Perangkat"). The rule and the result of both rows are unchanged.
+- ASSUMPTION A11: `GET /me/push/config` answers `enabled: false` when the VAPID keys are missing or the Settings list of types is empty, so the control hides when push is off (consistent with BR35, BR42). The residual risk stays: after a session expiry without logout, a browser keeps its subscription until another account signs in there (shell load step 4) or the next send returns 404 or 410. The default content mode `generic` limits the exposure (AB9).
+- ASSUMPTION A12: the three Settings parameters need a first value. Settings has no first-value field for a parameter; without a version the reader returns `ErrNoValue` (Settings BR7). Proposed: a new optional field `FirstValue` in the parameter catalog entry, written once by the catalog sync as a global version, like `Process.FirstSteps` and `Template.FirstTitle`. Fallback if `ARC` rejects it: push stays off until an administrator creates the first versions. `ARC` decides in the plan (`docs/modules/settings/README.md` → Catalog entries of other modules).
+- ASSUMPTION A13: the value `notification.push_types` is an object `{"types": [...]}` and not a bare array, so the generic Settings editor for type `object` can show it. `ARC` checks the editor in the plan.
+- ASSUMPTION A14: a user whose 10 subscriptions are all dead cannot register an 11th until a send removes a dead one (404 or 410) or the user signs in on an old device. There is no device list screen. This follows BR39 and AC59; a prune job is not designed.
 
 ## Ready
 
 Ready: 2026-12-22, user (answer "ya" at the Ready stop, through the orchestrator) — the Definition of Ready holds (`feature-discovery` step 7). Tier: Full. Next: `SA` writes the `ui.md` requirements (the bell popover control, install guidance), then the SA hand-off to `ARC`.
 
+Design self-check (solo mode, `feature-design` step 6, 2026-12-22): part A and part B pass. SA hand-off note, open items for `ARC` in the plan:
+- The first value of the three Settings parameters (A12) and the editor for `{"types": [...]}` (A13).
+- The version, licence, and API options of `webpush-go`, and the migration number (parallel jobs).
+- A browser check of the service worker registration under the production CSP.
+- A Settings platform change: the optional `FirstValue` field of a catalog parameter (A12).
+- SA executor: claude:sonnet (this session).
+
 ## Open questions
 
-- None open. The ASSUMPTION rows above go to the start bundle.
+- None open for the user. The ASSUMPTION rows above go to the start bundle.

@@ -106,6 +106,11 @@ The logout "repair" branch rewrote the Redis entry for a family that was already
 (`auth.service.ts:305-321`). With no Redis entry, the branch has nothing to repair. A stale token of a revoked
 family returns without any write.
 
+## Logout and Web Push (planned)
+
+The web `logoutFn` takes an optional `push_endpoint_hash` and deletes the push subscription of that browser before it ends the session.
+The auth API routes and the refresh family logic do not change. Design: `docs/modules/notification/flow.md` → Logout.
+
 ## Request log of credential endpoints (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))
 
 Discovery rules BR1 and BR2 are in the plan.
