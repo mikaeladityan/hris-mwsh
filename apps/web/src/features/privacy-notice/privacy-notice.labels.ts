@@ -1,5 +1,8 @@
 import type { Schema } from "@/lib/contract-types";
-import { getAllPermissions } from "@/shared/permissions";
+import { PERMISSIONS, getAllPermissions } from "@/shared/permissions";
+
+/** The keys that decide a step. A holder of one sees the tab "Menunggu Saya" and the decision buttons (ui.md). */
+export const REVIEW_KEYS = [PERMISSIONS.privacyNotice.reviewSecurity, PERMISSIONS.privacyNotice.reviewLegal, PERMISSIONS.privacyNotice.approve];
 
 const PERMISSION_LABELS = new Map(getAllPermissions().map((entry) => [entry.key, entry.description]));
 /** The Indonesian name of the key that decides a step (the catalog description). */
@@ -35,7 +38,7 @@ export const NOTICE_SCOPE_LABELS: Record<Schema<"PrivacyNoticeScope">, string> =
 };
 
 export const NOTICE_SCOPE_EMPTY: Record<Schema<"PrivacyNoticeScope">, string> = {
-    all: "Belum ada versi aviso privasi.",
+    all: "Belum ada versi pemberitahuan privasi.",
     waiting_me: "Tidak ada versi yang menunggu Anda.",
 };
 

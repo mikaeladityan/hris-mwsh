@@ -89,7 +89,7 @@ describe("useFormPrivacyNotice invalidates the root with type all (P-AC1)", () =
         vi.mocked(service.update).mockResolvedValueOnce(saved);
         const spy = vi.spyOn(qc, "invalidateQueries");
         const { result } = renderHook(() => useFormPrivacyNotice(), { wrapper });
-        const body = { title: "Aviso", body: "Isi", company_ids: [ID], employee_type_ids: [], category_ids: [ID] };
+        const body = { title: "Kebijakan Privasi", body: "Isi", company_ids: [ID], employee_type_ids: [], category_ids: [ID] };
 
         await act(async () => { await result.current.create.mutateAsync(body); });
         await act(async () => { await result.current.update.mutateAsync({ id: ID, body: { title: "Baru" } }); });

@@ -38,7 +38,7 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         description: "Melihat kalender, mengajukan perubahan, dan menyetujui perubahan hari libur.",
     },
     {
-        id: "privacy-notice", module: "privacyNotice", label: "Aviso Privasi", breadcrumb: ["Aviso Privasi", "Versi"], prefixes: ["privacy-notice:"],
+        id: "privacy-notice", module: "privacyNotice", label: "Pemberitahuan Privasi", breadcrumb: ["Pemberitahuan Privasi", "Versi"], prefixes: ["privacy-notice:"],
         description: "Menyusun, meninjau, dan menerbitkan versi pemberitahuan privasi.",
     },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },

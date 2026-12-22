@@ -91,7 +91,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
   },
   {
     label: "Privasi",
-    items: [{ title: "Aviso Privasi", url: "/privacy-notice", icon: ScrollText, perm: PERMISSIONS.privacyNotice.read }],
+    items: [{ title: "Pemberitahuan Privasi", url: "/privacy-notice", icon: ScrollText, perm: PERMISSIONS.privacyNotice.read }],
   },
   {
     label: "Administrasi",

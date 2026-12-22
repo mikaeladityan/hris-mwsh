@@ -52,9 +52,9 @@ Element.prototype.scrollIntoView ??= () => undefined;
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const draft = (patch: Partial<ResponsePrivacyNoticeVersionDTO> = {}): ResponsePrivacyNoticeVersionDTO => ({
-    id: ID, version_no: null, title: "Aviso 2027", status: "DRAFT", material: null,
+    id: ID, version_no: null, title: "Kebijakan Privasi 2027", status: "DRAFT", material: null,
     companies: [{ id: "c1", name: "PT Maju" }], current_step: null, published_at: null, ack_count: 0, audience_count: null,
-    body: "Isi aviso", author: { id: "u1", name: "Sari" }, submitted_at: null, content_hash: null,
+    body: "Isi pemberitahuan", author: { id: "u1", name: "Sari" }, submitted_at: null, content_hash: null,
     employee_types: [], categories: [{ id: "k1", name: "Tujuan Data" }], steps: [], history: [],
     approval_flow: {
         steps: [
@@ -101,12 +101,12 @@ describe("NoticeForm: draft edit", () => {
     it("P-AC1 saves the changed text with Simpan and sends the whole body to the update", async () => {
         mocks.update.mockResolvedValue(draft());
         render(<NoticeForm version={draft()} />);
-        fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "Aviso 2028" } });
+        fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "Kebijakan Privasi 2028" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1));
         expect(mocks.update.mock.calls[0][0]).toEqual({
             id: ID,
-            body: { title: "Aviso 2028", body: "Isi aviso", company_ids: ["c1"], employee_type_ids: [], category_ids: ["k1"] },
+            body: { title: "Kebijakan Privasi 2028", body: "Isi pemberitahuan", company_ids: ["c1"], employee_type_ids: [], category_ids: ["k1"] },
         });
     });
 
@@ -121,7 +121,7 @@ describe("NoticeForm: draft edit", () => {
         render(<NoticeForm version={draft({ categories: [] })} />);
         fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
         expect(await screen.findByText("Pilih minimal 1 kategori perubahan sebelum mengajukan.")).toBeTruthy();
-        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(screen.queryByRole("dialog")).toBeNull();
         expect(mocks.write.submit).not.toHaveBeenCalled();
     });
 
@@ -130,14 +130,14 @@ describe("NoticeForm: draft edit", () => {
         fireEvent.change(screen.getByLabelText(/Judul/), { target: { value: "Judul lain" } });
         fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
         expect(await screen.findByText("Simpan perubahan dulu sebelum mengajukan.")).toBeTruthy();
-        expect(screen.queryByRole("alertdialog")).toBeNull();
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 
     it("P-AC2 asks for confirmation with the step labels, then submits the version", async () => {
         mocks.write.submit.mockResolvedValue({ sent: true });
         render(<NoticeForm version={draft()} />);
         fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
-        const dialog = await screen.findByRole("alertdialog");
+        const dialog = await screen.findByRole("dialog");
         expect(within(dialog).getByText(/teks tidak bisa diubah/)).toBeTruthy();
         fireEvent.click(within(dialog).getByRole("button", { name: "Ajukan" }));
         await waitFor(() => expect(mocks.write.submit).toHaveBeenCalledWith({ id: ID }));
@@ -147,7 +147,7 @@ describe("NoticeForm: draft edit", () => {
         mocks.write.submit.mockRejectedValue(new ApiClientError(422, "x", { code: "WORKFLOW_STEP_NO_APPROVER", step_order: 2 }));
         render(<NoticeForm version={draft()} />);
         fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
-        fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Ajukan" }));
+        fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Ajukan" }));
         expect(await screen.findByText(/Langkah 2 belum punya penyetuju aktif\. Atur penyetuju/)).toBeTruthy();
         expect(mocks.write.settle).toHaveBeenCalled();
     });

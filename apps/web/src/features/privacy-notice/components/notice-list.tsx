@@ -12,6 +12,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { DataTable } from "@/components/ui/table/data";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { useLookupCompanies } from "@/features/settings/lookup/use.lookup";
 import type { ResponsePrivacyNoticeVersionListItemDTO, Schema } from "@/lib/contract-types";
 import { formatWib } from "@/lib/utils";
@@ -23,6 +24,7 @@ import {
     NOTICE_SCOPE_LABELS,
     NOTICE_STATUS_LABELS,
     NOTICE_STATUS_STYLES,
+    REVIEW_KEYS,
 } from "../privacy-notice.labels";
 import { PRIVACY_NOTICE_LIST_TAKE, usePrivacyNoticeList, usePrivacyNoticeTableState } from "../use.privacy-notice";
 
@@ -105,9 +107,14 @@ const AddButton = () => (
  * count), then the filter row and the table. Tab, search, filters, and page live in the URL (FD04).
  */
 export function NoticeList() {
-    usePageTitle("Aviso Privasi");
+    usePageTitle("Pemberitahuan Privasi");
     const table = usePrivacyNoticeTableState();
-    const list = usePrivacyNoticeList(table.queryParams);
+    // The tab "Menunggu Saya" shows only to a holder of a review key (ui.md → Elements). Without a key, a `scope`
+    // in the URL falls back to "Semua", also in the request.
+    const showWaiting = usePermissions().hasAny(REVIEW_KEYS);
+    const scopes = showWaiting ? SCOPES : SCOPES.filter((scope) => scope !== "waiting_me");
+    const activeScope = scopes.includes(table.scope as Scope) ? (table.scope as Scope) : "all";
+    const list = usePrivacyNoticeList({ ...table.queryParams, scope: activeScope });
     const companies = useLookupCompanies({});
     const items = list.data?.items ?? [];
     const { status, company_id } = table.queryParams;
@@ -121,20 +128,20 @@ export function NoticeList() {
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex items-center justify-between gap-2">
-                <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Aviso Privasi</h1>
+                <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">Pemberitahuan Privasi</h1>
                 <AddButton />
             </div>
 
-            <Tabs value={table.scope} onValueChange={(next) => void table.setScope(next as Scope)}>
+            <Tabs value={activeScope} onValueChange={(next) => void table.setScope(next as Scope)}>
                 <TabsList>
-                    {SCOPES.map((scope) => (
+                    {scopes.map((scope) => (
                         <TabsTrigger key={scope} value={scope}>
                             {NOTICE_SCOPE_LABELS[scope]}
                             {scope === "waiting_me" && list.data ? ` (${list.data.counts.waiting_me})` : ""}
                         </TabsTrigger>
                     ))}
                 </TabsList>
-                {SCOPES.map((scope) => (
+                {scopes.map((scope) => (
                     <TabsContent key={scope} value={scope}>
                         <Card className="mt-4 rounded-md border-border shadow-none">
                             <CardContent className="space-y-4 p-4 md:p-6">
@@ -181,7 +188,7 @@ export function NoticeList() {
 
                                 <div className="border-t border-border pt-4">
                                     {list.isError ? (
-                                        <TableLoadError object="aviso privasi" onRetry={() => void list.refetch()} />
+                                        <TableLoadError object="pemberitahuan privasi" onRetry={() => void list.refetch()} />
                                     ) : list.isLoading ? (
                                         <TableSkeleton />
                                     ) : !list.isFetching && items.length === 0 ? (

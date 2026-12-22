@@ -25,6 +25,7 @@ import {
     NOTICE_STATUS_LABELS,
     NOTICE_STATUS_STYLES,
     NOTICE_STEP_STATUS_LABELS,
+    REVIEW_KEYS,
     permissionLabel,
 } from "../privacy-notice.labels";
 import { usePrivacyNoticeVersion } from "../use.privacy-notice";
@@ -91,8 +92,6 @@ const HISTORY_COLUMNS: ColumnDef<ResponsePrivacyNoticeHistoryDTO>[] = [
     { id: "reason", meta: { label: "Alasan" }, header: () => plainHeader("Alasan"), cell: ({ row }) => text(row.original.reason ?? EMPTY) },
 ];
 
-const REVIEW_KEYS = [PERMISSIONS.privacyNotice.reviewSecurity, PERMISSIONS.privacyNotice.reviewLegal, PERMISSIONS.privacyNotice.approve];
-
 /** A draft can be deleted only while it was never submitted (BR1, P-AC1). */
 const neverSubmitted = (version: ResponsePrivacyNoticeVersionDTO): boolean =>
     version.status === "DRAFT" && version.version_no === null && version.history.length === 0;
@@ -110,12 +109,12 @@ export function NoticeDetail({ id }: { id: string }) {
     const navigate = useNavigate();
     const [dialog, setDialog] = useState<NoticeDialogKind | null>(null);
     const version = detail.data;
-    usePageTitle(version ? `Versi ${version.version_no ?? DRAFT_NUMBER_LABEL} — ${version.title}` : "Detail Aviso Privasi");
+    usePageTitle(version ? `Versi ${version.version_no ?? DRAFT_NUMBER_LABEL} — ${version.title}` : "Detail Pemberitahuan Privasi");
 
     if (detail.isError) {
         // A missing or out-of-scope version is the standard not-found page (ADR 0035).
         if (detail.error instanceof ApiClientError && detail.error.status === 404) throw notFound();
-        return <TableLoadError object="aviso privasi" onRetry={() => void detail.refetch()} />;
+        return <TableLoadError object="pemberitahuan privasi" onRetry={() => void detail.refetch()} />;
     }
     if (!version) {
         return (
@@ -159,7 +158,7 @@ export function NoticeDetail({ id }: { id: string }) {
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-2">
                 <Link to="/privacy-notice" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
-                    <ChevronLeft aria-hidden className="size-4" /> Daftar Aviso
+                    <ChevronLeft aria-hidden className="size-4" /> Daftar Pemberitahuan
                 </Link>
                 <div className="flex flex-wrap items-center gap-3">
                     <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">

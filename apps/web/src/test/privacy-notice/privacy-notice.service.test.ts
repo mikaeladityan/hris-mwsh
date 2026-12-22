@@ -38,7 +38,7 @@ describe("privacy notice service (endpoints 1 to 10 of privacy-notice/api.md)", 
 
     it("create posts the body of endpoint 2 (P-AC1)", async () => {
         vi.mocked(fns.privacyNoticeCreateFn).mockResolvedValueOnce(ok({ id: ID }));
-        const body = { title: "Aviso 2027", body: "Isi", company_ids: [COMPANY], employee_type_ids: [], category_ids: [ID] };
+        const body = { title: "Kebijakan Privasi 2027", body: "Isi", company_ids: [COMPANY], employee_type_ids: [], category_ids: [ID] };
         await service.create(body);
         expect(vi.mocked(fns.privacyNoticeCreateFn).mock.calls).toEqual([[{ data: { body } }]]);
     });

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
         scope: "all", search: "", setSearch: vi.fn(), page: 1, take: 20, setScope: vi.fn(), setStatus: vi.fn(), setCompany: vi.fn(), setPage: vi.fn(),
         queryParams: { scope: "all", page: 1, take: 20 } as Record<string, unknown>,
     },
+    listParams: vi.fn(),
     list: { data: undefined as unknown, isLoading: false, isFetching: false, isError: false, refetch: vi.fn() },
 }));
 
@@ -31,7 +32,10 @@ vi.mock("@/features/settings/lookup/use.lookup", () => ({
 vi.mock("@/features/privacy-notice/use.privacy-notice", () => ({
     PRIVACY_NOTICE_LIST_TAKE: 20,
     usePrivacyNoticeTableState: () => mocks.table,
-    usePrivacyNoticeList: () => mocks.list,
+    usePrivacyNoticeList: (params: unknown) => {
+        mocks.listParams(params);
+        return mocks.list;
+    },
 }));
 
 import { NoticeList } from "@/features/privacy-notice/components/notice-list";
@@ -44,7 +48,7 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.scrollIntoView ??= () => undefined;
 
 const row = (patch: Partial<ResponsePrivacyNoticeVersionListItemDTO> = {}): ResponsePrivacyNoticeVersionListItemDTO => ({
-    id: "11111111-1111-4111-8111-111111111111", version_no: 4, title: "Aviso 2027", status: "PUBLISHED", material: true,
+    id: "11111111-1111-4111-8111-111111111111", version_no: 4, title: "Kebijakan Privasi 2027", status: "PUBLISHED", material: true,
     companies: [{ id: "c1", name: "PT Maju" }], current_step: null, published_at: "2026-12-22T03:00:00.000Z",
     ack_count: 7, audience_count: 10, ...patch,
 });
@@ -80,7 +84,7 @@ describe("NoticeList", () => {
         renderList();
         const table = screen.getByRole("table");
         expect(within(table).getByRole("link", { name: "4" }).getAttribute("href")).toBe("/privacy-notice/11111111-1111-4111-8111-111111111111");
-        for (const text of ["Aviso 2027", "Dipublikasikan", "Material", "PT Maju", "7 / 10"]) expect(within(table).getByText(text)).toBeTruthy();
+        for (const text of ["Kebijakan Privasi 2027", "Dipublikasikan", "Material", "PT Maju", "7 / 10"]) expect(within(table).getByText(text)).toBeTruthy();
     });
 
     it("P-AC1 shows 'Draf' for a draft that was never submitted, and no count", () => {
@@ -91,12 +95,37 @@ describe("NoticeList", () => {
         expect(within(table).queryByText("0 / 0")).toBeNull();
     });
 
-    it("P-AC4 shows the tabs Semua and Menunggu Saya with its count, and writes the tab to the URL state", () => {
-        renderList();
+    it.each([
+        ["reviewSecurity", PERMISSIONS.privacyNotice.reviewSecurity],
+        ["reviewLegal", PERMISSIONS.privacyNotice.reviewLegal],
+        ["approve", PERMISSIONS.privacyNotice.approve],
+    ])("P-AC4 shows the tabs Semua and Menunggu Saya with its count to a holder of %s, and writes the tab to the URL state", (_name, key) => {
+        renderList([PERMISSIONS.privacyNotice.read, key]);
         expect(screen.getByRole("tab", { name: "Semua" })).toBeTruthy();
         const waiting = screen.getByRole("tab", { name: "Menunggu Saya (2)" });
         fireEvent.mouseDown(waiting);
         expect(mocks.table.setScope).toHaveBeenCalledWith("waiting_me");
+    });
+
+    it("P-AC4 hides the tab Menunggu Saya from an account without a review key, even with manage", () => {
+        renderList([PERMISSIONS.privacyNotice.read, PERMISSIONS.privacyNotice.manage]);
+        expect(screen.getByRole("tab", { name: "Semua" })).toBeTruthy();
+        expect(screen.queryByRole("tab", { name: /Menunggu Saya/ })).toBeNull();
+    });
+
+    it("P-AC4 asks for 'Semua' when the URL says waiting_me but the account has no review key", () => {
+        Object.assign(mocks.table, { scope: "waiting_me" });
+        Object.assign(mocks.table.queryParams, { scope: "waiting_me" });
+        renderList([PERMISSIONS.privacyNotice.read]);
+        expect(mocks.listParams).toHaveBeenLastCalledWith(expect.objectContaining({ scope: "all" }));
+        expect(screen.getByRole("tab", { name: "Semua" }).getAttribute("aria-selected")).toBe("true");
+    });
+
+    it("P-AC4 keeps waiting_me in the request for a holder of a review key", () => {
+        Object.assign(mocks.table, { scope: "waiting_me" });
+        Object.assign(mocks.table.queryParams, { scope: "waiting_me" });
+        renderList([PERMISSIONS.privacyNotice.read, PERMISSIONS.privacyNotice.approve]);
+        expect(mocks.listParams).toHaveBeenLastCalledWith(expect.objectContaining({ scope: "waiting_me" }));
     });
 
     it("P-AC11 sends the typed title search to the table state", () => {
@@ -117,7 +146,7 @@ describe("NoticeList", () => {
     it("shows the empty text of the tab and the retry state on an error", () => {
         Object.assign(mocks.list, { data: answer([]) });
         const { unmount } = renderList();
-        expect(screen.getByText("Belum ada versi aviso privasi.")).toBeTruthy();
+        expect(screen.getByText("Belum ada versi pemberitahuan privasi.")).toBeTruthy();
         unmount();
         cleanup();
         Object.assign(mocks.list, { isError: true, data: undefined });

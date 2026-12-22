@@ -91,7 +91,7 @@ const toOptions = (items: Array<{ id: string; name: string }> | undefined) => (i
  * key (DS-M07). A guard asks "Buang perubahan?" before the page is left with changes (DS-O05).
  */
 export function NoticeForm({ version, headerExtra }: Props) {
-    usePageTitle(version ? "Ubah Versi Aviso" : "Versi Baru");
+    usePageTitle(version ? "Ubah Versi Pemberitahuan" : "Versi Baru");
     const navigate = useNavigate();
     const { create, update } = useFormPrivacyNotice();
     const slot = usePrivacyNoticeSubmitSlot<typeof TARGET>();
@@ -173,7 +173,7 @@ export function NoticeForm({ version, headerExtra }: Props) {
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-1">
                 <Link to="/privacy-notice" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
-                    <ChevronLeft aria-hidden className="size-4" /> Daftar Aviso
+                    <ChevronLeft aria-hidden className="size-4" /> Daftar Pemberitahuan
                 </Link>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <h1 className="text-2xl font-bold tracking-tight md:text-[28px]">{version ? "Ubah Draf Versi" : "Versi Baru"}</h1>

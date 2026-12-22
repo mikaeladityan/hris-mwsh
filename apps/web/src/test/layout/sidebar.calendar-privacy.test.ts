@@ -66,15 +66,15 @@ describe("sidebar group Kalender (calendar ui.md Menu)", () => {
     });
 });
 
-describe("sidebar item Aviso Privasi (privacy-notice ui.md Entry points)", () => {
+describe("sidebar item Pemberitahuan Privasi (privacy-notice ui.md Entry points)", () => {
     it("shows the item only to a holder of privacy-notice:read", () => {
-        expect(visible([PERMISSIONS.privacyNotice.read]).flatMap(([, titles]) => titles)).toContain("Aviso Privasi");
-        expect(visible([PERMISSIONS.privacyNotice.manage]).flatMap(([, titles]) => titles)).not.toContain("Aviso Privasi");
-        expect(visible([]).flatMap(([, titles]) => titles)).not.toContain("Aviso Privasi");
+        expect(visible([PERMISSIONS.privacyNotice.read]).flatMap(([, titles]) => titles)).toContain("Pemberitahuan Privasi");
+        expect(visible([PERMISSIONS.privacyNotice.manage]).flatMap(([, titles]) => titles)).not.toContain("Pemberitahuan Privasi");
+        expect(visible([]).flatMap(([, titles]) => titles)).not.toContain("Pemberitahuan Privasi");
     });
 
     it("links to the list route, which has the same read key as its guard", () => {
-        const item = leaf("Aviso Privasi");
+        const item = leaf("Pemberitahuan Privasi");
         expect(item.url).toBe("/privacy-notice");
         expect(item.perm).toBe(PERMISSIONS.privacyNotice.read);
         expect(routeSources["/src/app/(application)/privacy-notice/index.tsx"]).toContain(
@@ -83,7 +83,7 @@ describe("sidebar item Aviso Privasi (privacy-notice ui.md Entry points)", () =>
     });
 
     it("stays active on the form and the detail screens of the module", () => {
-        const item = leaf("Aviso Privasi");
+        const item = leaf("Pemberitahuan Privasi");
         expect(isSidebarLeafActive(item, "/privacy-notice/new", {})).toBe(true);
         expect(isSidebarLeafActive(item, "/privacy-notice/5d0e", {})).toBe(true);
         expect(isSidebarLeafActive(item, "/calendar", {})).toBe(false);

@@ -33,7 +33,7 @@ describe("permission scope hierarchy", () => {
             "privacy-notice:read", "privacy-notice:manage", "privacy-notice:review:security",
             "privacy-notice:review:legal", "privacy-notice:approve",
         ]) {
-            expect(classifyPermission(permission(key))).toMatchObject({ id: "privacy-notice", module: "privacyNotice", label: "Aviso Privasi" });
+            expect(classifyPermission(permission(key))).toMatchObject({ id: "privacy-notice", module: "privacyNotice", label: "Pemberitahuan Privasi" });
         }
     });
 

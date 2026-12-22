@@ -51,7 +51,7 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const AUTHOR = { id: "u-author", name: "Sari" };
 
 const version = (patch: Partial<ResponsePrivacyNoticeVersionDTO> = {}): ResponsePrivacyNoticeVersionDTO => ({
-    id: ID, version_no: 4, title: "Aviso 2027", status: "IN_REVIEW", material: true,
+    id: ID, version_no: 4, title: "Kebijakan Privasi 2027", status: "IN_REVIEW", material: true,
     companies: [{ id: "c1", name: "PT Maju" }], current_step: 2, published_at: null, ack_count: 0, audience_count: null,
     body: "Baris satu\nBaris dua", author: AUTHOR, submitted_at: "2026-12-20T03:00:00.000Z", content_hash: "a".repeat(64),
     employee_types: [], categories: [{ id: "k1", name: "Tujuan Data" }],
@@ -95,7 +95,7 @@ afterEach(() => {
 describe("NoticeDetail: display", () => {
     it("shows the title, the number, the status, and the five key facts", () => {
         renderDetail(READER);
-        expect(screen.getByRole("heading", { name: "Versi 4 — Aviso 2027" })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Versi 4 — Kebijakan Privasi 2027" })).toBeTruthy();
         expect(screen.getByText("Dalam Peninjauan")).toBeTruthy();
         const facts = screen.getByLabelText("Ringkasan Versi");
         for (const text of ["PT Maju", "Material", "Sari"]) expect(within(facts).getByText(text)).toBeTruthy();
@@ -177,7 +177,7 @@ describe("NoticeDetail: decision footer", () => {
         renderDetail([PERMISSIONS.privacyNotice.read, PERMISSIONS.privacyNotice.approve]);
         fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
         expect(await screen.findByText(/Versi akan dipublikasikan dan karyawan diberi tahu/)).toBeTruthy();
-        fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Setujui" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Setujui" }));
         await vi.waitFor(() => expect(mocks.approve).toHaveBeenCalledWith(ID));
     });
 
@@ -186,9 +186,9 @@ describe("NoticeDetail: decision footer", () => {
         mocks.approve.mockRejectedValue(new ApiClientError(409, "x", { code: "STEP_NOT_CURRENT" }));
         renderDetail(REVIEWER);
         fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
-        fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Setujui" }));
+        fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Setujui" }));
         expect(await screen.findByText(/Langkah ini bukan langkah yang sedang berjalan/)).toBeTruthy();
-        expect(screen.getByRole("alertdialog")).toBeTruthy();
+        expect(screen.getByRole("dialog")).toBeTruthy();
     });
 
     it("P-AC3 Tolak asks a required reason and sends it", async () => {
@@ -219,7 +219,7 @@ describe("NoticeDetail: draft", () => {
         Object.assign(mocks.detail, { data: draft() });
         renderDetail(READER);
         expect(screen.queryByText("Formulir ubah draf")).toBeNull();
-        expect(screen.getByRole("heading", { name: "Versi Draf — Aviso 2027" })).toBeTruthy();
+        expect(screen.getByRole("heading", { name: "Versi Draf — Kebijakan Privasi 2027" })).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Lainnya" })).toBeNull();
     });
 
@@ -244,10 +244,24 @@ describe("NoticeDetail: draft", () => {
         renderDetail(AUTHOR_KEYS, AUTHOR.id);
         fireEvent.pointerDown(screen.getByRole("button", { name: "Lainnya" }), { button: 0, ctrlKey: false });
         fireEvent.click(await screen.findByText("Hapus Draf"));
-        const dialog = await screen.findByRole("alertdialog");
-        expect(within(dialog).getByText(/Aviso 2027/)).toBeTruthy();
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText(/Kebijakan Privasi 2027/)).toBeTruthy();
         fireEvent.click(within(dialog).getByRole("button", { name: "Hapus Draf" }));
         await vi.waitFor(() => expect(mocks.remove).toHaveBeenCalledWith(ID));
         await vi.waitFor(() => expect(mocks.navigate).toHaveBeenCalledWith({ to: "/privacy-notice" }));
+    });
+
+    it("P-AC1 a 409 ALREADY_SUBMITTED on Hapus Draf shows an Alert inside the dialog, keeps it open, and does not leave the page", async () => {
+        const { ApiClientError } = await import("@/lib/api-error");
+        Object.assign(mocks.detail, { data: draft() });
+        mocks.remove.mockRejectedValue(new ApiClientError(409, "x", { code: "ALREADY_SUBMITTED" }));
+        renderDetail(AUTHOR_KEYS, AUTHOR.id);
+        fireEvent.pointerDown(screen.getByRole("button", { name: "Lainnya" }), { button: 0, ctrlKey: false });
+        fireEvent.click(await screen.findByText("Hapus Draf"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.click(within(dialog).getByRole("button", { name: "Hapus Draf" }));
+        expect(await within(dialog).findByText("Versi sudah pernah diajukan, jadi tidak bisa dihapus.")).toBeTruthy();
+        expect(screen.getByRole("dialog")).toBeTruthy();
+        expect(mocks.navigate).not.toHaveBeenCalled();
     });
 });
