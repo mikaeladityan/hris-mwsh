@@ -199,7 +199,7 @@ No QA track exists: QA is deferred by the user (2026-12-23) and is added later a
 
 ## Execution Context
 
-- Execution mode: `PENDING` (asked in the start bundle)
+- Execution mode: `1` (Full execution). Start bundle approved by the user on 2026-12-23: docs, plan, mode 1; createdb done; the T17 probe GET of the holiday API is allowed when T17 comes (T17 still stops first so the orchestrator confirms the host)
 - Transport: orca; Orchestrator: claude:claude-opus-5-5 (the user's chat session); Doc author: claude:sonnet; Doc reviewer: codex:gpt-6-luna, effort medium (cli row, read-only)
 - Main executor (contract; solo: also runs be): claude:sonnet; Parallel executors: every be and fe track = claude:sonnet
 - Code reviewer: codex:gpt-6-luna, effort medium (cli row, read-only). Fallback: agy gemini (cli, read-only, no-shell spec)
@@ -230,3 +230,4 @@ Format and writer: `docs/ai-development-flow.md` §7. Each position adds its own
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:sonnet | f55e94b → f55e94b | SA hand-off check (copied from the SA hand-off note of both module READMEs): every BR has an AC, each rejecting rule has a negative AC, the grace example is computed, every screen element names its source | 0 | DESIGN reviews r1 to r6 APPROVED on `f55e94b` |
 | self-review ARC | – | claude:sonnet | f55e94b → (plan commit) | Plan checklist of `feature-plan`: owners, skills, rules, Verification per task; AC to task map covers C-AC1 to C-AC68 and P-AC1 to P-AC40; no path in two tracks (ownership grep, N10); contract paths checked against flow §6.2 (no path under `apps/api/internal/modules/`); `permissions.yaml` level and prerequisites listed (N9); migration numbers `00015` to `00017` inside the reserved range (N1); lock namespaces `7_308_001` to `7_308_004` inside the reserved range (N3); no QA task (deferred) | 0 | AC to task map above; N10 greps; the commit message lists the result |
+| 2026-12-23 | orchestrator | start bundle | user approved docs and plan; mode 1 Full; createdb hris_cal_contract(_test), hris_cal_be(_test); Redis 6388 started; T17 probe allowed after host confirmation | approved |

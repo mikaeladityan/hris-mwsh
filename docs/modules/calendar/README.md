@@ -1,9 +1,9 @@
 # Calendar
 
-Status: planned (design written 2026-12-22; no plan yet)
+Status: planned (docs/plans/2026-12-22-calendar-privacy.md)
 Owner modules: backend `apps/api/internal/modules/calendar/`, contract `packages/contract/openapi/paths/calendar.yaml`, form schemas `packages/shared/src/calendar/`, frontend `apps/web/src/features/calendar/`
 Base path: `/api/app/calendar`
-Plans: none yet
+Plans: [`2026-12-22-calendar-privacy`](../../plans/2026-12-22-calendar-privacy.md)
 
 ## Purpose
 

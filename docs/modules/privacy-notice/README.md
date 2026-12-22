@@ -1,9 +1,9 @@
 # Privacy notice
 
-Status: planned (design written 2026-12-22; no plan yet)
+Status: planned (docs/plans/2026-12-22-calendar-privacy.md)
 Owner modules: backend `apps/api/internal/modules/privacynotice/`, contract `packages/contract/openapi/paths/privacy-notice.yaml`, form schemas `packages/shared/src/privacy-notice/`, frontend `apps/web/src/features/privacy-notice/`
 Base path: `/api/app/privacy-notice`
-Plans: none yet
+Plans: [`2026-12-22-calendar-privacy`](../../plans/2026-12-22-calendar-privacy.md)
 
 ## Purpose
 
