@@ -56,7 +56,7 @@ Root cause: `useFormAuth` refetched the hydrated `/me` entry, which has no `quer
 Fix: `removeQueries` instead of `invalidateQueries` for `AUTH_ME_KEY` (47b1204)
 Test: `use.auth.login-cache.test.tsx` — 2 tests failed before, pass after
 Verification: `test src/test/auth` 149 passed; `typecheck` exit 0; browser 3 of 3 clean. The web gate and `test:ui` ran on ba1bee8 (ledger). The full gate on the final commit waits for `branch-finish`.
-Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.md`; scan: SCANLINE
+Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.md`; scan: `security-quality: PASS (10 changed files, 1 security scope(s))`
 Review: r1 REVISE, fixed; r2 PENDING
 Related risks: 4 modules also call `invalidateQueries` with `type: "all"`: `rbac/rbac-keys.ts`, `user/use.user.ts`, `user/act-as-grant/use.act-as-grant.ts`, and `me/notification/` (`use.push.ts`, `use.notification.ts`). A hydrated entry with no observer can fail there in the same way. No symptom was reproduced, so this job does not change them.
 QA report: n/a — Bug tier, not finished with `branch-finish` yet
