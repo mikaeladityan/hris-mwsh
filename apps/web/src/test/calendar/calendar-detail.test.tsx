@@ -163,7 +163,7 @@ describe("one primary action, on both tabs (C-AC19)", () => {
         expect(primary.getAttribute("href")).toBe(`/calendar/changes/new?calendar_id=${CAL}`);
         expect(primary.className).toContain("bg-primary");
         // Every other control is secondary or a menu trigger: no second filled button (DS-B01).
-        const filled = screen.getAllByRole("button").filter((button) => /\bbg-primary\b/.test(button.className));
+        const filled = screen.getAllByRole("button").filter((button) => /(^|\s)bg-primary(\s|$)/.test(button.className));
         expect(filled).toEqual([]);
     });
 

@@ -23,6 +23,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 }));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/features/calendar/use.calendar", () => ({
+    CHANGE_LIST_TAKE: 25,
     useCalendarChangeTableState: () => mocks.table,
     useCalendarChangeList: () => mocks.query,
 }));
@@ -77,7 +78,8 @@ describe("tabs with counts and no filter row (C-AC28)", () => {
         expect(screen.getByRole("tab", { name: "Selesai (0)" })).toBeTruthy();
         expect(screen.queryByRole("searchbox")).toBeNull();
         expect(screen.queryByRole("textbox")).toBeNull();
-        expect(screen.queryByRole("combobox")).toBeNull();
+        // The only select is the page-size control of the shared pagination; any other one is a filter.
+        expect(screen.queryAllByRole("combobox").map((box) => box.textContent)).toEqual(["25"]);
     });
 
     it("hides 'Menunggu Saya' for an account without an approver key", () => {

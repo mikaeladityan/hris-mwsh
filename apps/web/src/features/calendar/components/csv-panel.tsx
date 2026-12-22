@@ -52,10 +52,11 @@ function CsvBody({ onClose }: Pick<Props, "onClose">) {
     const onPick = async (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (!file) return;
-        setFileName(file.name);
         setLineErrors([]);
         setFormMessage(null);
+        // The name shows only after the text is in the form, so a visible name means the file can be sent.
         form.setValue("csv_text", await readText(file), { shouldDirty: true, shouldValidate: true });
+        setFileName(file.name);
     };
 
     const onSubmit = form.handleSubmit(async (values) => {

@@ -90,7 +90,8 @@ describe("CsvPanel", () => {
     it("C-AC49 refuses a file over 64 KB in the browser, before any request", async () => {
         await pick("a".repeat(65_537), "besar.csv");
         submit();
-        expect(await screen.findByText("Berkas CSV maksimal 64 KB.")).toBeTruthy();
+        // The field error comes from the shared form schema (no period); the 413 message above comes from the labels.
+        expect(await screen.findByText("Berkas CSV maksimal 64 KB")).toBeTruthy();
         expect(mocks.upload).not.toHaveBeenCalled();
     });
 
