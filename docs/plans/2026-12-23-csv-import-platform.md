@@ -1,0 +1,115 @@
+# Plan: csv-import-platform (shared CSV import parts: Go reader and run record, shared contract schemas, web parts)
+
+Date: 2026-12-23 · Branch: `feature/csv-import-platform` (flow §2.0) · Tier: Standard
+Modules: [import-platform](../modules/import-platform/README.md) (new platform area; delta design), `employee` (adopts later, PRD follow-up row only)
+Design: [README](../modules/import-platform/README.md), [api](../modules/import-platform/api.md), [data](../modules/import-platform/data.md), [flow](../modules/import-platform/flow.md), [ui](../modules/import-platform/ui.md)
+
+## Change brief
+
+The platform gives every CSV import of HRIS the same parts: a safe reader with limits, a template writer, a run record with progress for a River job, shared contract schemas, and four web parts. The user requirement of 2026-12-23 asks for import in every module that can use it, a queue for heavy work, a visible loader, and a CSV template download. The calendar, schedule, and Data Master imports (other branches) build on this platform.
+
+- In: `apps/api/internal/platform/csvimport/`, `apps/api/internal/platform/importrun/`, table `import_runs`, `components/import.yaml`, `apps/web/src/components/import/` parts, BFF helpers in `apps/web/src/lib/`, glossary rows in `docs/DESIGN.md`.
+- Out: any module import, XLSX, export writer, the employee import change (a PRD follow-up row records it: "employee import adopts the platform after merge").
+- The platform has no route, no permission key, and no screen. Its tests are unit and package tests.
+- Contract lock: the migration `import_runs` and the shared schemas. No path, so the lock adds no route stub.
+- Tables inspected (flow §6.2 step 1): none existing is touched. `import_runs` is new; `rg import_runs` finds no code on staging.
+- Fit with `feature/employee-import` (not merged): same file error codes, same `#` comment rows, same separator rule, same issue fields. That import keeps its own batch tables and uses no `importrun` (README BR20).
+
+Codebase findings: see the [README](../modules/import-platform/README.md) → Codebase findings.
+
+## Open design questions (the user answers before the start bundle)
+
+Q1 store (Postgres `import_runs`), Q2 always queue, Q3 leading `+` and `-`, Q4 preview sample rows, Q5 issue table list mode, Q6 retention, Q7 shared wizard hook. Each has a recommendation in the [README](../modules/import-platform/README.md) → Open design questions. A change of Q1 changes T5, T10, T11. A change of Q4 changes T5, T15.
+
+Also open: the migration number. `feature/employee-import` holds 00013, `feature/calendar-privacy` 00015 to 00017, `feature/announcement` 00025 to 00027, and staging ends at 00010. T5 picks the next free number after `git fetch` and a check of every local branch (`git ls-tree` of `apps/api/migrations/`). The coordinator reserves the number.
+
+## Per position
+
+Solo mode: one developer holds every position (`docs/team.md`). The groups keep the hand-off order.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Mikael | T1–T3 | Module docs written; self-review noted | ARC (Mikael) |
+| ARC | Mikael | T4–T7, T19–T20 | Start bundle approved; glossary rows; contract commit with the `packages/contract` gate green; records done | BE, FE; after T20: QA |
+| BE | Mikael | T8–T13 | `be` tasks in the ledger; package tests and API typecheck green; security self-review | ARC (records) |
+| FE | Mikael | T14–T18 | `fe` tasks in the ledger; logic and UI tests and web typecheck green; security self-review | ARC (records) |
+| QA | Mikael | T21–T22 | `QA report: n/a` reason checked; branch finish | User (end stop) |
+
+## Tasks
+
+Verification rule of this plan (user brief): each task runs its own test files locally and shows the output. The full gates (`backend-verify`, `frontend-verify`) run once in CI as the gate and in `branch-finish`. Tests that need the database run only when the local test Postgres and Redis are up (`.env.test`). If they are down, the task says which step did not run (`AGENTS.md` → Definition of done).
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/import-platform/README.md`, `ui.md` | `feature-design`, `module-documentation` | – | Done before this plan: BR, AC, abuse cases, screen design decisions | – |
+| T2 | docs | SA | self-review | – | `feature-design` | – | Ledger row `self-review SA`: every BR has an AC, every AC has a test or QA case, every part names its data source | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note: docs commits, open questions Q1–Q7, next ARC (Mikael). SA stops | T2 |
+| T4 | docs | ARC | docs | `docs/DESIGN.md` (Glossary rows: Impor, Berkas, Templat, Baris) | `module-documentation` | DS-W07 | The four rows exist in the Glossary before any `fe` task; `rg "Templat" docs/DESIGN.md` finds the row (positive control: `rg "Unggah" docs/DESIGN.md` finds the old row) | T3 |
+| T5 | contract | ARC | migration, contract | `apps/api/migrations/<NNNNN>_import_runs.sql`, `packages/contract/openapi/components/import.yaml`, `packages/contract/openapi/openapi.yaml` (register the components, see N2), the regenerated files (`packages/contract/openapi.bundled.yaml`, `packages/contract/src/api.gen.ts`, `apps/api/internal/contract/api.gen.go`, the `store/models.go` files that sqlc regenerates for the new table) | `import-pipeline`, `backend-database`, `backend-module` | D01, D11, H01, H07 | One contract-lock commit (L111). Review the whole migration SQL (no `DROP`). Run from the repo root: `bun run --cwd apps/api migrate`; `bun run --cwd apps/api test:setup`; `bun run --cwd packages/contract gate`; `bun run --cwd apps/api typecheck`; `bun run --cwd apps/web typecheck`; `bun run check:parity` (warnings only; no path exists). Check that the generated types hold `ImportRunStatus` and `ImportPreview` (positive control for N2) | T3 |
+| T6 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist and `references/plan-checks.md` greps run before the start bundle | T5 |
+| T7 | contract | ARC | hand-off | – | none (hand-off) | – | Hand-off message: contract SHA; next BE and FE (Mikael). ARC stops until the T13 and T18 hand-offs | T4, T5, T6 |
+| T8 | be | BE | service | `apps/api/internal/platform/csvimport/{limits,read,table,formula,issues}.go`, `{limits,read,formula,issues}_test.go` | `import-pipeline`, `backend-testing` | A08, S06, S19, D09, L405 | `cd apps/api && go test -race -count=1 ./internal/platform/csvimport/...` (the AC1, AC2, AC5, AC6, AC7, AC8, AB4, AB5, AB6 cases fail first); `bun run --cwd apps/api typecheck` | T7 |
+| T9 | be | BE | endpoint helper | `apps/api/internal/platform/csvimport/{upload,template,errors}.go`, `{upload,template,errors}_test.go` | `import-pipeline`, `file-upload`, `backend-testing` | S06, S19, E01, E04 | `cd apps/api && go test -race -count=1 ./internal/platform/csvimport/...` (AC3, AC4, AC9 fail first; a test reads the template bytes for BOM, CRLF, and `#` rows); `bun run --cwd apps/api typecheck` | T8 |
+| T10 | be | BE | database | `apps/api/internal/platform/importrun/{queries.sql,store.go,store_test.go,main_test.go}`, `apps/api/internal/platform/importrun/store/` (sqlc output), `apps/api/sqlc.yaml` (one entry) | `import-pipeline`, `backend-database`, `backend-testing` | D03, A08, S05, T04 | `cd apps/api && go test -race -count=1 ./internal/platform/importrun/...` on the real test Postgres (AC10, the `Enqueue` conflict cases, and the CHECK of the payload fail first); `bun run --cwd apps/api sqlc:diff` | T7 |
+| T11 | be | BE | jobs | `apps/api/internal/platform/importrun/{chunks,work,status,cleanup}.go` and tests, `apps/api/internal/platform/jobs/jobs.go` (`KindImportRunCleanup`), `apps/api/cmd/worker/jobs.go` (`RegisterCleanup` call) | `import-pipeline`, `backend-jobs`, `backend-testing` | J01, J03, J04, J05, J10, D03, A08 | `cd apps/api && go test -race -count=1 ./internal/platform/importrun/... ./internal/platform/jobs/... ./cmd/worker/...` (AC11, AC12, AC13, AC14, AB3 fail first; the chunk test forces an error after chunk 2); `bun run --cwd apps/api typecheck` | T9, T10 |
+| T12 | be | BE | self-review | – | `backend-security-review` | – | Package tests above green; `bun run --cwd apps/api gate` (CI is the gate; run only when the tools are present); security evidence file; ledger row `self-review BE` | T11 |
+| T13 | be | BE | hand-off | – | none (hand-off) | – | Track commits on `<branch>`; next ARC (Mikael) for records. BE stops | T12 |
+| T14 | fe | FE | api-client | `apps/web/src/lib/import-file-route.server.ts`, `apps/web/src/lib/session-call.server.ts` (one raw-body call), `apps/web/src/features/me/file-route.server.ts` (export `respond` and `refuse`, no other change), `apps/web/src/lib/import-upload.ts`, `apps/web/src/lib/contract-types.ts` (aliases of the shared schemas), `apps/web/src/test/lib/import-file-route.test.ts`, `apps/web/src/test/lib/import-upload.test.ts` | `import-pipeline`, `frontend-api-client`, `frontend-testing` | FA02, FT02, FS08, FQ07, FF05 | `bun run --cwd apps/web test:logic src/test/lib/import-file-route.test.ts src/test/lib/import-upload.test.ts` (refusals fail first: CSRF, no session, no length, over limit, not one file, non-CSV name; a raw download keeps the API headers); `bun run --cwd apps/web typecheck` | T7 |
+| T15 | fe | FE | ui | `apps/web/src/components/import/{template-download-button,csv-upload-panel,import-step}.tsx` and `import-step.ts`, `apps/web/src/components/import/csv-rules-alert.tsx` ("berkas CSV" text), `apps/web/src/test/components/import/{template-download-button,csv-upload-panel}.test.tsx`, `apps/web/src/test/components/import/import-step.test.ts` | `import-pipeline`, `frontend-ui`, `frontend-testing` | FU01, FU04, FU05, FU08, FF05, FT05, DS-N03, DS-W06, DS-W07 | `bun run --cwd apps/web test:logic src/test/components/import/import-step.test.ts`; `bun run --cwd apps/web test:ui src/test/components/import` (AC17 and the hidden input fail first); `bun run --cwd apps/web typecheck`; `visual: the Unggah step on a scratch page under /tmp` | T4, T14 |
+| T16 | fe | FE | ui | `apps/web/src/components/import/{import-progress,import-row-errors}.tsx`, `apps/web/src/test/components/import/{import-progress,import-row-errors}.test.tsx`, `apps/web/src/test/lib/import-status-poll.test.ts` (extend if present, else create) | `import-pipeline`, `frontend-ui`, `frontend-testing` | FU01, FU04, FU05, FU08, FS08, DS-W09, DS-W11 | `bun run --cwd apps/web test:logic src/test/lib/import-status-poll.test.ts`; `bun run --cwd apps/web test:ui src/test/components/import` (AC15, AC16, the `aria-live` region, and a message for every state of ui.md fail first); `bun run --cwd apps/web typecheck`; `visual: queued, active, completed, failed, and error states`; a check of each `ui.md` Elements row and each state against the component | T15 |
+| T17 | fe | FE | self-review | – | `frontend-security-review` | – | Web tests above green; `bun run --cwd apps/web test:logic src/test/lib src/test/components/import` whole folder; security evidence file (CSRF, session, no token in the browser); ledger row `self-review FE` | T16 |
+| T18 | fe | FE | hand-off | – | none (hand-off) | – | Track commits on `<branch>`; next ARC (Mikael) for records. FE stops | T17 |
+| T19 | docs | ARC | docs | `docs/modules/import-platform/` (status `implemented`), `docs/modules/README.md`, `docs/prd/README.md`, `.agents/skills/import-pipeline/` (mark the platform as implemented, name the reference code) | `module-documentation` | – | Links resolve; PRD row `implemented`, `Next: -` (solo); the OpenAPI check is `n/a` (no path); the skill text names real symbols (`rg "csvimport" .agents/skills/import-pipeline` finds them, `bun run check:skills`) | T13, T18 |
+| T20 | docs | ARC | hand-off | – | none (hand-off) | – | Hand-off message: records commit, next QA (Mikael). ARC stops | T19 |
+| T21 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`: the reason `n/a — the platform has no route or screen; the first adopting module carries AC4, AC9, AC15 as black box cases` still holds (`rg "ImportRunStatus" packages/contract/openapi/paths` finds nothing) | T20 |
+| T22 | qa | QA | hand-off | – | none (hand-off) | – | `branch-finish`; end stop to the user, no QA sign-off (no QA report) | T21 |
+
+Notes:
+
+- N1 (Q1): state and payload in Postgres. Present code: no CSV or run code exists (`rg` on staging). The reader is bounded: `Read` wraps the source in a limit reader of `MaxBytes+1`, so a 1 GiB body never loads (AB4). T8 owns this.
+- N2: the generated bundle may drop schemas that no path references. T5 checks the bundle. If a schema is missing, T5 registers each schema under `components.schemas` in `openapi.yaml`, as the other component files are registered there. T5 does not add a path.
+- N3: `session-call.server.ts` and `file-route.server.ts` are shared files with other tracks (employee import adds a download route). T14 changes only an additive export and one new function. A merge with the employee branch resolves by keeping both. The employee follow-up plan switches its routes to `handleCsvUpload` and `handleCsvDownload`.
+- N4: the cleanup job time (03:30 `Asia/Jakarta`) follows the activity log run at 03:00 (`apps/api/internal/modules/activitylog/jobs.go:113`). It must not overlap. [Guessing] the exact time.
+- N5: `HandleWorkError` needs the attempt count of the job: `river.Job.Attempt` and `MaxAttempts` (the activity log job uses `MaxAttempts: 3`, `jobs.go:36`). T11 passes both values as plain ints, so the package test needs no River client.
+- N6: a module adopts the platform with its own plan. A module plan must not start `be` and `fe` tasks before this plan's T7 hand-off (contract SHA) and T13 and T18 merge. A module plan may start its design earlier.
+- N7: the employee import follow-up is a PRD row (`idea`, owner `SA`): "Employee import adopts the platform after the merge of both branches: `csvimport.Read` and `WriteTemplate` replace its parser and template writer, its issue becomes `ImportRowIssue`, its screens use the four web parts."
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | Mikael (ARC) | `feature/csv-import-platform` | `apps/api/migrations/`, `packages/contract/openapi/components/import.yaml`, `packages/contract/openapi/openapi.yaml`, the regenerated files (ADR 0032) | `apps/web/`, `apps/api/internal/`, `packages/shared/` |
+| be | Mikael (BE) | `feature/csv-import-platform` (solo, sequential) | `apps/api/internal/platform/csvimport/`, `apps/api/internal/platform/importrun/`, `apps/api/internal/platform/jobs/jobs.go`, `apps/api/cmd/worker/jobs.go`, `apps/api/sqlc.yaml` | `apps/web/`, `packages/` |
+| fe | Mikael (FE) | `feature/csv-import-platform` (solo, sequential) | `apps/web/src/components/import/`, `apps/web/src/lib/import-*.ts`, `apps/web/src/lib/session-call.server.ts`, `apps/web/src/lib/contract-types.ts`, `apps/web/src/features/me/file-route.server.ts` (export only), `apps/web/src/test/lib/`, `apps/web/src/test/components/import/` | `apps/api/`, `packages/` |
+| docs | Mikael (ARC) | `feature/csv-import-platform` | `docs/modules/import-platform/`, `docs/modules/README.md`, `docs/prd/README.md`, `docs/DESIGN.md` (glossary rows), `.agents/skills/import-pipeline/`, the plan ledger | `apps/`, `packages/` |
+| qa | Mikael (QA) | `feature/csv-import-platform` | the plan ledger | `apps/`, `packages/`, `docs/modules/` |
+
+No path appears in two tracks. The shared §6.3 files (`jobs.go`, `cmd/worker/jobs.go`, `sqlc.yaml`) have the `be` track as the one writer. `permission-scopes.ts` is not touched: the plan adds no permission key.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `PENDING` (`inline` | `cli` | `orca`)
+- Orchestrator: `PENDING`
+- Doc author: `Claude Sonnet 5.5` (this design session)
+- Doc reviewer: `PENDING` (a model of another family, `docs/ai-development-flow.md` §7; Standard: one DESIGN+PLAN review)
+- Main executor (contract, or the only track; solo: may also run `be`): `PENDING`
+- Parallel executors (one per other track): `be = PENDING; fe = PENDING`
+- Code reviewer: `PENDING`
+- Review cap: `PENDING`
+- Finish: `PENDING` (default `stop before push`)
+- GitHub tracking: `PENDING`
+- Team mode: `solo` (`docs/team.md`)
+- Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
+- QA report: `n/a — the platform has no route or screen; the first adopting module covers AC4, AC9, and AC15 as black box cases`
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `f5f372d` (staging at branch creation)
+- Environment per track (development database, test template database, base `REDIS_DB` index, BFF session Redis index, API port, Vite port): `PENDING`
+
+## Ledger
+
+Format and writer: `docs/ai-development-flow.md` §7.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
