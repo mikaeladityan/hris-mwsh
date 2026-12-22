@@ -564,3 +564,30 @@ WHERE r.batch_id = @batch_id
        OR (@tab::text = 'duplicate' AND r.state = 'DUPLICATE')
        OR (@tab::text = 'ready' AND r.state = 'READY')
        OR (@tab::text = 'warning' AND r.has_warning));
+
+-- ── import: submit, approve, reject, and cancel (flow.md → Batch state machine; plan T14) ────────────
+
+-- name: LockImportBatchForDecision :one
+-- Lock step 0 of the import (flow.md → Lock order of the import): the whole batch row, FOR UPDATE, so a decision
+-- reads the counts and the hashes of the state that it then moves (D12, D14).
+SELECT * FROM employee_import_batches WHERE id = @id FOR UPDATE;
+
+-- name: UpdateImportDecision :execrows
+-- One conditional move of a decision (D12); the caller checks the row count. The columns that belong to the target
+-- state change only for that state: submit stores the actor, the time, and the acknowledgement of the warnings;
+-- approve and reject store the decider, the time, and the reason; approve stores the approved hash; reject and
+-- cancel stamp the purge time of the rows that the same transaction deletes (BR36).
+UPDATE employee_import_batches SET
+    status = @to_status::employee_import_status,
+    submitted_at = CASE WHEN @to_status::employee_import_status = 'SUBMITTED' THEN now() ELSE submitted_at END,
+    submitted_by = CASE WHEN @to_status::employee_import_status = 'SUBMITTED' THEN @actor_id::text ELSE submitted_by END,
+    warnings_ack_at = CASE WHEN @to_status::employee_import_status = 'SUBMITTED' AND @acknowledged::boolean THEN now() ELSE warnings_ack_at END,
+    warnings_ack_by = CASE WHEN @to_status::employee_import_status = 'SUBMITTED' AND @acknowledged::boolean THEN @actor_id::text ELSE warnings_ack_by END,
+    decided_by_account_id = CASE WHEN @to_status::employee_import_status IN ('APPROVED', 'REJECTED') THEN @actor_id::text ELSE decided_by_account_id END,
+    decided_by_name = CASE WHEN @to_status::employee_import_status IN ('APPROVED', 'REJECTED') THEN @actor_name::text ELSE decided_by_name END,
+    decided_at = CASE WHEN @to_status::employee_import_status IN ('APPROVED', 'REJECTED') THEN now() ELSE decided_at END,
+    decision_reason = CASE WHEN @to_status::employee_import_status = 'REJECTED' THEN sqlc.narg(reason)::text ELSE decision_reason END,
+    approved_content_hash = CASE WHEN @to_status::employee_import_status = 'APPROVED' THEN @content_hash::text ELSE approved_content_hash END,
+    rows_purged_at = CASE WHEN @to_status::employee_import_status IN ('REJECTED', 'CANCELLED') THEN now() ELSE rows_purged_at END,
+    updated_at = now()
+WHERE id = @id AND status::text = ANY(@from_statuses::text[]);

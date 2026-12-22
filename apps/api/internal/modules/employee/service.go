@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -45,6 +46,9 @@ type Service struct {
 	// hashPasswords hashes the initial passwords of an import. It is nil in production (the real pool of
 	// hashImportPasswords); a test sets a function that watches the state of the pool.
 	hashPasswords func(context.Context, []string) ([]string, error)
+	// importJobs is the River client that inserts the publish job of an approved batch (BR32). It is nil in a
+	// process that approves nothing; the approve then refuses, so no batch is APPROVED without its job (J02).
+	importJobs *river.Client[pgx.Tx]
 }
 
 // newServiceFromDeps builds the Service of the API and of the worker, with the credential key of the configuration.
@@ -53,6 +57,7 @@ type Service struct {
 func newServiceFromDeps(d deps.Deps) *Service {
 	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Config.NewAccountDefaultPassword,
 		hrsettings.NewPolicy(settings.NewReader()))
+	svc.SetImportJobs(d.Jobs)
 	if d.Config.ImportCredentialKeyEnabled() {
 		if key, err := d.Config.ImportCredentialKeyBytes(); err == nil {
 			svc.SetImportCredentialKey(key)
@@ -60,6 +65,10 @@ func newServiceFromDeps(d deps.Deps) *Service {
 	}
 	return svc
 }
+
+// SetImportJobs sets the River client of the approve call (BR32). A nil client means that this process inserts no
+// publish job.
+func (s *Service) SetImportJobs(client *river.Client[pgx.Tx]) { s.importJobs = client }
 
 // SetImportCredentialKey sets the key that encrypts the credential file of an import (BR55). A nil key means that
 // the deployment has none: a batch that creates accounts is then not published.

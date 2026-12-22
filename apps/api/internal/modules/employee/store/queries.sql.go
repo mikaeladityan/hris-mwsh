@@ -1848,6 +1848,59 @@ func (q *Queries) LockImportBatch(ctx context.Context, id string) (LockImportBat
 	return i, err
 }
 
+const lockImportBatchForDecision = `-- name: LockImportBatchForDecision :one
+
+SELECT id, reference, status, uploader_account_id, uploader_name, template_version, source_format, batch_company_id, default_work_arrangement_id, content_hash, total_rows, ready_rows, duplicate_rows, warning_rows, error_rows, created_count, new_position_count, new_jabatan_count, resign_count, file_number_count, auto_number_count, warnings_ack_at, warnings_ack_by, submitted_at, submitted_by, decided_by_account_id, decided_by_name, decided_at, decision_reason, approved_content_hash, publish_started_at, publish_finished_at, failed_row_number, failed_code, rows_purged_at, created_at, updated_at FROM employee_import_batches WHERE id = $1 FOR UPDATE
+`
+
+// ── import: submit, approve, reject, and cancel (flow.md → Batch state machine; plan T14) ────────────
+// Lock step 0 of the import (flow.md → Lock order of the import): the whole batch row, FOR UPDATE, so a decision
+// reads the counts and the hashes of the state that it then moves (D12, D14).
+func (q *Queries) LockImportBatchForDecision(ctx context.Context, id string) (EmployeeImportBatch, error) {
+	row := q.db.QueryRow(ctx, lockImportBatchForDecision, id)
+	var i EmployeeImportBatch
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.Status,
+		&i.UploaderAccountID,
+		&i.UploaderName,
+		&i.TemplateVersion,
+		&i.SourceFormat,
+		&i.BatchCompanyID,
+		&i.DefaultWorkArrangementID,
+		&i.ContentHash,
+		&i.TotalRows,
+		&i.ReadyRows,
+		&i.DuplicateRows,
+		&i.WarningRows,
+		&i.ErrorRows,
+		&i.CreatedCount,
+		&i.NewPositionCount,
+		&i.NewJabatanCount,
+		&i.ResignCount,
+		&i.FileNumberCount,
+		&i.AutoNumberCount,
+		&i.WarningsAckAt,
+		&i.WarningsAckBy,
+		&i.SubmittedAt,
+		&i.SubmittedBy,
+		&i.DecidedByAccountID,
+		&i.DecidedByName,
+		&i.DecidedAt,
+		&i.DecisionReason,
+		&i.ApprovedContentHash,
+		&i.PublishStartedAt,
+		&i.PublishFinishedAt,
+		&i.FailedRowNumber,
+		&i.FailedCode,
+		&i.RowsPurgedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const nextEmployeeNumber = `-- name: NextEmployeeNumber :one
 
 INSERT INTO employee_number_counters (company_id, last_value)
@@ -2275,6 +2328,55 @@ func (q *Queries) UpdateEmployeeStatus(ctx context.Context, arg UpdateEmployeeSt
 		arg.ClearAccount,
 		arg.ID,
 		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateImportDecision = `-- name: UpdateImportDecision :execrows
+UPDATE employee_import_batches SET
+    status = $1::employee_import_status,
+    submitted_at = CASE WHEN $1::employee_import_status = 'SUBMITTED' THEN now() ELSE submitted_at END,
+    submitted_by = CASE WHEN $1::employee_import_status = 'SUBMITTED' THEN $2::text ELSE submitted_by END,
+    warnings_ack_at = CASE WHEN $1::employee_import_status = 'SUBMITTED' AND $3::boolean THEN now() ELSE warnings_ack_at END,
+    warnings_ack_by = CASE WHEN $1::employee_import_status = 'SUBMITTED' AND $3::boolean THEN $2::text ELSE warnings_ack_by END,
+    decided_by_account_id = CASE WHEN $1::employee_import_status IN ('APPROVED', 'REJECTED') THEN $2::text ELSE decided_by_account_id END,
+    decided_by_name = CASE WHEN $1::employee_import_status IN ('APPROVED', 'REJECTED') THEN $4::text ELSE decided_by_name END,
+    decided_at = CASE WHEN $1::employee_import_status IN ('APPROVED', 'REJECTED') THEN now() ELSE decided_at END,
+    decision_reason = CASE WHEN $1::employee_import_status = 'REJECTED' THEN $5::text ELSE decision_reason END,
+    approved_content_hash = CASE WHEN $1::employee_import_status = 'APPROVED' THEN $6::text ELSE approved_content_hash END,
+    rows_purged_at = CASE WHEN $1::employee_import_status IN ('REJECTED', 'CANCELLED') THEN now() ELSE rows_purged_at END,
+    updated_at = now()
+WHERE id = $7 AND status::text = ANY($8::text[])
+`
+
+type UpdateImportDecisionParams struct {
+	ToStatus     EmployeeImportStatus
+	ActorID      string
+	Acknowledged bool
+	ActorName    string
+	Reason       pgtype.Text
+	ContentHash  string
+	ID           string
+	FromStatuses []string
+}
+
+// One conditional move of a decision (D12); the caller checks the row count. The columns that belong to the target
+// state change only for that state: submit stores the actor, the time, and the acknowledgement of the warnings;
+// approve and reject store the decider, the time, and the reason; approve stores the approved hash; reject and
+// cancel stamp the purge time of the rows that the same transaction deletes (BR36).
+func (q *Queries) UpdateImportDecision(ctx context.Context, arg UpdateImportDecisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateImportDecision,
+		arg.ToStatus,
+		arg.ActorID,
+		arg.Acknowledged,
+		arg.ActorName,
+		arg.Reason,
+		arg.ContentHash,
+		arg.ID,
+		arg.FromStatuses,
 	)
 	if err != nil {
 		return 0, err
