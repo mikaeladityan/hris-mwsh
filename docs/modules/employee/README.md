@@ -285,9 +285,189 @@ Ready: 2026-12-22, user (second Ready after design batch 1 and 2, with the corre
 
 SA hand-off: the module has screens; `ui.md` is written in the same design commit. Open items for `ARC` are in `flow.md` and `data.md`.
 
+## Import delta (job `employee-import`, discovery 2026-12-22)
+
+Status: ready (discovery done 2026-12-22; see `### Import Ready`). The rows above stay as built. The new rows continue the numbering: BR24–BR41, AC46–AC82, AB14–AB24. Design scope `product`, tier Full, input issue #18, neighbor issue #16.
+
+### Import: problem and impact
+
+- Problem: HR creates employees one by one in the form "Buat Karyawan". A deployment with hundreds of employees has no safe bulk path. A direct bulk insert has no staged preview, no approval step, and no duplicate guard.
+- Who has it: HR operators of each company (upload), HR managers (approve).
+- Outcome: HR uploads one CSV file. The server stages and validates it, shows a preview with row errors, and a holder of the approve key approves it. A background job then creates every employee with the same create function as the form (BR8), all or nothing.
+- Success signal: the same file uploaded twice creates no duplicate employee; one invalid row stops the publish and saves nothing; only an account with the approve key can approve, and every step is in the activity log; a new account that keeps the default password is disabled after the set period.
+- Non-goals: update of an existing employee by import; XLSX; import of assignments, contracts, or history (the first assignment comes from the row); a password column; a number column; import of salary, bank, tax, or national ID (BR20); account activation by one-time code (issue #16, PRD row `auth`); undo of a published batch (HR uses the state machine, BR5); export that round-trips into the import.
+- Affected modules and data: `employee` (new batch tables, routes, job, the create function gets a variant that runs inside a caller transaction); `settings` (three parameters, two reference reads); `auth` and `me` (the auto-disable touches `accounts.must_change_password`); `notification` (a message to HR); `rbac` (new keys); `activity-log` (new lines); `apps/web` (import wizard, template download, reactivate action).
+- Dependencies on parallel jobs (named only, not designed here): `feature/company-access-scope` (user, rbac, activity-log) — the activity lines of this job hold counts and ids only, so a log reader of another company is not a leak (ASSUMPTION A1 above still applies); `feature/calendar-privacy` — none.
+
+### Import: codebase findings
+
+Exists:
+- The create function: `Service.Create` opens its own transaction and calls `createRecords(ctx, tx, q, user, in, fullName, passwordHash)`, which already takes a transaction (`apps/api/internal/modules/employee/create.go:41-99`, `:102-111`). The import can call `createRecords` once per row inside one transaction. The actor comes from `requestUser(ctx)` (`create.go:42`).
+- The default password is read once and hashed before the transaction (`create.go:55-59`); `accounts.must_change_password` exists (`apps/api/migrations/00006_employee.sql:15`).
+- River: a periodic job with a fixed id, unique by state, three attempts (`apps/api/internal/modules/employee/jobs.go:15-45`, schedule 00:05 WIB `:62-78`); job kinds in `apps/api/internal/platform/jobs/jobs.go`. The worker registers jobs in `apps/api/cmd/worker/jobs.go`.
+- Create request fields: company, division, position, location, employee type, work arrangement, join date, full name, login email, optional preferred name, gender, birth date, phone, personal email, manager (`apps/api/internal/contract/api.gen.go:2784-2819`). The request holds UUIDs; a CSV cannot hold UUIDs for HR, so the import maps codes or names to ids (BR26).
+- Settings parameters `employee.number.format` and `employee.required_fields` (`apps/api/internal/platform/hrsettings/hrsettings.go:21-23`). Master data and reference lists give company code, location, employee type, and work arrangement (`docs/modules/settings/README.md`).
+- Notifications and Web Push exist (`docs/modules/notification/`); the Settings workflow engine exists but its list of processes comes from seeds (`docs/modules/settings/README.md` BR2, Q13).
+- Permission keys of this module: `employee:read`, `employee:manage`, `employee:status:change` (`packages/contract/permissions.yaml:22-38`).
+- Allowlist of routes while the flag is true (`api.md` → Allowlist): an account with the flag cannot call any import route (BR23).
+
+Not found:
+- No import code in HRIS. The skill `import-pipeline` is a pattern with no implementation; it assumes a Redis preview cache and CSV only. Its result retention (J10) and cache store are open choices (`references/reference-implementations.md` → Choices).
+- No column in `accounts` that records since when an account is ACTIVE with the flag, and none that marks an account as disabled by the password rule. A design task adds them.
+- No endpoint or screen that reactivates an account without an employee state change.
+- Development data: not read (worker, no approved `psql` prompt). The count of active holders of `employee:manage` per company is unknown (L552): the notification recipients of BR38 are counted at design time.
+
+Practice (accessed 2026-12-22):
+- Practice: CSV cells that start with `=`, `+`, `-`, `@`, tab, or carriage return can run as a formula when someone opens a file in a spreadsheet. A system rejects or neutralizes them. Source: OWASP, CSV Injection, <https://owasp.org/www-community/attacks/CSV_Injection>; CWE-1236 [Likely] (mitigation text not read in full; a secondary source gave the character list).
+- Practice: stage first, validate, show errors per row, then publish in one transaction; do not write rows during the upload. Source: the repo skill `import-pipeline` §0 (preview → execute → status) and issue #18 scope [Certain for the repo rule; external ERP practice not sourced in this session].
+- Practice: a default credential is forced to change at first use; a limit on its lifetime is good hygiene but the standard gives no number. Source: OWASP ASVS 5.0 V6, CWE-1392 (see Codebase findings above). NIST SP 800-63B-4, <https://pages.nist.gov/800-63-4/sp800-63b> was searched; the search result did not show an initial-password lifetime The period of 30 days is a user decision (Q5, 2026-12-22).
+- Practice: the deployment analysis asks for separation of duties on attendance corrections (`input-analisis.md`, section VII). For the import the user decided that approval follows RBAC only: the uploader may approve when its account holds the approve key (Q3, 2026-12-22). The activity log is the trail. Risk: one person can upload and approve alone; the approve key grant is the control.
+
+Recommendation: a staging table in Postgres (an approval can wait days, so a Redis TTL cache does not fit); one River job that calls `createRecords` for every row in one transaction; two permission keys; one column list in the contract that serves the validator and the template.
+
+### Import: challenge (weak points)
+
+1. Issue #18 says "an import does not activate accounts automatically". The user decision of 2026-12-22 gives every imported account the default password and the flag. These conflict unless the approval is the activation gate. Resolved by the user decision Q2 (BR29).
+2. The PRD row says Excel; the pipeline skill accepts CSV only. User decision Q1: CSV only.
+3. The auto-disable rule applies to every account with the flag, also accounts from the form. It changes the promise of BR12 ("the account follows the employment state") and needs a flag that tells an auto-disabled account from a suspended employee. Decided by the user (Q5); the mark column is a design task.
+4. One transaction for 500 rows holds the number counter row of each company until commit (`create.go:92-93`, lock step 6). Two imports of one company, or an import and a form, wait for each other. It is acceptable at the seed cap; the cap is a parameter. Risk noted for `ARC`.
+5. A published employee has the default password until the first login. A larger batch means a larger group of accounts with a known password. The auto-disable (BR37) is the mitigation; accepted risk R1 covers it.
+
+### Import: business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR24 | The import reads one CSV file (UTF-8, comma separated, one header row; a byte-order mark is allowed) into one batch. The file is at most 2 MiB (fixed security limit, S06) and at most `employee.import.max_rows` data rows (Settings parameter, seed 500). A file over the size limit answers 413; a file over the row limit answers 413 `IMPORT_ROW_LIMIT`; both before any row check. Rows whose first cell starts with `#` are comment rows: they are not data and do not count. No other file type is accepted. | User decision Q1; skill `import-pipeline` §2; issue #18 (max rows is a parameter) | service | not implemented |
+| BR25 | The batch has one owner (the uploader) and one company scope: every company that a row names is in the company access list of the uploader (BR14). A row that names a company outside the list gets the row error "company not found" (the same text as for an unknown code, AB9 pattern). | ADR 0035 decisions 4, 5 | service | not implemented |
+| BR26 | The column list is one ordered list in the contract (the single source). The validator and the template both read it. Columns: `company_code`, `full_name`, `preferred_name`, `email`, `join_date`, `birth_date`, `gender`, `phone`, `personal_email`, `division`, `position`, `location_code`, `employee_type`, `work_arrangement`, `manager_number`. Master data columns hold the code or the exact name (not an id); the server maps them to ids. The list has no password, number, id, state, account, or sensitive-data column. A file with a missing required header, a duplicate header, or an unknown header answers 400 and names the header. The list has a version number; the batch stores the version it used. | Issue #18 (versioned template); BR3, BR20; user decision 2026-12-22 | contract + service | not implemented |
+| BR27 | The template download returns a CSV file with the exact header row of BR26, then a comment row `#WAJIB/OPSIONAL` that marks each column required or optional, and one comment row `#CONTOH` with a made-up example. Comment rows follow BR24. The required marks come from the same list as the validator, plus `employee.required_fields` of Settings (BR9). The download needs the import key (BR30) and writes no activity line. | User decision 2026-12-22 (template from the start); user decision Q6 for the comment rows | service + contract | not implemented |
+| BR28 | The preview checks every row with the rules of the create function: required fields (BR9), formats (email, date, gender), master data codes, location of the company, the login email is free (BR10), the Jabatan exists for the division and position, and the Jabatan is assignable by the uploader (BR13 of `organization`, delegation S2-F2). Checks read the database in batches, not one query per row (D09). Each error holds `row_number`, the column, and a fixed Indonesian message; a message never repeats the cell value. A text cell that starts with `=`, `+`, `-`, `@`, tab, or carriage return is an error. | BR9, BR10; OWASP CSV injection; D09; AB8 pattern | service | not implemented |
+| BR29 | The batch states are STAGED, SUBMITTED, APPROVED, PUBLISHING, PUBLISHED, REJECTED, CANCELLED, FAILED, and EXPIRED. Allowed moves: STAGED → SUBMITTED, STAGED → CANCELLED, SUBMITTED → APPROVED, SUBMITTED → REJECTED, SUBMITTED → CANCELLED, APPROVED → PUBLISHING, PUBLISHING → PUBLISHED, PUBLISHING → FAILED, and (STAGED or SUBMITTED) → EXPIRED. Every move is an atomic conditional update on the current state. PUBLISHED, REJECTED, CANCELLED, FAILED, and EXPIRED are final. Nothing is an employee and no account exists before PUBLISHING ends: the approval is the activation gate. | Issue #18 flow; D12; user decision Q2 | service | not implemented |
+| BR30 | Permission keys: `employee:import` (level manage; depends on `employee:read`) uploads, previews, submits, cancels, downloads the template, and reads the own batches; `employee:import:approve` (level manage; depends on `employee:read`) approves or rejects a batch and reads every batch of its companies. A holder of only one key cannot do the other's action (403). Reading a batch outside the company scope or of another uploader (without the approve key) answers 404. | Issue #18; L243; S01, S05 | `RequirePerm` + service | not implemented |
+| BR31 | Submit needs a batch in STAGED with zero error rows and at least one row that is not a duplicate. Approval follows RBAC only: any account with `employee:import:approve` may approve, also the account that uploaded the batch. The approver holds the company access of every company in the batch. A reject needs a reason text. Approve and reject store the actor, the time, and the content hash of the staged rows that the actor saw; if the staged rows changed after submit, the approval answers 409. | User decision Q3 (RBAC only, no separation of uploader and approver); issue #18 flow | service | not implemented |
+| BR32 | Approve inserts one River job in the same transaction (`InsertTx`), unique by batch id. The job creates every non-duplicate row with the create function variant that runs in the job transaction (BR8, BR10): same number format, same account rules, same first assignment. One transaction holds all rows. One failed row makes the job roll back and the batch FAILED with a fixed reason and the row number; no employee, account, or counter change stays. | Issue #18 AC ("one failed row cancels the publish"); skill `import-pipeline`; ADR 0034 | River worker + `db.InTx` | not implemented |
+| BR33 | The worker checks everything again before the first write (L142): batch state APPROVED, content hash, row validation (email still free, location and codes still valid, required fields of the moment, Jabatan still assignable by the uploader), and the row limit. A row that now fails fails the whole batch (BR32). The actor of the create function for delegation checks is the uploader; the activity lines name the uploader and the approver. | L142; BR13 of `organization` | worker | not implemented |
+| BR34 | Duplicates: a row whose login email already belongs to an account is a DUPLICATE row. It is not an error. It is skipped at publish and shown in the preview and the result. Two rows in one file with the same email: the second is an error. A row with the same full name and birth date as an existing employee of the same company, but another email, is a WARNING that the uploader must acknowledge before submit. No import field updates an existing employee. | Issue #18 (repeat does not duplicate); L248; ASSUMPTION A11 | service | not implemented |
+| BR35 | Importing the same file again makes a new batch in which every row is DUPLICATE. Submit is refused for it (BR31: no row to create). An approve that repeats (double click, retry) publishes once: the state update and the unique job allow one run. Each created employee uses the idempotency key derived from batch id and row number, so a job retry after a commit that was lost creates nothing twice. | Issue #18 AC; S11; J03 | service + DB | not implemented |
+| BR36 | A staged batch holds personal data of people who may never be created. The staged rows are deleted after `employee.import.retention_days` (Settings parameter, seed 30) from the final state; a batch not submitted for that many days becomes EXPIRED first. The batch header (counts, actor, times, template version, reason) stays for audit. The API never returns the uploaded file; the preview returns the row values to the uploader and to approvers of the companies. | UU 27/2022 (data minimization) [Likely]; D11; ASSUMPTION A13 | job + service | not implemented |
+| BR37 | An account with `must_change_password` = true is disabled (status SUSPENDED, sessions revoked) when `employee.password_change.deadline_days` (Settings parameter, seed 30) days have passed since the account became ACTIVE with the flag. The employee stays in its state (ACTIVE). A daily River job at 00:05 WIB checks it. An account that is PENDING (employee PRE_ONBOARDING) is not counted. The rule applies to every account with the flag, from the form and from the import. | User request and decision Q5, 2026-12-22; BR10, BR23 | River job | not implemented |
+| BR38 | When the job disables an account, it writes one activity line (employee number and id, no personal value) and one in-app notification (and Web Push) to every account that holds `employee:manage` for the company of the employee. The message names the employee number and says that the account is disabled and HR can enable it again. The notification holds no email and no password. | User decision Q5 (who is notified) | job + `notify` | not implemented |
+| BR39 | An account disabled by BR37 is marked with a reason, so it is not confused with an account suspended by an employee state change. HR with `employee:manage` enables it again with the action "Aktifkan kembali akun" on the employee detail. The action works only when the employee is ACTIVE and the account is disabled by BR37; it sets the account ACTIVE, keeps the flag and the password, starts a new period, and writes one activity line. A move of the employee to SUSPENDED, OFFBOARDING, or INACTIVE keeps the account suspended; a move back to ACTIVE (BR12) does not clear the BR37 mark. | BR12, BR13, BR16; user decision Q5 (re-enable button) | service | not implemented |
+| BR40 | The batch and the result are read by status polling: state, progress, counts (rows, created, duplicate, error), and per-row reasons. A batch of the uploader's company list appears in a list with the filters state and uploader, paged with the filters in the URL. The result of a FAILED batch names the first failed row only. | Skill `import-pipeline` §2; Q13 | service | not implemented |
+| BR41 | Every import step writes one activity log line in the same transaction: upload (counts), submit, approve, reject, cancel, publish (counts), fail, expire, and the auto-disable and reactivation of BR37–BR39. A line holds the batch id, counts, and the actor. It holds no cell value and no email. | S02; BR17 | service | not implemented |
+
+### Import: acceptance criteria
+
+Examples use the company code MDL (company X, actor U uploads, actor M approves), width 4, today 2026-12-22.
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC46 | BR24 | Given the row limit 500, when U uploads a file with 501 data rows, then the reply is 413 `IMPORT_ROW_LIMIT` and no batch exists. A file with 500 data rows and 3 comment rows (first cell `#...`) is accepted. | `/employee/import` | service test |
+| AC47 | BR24 | Given a file over 2 MiB, or an XLSX file, then the reply is 413, or 400 for the wrong type, and no batch exists. | `/employee/import` | service test |
+| AC48 | BR25 | Given U has company X only, when a row names company Y (an existing code) and a row names an unknown code, then both rows get the same error "company not found". | `/employee/import` | service test |
+| AC49 | BR26 | Given a file without the header `email`, or with a header `password` or `employee_number`, then the reply is 400 and names the header; no batch exists. | `/employee/import` | contract test |
+| AC50 | BR26 | Given a valid row with division "HR" and position "Staff", then the preview maps both names to ids; a name that matches no row is a row error. | `/employee/import` | service test |
+| AC51 | BR27 | Given U holds `employee:import`, when U downloads the template, then the first row equals the column list of BR26 in order, the second row is `#WAJIB/OPSIONAL` marks (required columns include the fields of `employee.required_fields`), and the third row is `#CONTOH`. Uploading the unchanged template creates a batch with 0 data rows and the reply 400 "file kosong". | `/employee/import` | service test |
+| AC52 | BR27, BR30 | Given an account without `employee:import`, when it downloads the template, then the reply is 403. Without session, 401. | - | route test |
+| AC53 | BR26, BR27 | Given a column is added to the column list in the contract, then the template and the validator include it without another code change; a test fails when the template header differs from the validator list. | - | contract test + archtest |
+| AC54 | BR28 | Given a row with an empty required field (birth date, as required by Settings), a malformed email, and a join date `22-12-2026`, then the preview lists one error per problem with the row number and the column, and no message holds the cell value. | `/employee/import` | service test |
+| AC55 | BR28 | Given a row whose full name is `=HYPERLINK("x")`, then the row has an error and the batch cannot be submitted. | `/employee/import` | service test |
+| AC56 | BR28 | Given a division and position with no Jabatan, or a Jabatan whose keys U lacks, then the row has an error; for the second case the same rule as the form (403 in the form) shows as a row error and the batch is not submittable. | `/employee/import` | service test |
+| AC57 | BR28 | Given 500 rows, then the preview checks emails and master data with a fixed number of queries (not one per row). | - | service test (query count) |
+| AC58 | BR29 | Given a batch in STAGED, when U calls approve, then the reply is 409 and the state is unchanged. A batch in PUBLISHED cannot be cancelled (409). | `/employee/import/$id` | service test |
+| AC59 | BR29 | Given a batch in SUBMITTED, then no employee and no account of its rows exist. | - | service test |
+| AC60 | BR30 | Given an actor with `employee:import:approve` only, when it uploads, then 403. Given an actor with `employee:import` only, when it approves, then 403. | - | service test |
+| AC61 | BR30 | Given U's batch and actor V of the same company with `employee:import` only, when V reads the batch, then the reply is 404. A holder of the approve key in company X reads it. A holder in company Z reads 404. | `/employee/import/$id` | service test |
+| AC62 | BR31 | Given U uploaded and submitted batch B and U also holds the approve key, when U approves B, then the reply is 202 with state `PUBLISHING` and the activity log names U as uploader and approver. Given U lacks the approve key, then the reply is 403 and B stays SUBMITTED. | `/employee/import/$id` | service test |
+| AC63 | BR31 | Given M approves a batch with companies X and Z and M has access to X only, then the reply is 404 and B stays SUBMITTED. | - | service test |
+| AC64 | BR31 | Given a batch with an error row, or with only DUPLICATE rows, when U submits, then 422 and B stays STAGED. Given a reject without a reason, then 422. | `/employee/import/$id` | service test |
+| AC65 | BR31 | Given M opens the preview, then a different staged content is written before M approves (test fixture), when M approves, then 409. | - | service test |
+| AC66 | BR32 | Given an approved batch with 3 valid rows of company MDL, when the job runs, then 3 employees exist with numbers `MDL202612220001` to `MDL202612220003` (join date today, last sequence 0), 3 ACTIVE accounts with the flag true, one primary assignment each, and the batch is PUBLISHED with counts created 3. | `/employee/import/$id` | worker test |
+| AC67 | BR32 | Given an approved batch in which row 3 fails at publish (a fixture removes its location after approve), when the job runs, then no employee, no account, and no counter change exist, the batch is FAILED, and the result names row 3 and holds no cell value. | `/employee/import/$id` | worker test |
+| AC68 | BR32 | Given a batch row with join date 2027-02-01, when the job runs, then the employee is PRE_ONBOARDING and the account is PENDING (BR10). | - | worker test |
+| AC69 | BR33 | Given a row that was valid at preview, when another employee takes its email before the job runs, then the batch is FAILED, nothing is created, and the other employee is unchanged. | - | worker test |
+| AC70 | BR33 | Given the uploader lost a key of the row's Jabatan after approve, when the job runs, then the batch is FAILED and nothing is created. | - | worker test |
+| AC71 | BR34 | Given an existing account with email a@x and a batch with a row for a@x and two new rows, when U submits and M approves, then the result is created 2, duplicate 1, and the existing employee is unchanged. | `/employee/import/$id` | worker test |
+| AC72 | BR34 | Given two rows with the same email in one file, then the second row has an error. Given a row with the name and birth date of an existing employee of company X and a new email, then the row has a warning, and submit answers 422 until the uploader acknowledges it. | `/employee/import` | service test |
+| AC73 | BR35 | Given the same file (3 new rows) is imported and published once, when U uploads it again, then the preview shows 3 DUPLICATE rows and 0 creatable rows, and submit answers 422; the employee count is unchanged. | `/employee/import` | service test |
+| AC74 | BR35 | Given two approve calls at the same time for batch B, then one answers 200 and the other 409, and one job exists. Given the job runs twice (retry after a lost commit), then one employee per row exists. | - | service test (parallel) + worker test |
+| AC75 | BR36 | Given retention 30 days and a PUBLISHED batch on 2026-12-22, when the cleanup runs on 2027-01-22, then its staged rows are deleted and its header stays; on 2027-01-21 they stay. A STAGED batch untouched for 30 days becomes EXPIRED. | - | job test (fixed clock) |
+| AC76 | BR37 | Given an account ACTIVE with the flag since 2026-12-22 10:00 WIB and deadline 30 days (2027-01-21 10:00 WIB), when the daily job runs on 2027-01-21 00:05, then the account is still ACTIVE. When it runs on 2027-01-22 00:05, then the account is SUSPENDED, its sessions are revoked, and a second run changes nothing. | - | job test (fixed clock) |
+| AC77 | BR37 | Given the same account changed its password on 2026-12-25 (flag false), when the job runs on 2027-01-22, then the account stays ACTIVE. Given a PENDING account (employee PRE_ONBOARDING, join date 2027-02-01), when the job runs on 2027-01-15, then it stays PENDING; the period starts when the start job makes it ACTIVE (2027-02-01 00:05), so the run of 2027-03-02 leaves it ACTIVE and the run of 2027-03-04 disables it. | - | job test (fixed clock) |
+| AC78 | BR38 | Given AC76 disables the account of company X, then one notification exists for each account that holds `employee:manage` in company X, none for a holder of another company only, and one activity line exists without personal values. | - | job test |
+| AC79 | BR39 | Given the account disabled by BR37 and employee E ACTIVE, when HR with `employee:manage` enables it again, then the account is ACTIVE, the flag is still true, a new period starts, and one activity line exists. For an account suspended by a state change to SUSPENDED the same action answers 409. | `/employee/$id` | service test |
+| AC80 | BR39 | Given E moves to SUSPENDED and back to ACTIVE while the account carries the BR37 mark, then the account stays disabled and HR must use the reactivation action. | `/employee/$id` | service test |
+| AC81 | BR40 | Given a batch in PUBLISHING, when U polls the status, then the reply holds state, progress, and counts, and stops changing after PUBLISHED or FAILED. A foreign batch id answers 404. | `/employee/import/$id` | service test |
+| AC82 | BR41 | Given any step of BR41, then one activity line exists with the batch id and counts, and no cell value or email. | - | service test |
+
+QA scope of the import delta: black box AC46–AC82 (two companies, an uploader, an approver, an administrator, a clock); white box BR24–BR41. Note: a 429 case is QA black box only (L190). A queued action answers 202 and the job status, not the service status (L358): approve answers 202 with `PUBLISHING`.
+
+### Import: abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB14 | Approval without the key | An account without `employee:import:approve` approves a batch (also a holder of the upload key) | 403; the batch stays SUBMITTED. The uploader with the approve key may approve (accepted: RBAC only, Q3) | BR30, BR31 | AC60, AC62 | not implemented |
+| AB15 | Tamper after review | Staged rows change between the approver's view and the approve | 409; nothing published | BR31 | AC65 | not implemented |
+| AB16 | Formula injection | A cell starts with `=`, `+`, `-`, `@` | Row error; nothing staged as valid | BR28 | AC55 | not implemented |
+| AB17 | Cross-company row | A row names a company outside the list; or reads another company's batch | Same error as an unknown code; 404 | BR25, BR30 | AC48, AC61 | not implemented |
+| AB18 | Email enumeration through errors | The preview tells which emails exist in other companies | A duplicate row shows only for emails that exist; the message is the same for any company and holds no name or employee data | BR34 | AC71 | not implemented |
+| AB19 | Mass assignment by columns | The file has `password`, `employee_number`, `state`, `account_id`, or a sensitive column | 400 with the header name | BR26 | AC49 | not implemented |
+| AB20 | Privilege escalation by the file | A row picks a division and position whose Jabatan holds keys that the uploader lacks | Row error at preview; failure at publish | BR28, BR33 | AC56, AC70 | not implemented |
+| AB21 | Double publish | Two approves, or a job retry | One publish; one employee per row | BR35 | AC74 | not implemented |
+| AB22 | Oversize or slow file | A huge file or 10,000 rows to exhaust memory and the counter lock | 413 before row checks; row cap | BR24 | AC46, AC47 | not implemented |
+| AB23 | Personal data left in staging | Rows stay forever | Rows are deleted after the retention; the header stays | BR36 | AC75 | not implemented |
+| AB24 | Lockout abuse | Someone tries to reach the auto-disable of other accounts, or HR re-enables forever | Only the job disables; only `employee:manage` of the company re-enables; each is logged | BR37–BR39 | AC78, AC79 | not implemented |
+
+### Import: coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | Import delta → problem; issue #18 |
+| C2 | Actors, permissions, scope | Clear | BR25, BR30, BR31; ADR 0035; keys proposed per L243 (names are a design detail) |
+| C3 | Scope and non-goals | Clear | Import non-goals; Q1, Q4 |
+| C4 | Rules and examples | Clear | BR24–BR41 with AC46–AC82 |
+| C5 | Data, lifecycle, delete strategy | Partial | Staging retention BR36 is a rule; the table design is for `feature-design`. The flag columns of BR37 and BR39 are a design task |
+| C6 | States and transitions | Clear | BR29 |
+| C7 | UX flow and list mode | Clear | Wizard steps from the skill; Q7 (valid-value table on the import screen); Q8 (batch list paged, filters in the URL); screens go to `ui.md` |
+| C8 | Edge, failure, abuse | Clear | AB14–AB24 |
+| C9 | Integrations and background work | Clear | River jobs: publish (BR32), cleanup (BR36), auto-disable (BR37); retry safety BR33, BR35 |
+| C10 | Non-functional, privacy, compliance | Clear | BR24, BR36, BR41; UU 27/2022 |
+| C11 | Impact on modules and contract | Clear | Import delta → affected; two new keys; new paths in `employee.yaml` |
+| C12 | Terminology | Partial | New terms for `docs/product-context.md`: Batch import (Impor karyawan), Template impor, Akun dinonaktifkan karena password default. Added in a plan task |
+| C13 | Completion signal | Clear | AC46–AC82 |
+
+### Import: clarifications
+
+#### Session 2026-12-22 (import)
+
+User decisions on round 1 (2026-12-22). The assumptions A8, A9, A11, and A12 of the first draft are replaced by these decisions. Items still marked ASSUMPTION wait for round 2 or the Ready stop.
+
+- Q1 → A: CSV only. The template download is CSV too (user, 2026-12-22).
+- Q2 → A: publish behaves like the form, through the same create function: ACTIVE or PRE_ONBOARDING by join date, account rules of BR10. The approval is the gate: nothing exists before it (user, 2026-12-22). Reading of issue #18 "does not activate accounts automatically": no account is active before the approval.
+- Q3 → A: the two-step flow stays (upload and preview, submit, approve or reject). Approval follows RBAC only: the account that uploaded a batch MAY approve it when it holds `employee:import:approve`. There is no rule that the approver differs from the uploader and no approval by two people. The activity log is the trail (user, 2026-12-22). No Settings workflow engine.
+- Q4 → A: the match key is the login email. An existing email is DUPLIKAT and skipped; no update. The same name and birth date with a different email is a warning that the reviewer acknowledges. Any other validation error cancels the whole publish (user, 2026-12-22).
+- Q5 → A: auto-disable after 30 days, counted from the day the account becomes ACTIVE with the flag; a Settings parameter; all flagged accounts (form and import); the account becomes SUSPENDED and its sessions are revoked; the employee stays ACTIVE; in-app and Web Push notification to the holders of `employee:manage` of the employee company; HR re-enables the account with a button on the employee detail (user, 2026-12-22).
+
+- Decided by the user earlier (2026-12-22, hr-core): no password column; the default password from `NEW_ACCOUNT_DEFAULT_PASSWORD` with the flag; the number is generated (company code, join date, 4-digit sequence per company) and never imported.
+- Decided by the user (2026-12-22, coordinator message): the template download is in scope from the start (BR27).
+- Requested by the user (2026-12-22): automatic disable of accounts that never changed the default password (BR37–BR39).
+- Note: the first draft numbered A8, A9, A11, and A12; the user decisions above replace them. A10 and A14 are replaced by Q6–Q8. The remaining ASSUMPTION rows (A13, A15, A16) keep their numbers.
+- Q6 → A (user, 2026-12-22): the template is a CSV with the header row, a `#WAJIB/OPSIONAL` row, and a `#CONTOH` row. A row whose first cell starts with `#` is ignored by the parser and does not count (BR24, BR27).
+- Q7 → A (user, 2026-12-22): a table of the valid master data values (companies, divisions, positions, locations, employee types, work arrangements) shows on the import screen, limited to the companies in the access list of the uploader. It reads the existing `/lookups`.
+- Q8 → A (user, 2026-12-22): the batch list is paged; the filters state and uploader are in the URL.
+- ASSUMPTION A13: `employee.import.max_rows` seed 500; `employee.import.retention_days` seed 30; `employee.password_change.deadline_days` seed 30 (user, Q5). All are Settings parameters, registered in the catalog by a seed (BR19 pattern). The 2 MiB size limit is a fixed security limit. [Guessing for the two import numbers]
+- ASSUMPTION A15: one batch may hold several companies of the uploader's list; the approver needs access to all of them (BR31). [Guessing]
+- ASSUMPTION A16: the staged rows live in a Postgres table, not in a Redis cache, because approval can wait for days. `ARC` confirms at design. [Likely]
+
+### Import Ready
+
+Ready: 2026-12-22, user (import delta). 18 rules (BR24–BR41), 37 examples (AC46–AC82), 11 abuse cases (AB14–AB24), 3 ASSUMPTION (A13, A15, A16). Rounds 1 and 2 (Q1–Q8) are user decisions.
+
+SA hand-off: the import has screens (import wizard, batch list and detail, template download, valid-value table, re-enable button on the employee detail). `ui.md` is written in the design phase (`feature-design` step 6 part A); PRD row `ready`, Next `SA`. Open items for `ARC`: a staging table in Postgres (A16); one transaction for all rows and the counter row lock per company (Challenge item 4); the create variant that runs in a caller transaction (`createRecords`); the mark column and the "active since" column for BR37–BR39; the approve and import key names and levels; the row-limit, retention, and deadline parameters in the Settings catalog; the dependency on `feature/company-access-scope` for `activity-log`. SA roster for the design phase: doc author `claude:sonnet`, doc reviewer `codex:gpt-6-luna` (read-only).
+
 ## Open questions
 
-None.
+Import delta: see `### Import: clarifications` — ASSUMPTION A13, A15, and A16 wait for the user at the Ready stop.
 
 ## Open items (known gaps, status `not implemented`)
 

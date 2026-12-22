@@ -71,7 +71,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | HR core | MFA, step-up authentication, and MFA recovery approved by two people. Input: issue #15 (closed draft). | `auth` | idea | SA | — |
 | HR core | Account activation without a company email: in-person verification and a one-time code. Input: issue #16 (closed draft). | `auth` | idea | SA | — |
 | HR core | Break-glass access: time-bound grant with a reason, notification, and a review by another person. Input: issue #17 (closed draft). | `rbac` | idea | SA | — |
-| HR core | Employee import from Excel: staging, validation, duplicate match, HR review, approval. Input: issue #18 (closed draft). | `employee` | idea | SA | — |
+| HR core | Employee import from CSV with a template download: staging, validation, duplicate match, review, approval, and auto-disable of accounts that keep the default password. Input: issue #18 (closed draft). | `employee` | ready | SA | [`docs/modules/employee/`](../modules/employee/README.md) → Import delta; discovery Ready 2026-12-22 |
 | Attendance | Privacy notice versions and employee acknowledgement before normal attendance. Input: issue #19 (closed draft). | `privacy-notice` | idea | SA | — |
 | Attendance | Work locations with versioned geofences and GPS accuracy limits. Input: issue #20 (closed draft). | `attendance` | idea | SA | — |
 | Attendance | Work schedules per location, division, position, and employee: fixed, flexible, and shift patterns. Input: issue #21 (closed draft). | `schedule` | idea | SA | — |
