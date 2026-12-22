@@ -9,7 +9,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
-// The world of the company act-as flags (user BR5, AC13). Every account id starts with "cas", so the search
+// The world of the company act-as flags (user BR5, AC13). Every account has the last name "Cas", so the search
 // "cas" finds exactly these accounts and no account of seedWorld.
 //
 //	Actors (grant on the Division "casdiv", rank 1): hr-a {A}, hr-ab {A, B}, group (Role with the all key).
@@ -19,7 +19,8 @@ func (e *env) seedCompanyActAsWorld() map[string]string {
 	e.t.Helper()
 	ids := map[string]string{}
 	next := 0
-	newID := func() string { next++; return fmt.Sprintf("cas%05d-0000-4000-8000-%012d", next, next) }
+	// The ids are GUIDs (hex digits only): the response check of the list matches them against the contract pattern.
+	newID := func() string { next++; return fmt.Sprintf("ca5%05d-0000-4000-8000-%012d", next, next) }
 	// One Role per (Division, Position): a unique index forbids two, so each Role gets its own Position.
 	division, posHR, posGroup, posT, posTAll := newID(), newID(), newID(), newID(), newID()
 	e.exec(`INSERT INTO divisions (id, name, slug, updated_at) VALUES ($1::text, 'Cas', $1::text, now())`, division)
@@ -47,17 +48,15 @@ func (e *env) seedCompanyActAsWorld() map[string]string {
 	}
 	// seedWorld cleared account_companies with the accounts. Other tests leave employees that point to a company,
 	// so the companies stay and a repeated insert is a no-op.
-	for _, c := range []string{"CA", "CB"} {
-		e.exec(`INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $1::text, $1::text, now()) ON CONFLICT (id) DO NOTHING`, c)
-	}
-	account("hr-a", roleHR, "CA")
-	account("hr-ab", roleHR, "CA", "CB")
+	e.seedScopeCompanies()
+	account("hr-a", roleHR, scopeCompanyA)
+	account("hr-ab", roleHR, scopeCompanyA, scopeCompanyB)
 	account("group", roleGroup)
-	account("u-a", roleT, "CA")
-	account("u-b", roleT, "CB")
-	account("u-ab", roleT, "CA", "CB")
+	account("u-a", roleT, scopeCompanyA)
+	account("u-b", roleT, scopeCompanyB)
+	account("u-ab", roleT, scopeCompanyA, scopeCompanyB)
 	account("u-none", roleT)
-	account("u-all", roleTAll, "CA")
+	account("u-all", roleTAll, scopeCompanyA)
 	return ids
 }
 

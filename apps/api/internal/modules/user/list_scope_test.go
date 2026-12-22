@@ -35,9 +35,18 @@ func scopeID(key string) string {
 }
 
 const (
-	scopeCompanyA = "CA"
-	scopeCompanyB = "CB"
+	// The ids are GUIDs: the create body checks company_ids against the GUID pattern of the contract.
+	scopeCompanyA = "00000000-0000-4000-8000-00000000c0a1"
+	scopeCompanyB = "00000000-0000-4000-8000-00000000c0b1"
 )
+
+// seedScopeCompanies inserts the two companies of the scope world with the codes CA and CB. Other tests leave
+// employees that point to a company, so the companies stay; a repeated insert is a no-op.
+func (e *env) seedScopeCompanies() {
+	e.t.Helper()
+	e.exec(`INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, 'CA', 'CA', now()), ($2::text, 'CB', 'CB', now()) ON CONFLICT (id) DO NOTHING`,
+		scopeCompanyA, scopeCompanyB)
+}
 
 var (
 	scopeRoleHR, scopeRoleGroup, scopeRoleT, scopeRoleTAll = gid(3101), gid(3102), gid(3103), gid(3104)
@@ -105,10 +114,7 @@ func (e *env) seedScopeWorld(keys ...string) map[string]string {
 		scopeRoleDev, devDiv, positions["dev"])
 	dbtest.SeedRole(e.t, e.pool, scopeRoleSys, sysDiv, sysPosition, nil)
 
-	// Other tests leave employees that point to a company, so the companies stay; a repeated insert is a no-op.
-	for _, c := range []string{scopeCompanyA, scopeCompanyB} {
-		e.exec(`INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $1::text, $1::text, now()) ON CONFLICT (id) DO NOTHING`, c)
-	}
+	e.seedScopeCompanies()
 	ids := map[string]string{}
 	for _, key := range scopeKeys {
 		ids[key] = scopeID(key)
