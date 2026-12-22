@@ -110,6 +110,21 @@ pemeriksaan permission atau validasi business rule.
 Jangan mendeskripsikan domain target sebagai perilaku yang sudah tersedia
 sampai spec, kontrak, implementasi, dan test-nya telah landed.
 
+## Legacy HRIS Reference
+
+HRIS menggantikan sebuah sistem HRIS lama (legacy HRIS). Legacy HRIS adalah acuan
+untuk aturan bisnis, keputusan desain, dan daftar fitur. Keputusan user, 2026-12-23.
+
+- Setiap aturan repo ini tetap berlaku: `AGENTS.md`, invarian keamanan, flow, dan RBAC.
+  Dokumen legacy hanya memberi masukan bisnis.
+- Setiap konflik antara legacy dan repo diputus user per modul. Agent tidak memilih sendiri.
+- Fitur legacy yang tidak dipakai di produk ini dihapus atau ditandai deprecated.
+  Fitur itu tetap dipertahankan bila baik dan bisa dibangun.
+- Tulis sumber sebagai "legacy HRIS PRD §N" atau "legacy decision <ID>".
+  Jangan tulis URL repositori. Jangan salin teks legacy apa adanya.
+- Discovery membaca bagian legacy dari modul sebelum desain (L591).
+- Catatan keputusan per modul: `docs/prd/legacy-alignment.md`.
+
 ## Documentation Authority
 
 - Dokumen ini berwenang atas identitas HRIS, vocabulary, domain boundary, dan

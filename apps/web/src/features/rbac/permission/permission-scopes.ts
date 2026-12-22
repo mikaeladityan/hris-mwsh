@@ -22,7 +22,7 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         description: "Melihat, mengajukan, dan menyetujui perubahan parameter, workflow, dan template.",
     },
     {
-        id: "master-data", module: "masterData", label: "Pengaturan — Data Master", breadcrumb: ["Pengaturan", "Data Master"], prefixes: ["master-data:"],
+        id: "master-data", module: "masterData", label: "Data Master", breadcrumb: ["Data Master"], prefixes: ["master-data:"],
         description: "Mengelola perusahaan, lokasi, dan daftar referensi.",
     },
     {
