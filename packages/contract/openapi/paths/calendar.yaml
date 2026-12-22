@@ -456,6 +456,7 @@
       "409": { $ref: "../components/responses.yaml#/Conflict" }
       "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
       "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
