@@ -20,7 +20,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RequestPositionSchema } from "@hris/shared/rbac/position/position.schema";
-import type { RbacAccess } from "@/features/rbac/rbac-access";
+import { requireCompanyAll, type RbacAccess } from "@/features/rbac/rbac-access";
 import { apiErrorCode, POSITION_ORDER_STALE } from "@/features/rbac/rbac-error";
 import { isOrderChanged, moveRank, orderByIds, orderPayload } from "../rank-order";
 import { useActionPositionOrder, useFormPosition, usePositions } from "../use.position";
@@ -94,7 +94,7 @@ export function RankPanel({ access }: { access: RbacAccess }) {
                             Rank 1 adalah posisi tertinggi. Seret baris dengan pegangan, atau fokus ke pegangan lalu pakai keyboard.
                         </p>
                     </div>
-                    <Can anyOf={[PERMISSIONS.system.positionManage, PERMISSIONS.system.roleManage]}>
+                    <Can anyOf={[PERMISSIONS.system.positionManage, PERMISSIONS.system.roleManage]} allOf={[PERMISSIONS.company.accessAll]}>
                         <div className="flex w-full flex-col gap-1 md:w-80">
                             <div className="flex gap-2">
                                 <InputGroup className="h-9 flex-1 bg-card">
@@ -161,7 +161,7 @@ export function RankPanel({ access }: { access: RbacAccess }) {
                     </p>
                 )}
 
-                <Can perm={PERMISSIONS.system.positionManage}>
+                <Can allOf={requireCompanyAll(PERMISSIONS.system.positionManage)}>
                     <div className="flex flex-wrap justify-end gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={!dirty || saveOrder.isPending} onClick={() => setDraftIds(null)}>
                             <RotateCcw className="size-4" aria-hidden />
