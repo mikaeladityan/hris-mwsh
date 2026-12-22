@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,7 +33,10 @@ function makeWrapper(permissions: string[] = [PERMISSIONS.system.accountAssign])
     );
     return { qc, store, wrapper };
 }
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+    vi.resetAllMocks();
+    onlineManager.setOnline(true);
+});
 
 const ACCOUNT = "11111111-1111-4111-8111-111111111111";
 const COMPANY = "33333333-3333-4333-8333-333333333333";
@@ -137,6 +140,43 @@ describe("useFormAccountCompanies (FQ08)", () => {
         await act(async () => { await result.current.resend().catch(() => undefined); });
 
         expect(replace()).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends nothing when the identity changes while a resend waits offline", async () => {
+        replace().mockRejectedValueOnce(LOST());
+        const { result, store } = setup();
+        await act(async () => { await result.current.submit(payload).catch(() => undefined); });
+
+        onlineManager.setOnline(false);
+        let resend: Promise<unknown> | undefined;
+        await act(async () => { resend = result.current.resend(); await Promise.resolve(); });
+        act(() => store.set(currentUserAtom, { ...store.get(currentUserAtom)!, id: "other" }));
+        onlineManager.setOnline(true);
+        await act(async () => { await resend?.catch(() => undefined); });
+
+        expect(replace()).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the success and shows the saved-but-stale notice when the refresh stays paused", async () => {
+        replace().mockImplementationOnce(async () => {
+            onlineManager.setOnline(false);
+            return saved;
+        });
+        const { result, qc, store } = setup();
+        const queryKey = [...RBAC_KEYS.account, "actor", "list"];
+        const observer = new QueryObserver(qc, { queryKey, queryFn: async () => "old" });
+        const unsubscribe = observer.subscribe(() => undefined);
+        await waitFor(() => expect(observer.getCurrentResult().data).toBe("old"));
+
+        await act(async () => {
+            expect((await result.current.submit(payload)).sent).toBe(true);
+        });
+
+        await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+        expect(qc.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+        expect(store.get(errorAtom).message).toBeFalsy();
+        expect(store.get(notificationAtom).message).toMatch(/Tersimpan, tetapi data terbaru gagal dimuat/);
+        unsubscribe();
     });
 
     it("keeps the success and shows the saved-but-stale notice when the refresh fails", async () => {

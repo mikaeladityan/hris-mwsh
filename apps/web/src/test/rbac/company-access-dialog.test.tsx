@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, onlineManager } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider as JotaiProvider } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -36,6 +36,7 @@ vi.mock("@/features/rbac/account/account.service", () => ({
 import { CompanyAccessDialog } from "@/features/rbac/role/components/company-access-dialog";
 import { useCompanyAccessSlot } from "@/features/rbac/account/use.account";
 import * as accountService from "@/features/rbac/account/account.service";
+import { RBAC_KEYS } from "@/features/rbac/rbac-keys";
 
 const replace = () => vi.mocked(accountService.replaceCompanies);
 const KEY = expect.stringMatching(/^[0-9a-f-]{36}$/);
@@ -102,7 +103,10 @@ beforeEach(() => {
     replace().mockReset();
     replace().mockResolvedValue(LOADED);
 });
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+    vi.clearAllMocks();
+    onlineManager.setOnline(true);
+});
 
 describe("CompanyAccessDialog (AC38)", () => {
     it("shows the account name in the title and the current companies selected", async () => {
@@ -125,6 +129,39 @@ describe("CompanyAccessDialog (AC38)", () => {
         await waitFor(() => expect(onClose).toHaveBeenCalled());
         expect(replace().mock.calls).toEqual([[ACCOUNT.id, { company_ids: [COMPANY_A, COMPANY_B], idempotency_key: KEY }]]);
         expect(store.get(notificationAtom).message).toBe("Akses perusahaan disimpan");
+    });
+
+    it.each([
+        ["fails", false],
+        ["stays paused", true],
+    ])("closes the dialog and hands the saved-but-stale notice to the page when the refresh %s", async (_label, paused) => {
+        const queryKey = [...RBAC_KEYS.account, "actor", "list"];
+        let failRead = false;
+        // A mounted read of the page: its observer makes the query active, so the refresh targets it.
+        const observer = new QueryObserver(queryClient, {
+            queryKey,
+            queryFn: async () => {
+                if (failRead) throw new Error("read failed");
+                return "old";
+            },
+        });
+        const unsubscribe = observer.subscribe(() => undefined);
+        await waitFor(() => expect(observer.getCurrentResult().data).toBe("old"));
+        failRead = !paused;
+        replace().mockImplementationOnce(async () => {
+            if (paused) onlineManager.setOnline(false);
+            return LOADED;
+        });
+        const { onClose, store } = renderDialog();
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(store.get(notificationAtom).message).toMatch(/Tersimpan, tetapi data terbaru gagal dimuat/));
+        expect(store.get(errorAtom).message).toBeFalsy();
+        if (paused) expect(queryClient.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+        unsubscribe();
+        queryClient.clear();
     });
 
     it("shows the info line when the Jabatan holds company:access:all, and the list stays editable", () => {

@@ -328,6 +328,53 @@ describe.each(CASES)("$name write (FQ08)", (testCase) => {
         expect(service).toHaveBeenCalledTimes(1);
     });
 
+    it("sends nothing when the identity changes while a resend waits offline", async () => {
+        const service = testCase.service();
+        service.mockRejectedValueOnce(LOST());
+        const { result, store } = setup(testCase.useCommand);
+        await act(async () => {
+            await result.current.submit(testCase.payload as never).catch(() => undefined);
+        });
+
+        onlineManager.setOnline(false);
+        let resend: Promise<unknown> | undefined;
+        await act(async () => {
+            resend = result.current.resend();
+            await Promise.resolve();
+        });
+        act(() => store.set(currentUserAtom, userWith([], "acc-b")));
+        onlineManager.setOnline(true);
+        await act(async () => {
+            await resend?.catch(() => undefined);
+        });
+
+        expect(service).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the success and shows the saved-but-stale notice when the refresh stays paused", async () => {
+        testCase.service().mockImplementationOnce(async () => {
+            // The answer arrives, then the network goes: the refetch of the active read pauses.
+            onlineManager.setOnline(false);
+            return testCase.reply;
+        });
+        const { result, qc, store } = setup(testCase.useCommand);
+        const rootKey = DEPENDENT_ROOTS[testCase.name]![0]!;
+        const queryKey = [...rootKey, "acc-a", "list"];
+        const observer = new QueryObserver(qc, { queryKey, queryFn: async () => "old" });
+        const unsubscribe = observer.subscribe(() => undefined);
+        await waitFor(() => expect(observer.getCurrentResult().data).toBe("old"));
+
+        await act(async () => {
+            expect((await result.current.submit(testCase.payload as never)).sent).toBe(true);
+        });
+
+        await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+        expect(qc.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+        expect(store.get(errorAtom).message).toBeFalsy();
+        expect(store.get(notificationAtom).message).toMatch(/Tersimpan, tetapi data terbaru gagal dimuat/);
+        unsubscribe();
+    });
+
     it("keeps the success and shows the saved-but-stale notice when the refresh fails", async () => {
         testCase.service().mockResolvedValueOnce(testCase.reply);
         const { result, qc, store } = setup(testCase.useCommand);

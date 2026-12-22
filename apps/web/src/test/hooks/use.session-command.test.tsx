@@ -1,11 +1,11 @@
 /** @vitest-environment jsdom */
 // The session command wrapper that Settings and RBAC writes share: identity, refresh after commit, toasts, settle, one slot.
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver, onlineManager } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { actAsSessionAtom, currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
@@ -54,6 +54,8 @@ function setup(accountId = "acc-a") {
     return { store, qc, ...hook };
 }
 
+afterEach(() => onlineManager.setOnline(true));
+
 describe("useSessionCommand", () => {
     it("unlocks after a server rejection and settles the slot", async () => {
         execute.mockReset().mockRejectedValueOnce(new ApiClientError(422, "Gagal", { code: "VALIDATION_ERROR" }));
@@ -92,6 +94,57 @@ describe("useSessionCommand", () => {
         await act(async () => { await result.current.mine.resend().catch(() => undefined); });
 
         expect(execute).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        ["429", new ApiClientError(429, "Gagal", { code: "TOO_MANY_REQUESTS" })],
+        ["generic 422", new ApiClientError(422, "Gagal", { code: "VALIDATION_ERROR" })],
+    ])("keeps the uncertain state after a resend rejected with %s", async (_label, rejection) => {
+        execute.mockReset().mockRejectedValueOnce(LOST()).mockRejectedValueOnce(rejection);
+        const { result } = setup();
+        await act(async () => { await result.current.mine.submit({ name: "a" }).catch(() => undefined); });
+
+        await act(async () => { await result.current.mine.resend().catch(() => undefined); });
+
+        expect(result.current.mine.status).toBe("uncertain");
+        expect(result.current.mine.uncertain).toBe(true);
+        await act(async () => { expect((await result.current.mine.submit({ name: "b" })).sent).toBe(false); });
+        expect(execute).toHaveBeenCalledTimes(2);
+    });
+
+    it("sends nothing when the account changes while a resend waits offline", async () => {
+        execute.mockReset().mockRejectedValueOnce(LOST());
+        const { result, store } = setup();
+        await act(async () => { await result.current.mine.submit({ name: "a" }).catch(() => undefined); });
+
+        onlineManager.setOnline(false);
+        let resend: Promise<unknown> | undefined;
+        await act(async () => { resend = result.current.mine.resend(); await Promise.resolve(); });
+        act(() => store.set(currentUserAtom, user("acc-b")));
+        onlineManager.setOnline(true);
+        await act(async () => { await resend?.catch(() => undefined); });
+
+        expect(execute).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the success and shows the saved-but-stale notice when the refresh stays paused", async () => {
+        execute.mockReset().mockImplementationOnce(async () => {
+            onlineManager.setOnline(false);
+            return { id: "1" };
+        });
+        const { result, qc, store } = setup();
+        const queryKey = [...ROOT, "acc-a", "list"];
+        const observer = new QueryObserver(qc, { queryKey, queryFn: async () => "old" });
+        const unsubscribe = observer.subscribe(() => undefined);
+        await waitFor(() => expect(observer.getCurrentResult().data).toBe("old"));
+
+        await act(async () => { expect((await result.current.mine.submit({ name: "a" })).sent).toBe(true); });
+
+        await waitFor(() => expect(result.current.mine.status).toBe("refresh-failed"));
+        expect(qc.getQueryState(queryKey)?.fetchStatus).toBe("paused");
+        expect(store.get(errorAtom).message).toBeFalsy();
+        expect(store.get(notificationAtom)).toMatchObject({ title: "Data Belum Terbarui" });
+        unsubscribe();
     });
 
     it("sends nothing when the act-as state changed before the resend", async () => {
