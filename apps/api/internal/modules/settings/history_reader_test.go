@@ -171,15 +171,25 @@ func TestTheHistoryRowOfACancelKeepsTheEndDateOfTheVersion(t *testing.T) { // BR
 		t.Fatalf("history = %+v", rows)
 	}
 	r := rows[0]
-	if r.ScopeLevel != "global" || r.ScopeKey != "global" {
-		t.Fatalf("scope = %s %s", r.ScopeLevel, r.ScopeKey)
+	if r.TargetType != "parameter" || r.TargetKey != key {
+		t.Fatalf("target = %s %s", r.TargetType, r.TargetKey)
+	}
+	if r.ScopeLevel != "global" || r.ScopeKey != "global" || r.ScopeLabel != "Global" {
+		t.Fatalf("scope = %s %s %q, want global global %q", r.ScopeLevel, r.ScopeKey, r.ScopeLabel, "Global")
 	}
 	wantText(t, "old_value", r.OldValue, "5")
 	wantNull(t, "new_value", r.NewValue)
 	wantText(t, "effective_from", r.From, "2027-05-01")
 	wantText(t, "effective_to", r.To, "2027-08-01")
-	if r.Reason != "Batal" || r.MakerID != maker.ID || r.CreatedAt.IsZero() {
-		t.Fatalf("cancel row = %+v", r)
+	if r.Reason != "Batal" || r.MakerID != maker.ID || r.MakerEmail != maker.Email {
+		t.Fatalf("reason, maker = %q %s %s", r.Reason, r.MakerID, r.MakerEmail)
+	}
+	wantNull(t, "checker_id", r.CheckerID)
+	wantNull(t, "checker_email", r.CheckerEmail)
+	wantText(t, "version_id", r.VersionID, id)
+	wantNull(t, "change_id", r.Chg)
+	if r.CreatedAt.IsZero() {
+		t.Fatal("created_at is not set")
 	}
 }
 
@@ -206,9 +216,11 @@ func TestTheHistoryRowOfAnApprovedWorkflowVersionNamesTheMakerTheCheckerAndThePe
 	if r.TargetType != "workflow" || r.TargetKey != processKey || r.Action != "create" {
 		t.Fatalf("target = %s %s %s", r.TargetType, r.TargetKey, r.Action)
 	}
-	if r.ScopeLevel != "global" || r.ScopeKey != "global" {
-		t.Fatalf("scope = %s %s", r.ScopeLevel, r.ScopeKey)
+	if r.ScopeLevel != "global" || r.ScopeKey != "global" || r.ScopeLabel != "Semua perusahaan" {
+		t.Fatalf("scope = %s %s %q, want global global %q", r.ScopeLevel, r.ScopeKey, r.ScopeLabel, "Semua perusahaan")
 	}
+	versionID := queryString(t, e.pool, `SELECT id FROM workflow_versions WHERE process_key = $1 AND effective_from = '2027-04-01'`, processKey)
+	wantText(t, "version_id", r.VersionID, versionID)
 	wantSteps(t, "old_value", r.OldValue, []historyStep{{"settings:approve", "company:access:all", nil, 72}})
 	wantSteps(t, "new_value", r.NewValue, []historyStep{{"settings:approve", "company:access:all", nil, 24}})
 	wantText(t, "effective_from", r.From, "2027-04-01")
