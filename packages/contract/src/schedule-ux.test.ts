@@ -59,6 +59,20 @@ describe("schedule UX delta contract (T56)", async () => {
     expect(schemas.ScheduleWorkModeSource!.enum).toEqual(["ROSTER_ENTRY", "ARRANGEMENT", "NONE"]);
   });
 
+  test("the planned work answer holds no clock-in window and holds the FLEXIBLE fields that attendance reads (S1, S4)", () => {
+    const planned = schemas.SchedulePlannedWork!;
+    const names = Object.keys(planned.properties ?? {});
+    expect(names).not.toContain("window_before_minutes");
+    expect(names).not.toContain("window_after_minutes");
+    expect(planned.required ?? []).not.toContain("window_before_minutes");
+    expect(names).toEqual(
+      expect.arrayContaining(["pattern_type", "start_window_earliest", "start_window_latest", "required_minutes", "break_minutes", "work_mode", "wfa_area"]),
+    );
+    for (const name of ["pattern_type", "start_window_earliest", "start_window_latest", "required_minutes"]) {
+      expect(planned.required ?? [], name).not.toContain(name);
+    }
+  });
+
   test("the new paths exist with their methods", () => {
     const has = (method: string, path: string) => schedule.some((op) => op.method === method && op.path === path);
     expect(has("GET", "/api/app/schedule/rosters/board")).toBe(true);

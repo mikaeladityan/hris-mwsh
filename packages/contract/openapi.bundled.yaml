@@ -11707,6 +11707,12 @@ components:
       type: string
       pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
       description: A local time, `HH:MM` (24 hours), with no zone.
+    SchedulePatternType:
+      type: string
+      enum:
+        - FIXED
+        - FLEXIBLE
+        - SHIFT
     ScheduleWorkMode:
       type: string
       description: The Tempat Kerja of an entry or a Siklus cell (BR46). WFO is the office and WFA is any other place.
@@ -11732,7 +11738,7 @@ components:
           type: string
     SchedulePlannedWork:
       type: object
-      description: The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null.
+      description: 'The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence for the work date (A12).'
       required:
         - work_date
         - status
@@ -11746,8 +11752,6 @@ components:
         - break_minutes
         - break_paid
         - holiday_work
-        - window_before_minutes
-        - window_after_minutes
         - assignment_id
         - pattern_version_id
         - roster_entry_id
@@ -11800,14 +11804,28 @@ components:
             - 'null'
         holiday_work:
           type: boolean
-        window_before_minutes:
+        pattern_type:
+          description: The type of the pattern that gave the hours (S4). Null when no pattern day answered. Attendance reads it to pick the reference times of a day (BR13 of attendance).
+          oneOf:
+            - $ref: '#/components/schemas/SchedulePatternType'
+            - type: 'null'
+        start_window_earliest:
+          description: 'FLEXIBLE only (S4): the earliest start of the day. Null for FIXED, SHIFT, and a day that no FLEXIBLE row answered.'
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleTime'
+            - type: 'null'
+        start_window_latest:
+          description: FLEXIBLE only (S4). The latest start of the day, which is the reference start of a late judgement. Null otherwise.
+          oneOf:
+            - $ref: '#/components/schemas/ScheduleTime'
+            - type: 'null'
+        required_minutes:
+          description: FLEXIBLE only (S4). The minimum work duration of the day (`min_work_minutes`). Null otherwise.
           type:
             - integer
             - 'null'
-        window_after_minutes:
-          type:
-            - integer
-            - 'null'
+          minimum: 1
+          maximum: 1440
         assignment_id:
           oneOf:
             - $ref: '#/components/schemas/Guid'
@@ -11931,12 +11949,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ResponseMeScheduleDay'
-    SchedulePatternType:
-      type: string
-      enum:
-        - FIXED
-        - FLEXIBLE
-        - SHIFT
     ResponseSchedulePatternListItem:
       type: object
       required:

@@ -3730,6 +3730,8 @@ export interface components {
         SchedulePlanReason: "NO_ASSIGNMENT" | "NO_ROSTER_ENTRY" | "NO_PATTERN_VERSION" | "OUTSIDE_EMPLOYMENT" | "HALF_DAY_NO_OVERLAP" | "NO_HOURS_FOR_MODE";
         /** @description A local time, `HH:MM` (24 hours), with no zone. */
         ScheduleTime: string;
+        /** @enum {string} */
+        SchedulePatternType: "FIXED" | "FLEXIBLE" | "SHIFT";
         /**
          * @description The Tempat Kerja of an entry or a Siklus cell (BR46). WFO is the office and WFA is any other place.
          * @enum {string}
@@ -3744,7 +3746,7 @@ export interface components {
             id: components["schemas"]["Guid"];
             name: string;
         };
-        /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. */
+        /** @description The answer of `platform/plannedwork` for one employee and one date (BR19). The ids name the records that the answer used. A field that does not apply is null. The answer holds no clock-in window: attendance owns it (S1). It is one occurrence for the work date (A12). */
         SchedulePlannedWork: {
             work_date: components["schemas"]["ScheduleDate"];
             status: components["schemas"]["SchedulePlanStatus"];
@@ -3758,8 +3760,14 @@ export interface components {
             break_minutes: number | null;
             break_paid: boolean | null;
             holiday_work: boolean;
-            window_before_minutes: number | null;
-            window_after_minutes: number | null;
+            /** @description The type of the pattern that gave the hours (S4). Null when no pattern day answered. Attendance reads it to pick the reference times of a day (BR13 of attendance). */
+            pattern_type?: components["schemas"]["SchedulePatternType"] | null;
+            /** @description FLEXIBLE only (S4): the earliest start of the day. Null for FIXED, SHIFT, and a day that no FLEXIBLE row answered. */
+            start_window_earliest?: components["schemas"]["ScheduleTime"] | null;
+            /** @description FLEXIBLE only (S4). The latest start of the day, which is the reference start of a late judgement. Null otherwise. */
+            start_window_latest?: components["schemas"]["ScheduleTime"] | null;
+            /** @description FLEXIBLE only (S4). The minimum work duration of the day (`min_work_minutes`). Null otherwise. */
+            required_minutes?: number | null;
             assignment_id: components["schemas"]["Guid"] | null;
             pattern_version_id: components["schemas"]["Guid"] | null;
             roster_entry_id: components["schemas"]["Guid"] | null;
@@ -3801,8 +3809,6 @@ export interface components {
             from: components["schemas"]["ScheduleDate"];
             days: components["schemas"]["ResponseMeScheduleDay"][];
         };
-        /** @enum {string} */
-        SchedulePatternType: "FIXED" | "FLEXIBLE" | "SHIFT";
         ResponseSchedulePatternListItem: {
             id: components["schemas"]["Guid"];
             name: string;
