@@ -50,7 +50,9 @@ const SESSION_RESPONSE = {
 };
 const STATE = { target: TARGET, started_at: STARTED_AT, expires_at: EXPIRES_AT };
 
-function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
+// The `/me` account of the contract keeps a plain string email; only the sign-in user may hold null (BR43).
+type TestUser = AuthUser & { email: string };
+function makeUser(overrides: Partial<TestUser> = {}): TestUser {
   return {
     id: "own",
     email: "budi@example.test",
@@ -338,7 +340,7 @@ describe("useActAsLifecycle", () => {
 
 // BR5 web side (N6): a feature flag follows the user shown, so act-as start, resume, and end replace it.
 describe("a feature flag during act-as", () => {
-  const withFlag = (user: AuthUser, flag: boolean): AuthUser => ({ ...user, features: { sample_flag: flag } });
+  const withFlag = (user: TestUser, flag: boolean): TestUser => ({ ...user, features: { sample_flag: flag } });
   const targetAnswer = (flag?: boolean) => ({
     account: { ...(flag === undefined ? TARGET_USER : withFlag(TARGET_USER, flag)), created_at: "x" },
   });

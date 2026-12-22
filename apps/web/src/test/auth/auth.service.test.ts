@@ -18,14 +18,14 @@ afterEach(() => {
 describe("auth.service login", () => {
   it("calls the login server function with the form data and returns the user only", async () => {
     fns.loginFn.mockResolvedValue({ ok: true, user: USER });
-    const result = await authService.login({ email: "a@b.com", password: "x" });
-    expect(fns.loginFn).toHaveBeenCalledWith({ data: { email: "a@b.com", password: "x" } });
+    const result = await authService.login({ identifier: "a@b.com", password: "x" });
+    expect(fns.loginFn).toHaveBeenCalledWith({ data: { identifier: "a@b.com", password: "x" } });
     expect(result).toEqual({ user: USER });
   });
 
   it("throws ApiClientError with the status and message of a refused login", async () => {
     fns.loginFn.mockResolvedValue({ ok: false, status: 401, message: "Invalid credentials" });
-    const error = await authService.login({ email: "a@b.com", password: "x" }).catch((e: unknown) => e);
+    const error = await authService.login({ identifier: "a@b.com", password: "x" }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiClientError);
     expect(error).toMatchObject({ status: 401, message: "Invalid credentials" });
   });
@@ -33,7 +33,7 @@ describe("auth.service login", () => {
   it("makes no browser fetch", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     fns.loginFn.mockResolvedValue({ ok: true, user: USER });
-    await authService.login({ email: "a@b.com", password: "x" });
+    await authService.login({ identifier: "a@b.com", password: "x" });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

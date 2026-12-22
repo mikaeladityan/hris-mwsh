@@ -77,7 +77,7 @@ export function AccountGroup({ employee }: { employee: ResponseEmployeeDTO }) {
                     </div>
                 }
             >
-                <Fact label="Email" value={account && !placeholder ? account.email : EMPTY} helper={placeholder ? "Masuk dengan nomor karyawan." : undefined} />
+                <Fact label="Email" value={account?.email ?? EMPTY} helper={placeholder ? "Masuk dengan nomor karyawan." : undefined} />
                 <Fact label="Username" value={account?.username ?? EMPTY} helper="Dibuat otomatis dari nama." />
                 <Fact label="Status Akun" value={account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[account.status] : EMPTY} />
                 {/* Empty when no period runs or the account is not ACTIVE (BR37). */}

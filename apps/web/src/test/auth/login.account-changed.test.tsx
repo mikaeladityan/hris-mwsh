@@ -24,7 +24,8 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 
 const BANNER = "Akun di tab ini berganti karena login di tab lain. Masuk lagi.";
-const userOf = (id: string): AuthUser => ({
+// The `/me` account of the contract keeps a plain string email; only the sign-in user may hold null (BR43).
+const userOf = (id: string): AuthUser & { email: string } => ({
   id,
   email: `${id}@example.test`,
   status: "ACTIVE",

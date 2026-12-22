@@ -25,7 +25,9 @@ export function HardDeleteDialog({ user, open, onClose }: Props) {
         onClose();
     };
 
-    const matches = confirm.trim().toLowerCase() === user.email.toLowerCase();
+    // The user types the email to confirm. An account with no email (BR43) is confirmed by its username.
+    const confirmTarget = user.email ?? user.username ?? user.id;
+    const matches = confirm.trim().toLowerCase() === confirmTarget.toLowerCase();
 
     const submit = () => {
         if (!matches) return;
@@ -55,7 +57,7 @@ export function HardDeleteDialog({ user, open, onClose }: Props) {
                         id="hard-delete-confirm"
                         value={confirm}
                         onChange={(e) => setConfirm(e.target.value)}
-                        placeholder={user.email}
+                        placeholder={confirmTarget}
                         autoComplete="off"
                     />
                 </div>

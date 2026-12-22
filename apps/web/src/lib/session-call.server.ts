@@ -23,6 +23,32 @@ export type SessionCallOptions<P extends ApiPath, M extends MethodsOf<P>> = Omit
 
 const ACT_AS_ENDED_MESSAGE = "Sesi act-as berakhir";
 
+/**
+ * The calls that a session with `must_change_password` may make (BR23, BR54 item 3; `employee/api.md` → Allowlist).
+ * Refresh and logout run outside `callAsSession` and need no entry. Keep this list equal to the API list.
+ */
+const FLAGGED_SESSION_ALLOWLIST: ReadonlyArray<readonly [string, string]> = [
+  ["/api/app/me/password", "patch"],
+  ["/api/app/me", "get"],
+  ["/api/auth/me", "get"],
+];
+
+export const PASSWORD_CHANGE_REQUIRED_CODE = "PASSWORD_CHANGE_REQUIRED";
+const PASSWORD_CHANGE_REQUIRED_MESSAGE = "Ganti kata sandi dahulu sebelum memakai fitur lain.";
+
+const passwordChangeRequired = (): BffFailure => ({
+  ok: false,
+  status: 403,
+  message: PASSWORD_CHANGE_REQUIRED_MESSAGE,
+  body: { code: PASSWORD_CHANGE_REQUIRED_CODE },
+});
+
+/** A refusal for a call that a flagged session may not make, or null. The call never reaches the API (AC114). */
+const refuseFlagged = (session: SessionData, path: string, method: string): BffFailure | null =>
+  session.mustChangePassword === true && !FLAGGED_SESSION_ALLOWLIST.some(([allowedPath, allowedMethod]) => allowedPath === path && allowedMethod === method)
+    ? passwordChangeRequired()
+    : null;
+
 /** The token of a call: the act-as token while an act-as session is open, else the own token (ADR 0007). */
 export const effectiveToken = (session: SessionData): string => session.actAs?.accessToken ?? session.accessToken;
 
@@ -88,6 +114,8 @@ export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
   options: SessionCallOptions<P, M> & { tokenKind?: "own" | "effective"; keepSessionOn401?: boolean } = {} as SessionCallOptions<P, M>,
 ): Promise<BffResult<SuccessData<P, M>>> {
   const { tokenKind = "effective", keepSessionOn401 = false, ...callOptions } = options;
+  const refused = refuseFlagged(ctx.session, path, String(method));
+  if (refused) return refused;
   const accessToken = tokenKind === "own" ? ctx.session.accessToken : effectiveToken(ctx.session);
   try {
     const data = await deps.api.call(path, method, {
@@ -95,6 +123,10 @@ export async function callAsSession<P extends ApiPath, M extends MethodsOf<P>>(
       accessToken,
       clientIp: ctx.clientIp,
     } as CallOptions<P, M>);
+    // The password change clears the flag on the server; the session follows (BR54 item 5).
+    if (ctx.session.mustChangePassword === true && path === "/api/app/me/password") {
+      await rotate(deps, ctx, { ...ctx.session, mustChangePassword: false });
+    }
     return { ok: true, data };
   } catch (error) {
     return settleFailure(deps, ctx, error, keepSessionOn401);
@@ -118,6 +150,9 @@ export async function callRawAsSession<P extends ApiPath, M extends MethodsOf<P>
   options: RawSessionCallOptions<P, M> & { tokenKind?: "own" | "effective" } = {} as RawSessionCallOptions<P, M>,
 ): Promise<RawBffResult> {
   const { tokenKind = "effective", ...callOptions } = options;
+  // A download is never on the allowlist (BR54).
+  const refused = refuseFlagged(ctx.session, "", "");
+  if (refused) return refused;
   const accessToken = tokenKind === "own" ? ctx.session.accessToken : effectiveToken(ctx.session);
   try {
     const response = await deps.api.callRaw(path, method, {
@@ -146,6 +181,9 @@ export async function openActAs(
   ctx: SessionCallContext,
   input: { kind: "start"; targetAccountId: string } | { kind: "resume" },
 ): Promise<ActAsOpenResult> {
+  // An act-as start is another feature: a flagged session may not make it (BR54).
+  const refused = refuseFlagged(ctx.session, "", "");
+  if (refused) return refused;
   const base = { clientIp: ctx.clientIp, accessToken: ctx.session.accessToken };
   let answer;
   try {

@@ -42,7 +42,8 @@ type StartTarget = { id: string; email: string; name: string } | null;
 
 const toStartTarget = ({ id, email, profile }: ResponseUserListItemDTO): NonNullable<StartTarget> => ({
     id,
-    email,
+    // An account with no email (BR43) shows an empty email in the act-as confirm.
+    email: email ?? "",
     name: `${profile.first_name}${profile.last_name ? ` ${profile.last_name}` : ""}`,
 });
 
