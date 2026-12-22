@@ -30,7 +30,9 @@ const (
 	KindSettingsExpireChanges = "settings_expire_changes"
 	// KindEmployeeStart moves the PRE_ONBOARDING employees whose join date came to ACTIVE (employee BR5, BR12).
 	KindEmployeeStart = "employee_start"
-	// KindOrganizationJabatanSync gives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
+	// KindEmployeeImportPublish creates the employees of one approved import batch in one transaction (employee BR32).
+	KindEmployeeImportPublish = "employee_import_publish"
+	// KindOrganizationJabatanSyncgives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
 	KindOrganizationJabatanSync = "organization_jabatan_sync"
 	// KindOrganizationContractExpiry warns the HR accounts about contracts that end soon (organization BR22).
 	KindOrganizationContractExpiry = "organization_contract_expiry"

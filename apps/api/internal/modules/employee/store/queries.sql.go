@@ -198,6 +198,75 @@ func (q *Queries) GetEmployeeView(ctx context.Context, id string) (GetEmployeeVi
 	return i, err
 }
 
+const getImportBatch = `-- name: GetImportBatch :one
+SELECT id, status, uploader_account_id, uploader_name, content_hash, approved_content_hash, total_rows, ready_rows,
+       duplicate_rows, created_count
+FROM employee_import_batches
+WHERE id = $1
+`
+
+type GetImportBatchRow struct {
+	ID                  string
+	Status              EmployeeImportStatus
+	UploaderAccountID   string
+	UploaderName        string
+	ContentHash         string
+	ApprovedContentHash pgtype.Text
+	TotalRows           int32
+	ReadyRows           int32
+	DuplicateRows       int32
+	CreatedCount        int32
+}
+
+// A plain read. The worker uses it before the transaction to stop early; the write calls use LockImportBatch.
+func (q *Queries) GetImportBatch(ctx context.Context, id string) (GetImportBatchRow, error) {
+	row := q.db.QueryRow(ctx, getImportBatch, id)
+	var i GetImportBatchRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.UploaderAccountID,
+		&i.UploaderName,
+		&i.ContentHash,
+		&i.ApprovedContentHash,
+		&i.TotalRows,
+		&i.ReadyRows,
+		&i.DuplicateRows,
+		&i.CreatedCount,
+	)
+	return i, err
+}
+
+const getImportUploaderAccess = `-- name: GetImportUploaderAccess :one
+SELECT a.id, a.email, a.status::text AS status, r.permissions, p.is_system AS position_is_system
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = $1
+`
+
+type GetImportUploaderAccessRow struct {
+	ID               string
+	Email            string
+	Status           string
+	Permissions      []string
+	PositionIsSystem bool
+}
+
+// The access of the uploader from the database, never from a token (BR33; the same read as accountadmin.ReadActorAccess).
+func (q *Queries) GetImportUploaderAccess(ctx context.Context, id string) (GetImportUploaderAccessRow, error) {
+	row := q.db.QueryRow(ctx, getImportUploaderAccess, id)
+	var i GetImportUploaderAccessRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Status,
+		&i.Permissions,
+		&i.PositionIsSystem,
+	)
+	return i, err
+}
+
 const getLocationForCreate = `-- name: GetLocationForCreate :one
 SELECT company_id, time_zone, active FROM locations WHERE id = $1
 `
@@ -624,6 +693,140 @@ func (q *Queries) ListEmployees(ctx context.Context, arg ListEmployeesParams) ([
 	return items, nil
 }
 
+const listImportRowCells = `-- name: ListImportRowCells :many
+SELECT row_number, company_code, full_name, preferred_name, email, join_date, birth_date, gender, phone, personal_email,
+       division_name, position_name, location_code, employee_type, work_arrangement, manager_number
+FROM employee_import_rows
+WHERE batch_id = $1
+ORDER BY row_number
+`
+
+type ListImportRowCellsRow struct {
+	RowNumber       int32
+	CompanyCode     pgtype.Text
+	FullName        pgtype.Text
+	PreferredName   pgtype.Text
+	Email           pgtype.Text
+	JoinDate        pgtype.Text
+	BirthDate       pgtype.Text
+	Gender          pgtype.Text
+	Phone           pgtype.Text
+	PersonalEmail   pgtype.Text
+	DivisionName    pgtype.Text
+	PositionName    pgtype.Text
+	LocationCode    pgtype.Text
+	EmployeeType    pgtype.Text
+	WorkArrangement pgtype.Text
+	ManagerNumber   pgtype.Text
+}
+
+// Every row of the batch with its raw cells in the order of the spec enum EmployeeImportColumn. The content
+// hash is computed from these (api.md); DUPLICATE rows are part of it.
+func (q *Queries) ListImportRowCells(ctx context.Context, batchID string) ([]ListImportRowCellsRow, error) {
+	rows, err := q.db.Query(ctx, listImportRowCells, batchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportRowCellsRow{}
+	for rows.Next() {
+		var i ListImportRowCellsRow
+		if err := rows.Scan(
+			&i.RowNumber,
+			&i.CompanyCode,
+			&i.FullName,
+			&i.PreferredName,
+			&i.Email,
+			&i.JoinDate,
+			&i.BirthDate,
+			&i.Gender,
+			&i.Phone,
+			&i.PersonalEmail,
+			&i.DivisionName,
+			&i.PositionName,
+			&i.LocationCode,
+			&i.EmployeeType,
+			&i.WorkArrangement,
+			&i.ManagerNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportRowsForPublish = `-- name: ListImportRowsForPublish :many
+SELECT id, row_number, company_id, division_id, position_id, location_id, employee_type_id, work_arrangement_id,
+       manager_id, full_name, preferred_name, email, join_date, birth_date, gender, phone, personal_email
+FROM employee_import_rows
+WHERE batch_id = $1 AND state = 'READY'
+ORDER BY company_id, row_number
+`
+
+type ListImportRowsForPublishRow struct {
+	ID                string
+	RowNumber         int32
+	CompanyID         pgtype.Text
+	DivisionID        pgtype.Text
+	PositionID        pgtype.Text
+	LocationID        pgtype.Text
+	EmployeeTypeID    pgtype.Text
+	WorkArrangementID pgtype.Text
+	ManagerID         pgtype.Text
+	FullName          pgtype.Text
+	PreferredName     pgtype.Text
+	Email             pgtype.Text
+	JoinDate          pgtype.Text
+	BirthDate         pgtype.Text
+	Gender            pgtype.Text
+	Phone             pgtype.Text
+	PersonalEmail     pgtype.Text
+}
+
+// The READY rows of the batch in the order of the publish: (company_id, row_number), so the counter rows are
+// taken in ascending company id and the numbers of one company follow the file order (BR32, AC66).
+func (q *Queries) ListImportRowsForPublish(ctx context.Context, batchID string) ([]ListImportRowsForPublishRow, error) {
+	rows, err := q.db.Query(ctx, listImportRowsForPublish, batchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListImportRowsForPublishRow{}
+	for rows.Next() {
+		var i ListImportRowsForPublishRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RowNumber,
+			&i.CompanyID,
+			&i.DivisionID,
+			&i.PositionID,
+			&i.LocationID,
+			&i.EmployeeTypeID,
+			&i.WorkArrangementID,
+			&i.ManagerID,
+			&i.FullName,
+			&i.PreferredName,
+			&i.Email,
+			&i.JoinDate,
+			&i.BirthDate,
+			&i.Gender,
+			&i.Phone,
+			&i.PersonalEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStatusHistory = `-- name: ListStatusHistory :many
 SELECT h.id, h.from_status, h.to_status, h.reason_id, r.name AS reason_name, h.note, h.actor_name, h.created_at
 FROM employee_status_history h
@@ -665,6 +868,31 @@ func (q *Queries) ListStatusHistory(ctx context.Context, employeeID string) ([]L
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTakenAccountEmails = `-- name: ListTakenAccountEmails :many
+SELECT email FROM accounts WHERE email = ANY($1::text[])
+`
+
+// One batched read for the BR33 re-check: the login emails that an account already holds.
+func (q *Queries) ListTakenAccountEmails(ctx context.Context, emails []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTakenAccountEmails, emails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -716,6 +944,46 @@ func (q *Queries) LockEmployee(ctx context.Context, id string) (LockEmployeeRow,
 	return i, err
 }
 
+const lockImportBatch = `-- name: LockImportBatch :one
+SELECT id, status, uploader_account_id, uploader_name, content_hash, approved_content_hash, total_rows, ready_rows,
+       duplicate_rows, created_count
+FROM employee_import_batches
+WHERE id = $1
+FOR UPDATE
+`
+
+type LockImportBatchRow struct {
+	ID                  string
+	Status              EmployeeImportStatus
+	UploaderAccountID   string
+	UploaderName        string
+	ContentHash         string
+	ApprovedContentHash pgtype.Text
+	TotalRows           int32
+	ReadyRows           int32
+	DuplicateRows       int32
+	CreatedCount        int32
+}
+
+// Lock step 0 of the import: the batch row, FOR UPDATE, before every other lock (flow.md → Lock order of the import).
+func (q *Queries) LockImportBatch(ctx context.Context, id string) (LockImportBatchRow, error) {
+	row := q.db.QueryRow(ctx, lockImportBatch, id)
+	var i LockImportBatchRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.UploaderAccountID,
+		&i.UploaderName,
+		&i.ContentHash,
+		&i.ApprovedContentHash,
+		&i.TotalRows,
+		&i.ReadyRows,
+		&i.DuplicateRows,
+		&i.CreatedCount,
+	)
+	return i, err
+}
+
 const nextEmployeeNumber = `-- name: NextEmployeeNumber :one
 
 INSERT INTO employee_number_counters (company_id, last_value)
@@ -733,6 +1001,42 @@ func (q *Queries) NextEmployeeNumber(ctx context.Context, companyID string) (int
 	return last_value, err
 }
 
+const setImportRowEmployee = `-- name: SetImportRowEmployee :execrows
+UPDATE employee_import_rows SET employee_id = $1 WHERE id = $2 AND employee_id IS NULL
+`
+
+type SetImportRowEmployeeParams struct {
+	EmployeeID pgtype.Text
+	ID         string
+}
+
+// The partial unique index on employee_id refuses a second row for the same employee (BR35).
+func (q *Queries) SetImportRowEmployee(ctx context.Context, arg SetImportRowEmployeeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setImportRowEmployee, arg.EmployeeID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setImportTimeouts = `-- name: SetImportTimeouts :exec
+
+SELECT set_config('lock_timeout', $1::text, true), set_config('statement_timeout', $2::text, true)
+`
+
+type SetImportTimeoutsParams struct {
+	LockTimeout      string
+	StatementTimeout string
+}
+
+// ── import: the publish worker (flow.md → Import batch; plan T9) ─────────────────────────────────────
+// flow.md rule 7: the hard limits of the publish transaction. set_config with is_local true is SET LOCAL,
+// so the values end with the transaction. The values are text such as '10000ms'.
+func (q *Queries) SetImportTimeouts(ctx context.Context, arg SetImportTimeoutsParams) error {
+	_, err := q.db.Exec(ctx, setImportTimeouts, arg.LockTimeout, arg.StatementTimeout)
+	return err
+}
+
 const takeRequestLock = `-- name: TakeRequestLock :exec
 SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))
 `
@@ -747,6 +1051,44 @@ type TakeRequestLockParams struct {
 func (q *Queries) TakeRequestLock(ctx context.Context, arg TakeRequestLockParams) error {
 	_, err := q.db.Exec(ctx, takeRequestLock, arg.Namespace, arg.RequestKey)
 	return err
+}
+
+const transitionImportBatch = `-- name: TransitionImportBatch :execrows
+UPDATE employee_import_batches SET
+    status = $1::employee_import_status,
+    created_count = COALESCE($2::int, created_count),
+    failed_code = COALESCE($3::text, failed_code),
+    failed_row_number = COALESCE($4::int, failed_row_number),
+    publish_started_at = CASE WHEN $1::employee_import_status = 'PUBLISHING' THEN now() ELSE publish_started_at END,
+    publish_finished_at = CASE WHEN $1::employee_import_status IN ('PUBLISHED', 'FAILED') THEN now() ELSE publish_finished_at END,
+    updated_at = now()
+WHERE id = $5 AND status = $6::employee_import_status
+`
+
+type TransitionImportBatchParams struct {
+	ToStatus        EmployeeImportStatus
+	CreatedCount    pgtype.Int4
+	FailedCode      pgtype.Text
+	FailedRowNumber pgtype.Int4
+	ID              string
+	FromStatus      EmployeeImportStatus
+}
+
+// One conditional move of the state (D12); the caller checks the row count. created_count, failed_code, and
+// failed_row_number change only when given. The time columns follow the target state.
+func (q *Queries) TransitionImportBatch(ctx context.Context, arg TransitionImportBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, transitionImportBatch,
+		arg.ToStatus,
+		arg.CreatedCount,
+		arg.FailedCode,
+		arg.FailedRowNumber,
+		arg.ID,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateEmployeePersonal = `-- name: UpdateEmployeePersonal :exec

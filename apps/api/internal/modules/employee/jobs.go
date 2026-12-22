@@ -80,13 +80,17 @@ func (startSchedule) Next(current time.Time) time.Time {
 // StartSchedule is the schedule of the start job.
 func StartSchedule() river.PeriodicSchedule { return startSchedule{} }
 
-// RegisterJobs adds the start worker to workers and returns the periodic job that inserts it. cmd/worker passes
-// the result to jobs.NewWorkerClient (J01, J07).
+// RegisterJobs adds the start worker and the import publish worker to workers and returns the periodic jobs. The
+// publish job has no periodic entry: the approve call inserts it. cmd/worker passes the result to
+// jobs.NewWorkerClient (J01, J07).
 func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, error) {
 	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Config.NewAccountDefaultPassword,
 		hrsettings.NewPolicy(settings.NewReader()))
 	if err := river.AddWorkerSafely(workers, NewStartWorker(svc)); err != nil {
 		return nil, fmt.Errorf("employee: register start worker: %w", err)
+	}
+	if err := river.AddWorkerSafely(workers, NewImportPublishWorker(svc)); err != nil {
+		return nil, fmt.Errorf("employee: register import publish worker: %w", err)
 	}
 	job := river.NewPeriodicJob(
 		StartSchedule(),

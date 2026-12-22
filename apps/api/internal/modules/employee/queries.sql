@@ -213,6 +213,75 @@ WHERE status = 'PRE_ONBOARDING' AND join_date <= @today::date AND id > @after_id
 ORDER BY id
 LIMIT @row_limit;
 
+-- ── import: the publish worker (flow.md → Import batch; plan T9) ─────────────────────────────────────
+
+-- name: SetImportTimeouts :exec
+-- flow.md rule 7: the hard limits of the publish transaction. set_config with is_local true is SET LOCAL,
+-- so the values end with the transaction. The values are text such as '10000ms'.
+SELECT set_config('lock_timeout', @lock_timeout::text, true), set_config('statement_timeout', @statement_timeout::text, true);
+
+-- name: GetImportBatch :one
+-- A plain read. The worker uses it before the transaction to stop early; the write calls use LockImportBatch.
+SELECT id, status, uploader_account_id, uploader_name, content_hash, approved_content_hash, total_rows, ready_rows,
+       duplicate_rows, created_count
+FROM employee_import_batches
+WHERE id = @id;
+
+-- name: LockImportBatch :one
+-- Lock step 0 of the import: the batch row, FOR UPDATE, before every other lock (flow.md → Lock order of the import).
+SELECT id, status, uploader_account_id, uploader_name, content_hash, approved_content_hash, total_rows, ready_rows,
+       duplicate_rows, created_count
+FROM employee_import_batches
+WHERE id = @id
+FOR UPDATE;
+
+-- name: TransitionImportBatch :execrows
+-- One conditional move of the state (D12); the caller checks the row count. created_count, failed_code, and
+-- failed_row_number change only when given. The time columns follow the target state.
+UPDATE employee_import_batches SET
+    status = @to_status::employee_import_status,
+    created_count = COALESCE(sqlc.narg(created_count)::int, created_count),
+    failed_code = COALESCE(sqlc.narg(failed_code)::text, failed_code),
+    failed_row_number = COALESCE(sqlc.narg(failed_row_number)::int, failed_row_number),
+    publish_started_at = CASE WHEN @to_status::employee_import_status = 'PUBLISHING' THEN now() ELSE publish_started_at END,
+    publish_finished_at = CASE WHEN @to_status::employee_import_status IN ('PUBLISHED', 'FAILED') THEN now() ELSE publish_finished_at END,
+    updated_at = now()
+WHERE id = @id AND status = @from_status::employee_import_status;
+
+-- name: ListImportRowsForPublish :many
+-- The READY rows of the batch in the order of the publish: (company_id, row_number), so the counter rows are
+-- taken in ascending company id and the numbers of one company follow the file order (BR32, AC66).
+SELECT id, row_number, company_id, division_id, position_id, location_id, employee_type_id, work_arrangement_id,
+       manager_id, full_name, preferred_name, email, join_date, birth_date, gender, phone, personal_email
+FROM employee_import_rows
+WHERE batch_id = @batch_id AND state = 'READY'
+ORDER BY company_id, row_number;
+
+-- name: ListImportRowCells :many
+-- Every row of the batch with its raw cells in the order of the spec enum EmployeeImportColumn. The content
+-- hash is computed from these (api.md); DUPLICATE rows are part of it.
+SELECT row_number, company_code, full_name, preferred_name, email, join_date, birth_date, gender, phone, personal_email,
+       division_name, position_name, location_code, employee_type, work_arrangement, manager_number
+FROM employee_import_rows
+WHERE batch_id = @batch_id
+ORDER BY row_number;
+
+-- name: SetImportRowEmployee :execrows
+-- The partial unique index on employee_id refuses a second row for the same employee (BR35).
+UPDATE employee_import_rows SET employee_id = @employee_id WHERE id = @id AND employee_id IS NULL;
+
+-- name: ListTakenAccountEmails :many
+-- One batched read for the BR33 re-check: the login emails that an account already holds.
+SELECT email FROM accounts WHERE email = ANY(@emails::text[]);
+
+-- name: GetImportUploaderAccess :one
+-- The access of the uploader from the database, never from a token (BR33; the same read as accountadmin.ReadActorAccess).
+SELECT a.id, a.email, a.status::text AS status, r.permissions, p.is_system AS position_is_system
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = @id;
+
 -- name: ListStatusHistory :many
 SELECT h.id, h.from_status, h.to_status, h.reason_id, r.name AS reason_name, h.note, h.actor_name, h.created_at
 FROM employee_status_history h

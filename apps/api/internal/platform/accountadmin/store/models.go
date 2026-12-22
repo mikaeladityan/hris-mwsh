@@ -11,6 +11,98 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type EmployeeImportRowState string
+
+const (
+	EmployeeImportRowStateREADY     EmployeeImportRowState = "READY"
+	EmployeeImportRowStateDUPLICATE EmployeeImportRowState = "DUPLICATE"
+	EmployeeImportRowStateERROR     EmployeeImportRowState = "ERROR"
+)
+
+func (e *EmployeeImportRowState) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmployeeImportRowState(s)
+	case string:
+		*e = EmployeeImportRowState(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmployeeImportRowState: %T", src)
+	}
+	return nil
+}
+
+type NullEmployeeImportRowState struct {
+	EmployeeImportRowState EmployeeImportRowState
+	Valid                  bool // Valid is true if EmployeeImportRowState is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmployeeImportRowState) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmployeeImportRowState, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmployeeImportRowState.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmployeeImportRowState) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmployeeImportRowState), nil
+}
+
+type EmployeeImportStatus string
+
+const (
+	EmployeeImportStatusSTAGED     EmployeeImportStatus = "STAGED"
+	EmployeeImportStatusSUBMITTED  EmployeeImportStatus = "SUBMITTED"
+	EmployeeImportStatusAPPROVED   EmployeeImportStatus = "APPROVED"
+	EmployeeImportStatusPUBLISHING EmployeeImportStatus = "PUBLISHING"
+	EmployeeImportStatusPUBLISHED  EmployeeImportStatus = "PUBLISHED"
+	EmployeeImportStatusREJECTED   EmployeeImportStatus = "REJECTED"
+	EmployeeImportStatusCANCELLED  EmployeeImportStatus = "CANCELLED"
+	EmployeeImportStatusFAILED     EmployeeImportStatus = "FAILED"
+	EmployeeImportStatusEXPIRED    EmployeeImportStatus = "EXPIRED"
+)
+
+func (e *EmployeeImportStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = EmployeeImportStatus(s)
+	case string:
+		*e = EmployeeImportStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for EmployeeImportStatus: %T", src)
+	}
+	return nil
+}
+
+type NullEmployeeImportStatus struct {
+	EmployeeImportStatus EmployeeImportStatus
+	Valid                bool // Valid is true if EmployeeImportStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullEmployeeImportStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.EmployeeImportStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.EmployeeImportStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullEmployeeImportStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.EmployeeImportStatus), nil
+}
+
 type EmployeeStatus string
 
 const (
@@ -539,15 +631,17 @@ func (ns NullTemplateKind) Value() (driver.Value, error) {
 }
 
 type Account struct {
-	ID                 string
-	Email              string
-	Password           string
-	Status             STATUS
-	RoleID             string
-	CreatedAt          pgtype.Timestamp
-	UpdatedAt          pgtype.Timestamp
-	SessionsRevokedAt  pgtype.Timestamptz
-	MustChangePassword bool
+	ID                         string
+	Email                      string
+	Password                   string
+	Status                     STATUS
+	RoleID                     string
+	CreatedAt                  pgtype.Timestamp
+	UpdatedAt                  pgtype.Timestamp
+	SessionsRevokedAt          pgtype.Timestamptz
+	MustChangePassword         bool
+	DefaultPasswordSince       pgtype.Timestamptz
+	LockedForDefaultPasswordAt pgtype.Timestamptz
 }
 
 type AccountCompany struct {
@@ -676,6 +770,69 @@ type EmployeeCreateRequest struct {
 	RequestHash    []byte
 	EmployeeID     string
 	CreatedAt      pgtype.Timestamptz
+}
+
+type EmployeeImportBatch struct {
+	ID                  string
+	Status              EmployeeImportStatus
+	UploaderAccountID   string
+	UploaderName        string
+	TemplateVersion     int32
+	ContentHash         string
+	TotalRows           int32
+	ReadyRows           int32
+	DuplicateRows       int32
+	WarningRows         int32
+	ErrorRows           int32
+	CreatedCount        int32
+	WarningsAckAt       pgtype.Timestamptz
+	WarningsAckBy       pgtype.Text
+	SubmittedAt         pgtype.Timestamptz
+	SubmittedBy         pgtype.Text
+	DecidedByAccountID  pgtype.Text
+	DecidedByName       pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	DecisionReason      pgtype.Text
+	ApprovedContentHash pgtype.Text
+	PublishStartedAt    pgtype.Timestamptz
+	PublishFinishedAt   pgtype.Timestamptz
+	FailedRowNumber     pgtype.Int4
+	FailedCode          pgtype.Text
+	RowsPurgedAt        pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+}
+
+type EmployeeImportRow struct {
+	ID                string
+	BatchID           string
+	RowNumber         int32
+	State             EmployeeImportRowState
+	HasWarning        bool
+	Issues            []byte
+	CompanyCode       pgtype.Text
+	FullName          pgtype.Text
+	PreferredName     pgtype.Text
+	Email             pgtype.Text
+	JoinDate          pgtype.Text
+	BirthDate         pgtype.Text
+	Gender            pgtype.Text
+	Phone             pgtype.Text
+	PersonalEmail     pgtype.Text
+	DivisionName      pgtype.Text
+	PositionName      pgtype.Text
+	LocationCode      pgtype.Text
+	EmployeeType      pgtype.Text
+	WorkArrangement   pgtype.Text
+	ManagerNumber     pgtype.Text
+	CompanyID         pgtype.Text
+	DivisionID        pgtype.Text
+	PositionID        pgtype.Text
+	LocationID        pgtype.Text
+	EmployeeTypeID    pgtype.Text
+	WorkArrangementID pgtype.Text
+	ManagerID         pgtype.Text
+	EmployeeID        pgtype.Text
 }
 
 type EmployeeNumberCounter struct {
