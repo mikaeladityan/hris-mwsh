@@ -163,6 +163,80 @@ func (q *Queries) ListDivisionParents(ctx context.Context) ([]ListDivisionParent
 	return items, nil
 }
 
+const listSettingDivisions = `-- name: ListSettingDivisions :many
+SELECT id, parent_id, (deleted_at IS NOT NULL)::boolean AS deleted FROM divisions
+`
+
+type ListSettingDivisionsRow struct {
+	ID       string
+	ParentID pgtype.Text
+	Deleted  bool
+}
+
+// BR6: the division tree that the reader cache holds: id, parent, and whether the division is deleted.
+func (q *Queries) ListSettingDivisions(ctx context.Context) ([]ListSettingDivisionsRow, error) {
+	rows, err := q.db.Query(ctx, listSettingDivisions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSettingDivisionsRow{}
+	for rows.Next() {
+		var i ListSettingDivisionsRow
+		if err := rows.Scan(&i.ID, &i.ParentID, &i.Deleted); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSettingVersions = `-- name: ListSettingVersions :many
+SELECT id, scope_key, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = $1 AND cancelled_at IS NULL
+ORDER BY effective_from, id
+`
+
+type ListSettingVersionsRow struct {
+	ID            string
+	ScopeKey      pgtype.Text
+	Value         []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+}
+
+// BR5, BR7: every live version of one key at every scope (platform/settings reader cache). A cancelled
+// version never applies, so it is not read (data.md). The reader picks the level and the date in memory.
+func (q *Queries) ListSettingVersions(ctx context.Context, parameterKey string) ([]ListSettingVersionsRow, error) {
+	rows, err := q.db.Query(ctx, listSettingVersions, parameterKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSettingVersionsRow{}
+	for rows.Next() {
+		var i ListSettingVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ScopeKey,
+			&i.Value,
+			&i.EffectiveFrom,
+			&i.EffectiveTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ping = `-- name: Ping :one
 SELECT 1::int AS alive
 `
@@ -261,4 +335,23 @@ func (q *Queries) ReadCompanyScope(ctx context.Context, accountID string) ([]str
 		return nil, err
 	}
 	return items, nil
+}
+
+const readSettingsRevision = `-- name: ReadSettingsRevision :one
+SELECT revision, xmin::text AS writer FROM settings_revision WHERE id = 1
+`
+
+type ReadSettingsRevisionRow struct {
+	Revision int64
+	Writer   string
+}
+
+// ADR 0036 §4, D10: the one-row counter that every version write and every division tree change raises.
+// The reader reads it before each read. `writer` is the id of the transaction that last wrote the row,
+// so a revision number that a rolled-back transaction held never equals the number of a later commit.
+func (q *Queries) ReadSettingsRevision(ctx context.Context) (ReadSettingsRevisionRow, error) {
+	row := q.db.QueryRow(ctx, readSettingsRevision)
+	var i ReadSettingsRevisionRow
+	err := row.Scan(&i.Revision, &i.Writer)
+	return i, err
 }

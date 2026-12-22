@@ -73,3 +73,21 @@ SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_
 INSERT INTO notifications (id, slug, account_id, title, message, link)
 SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, sqlc.arg(title)::text, sqlc.arg(message)::text, sqlc.narg(link)::text
 FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a;
+
+-- name: ReadSettingsRevision :one
+-- ADR 0036 §4, D10: the one-row counter that every version write and every division tree change raises.
+-- The reader reads it before each read. `writer` is the id of the transaction that last wrote the row,
+-- so a revision number that a rolled-back transaction held never equals the number of a later commit.
+SELECT revision, xmin::text AS writer FROM settings_revision WHERE id = 1;
+
+-- name: ListSettingVersions :many
+-- BR5, BR7: every live version of one key at every scope (platform/settings reader cache). A cancelled
+-- version never applies, so it is not read (data.md). The reader picks the level and the date in memory.
+SELECT id, scope_key, value, effective_from, effective_to
+FROM settings_parameter_versions
+WHERE parameter_key = sqlc.arg(parameter_key) AND cancelled_at IS NULL
+ORDER BY effective_from, id;
+
+-- name: ListSettingDivisions :many
+-- BR6: the division tree that the reader cache holds: id, parent, and whether the division is deleted.
+SELECT id, parent_id, (deleted_at IS NOT NULL)::boolean AS deleted FROM divisions;
