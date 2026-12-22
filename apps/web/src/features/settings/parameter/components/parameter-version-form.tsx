@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
@@ -19,11 +19,21 @@ import { ACT_AS_BLOCKED_MESSAGE, ApiClientError, apiErrorCode } from "@/lib/api-
 import type { QuerySettingsImpactDTO, ResponseSettingsParameterDetailDTO, ResponseSettingsVersionDTO } from "@/lib/contract-types";
 import { handleApiFormError } from "@/lib/utils/error";
 import { PERMISSIONS } from "@/shared/permissions";
-import { errorAtom, notificationAtom } from "@/shared/store";
-import { CloseUncertainDialog, UncertainOutcomeNotice, useUncertainWrite } from "@/features/settings/components/uncertain-outcome";
+import { errorAtom } from "@/shared/store";
+import type { CommandOutcomeResult } from "@/hooks/use-command-outcome";
+import { CloseUncertainDialog, UncertainOutcomeNotice } from "@/features/settings/components/uncertain-outcome";
+import { SESSION_CHANGED_MESSAGE, writeAnswer } from "@/features/settings/settings-command";
 import { SETTINGS_KEYS } from "@/features/settings/settings-keys";
 import { allowedScopeLevels, buildValueFields, emptyValue, valueToForm } from "../parameter-value";
-import { isSettingsChange, useFormParameterVersion, useParameterDetail, useParameterVersions } from "../use.parameter";
+import {
+    isSettingsChange,
+    useFormParameterVersion,
+    useParameterDetail,
+    useParameterVersions,
+    useParameterVersionSlot,
+    type VersionSlot,
+    type VersionWriteResult,
+} from "../use.parameter";
 import { createVersionFormSchema, toVersionRequest, type VersionFormValues } from "../version-form.schema";
 import { VersionImpact } from "./version-impact";
 import { VersionScopeFields } from "./version-scope-fields";
@@ -41,6 +51,8 @@ interface Props {
 /** Version form page, create or correct mode. It waits for the catalog entry (and the version) before it mounts the form. */
 export function ParameterVersionForm({ paramKey, versionId }: Props) {
     const detail = useParameterDetail(paramKey);
+    // The attempt lives here: this component stays mounted while the terminal reads below hide the form (FS12).
+    const slot = useParameterVersionSlot();
     const scheduled = useParameterVersions(paramKey, { status: "scheduled" }, versionId !== undefined);
     const loaded = (scheduled.data?.pages ?? []).flatMap((page) => page.items);
     const existing = versionId ? loaded.find((version) => version.id === versionId) : undefined;
@@ -65,25 +77,25 @@ export function ParameterVersionForm({ paramKey, versionId }: Props) {
             </Alert>
         );
     }
-    return <VersionFormBody paramKey={paramKey} detail={detail.data} existing={existing} />;
+    return <VersionFormBody paramKey={paramKey} detail={detail.data} existing={existing} slot={slot} />;
 }
 
 function VersionFormBody({
     paramKey,
     detail,
     existing,
+    slot,
 }: {
     paramKey: string;
     detail: ResponseSettingsParameterDetailDTO;
     existing?: ResponseSettingsVersionDTO;
+    slot: VersionSlot;
 }) {
     const navigate = useNavigate();
     const qc = useQueryClient();
     const setError = useSetAtom(errorAtom);
-    const setNotice = useSetAtom(notificationAtom);
     const { has } = usePermissions();
-    const { create, update } = useFormParameterVersion();
-    const write = useUncertainWrite<VersionFormValues>();
+    const write = useFormParameterVersion(slot);
     const [formMessage, setFormMessage] = useState<string | null>(null);
     const [confirmClose, setConfirmClose] = useState(false);
     const leaving = useRef(false);
@@ -93,9 +105,19 @@ function VersionFormBody({
     const fields = useMemo(() => buildValueFields(valueSchema), [valueSchema]);
     const schema = useMemo(() => createVersionFormSchema(valueSchema), [valueSchema]);
 
+    // An attempt in the slot (the form mounts again after a terminal read) shows its values again.
+    const restored = write.attempt?.payload.body;
     const form = useForm<VersionFormValues>({
         resolver: zodResolver(schema),
-        defaultValues: existing
+        defaultValues: restored
+            ? {
+                  scope_level: restored.scope_level,
+                  scope_id: restored.scope_id ?? "",
+                  value: valueToForm(valueSchema, restored.value),
+                  effective_from: restored.effective_from,
+                  reason: restored.reason,
+              }
+            : existing
             ? {
                   scope_level: existing.scope.level,
                   scope_id: existing.scope.id ?? "",
@@ -125,24 +147,39 @@ function VersionFormBody({
         };
     }, [level, scopeId, effectiveFrom, existing]);
 
-    // DS-O05: ask before in-app navigation or a tab close drops changed data.
+    // DS-O05: ask before in-app navigation or a tab close drops changed data. While the outcome is uncertain (DS-M07)
+    // or the send runs, a leave is blocked too, and the question is the uncertain-outcome one, never "Buang".
+    const uncertain = write.uncertain;
     const blocker = useBlocker({
-        shouldBlockFn: () => isDirty && !leaving.current,
-        enableBeforeUnload: isDirty,
+        shouldBlockFn: () => (isDirty || uncertain || write.isSaving) && !leaving.current,
+        enableBeforeUnload: isDirty || uncertain,
         withResolver: true,
     });
+    const leaveBlocked = blocker.status === "blocked";
 
     const backToDetail = () => {
         leaving.current = true;
         void navigate({ to: "/system-settings/parameters/$key", params: { key: paramKey }, search: { section: "versions" } });
     };
 
-    const send = (values: VersionFormValues) => {
-        const body = toVersionRequest(values, valueSchema);
-        return existing ? update.mutateAsync({ key: paramKey, versionId: existing.id, body }) : create.mutateAsync({ key: paramKey, body });
+    // One close flow for "Batal" and the route blocker: while uncertain, closing asks the question and keeps the attempt.
+    const requestClose = () => {
+        if (write.isSaving) return;
+        if (uncertain) setConfirmClose(true);
+        else backToDetail();
+    };
+    const closeAnyway = () => {
+        if (leaveBlocked) {
+            leaving.current = true;
+            blocker.proceed?.();
+        } else backToDetail();
     };
 
     const reportError = (error: unknown) => {
+        const answer = writeAnswer(error);
+        if (answer === "uncertain") return;
+        if (answer === "identity") return setError({ message: SESSION_CHANGED_MESSAGE, details: [] });
+        write.settle();
         const messages: string[] = [];
         if (handleApiFormError(error, form.setError, { onUnmappedIssue: (message) => messages.push(message) })) {
             if (messages.length > 0) setFormMessage(messages.join(" "));
@@ -160,14 +197,14 @@ function VersionFormBody({
         setError({ message: error instanceof Error ? error.message : "Versi gagal disimpan. Coba lagi.", details: [] });
     };
 
-    const submit = async (values: VersionFormValues) => {
+    const run = async (send: () => Promise<CommandOutcomeResult<VersionWriteResult>>) => {
         setFormMessage(null);
         try {
-            const outcome = await write.attempt(values, send);
-            if (outcome.uncertain) return;
+            const outcome = await send();
+            if (!outcome.sent) return;
             leaving.current = true;
-            if (isSettingsChange(outcome.result)) {
-                void navigate({ to: "/system-settings/approvals/$changeId", params: { changeId: outcome.result.id } });
+            if (isSettingsChange(outcome.response)) {
+                void navigate({ to: "/system-settings/approvals/$changeId", params: { changeId: outcome.response.id } });
             } else {
                 backToDetail();
             }
@@ -176,14 +213,25 @@ function VersionFormBody({
         }
     };
 
-    const checkData = () => {
-        invalidateKeys(qc, [SETTINGS_KEYS.parameter]);
-        setNotice({ title: "Periksa Data", message: "Data terbaru dimuat. Cek daftar versi sebelum Kirim Ulang." });
+    const submit = (values: VersionFormValues) =>
+        run(() =>
+            write.submit({
+                key: paramKey,
+                ...(existing ? { versionId: existing.id } : {}),
+                body: toVersionRequest(values, valueSchema),
+            }),
+        );
+    const submitForm = form.handleSubmit(submit);
+    // An uncertain form resends the stored attempt: the fields are read-only and the stored values stay as they are.
+    const onSubmit = (event: FormEvent) => {
+        if (!uncertain) return submitForm(event);
+        event.preventDefault();
+        return run(write.resend);
     };
 
-    const pending = create.isPending || update.isPending || form.formState.isSubmitting;
+    const pending = write.isSaving || form.formState.isSubmitting;
     const title = `${existing ? "Koreksi Versi" : "Versi Baru"} — ${paramKey}`;
-    const submitLabel = pending ? "Menyimpan..." : write.isUncertain ? "Kirim Ulang" : detail.sensitive ? "Ajukan" : "Simpan";
+    const submitLabel = pending ? "Menyimpan..." : uncertain ? "Kirim Ulang" : detail.sensitive ? "Ajukan" : "Simpan";
     const earliest = detail.earliest_effective_from;
     const errorOf = (path: string): FieldError | undefined => {
         let node: unknown = errors;
@@ -206,14 +254,14 @@ function VersionFormBody({
                     <AlertDescription>Parameter ini hanya bisa diubah oleh akun dengan akses semua perusahaan.</AlertDescription>
                 </Alert>
             ) : (
-                <Form methods={form} noValidate onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-5">
-                    {write.isUncertain && <UncertainOutcomeNotice onCheck={checkData} />}
+                <Form methods={form} noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+                    {uncertain && <UncertainOutcomeNotice onCheck={() => void write.periksaData()} />}
                     {formMessage && (
                         <Alert variant="destructive">
                             <AlertDescription>{formMessage}</AlertDescription>
                         </Alert>
                     )}
-                    <fieldset disabled={write.isUncertain} className="flex flex-col gap-5">
+                    <fieldset disabled={uncertain} className="flex flex-col gap-5">
                         <section aria-labelledby="scope-heading" className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
                             <h3 id="scope-heading" className="text-sm font-semibold text-foreground">Cakupan</h3>
                             <VersionScopeFields
@@ -246,7 +294,7 @@ function VersionFormBody({
                     </fieldset>
                     <VersionImpact paramKey={paramKey} query={impactQuery} unit={detail.unit} />
                     <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={write.isUncertain ? () => setConfirmClose(true) : backToDetail} disabled={pending}>
+                        <Button type="button" variant="outline" onClick={requestClose} disabled={pending}>
                             Batal
                         </Button>
                         <Button type="submit" className="font-bold" disabled={pending}>
@@ -257,9 +305,9 @@ function VersionFormBody({
             )}
 
             <ConfirmDialog
-                open={blocker.status === "blocked"}
+                open={leaveBlocked && !uncertain}
                 onOpenChange={(open) => {
-                    if (!open && !leaving.current && blocker.status === "blocked") blocker.reset?.();
+                    if (!open && !leaving.current && leaveBlocked) blocker.reset?.();
                 }}
                 title="Buang perubahan?"
                 description="Perubahan yang belum disimpan akan hilang."
@@ -269,7 +317,15 @@ function VersionFormBody({
                     blocker.proceed?.();
                 }}
             />
-            <CloseUncertainDialog open={confirmClose} onOpenChange={setConfirmClose} onClose={backToDetail} />
+            <CloseUncertainDialog
+                open={confirmClose || (leaveBlocked && uncertain)}
+                onOpenChange={(open) => {
+                    if (open) return;
+                    setConfirmClose(false);
+                    if (!leaving.current && leaveBlocked) blocker.reset?.();
+                }}
+                onClose={closeAnyway}
+            />
         </div>
     );
 }

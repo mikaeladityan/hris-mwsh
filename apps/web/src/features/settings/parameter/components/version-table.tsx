@@ -12,7 +12,7 @@ import { FeedEmpty, FeedError } from "@/features/settings/components/feed-state"
 import { feedRows } from "@/features/settings/settings-feed";
 import { canChangeVersion, type ScopeLevel } from "../parameter-value";
 import { SCOPE_LEVEL_LABELS, VERSION_STATUS_LABELS } from "../parameter.labels";
-import { useParameterVersions } from "../use.parameter";
+import { useParameterVersions, type CancelVersionSlot } from "../use.parameter";
 import { CancelVersionDialog } from "./cancel-version-dialog";
 import { ScopeTargetFilter } from "./scope-target-filter";
 import { versionColumns } from "./version-columns";
@@ -25,10 +25,12 @@ interface Props {
     detail: ResponseSettingsParameterDetailDTO;
     search: Search;
     onSearchChange: (patch: Partial<Search>) => void;
+    /** The cancel attempt of the page: it stays while this tab or the dialog hides (FS12). */
+    cancelSlot: CancelVersionSlot;
 }
 
 /** Tab "Versi": filters, the version table, and the cancel dialog. */
-export function VersionTable({ detail, search, onSearchChange }: Props) {
+export function VersionTable({ detail, search, onSearchChange, cancelSlot }: Props) {
     const { has } = usePermissions();
     const canManage = has(PERMISSIONS.settings.manage);
     const canAll = has(PERMISSIONS.company.accessAll);
@@ -142,6 +144,7 @@ export function VersionTable({ detail, search, onSearchChange }: Props) {
                     version={cancelling}
                     sensitive={detail.sensitive}
                     open
+                    slot={cancelSlot}
                     onOpenChange={(open) => !open && setCancelling(null)}
                 />
             )}

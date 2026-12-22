@@ -28,14 +28,8 @@ import * as templateService from "@/features/settings/template/template.service"
 import * as masterDataService from "@/features/settings/master-data/master-data.service";
 import * as lookupService from "@/features/settings/lookup/lookup.service";
 import * as scopeTargetService from "@/features/settings/scope-target/scope-target.service";
-import {
-    isSettingsChange,
-    useActionParameterVersion,
-    useFormParameterVersion,
-    useParameterImpact,
-    useParameterList,
-} from "@/features/settings/parameter/use.parameter";
-import { useActionApproval, useApprovalCount } from "@/features/settings/approval/use.approval";
+import { isSettingsChange, useParameterImpact, useParameterList } from "@/features/settings/parameter/use.parameter";
+import { useApprovalCount } from "@/features/settings/approval/use.approval";
 import { useFormWorkflowVersion } from "@/features/settings/workflow/use.workflow";
 import { useFormTemplateVersion } from "@/features/settings/template/use.template";
 import { useActionMasterData, useFormMasterData } from "@/features/settings/master-data/use.master-data";
@@ -65,8 +59,6 @@ const renderWrite = <TVars,>(name: string, useHook: () => { mutation: { mutateAs
     return { send: (v: "a" | "b") => result.current.mutation.mutateAsync(vars(v)), resetKey: () => result.current.resetKey() };
 };
 
-const body = (v: "a" | "b") => ({ reason: v === "a" ? "Reason A" : "Reason B" });
-const versionBody = (v: "a" | "b") => ({ scope_level: "global" as const, scope_id: null, value: v === "a" ? 1 : 2, effective_from: "2027-01-01", reason: "Review" });
 const workflowBody = (v: "a" | "b") => ({ company_id: null, effective_from: "2027-01-01", reason: v, steps: [] });
 const templateBody = (v: "a" | "b") => ({ title: v, body: "Isi", effective_from: "2027-01-01", reason: "Wording" });
 const companyBody = (v: "a" | "b") => ({ code: v === "a" ? "C1" : "C2", legal_name: "Company" });
@@ -80,11 +72,6 @@ const cases: {
     roots: readonly (readonly string[])[];
     make: (name: string) => { send: (v: "a" | "b") => Promise<unknown>; resetKey: () => void };
 }[] = [
-    { name: "parameter create", service: () => vi.mocked(parameterService.createVersion), bodyArg: 1, roots: [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval], make: (n) => renderWrite(n, () => { const h = useFormParameterVersion(); return { mutation: h.create, resetKey: h.resetKey }; }, (v) => ({ key: "test.max_items", body: versionBody(v) })) },
-    { name: "parameter update", service: () => vi.mocked(parameterService.updateVersion), bodyArg: 2, roots: [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval], make: (n) => renderWrite(n, () => { const h = useFormParameterVersion(); return { mutation: h.update, resetKey: h.resetKey }; }, (v) => ({ key: "test.max_items", versionId: ID, body: versionBody(v) })) },
-    { name: "parameter cancel", service: () => vi.mocked(parameterService.cancelVersion), bodyArg: 2, roots: [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval], make: (n) => renderWrite(n, () => { const h = useActionParameterVersion(); return { mutation: h.cancel, resetKey: h.resetKey }; }, (v) => ({ key: "test.max_items", versionId: ID, body: body(v) })) },
-    { name: "approval approve", service: () => vi.mocked(approvalService.approve), bodyArg: 1, roots: [SETTINGS_KEYS.approval, SETTINGS_KEYS.parameter, SETTINGS_KEYS.workflow, SETTINGS_KEYS.template], make: (n) => renderWrite(n, () => { const h = useActionApproval(); return { mutation: h.approve, resetKey: h.resetKey }; }, (v) => ({ changeId: ID, body: { password: `pw-${v}` } })) },
-    { name: "approval reject", service: () => vi.mocked(approvalService.reject), bodyArg: 1, roots: [SETTINGS_KEYS.approval], make: (n) => renderWrite(n, () => { const h = useActionApproval(); return { mutation: h.reject, resetKey: h.resetKey }; }, (v) => ({ changeId: ID, body: { note: v } })) },
     { name: "workflow create", service: () => vi.mocked(workflowService.createVersion), bodyArg: 1, roots: [SETTINGS_KEYS.workflow, SETTINGS_KEYS.approval], make: (n) => renderWrite(n, () => { const h = useFormWorkflowVersion(); return { mutation: h.create, resetKey: h.resetKey }; }, (v) => ({ key: "test.flow", body: workflowBody(v) })) },
     { name: "template create", service: () => vi.mocked(templateService.createVersion), bodyArg: 1, roots: [SETTINGS_KEYS.template, SETTINGS_KEYS.approval], make: (n) => renderWrite(n, () => { const h = useFormTemplateVersion(); return { mutation: h.create, resetKey: h.resetKey }; }, (v) => ({ key: "test.tpl", body: templateBody(v) })) },
     { name: "company create", service: () => vi.mocked(masterDataService.createCompany), bodyArg: 0, roots: [SETTINGS_KEYS.masterData, SETTINGS_KEYS.lookup, SETTINGS_KEYS.scopeTarget, RBAC_KEYS.account], make: (n) => renderWrite(n, () => { const h = useFormMasterData(); return { mutation: h.createCompany, resetKey: h.resetKey }; }, companyBody) },

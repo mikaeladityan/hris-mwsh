@@ -14,27 +14,38 @@ const hooks = vi.hoisted(() => ({
     detail: { data: undefined as unknown, isLoading: false, isError: false },
     impact: { data: undefined as unknown, isLoading: false, isError: false },
     versions: { data: undefined as unknown, isLoading: false, isError: false, hasNextPage: false, fetchNextPage: vi.fn() },
-    create: { mutateAsync: vi.fn(), isPending: false },
-    update: { mutateAsync: vi.fn(), isPending: false },
     impactQuery: vi.fn(),
     navigate: vi.fn(),
+    // A leave attempt: the blocker mock answers "blocked" only when the form asks to block it.
+    leaving: false,
+    proceed: vi.fn(),
+    reset: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
     useNavigate: () => hooks.navigate,
-    useBlocker: () => ({ status: "idle" }),
+    useBlocker: (options: { shouldBlockFn?: () => boolean }) => ({
+        status: hooks.leaving && options.shouldBlockFn?.() ? "blocked" : "idle",
+        proceed: hooks.proceed,
+        reset: hooks.reset,
+    }),
     Link: ({ children, to }: { children: React.ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
-vi.mock("@/features/settings/parameter/use.parameter", () => ({
+// The reads are fakes; the write hook is the real one, on a faked service (FS12).
+vi.mock("@/features/settings/parameter/use.parameter", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/settings/parameter/use.parameter")>()),
     useParameterDetail: () => hooks.detail,
     useParameterImpact: (_key: string, query: unknown) => {
         hooks.impactQuery(query);
         return hooks.impact;
     },
     useParameterVersions: () => hooks.versions,
-    useFormParameterVersion: () => ({ create: hooks.create, update: hooks.update, resetKey: vi.fn() }),
-    isSettingsChange: (result: object) => "target_type" in result,
+}));
+vi.mock("@/features/settings/parameter/parameter.service", () => ({
+    createVersion: vi.fn(),
+    updateVersion: vi.fn(),
+    cancelVersion: vi.fn(),
 }));
 vi.mock("@/features/settings/scope-target/use.scope-target", () => ({
     useScopeTargets: () => ({
@@ -46,6 +57,11 @@ vi.mock("@/features/settings/scope-target/use.scope-target", () => ({
 }));
 
 import { ParameterVersionForm } from "@/features/settings/parameter/components/parameter-version-form";
+import * as parameterService from "@/features/settings/parameter/parameter.service";
+
+const createVersion = () => vi.mocked(parameterService.createVersion);
+const updateVersion = () => vi.mocked(parameterService.updateVersion);
+const KEY = expect.stringMatching(/^[0-9a-f-]{36}$/);
 
 const COMPANY_ID = "5f1d6a8e-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
 const VERSION_ID = "0e8f1c3a-7b2d-4c5e-9f10-2a3b4c5d6e7f";
@@ -93,14 +109,21 @@ function renderForm(permissions: string[], versionId?: string) {
     const store = createStore();
     store.set(currentUserAtom, user(permissions));
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    render(
+    // A new element each time, so a rerender reaches the form (React skips an identical element).
+    const tree = () => (
         <QueryClientProvider client={qc}>
             <JotaiProvider store={store}>
                 <ParameterVersionForm paramKey={DETAIL.key} versionId={versionId} />
             </JotaiProvider>
-        </QueryClientProvider>,
+        </QueryClientProvider>
     );
-    return { store };
+    const view = render(tree());
+    // A navigation attempt: the blocker mock now answers "blocked" if the form asks to block it.
+    const leave = () => {
+        hooks.leaving = true;
+        view.rerender(tree());
+    };
+    return { store, leave };
 }
 
 globalThis.ResizeObserver ??= class {
@@ -117,10 +140,13 @@ const fill = (label: RegExp, value: string) => fireEvent.change(textbox(label), 
 beforeEach(() => {
     hooks.detail = { data: DETAIL, isLoading: false, isError: false };
     hooks.impact = { data: undefined, isLoading: false, isError: false };
-    hooks.create.mutateAsync.mockReset();
-    hooks.update.mutateAsync.mockReset();
     hooks.impactQuery.mockReset();
     hooks.navigate.mockReset();
+    hooks.proceed.mockReset();
+    hooks.reset.mockReset();
+    hooks.leaving = false;
+    createVersion().mockReset();
+    updateVersion().mockReset();
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -222,35 +248,34 @@ describe("Version form: submit and server errors", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
         expect(await screen.findByText("Alasan wajib diisi")).toBeTruthy();
-        expect(hooks.create.mutateAsync).not.toHaveBeenCalled();
+        expect(createVersion()).not.toHaveBeenCalled();
     });
 
-    it("sends the converted body once the form is valid", async () => {
-        hooks.create.mutateAsync.mockResolvedValue({ id: VERSION_ID });
+    it("sends the converted body with an idempotency key once the form is valid", async () => {
+        createVersion().mockResolvedValue({ id: VERSION_ID } as never);
         renderForm(GROUP_MAKER);
 
         fill(/Nilai/, "5");
         fill(/Alasan/, "Penyesuaian kebijakan");
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        await waitFor(() => expect(hooks.create.mutateAsync).toHaveBeenCalledTimes(1));
-        expect(hooks.create.mutateAsync.mock.calls[0]).toEqual([
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(1));
+        expect(createVersion().mock.calls[0]).toEqual([
+            "test.max_items",
             {
-                key: "test.max_items",
-                body: {
-                    scope_level: "global",
-                    scope_id: null,
-                    value: 5,
-                    effective_from: "2026-12-23",
-                    reason: "Penyesuaian kebijakan",
-                },
+                scope_level: "global",
+                scope_id: null,
+                value: 5,
+                effective_from: "2026-12-23",
+                reason: "Penyesuaian kebijakan",
+                idempotency_key: KEY,
             },
         ]);
         await waitFor(() => expect(hooks.navigate).toHaveBeenCalled());
     });
 
     it("maps a 422 detail to the value field (AC3)", async () => {
-        hooks.create.mutateAsync.mockRejectedValue(
+        createVersion().mockRejectedValue(
             new ApiClientError(422, "Validasi gagal", { details: [{ path: "value", message: "Nilai maksimal 10" }] }),
         );
         renderForm(GROUP_MAKER);
@@ -264,7 +289,7 @@ describe("Version form: submit and server errors", () => {
     });
 
     it("maps a 422 detail to the reason field (AC26)", async () => {
-        hooks.create.mutateAsync.mockRejectedValue(
+        createVersion().mockRejectedValue(
             new ApiClientError(422, "Validasi gagal", { details: [{ path: "reason", message: "Alasan wajib diisi" }] }),
         );
         renderForm(GROUP_MAKER);
@@ -277,7 +302,7 @@ describe("Version form: submit and server errors", () => {
     });
 
     it("shows a 403 for a scope that is not bound to one company at the Level field (AC44)", async () => {
-        hooks.create.mutateAsync.mockRejectedValue(new ApiClientError(403, "Forbidden", { code: "FORBIDDEN" }));
+        createVersion().mockRejectedValue(new ApiClientError(403, "Forbidden", { code: "FORBIDDEN" }));
         renderForm(GROUP_MAKER);
 
         fill(/Nilai/, "5");
@@ -289,7 +314,7 @@ describe("Version form: submit and server errors", () => {
 
     it("opens the pending change after Ajukan of a sensitive entry", async () => {
         hooks.detail = { data: { ...DETAIL, sensitive: true }, isLoading: false, isError: false };
-        hooks.create.mutateAsync.mockResolvedValue({ id: "c1", target_type: "parameter" });
+        createVersion().mockResolvedValue({ id: "c1", target_type: "parameter" } as never);
         renderForm(GROUP_MAKER);
 
         fill(/Nilai/, "5");
@@ -302,9 +327,9 @@ describe("Version form: submit and server errors", () => {
     });
 
     it("shows the uncertain outcome, freezes the fields, and resends the same body (DS-M07)", async () => {
-        hooks.create.mutateAsync
+        createVersion()
             .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")))
-            .mockResolvedValueOnce({ id: VERSION_ID });
+            .mockResolvedValueOnce({ id: VERSION_ID } as never);
         renderForm(GROUP_MAKER);
 
         fill(/Nilai/, "5");
@@ -318,8 +343,88 @@ describe("Version form: submit and server errors", () => {
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
 
         await waitFor(() => expect(hooks.navigate).toHaveBeenCalled());
-        expect(hooks.create.mutateAsync).toHaveBeenCalledTimes(2);
-        expect(hooks.create.mutateAsync.mock.calls[1]).toEqual(hooks.create.mutateAsync.mock.calls[0]);
+        expect(createVersion()).toHaveBeenCalledTimes(2);
+        expect(createVersion().mock.calls[1]).toEqual(createVersion().mock.calls[0]);
+    });
+
+    it("keeps the same key when the same form is sent again after a confirmed rejection (BR11)", async () => {
+        createVersion()
+            .mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { details: [{ path: "value", message: "Nilai maksimal 10" }] }))
+            .mockResolvedValueOnce({ id: VERSION_ID } as never);
+        renderForm(GROUP_MAKER);
+
+        fill(/Nilai/, "5");
+        fill(/Alasan/, "Uji kunci");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText("Nilai maksimal 10");
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(2));
+        expect(createVersion().mock.calls[1]).toEqual(createVersion().mock.calls[0]);
+    });
+
+    it("keeps the uncertain state when the resend is rejected with a generic 422", async () => {
+        createVersion()
+            .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")))
+            .mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR" }));
+        renderForm(GROUP_MAKER);
+        fill(/Nilai/, "5");
+        fill(/Alasan/, "Uji jaringan");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(createVersion()).toHaveBeenCalledTimes(2));
+        expect(await screen.findByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(hooks.navigate).not.toHaveBeenCalled();
+    });
+});
+
+describe("Version form: leaving the page (DS-O05, DS-M07, FS12)", () => {
+    async function loseTheAnswer() {
+        createVersion().mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+        const view = renderForm(GROUP_MAKER);
+        fill(/Nilai/, "5");
+        fill(/Alasan/, "Uji jaringan");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+        return view;
+    }
+
+    it("asks the uncertain-outcome question, not Buang, when a leave is blocked while the outcome is uncertain", async () => {
+        const { leave } = await loseTheAnswer();
+
+        leave();
+
+        expect(await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Buang" })).toBeNull();
+        expect(hooks.proceed).not.toHaveBeenCalled();
+    });
+
+    it("leaves only after the question is confirmed, and stays when the question is cancelled", async () => {
+        const { leave } = await loseTheAnswer();
+        leave();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Batal" }));
+        await waitFor(() => expect(hooks.reset).toHaveBeenCalledTimes(1));
+        expect(hooks.proceed).not.toHaveBeenCalled();
+
+        leave();
+        fireEvent.click(await screen.findByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(hooks.proceed).toHaveBeenCalledTimes(1));
+    });
+
+    it("keeps Buang for a changed form whose outcome is not uncertain", async () => {
+        const { leave } = renderForm(GROUP_MAKER);
+        fill(/Nilai/, "5");
+
+        leave();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Buang" }));
+        expect(hooks.proceed).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -350,7 +455,7 @@ describe("Version form: correction", () => {
             },
             isLoading: false, isError: false, hasNextPage: false, fetchNextPage: vi.fn(),
         };
-        hooks.update.mutateAsync.mockResolvedValue({ id: VERSION_ID });
+        updateVersion().mockResolvedValue({ id: VERSION_ID } as never);
         renderForm(GROUP_MAKER, VERSION_ID);
 
         expect(screen.getByRole("heading", { name: "Koreksi Versi — test.max_items" })).toBeTruthy();
@@ -359,13 +464,11 @@ describe("Version form: correction", () => {
         fill(/Alasan/, "Salah ketik");
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        await waitFor(() => expect(hooks.update.mutateAsync).toHaveBeenCalledTimes(1));
-        expect(hooks.update.mutateAsync.mock.calls[0]).toEqual([
-            {
-                key: "test.max_items",
-                versionId: VERSION_ID,
-                body: { scope_level: "company", scope_id: COMPANY_ID, value: 8, effective_from: "2027-04-01", reason: "Salah ketik" },
-            },
+        await waitFor(() => expect(updateVersion()).toHaveBeenCalledTimes(1));
+        expect(updateVersion().mock.calls[0]).toEqual([
+            "test.max_items",
+            VERSION_ID,
+            { scope_level: "company", scope_id: COMPANY_ID, value: 8, effective_from: "2027-04-01", reason: "Salah ketik", idempotency_key: KEY },
         ]);
     });
 });

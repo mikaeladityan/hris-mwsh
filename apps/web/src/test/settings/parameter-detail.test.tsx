@@ -30,11 +30,12 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
         </a>
     ),
 }));
-vi.mock("@/features/settings/parameter/use.parameter", () => ({
+// The reads are fakes; the cancel hook is the real one (nothing is sent in this suite).
+vi.mock("@/features/settings/parameter/use.parameter", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/settings/parameter/use.parameter")>()),
     useParameterDetail: () => hooks.detail,
     useParameterVersions: () => hooks.versions,
     useParameterHistory: () => hooks.history,
-    useActionParameterVersion: () => ({ cancel: { mutateAsync: vi.fn(), isPending: false }, resetKey: vi.fn() }),
 }));
 vi.mock("@/features/settings/scope-target/use.scope-target", () => ({
     useScopeTargets: () => ({ data: { pages: [] }, isLoading: false, hasNextPage: false, fetchNextPage: vi.fn() }),

@@ -18,7 +18,12 @@ import * as parameterService from "@/features/settings/parameter/parameter.servi
 import * as workflowService from "@/features/settings/workflow/workflow.service";
 import * as templateService from "@/features/settings/template/template.service";
 import * as accountService from "@/features/rbac/account/account.service";
-import { useActionParameterVersion, useFormParameterVersion } from "@/features/settings/parameter/use.parameter";
+import {
+    useActionParameterVersion,
+    useCancelVersionSlot,
+    useFormParameterVersion,
+    useParameterVersionSlot,
+} from "@/features/settings/parameter/use.parameter";
 import { useFormWorkflowVersion } from "@/features/settings/workflow/use.workflow";
 import { useFormTemplateVersion } from "@/features/settings/template/use.template";
 import { useFormAccountCompanies } from "@/features/rbac/account/use.account";
@@ -44,33 +49,36 @@ const body = { scope_level: "global", scope_id: null, value: 1, effective_from: 
 afterEach(() => vi.clearAllMocks());
 
 describe("parameter version toasts", () => {
+    const useVersionWrite = () => useFormParameterVersion(useParameterVersionSlot());
+    const useCancelWrite = () => useActionParameterVersion(useCancelVersionSlot(), ID);
+
     it("says Versi dijadwalkan after a create", async () => {
         vi.mocked(parameterService.createVersion).mockResolvedValue(VERSION as never);
-        const { store, result } = setup(useFormParameterVersion);
-        await act(() => result.current.create.mutateAsync({ key: "k", body }));
+        const { store, result } = setup(useVersionWrite);
+        await act(() => result.current.submit({ key: "k", body }));
         expect(store.get(notificationAtom).message).toBe("Versi dijadwalkan");
     });
 
     it("says Versi dikoreksi after a correction", async () => {
         vi.mocked(parameterService.updateVersion).mockResolvedValue(VERSION as never);
-        const { store, result } = setup(useFormParameterVersion);
-        await act(() => result.current.update.mutateAsync({ key: "k", versionId: ID, body }));
+        const { store, result } = setup(useVersionWrite);
+        await act(() => result.current.submit({ key: "k", versionId: ID, body }));
         expect(store.get(notificationAtom).message).toBe("Versi dikoreksi");
     });
 
     it("says Perubahan diajukan when a sensitive entry starts a pending change", async () => {
         vi.mocked(parameterService.createVersion).mockResolvedValue(CHANGE as never);
-        const { store, result } = setup(useFormParameterVersion);
-        await act(() => result.current.create.mutateAsync({ key: "k", body }));
+        const { store, result } = setup(useVersionWrite);
+        await act(() => result.current.submit({ key: "k", body }));
         expect(store.get(notificationAtom).message).toBe("Perubahan diajukan");
     });
 
     it("says Versi dibatalkan for a cancel, and Perubahan diajukan for a pending cancel", async () => {
         vi.mocked(parameterService.cancelVersion).mockResolvedValueOnce(VERSION as never).mockResolvedValueOnce(CHANGE as never);
-        const { store, result } = setup(useActionParameterVersion);
-        await act(() => result.current.cancel.mutateAsync({ key: "k", versionId: ID, body: { reason: "a" } }));
+        const { store, result } = setup(useCancelWrite);
+        await act(() => result.current.submit({ key: "k", versionId: ID, body: { reason: "a" } }));
         expect(store.get(notificationAtom).message).toBe("Versi dibatalkan");
-        await act(() => result.current.cancel.mutateAsync({ key: "k", versionId: ID, body: { reason: "b" } }));
+        await act(() => result.current.submit({ key: "k", versionId: ID, body: { reason: "b" } }));
         expect(store.get(notificationAtom).message).toBe("Perubahan diajukan");
     });
 });

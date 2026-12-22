@@ -1,6 +1,4 @@
-import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSetAtom } from "jotai";
-import type { ApiClientError } from "@/lib/api-error";
+import { skipToken, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type {
     QuerySettingsHistoryDTO,
     QuerySettingsImpactDTO,
@@ -11,14 +9,13 @@ import type {
     ResponseSettingsChangeDTO,
     ResponseSettingsVersionDTO,
 } from "@/lib/contract-types";
-import { notificationAtom } from "@/shared/store";
-import { invalidateKeys } from "@/features/rbac/rbac-keys";
+import { useSettingsAttemptSlot, useSettingsCommand, type SettingsSlot } from "../settings-command";
 import type { SettingsFeedFilters } from "../settings-feed";
-import { SETTINGS_KEYS, useSettingsCommandKey, useSettingsScope } from "../settings-keys";
+import { SETTINGS_KEYS, useSettingsScope } from "../settings-keys";
 import { parameterQueries } from "./parameter.queries";
 import * as parameterService from "./parameter.service";
 
-type VersionWriteResult = ResponseSettingsVersionDTO | ResponseSettingsChangeDTO;
+export type VersionWriteResult =ResponseSettingsVersionDTO | ResponseSettingsChangeDTO;
 type WithoutKey<T> = Omit<T, "idempotency_key">;
 
 // A write that answers 202 returns a pending change; a 201 or 200 returns the version.
@@ -57,64 +54,70 @@ export function useParameterImpact(key: string, query: QuerySettingsImpactDTO | 
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────
-/** Create and correct a version. `resetKey` renews the idempotency key when the dialog opens. */
-export function useFormParameterVersion() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
-    const commandKey = useSettingsCommandKey();
+// Resend codes (FS12): the codes a resend answer carries only when the server ran its check after the replay check.
+// None of the version writes has one. `CONFLICT` is also the answer of a replay whose stored result left the scope
+// (`errReplayGone`), and `FORBIDDEN`, `NOT_FOUND`, and `VALIDATION_ERROR` also come from the route guards or from the
+// parameter load before the replay check. A rejected resend therefore always keeps the outcome uncertain.
+const VERSION_POST_REPLAY_CODES: readonly string[] = [];
 
-    // The toast texts are the ones of `ui.md` → States (Success toasts).
-    const onSuccess = (saved: string) => (result: VersionWriteResult) => {
-        setNotif(
+/** One version write: create, or correct when `versionId` is set. The body holds no key (the outcome layer adds it). */
+export interface VersionCommand {
+    key: string;
+    versionId?: string;
+    body: WithoutKey<RequestSettingsVersionDTO>;
+}
+const VERSION_TARGET = { command: "version" } as const;
+type VersionTarget = typeof VERSION_TARGET;
+export type VersionSlot = SettingsSlot<VersionCommand, VersionTarget>;
+
+/** The slot of the version form page. Call it in the component that stays mounted above the terminal reads (FS12). */
+export const useParameterVersionSlot = (): VersionSlot => useSettingsAttemptSlot<VersionCommand, VersionTarget>();
+
+/** Create and correct a version. The toast texts are the ones of `ui.md` → States (Success toasts). */
+export function useFormParameterVersion(slot: VersionSlot) {
+    return useSettingsCommand<VersionCommand, VersionWriteResult, VersionTarget>({
+        slot,
+        target: VERSION_TARGET,
+        postReplayCodes: VERSION_POST_REPLAY_CODES,
+        dependents: VERSION_DEPENDENTS,
+        execute: (command, idempotency_key) => {
+            const body = { ...command.body, idempotency_key };
+            return command.versionId
+                ? parameterService.updateVersion(command.key, command.versionId, body)
+                : parameterService.createVersion(command.key, body);
+        },
+        successToast: (result, command) =>
             isSettingsChange(result)
                 ? { title: "Ajukan Perubahan", message: "Perubahan diajukan" }
-                : { title: "Simpan Versi", message: saved },
-        );
-        invalidateKeys(qc, VERSION_DEPENDENTS);
-    };
-
-    const create = useMutation<VersionWriteResult, ApiClientError, { key: string; body: WithoutKey<RequestSettingsVersionDTO> }>({
-        mutationFn: (vars) =>
-            commandKey.send(vars, (idempotency_key) => parameterService.createVersion(vars.key, { ...vars.body, idempotency_key })),
-        onSuccess: onSuccess("Versi dijadwalkan"),
+                : { title: "Simpan Versi", message: command.versionId ? "Versi dikoreksi" : "Versi dijadwalkan" },
     });
-    const update = useMutation<
-        VersionWriteResult,
-        ApiClientError,
-        { key: string; versionId: string; body: WithoutKey<RequestSettingsVersionDTO> }
-    >({
-        mutationFn: (vars) =>
-            commandKey.send(vars, (idempotency_key) =>
-                parameterService.updateVersion(vars.key, vars.versionId, { ...vars.body, idempotency_key }),
-            ),
-        onSuccess: onSuccess("Versi dikoreksi"),
-    });
-    return { create, update, resetKey: commandKey.reset };
 }
 
 // ── ACTION ────────────────────────────────────────────────────────────────────
-export function useActionParameterVersion() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
-    const commandKey = useSettingsCommandKey();
+export interface CancelVersionCommand {
+    key: string;
+    versionId: string;
+    body: WithoutKey<RequestSettingsVersionCancelDTO>;
+}
+type CancelTarget = { versionId: string };
+export type CancelVersionSlot = SettingsSlot<CancelVersionCommand, CancelTarget>;
 
-    const cancel = useMutation<
-        VersionWriteResult,
-        ApiClientError,
-        { key: string; versionId: string; body: WithoutKey<RequestSettingsVersionCancelDTO> }
-    >({
-        mutationFn: (vars) =>
-            commandKey.send(vars, (idempotency_key) =>
-                parameterService.cancelVersion(vars.key, vars.versionId, { ...vars.body, idempotency_key }),
-            ),
-        onSuccess: (result) => {
-            setNotif(
-                isSettingsChange(result)
-                    ? { title: "Batalkan Versi", message: "Perubahan diajukan" }
-                    : { title: "Batalkan Versi", message: "Versi dibatalkan" },
-            );
-            invalidateKeys(qc, VERSION_DEPENDENTS);
-        },
+/** The slot of the version cancel dialog. Call it in the page that stays mounted while the dialog hides (FS12). */
+export const useCancelVersionSlot = (): CancelVersionSlot => useSettingsAttemptSlot<CancelVersionCommand, CancelTarget>();
+
+/** Cancel one version. The attempt in the slot belongs to this hook only when it names the same version. */
+export function useActionParameterVersion(slot: CancelVersionSlot, versionId: string) {
+    return useSettingsCommand<CancelVersionCommand, VersionWriteResult, CancelTarget>({
+        slot,
+        target: { versionId },
+        ownsAttempt: (attempt) => attempt.target.versionId === versionId,
+        postReplayCodes: VERSION_POST_REPLAY_CODES,
+        dependents: VERSION_DEPENDENTS,
+        execute: (command, idempotency_key) =>
+            parameterService.cancelVersion(command.key, command.versionId, { ...command.body, idempotency_key }),
+        successToast: (result) =>
+            isSettingsChange(result)
+                ? { title: "Batalkan Versi", message: "Perubahan diajukan" }
+                : { title: "Batalkan Versi", message: "Versi dibatalkan" },
     });
-    return { cancel, resetKey: commandKey.reset };
 }

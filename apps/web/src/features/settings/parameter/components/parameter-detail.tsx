@@ -11,7 +11,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { FeedError } from "@/features/settings/components/feed-state";
 import { formatLimits } from "../parameter-value";
 import { SCOPE_LEVEL_LABELS, VALUE_TYPE_LABELS } from "../parameter.labels";
-import { useParameterDetail } from "../use.parameter";
+import { useCancelVersionSlot, useParameterDetail } from "../use.parameter";
 import { HistoryTable } from "./history-table";
 import { VersionTable } from "./version-table";
 
@@ -26,6 +26,8 @@ interface Props {
 /** Parameter detail (`ui.md` → Detail): object page in display mode, tabs "Versi" and "Riwayat Perubahan". */
 export function ParameterDetail({ paramKey, search, onSearchChange }: Props) {
     const detail = useParameterDetail(paramKey);
+    // The cancel attempt lives here: this component stays mounted while the cancel dialog and the tabs hide (FS12).
+    const cancelSlot = useCancelVersionSlot();
 
     if (detail.isLoading) return <Skeleton className="h-64 w-full" />;
     if (detail.isError || !detail.data) {
@@ -72,7 +74,7 @@ export function ParameterDetail({ paramKey, search, onSearchChange }: Props) {
                     <TabsTrigger value="history">Riwayat Perubahan</TabsTrigger>
                 </TabsList>
                 <TabsContent value="versions">
-                    <VersionTable detail={entry} search={search} onSearchChange={onSearchChange} />
+                    <VersionTable detail={entry} search={search} onSearchChange={onSearchChange} cancelSlot={cancelSlot} />
                 </TabsContent>
                 <TabsContent value="history">
                     <HistoryTable paramKey={entry.key} unit={entry.unit} />
