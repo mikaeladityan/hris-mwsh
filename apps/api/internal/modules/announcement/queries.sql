@@ -161,6 +161,23 @@ WHERE status = 'PUBLISHED' AND display_ends_at <= sqlc.arg(now)::timestamptz
 ORDER BY display_ends_at, id
 LIMIT sqlc.arg(row_limit)::int;
 
+-- name: GetScheduler :one
+-- The account that scheduled the version: the latest `schedule` request row of that version (DD4).
+SELECT r.actor_account_id, a.email
+FROM announcement_requests r
+JOIN accounts a ON a.id = r.actor_account_id
+WHERE r.version_id = sqlc.arg(version_id)::text AND r.action = 'schedule'
+ORDER BY r.created_at DESC
+LIMIT 1;
+
+-- name: GetEffectiveTemplate :one
+-- The template version that applies on a business date (Settings templates, DD3). No row: the template has no version.
+SELECT title, body FROM template_versions
+WHERE template_key = sqlc.arg(template_key)::text AND cancelled_at IS NULL
+  AND effective_from <= sqlc.arg(on_date)::date AND (effective_to IS NULL OR effective_to > sqlc.arg(on_date)::date)
+ORDER BY effective_from DESC
+LIMIT 1;
+
 -- ── audience ─────────────────────────────────────────────────────────────────
 
 -- name: GetAudience :one

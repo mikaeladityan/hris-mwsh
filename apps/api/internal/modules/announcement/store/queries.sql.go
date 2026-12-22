@@ -324,6 +324,32 @@ func (q *Queries) GetCurrentPublishedVersion(ctx context.Context, announcementID
 	return i, err
 }
 
+const getEffectiveTemplate = `-- name: GetEffectiveTemplate :one
+SELECT title, body FROM template_versions
+WHERE template_key = $1::text AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR effective_to > $2::date)
+ORDER BY effective_from DESC
+LIMIT 1
+`
+
+type GetEffectiveTemplateParams struct {
+	TemplateKey string
+	OnDate      pgtype.Date
+}
+
+type GetEffectiveTemplateRow struct {
+	Title string
+	Body  string
+}
+
+// The template version that applies on a business date (Settings templates, DD3). No row: the template has no version.
+func (q *Queries) GetEffectiveTemplate(ctx context.Context, arg GetEffectiveTemplateParams) (GetEffectiveTemplateRow, error) {
+	row := q.db.QueryRow(ctx, getEffectiveTemplate, arg.TemplateKey, arg.OnDate)
+	var i GetEffectiveTemplateRow
+	err := row.Scan(&i.Title, &i.Body)
+	return i, err
+}
+
 const getOpenVersion = `-- name: GetOpenVersion :one
 SELECT id, announcement_id, number, title, body, status, ack_required, due_date, display_ends_at, publish_at, published_at, content_hash, settings_versions, ended_at, created_at, updated_at FROM announcement_versions
 WHERE announcement_id = $1::text AND status IN ('DRAFT', 'SCHEDULED')
@@ -377,6 +403,28 @@ func (q *Queries) GetRequest(ctx context.Context, arg GetRequestParams) (Announc
 		&i.VersionID,
 		&i.CreatedAt,
 	)
+	return i, err
+}
+
+const getScheduler = `-- name: GetScheduler :one
+SELECT r.actor_account_id, a.email
+FROM announcement_requests r
+JOIN accounts a ON a.id = r.actor_account_id
+WHERE r.version_id = $1::text AND r.action = 'schedule'
+ORDER BY r.created_at DESC
+LIMIT 1
+`
+
+type GetSchedulerRow struct {
+	ActorAccountID string
+	Email          string
+}
+
+// The account that scheduled the version: the latest `schedule` request row of that version (DD4).
+func (q *Queries) GetScheduler(ctx context.Context, versionID string) (GetSchedulerRow, error) {
+	row := q.db.QueryRow(ctx, getScheduler, versionID)
+	var i GetSchedulerRow
+	err := row.Scan(&i.ActorAccountID, &i.Email)
 	return i, err
 }
 

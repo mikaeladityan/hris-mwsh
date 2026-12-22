@@ -2,6 +2,7 @@ package announcement
 
 import (
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jobs"
 )
@@ -15,11 +16,27 @@ type PublishDueArgs struct{}
 // Kind is the job kind name (platform/jobs).
 func (PublishDueArgs) Kind() string { return jobs.KindAnnouncementPublishDue }
 
+// InsertOpts: three attempts, and one run at a time. A finished run does not block the next tick (J03, J05).
+func (PublishDueArgs) InsertOpts() river.InsertOpts { return dueInsertOpts() }
+
+func dueInsertOpts() river.InsertOpts {
+	return river.InsertOpts{
+		MaxAttempts: 3,
+		UniqueOpts: river.UniqueOpts{ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning,
+			rivertype.JobStateRetryable, rivertype.JobStateScheduled,
+		}},
+	}
+}
+
 // ExpireDueArgs is the payload of the periodic job that expires the PUBLISHED versions whose display end passed.
 type ExpireDueArgs struct{}
 
 // Kind is the job kind name (platform/jobs).
 func (ExpireDueArgs) Kind() string { return jobs.KindAnnouncementExpireDue }
+
+// InsertOpts: see PublishDueArgs.
+func (ExpireDueArgs) InsertOpts() river.InsertOpts { return dueInsertOpts() }
 
 // RemindArgs is the payload of the periodic reminder job.
 type RemindArgs struct{}

@@ -117,10 +117,11 @@ func (s *Service) publishVersion(ctx context.Context, tx pgx.Tx, q *store.Querie
 	}
 
 	// BR21: the notify job commits with the publish. A failed job never undoes the publish.
-	if s.jobs == nil {
+	client := s.jobsClient(ctx)
+	if client == nil {
 		return errors.New("announcement: the River client is not set")
 	}
-	if _, err := s.jobs.InsertTx(ctx, tx, NotifyArgs{AnnouncementID: header.ID, VersionID: version.ID}, nil); err != nil {
+	if _, err := client.InsertTx(ctx, tx, NotifyArgs{AnnouncementID: header.ID, VersionID: version.ID}, nil); err != nil {
 		return fmt.Errorf("insert notify job: %w", err)
 	}
 	return nil

@@ -8,6 +8,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
@@ -45,7 +46,12 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sende
 	if err != nil {
 		return nil, nil, err
 	}
+	announcementPeriodic, err := announcement.RegisterJobs(workers, d)
+	if err != nil {
+		return nil, nil, err
+	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)
+	periodic = append(periodic, announcementPeriodic...)
 	periodic = append(periodic, settingsPeriodic...)
 	periodic = append(periodic, employeePeriodic...)
 	periodic = append(periodic, organizationPeriodic...)

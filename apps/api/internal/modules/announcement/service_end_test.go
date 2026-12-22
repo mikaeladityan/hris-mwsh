@@ -235,17 +235,17 @@ func TestParallelExpiresWithOneKeyHaveOneEffect(t *testing.T) {
 	}
 }
 
-// T07, AC20: the expire action and the expiry job transition (the conditional UPDATE of T22) run together: one effect.
+// T07, AC20: the expire action and the expiry job (ExpireDue, T22) run together: one effect.
 func TestParallelExpireAndTheJobTransitionHaveOneEffect(t *testing.T) {
-	const jobSQL = `UPDATE announcement_versions SET status = 'EXPIRED', ended_at = now(), updated_at = now()
-		WHERE id = $1 AND status = 'PUBLISHED'`
 	for round := 0; round < 5; round++ {
 		s := newPEnv(t, nil)
 		ref := s.publishedRef(1, "key-pub")
+		// The default display days are 14, so a clock 15 days later makes the version due for the job.
+		job := s.jobsAt(testNow.Add(15 * 24 * time.Hour))
 
 		var wg sync.WaitGroup
 		var expireErr error
-		var jobRows int64
+		var jobRes announcement.DueResult
 		var jobErr error
 		wg.Add(2)
 		go func() {
@@ -254,15 +254,17 @@ func TestParallelExpireAndTheJobTransitionHaveOneEffect(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			tag, err := s.pool.Exec(context.Background(), jobSQL, ref.VersionID)
-			jobRows, jobErr = tag.RowsAffected(), err
+			jobRes, jobErr = job.ExpireDue(context.Background())
 		}()
 		wg.Wait()
 
 		if jobErr != nil {
 			t.Fatal(jobErr)
 		}
-		effects := int(jobRows)
+		if jobRes.Failed != 0 {
+			t.Fatalf("round %d: the job failed a version: %+v", round, jobRes)
+		}
+		effects := jobRes.Done
 		if expireErr == nil {
 			effects++
 		} else {
