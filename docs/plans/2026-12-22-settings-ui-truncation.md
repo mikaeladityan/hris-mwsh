@@ -48,8 +48,21 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| plan stop | – | claude:opus-5-5 | fb6729d → b4f453d | user approval (AskUserQuestion) | 0 | approved; executor sonnet; GitHub tracking tidak |
+| T1 | T1 | claude:sonnet (Orca run_e0ba6c793162, ctx_0904fb12f854) | b4f453d → 2c6df21 | `test:ui -- src/test/settings`; `typecheck` | 0; 0 | 357 tests passed; transcript has no forbidden command |
+| T1 check | T1 | claude:opus-5-5 | 2c6df21 | `typecheck` rerun; Chrome probe with the app CSS at 1440 x 900 | 0 | `sm:w-44` trigger 176px, value scrollWidth 103 = clientWidth 103 (before: 103 over 94) |
+| security | T1 | claude:opus-5-5 | 2c6df21 → evidence commit | `check:security --base f41b5bc` | 0 | `security-quality: PASS (3 changed files, 1 security scope(s))`; `docs/reviews/2026-12-22-settings-ui-truncation-fe-security.md` |
 
 ## Record
+
+Bug: the parameter list sensitivity filter shows "Semua Sensit" at 1440 x 900.
+Root cause: the trigger width `sm:w-36` (144px) leaves 94px for the value; "Semua Sensitif" needs 103px in Poppins 14px — evidence: `parameter-list.tsx:61`, Chrome probe with the app CSS (value scrollWidth 103, clientWidth 94).
+Fix: `sm:w-36` → `sm:w-44` (2c6df21).
+Test: Chrome probe — before 103 over 94 (cut), after 103 = 103 in a 176px trigger. Presentation-only, so no new component test (testing policy).
+Verification: `test:ui -- src/test/settings` exit 0 (357 passed); `typecheck` exit 0 (worker and orchestrator rerun); `check:security` PASS. The full gate follows in `branch-finish` §2.
+Security: none — checked: permission layers, session, CSRF, server functions, XSS, env, dependencies (class change only).
+Review: PENDING
+Related risks: none; the other Settings filters fit (measured in the plan ## Design).
 
 QA report: n/a — presentation-only fix of one filter width; no endpoint, form, or flow change
 
