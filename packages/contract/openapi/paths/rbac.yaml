@@ -65,6 +65,7 @@
     tags: [rbac]
     summary: Create a Division
     x-permission: "system:division:manage"
+    x-permission-also: "company:access:all"
     requestBody:
       required: true
       content:
@@ -183,6 +184,7 @@
     tags: [rbac]
     summary: Update a Division
     x-permission: "system:division:manage"
+    x-permission-also: "company:access:all"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     requestBody:
@@ -234,6 +236,7 @@
     summary: Hide or show a Division
     description: The action is in the query, not in the body.
     x-permission: "system:division:manage"
+    x-permission-also: "company:access:all"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
       - name: action
@@ -284,6 +287,7 @@
     summary: Delete a Division for good
     description: A Division with sub-divisions or Roles answers 409. The System Division answers 409.
     x-permission: "system:division:manage"
+    x-permission-also: "company:access:all"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     responses:
@@ -371,6 +375,7 @@
     summary: Create a Position
     description: The Role form creates a Position inline, so `system:role:manage` may create too.
     x-permission: ["system:position:manage", "system:role:manage"]
+    x-permission-also: "company:access:all"
     requestBody:
       required: true
       content:
@@ -419,6 +424,7 @@
     description: >-
       The body limit is 64 KiB (413). A stale list answers 409 `POSITION_ORDER_STALE`.
     x-permission: "system:position:manage"
+    x-permission-also: "company:access:all"
     requestBody:
       required: true
       content:
@@ -468,6 +474,7 @@
     summary: Update a Position
     description: A system Position answers 403.
     x-permission: "system:position:manage"
+    x-permission-also: "company:access:all"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     requestBody:
@@ -517,6 +524,7 @@
     summary: Delete a Position
     description: A system Position answers 403. A Position used by a Role answers 409.
     x-permission: "system:position:manage"
+    x-permission-also: "company:access:all"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     responses:
@@ -619,6 +627,7 @@
     summary: Create a Role
     description: A system Position answers 403. A duplicate Division and Position pair answers 409.
     x-permission: "system:role:manage"
+    x-permission-also: "company:access:all"
     requestBody:
       required: true
       content:
@@ -704,6 +713,7 @@
     summary: Delete a Role
     description: A system Role answers 403. A Role with accounts answers 409.
     x-permission: "system:role:manage"
+    x-permission-also: "company:access:all"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     responses:
@@ -749,6 +759,7 @@
       The body limit is 64 KiB (413). An unknown key answers 422. A system Role answers 422
       (it has full access without keys).
     x-permission: "system:role:manage"
+    x-permission-also: "company:access:all"
     parameters:
       - $ref: "../components/parameters.yaml#/IdPath"
     requestBody:

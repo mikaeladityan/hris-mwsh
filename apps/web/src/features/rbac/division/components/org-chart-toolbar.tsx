@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { requireCompanyAll } from "@/features/rbac/rbac-access";
 
 export function OrgChartToolbar({ search, onSearchChange, canSearchAccounts, allCollapsed, collapseDisabled, onToggleCollapseAll, onCreateRoot }: {
     search: string;
@@ -38,7 +39,7 @@ export function OrgChartToolbar({ search, onSearchChange, canSearchAccounts, all
                     {allCollapsed ? <ChevronsUpDown className="size-4" aria-hidden /> : <ChevronsDownUp className="size-4" aria-hidden />}
                     {allCollapsed ? "Buka semua" : "Lipat semua"}
                 </Button>
-                <Can perm={PERMISSIONS.system.divisionManage}>
+                <Can allOf={requireCompanyAll(PERMISSIONS.system.divisionManage)}>
                     <Button type="button" size="sm" className="h-9 text-xs" onClick={onCreateRoot}>
                         <Plus className="size-4" aria-hidden />
                         Divisi puncak

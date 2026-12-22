@@ -15,17 +15,21 @@ export const ScheduleTargetLevels = [
 
 const OptionalDateSchema = z.union([z.literal(""), ScheduleDateSchema]);
 
-export const RequestScheduleAssignmentCreateBaseSchema = z
+// The form schema holds the fields the user edits and no idempotency key (the command adds it at submit). The base
+// stays unrefined for `.pick` and `.extend`; the refined schema is the resolver of the form (FF02).
+export const ScheduleAssignmentFormBaseSchema = z
   .object({
     pattern_id: ScheduleGuidSchema,
     target_level: z.enum(ScheduleTargetLevels, { message: "Level target tidak valid" }),
     target_id: z.union([z.literal(""), ScheduleGuidSchema]).optional(),
     valid_from: ScheduleDateSchema,
     valid_until: OptionalDateSchema.optional(),
-    idempotency_key: ScheduleIdempotencyKeySchema,
   })
   .strict();
-export const RequestScheduleAssignmentCreateSchema = RequestScheduleAssignmentCreateBaseSchema.superRefine((value, ctx) => {
+const assignmentFormIssues = (
+  value: z.output<typeof ScheduleAssignmentFormBaseSchema>,
+  ctx: z.RefinementCtx,
+) => {
   const hasTarget = (value.target_id ?? "") !== "";
   if (value.target_level === "COMPANY" && hasTarget) {
     ctx.addIssue({ code: "custom", path: ["target_id"], message: "Level perusahaan tidak punya target" });
@@ -36,7 +40,14 @@ export const RequestScheduleAssignmentCreateSchema = RequestScheduleAssignmentCr
   if (value.valid_until && value.valid_until <= value.valid_from) {
     ctx.addIssue({ code: "custom", path: ["valid_until"], message: "Tanggal akhir harus setelah tanggal mulai" });
   }
-});
+};
+export const ScheduleAssignmentFormSchema = ScheduleAssignmentFormBaseSchema.superRefine(assignmentFormIssues);
+export type ScheduleAssignmentFormValues = z.input<typeof ScheduleAssignmentFormSchema>;
+
+export const RequestScheduleAssignmentCreateBaseSchema = ScheduleAssignmentFormBaseSchema.extend({
+  idempotency_key: ScheduleIdempotencyKeySchema,
+}).strict();
+export const RequestScheduleAssignmentCreateSchema = RequestScheduleAssignmentCreateBaseSchema.superRefine(assignmentFormIssues);
 export type RequestScheduleAssignmentCreateFormValues = z.input<typeof RequestScheduleAssignmentCreateSchema>;
 
 export const toRequestScheduleAssignmentCreate = (values: z.output<typeof RequestScheduleAssignmentCreateSchema>) =>

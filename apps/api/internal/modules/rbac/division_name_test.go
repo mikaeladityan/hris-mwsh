@@ -97,7 +97,7 @@ func raceSibling(t *testing.T, commit func(), e *env, prefix string, send func()
 
 func TestSiblingNameClashWithAnUncommittedSiblingOnCreateIs409(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	commit := insertUncommittedRoot(t, e, "Pemasaran", "pemasaran-lain")
 
 	rec := raceSibling(t, commit, e, "INSERT INTO divisions", func() <-chan *httptest.ResponseRecorder {
@@ -110,7 +110,7 @@ func TestSiblingNameClashWithAnUncommittedSiblingOnCreateIs409(t *testing.T) {
 
 func TestSiblingNameClashWithAnUncommittedSiblingOnUpdateIs409(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	target := e.division("Keuangan", "keuangan", "", false)
 	commit := insertUncommittedRoot(t, e, "Produksi", "produksi")
 
@@ -127,7 +127,7 @@ func TestSiblingNameClashWithAnUncommittedSiblingOnUpdateIs409(t *testing.T) {
 
 func TestSiblingNameSlugClashKeepsTheSlugMessage(t *testing.T) {
 	e := newEnv(t)
-	manager := e.staff(rbac.SystemDivisionManage)
+	manager := e.staffAll(rbac.SystemDivisionManage)
 	// The uncommitted row holds the slug "toko". The API computes the same slug for a different name,
 	// so the slug index fires, not the sibling name index.
 	commit := insertUncommittedRoot(t, e, "Toko Lama", "toko")

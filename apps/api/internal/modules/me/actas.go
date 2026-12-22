@@ -68,15 +68,40 @@ func displayName(first, last pgtype.Text) string {
 
 func (s *service) isActive(session *rbac.ActAsSession) bool { return !session.Expired(s.now()) }
 
-// eligible is BR4, BR5: the actor may act as the target.
-func (s *service) eligible(ctx context.Context, actorID, targetID string) (bool, error) {
+// refusal says why the actor may not act as the target.
+type refusal int
+
+const (
+	allowed refusal = iota
+	// refusedRank is the rank, Division, status, or self rule of BR4, BR5 (403).
+	refusedRank
+	// refusedCompany is the company scope of user BR5: the target is not visible to the actor (404).
+	refusedCompany
+)
+
+// eligible is BR4, BR5: the actor may act as the target. The company scope comes first, so a target outside it
+// answers as a missing account whatever its rank (user BR2, BR5); a second query runs only for a refusal.
+func (s *service) eligible(ctx context.Context, actorID, targetID string) (refusal, error) {
 	q := dbstore.New(s.pool)
 	actor, err := rbac.ReadActAsActor(ctx, q, actorID)
 	if err != nil || actor == nil {
-		return false, err
+		return refusedRank, err
 	}
 	target, err := rbac.FindActAsTarget(ctx, q, *actor, targetID)
-	return target != nil, err
+	if err != nil {
+		return refusedRank, err
+	}
+	if target != nil {
+		return allowed, nil
+	}
+	inScope, err := rbac.TargetInCompanyScope(ctx, q, *actor, targetID)
+	if err != nil {
+		return refusedRank, err
+	}
+	if !inScope {
+		return refusedCompany, nil
+	}
+	return refusedRank, nil
 }
 
 // actAsStarted is the answer of start and resume.
@@ -84,6 +109,9 @@ type actAsStarted struct {
 	Session contract.ResponseActAsSession
 	// ReplacedTargetEmail names the session that a start replaced, once, for its end entry (Q20).
 	ReplacedTargetEmail string
+	// ReplacedTargetAccountID and TargetAccountID give the companies that tag the end and the start entry (BR-L5).
+	ReplacedTargetAccountID string
+	TargetAccountID         string
 	// Until is the end of the session as HH:MM, for the entry.
 	Until string
 }
@@ -182,8 +210,10 @@ func (s *service) actAsTargets(ctx context.Context, actorID, search string, page
 	if search != "" {
 		like = textOf(escapeLike(search))
 	}
+	scopeAll, companyIDs := actor.CompanyParams()
 	rows, err := s.q().ListActAsTargets(ctx, store.ListActAsTargetsParams{
 		ActorID: actorID, ActorIsSystem: actor.IsSystem, DivisionIds: divisions, ActorRank: rank, Search: like,
+		ScopeAll: scopeAll, CompanyIds: companyIDs,
 		Skip: int32((page - 1) * take), Take: int32(take), //nolint:gosec // the handler calls httpx.CheckListWindow: page × take is at most 10 000
 	})
 	if err != nil {
@@ -191,6 +221,7 @@ func (s *service) actAsTargets(ctx context.Context, actorID, search string, page
 	}
 	total, err := s.q().CountActAsTargets(ctx, store.CountActAsTargetsParams{
 		ActorID: actorID, ActorIsSystem: actor.IsSystem, DivisionIds: divisions, ActorRank: rank, Search: like,
+		ScopeAll: scopeAll, CompanyIds: companyIDs,
 	})
 	if err != nil {
 		return out, fmt.Errorf("me: count act-as targets: %w", err)
@@ -214,20 +245,24 @@ func (s *service) startActAs(ctx context.Context, actor actAsActor, targetID str
 	if err != nil {
 		return actAsStarted{}, fmt.Errorf("me: read act-as target: %w", err)
 	}
-	ok, err := s.eligible(ctx, actor.ID, target.ID)
+	why, err := s.eligible(ctx, actor.ID, target.ID)
 	if err != nil {
 		return actAsStarted{}, err
 	}
-	if !ok {
+	switch why {
+	case refusedCompany:
+		return actAsStarted{}, notFound("Akun target tidak ditemukan")
+	case refusedRank:
 		return actAsStarted{}, notEligible()
 	}
 	session, replaced, err := s.actAs.Start(ctx, actor.ID, target.ID, s.now())
 	if err != nil {
 		return actAsStarted{}, err
 	}
-	res := actAsStarted{}
+	res := actAsStarted{TargetAccountID: target.ID}
 	if replaced != nil {
 		res.ReplacedTargetEmail = s.accountEmail(ctx, replaced.TargetAccountID)
+		res.ReplacedTargetAccountID = replaced.TargetAccountID
 	}
 	if res.Session, err = s.issue(actor, session, target, authIssuedAt); err != nil {
 		return actAsStarted{}, err
@@ -260,21 +295,24 @@ func (s *service) resumeActAs(ctx context.Context, actor actAsActor, authIssuedA
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return actAsStarted{}, fmt.Errorf("me: read act-as target: %w", err)
 	}
-	ok := false
+	why := refusedRank
 	if found {
-		if ok, err = s.eligible(ctx, actor.ID, target.ID); err != nil {
+		if why, err = s.eligible(ctx, actor.ID, target.ID); err != nil {
 			return actAsStarted{}, err
 		}
 	}
-	if !ok {
+	if why != allowed {
 		targetEmail := session.TargetAccountID
 		if found {
 			targetEmail = target.Email
 		}
 		s.endLogged(ctx, actor, session, targetEmail, "tidak berhak lagi")
+		if why == refusedCompany {
+			return actAsStarted{}, notFound("Akun target tidak ditemukan")
+		}
 		return actAsStarted{}, notEligible()
 	}
-	res := actAsStarted{}
+	res := actAsStarted{TargetAccountID: target.ID}
 	if res.Session, err = s.issue(actor, session, target, authIssuedAt); err != nil {
 		return actAsStarted{}, err
 	}
@@ -292,7 +330,7 @@ func (s *service) endLogged(ctx context.Context, actor actAsActor, session *rbac
 	if !ended {
 		return
 	}
-	if err := s.activity.LogFor(ctx, actor.Email, activity.Logout, endText(targetEmail, reason)); err != nil {
+	if err := s.logForCompanies(ctx, actor, session.TargetAccountID, activity.Logout, endText(targetEmail, reason)); err != nil {
 		s.log.ErrorContext(ctx, "act-as end entry was not written", "error", err.Error())
 	}
 }
@@ -309,6 +347,8 @@ func endText(targetEmail, reason string) string {
 type actAsEnd struct {
 	Ended       bool
 	TargetEmail string
+	// TargetAccountID gives the companies that tag the end entry (BR-L5).
+	TargetAccountID string
 	// Reason is "waktu habis" when the session had run out, else "".
 	Reason string
 }
@@ -329,7 +369,7 @@ func (s *service) endActAs(ctx context.Context, actorID, sid string) (actAsEnd, 
 	if err != nil || !ended {
 		return actAsEnd{}, err
 	}
-	res := actAsEnd{Ended: true, TargetEmail: s.accountEmail(ctx, session.TargetAccountID)}
+	res := actAsEnd{Ended: true, TargetEmail: s.accountEmail(ctx, session.TargetAccountID), TargetAccountID: session.TargetAccountID}
 	if !s.isActive(session) {
 		res.Reason = reasonExpired
 	}
@@ -381,9 +421,9 @@ func (h *handler) actAsStart(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if res.ReplacedTargetEmail != "" {
-		h.svc.logFor(r.Context(), actor, activity.Logout, endText(res.ReplacedTargetEmail, "diganti"))
+		h.svc.logFor(r.Context(), actor, res.ReplacedTargetAccountID, activity.Logout, endText(res.ReplacedTargetEmail, "diganti"))
 	}
-	h.svc.logFor(r.Context(), actor, activity.Login, "Mulai act-as sebagai "+res.Session.Target.Email+" sampai "+res.Until)
+	h.svc.logFor(r.Context(), actor, res.TargetAccountID, activity.Login, "Mulai act-as sebagai "+res.Session.Target.Email+" sampai "+res.Until)
 	httpx.WriteSuccess(w, http.StatusCreated, res.Session)
 	return nil
 }
@@ -399,7 +439,7 @@ func (h *handler) actAsResume(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// A resume issues a new act-as token, so it is logged (every write has an entry).
-	h.svc.logFor(r.Context(), actor, activity.Login, "Lanjut act-as sebagai "+res.Session.Target.Email+" sampai "+res.Until)
+	h.svc.logFor(r.Context(), actor, res.TargetAccountID, activity.Login, "Lanjut act-as sebagai "+res.Session.Target.Email+" sampai "+res.Until)
 	httpx.WriteSuccess(w, http.StatusOK, res.Session)
 	return nil
 }
@@ -419,15 +459,31 @@ func (h *handler) actAsEnd(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if res.Ended {
-		h.svc.logFor(r.Context(), actor, activity.Logout, endText(res.TargetEmail, res.Reason))
+		h.svc.logFor(r.Context(), actor, res.TargetAccountID, activity.Logout, endText(res.TargetEmail, res.Reason))
 	}
 	httpx.WriteSuccess(w, http.StatusOK, contract.ResponseActAsSessionEnd{Ended: res.Ended})
 	return nil
 }
 
-// logFor writes an entry in the name of the real actor, with no act-as prefix. It is fail-safe.
-func (s *service) logFor(ctx context.Context, actor actAsActor, kind, description string) {
-	if err := s.activity.LogFor(ctx, actor.Email, kind, description); err != nil {
+// logFor writes an entry in the name of the real actor, with no act-as prefix, tagged with the companies of the
+// target account (BR-L5, BR-L8). It is fail-safe.
+func (s *service) logFor(ctx context.Context, actor actAsActor, targetAccountID, kind, description string) {
+	if err := s.logForCompanies(ctx, actor, targetAccountID, kind, description); err != nil {
 		s.log.ErrorContext(ctx, "failed to write activity log", "activity", kind, "error", err.Error())
 	}
+}
+
+// logForCompanies writes one entry per company on the access list of the target; a target with an empty list
+// gives one untagged entry. A failed read of the list writes the untagged entry (fail closed).
+func (s *service) logForCompanies(ctx context.Context, actor actAsActor, targetAccountID, kind, description string) error {
+	var companies []string
+	if targetAccountID != "" {
+		ids, err := s.q().ListAccountCompanyIds(ctx, targetAccountID)
+		if err != nil {
+			s.log.ErrorContext(ctx, "act-as entry companies were not read", "error", err.Error())
+		} else {
+			companies = ids
+		}
+	}
+	return s.activity.LogAsTxCompanies(ctx, s.pool, actor.Email, "", companies, kind, description)
 }

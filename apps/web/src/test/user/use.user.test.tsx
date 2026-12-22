@@ -8,6 +8,13 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...await importOriginal<typeof import("@tanstack/react-router")>(),
     useNavigate: () => vi.fn(),
     useSearch: () => ({}),
+    // The create panel (T24) mounts the unsaved-changes guard, which needs a router blocker.
+    useBlocker: () => ({ status: "idle", proceed: vi.fn(), reset: vi.fn() }),
+}));
+vi.mock("@/features/settings/lookup/lookup.service", () => ({
+    companies: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query: {} }),
+    locations: vi.fn(),
+    referenceItems: vi.fn(),
 }));
 
 vi.mock("@/features/user/user.service", () => ({

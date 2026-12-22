@@ -79,6 +79,7 @@
     summary: Start the cleanup job of old logs
     description: Enqueues a BullMQ job. Only one cleanup runs at a time (409 otherwise).
     x-permission: "activity_log:clean"
+    x-permission-also: "company:access:all"
     requestBody:
       required: true
       content:
@@ -125,6 +126,7 @@
     tags: [activity-log]
     summary: Read the state of a cleanup job
     x-permission: "activity_log:clean"
+    x-permission-also: "company:access:all"
     parameters:
       - name: jobId
         in: path

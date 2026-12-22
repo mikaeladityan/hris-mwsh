@@ -16,7 +16,11 @@ func (h handler) listRoles(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	result, err := h.svc.ListRoles(r.Context(), roleQuery{
+	user, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
+	result, err := h.svc.ListRoles(r.Context(), user, roleQuery{
 		Page: pageNo, Take: take,
 		DivisionID: optional(values, "division_id"), PositionID: optional(values, "position_id"), Search: optional(values, "search"),
 		Echo: echo(values, pageNo, take, "division_id", "position_id", "search"),
@@ -29,7 +33,11 @@ func (h handler) listRoles(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (h handler) getRole(w http.ResponseWriter, r *http.Request) error {
-	role, err := h.svc.GetRole(r.Context(), r.PathValue("id"))
+	user, err := middleware.UserFromRequest(r)
+	if err != nil {
+		return err
+	}
+	role, err := h.svc.GetRole(r.Context(), user, r.PathValue("id"))
 	if err != nil {
 		return err
 	}

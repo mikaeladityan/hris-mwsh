@@ -351,7 +351,7 @@ WITH v AS (
       AND (sqlc.narg(scope_level)::settings_scope_level IS NULL OR ver.scope_level = sqlc.narg(scope_level)::settings_scope_level)
 )
 SELECT id, parameter_key, scope_level, value, effective_from, effective_to, created_at, updated_at,
-       scope_id, scope_name, company_name, status, maker_id, maker_name, pending_change_id
+       scope_id, scope_name, company_name, status, maker_id, maker_name, pending_change_id, row_company_id
 FROM v
 WHERE (sqlc.narg(scope_id)::text IS NULL OR scope_id = sqlc.narg(scope_id)::text)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)

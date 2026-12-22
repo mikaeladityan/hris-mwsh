@@ -131,7 +131,18 @@ JOIN positions p ON p.id = r.position_id
 WHERE d.deleted_at IS NULL;
 
 -- name: CountAccountsPerRole :many
-SELECT role_id, count(*)::int AS account_count FROM accounts GROUP BY role_id;
+-- Accounts inside the company scope only (rbac BR-R3). scope_all counts every account.
+SELECT a.role_id, count(*)::int AS account_count
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE sqlc.arg(scope_all)::boolean
+   OR (
+       EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY(sqlc.arg(company_ids)::text[]))
+       AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+       AND NOT p.is_system
+   )
+GROUP BY a.role_id;
 
 -- Position ---------------------------------------------------------------------------------------
 
@@ -189,12 +200,22 @@ DELETE FROM positions WHERE id = $1;
 -- Role -------------------------------------------------------------------------------------------
 
 -- name: ListRoles :many
--- role_id narrows to one row. The Account count is a count, never the Accounts.
+-- role_id narrows to one row. The Account count is a count, never the Accounts. It counts the accounts inside the
+-- company scope (rbac BR-R3); scope_all counts every account, as the delete guard needs (BR-R5).
 SELECT r.id, r.slug, r.permissions, r.created_at, r.updated_at,
        d.id AS division_id, d.name AS division_name, d.slug AS division_slug,
        p.id AS position_id, p.name AS position_name, p.slug AS position_slug,
        p.rank AS position_rank, p.is_system AS position_is_system, p.is_cross_division AS position_is_cross_division,
-       (SELECT count(*) FROM accounts a WHERE a.role_id = r.id)::int AS account_count
+       (SELECT count(*) FROM accounts a
+         WHERE a.role_id = r.id
+           AND (
+               sqlc.arg(scope_all)::boolean
+               OR (
+                   EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY(sqlc.arg(company_ids)::text[]))
+                   AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+                   AND NOT p.is_system
+               )
+           ))::int AS account_count
 FROM roles r
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
@@ -254,18 +275,32 @@ DELETE FROM roles WHERE id = $1;
 
 -- name: ListRbacAccounts :many
 -- account_id narrows to one row. It returns no password, token, or status (spec §8).
+-- Company scope (rbac BR-R2, user BR1): scope_all shows every account. Otherwise the account list touches
+-- company_ids, and the account holds no all key and no system Position. A non-system actor never sees a developer
+-- account. company_count counts the companies inside the scope only.
 SELECT a.id, a.email, u.first_name AS user_first_name, u.last_name AS user_last_name,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
        -- company_access (ADR 0035 §3): the all-companies key, or a system Position, which passes every key check.
        COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
-       (SELECT count(*)::int FROM account_companies ac WHERE ac.account_id = a.id) AS company_count
+       (SELECT count(*)::int FROM account_companies ac
+         WHERE ac.account_id = a.id
+           AND (sqlc.arg(scope_all)::boolean OR ac.company_id = ANY(sqlc.arg(company_ids)::text[]))) AS company_count
 FROM accounts a
 LEFT JOIN users u ON u.account_id = a.id
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 WHERE (sqlc.narg(account_id)::text IS NULL OR a.id = sqlc.narg(account_id)::text)
+  AND (
+      sqlc.arg(scope_all)::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY(sqlc.arg(company_ids)::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND (sqlc.arg(actor_is_system)::boolean OR r.slug <> 'developer')
   AND (sqlc.narg(role_id)::text IS NULL OR a.role_id = sqlc.narg(role_id)::text)
   AND (sqlc.narg(search)::text IS NULL
         OR strpos(lower(a.email), lower(sqlc.narg(search)::text)) > 0
@@ -275,10 +310,22 @@ ORDER BY a.email ASC
 LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
 
 -- name: CountRbacAccounts :one
+-- The same WHERE as ListRbacAccounts, so `total` counts visible rows only (BR-R2).
 SELECT count(*)::int AS total
 FROM accounts a
 LEFT JOIN users u ON u.account_id = a.id
-WHERE (sqlc.narg(role_id)::text IS NULL OR a.role_id = sqlc.narg(role_id)::text)
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE (
+      sqlc.arg(scope_all)::boolean
+      OR (
+          EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = ANY(sqlc.arg(company_ids)::text[]))
+          AND NOT (r.permissions @> ARRAY['company:access:all']::text[])
+          AND NOT p.is_system
+      )
+  )
+  AND (sqlc.arg(actor_is_system)::boolean OR r.slug <> 'developer')
+  AND (sqlc.narg(role_id)::text IS NULL OR a.role_id = sqlc.narg(role_id)::text)
   AND (sqlc.narg(search)::text IS NULL
         OR strpos(lower(a.email), lower(sqlc.narg(search)::text)) > 0
         OR strpos(lower(u.first_name), lower(sqlc.narg(search)::text)) > 0

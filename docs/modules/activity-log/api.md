@@ -30,3 +30,32 @@ Plan: [2026-11-25-activity-log-bounded-count](../../plans/2026-11-25-activity-lo
 ## Removed
 
 - No endpoint ever exposed the semiannual wipe. The job is removed (`flow.md`).
+
+## Delta: company access scope (implemented, design 2026-12-22)
+
+Rules: [README → Delta](README.md#delta-company-access-scope-discovery-2026-12-22-branch-featurecompany-access-scope-tier-full).
+The permission keys do not change. Every item is `implemented`. The paging keeps `page` and `take` (no cursor): for a
+reader without the all-companies scope, each company statement reads `skip + take` rows and Go merges them in the order
+`created_at DESC, id DESC` (see [`data.md`](data.md), decision D02-A). The OpenAPI operations of the two clean routes name
+`company:access:all` in `x-permission-also`.
+
+| Method and path | Change | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|
+| `GET /` | Rows follow BR-L2 and BR-L3. Each item gets `company_code` (string or `null`). `total` and `total_capped` count visible rows (BR-L4) | `activity_log:read` | 200 | 401, 403, 422 | implemented |
+| `POST /clean` | New second guard `company:access:all` (BR-L6). Chain: key, then all-key | `activity_log:clean` and `company:access:all` | 202 `{ jobId }` | 401, 403, 409, 422 | implemented |
+| `GET /clean/{jobId}` | Same second guard | `activity_log:clean` and `company:access:all` | 200 | 401, 403, 404, 422 | implemented |
+
+- `company_code` is the code of the company of the row, from a join at read time. It is `null` for an untagged row and for a
+  row whose company no longer exists. A non-all reader sees only rows of companies in its scope, so it never reads a code
+  outside its scope. Order of the fields: after `created_at`, additive (H06).
+- No query parameter is added (Q2: column only, no filter). The existing filters apply inside the scope (BR-L4).
+- A list has no id route, so no 404 applies; a hidden row only leaves the list (ADR 0035 point 5).
+- Consumers: the list screen `/activity-log` (`ui.md`). No other caller.
+
+## Contract changes (company access scope)
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-12-22 | Additive: `company_code` on the list item. Behavior change: a holder of `activity_log:clean` without `company:access:all` gets 403 on the clean routes (was 202 or 200); a reader without the all-companies scope sees fewer rows. The web app is the only client and hides the clean button ([`ui.md`](ui.md)) | no | planned (plan path TBD <!-- verify: feature-plan -->) |
+
+Old fields of the list item: all kept.

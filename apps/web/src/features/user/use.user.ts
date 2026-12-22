@@ -146,6 +146,7 @@ export function useUserTableState() {
             search: search.search,
             role_id: search.role_id,
             status: search.status,
+            without_company: search.without_company,
         }),
         [search],
     );
@@ -155,6 +156,7 @@ export function useUserTableState() {
         setSearch: setSearchInput,
         status: search.status,
         roleId: search.role_id,
+        withoutCompany: search.without_company,
         page: search.page ?? 1,
         take: search.take ?? 25,
         queryParams,
@@ -162,6 +164,8 @@ export function useUserTableState() {
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setStatus: (s?: QueryUserDTO["status"]) => patch({ status: s, page: 1 }),
         setRole: (rid?: string) => patch({ role_id: rid, page: 1 }),
+        /** The filter "Tanpa perusahaan"; `undefined` drops the URL param. */
+        setWithoutCompany: (on?: boolean) => patch({ without_company: on || undefined, page: 1 }),
     };
 }
 
