@@ -152,6 +152,7 @@ No QA track: deferred by the user (N11).
 - Main executor (contract; solo: also runs be): `claude:sonnet`; Parallel executors: every be and fe track = `claude:sonnet`
 - Code reviewer: `codex:gpt-6-luna`, effort medium (cli row, read-only). Fallback: `agy gemini` (cli, read-only, no-shell spec)
 - Review cap: until APPROVED. Execution scope: up to the fe track and O7 integration; O7b QA deferred by the user. Finish: push, draft PR, and a CI check. GitHub tracking: no. Team mode: solo. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
+- Verification: CI only (user decision 2026-12-23, temporary deviation). Every task still writes the tests its row names, with the AC IDs quoted, but no worker runs a local gate or test suite. A Verification line that names a gate or a suite reads "CI". Code generators for committed files (`sqlc generate`, the contract generators, `go mod tidy`) and `migrate` and `test:setup` still run, because later tasks need the schema. This deviates from the Definition of done in `AGENTS.md`, `feature-execute`, `backend-verify`, `frontend-verify`, and `branch-finish` §2; the user removes it later
 - QA report: deferred by the user (2026-12-22); planned file `docs/qa/2026-12-22-employee-import.md`
 - Contract SHA: `PENDING`; Fork SHA: `PENDING`; Base commit: `e3ad584` (origin/staging at the branch start)
 - Environment per track:
