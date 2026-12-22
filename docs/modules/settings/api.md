@@ -7,9 +7,10 @@ cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/
 The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
 Every item is `planned (plan pending)`.
 
-Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. Every write
-also has `ForbidActAs` (act-as BR7: a Settings write can start an approval flow; see `flow.md`). The
-lookup routes have no `RequirePerm` (ADR 0036 decision 8).
+Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. The approve,
+reject, workflow version, and template version routes also have `ForbidActAs` (act-as BR7, BR37). A
+parameter version write during act-as is refused in the service when its entry is sensitive, because it
+starts an approval (BR37). The lookup routes have no `RequirePerm` (ADR 0036 decision 8).
 
 Company scope (ADR 0035): a company-bound row outside the actor's scope answers 404 and is left out of
 lists. Company-bound scopes are `company`, `location`, and later `employee`.
@@ -46,7 +47,7 @@ changes `/history` (BR20, AC27).
 | GET | `/api/app/settings/changes` | Worklist; `status` (`pending`, `decided`), `assigned_to_me`, `made_by_me`, `page`, `take` | `settings:read`; `assigned_to_me` needs `settings:approve`, `made_by_me` needs `settings:manage` | 200 | 401, 403, 422 |
 | GET | `/api/app/settings/changes/{changeId}` | Detail with steps, impact snapshot, and `can_decide` | `settings:read` | 200 | 401, 403, 404 |
 | POST | `/api/app/settings/changes/{changeId}/approve` | Approve the current step; body `password`, optional `note`, `idempotency_key` (BR16) | `settings:approve` | 200 | 401, 403, 404, 409, 422, 429 |
-| POST | `/api/app/settings/changes/{changeId}/reject` | Reject; body `note`, `idempotency_key` | `settings:approve` | 200 | 401, 403, 404, 409, 422 |
+| POST | `/api/app/settings/changes/{changeId}/reject` | Reject; body optional `note`, `idempotency_key` | `settings:approve` | 200 | 401, 403, 404, 409, 422 |
 
 The approve route has its own rate limiter (`RateLimitOptions`, namespace `settings-approve`, identity
 the account id; AB9). Its numbers come from the process environment with the other limiter values.
@@ -57,9 +58,9 @@ the account id; AB9). Its numbers come from the process environment with the oth
 |---|---|---|---|---|---|
 | GET | `/api/app/settings/workflows` | Workflow processes | `settings:read` | 200 | 401, 403, 422 |
 | GET | `/api/app/settings/workflows/{key}` | Process with `approver_permissions`, `conditions`, `earliest_effective_from` | `settings:read` | 200 | 401, 403, 404 |
-| GET | `/api/app/settings/workflows/{key}/versions` | Versions | `settings:read` | 200 | 401, 403, 404, 422 |
+| GET | `/api/app/settings/workflows/{key}/versions` | Versions; `company_id`; the all-companies versions and those of companies in scope | `settings:read` | 200 | 401, 403, 404, 422 |
 | GET | `/api/app/settings/workflows/{key}/versions/{versionId}` | One version with its steps | `settings:read` | 200 | 401, 403, 404 |
-| POST | `/api/app/settings/workflows/{key}/versions` | Submit a new version: always a pending change (Q28) | `settings:manage` | 202 | 401, 403, 404, 409, 422 |
+| POST | `/api/app/settings/workflows/{key}/versions` | Submit a new version for one company or, with `company:access:all`, for all companies (`company_id` null): always a pending change (Q28, BR22) | `settings:manage` | 202 | 401, 403, 404, 409, 422 |
 | GET | `/api/app/settings/templates` | Templates; `search`, `kind` | `settings:read` | 200 | 401, 403, 422 |
 | GET | `/api/app/settings/templates/{key}` | Template with `allowed_placeholders` | `settings:read` | 200 | 401, 403, 404 |
 | GET | `/api/app/settings/templates/{key}/versions` | Versions with title and body | `settings:read` | 200 | 401, 403, 404, 422 |
@@ -125,7 +126,7 @@ version. The client reads the status code, not a flag, to choose the next screen
 |---|---|---|
 | 401 | `UNAUTHORIZED` | Approve with a wrong password (BR16, AC22); the session stays |
 | 403 | `FORBIDDEN` | Missing key; a global, division, position, or employee type write without `company:access:all` (BR27, AC33, AC44; `flow.md` → Scope write rule); maker decides own change (BR15, AC21); create or delete a company without `company:access:all` |
-| 403 | `ACT_AS_BLOCKED` | Any Settings write during act-as |
+| 403 | `ACT_AS_BLOCKED` | During act-as: approve, reject, a sensitive parameter write, a workflow or template version (BR37, AC49, AC50) |
 | 404 | `NOT_FOUND` | Unknown key or id; a company-bound row or scope target outside the actor's scope (BR26, AC32) |
 | 409 | `CONFLICT` | Change to a version whose start date began (BR11, AC17); a second decision (BR17, AC24); a pending change already open for the same target and scope; a delete of an item in use (BR31, AC37); a duplicate code (BR30, AC36) |
 | 409 | `CHANGE_EXPIRED` | Approve after the start date began; the change becomes `expired` (BR18, AC25) |

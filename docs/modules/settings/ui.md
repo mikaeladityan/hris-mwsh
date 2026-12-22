@@ -288,7 +288,7 @@ reloads the detail (AC24, AC25). 429 shows "Terlalu banyak percobaan. Coba lagi 
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Catatan (required) | – | – | `settings:approve` | – |
+| Catatan (optional) | – | – | `settings:approve` | – |
 | Tolak | `note` | `POST /api/app/settings/changes/:changeId/reject` | `settings:approve` | AC24 |
 | Batal | – | close | – | – |
 
@@ -312,13 +312,13 @@ Floorplan: object page, display mode. A version list, and the steps of the selec
 
 ```wireframe
 ‹ Workflow | settings.change_approval @primary | + Tambah Versi @primary
-Versi: Berlaku Mulai | Berlaku Sampai | Status | Diubah Oleh @table
+Versi: Berlaku Untuk | Berlaku Mulai | Berlaku Sampai | Status | Diubah Oleh @table
 Langkah: Urutan | Penyetuju | Kondisi | Batas Waktu | Eskalasi Ke @table
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Versi row | `effective_from`, `effective_to`, `status`, `created_by.name`, `pending_change_id` | `GET /api/app/settings/workflows/:key/versions?page&take` | `settings:read` | AC28 |
+| Versi row | `company` ("Semua perusahaan" or the company name), `effective_from`, `effective_to`, `status`, `created_by.name`, `pending_change_id` | `GET /api/app/settings/workflows/:key/versions?company_id&page&take`; only companies in scope and the all-companies versions | `settings:read` | AC28, AC47 |
 | Langkah row (selected version) | `order`, `approver_permission`, `condition` (empty = "Selalu"), `time_limit_hours`, `escalation_permission` | `GET /api/app/settings/workflows/:key/versions/:versionId` | `settings:read` | AC28, AC29 |
 | + Tambah Versi | – | → Workflow version form | `settings:manage` | AB5 |
 
@@ -328,7 +328,7 @@ Floorplan: object page, create mode, with a line item table of steps.
 
 ```wireframe
 ‹ settings.change_approval | Versi Baru @primary
-Berlaku Mulai | Alasan
+Berlaku Untuk | Berlaku Mulai | Alasan
 Langkah: Urutan | Penyetuju | Kondisi | Batas Waktu (jam) | Eskalasi Ke | Keluarkan @table
 + Tambah Langkah @muted
 Batal @muted | Ajukan @primary
@@ -338,9 +338,10 @@ Batal @muted | Ajukan @primary
 |---|---|---|---|---|
 | Penyetuju, Eskalasi Ke (select) | permission keys the process allows as approvers | `GET /api/app/settings/workflows/:key` (`approver_permissions`, `conditions`) | `settings:read` | AC28 |
 | Kondisi (select, optional) | the conditions the process registers | same endpoint | `settings:read` | AC28 |
+| Berlaku Untuk (select) | "Semua perusahaan" (only with `company:access:all`) or one company in scope | `GET /api/app/settings/lookups/companies` | `settings:manage` | AC48 |
 | Berlaku Mulai, Alasan | `earliest_effective_from` | – | `settings:manage` | AC14, AC26 |
 | + Tambah Langkah, Keluarkan, order arrows | – | change the unsaved step list | `settings:manage` | – |
-| Ajukan | `effective_from`, `reason`, `steps[]` | `POST /api/app/settings/workflows/:key/versions`; body `idempotency_key`; the reply is a pending change | `settings:manage` | AB5 |
+| Ajukan | `company_id` (null = all companies), `effective_from`, `reason`, `steps[]` | `POST /api/app/settings/workflows/:key/versions`; body `idempotency_key`; the reply is a pending change | `settings:manage` | AB5 |
 
 ### List `/system-settings/templates`
 
@@ -443,7 +444,9 @@ keys. A system position passes every check; it is not listed.
 | Read values of other companies | deny | deny | deny | deny | allow | deny | deny |
 | Add, correct, cancel a version at a company or location scope of own companies (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
 | Add, correct, cancel a global, division, position, or employee type version (`settings:manage` + `company:access:all`) | deny | deny | deny | deny | allow | deny | deny |
-| Submit a workflow or template version (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
+| Submit a template version, or a workflow version for a company in own scope (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
+| Submit an all-companies workflow version (`settings:manage` + `company:access:all`) | deny | deny | deny | deny | allow | deny | deny |
+| Any Settings write that starts or decides an approval during act-as | deny | deny | deny | deny | deny | deny | deny |
 | Open Persetujuan, tabs "Semua Menunggu" and "Selesai" (`settings:read`) | allow | allow | allow | deny | allow | deny | deny |
 | Tab "Diajukan Saya" (`settings:manage`) | deny | allow | deny | deny | allow | deny | deny |
 | Tab "Menunggu Saya" (`settings:approve`) | deny | deny | allow | deny | deny | deny | deny |
@@ -493,8 +496,8 @@ Modes 2 and 3 strip `page` and `take` from the URL (`frontend-route/references/l
 | Version form | `scope_level`, `scope_id`, `value`, `effective_from`, `reason` | 422 → fields (`value`, `effective_from`, `scope_level`, `reason`); 403 scope not bound to one company → `scope_level`; 404 → toast "Target tidak ditemukan atau di luar akses Anda."; 409 → toast and reload | planned (plan pending) |
 | Cancel version | `reason` | 422 → field; 409 → toast and reload | planned (plan pending) |
 | Approve | `password`, `note` | 401 → `password`; 429 → `password`; 409 → toast, close, reload | planned (plan pending) |
-| Reject | `note` | 422 → field; 409 → toast, close, reload | planned (plan pending) |
-| Workflow version | `effective_from`, `reason`, `steps[]` (`approver_permission`, `condition`, `time_limit_hours`, `escalation_permission`) | 422 → fields, per step row | planned (plan pending) |
+| Reject | `note` (optional) | 409 → toast, close, reload | planned (plan pending) |
+| Workflow version | `company_id`, `effective_from`, `reason`, `steps[]` (`approver_permission`, `condition`, `time_limit_hours`, `escalation_permission`) | 422 → fields, per step row | planned (plan pending) |
 | Template version | `title`, `body`, `effective_from`, `reason` | 422 unknown placeholder → `body` | planned (plan pending) |
 | Company | `code`, `legal_name` | 409 → `code`; 403 → toast | planned (plan pending) |
 | Location | `company_id`, `code`, `name`, `location_type_id`, `time_zone` | 409 → `code`; 422 → fields | planned (plan pending) |

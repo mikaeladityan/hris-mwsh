@@ -1,6 +1,6 @@
 # 0036 Settings platform placement
 
-Status: Proposed (2026-12-22, branch `feature/settings`). Module docs: `docs/modules/settings/`.
+Status: Proposed (2026-12-22, branch `feature/settings`; decision 4 revised by the user, D10). Module docs: `docs/modules/settings/`.
 
 ## Context
 
@@ -32,10 +32,11 @@ writes the activity log for every module (`apps/api/internal/platform/activity/a
    versions.
 3. **Keys are typed.** The reader accepts only `settings.Key`, never a plain string. An archtest
    fails when a module calls the reader with a key that no registered catalog declares (BR35).
-4. **No reader cache in this job.** The reader runs one indexed query per call. A batch caller reads
-   each key once per batch. BR34 then holds because every read sees the committed rows. A cache comes
-   only with a measured need; it must then use a revision check per read, because `NOTIFY` and Redis
-   Pub/Sub can lose a message (research in the module README).
+4. **Reader cache with a revision check.** Each process caches the versions of each key it read and
+   the division parent map. Before each read, the reader reads the one-row counter `settings_revision`.
+   Every version write raises it in its own transaction; a trigger on `divisions` raises it when the tree
+   changes. A changed revision drops the cache. BR34 holds without `NOTIFY` or Redis Pub/Sub, which can
+   lose a message (research in the module README). The user chose a cache on 2026-12-22 (D10).
 5. **Notification producer in `platform/notify`.** Package `apps/api/internal/platform/notify` inserts
    notification rows inside the caller's transaction. Any module can call it, like `activity.Writer`.
    Module `me` keeps the read and mark-read routes.
@@ -80,13 +81,14 @@ flowchart LR
   code (BR7).
 - The catalog changes only with a deploy. That is the intent of BR2: an administrator sets values, a
   developer adds keys.
-- Without a cache, a hot path that reads many keys per request pays one query per key. Payroll and
-  attendance batches must read each key once per batch.
+- Every read still costs one primary-key read of `settings_revision`. A miss after a change costs one
+  resolve query per key. Every version write updates one row, so version writes run one at a time; their
+  volume is administrator writes only.
 - The lookup exception widens S01. It is limited to one path prefix and to non-sensitive fields.
 
 ## Revisit triggers
 
 - A second module needs approval workflows: move the engine to `platform/workflow`.
-- A measured p95 read cost of the reader above 5 ms, or more than 50 reader calls per request: add a
-  cache with a revision check.
+- A measured p95 read cost of the reader above 5 ms with the cache: read the revision once per request or
+  batch instead of once per call.
 - A lookup needs a sensitive field: it gets a permission key and leaves the lookup prefix.

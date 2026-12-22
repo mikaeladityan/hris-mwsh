@@ -183,7 +183,7 @@ Out of scope: see `Problem and impact` → Non-goals.
 | BR19 | Every change writes a change history row: target, scope, old value, new value, period, reason, maker, checker, and times. The reason is required. | Issue #11; NIST AU-3 | service | planned |
 | BR20 | No endpoint changes or deletes a change history row. | NIST AU-9; OWASP ASVS 16.4.2 | contract | planned |
 | BR21 | A workflow version lists ordered steps. Each step has an approver rule (a permission key inside the company scope), an optional condition, a time limit, and an escalation target. | Issue #11; Q13 | service | planned |
-| BR22 | A pending change follows the workflow version that is effective on its submit date. A later workflow version does not change it. | Issue #11 (versioned workflow) | service | planned |
+| BR22 | A workflow version applies to one company or to all companies. A pending change follows the version that is effective on its submit date for its company; without one, or for a scope not bound to one company, it follows the all-companies version. A later workflow version does not change it. | Issue #11 (versioned workflow); D8 | service | planned |
 | BR23 | When a step passes its time limit, the workflow notifies the escalation target of that step. | Issue #11 | River job | planned |
 | BR24 | A template version uses only the placeholders that its kind allows. The server refuses an unknown placeholder. | Q14 | service | planned |
 | BR25 | A new pending change notifies the checkers of its current step. A decision notifies its maker. The text comes from the effective notification template. | Q14 | service | planned |
@@ -198,6 +198,7 @@ Out of scope: see `Problem and impact` → Non-goals.
 | BR34 | A committed change reaches every reader before its next read on a later business date. | Issue #11; PostgreSQL NOTIFY; Redis Pub/Sub | reader cache | planned |
 | BR35 | Every parameter key that a feature module reads exists in the catalog seed. | Q15 | archtest | planned |
 | BR36 | The catalog has no entry for an invariant of issue #11: evidence immutability, server time, separation of duties, mandatory audit, server-side authorization, the paid payroll snapshot, data holds, idempotency. | Issue #11 | code review | planned |
+| BR37 | During act-as, a write that starts or decides an approval (a sensitive change, a workflow or template version, approve, reject) is refused. Other Settings writes run as the target; the history row also names the real actor. | Act-as BR7, BR12; D7 | service | planned |
 
 ## Acceptance criteria
 
@@ -249,8 +250,13 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC44 | BR27 | Given actor A without the all-companies key, when A submits a value for a division scope, then the reply is 403 and no version or pending change exists. | `/system-settings/parameters/$key/versions/new` | service test |
 | AC45 | BR26 | Given actor A has company X only, when A lists, edits, or deletes a location of company Y through master data, then the list leaves it out and each write answers 404. | `/system-settings/master-data/locations` | service test |
 | AC46 | BR26 | Given a pending change at a location scope of company Y, when actor A with company X only opens the worklist or the change detail, then the list leaves it out and the detail answers 404. | `/system-settings/approvals` | service test |
+| AC47 | BR22 | Given company X has its own workflow version WX (one step) and the all-companies version WA has two steps, when a maker submits a sensitive value for a location of X, then the change follows WX; a sensitive value for a division follows WA. | - | service test |
+| AC48 | BR22, BR27 | Given actor A without the all-companies key, when A submits an all-companies workflow version, then the reply is 403; a version for company X in A's scope is accepted as a pending change. | `/system-settings/workflows/$key/versions/new` | service test |
+| AC49 | BR37 | Given an act-as session, when the actor submits a value of `test.max_items` (not sensitive), then the version is saved and its history row names the target as maker and the real actor; a value of `test.rate` (sensitive) answers 403 `ACT_AS_BLOCKED`. | - | service test |
+| AC50 | BR37 | Given an act-as session as a checker, when the actor approves or rejects a pending change, then the reply is 403 `ACT_AS_BLOCKED` and the change stays pending. | - | service test |
+| AC51 | BR34, BR6 | Given a cached value for division C through its parent D, when C moves under division E that has its own version, then the next read for C returns the version of E. | - | reader test |
 
-QA scope: report needed: black box AC1–AC46, white box BR1–BR36.
+QA scope: report needed: black box AC1–AC51, white box BR1–BR37.
 
 ## Abuse cases
 
@@ -260,7 +266,7 @@ QA scope: report needed: black box AC1–AC46, white box BR1–BR36.
 | AB2 | Approval race | Two checkers decide the same pending change in parallel | One decision; the other gets 409 | BR17 | AC24 | planned |
 | AB3 | Back-dated value | A maker sends a past start date through the API to change paid history | 422; no version | BR9, BR11 | AC14, AC17 | planned |
 | AB4 | Cross-scope write | An actor sends the id of a location or division scope of a company outside its list | 404; not in any list | BR26 | AC32, AC45, AC46 | planned |
-| AB5 | Approval bypass by workflow edit | A maker removes an approval step and activates the workflow alone | The workflow change is a pending change; self-approval 403 | BR14, BR15 | service test | planned |
+| AB5 | Approval bypass by workflow edit | A maker removes an approval step and activates the workflow alone, or adds a weaker company version | The workflow change is a pending change; self-approval 403; an all-companies version needs `company:access:all` | BR14, BR15, BR22 | AC48 | planned |
 | AB6 | Tampered value | The client sends a value outside the limits or of another type | 422 | BR3 | AC3, AC4 | planned |
 | AB7 | Double submit | The same change sent twice or in parallel | One version or one pending change; the second gets 409 or the same record | S11 | service test | planned |
 | AB8 | Cross-company change by a company admin | An actor without the all-companies key submits a global or division value | 403 | BR27 | AC33, AC44 | planned |
@@ -276,7 +282,7 @@ QA scope: report needed: black box AC1–AC46, white box BR1–BR36.
 | C1 | Problem and outcome | Clear | User "no hardcode" (2026-12-22); issue #11 |
 | C2 | Actors, permissions, scope | Clear | Q5, Q9, Q10, Q11, Q21, Q24, Q27, Q29; S09 goes to an ADR before design |
 | C3 | Scope and non-goals | Clear | Q1, Q6, Q16, Q17, Q23, Q24 |
-| C4 | Rules and examples | Clear | BR1–BR36, AC1–AC46 |
+| C4 | Rules and examples | Clear | BR1–BR37, AC1–AC51 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR8, BR11, BR20, BR31; Q8 |
 | C6 | States and transitions | Clear | Version: scheduled → effective → ended; future: corrected or cancelled. Pending change: pending → approved, rejected, or expired (BR12–BR18) |
 | C7 | UX flow and list mode | Clear | Q18 (infinite), D3, D4; `ui.md` → Screen flow, Elements, States |
@@ -285,7 +291,7 @@ QA scope: report needed: black box AC1–AC46, white box BR1–BR36.
 | C10 | Non-functional, privacy, compliance | Partial | Audit (BR19, BR20); cache freshness (BR34). Volume limits come in design |
 | C11 | Impact on modules and the contract | Clear | Problem and impact → affected modules |
 | C12 | Terminology | Clear | Vocabulary table; product-context gets it after the plan approval (L549) |
-| C13 | Completion signal | Clear | AC1–AC46; QA scope line |
+| C13 | Completion signal | Clear | AC1–AC51; QA scope line |
 
 ## Clarifications
 
@@ -330,9 +336,9 @@ QA scope: report needed: black box AC1–AC46, white box BR1–BR36.
 - ASSUMPTION: A company has a code and a legal name only; tax and social security identifiers come with the payroll rows → the start bundle shows it.
 - ASSUMPTION: C7 screens, main path, and empty and error states → defined in `ui.md` (2026-12-22) with the infinite list mode of Q18.
 - ASSUMPTION: A correction or a cancel of a future version of a sensitive parameter is also a pending change (BR14 reads "a change to a sensitive parameter") → `ui.md` labels these actions "Ajukan" and "Ajukan Pembatalan"; the start bundle shows it.
-- ASSUMPTION: A workflow belongs to one process that a module registers by seed, like the catalog (BR2). It applies to every company; a workflow per company is not in this job → the start bundle shows it.
+- D8: Workflow per company → A: a workflow version applies to one company or to all companies (user rejected the global-only proposal). The process list still comes from seeds (BR2). BR22 carries it.
 - ASSUMPTION: The location type of BR29 is a reference list kind (`location_type`), so its items are data, not code (Q17, user "no hardcode") → `ui.md` lists "Tipe Lokasi" under Data Master.
-- ASSUMPTION: A checker writes a note when it rejects a change; the note is required. An approval note is optional → the start bundle shows it.
+- D9: Reject note → A: optional, like the approval note (user rejected the required note).
 - ASSUMPTION: D2 names "the account assignment dialog". Struktur Organisasi has no such dialog: an account joins a Jabatan through a picker in the Jabatan side panel (`apps/web/src/features/rbac/role/components/account-assign-picker.tsx`). The company access dialog opens from the account row of that panel → `ui.md` → Company access dialog; the start bundle shows it.
 - ASSUMPTION: C10 volume limits (catalog size, versions per scope, page size of the infinite lists) → design sets them from the list rules of `frontend-ui`.
 
@@ -340,13 +346,13 @@ QA scope: report needed: black box AC1–AC46, white box BR1–BR36.
 
 - D5: Write rule for scopes not bound to one company → A: a value at the `global`, `division`, `position`, or `employee_type` scope needs `settings:manage` and `company:access:all`. A company administrator sets only `company` and `location` values (user). The `employee` scope follows the employee's company, like `location` (BR26). The reason: a division can serve several companies (Q9). BR27 and AC44 carry it.
 - D6: Earliest start date → A: the day after the latest local date over the active locations, as BR9 says; "today" is refused (user). This corrects the wording "today or later" of Q8.
-- ASSUMPTION: Every Settings write answers 403 `ACT_AS_BLOCKED` during act-as, because a write can start an approval flow (act-as BR7) → `api.md`; the start bundle shows it.
-- ASSUMPTION: The reader has no cache in this job; BR34 holds because each read queries Postgres (ADR 0036 decision 4) → the scope line "A cache with invalidation" is met by the revisit trigger of ADR 0036; the start bundle shows it.
+- D7: Writes during act-as → A: the user rejected the block of every write. Act-as BR7 still refuses a write that starts or decides an approval; other writes run as the target, and the history names the real actor (BR37). The agent kept BR7 because it is an approved rule of `docs/modules/act-as/README.md`.
+- D10: Reader cache → A: the reader has a cache (user rejected the no-cache proposal). Each read checks one revision row, so BR34 still holds (ADR 0036 decision 4).
 
 ## Ready
 
 Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7). The user kept one job for all of issue #11 (Q1).
-Ready kept: 2026-12-22, user — D5 widens BR27 and adds AC44; D6 confirms BR9. Both are user answers in the design session.
+Ready kept: 2026-12-22, user — D5 widens BR27 and adds AC44; D6 confirms BR9. Start bundle 2026-12-22: the user rejected four assumptions; D7–D10 change BR22, add BR37 and AC47–AC51.
 
 SA hand-off (2026-12-22, solo mode, one holder for all positions):
 - Self-review SA (`feature-design` step 6 part A): pass. D1–D4 are in the docs. Every screen has a Screen flow entry and an `Elements` table. No permission matrix cell is empty. The Screen design decisions table comes before `Elements`. Every AC with a screen names it. New assumptions are `ASSUMPTION` rows.

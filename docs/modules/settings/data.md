@@ -74,14 +74,15 @@ erDiagram
 | `settings_parameters` | Catalog (BR1). Written only by the catalog sync (ADR 0036) | PK `key`; `CHECK key ~ '^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$'`; `cardinality(scope_levels) >= 1`; `value_schema` NOT NULL | PK | planned |
 | `settings_parameter_versions` | Versions of a value at one scope (BR8, BR10–BR12) | One scope column set per level: `CHECK` that exactly the column of `scope_level` is not null (all null for `global`); real FKs RESTRICT to `companies`, `locations`, `divisions`, `positions`, and `reference_list_items` (`employee_type` kind, composite FK); generated `scope_key`; `CHECK effective_to IS NULL OR effective_to > effective_from`; `EXCLUDE USING gist (parameter_key WITH =, scope_key WITH =, daterange(effective_from, effective_to, '[)') WITH &&) WHERE (cancelled_at IS NULL)` | `(parameter_key, scope_key, effective_from)`; `(division_id)`, `(position_id)`, `(location_id)`, `(company_id)`, `(employee_type_id)` for the FK checks | planned |
 | `workflow_processes` | Processes that use a workflow; seeded (ADR 0036). First: `settings.change_approval` | PK `key`; `approver_permissions TEXT[]` and `conditions TEXT[]` | PK | planned |
-| `workflow_versions` | Versions of a workflow (BR21, BR22) | FK `process_key`; `CHECK effective_to > effective_from`; `EXCLUDE USING gist (process_key WITH =, daterange(...) WITH &&) WHERE (cancelled_at IS NULL)` | `(process_key, effective_from)` | planned |
+| `workflow_versions` | Versions of a workflow, for one company or all companies (BR21, BR22, D8) | FK `process_key`; `company_id` NULL (all companies) or FK RESTRICT; generated `company_key` (`coalesce(company_id, '*')`); `CHECK effective_to > effective_from`; `EXCLUDE USING gist (process_key WITH =, company_key WITH =, daterange(...) WITH &&) WHERE (cancelled_at IS NULL)` | `(process_key, company_key, effective_from)`; `(company_id)` | planned |
 | `workflow_steps` | Ordered steps of a version | PK `(version_id, step_order)`; `step_order` 1–10; `time_limit_hours` 1–720; `approver_permission` and `escalation_permission` NOT NULL | PK | planned |
 | `templates` | Template keys with kind and allowed placeholders; seeded | PK `key`; `kind` enum; `allowed_placeholders TEXT[]` | PK | planned |
 | `template_versions` | Versions of a template text (BR24) | FK `template_key`; `title` 1–200 chars; `body` 1–2000 chars; same date checks and `EXCLUDE` as above | `(template_key, effective_from)` | planned |
 | `settings_changes` | Pending changes and their outcome (BR14–BR18) | `status` enum; `CHECK (status = 'pending') = (decided_at IS NULL)`; FK `workflow_version_id` RESTRICT; `reason` 1–500 chars; partial unique index `(target_type, target_key, scope_key) WHERE status = 'pending'` | `(status, submitted_at)`, `(maker_id, submitted_at)` | planned |
 | `settings_change_steps` | Steps copied from the workflow version at submit (BR22) | PK `(change_id, step_order)`; `maker_id` copied from the change; `CHECK decided_by IS NULL OR decided_by <> maker_id` (BR15); `status` enum | `(status, due_at) WHERE status = 'waiting'` for the escalation job | planned |
-| `settings_history` | Append-only change history (BR19, BR20) | `reason` NOT NULL; trigger `settings_history_append_only` raises on `UPDATE` and `DELETE`; `CHECK checker_id IS NULL OR checker_id <> maker_id` | `(target_type, target_key, created_at DESC)` | planned |
+| `settings_history` | Append-only change history (BR19, BR20, BR37) | `reason` NOT NULL; `actor_email` NULL except during act-as, where it holds the real actor (act-as BR12); trigger `settings_history_append_only` raises on `UPDATE` and `DELETE`; `CHECK checker_id IS NULL OR checker_id <> maker_id` | `(target_type, target_key, created_at DESC)` | planned |
 | `settings_requests` | Idempotency of Settings writes (S11, AB7) | PK `(account_id, idempotency_key)`; `request_hash BYTEA` NOT NULL; `result_type`, `result_id` NOT NULL | PK | planned |
+| `settings_revision` | One row: a counter that every version write and every division tree change raises (BR34, D10) | PK `id` with `CHECK id = 1`; `revision BIGINT` NOT NULL | PK | planned |
 
 `employee_id` on `settings_parameter_versions` comes with the Employee record module. Until then the
 `CHECK` refuses `scope_level = 'employee'`, so the catalog may list the level but no version can use it.
@@ -105,7 +106,8 @@ The version status that the screens show (Terjadwal, Berlaku, Berakhir, Dibatalk
 
 | Query (sqlc name) | Used by | Notes (lock, join, page) | Status |
 |---|---|---|---|
-| `ResolveSettingValue` | `platform/settings` reader | One statement: candidate rows for each given scope id, the division ancestors through a recursive CTE with their depth, order by level rank then depth, `LIMIT 1` (BR5, BR6) | planned |
+| `ReadSettingsRevision` | `platform/settings` reader, before each cached read | One PK row (D10) | planned |
+| `ResolveSettingValue` | `platform/settings` reader, on a cache miss or a new revision | One statement: candidate rows for each given scope id, the division ancestors through a recursive CTE with their depth, order by level rank then depth, `LIMIT 1` (BR5, BR6) | planned |
 | `ReadCompanyScope` | `platform/rbac` | Holds `company:access:all` (from the caller) or the `account_companies` ids of the account (ADR 0035) | planned |
 | `InsertNotification` | `platform/notify` | Inside the caller's transaction | planned |
 | `LockParameterScope` | version create, correct, cancel | `pg_advisory_xact_lock` on hash of `(parameter_key, scope_key)` before the check-then-act of BR10–BR12 (D14) | planned |
@@ -136,10 +138,13 @@ The version status that the screens show (Terjadwal, Berlaku, Berakhir, Dibatalk
 | `settings_parameter_versions`, `workflow_versions`, `template_versions` | never; a cancel sets `cancelled_at` on a future version | none | BR11, BR12, history |
 | `settings_changes`, `settings_change_steps` | never | none | Audit (BR19) |
 | `settings_history` | never; a trigger refuses `UPDATE` and `DELETE` | none in this job | BR20, NIST AU-9 |
+| `settings_revision` | never; one row | none | Cache freshness |
 | `settings_requests` | never in this job | none; low volume (administrator writes only) | S11 replay window |
 
 ## Data rules
 
+- Every write of `settings_parameter_versions` raises `settings_revision` in the same transaction. A trigger on
+  `divisions` raises it when `parent_id` or `deleted_at` changes, so a cached ancestor chain never goes stale (BR34, AC51).
 - No two versions of one key at one scope overlap (BR8): the `EXCLUDE` constraint. It skips cancelled
   rows, because a cancelled version never applies; the reader ignores them too (`cancelled_at IS NULL`).
 - Every writer of `settings_parameter_versions` (create, correct, cancel, approval) takes

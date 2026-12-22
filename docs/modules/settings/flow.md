@@ -77,10 +77,10 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects |
 |---|---|---|---|
-| → pending | maker | the same checks as the direct write; one open change per target and scope | copy the steps of the workflow version effective on the submit date (BR22); `impact` snapshot; set step 1 `due_at`; insert escalation job with `InsertTx`; notify the holders of step 1 (BR25); activity log |
-| pending → pending | checker of the current step | not the maker (BR15); password (BR16); `DecideChangeStep` updates one row (BR17); still future (BR18) | next step `due_at`; escalation job for it; notify its holders |
+| → pending | maker, not in act-as (BR37) | the same checks as the direct write; one open change per target and scope; the workflow version of the change's company, else the all-companies version (BR22) | copy the steps of the workflow version effective on the submit date (BR22); `impact` snapshot; set step 1 `due_at`; insert escalation job with `InsertTx`; notify the holders of step 1 (BR25); activity log |
+| pending → pending | checker of the current step, not in act-as (BR37) | not the maker (BR15); password (BR16); `DecideChangeStep` updates one row (BR17); still future (BR18) | next step `due_at`; escalation job for it; notify its holders |
 | pending → approved | checker of the last step | same | apply the change in the same transaction (version create, correct, or cancel; workflow or template version); history row with maker and checker; notify the maker |
-| pending → rejected | checker of the current step | not the maker; `note` required | history row; notify the maker |
+| pending → rejected | checker of the current step | not the maker; `note` optional (D9) | history row; notify the maker |
 | pending → expired | job, or a decide call | `effective_from <= max_local_today` | 409 `CHANGE_EXPIRED` to the decide call; notify the maker |
 
 A step with a `condition` that is false for the change gets `skipped` at submit. A change keeps at least
@@ -123,6 +123,12 @@ sequenceDiagram
     P-->>R: value, version id, or no row
     R-->>F: value + version id, or ErrNoValue
 ```
+
+Cache (D10, ADR 0036 decision 4). Each process keeps the versions of each key it read and the division
+parent map in memory, tagged with the `settings_revision` value it saw. Each `Resolve` first reads that
+one row. When the revision changed, the reader drops the whole cache and reads again. A commit raises the
+revision in its own transaction, so the next read after the commit always sees it (BR34). No message bus
+takes part, so a lost message cannot leave a stale value.
 
 A feature record that uses a value stores the version id next to it, so the record keeps the value it
 used (success signal of README).
