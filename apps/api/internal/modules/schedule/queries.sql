@@ -320,10 +320,13 @@ LIMIT 1;
 SELECT count(*) FROM schedule_rosters WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date;
 
 -- name: InsertRoster :one
+-- An empty pattern_version_id is a roster with no shift list (BR50): both version columns stay null.
 INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, pattern_type, created_by_account_id,
                               updated_by_account_id, updated_at)
-VALUES (sqlc.arg(location_id)::text, sqlc.arg(period_start)::date, sqlc.arg(period_end)::date, sqlc.arg(pattern_version_id)::text,
-        'SHIFT', sqlc.arg(account_id)::text, sqlc.arg(account_id)::text, now())
+VALUES (sqlc.arg(location_id)::text, sqlc.arg(period_start)::date, sqlc.arg(period_end)::date,
+        NULLIF(sqlc.arg(pattern_version_id)::text, ''),
+        CASE WHEN sqlc.arg(pattern_version_id)::text <> '' THEN 'SHIFT'::schedule_pattern_type END,
+        sqlc.arg(account_id)::text, sqlc.arg(account_id)::text, now())
 RETURNING id;
 
 -- name: GetRoster :one
@@ -344,10 +347,13 @@ FROM schedule_rosters r JOIN locations l ON l.id = r.location_id
 WHERE r.id = sqlc.arg(id)::text FOR UPDATE OF r;
 
 -- name: ListRosterEntries :many
-SELECT e.employee_id, e.work_date, e.is_day_off, e.shift_id, s.code AS shift_code
-FROM schedule_roster_entries e LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+SELECT e.employee_id, e.work_date, e.period_no::int AS period_no, e.is_day_off, e.shift_id, s.code AS shift_code,
+       COALESCE(e.work_mode::text, '')::text AS work_mode, e.wfa_area_id, COALESCE(ai.name, '')::text AS wfa_area_name
+FROM schedule_roster_entries e
+LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+LEFT JOIN reference_list_items ai ON ai.id = e.wfa_area_id
 WHERE e.roster_id = sqlc.arg(roster_id)::text
-ORDER BY e.work_date, e.employee_id;
+ORDER BY e.work_date, e.employee_id, e.period_no;
 
 -- name: ListBoardEmployees :many
 -- The employees of the board: placed at the location during the period, plus the ones that hold an entry.
@@ -400,23 +406,24 @@ LIMIT 1;
 -- Copies the entries of the previous roster into the roster, shifted by the day offset, for ACTIVE employees only and
 -- for shift codes that the new version holds. It answers the number of rows written.
 WITH moved AS (
-  INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
-  SELECT sqlc.arg(roster_id)::text, x.employee_id, x.work_date + sqlc.arg(day_offset)::int, ns.id, sqlc.arg(pattern_version_id)::text,
-         x.is_day_off, now()
+  INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, period_no, shift_id, pattern_version_id, is_day_off,
+                                       work_mode, wfa_area_id, updated_at)
+  SELECT sqlc.arg(roster_id)::text, x.employee_id, x.work_date + sqlc.arg(day_offset)::int, x.period_no, ns.id,
+         NULLIF(sqlc.arg(pattern_version_id)::text, ''), x.is_day_off, x.work_mode, x.wfa_area_id, now()
   FROM schedule_roster_entries x
   JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
   LEFT JOIN schedule_shifts os ON os.id = x.shift_id
   LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::text AND ns.code = os.code
   WHERE x.roster_id = sqlc.arg(previous_roster_id)::text
     AND x.work_date + sqlc.arg(day_offset)::int BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date
-    AND (x.is_day_off OR ns.id IS NOT NULL)
+    AND (x.is_day_off OR x.work_mode IS NOT NULL OR ns.id IS NOT NULL)
   RETURNING 1)
 SELECT count(*) FROM moved;
 
 -- name: CountCopySkipped :one
 -- Entries of the previous roster that the copy skips: a shift code that the new version lacks, or an employee that is
 -- not ACTIVE. missing_shift counts the first, inactive counts the second.
-SELECT count(*) FILTER (WHERE e.status = 'ACTIVE' AND NOT x.is_day_off AND ns.id IS NULL) AS missing_shift,
+SELECT count(*) FILTER (WHERE e.status = 'ACTIVE' AND NOT x.is_day_off AND x.work_mode IS NULL AND ns.id IS NULL) AS missing_shift,
        count(*) FILTER (WHERE e.status <> 'ACTIVE') AS inactive
 FROM schedule_roster_entries x
 JOIN employees e ON e.id = x.employee_id
@@ -458,15 +465,24 @@ WHERE NOT (r.location_id = sqlc.arg(location_id)::text AND r.period_start = sqlc
 
 -- name: InsertRosterEntries :exec
 -- A batch insert of the whole save body (no query per row). An empty shift id is a day off.
-INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
+INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, period_no, shift_id, pattern_version_id, is_day_off,
+                                     work_mode, wfa_area_id, updated_at)
 SELECT sqlc.arg(roster_id)::text, (sqlc.arg(employee_ids)::text[])[i], (sqlc.arg(work_dates)::date[])[i],
-       NULLIF((sqlc.arg(shift_ids)::text[])[i], ''), sqlc.arg(pattern_version_id)::text, (sqlc.arg(shift_ids)::text[])[i] = '', now()
+       (sqlc.arg(period_nos)::int[])[i], NULLIF((sqlc.arg(shift_ids)::text[])[i], ''),
+       NULLIF(sqlc.arg(pattern_version_id)::text, ''),
+       ((sqlc.arg(shift_ids)::text[])[i] = '' AND (sqlc.arg(work_modes)::text[])[i] = ''),
+       NULLIF((sqlc.arg(work_modes)::text[])[i], '')::schedule_work_mode, NULLIF((sqlc.arg(area_ids)::text[])[i], ''), now()
 FROM generate_series(1, cardinality(sqlc.arg(employee_ids)::text[])) AS i;
+
+-- name: ListWfaAreas :many
+-- The Area WFA items that exist among the ids (BR49). An id of another list kind is not returned (AB21).
+SELECT id, active FROM reference_list_items WHERE kind = 'wfa_area' AND id = ANY(sqlc.arg(ids)::text[]);
 
 -- name: ListFindingRows :many
 -- One row per entry with the facts that the conflict rules need: shift window, employee state, and the effective
 -- placement location and zone on the date.
-SELECT x.employee_id, x.work_date, x.is_day_off, COALESCE(s.start_time::text, '')::text AS start_time, COALESCE(s.end_time::text, '')::text AS end_time,
+SELECT x.employee_id, x.work_date, x.period_no::int AS period_no, COALESCE(x.work_mode::text, '')::text AS work_mode,
+       x.is_day_off, COALESCE(s.start_time::text, '')::text AS start_time, COALESCE(s.end_time::text, '')::text AS end_time,
        COALESCE(s.ends_next_day, false) AS ends_next_day, e.status::text AS employee_status,
        COALESCE(pl.location_id, '')::text AS placement_location_id, COALESCE(pl.time_zone, '')::text AS placement_zone
 FROM schedule_roster_entries x
@@ -479,7 +495,7 @@ LEFT JOIN LATERAL (
     ORDER BY ea.priority, ea.id
     LIMIT 1) pl ON true
 WHERE x.roster_id = sqlc.arg(roster_id)::text
-ORDER BY x.employee_id, x.work_date;
+ORDER BY x.employee_id, x.work_date, x.period_no;
 
 -- name: ListEmptyShiftCells :many
 -- EMPTY_SHIFT: a board employee and a date with no entry, where the employee has no live non-SHIFT assignment of its own.

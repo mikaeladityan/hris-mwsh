@@ -41,6 +41,8 @@ type Service struct {
 	settings *platformsettings.Reader
 	// attendance answers which cells have attendance (BR34). The default answers none.
 	attendance plannedwork.AttendancePort
+	// planned reads the pattern day and the arrangement of an employee for the work-mode findings (BR51).
+	planned *plannedwork.Reader
 }
 
 // defaultBusinessZone is the zone of platform/config when the variable is not set.
@@ -59,8 +61,9 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zone
 	if err != nil {
 		zone = time.UTC
 	}
+	sr := platformsettings.NewReader()
 	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone,
-		settings: platformsettings.NewReader(), attendance: plannedwork.NoAttendance{}}
+		settings: sr, attendance: plannedwork.NoAttendance{}, planned: plannedwork.NewReader(plannedwork.WithSettings(sr))}
 }
 
 func (s *Service) scopeOf(ctx context.Context, user auth.User) (rbac.Scope, error) {

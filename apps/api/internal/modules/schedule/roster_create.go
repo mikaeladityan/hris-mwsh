@@ -162,7 +162,9 @@ func (s *Service) CreateRoster(ctx context.Context, in contract.RequestScheduleR
 			OnDate: pgDate(start), CompanyID: loc.CompanyID, LocationID: loc.ID,
 		})
 		if isNoRows(err) {
-			return invalid("location_id", "Lokasi belum punya pola shift yang berlaku pada tanggal mulai periode")
+			// BR50: a location with no SHIFT assignment gets a roster with no shift list. A shift entry answers
+			// NO_SHIFT_LIST; a work-mode entry and a day off still work.
+			versionID, err = "", nil
 		}
 		if err != nil {
 			return fmt.Errorf("find shift version: %w", err)

@@ -127,16 +127,17 @@ func (q *Queries) CloseOpenAssignment(ctx context.Context, arg CloseOpenAssignme
 
 const copyEntriesFromPrevious = `-- name: CopyEntriesFromPrevious :one
 WITH moved AS (
-  INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
-  SELECT $1::text, x.employee_id, x.work_date + $2::int, ns.id, $3::text,
-         x.is_day_off, now()
+  INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, period_no, shift_id, pattern_version_id, is_day_off,
+                                       work_mode, wfa_area_id, updated_at)
+  SELECT $1::text, x.employee_id, x.work_date + $2::int, x.period_no, ns.id,
+         NULLIF($3::text, ''), x.is_day_off, x.work_mode, x.wfa_area_id, now()
   FROM schedule_roster_entries x
   JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
   LEFT JOIN schedule_shifts os ON os.id = x.shift_id
   LEFT JOIN schedule_shifts ns ON ns.version_id = $3::text AND ns.code = os.code
   WHERE x.roster_id = $4::text
     AND x.work_date + $2::int BETWEEN $5::date AND $6::date
-    AND (x.is_day_off OR ns.id IS NOT NULL)
+    AND (x.is_day_off OR x.work_mode IS NOT NULL OR ns.id IS NOT NULL)
   RETURNING 1)
 SELECT count(*) FROM moved
 `
@@ -208,7 +209,7 @@ func (q *Queries) CountAssignments(ctx context.Context, arg CountAssignmentsPara
 }
 
 const countCopySkipped = `-- name: CountCopySkipped :one
-SELECT count(*) FILTER (WHERE e.status = 'ACTIVE' AND NOT x.is_day_off AND ns.id IS NULL) AS missing_shift,
+SELECT count(*) FILTER (WHERE e.status = 'ACTIVE' AND NOT x.is_day_off AND x.work_mode IS NULL AND ns.id IS NULL) AS missing_shift,
        count(*) FILTER (WHERE e.status <> 'ACTIVE') AS inactive
 FROM schedule_roster_entries x
 JOIN employees e ON e.id = x.employee_id
@@ -607,8 +608,10 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) er
 const insertRoster = `-- name: InsertRoster :one
 INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, pattern_type, created_by_account_id,
                               updated_by_account_id, updated_at)
-VALUES ($1::text, $2::date, $3::date, $4::text,
-        'SHIFT', $5::text, $5::text, now())
+VALUES ($1::text, $2::date, $3::date,
+        NULLIF($4::text, ''),
+        CASE WHEN $4::text <> '' THEN 'SHIFT'::schedule_pattern_type END,
+        $5::text, $5::text, now())
 RETURNING id
 `
 
@@ -620,6 +623,7 @@ type InsertRosterParams struct {
 	AccountID        string
 }
 
+// An empty pattern_version_id is a roster with no shift list (BR50): both version columns stay null.
 func (q *Queries) InsertRoster(ctx context.Context, arg InsertRosterParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertRoster,
 		arg.LocationID,
@@ -634,9 +638,13 @@ func (q *Queries) InsertRoster(ctx context.Context, arg InsertRosterParams) (str
 }
 
 const insertRosterEntries = `-- name: InsertRosterEntries :exec
-INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
+INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, period_no, shift_id, pattern_version_id, is_day_off,
+                                     work_mode, wfa_area_id, updated_at)
 SELECT $1::text, ($2::text[])[i], ($3::date[])[i],
-       NULLIF(($4::text[])[i], ''), $5::text, ($4::text[])[i] = '', now()
+       ($4::int[])[i], NULLIF(($5::text[])[i], ''),
+       NULLIF($6::text, ''),
+       (($5::text[])[i] = '' AND ($7::text[])[i] = ''),
+       NULLIF(($7::text[])[i], '')::schedule_work_mode, NULLIF(($8::text[])[i], ''), now()
 FROM generate_series(1, cardinality($2::text[])) AS i
 `
 
@@ -644,8 +652,11 @@ type InsertRosterEntriesParams struct {
 	RosterID         string
 	EmployeeIds      []string
 	WorkDates        []pgtype.Date
+	PeriodNos        []int32
 	ShiftIds         []string
 	PatternVersionID string
+	WorkModes        []string
+	AreaIds          []string
 }
 
 // A batch insert of the whole save body (no query per row). An empty shift id is a day off.
@@ -654,8 +665,11 @@ func (q *Queries) InsertRosterEntries(ctx context.Context, arg InsertRosterEntri
 		arg.RosterID,
 		arg.EmployeeIds,
 		arg.WorkDates,
+		arg.PeriodNos,
 		arg.ShiftIds,
 		arg.PatternVersionID,
+		arg.WorkModes,
+		arg.AreaIds,
 	)
 	return err
 }
@@ -1256,7 +1270,8 @@ func (q *Queries) ListEntryEmployees(ctx context.Context, employeeIds []string) 
 }
 
 const listFindingRows = `-- name: ListFindingRows :many
-SELECT x.employee_id, x.work_date, x.is_day_off, COALESCE(s.start_time::text, '')::text AS start_time, COALESCE(s.end_time::text, '')::text AS end_time,
+SELECT x.employee_id, x.work_date, x.period_no::int AS period_no, COALESCE(x.work_mode::text, '')::text AS work_mode,
+       x.is_day_off, COALESCE(s.start_time::text, '')::text AS start_time, COALESCE(s.end_time::text, '')::text AS end_time,
        COALESCE(s.ends_next_day, false) AS ends_next_day, e.status::text AS employee_status,
        COALESCE(pl.location_id, '')::text AS placement_location_id, COALESCE(pl.time_zone, '')::text AS placement_zone
 FROM schedule_roster_entries x
@@ -1269,12 +1284,14 @@ LEFT JOIN LATERAL (
     ORDER BY ea.priority, ea.id
     LIMIT 1) pl ON true
 WHERE x.roster_id = $1::text
-ORDER BY x.employee_id, x.work_date
+ORDER BY x.employee_id, x.work_date, x.period_no
 `
 
 type ListFindingRowsRow struct {
 	EmployeeID          string
 	WorkDate            pgtype.Date
+	PeriodNo            int32
+	WorkMode            string
 	IsDayOff            bool
 	StartTime           string
 	EndTime             string
@@ -1298,6 +1315,8 @@ func (q *Queries) ListFindingRows(ctx context.Context, rosterID string) ([]ListF
 		if err := rows.Scan(
 			&i.EmployeeID,
 			&i.WorkDate,
+			&i.PeriodNo,
+			&i.WorkMode,
 			&i.IsDayOff,
 			&i.StartTime,
 			&i.EndTime,
@@ -1511,18 +1530,25 @@ func (q *Queries) ListRosterCandidates(ctx context.Context, arg ListRosterCandid
 }
 
 const listRosterEntries = `-- name: ListRosterEntries :many
-SELECT e.employee_id, e.work_date, e.is_day_off, e.shift_id, s.code AS shift_code
-FROM schedule_roster_entries e LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+SELECT e.employee_id, e.work_date, e.period_no::int AS period_no, e.is_day_off, e.shift_id, s.code AS shift_code,
+       COALESCE(e.work_mode::text, '')::text AS work_mode, e.wfa_area_id, COALESCE(ai.name, '')::text AS wfa_area_name
+FROM schedule_roster_entries e
+LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+LEFT JOIN reference_list_items ai ON ai.id = e.wfa_area_id
 WHERE e.roster_id = $1::text
-ORDER BY e.work_date, e.employee_id
+ORDER BY e.work_date, e.employee_id, e.period_no
 `
 
 type ListRosterEntriesRow struct {
-	EmployeeID string
-	WorkDate   pgtype.Date
-	IsDayOff   bool
-	ShiftID    pgtype.Text
-	ShiftCode  pgtype.Text
+	EmployeeID  string
+	WorkDate    pgtype.Date
+	PeriodNo    int32
+	IsDayOff    bool
+	ShiftID     pgtype.Text
+	ShiftCode   pgtype.Text
+	WorkMode    string
+	WfaAreaID   pgtype.Text
+	WfaAreaName string
 }
 
 func (q *Queries) ListRosterEntries(ctx context.Context, rosterID string) ([]ListRosterEntriesRow, error) {
@@ -1537,9 +1563,13 @@ func (q *Queries) ListRosterEntries(ctx context.Context, rosterID string) ([]Lis
 		if err := rows.Scan(
 			&i.EmployeeID,
 			&i.WorkDate,
+			&i.PeriodNo,
 			&i.IsDayOff,
 			&i.ShiftID,
 			&i.ShiftCode,
+			&i.WorkMode,
+			&i.WfaAreaID,
+			&i.WfaAreaName,
 		); err != nil {
 			return nil, err
 		}
@@ -1732,6 +1762,36 @@ func (q *Queries) ListVersions(ctx context.Context, patternID string) ([]ListVer
 			&i.CancelReason,
 			&i.RowVersion,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWfaAreas = `-- name: ListWfaAreas :many
+SELECT id, active FROM reference_list_items WHERE kind = 'wfa_area' AND id = ANY($1::text[])
+`
+
+type ListWfaAreasRow struct {
+	ID     string
+	Active bool
+}
+
+// The Area WFA items that exist among the ids (BR49). An id of another list kind is not returned (AB21).
+func (q *Queries) ListWfaAreas(ctx context.Context, ids []string) ([]ListWfaAreasRow, error) {
+	rows, err := q.db.Query(ctx, listWfaAreas, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWfaAreasRow{}
+	for rows.Next() {
+		var i ListWfaAreasRow
+		if err := rows.Scan(&i.ID, &i.Active); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

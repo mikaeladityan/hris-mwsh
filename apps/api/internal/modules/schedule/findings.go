@@ -48,6 +48,13 @@ func (s *Service) ruleSettings(ctx context.Context, d store.DBTX, companyID, loc
 	for code, r := range rules {
 		out.enabled[contract.ScheduleRuleCode(code)] = r.Enabled
 	}
+	// A value stored before the UX delta holds five entries. A work-mode rule with no entry keeps its first value,
+	// which is "on" (BR51, BR59).
+	for _, code := range []contract.ScheduleRuleCode{contract.MODEONDAYOFF, contract.MODEARRANGEMENTMISMATCH, contract.EMPTYWORKMODE} {
+		if _, ok := rules[string(code)]; !ok {
+			out.enabled[code] = true
+		}
+	}
 	numbers := []struct {
 		key  platformsettings.Key
 		into *int
@@ -113,6 +120,11 @@ func (s *Service) findingsOf(ctx context.Context, d store.DBTX, head store.GetRo
 	for _, emp := range order {
 		out = append(out, employeeFindings(emp, byEmployee[emp], head, rules, periodStart)...)
 	}
+	modeFindings, err := s.workModeFindings(ctx, d, order, byEmployee, rules)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, modeFindings...)
 	if rules.enabled[contract.EMPTYSHIFT] {
 		cells, err := q.ListEmptyShiftCells(ctx, store.ListEmptyShiftCellsParams{
 			PeriodStart: head.PeriodStart, PeriodEnd: head.PeriodEnd, CompanyID: head.CompanyID, LocationID: head.LocationID, RosterID: head.ID,
@@ -123,6 +135,48 @@ func (s *Service) findingsOf(ctx context.Context, d store.DBTX, head store.GetRo
 		for _, c := range cells {
 			day := c.WorkDate.Time
 			out = append(out, finding(c.EmployeeID, contract.EMPTYSHIFT, contract.WARN, "Pegawai belum punya shift pada tanggal ini", &day, nil))
+		}
+	}
+	return out, nil
+}
+
+// workModeFindings applies the rules of BR51 to the work-mode entries: MODE_WITHOUT_HOURS (BLOCK, no switch) when the
+// pattern day has no period k for an entry of period k, MODE_ON_DAY_OFF and MODE_ARRANGEMENT_MISMATCH (WARN, each
+// with a switch). It reads the pattern day once for each employee and date. EMPTY_WORK_MODE needs the calendar of the
+// board and is not computed here (plan T59 open item).
+func (s *Service) workModeFindings(ctx context.Context, d store.DBTX, order []string, byEmployee map[string][]store.ListFindingRowsRow,
+	rules ruleSettings) ([]contract.ScheduleFinding, error) {
+	var out []contract.ScheduleFinding
+	for _, emp := range order {
+		infos := map[time.Time]plannedwork.PatternInfo{}
+		for _, r := range byEmployee[emp] {
+			if r.WorkMode == "" {
+				continue
+			}
+			day := r.WorkDate.Time
+			info, ok := infos[day]
+			if !ok {
+				var err error
+				if info, err = s.planned.PatternInfoOf(ctx, d, emp, day); err != nil {
+					return nil, fmt.Errorf("read pattern day: %w", err)
+				}
+				infos[day] = info
+			}
+			switch {
+			case info.DayOff:
+				if rules.enabled[contract.MODEONDAYOFF] {
+					out = append(out, finding(emp, contract.MODEONDAYOFF, contract.WARN, "Tempat kerja diisi pada hari libur pola kerja", &day, nil))
+				}
+				continue
+			case !info.Hours || int(r.PeriodNo) > info.Periods:
+				out = append(out, finding(emp, contract.MODEWITHOUTHOURS, contract.BLOCK, "Tempat kerja diisi pada tanggal yang tidak punya jam kerja", &day, nil))
+				continue
+			}
+			mismatch := (r.WorkMode == string(contract.WFA) && info.Arrangement == plannedwork.WorkModeWFO) ||
+				(r.WorkMode == string(contract.WFO) && info.Arrangement == plannedwork.WorkModeWFA)
+			if mismatch && rules.enabled[contract.MODEARRANGEMENTMISMATCH] {
+				out = append(out, finding(emp, contract.MODEARRANGEMENTMISMATCH, contract.WARN, "Tempat kerja berbeda dengan Mode Kerja pegawai", &day, nil))
+			}
 		}
 	}
 	return out, nil
@@ -142,6 +196,8 @@ func employeeFindings(emp string, rows []store.ListFindingRowsRow, head store.Ge
 	var windows []window
 	offDays := map[int]int{} // week index → explicit days off
 	weeks := map[int]bool{}
+	// The date rules fire once for a date, however many periods it holds (BR62).
+	dated := map[time.Time]bool{}
 	for _, r := range rows {
 		day := r.WorkDate.Time
 		dayIdx := int(day.Sub(periodStart).Hours() / hoursPerDay)
@@ -150,12 +206,17 @@ func employeeFindings(emp string, rows []store.ListFindingRowsRow, head store.Ge
 			week = dayIdx / rules.weekDays
 		}
 		weeks[week] = true
-		if r.EmployeeStatus != employeeStatusActive {
+		first := !dated[day]
+		dated[day] = true
+		if first && r.EmployeeStatus != employeeStatusActive {
 			out = append(out, finding(emp, contract.INACTIVEEMPLOYEE, contract.BLOCK, "Status pegawai tidak aktif pada tanggal ini", &day, nil))
 		}
-		if r.IsDayOff {
+		switch {
+		case r.IsDayOff:
 			offDays[week]++
-		} else {
+		case r.WorkMode != "":
+			// A work-mode entry has no shift window: its hours come from the pattern (BR46).
+		default:
 			start := dayIdx*minutesPerDay + minutesOf(r.StartTime)
 			end := dayIdx*minutesPerDay + minutesOf(r.EndTime)
 			if r.EndsNextDay {
@@ -163,10 +224,10 @@ func employeeFindings(emp string, rows []store.ListFindingRowsRow, head store.Ge
 			}
 			windows = append(windows, window{date: day, start: start, end: end})
 		}
-		if rules.enabled[contract.PLACEMENTMISMATCH] && r.PlacementLocationID != "" && r.PlacementLocationID != head.LocationID {
+		if first && rules.enabled[contract.PLACEMENTMISMATCH] && r.PlacementLocationID != "" && r.PlacementLocationID != head.LocationID {
 			out = append(out, finding(emp, contract.PLACEMENTMISMATCH, contract.WARN, "Penempatan pegawai ada di lokasi lain", &day, nil))
 		}
-		if rules.enabled[contract.TIMEZONE] && r.PlacementZone != "" && r.PlacementZone != head.TimeZone {
+		if first && rules.enabled[contract.TIMEZONE] && r.PlacementZone != "" && r.PlacementZone != head.TimeZone {
 			out = append(out, finding(emp, contract.TIMEZONE, contract.WARN, "Zona waktu lokasi penempatan berbeda dengan roster", &day, nil))
 		}
 	}
@@ -178,7 +239,9 @@ func employeeFindings(emp string, rows []store.ListFindingRowsRow, head store.Ge
 		switch {
 		case gap < 0:
 			out = append(out, finding(emp, contract.OVERLAP, contract.BLOCK, "Dua shift pegawai saling tumpang tindih", &day, nil))
-		case rules.enabled[contract.MINREST] && gap < rules.minRestMinutes:
+		case rules.enabled[contract.MINREST] && gap < rules.minRestMinutes && !cur.date.Equal(prev.date):
+			// MIN_REST is measured between dates: the last period of one date and the first of the next (BR62, AC150).
+			// The gap between two periods of one date is a split, not a rest.
 			out = append(out, finding(emp, contract.MINREST, contract.WARN,
 				fmt.Sprintf("Waktu istirahat antar shift %d jam, kurang dari batas", gap/60), &day, nil))
 		}

@@ -17,6 +17,7 @@ const (
 	keyPeriodDays    = "schedule.roster.period_days"
 	keyStartWeekday  = "schedule.roster.start_weekday"
 	keyConflictRules = "schedule.conflict.rules"
+	keyWorkModeMap   = "schedule.work_mode.by_arrangement"
 	keyRestHours     = "schedule.rest.min_hours_between_shifts"
 	keyRestWindow    = "schedule.rest.weekly_window_days"
 	keyRestDaysOff   = "schedule.rest.weekly_days_off"
@@ -26,12 +27,12 @@ const (
 // changeFrom when it is not empty (AC31).
 func (e *env) rosterSettings(changeFrom string) {
 	e.t.Helper()
-	keys := []string{keyPeriodDays, keyStartWeekday, keyConflictRules, keyRestHours, keyRestWindow, keyRestDaysOff}
+	keys := []string{keyPeriodDays, keyStartWeekday, keyConflictRules, keyRestHours, keyRestWindow, keyRestDaysOff, keyWorkModeMap}
 	e.exec(`DELETE FROM settings_parameter_versions WHERE parameter_key = ANY($1::text[])`, keys)
 	e.exec(`DELETE FROM settings_parameters WHERE key = ANY($1::text[])`, keys)
 	for _, k := range keys {
 		valueType := "integer"
-		if k == keyConflictRules {
+		if k == keyConflictRules || k == keyWorkModeMap {
 			valueType = "object"
 		}
 		e.exec(`INSERT INTO settings_parameters (key, owner_module, name, value_type, value_schema, scope_levels, updated_at)
@@ -46,6 +47,7 @@ func (e *env) rosterSettings(changeFrom string) {
 			VALUES ($1, 'global', $2::jsonb, $3::date, $4::date, now())`, key, value, from, end)
 	}
 	version(keyStartWeekday, "1", "2020-01-01", "")
+	version(keyWorkModeMap, "{}", "2020-01-01", "")
 	version(keyRestHours, "11", "2020-01-01", "")
 	version(keyRestWindow, "7", "2020-01-01", "")
 	version(keyRestDaysOff, "1", "2020-01-01", "")
@@ -174,17 +176,23 @@ func TestRosterPeriodFollowsSettings(t *testing.T) {
 	}
 }
 
-// BR11: the first day must be the start weekday of Settings; a location with no SHIFT assignment answers 422.
+// BR11: the first day must be the start weekday of Settings. BR50: a location with no SHIFT assignment gets a roster
+// with no shift list (both version columns null); it is no longer a 422.
 func TestCreateRosterValidation(t *testing.T) {
 	e := newEnv(t)
 	e.rosterSettings("")
-	_, err := e.createRoster(e.ctx, e.location, "2027-03-08", false)
-	wantErr(t, err, 422, "VALIDATION_ERROR")
+	id, err := e.createRoster(e.ctx, e.location, "2027-03-08", false)
+	if err != nil {
+		t.Fatalf("roster with no shift list: %v", err)
+	}
+	if n := e.count(`SELECT count(*) FROM schedule_rosters WHERE id = '` + id + `' AND pattern_version_id IS NULL AND pattern_type IS NULL`); n != 1 {
+		t.Fatalf("a roster with no shift list must keep both version columns null, rows = %d", n)
+	}
 	e.shiftPatternFor(e.location, "Toko", shift("I", "07:00", "15:00"))
-	_, err = e.createRoster(e.ctx, e.location, "2027-03-09", false)
+	_, err = e.createRoster(e.ctx, e.location, "2027-03-16", false)
 	wantErr(t, err, 422, "VALIDATION_ERROR")
-	if n := e.count(`SELECT count(*) FROM schedule_rosters`); n != 0 {
-		t.Fatalf("rosters = %d, want 0", n)
+	if n := e.count(`SELECT count(*) FROM schedule_rosters`); n != 1 {
+		t.Fatalf("rosters = %d, want 1", n)
 	}
 }
 

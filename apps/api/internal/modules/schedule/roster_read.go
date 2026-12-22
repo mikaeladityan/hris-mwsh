@@ -84,9 +84,17 @@ func (s *Service) fillRoster(ctx context.Context, q *store.Queries, head store.G
 	}
 	out.Entries = make([]contract.ScheduleEntry, 0, len(entries))
 	for _, e := range entries {
-		item := contract.ScheduleEntry{EmployeeId: e.EmployeeID, WorkDate: openapi_types.Date{Time: e.WorkDate.Time}, IsDayOff: e.IsDayOff}
+		item := contract.ScheduleEntry{
+			EmployeeId: e.EmployeeID, WorkDate: openapi_types.Date{Time: e.WorkDate.Time}, IsDayOff: e.IsDayOff, PeriodNo: ptr(int(e.PeriodNo)),
+		}
 		if e.ShiftID.Valid {
 			item.ShiftId, item.ShiftCode = ptr(e.ShiftID.String), ptr(e.ShiftCode.String)
+		}
+		if e.WorkMode != "" {
+			item.WorkMode = ptr(contract.ScheduleWorkMode(e.WorkMode))
+		}
+		if e.WfaAreaID.Valid {
+			item.WfaAreaId, item.WfaAreaName = ptr(e.WfaAreaID.String), ptr(e.WfaAreaName)
 		}
 		out.Entries = append(out.Entries, item)
 	}

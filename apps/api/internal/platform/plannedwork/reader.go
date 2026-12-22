@@ -193,6 +193,60 @@ func (r *Reader) resolvePattern(ctx context.Context, q *store.Queries, out Answe
 	return patternDay{base: out, periods: rows, dayOff: rows[0].IsDayOff}, nil
 }
 
+// PatternInfo is what the pattern of an employee says about one date, with no roster entry read (BR46, BR51). The
+// roster findings use it to judge a work-mode entry of a DRAFT roster, which the reader does not read yet.
+type PatternInfo struct {
+	// Hours is true when a FIXED or FLEXIBLE pattern day with at least one working period answered.
+	Hours bool
+	// DayOff is true when that pattern day is a day off.
+	DayOff bool
+	// Periods is the number of working periods of the pattern day (BR62).
+	Periods int
+	// Arrangement is the work place that the Mode Kerja item maps to (ALWAYS_WFO or ALWAYS_WFA), and Scheduled is
+	// true when the item maps to SCHEDULED (BR48).
+	Arrangement WorkMode
+	Scheduled   bool
+}
+
+// PatternInfoOf reads the pattern day and the arrangement mapping of an employee on a date. It reads only. A
+// date with no assignment, no version, or a SHIFT pattern answers Hours false.
+func (r *Reader) PatternInfoOf(ctx context.Context, d DBTX, employeeID string, workDate time.Time) (PatternInfo, error) {
+	day := dateOf(workDate)
+	where, found, err := r.placements.EffectivePlacement(ctx, d, employeeID, day)
+	if err != nil {
+		return PatternInfo{}, fmt.Errorf("plannedwork: %w", err)
+	}
+	if !found {
+		return PatternInfo{}, ErrEmployeeNotFound
+	}
+	q := store.New(d)
+	subject := settings.Subject{
+		EmployeeID: employeeID, CompanyID: where.CompanyID, LocationID: where.LocationID, DivisionID: where.DivisionID,
+		PositionID: where.PositionID, EmployeeTypeID: where.EmployeeTypeID,
+	}
+	var out PatternInfo
+	_, mode, _, scheduled, err := r.arrangementOf(ctx, d, q, where, subject, day)
+	if err != nil {
+		return PatternInfo{}, err
+	}
+	out.Arrangement, out.Scheduled = mode, scheduled
+	pat, err := r.resolvePattern(ctx, q, Answer{WorkDate: day}, where, &calendarInput{subject: subject})
+	if err != nil {
+		return PatternInfo{}, err
+	}
+	if pat.terminal != nil {
+		return out, nil
+	}
+	out.DayOff = pat.dayOff
+	for _, p := range pat.periods {
+		if !p.IsDayOff {
+			out.Periods++
+		}
+	}
+	out.Hours = out.Periods > 0
+	return out, nil
+}
+
 // resolveBase answers from the roster entries or the pattern, before the calendar. It returns one answer for each
 // period of a planned date, or one answer for any other status. It fills the substitute hours and the entry flag
 // of in.
@@ -315,37 +369,46 @@ func (r *Reader) placeWork(ctx context.Context, d DBTX, q *store.Queries, where 
 // SCHEDULED, an unknown word, and a code with no entry give no mode. A mapping key that names no item is never read.
 // With no item or no Settings reader the answer is empty and versionID is empty.
 func (r *Reader) arrangement(ctx context.Context, d DBTX, q *store.Queries, where settings.Placement, subject settings.Subject, day time.Time) (item string, mode WorkMode, versionID string, err error) {
+	item, mode, versionID, _, err = r.arrangementOf(ctx, d, q, where, subject, day)
+	return item, mode, versionID, err
+}
+
+// arrangementOf is arrangement with the SCHEDULED flag of the mapping (BR48, BR51).
+func (r *Reader) arrangementOf(ctx context.Context, d DBTX, q *store.Queries, where settings.Placement, subject settings.Subject, day time.Time) (item string, mode WorkMode, versionID string, scheduled bool, err error) {
 	if where.WorkArrangementID == "" || r.settings == nil {
-		return "", WorkModeNone, "", nil
+		return "", WorkModeNone, "", false, nil
 	}
 	code, err := q.GetWorkArrangementCode(ctx, where.WorkArrangementID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", WorkModeNone, "", nil
+		return "", WorkModeNone, "", false, nil
 	}
 	if err != nil {
-		return "", WorkModeNone, "", fmt.Errorf("plannedwork: read work arrangement: %w", err)
+		return "", WorkModeNone, "", false, fmt.Errorf("plannedwork: read work arrangement: %w", err)
 	}
 	got, err := r.settings.Resolve(ctx, d, KeyWorkModeByArrangement, subject, day)
 	if err != nil {
-		return "", WorkModeNone, "", fmt.Errorf("plannedwork: read %s: %w", KeyWorkModeByArrangement, err)
+		return "", WorkModeNone, "", false, fmt.Errorf("plannedwork: read %s: %w", KeyWorkModeByArrangement, err)
 	}
 	var mapping map[string]string
 	if err := json.Unmarshal(got.Value, &mapping); err != nil {
-		return "", WorkModeNone, "", fmt.Errorf("plannedwork: read %s: %w", KeyWorkModeByArrangement, err)
+		return "", WorkModeNone, "", false, fmt.Errorf("plannedwork: read %s: %w", KeyWorkModeByArrangement, err)
 	}
 	switch mapping[code] {
 	case arrangementAlwaysWFO:
 		mode = WorkModeWFO
 	case arrangementAlwaysWFA:
 		mode = WorkModeWFA
+	case arrangementScheduled:
+		scheduled = true
 	}
-	return where.WorkArrangementID, mode, got.VersionID, nil
+	return where.WorkArrangementID, mode, got.VersionID, scheduled, nil
 }
 
 // The words of the mapping value (BR48). They are the schema enum of the Settings key, not business values.
 const (
 	arrangementAlwaysWFO = "ALWAYS_WFO"
 	arrangementAlwaysWFA = "ALWAYS_WFA"
+	arrangementScheduled = "SCHEDULED"
 )
 
 // zoneOf loads the zone of the work location (BR7). With no location it returns UTC and an empty name: the
