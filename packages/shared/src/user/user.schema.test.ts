@@ -67,7 +67,7 @@ describe("converters build the generated request of each operation", () => {
 
 test("toUserQuery maps the filter state to the generated query", () => {
   const filters = QueryUserSchema.parse({ search: "ana", status: "ACTIVE", page: "2" });
-  expect(toUserQuery(filters)).toEqual({ search: "ana", role_id: undefined, status: "ACTIVE", page: 2, take: 25 });
+  expect(toUserQuery(filters)).toEqual({ search: "ana", role_id: undefined, status: "ACTIVE", without_company: undefined, page: 2, take: 25 });
 });
 
 test("without_company parses from the URL and reaches the generated query", () => {
