@@ -202,7 +202,7 @@ QA scope: black box AC1–AC12, white box BR1–BR11 (`docs/qa/README.md`).
 
 ## Ready
 
-Ready: pending (Ready stop asked 2026-12-22).
+Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7).
 
 ## Open questions
 
