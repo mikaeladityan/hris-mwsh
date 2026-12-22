@@ -17,6 +17,9 @@ The decisions of `frontend-design`, one line each, before any Elements table (L3
 | Pattern version add | Object page `/schedule/patterns/$id/versions/new` | Same reason; it copies the days of the current version |
 | Pattern detail | Object page, one layout (DS-F03): key facts (type, company, status, current version) and a list of versions | Few facts, many rows |
 | Assignment create | Side panel `Tambah Penetapan`, five fields, one group | DS-F04: 8 fields or fewer, no line items |
+| Assignment import | Object page `/schedule/assignments/import`, one wizard column: Unggah → Tinjau → Berjalan → Hasil. Entry: button `Impor CSV` (secondary) beside `Tambah Penetapan` on the list | A file upload with a preview is a page, not a panel (DS-F04). Parts come from `apps/web/src/components/import/` (A16) |
+| Import loader | While the job runs, `ImportProgress` shows a progress bar with the percent and the text "Impor sedang berjalan. Jangan tutup halaman ini." No other primary action | The user sees the process (user requirement 2026-12-23) |
+| Import result | Counts, then a table of skipped rows with the row number and a fixed message, then `Lihat Penetapan` (primary) | DS-M01; the page state is an `Alert` for `failed` |
 | Assignment end and cancel | `Dialog` with one date or one reason field | Decision with a small input (DS-F04) |
 | Roster list | List report, paged, URL filters (user Q9) | Grows with stores and weeks |
 | Roster create | Side panel `Buat Roster`: location, first day of the period, "salin dari minggu sebelumnya" | Three fields |
@@ -45,6 +48,8 @@ flowchart LR
   PD -->|"Batalkan Versi"| PC{{"Cancel version dialog"}}
   AL["/schedule/assignments"] -->|"Tambah Penetapan"| AP{{"Assignment panel"}}
   AL -->|"Akhiri / Batalkan"| AD{{"End or cancel dialog"}}
+  AL -->|"Impor CSV"| AI["/schedule/assignments/import"]
+  AI -->|"Lihat Penetapan"| AL
   RL["/schedule/rosters"] -->|"Buat Roster"| RP{{"Roster panel"}}
   RL -->|row| RB["/schedule/rosters/$id board"]
   RB -->|"Ajukan"| RS{{"Submit dialog"}}
@@ -83,6 +88,7 @@ Entry point of an employee: the login landing of BR26. An account without `emplo
 | `/schedule/patterns/$id/versions/new` | Tambah Versi | object page (create) | `schedule:manage` | planned |
 | `/schedule/patterns/$id/versions/$versionId/edit` | Ubah Versi (unbegun version, same form) | object page (edit) | `schedule:manage` | planned |
 | `/schedule/assignments` | Penetapan Pola (list and panel) | list report | `schedule:read` | planned |
+| `/schedule/assignments/import` | Impor Penetapan (wizard) | object page | `schedule:manage` | planned |
 | `/schedule/rosters` | Roster Toko (list and panel) | list report | `schedule:read` | planned |
 | `/schedule/rosters/$id` | Papan roster | object page | `schedule:read` | planned |
 | `/me/schedule` (employee shell) | Jadwal Saya | overview page | none (own rows) | planned |
@@ -169,7 +175,7 @@ Same form as `Tambah Pola` without name, company, and type. The days or shifts s
 
 ### Penetapan Pola `/schedule/assignments`
 
-Floorplan: list report. Primary action `Tambah Penetapan` beside the title (opens the panel).
+Floorplan: list report. Primary action `Tambah Penetapan` beside the title (opens the panel). `Impor CSV` is a secondary button beside it (`schedule:manage`, AC101).
 
 ```wireframe
 Sidebar @sidebar | Penetapan Pola @primary
@@ -186,6 +192,33 @@ Table @table
 | Target options | by level: companies, locations, reference list `employee_type` (existing lookups), divisions and positions (`organization` lookups), employees (`GET /api/app/schedule/lookups/employees?search`) | fill select or search combobox | active account; employees: `schedule:manage` | AC6, AC7 |
 | Row action `Akhiri` (menu) | `valid_until` | dialog → `POST /api/app/schedule/assignments/{id}/end` | `schedule:manage` | AC56 |
 | Row action `Batalkan` (menu, bottom) | reason | dialog → `POST /api/app/schedule/assignments/{id}/cancel` | `schedule:manage` | AC56 |
+
+### Impor Penetapan `/schedule/assignments/import`
+
+Floorplan: object page (wizard). Title "Impor Penetapan Pola". Entry: `Impor CSV` on `/schedule/assignments` (`schedule:manage`, shown by `<Can>`). The route guard uses `schedule:manage`. The page uses the shared parts `CsvUploadPanel`, `TemplateDownloadButton`, `ImportRowErrors`, and `ImportProgress` (names from the platform brief, A16).
+
+```wireframe
+Impor Penetapan Pola @primary
+Unduh Template @muted | Aturan: kolom wajib, maks. baris, maks. ukuran
+Pilih file CSV @table
+Tinjau: Total | Valid | Tidak valid @table
+Baris tidak valid: Baris | Pesan @table
+Batal @muted | Mulai Impor @primary
+```
+
+| Element | Data shown or sent | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| `Unduh Template` | file `template-penetapan-pola.csv` | `GET /api/app/schedule/assignments/import/template` | `schedule:manage` | AC86 |
+| Rules block | required headers (the header list of the contract), the row cap and the byte limit (from the preview answer or the Settings value), date format `YYYY-MM-DD`, meaning of `VALID_UNTIL` ("hari pertama pola tidak berlaku lagi; kosong = tanpa akhir"), the target key per level | – | `schedule:manage` | AC101 |
+| Upload control | one CSV file; a hidden file input opened by a `Button`; refusal text for a wrong type or size | BFF file route → `POST /api/app/schedule/assignments/import/preview` | `schedule:manage` | AC93, AC101 |
+| Preview counts | `total`, `valid`, `invalid` | read from the preview answer (reload: `GET .../preview/{import_id}`) | `schedule:manage` | AC87, AC101 |
+| Row error table | `row_number`, fixed message (rendered as text, never as markup or formula) | – | `schedule:manage` | AC88, AC89, AC91, AC92 |
+| `Mulai Impor` | `import_id` | `POST /api/app/schedule/assignments/import/execute`; disabled when `valid` is 0 and while the request is pending | `schedule:manage` | AC94, AC97, AC101 |
+| Progress loader | state, progress percent | polling `GET .../status/{import_id}`; stops on `completed`, `failed`, 401, 403, 429 | `schedule:manage` | AC102 |
+| Result | `total`, `created`, `closed`, `skipped`; skipped rows with number and message | – | `schedule:manage` | AC96, AC102 |
+| `Lihat Penetapan` | – | → `/schedule/assignments` (the list reloads once, FD05) | `schedule:read` | AC102 |
+
+States: loading (the upload shows a spinner and disables the control), error (`Alert` with the fixed message of the 400, 413, 404 case), empty (a file with only the header: "File tidak berisi baris data."), expired preview ("Pratinjau sudah kedaluwarsa. Unggah file lagi."), `failed` ("Impor gagal. Baris yang sudah masuk tetap tersimpan. Periksa hasilnya dan ulangi untuk baris yang tersisa."). An unsaved-changes guard is not needed: the wizard holds no form data.
 
 Existing lookups used: `GET /api/app/settings/lookups/companies`, `/locations`, `/reference-lists/{kind}`, and `GET /api/app/organization/lookups/divisions`, `/positions` (`routes.go` of `settings` and `organization`).
 
@@ -304,6 +337,7 @@ Roles come from [README → Actors](README.md#actors-and-permissions). A system 
 |---|---|---|---|---|---|---|
 | View patterns, assignments, rosters (`schedule:read`) | allow | allow | allow (depends on read) | allow | allow | deny |
 | Create or change pattern, version, assignment (`schedule:manage`) | allow | deny | deny | deny | deny | deny |
+| Import assignments from CSV: template, preview, execute, status (`schedule:manage`) | allow | deny | deny | deny | deny | deny |
 | Create roster, edit, copy, submit own location (`schedule:roster:manage`) | deny | deny | allow | deny | deny | deny |
 | Return or approve a roster (`schedule:roster:approve`) | deny | deny | deny | allow | deny | deny |
 | Lock, revise, correct a roster (`schedule:roster:lock`) | deny | deny | deny | deny | allow | deny |
@@ -329,6 +363,7 @@ An actor with `schedule:roster:manage` has `schedule:read` through the dependenc
 | `/schedule/assignments` | `page`, `search`, `pattern_id`, `target_level`, `status` | pager, search, selects | 1, empty, all, all, live and future |
 | `/schedule/rosters` | `page`, `location_id`, `status`, `period_from`, `period_to`, `company_id` | pager, selects, dates | 1, all, all, empty, empty, all |
 | `/schedule/rosters/$id` | `revision` | revision table | head revision |
+| `/schedule/assignments/import` | `import_id` (optional, after the preview, so a reload shows the same preview or status; a uuid, no personal data) | wizard | none |
 
 No personal data goes into a URL (FS11).
 
@@ -342,6 +377,7 @@ No personal data goes into a URL (FS11).
 | Entries save | `entries[]`, `row_version` | yes (BR32): a retry after a lost answer returns the stored result | 422 `DUPLICATE_ENTRY` → page `Alert`; 409 `STALE_VERSION` → page `Alert` "Roster berubah" with `Muat Ulang`; 409 `DOUBLE_ASSIGNMENT` → the cell |
 | Submit | `row_version`, `warn_reasons[]` | no (state guard answers 409 on a repeat) | 422 `BLOCK_FINDINGS` → findings panel; 422 reason → field |
 | Cancel and return | `reason` | no | 422 → field |
+| Assignment import | one `file` (BFF file route, no Zod form), then `import_id` | no: the job is unique by `import_id` (BR43) | 400 and 413 → `Alert` at the upload; 409 `IMPORT_RUNNING` → the progress view; rows → the row error table |
 | Correction | `employee_id`, `work_date`, `shift_code`, `reason` | yes | 422 `CORRECTION_WINDOW` → date |
 
 Write dialogs follow DS-M07 (uncertain outcome) for the forms with an idempotency key (FS12).

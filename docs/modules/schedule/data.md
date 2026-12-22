@@ -91,9 +91,20 @@ Order (CHANGED, review d3-F1): idempotency first, then the company lock, then th
 
 Every operation that writes entries, or reads entries or shifts to decide, takes the company lock first: entry save, bulk fill, roster create with `copy_previous`, submit, lock, revision, correction, and a version edit that touches a shift. A version edit takes the company lock of the pattern and no chain lock. The company lock already excludes every entry writer, because each of them takes it first, so no chain is relevant to the edit and no wait cycle is possible. A roster create without entries takes only the chain lock of its location and period.
 
+## CSV import of assignments (BR40–BR45)
+
+No new schedule table. The import writes only `schedule_assignments`; the exclusion constraint on `(company_id, target_key, period)` is the database backstop of the overlap rule, as for the manual create (BR3). A row of the import and a manual row differ in no column.
+
+The preview cache and the run record (state, progress, committed chunk offset, result, owner) belong to the shared platform (`platform/csvimport`) and its store choice (Redis with TTL, or a Postgres table, platform note N2). Schedule adds a table only if the platform design tells it to keep the result in Postgres (J10); the migration then goes with the contract task. Result retention is an open input from the platform.
+
+Lock and order: an import chunk takes no advisory lock beyond the one that the manual create takes. If the manual create takes none (the exclusion constraint decides, D03), the chunk maps a violation `23P01` to a skipped row: the chunk runs one bulk statement first; on `23P01` it replays the chunk row by row, each in a savepoint, and lists the failed rows. The replay is the exception path, not a loop of queries in the normal path (D09).
+
 ## Settings keys
 
-The keys are in [Settings delta: schedule](../settings/README.md#delta-schedule-parameters). A value is never in code (BR20).
+The import adds two keys: `schedule.import.max_rows` (first value 2000) and `schedule.import.max_file_bytes` (first value 1048576), registered in the Go catalog with the others (BR45).
+
+
+Other keys are in [Settings delta: schedule](../settings/README.md#delta-schedule-parameters). A value is never in code (BR20).
 
 ## Seed
 

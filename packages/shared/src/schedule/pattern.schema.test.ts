@@ -88,6 +88,28 @@ test("AC3: shift III 13:00 to 22:00 and shift N 22:00 to 06:00 that ends the nex
   expect(sameDay.success).toBe(false);
 });
 
+test("AC3: the pattern, version create, and version edit forms refuse a bad shift time at shifts.N.end_time", () => {
+  const good = { code: "III", name: "Shift III", start_time: "13:00", end_time: "22:00", ends_next_day: false, break_minutes: 60, break_paid: false };
+  const badNoFlag = { ...good, code: "N", start_time: "22:00", end_time: "06:00" };
+  const badFlag = { ...good, code: "X", ends_next_day: true };
+  const shifts = [good, badNoFlag];
+  const checks = [
+    RequestSchedulePatternCreateSchema.safeParse({ ...base, pattern_type: "SHIFT", shifts }),
+    SchedulePatternFormSchema.safeParse({ name: "S", company_id: company, pattern_type: "SHIFT", valid_from: "2027-03-15", shifts }),
+    ScheduleVersionFormSchema.safeParse({ pattern_type: "SHIFT", valid_from: "2027-03-15", shifts }),
+    RequestScheduleVersionUpdateSchema.safeParse({ pattern_type: "SHIFT", row_version: 1, valid_from: "2027-03-15", shifts }),
+  ];
+  for (const result of checks) {
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues.map((issue) => issue.path)).toEqual([["shifts", 1, "end_time"]]);
+  }
+  const flagged = ScheduleVersionFormSchema.safeParse({ pattern_type: "SHIFT", valid_from: "2027-03-15", shifts: [badFlag] });
+  expect(flagged.success).toBe(false);
+  if (!flagged.success) expect(flagged.error.issues[0]?.path).toEqual(["shifts", 0, "end_time"]);
+  const nextDay = { ...badNoFlag, ends_next_day: true };
+  expect(ScheduleVersionFormSchema.safeParse({ pattern_type: "SHIFT", valid_from: "2027-03-15", shifts: [good, nextDay] }).success).toBe(true);
+});
+
 test("a SHIFT pattern needs at least one shift and takes no substitute hours", () => {
   expect(RequestSchedulePatternCreateSchema.safeParse({ ...base, pattern_type: "SHIFT", shifts: [] }).success).toBe(false);
   const shift = { code: "I", name: "Shift I", start_time: "10:00", end_time: "19:00", ends_next_day: false, break_minutes: 60, break_paid: false };

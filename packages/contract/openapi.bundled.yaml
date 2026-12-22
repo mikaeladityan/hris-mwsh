@@ -9077,7 +9077,7 @@ components:
       properties:
         permissions:
           type: array
-          maxItems: 19
+          maxItems: 24
           items:
             type: string
             maxLength: 255
