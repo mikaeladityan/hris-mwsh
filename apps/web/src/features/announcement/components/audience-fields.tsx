@@ -167,10 +167,16 @@ function RecipientCount({ value, fixed }: { value: number; fixed: boolean }) {
   );
 }
 
+/**
+ * A GET server function puts its input in the request URL. 150 ids of 36 characters stay near 6 KB, under the common
+ * 8 KB limit. A longer list skips the helper: the picker already shows how many employees HR chose.
+ */
+export const COUNT_EMPLOYEE_IDS_MAX = 150;
+
 /** The helper read stays idle until the audience is complete: a filter or a listed employee exists. */
-function toCountQuery(values: Partial<AnnouncementFormValues>): QueryAnnouncementAudienceCountDTO | null {
+export function toCountQuery(values: Partial<AnnouncementFormValues>): QueryAnnouncementAudienceCountDTO | null {
   if (values.audience_mode === "employees") {
-    return values.employee_ids && values.employee_ids.length > 0
+    return values.employee_ids && values.employee_ids.length > 0 && values.employee_ids.length <= COUNT_EMPLOYEE_IDS_MAX
       ? { audience_mode: "employees", employee_ids: values.employee_ids }
       : null;
   }

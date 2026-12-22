@@ -54,6 +54,7 @@ vi.mock("@/features/organization/use.organization", () => ({
   usePositionLookup: () => ({ data: { items: [] }, isLoading: false }),
 }));
 
+import { COUNT_EMPLOYEE_IDS_MAX, toCountQuery } from "@/features/announcement/components/audience-fields";
 import { AnnouncementCreate } from "@/features/announcement/components/announcement-create";
 import { AnnouncementEdit } from "@/features/announcement/components/announcement-edit";
 import { AUDIENCE_OUT_OF_SCOPE_MESSAGE } from "@/features/announcement/announcement-form-errors";
@@ -246,6 +247,20 @@ describe("AnnouncementCreate", () => {
     const bold = screen.getByText("Halo");
     expect(bold.tagName).toBe("STRONG");
     expect(screen.getByRole("button", { name: /Tebal/ }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("toCountQuery (the helper read of the audience)", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`);
+
+  it("stays idle until the audience is complete", () => {
+    expect(toCountQuery({ audience_mode: "filters", company_ids: [] })).toBeNull();
+    expect(toCountQuery({ audience_mode: "employees", employee_ids: [] })).toBeNull();
+  });
+
+  it("sends the listed employees up to the URL budget of a GET server function, and skips a longer list", () => {
+    expect(toCountQuery({ audience_mode: "employees", employee_ids: ids(COUNT_EMPLOYEE_IDS_MAX) })).not.toBeNull();
+    expect(toCountQuery({ audience_mode: "employees", employee_ids: ids(COUNT_EMPLOYEE_IDS_MAX + 1) })).toBeNull();
   });
 });
 
