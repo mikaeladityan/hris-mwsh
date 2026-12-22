@@ -1089,6 +1089,18 @@ func (q *Queries) ResolveCalendarDays(ctx context.Context, arg ResolveCalendarDa
 	return items, nil
 }
 
+const takePrivacyNoticePublishLockShared = `-- name: TakePrivacyNoticePublishLockShared :exec
+SELECT pg_advisory_xact_lock_shared($1::int, 0)
+`
+
+// BR13: the acknowledgement takes the publish lock shared (namespace 7_308_005 of the registry; second key 0) before it
+// reads the current version. A publication holds it exclusive until it commits, so an acknowledgement never inserts
+// a row for a version that a publication in flight has just replaced.
+func (q *Queries) TakePrivacyNoticePublishLockShared(ctx context.Context, namespace int32) error {
+	_, err := q.db.Exec(ctx, takePrivacyNoticePublishLockShared, namespace)
+	return err
+}
+
 const upsertCatalogParameter = `-- name: UpsertCatalogParameter :exec
 INSERT INTO settings_parameters (key, owner_module, name, description, value_type, unit, value_schema, limits, sensitive, scope_levels, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6,

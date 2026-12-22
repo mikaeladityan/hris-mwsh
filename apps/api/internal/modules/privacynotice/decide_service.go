@@ -19,6 +19,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	platformnotice "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -209,6 +210,10 @@ func (s *Service) finishReject(ctx context.Context, tx pgx.Tx, q *store.Queries,
 // (J02, BR16), and tells the author (BR7, BR17). The title, the body, and the hash stay as the submit fixed them; a
 // database trigger refuses a later change.
 func (s *Service) finishPublish(ctx context.Context, tx pgx.Tx, q *store.Queries, v Version, vars map[string]string, today time.Time) error {
+	// BR13: an acknowledgement in flight waits for this commit and then sees the new current version.
+	if err := q.TakePublishLock(ctx, platformnotice.PublishLockNamespace); err != nil {
+		return fmt.Errorf("take publish lock: %w", err)
+	}
 	if _, err := q.PublishVersion(ctx, v.ID); err != nil {
 		if isNoRows(err) {
 			return stepNotCurrent()

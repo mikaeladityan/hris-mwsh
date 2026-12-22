@@ -276,6 +276,11 @@ RETURNING due_at;
 INSERT INTO privacy_notice_decisions (version_id, round, step_order, actor_account_id, decision, reason)
 VALUES (@version_id, @round, @step_order, @actor_account_id, @decision::privacy_notice_decision_kind, sqlc.narg(reason)::text);
 
+-- name: TakePublishLock :exec
+-- BR13: the final approval takes the publish lock exclusive (namespace 7_308_005 of the registry; second key 0) before
+-- it publishes, and holds it until the commit. An acknowledgement takes it shared, so the two are ordered.
+SELECT pg_advisory_xact_lock(@namespace::int, 0);
+
 -- name: PublishVersion :one
 -- BR7: the final approval. It matches only an IN_REVIEW version, so a second publish matches no row.
 UPDATE privacy_notice_versions

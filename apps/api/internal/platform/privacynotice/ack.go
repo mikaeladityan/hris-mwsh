@@ -16,6 +16,11 @@ import (
 // acknowledgement of that version) and the acknowledgement itself (BR12 to BR14). The `me` handler only calls it
 // (A02, A08).
 
+// PublishLockNamespace is the advisory lock namespace of the publish lock (registry: backend-database →
+// queries.md → Lock namespace registry; second key 0). A publication takes it exclusive and an acknowledgement
+// takes it shared, both until the end of their transaction (BR13, D14).
+const PublishLockNamespace int32 = 7_308_005
+
 // Employee is the employee of an account.
 type Employee struct {
 	ID     string
@@ -106,7 +111,7 @@ func (r *Reader) Page(ctx context.Context, db store.DBTX, employeeID string, bus
 //  3. Insert with ON CONFLICT DO NOTHING. A new row is created true; a parallel request that won the unique key
 //     gives its row, created false (D14).
 //
-// db may be a pool or the caller's transaction. The caller writes the activity log in the same transaction when
+// db should be the caller's transaction: the publish lock of step 2 holds only inside one. The caller writes the activity log in the same transaction when
 // created is true (BR19).
 func (r *Reader) Acknowledge(ctx context.Context, db store.DBTX, employeeID, accountID, versionID, contentHash string,
 	businessDate time.Time) (ack Ack, created bool, err error) {
@@ -119,6 +124,11 @@ func (r *Reader) Acknowledge(ctx context.Context, db store.DBTX, employeeID, acc
 		return Ack{}, false, fmt.Errorf("privacynotice: read acknowledgement: %w", err)
 	}
 
+	// BR13: wait for a publication in flight, so the check below sees its version. The lock lasts until the end of
+	// the transaction; a pool as db gives no protection, so the caller passes a transaction.
+	if err := q.TakePrivacyNoticePublishLockShared(ctx, PublishLockNamespace); err != nil {
+		return Ack{}, false, fmt.Errorf("privacynotice: take publish lock: %w", err)
+	}
 	current, err := r.current(ctx, db, employeeID, businessDate)
 	if err != nil {
 		return Ack{}, false, err

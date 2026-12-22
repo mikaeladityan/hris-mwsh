@@ -301,6 +301,12 @@ SELECT req.id AS version_id, req.published_on,
        ) AS has_any_ack
 FROM req;
 
+-- name: TakePrivacyNoticePublishLockShared :exec
+-- BR13: the acknowledgement takes the publish lock shared (namespace 7_308_005 of the registry; second key 0) before it
+-- reads the current version. A publication holds it exclusive until it commits, so an acknowledgement never inserts
+-- a row for a version that a publication in flight has just replaced.
+SELECT pg_advisory_xact_lock_shared(@namespace::int, 0);
+
 -- name: GetPrivacyNoticeEmployeeOfAccount :one
 -- The employee of the token account (privacy-notice BR12). A cancelled employee has no account (the check
 -- `employees_account_required_check`), so the filter only keeps the live row.

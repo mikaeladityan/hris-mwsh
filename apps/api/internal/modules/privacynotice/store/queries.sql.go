@@ -1293,6 +1293,17 @@ func (q *Queries) TakeCounterLock(ctx context.Context, namespace int32) error {
 	return err
 }
 
+const takePublishLock = `-- name: TakePublishLock :exec
+SELECT pg_advisory_xact_lock($1::int, 0)
+`
+
+// BR13: the final approval takes the publish lock exclusive (namespace 7_308_005 of the registry; second key 0) before
+// it publishes, and holds it until the commit. An acknowledgement takes it shared, so the two are ordered.
+func (q *Queries) TakePublishLock(ctx context.Context, namespace int32) error {
+	_, err := q.db.Exec(ctx, takePublishLock, namespace)
+	return err
+}
+
 const takeRequestLock = `-- name: TakeRequestLock :exec
 SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))
 `

@@ -7,6 +7,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/privacynotice"
@@ -240,5 +243,62 @@ func TestParallelAcknowledgementsGiveOneRow_AB9(t *testing.T) {
 	}
 	if news != 1 || e.ackRows(employee) != 1 {
 		t.Fatalf("created = %d, rows = %d; want one of each", news, e.ackRows(employee))
+	}
+}
+
+// BR13, D03, D14 (review qc07-F1): a publication in flight holds the publish lock (7_308_005, exclusive) until it
+// commits. The acknowledgement takes the same lock shared before it reads the current version, so it waits, then
+// sees the new version and answers not current. Without the lock it would insert a row for the older version after
+// the newer one was published.
+func TestAcknowledgeWaitsForAPublicationInFlight_BR13(t *testing.T) {
+	e := newEnv(t)
+	v3 := e.publish(version{no: 3, material: true, publishedAt: "2027-02-01T09:00:00+07:00", companies: []string{e.companyA}})
+	employee := e.employee(e.companyA, e.locA, e.typeFT)
+	account := text(t, e.pool, `SELECT account_id FROM employees WHERE id = $1`, employee)
+	ctx := context.Background()
+
+	publication, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = publication.Rollback(ctx) }()
+	if _, err := publication.Exec(ctx, `SELECT pg_advisory_xact_lock($1::int, 0)`, int32(privacynotice.PublishLockNamespace)); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		created bool
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		var res result
+		res.err = db.InTx(ctx, e.pool, func(tx pgx.Tx) error {
+			var err error
+			_, res.created, err = e.reader.Acknowledge(ctx, tx, employee, account, v3, hashOfNo(3), day("2027-03-02"))
+			return err
+		})
+		done <- res
+	}()
+
+	select {
+	case res := <-done:
+		t.Fatalf("the acknowledgement finished (created %v, err %v) while a publication held the lock", res.created, res.err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	v4 := e.publish(version{no: 4, material: true, publishedAt: "2027-03-01T09:00:00+07:00", companies: []string{e.companyA}})
+	if err := publication.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case res := <-done:
+		wantNotCurrent(t, res.err, v4)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the acknowledgement did not finish after the publication committed")
+	}
+	if n := e.ackRows(employee); n != 0 {
+		t.Fatalf("acknowledgement rows = %d, want 0", n)
 	}
 }
