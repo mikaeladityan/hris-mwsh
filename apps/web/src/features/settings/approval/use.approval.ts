@@ -10,7 +10,7 @@ import type {
 import { notificationAtom } from "@/shared/store";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import type { SettingsFeedFilters } from "../settings-feed";
-import { SETTINGS_KEYS, useSettingsCommandKey } from "../settings-keys";
+import { SETTINGS_KEYS, useSettingsCommandKey, useSettingsScope } from "../settings-keys";
 import { approvalQueries } from "./approval.queries";
 import * as approvalService from "./approval.service";
 
@@ -26,18 +26,18 @@ const APPROVE_DEPENDENTS = [
 
 // ── READ ──────────────────────────────────────────────────────────────────────
 export function useApprovalList(filters: SettingsFeedFilters<QuerySettingsChangeDTO>, enabled = true) {
-    const options = approvalQueries.list(filters);
+    const options = approvalQueries.list(useSettingsScope(), filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
 export function useApprovalDetail(changeId: string | undefined, enabled = true) {
-    const options = approvalQueries.detail(changeId ?? "");
+    const options = approvalQueries.detail(useSettingsScope(), changeId ?? "");
     return useQuery({ ...options, queryFn: enabled && changeId ? options.queryFn : skipToken });
 }
 
 /** The count of one tab. Polls every 60 s while the screen is mounted. */
 export function useApprovalCount(filters: SettingsFeedFilters<QuerySettingsChangeDTO>, enabled = true) {
-    const options = approvalQueries.count(filters);
+    const options = approvalQueries.count(useSettingsScope(), filters);
     return useQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 

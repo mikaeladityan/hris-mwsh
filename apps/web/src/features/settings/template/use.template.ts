@@ -10,18 +10,18 @@ import type {
 import { notificationAtom } from "@/shared/store";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import type { SettingsFeedFilters } from "../settings-feed";
-import { SETTINGS_KEYS, useSettingsCommandKey } from "../settings-keys";
+import { SETTINGS_KEYS, useSettingsCommandKey, useSettingsScope } from "../settings-keys";
 import { templateQueries } from "./template.queries";
 import * as templateService from "./template.service";
 
 // ── READ ──────────────────────────────────────────────────────────────────────
 export function useTemplateList(filters: SettingsFeedFilters<QuerySettingsTemplateDTO>, enabled = true) {
-    const options = templateQueries.list(filters);
+    const options = templateQueries.list(useSettingsScope(), filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
 export function useTemplateDetail(key: string | undefined, enabled = true) {
-    const options = templateQueries.detail(key ?? "");
+    const options = templateQueries.detail(useSettingsScope(), key ?? "");
     return useQuery({ ...options, queryFn: enabled && key ? options.queryFn : skipToken });
 }
 
@@ -30,7 +30,7 @@ export function useTemplateVersions(
     filters: SettingsFeedFilters<QuerySettingsTemplateVersionDTO> = {},
     enabled = true,
 ) {
-    const options = templateQueries.versions(key, filters);
+    const options = templateQueries.versions(useSettingsScope(), key, filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 

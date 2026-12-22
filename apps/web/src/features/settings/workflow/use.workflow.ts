@@ -10,18 +10,18 @@ import type {
 import { notificationAtom } from "@/shared/store";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import type { SettingsFeedFilters } from "../settings-feed";
-import { SETTINGS_KEYS, useSettingsCommandKey } from "../settings-keys";
+import { SETTINGS_KEYS, useSettingsCommandKey, useSettingsScope } from "../settings-keys";
 import { workflowQueries } from "./workflow.queries";
 import * as workflowService from "./workflow.service";
 
 // ── READ ──────────────────────────────────────────────────────────────────────
 export function useWorkflowList(filters: SettingsFeedFilters<QuerySettingsWorkflowDTO>, enabled = true) {
-    const options = workflowQueries.list(filters);
+    const options = workflowQueries.list(useSettingsScope(), filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
 export function useWorkflowDetail(key: string | undefined, enabled = true) {
-    const options = workflowQueries.detail(key ?? "");
+    const options = workflowQueries.detail(useSettingsScope(), key ?? "");
     return useQuery({ ...options, queryFn: enabled && key ? options.queryFn : skipToken });
 }
 
@@ -30,12 +30,12 @@ export function useWorkflowVersions(
     filters: SettingsFeedFilters<QuerySettingsWorkflowVersionDTO>,
     enabled = true,
 ) {
-    const options = workflowQueries.versions(key, filters);
+    const options = workflowQueries.versions(useSettingsScope(), key, filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
 export function useWorkflowVersionDetail(key: string, versionId: string | undefined, enabled = true) {
-    const options = workflowQueries.versionDetail(key, versionId ?? "");
+    const options = workflowQueries.versionDetail(useSettingsScope(), key, versionId ?? "");
     return useQuery({ ...options, queryFn: enabled && versionId ? options.queryFn : skipToken });
 }
 

@@ -18,7 +18,7 @@ import type {
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import type { SettingsFeedFilters } from "../settings-feed";
-import { MASTER_DATA_DEPENDENTS, useSettingsCommandKey } from "../settings-keys";
+import { MASTER_DATA_DEPENDENTS, useSettingsCommandKey, useSettingsScope } from "../settings-keys";
 import { inUseMessage, referenceObject, savedMessage } from "./master-data.labels";
 import { masterDataQueries } from "./master-data.queries";
 import * as masterDataService from "./master-data.service";
@@ -27,12 +27,12 @@ type WithoutKey<T> = Omit<T, "idempotency_key">;
 
 // ── READ ──────────────────────────────────────────────────────────────────────
 export function useCompanyList(filters: SettingsFeedFilters<QuerySettingsCompanyDTO>, enabled = true) {
-    const options = masterDataQueries.companies(filters);
+    const options = masterDataQueries.companies(useSettingsScope(), filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
 export function useLocationList(filters: SettingsFeedFilters<QuerySettingsLocationDTO>, enabled = true) {
-    const options = masterDataQueries.locations(filters);
+    const options = masterDataQueries.locations(useSettingsScope(), filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
@@ -41,7 +41,7 @@ export function useReferenceItemList(
     filters: SettingsFeedFilters<QuerySettingsReferenceItemDTO>,
     enabled = true,
 ) {
-    const options = masterDataQueries.items(kind, filters);
+    const options = masterDataQueries.items(useSettingsScope(), kind, filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 

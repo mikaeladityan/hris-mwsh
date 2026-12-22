@@ -14,7 +14,7 @@ import type {
 import { notificationAtom } from "@/shared/store";
 import { invalidateKeys } from "@/features/rbac/rbac-keys";
 import type { SettingsFeedFilters } from "../settings-feed";
-import { SETTINGS_KEYS, useSettingsCommandKey } from "../settings-keys";
+import { SETTINGS_KEYS, useSettingsCommandKey, useSettingsScope } from "../settings-keys";
 import { parameterQueries } from "./parameter.queries";
 import * as parameterService from "./parameter.service";
 
@@ -31,28 +31,28 @@ const VERSION_DEPENDENTS = [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval] as 
 // ── READ ──────────────────────────────────────────────────────────────────────
 // Every read takes `enabled` (the screen's permission check) and gates with `skipToken` (FD10).
 export function useParameterList(filters: SettingsFeedFilters<QuerySettingsParameterDTO>, enabled = true) {
-    const options = parameterQueries.list(filters);
+    const options = parameterQueries.list(useSettingsScope(), filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
 export function useParameterDetail(key: string | undefined, enabled = true) {
-    const options = parameterQueries.detail(key ?? "");
+    const options = parameterQueries.detail(useSettingsScope(), key ?? "");
     return useQuery({ ...options, queryFn: enabled && key ? options.queryFn : skipToken });
 }
 
 export function useParameterVersions(key: string, filters: SettingsFeedFilters<QuerySettingsVersionDTO>, enabled = true) {
-    const options = parameterQueries.versions(key, filters);
+    const options = parameterQueries.versions(useSettingsScope(), key, filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
 export function useParameterHistory(filters: SettingsFeedFilters<QuerySettingsHistoryDTO>, enabled = true) {
-    const options = parameterQueries.history(filters);
+    const options = parameterQueries.history(useSettingsScope(), filters);
     return useInfiniteQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
 /** The impact preview. A `null` query keeps it idle until the form holds a complete scope and date. */
 export function useParameterImpact(key: string, query: QuerySettingsImpactDTO | null) {
-    const options = parameterQueries.impact(key, query ?? { scope_level: "global", effective_from: "" });
+    const options = parameterQueries.impact(useSettingsScope(), key, query ?? { scope_level: "global", effective_from: "" });
     return useQuery({ ...options, queryFn: query ? options.queryFn : skipToken });
 }
 

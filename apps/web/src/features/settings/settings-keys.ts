@@ -1,3 +1,5 @@
+import { useAtomValue } from "jotai";
+import { currentUserAtom } from "@/features/auth/auth.store";
 import { useCommandKey } from "@/hooks/use-command-key";
 import { RBAC_KEYS } from "@/features/rbac/rbac-keys";
 
@@ -11,6 +13,14 @@ export const SETTINGS_KEYS = {
     lookup: ["settings.lookup"],
     scopeTarget: ["settings.scope-target"],
 } as const;
+
+/**
+ * The signed-in account id for the second part of every Settings query key. Settings data is company-scoped, so a
+ * later session in the same tab never reads rows that an earlier account loaded (FS02). Invalidation by root still works.
+ */
+export function useSettingsScope(): string {
+    return useAtomValue(currentUserAtom)?.id ?? "";
+}
 
 /** Page size of every Settings list (`ui.md` → List loading mode). */
 export const SETTINGS_LIST_TAKE = 50;
