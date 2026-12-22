@@ -136,9 +136,9 @@ The column `announcement_versions.body` holds Markdown text in a closed subset. 
 
 Grammar:
 - Block: paragraph (a blank line separates paragraphs; a single newline becomes a line break); bullet list (consecutive lines that start with "- "; one level).
-- Inline: bold `**text**` (not nested, not inside a link text); link `[text](target)` where `text` holds no `[` or `]` and `target` holds no space and no `)`.
+- Inline: bold `**text**` (not nested, not inside a link text); link `[text](target)` where `text` holds no `[` or `]`. The `target` is everything up to the first `)`. A target with a space is a link syntax with an invalid target (the next bullet) [changed 2026-12-23, review d5-F1: was "not a link"].
 - Everything else is literal text. The renderer builds React elements only for the five forms above: paragraph, line break, list with items, bold, anchor.
-- A valid target: starts with `https://`, has a non-empty host, is at most 2,048 characters [Kemungkinan Besar: the usual URL limit of browsers and sitemaps], and has no control character. The server answers 422 for any `[text](target)` whose target is not valid, and for image syntax `![text](target)`. The renderer makes an anchor only for a valid target and shows the raw text of any other `[text](target)`; so an old row can never produce an unsafe anchor.
+- A valid target: starts with `https://`, has a non-empty host, is at most 2,048 characters [Kemungkinan Besar: the usual URL limit of browsers and sitemaps], and has no space and no control character. The server answers 422 for any `[text](target)` whose target is not valid, and for image syntax `![text](target)`. The renderer makes an anchor only for a valid target and shows the raw text of any other `[text](target)`; so an old row can never produce an unsafe anchor.
 - The anchor has `rel="noopener noreferrer nofollow"` and `target="_blank"`.
 
 Test vectors (the server test and the renderer test both use the same list; each side copies it):
@@ -155,7 +155,7 @@ Test vectors (the server test and the renderer test both use the same list; each
 | V8 | `<b>x</b>` and `<img src=x onerror=alert(1)>` | accepted | literal text, no element |
 | V9 | `# judul` and `*miring*` | accepted | literal text |
 | V10 | a link target of 2,049 characters | 422 | literal text, no anchor |
-| V11 | `[a](https://x.id/a b)` | accepted (not a link: the target holds a space) | literal text, no anchor |
+| V11 | `[a](https://x.id/a b)` | 422 (the target holds a space) [changed 2026-12-23, review d5-F1: was accepted] | literal text, no anchor |
 
 The `title` is plain text and never parsed. The `content_hash` covers the raw Markdown text (BR1).
 
