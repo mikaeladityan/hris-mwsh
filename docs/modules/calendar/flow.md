@@ -147,9 +147,16 @@ A pending SYNC request is superseded on every successful run, so a date is in at
 
 The worker never writes an entry. Approval applies the items (F2).
 
+Notes from the build (T19 to T21):
+
+- A failed fetch or parse sets the run `FAILED` with a short code (`SOURCE_FETCH_FAILED`, `SOURCE_PARSE_FAILED`), and the job returns nil. It does not retry in a loop.
+- A failed promotion rolls back the transaction. The worker then sets the run `FAILED` with the code of the failure (`INVALID_SNAPSHOT`, `DAY_TYPE_MISSING`, `NO_APPROVAL_FLOW`, `TOO_MANY_ITEMS`, `RUN_NOT_ACTIVE`, or `INTERNAL`) in its own transaction.
+- The worker uses an insert-only job client. A SYNC request queues its escalation job in the same transaction as the request (J02).
+- The Monday cron uses the company time zone: `CRON_TZ=<zone> 0 3 * * 1`. The periodic job has a fixed ID and is unique by args and by a one-minute period.
+
 ## F5. Manual CSV upload
 
-The route checks size and type, then runs the checks of BR30 on all lines. It saves nothing on a bad file (422 with line numbers). A good file runs one transaction that is the same as the worker path of F4: the run of kind `CSV` set `SUCCEEDED`, the source days, the covered years (the years of the file), and per calendar that follows the source the supersede, the diff, and one new SYNC request. Nothing applies before approval (F2). The answer is 201 with the run id, the status, and the number of requests created. If the transaction fails, nothing is stored and the answer is 500. A run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` first. The upload makes no outbound call.
+The route checks size and type, then runs the checks of BR30 on all lines. It saves nothing on a bad file (422 with line numbers). A good file runs one transaction that is the same as the worker path of F4: the run of kind `CSV` set `SUCCEEDED`, the source days, the covered years (the years of the file), and per calendar that follows the source the supersede, the diff, and one new SYNC request. Nothing applies before approval (F2). The answer is 201 with the run id, the status, and the number of requests created. If a company that follows the source has no approval flow, nothing is stored and the answer is 422 `NO_APPROVAL_FLOW`. Any other failed transaction stores nothing and answers 500. A bad file lists at most 20 issues. A run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` first. The upload makes no outbound call.
 
 ## F6. Link a location
 

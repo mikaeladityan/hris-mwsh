@@ -145,7 +145,21 @@ Query: `year` (2000 to 2100). Row: `source_date`, `day_kind` (`NATIONAL_HOLIDAY`
 
 ### 18. `POST /source/csv`
 
-Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 on the whole file first. A bad file answers 422 with `errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path (flow F4): the run of kind `CSV` and its status SUCCEEDED, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference (BR34, BR37). It applies no entry: only the approval does (flow F2). The answer is 201 with `run_id`, `status` (`SUCCEEDED`), `rows_fetched`, `requests_created`, `skipped_overrides`, and `skipped_past`. If the transaction fails, nothing is stored, not even the run row, and the answer is 500 `INTERNAL_ERROR`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. The year coverage of a CSV is the set of years of its dates.
+Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 on the whole file first. A bad file answers 422 with `errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path (flow F4): the run of kind `CSV` and its status SUCCEEDED, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference (BR34, BR37). It applies no entry: only the approval does (flow F2). The answer is 201 with `run_id`, `status` (`SUCCEEDED`), `rows_fetched`, `requests_created`, `skipped_overrides`, and `skipped_past`. A company that follows the source and has no approval flow answers 422 `NO_APPROVAL_FLOW` and stores nothing. Any other failed transaction stores nothing, not even the run row, and answers 500 `INTERNAL_ERROR`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. The year coverage of a CSV is the set of years of its dates.
+
+### Notes on endpoints 14 to 18 (built in T19 to T21)
+
+These are accepted deviations and clarifications. The code is the source for the details.
+
+1. Failed-run codes. A promotion that fails stores a short code in the run row: `INVALID_SNAPSHOT`, `DAY_TYPE_MISSING`, `NO_APPROVAL_FLOW`, `TOO_MANY_ITEMS`, `RUN_NOT_ACTIVE`, or `INTERNAL`. A fetch or parse failure stores `SOURCE_FETCH_FAILED` or `SOURCE_PARSE_FAILED`. The status screen maps each code to a fixed Indonesian message. The run row never holds remote text.
+2. A failed fetch or parse sets the run `FAILED`, and the job returns nil. The job does not retry in a loop (J06). The next weekly run or a manual start tries again.
+3. A run ends `SKIPPED` when the kill switch is off or the source has no URL. The worker makes no outbound call then (BR24, BR29).
+4. `next_run_at` in endpoint 14 is null when the kill switch is off.
+5. The worker had no job client. `cmd/worker/jobs.go` builds an insert-only client, so a SYNC request can queue its escalation job in the same transaction (J02).
+6. The route of endpoint 16 allows 5 starts per account in 10 minutes (namespace `calendar-source-run`).
+7. The route of endpoint 18 needs the permission `calendar:manage`. It has no rate limiter: the body limit (64 KiB), the issue cap, and the single active run guard bound the cost.
+8. Platform change for endpoint 18. The Sanitize middleware now allows the content type `text/csv`, and the request validator reads a `text/csv` body as plain bytes (`PlainBodyDecoder`). Without both, a production upload answers 415, and the strict default decoder gives no line numbers.
+9. A bad file lists at most 20 issues (`line`, `code`). Codes: `FILE_TOO_LARGE`, `ENCODING`, `MALFORMED`, `HEADER`, `COLUMN_COUNT`, `DATE_INVALID`, `DATE_RANGE`, `KIND_INVALID`, `NAME_EMPTY`, `NAME_TOO_LONG`, `NAME_FORMULA` (a name that starts with `=`, `+`, `-`, or `@`, AB11), `NAME_CONTROL`, `DUPLICATE_DATE`, `TOO_MANY_DAYS`, `NO_ROWS`. A repeated date is an issue, so the snapshot has one row per date.
 
 ## Error codes
 
@@ -164,7 +178,7 @@ Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDA
 | 409 | `SYNC_RUNNING` | A run is `QUEUED` or `RUNNING`. |
 | 409 | `SYNC_DISABLED` | The kill switch is off. |
 | 409 | `IDEMPOTENCY_KEY_REUSED` | The key was used with another body. |
-| 422 | `NO_APPROVAL_FLOW` | The effective workflow has no step. |
+| 422 | `NO_APPROVAL_FLOW` | The effective workflow has no step. Also a CSV upload for a company with no flow. |
 | 413, 415 | – | The CSV is too large or not `text/csv`. |
 | 429 | `RATE_LIMITED` | The route limit (S15). |
 
