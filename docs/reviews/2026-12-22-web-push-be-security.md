@@ -10,7 +10,7 @@ The range covers the contract lock commits b0dc136 (migration 00005 and the cont
 
 Routes reviewed: 4 (`GET /api/app/me/push/config`, `PUT /api/app/me/push/subscriptions`, `GET` and `DELETE /api/app/me/push/subscriptions/{endpoint_hash}`). Workers reviewed: 2 (`notification_push_fanout`, `notification_push_send`).
 
-## Findings
+Findings: no 🔴; 🟡 1 address blocklist incomplete (client.go:49-51, S21), 🟡 2 `ListPushTargets` has no LIMIT (queries.sql:249, S22); four 🟢 notes. Details below.
 
 No 🔴 finding. Two 🟡 findings and four 🟢 notes stay open at this checkpoint. This launch fixes nothing (orchestrator O6).
 
@@ -115,11 +115,11 @@ The change adds no organization or tenant boundary.
 - API9 Inventory: not found: four routes in the spec and the route table (`check-parity --strict` exit 0); `api.md` lists them.
 - API10 Third-party APIs: not found: the push service answer is bounded (4 KiB, 10 s), parsed only for the status and `Retry-After`; a long `Retry-After` is cut by the deadline.
 
-## Remediation
+Remediation: not applied at this checkpoint.
 
 Not applied. This is the security checkpoint of the BE track (T17). The continuation launch applies the findings the orchestrator accepts, then updates this file.
 
-## Re-review
+Re-review: checkpoint run, no fix applied yet.
 
 Checkpoint run, no fix applied yet:
 - `go test -race -count=1` over `internal/platform/...`, `internal/modules/me/...`, `internal/modules/settings/...`, `internal/app/...`, `cmd/...`, `internal/archtest/...`, `internal/parity/...`: exit 0.
