@@ -19,8 +19,10 @@ import { ANNOUNCEMENT_KEY } from "./announcement.queries";
 import * as announcementService from "./announcement.service";
 
 // ── WRITE — create and edit a DRAFT ───────────────────────────────────────────
-// An answer with validation issues shows on the fields of the form (AC2, AC52); any other answer has no field,
-// so the hook toasts it (one channel, DS-M).
+// An answer with validation issues shows on the fields of the form (AC2, AC52). A 404 shows as a note on the audience
+// field with no detail (AC12: an out-of-scope company or employee answers like an unknown id). Any other answer has no
+// field, so the hook toasts it (one channel, DS-M).
+const shownOnField = (err: ApiClientError): boolean => err.status === 404 || hasFieldIssues(err);
 
 export function useFormAnnouncementCreate() {
   const setErr = useSetAtom(errorAtom);
@@ -33,7 +35,7 @@ export function useFormAnnouncementCreate() {
       qc.invalidateQueries({ queryKey: ANNOUNCEMENT_KEY, type: "all" });
     },
     onError: (err) => {
-      if (!hasFieldIssues(err)) setErr({ message: err.message });
+      if (!shownOnField(err)) setErr({ message: err.message });
     },
   });
 }
@@ -53,7 +55,7 @@ export function useFormAnnouncementUpdate() {
       qc.invalidateQueries({ queryKey: ANNOUNCEMENT_KEY, type: "all" });
     },
     onError: (err) => {
-      if (!hasFieldIssues(err)) setErr({ message: err.message });
+      if (!shownOnField(err)) setErr({ message: err.message });
     },
   });
 }

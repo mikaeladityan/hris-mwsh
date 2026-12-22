@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { RouterContext } from "@/app/__root";
-import { usePageTitle } from "@/components/providers/page-title";
+import { AnnouncementCreate } from "@/features/announcement/components/announcement-create";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 
@@ -10,8 +10,6 @@ export const Route = createFileRoute("/(application)/announcement/new")({
   component: AnnouncementCreateRoute,
 });
 
-// Shell only: the form component of T29 replaces this body.
 function AnnouncementCreateRoute() {
-  usePageTitle("Buat Pengumuman");
-  return null;
+  return <AnnouncementCreate />;
 }

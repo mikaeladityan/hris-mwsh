@@ -96,6 +96,20 @@ describe("useFormAnnouncementCreate and Update (AC1, AC2)", () => {
     expect(store.get(errorAtom).message).not.toBe("Validasi gagal");
   });
 
+  it("create and update keep a 404 for the audience field note and set no toast (AC12, AC46)", async () => {
+    vi.mocked(announcementService.create).mockRejectedValueOnce(new ApiClientError(404, "Tidak ditemukan", { code: "NOT_FOUND" }));
+    vi.mocked(announcementService.updateVersion).mockRejectedValueOnce(new ApiClientError(404, "Tidak ditemukan", { code: "NOT_FOUND" }));
+    const { wrapper, store } = makeWrapper([PERMISSIONS.announcement.manage]);
+    const create = renderHook(() => useFormAnnouncementCreate(), { wrapper });
+    const update = renderHook(() => useFormAnnouncementUpdate(), { wrapper });
+    await act(async () => {
+      await create.result.current.mutateAsync({ ...draft }).catch(() => undefined);
+      await update.result.current.mutateAsync({ id: ID, number: 1, body: { title: "x" } }).catch(() => undefined);
+    });
+    await waitFor(() => expect(create.result.current.error?.status).toBe(404));
+    expect(store.get(errorAtom).message).not.toBe("Tidak ditemukan");
+  });
+
   it("create toasts an error without field details", async () => {
     vi.mocked(announcementService.create).mockRejectedValueOnce(new ApiClientError(422, "Audiens terlalu besar", { code: "AUDIENCE_TOO_LARGE" }));
     const { wrapper, store } = makeWrapper([PERMISSIONS.announcement.manage]);

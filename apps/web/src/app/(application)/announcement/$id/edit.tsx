@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { RouterContext } from "@/app/__root";
-import { usePageTitle } from "@/components/providers/page-title";
+import { AnnouncementEdit } from "@/features/announcement/components/announcement-edit";
 import { announcementEditSearch } from "@/features/announcement/announcement.search";
 import { requirePermission } from "@/features/auth/require-permission";
 import { parseListSearch } from "@/lib/list-search";
@@ -13,8 +13,8 @@ export const Route = createFileRoute("/(application)/announcement/$id/edit")({
   component: AnnouncementEditRoute,
 });
 
-// Shell only: the form component of T29 replaces this body.
 function AnnouncementEditRoute() {
-  usePageTitle("Ubah Pengumuman");
-  return null;
+  const { id } = Route.useParams();
+  const { version } = Route.useSearch();
+  return <AnnouncementEdit id={id} version={version} />;
 }
