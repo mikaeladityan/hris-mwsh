@@ -87,6 +87,36 @@ SET cancelled_at = now(),
     updated_at = now()
 WHERE id = @id::text AND cancelled_at IS NULL;
 
+-- ── lookups of divisions and positions (BR24) ─────────────────────────────────
+
+-- name: LookupDivisions :many
+-- Every division. Only id, name, and active leave the query: no parent_id, no slug (BR24, AB7).
+-- A soft-deleted division is not active.
+SELECT id, name, (deleted_at IS NULL)::boolean AS active
+FROM divisions
+WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0
+ORDER BY lower(name) ASC, id ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountLookupDivisions :one
+SELECT count(*)::int AS total
+FROM divisions
+WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0;
+
+-- name: LookupPositions :many
+-- Every position. Only id, name, and active leave the query: no rank, no flags (BR24, AB7).
+-- A position has no soft delete, so it is always active.
+SELECT id, name, true::boolean AS active
+FROM positions
+WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0
+ORDER BY lower(name) ASC, id ASC
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountLookupPositions :one
+SELECT count(*)::int AS total
+FROM positions
+WHERE sqlc.narg(search)::text IS NULL OR strpos(lower(name), lower(sqlc.narg(search)::text)) > 0;
+
 -- ── contract types (BR16, BR24) ───────────────────────────────────────────────
 
 -- name: LookupContractTypes :many

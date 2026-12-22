@@ -34,4 +34,11 @@ func Register(mux *http.ServeMux, d deps.Deps, policy Policy) {
 	route("POST "+basePath+"/employees/{id}/contracts", h.createContract, manage)
 	route("POST "+basePath+"/contracts/{id}/cancel", h.cancelContract, manage)
 	registerContractTypeRoutes(mux, d, h)
+
+	// The two lookups of BR24 need an active session and no key (S01 exception, as the contract type lookup). Each
+	// pattern is a full literal, so the scanner of BSEC001 checks its chain.
+	mux.Handle("GET /api/app/organization/lookups/divisions", httpx.Chain(httpx.Handler(h.lookupDivisions),
+		d.Guard.Authenticate, d.Guard.RequireActive, d.Validate))
+	mux.Handle("GET /api/app/organization/lookups/positions", httpx.Chain(httpx.Handler(h.lookupPositions),
+		d.Guard.Authenticate, d.Guard.RequireActive, d.Validate))
 }

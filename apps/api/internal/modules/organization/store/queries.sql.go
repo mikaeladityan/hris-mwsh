@@ -104,6 +104,32 @@ func (q *Queries) CountLookupContractTypes(ctx context.Context, search pgtype.Te
 	return total, err
 }
 
+const countLookupDivisions = `-- name: CountLookupDivisions :one
+SELECT count(*)::int AS total
+FROM divisions
+WHERE $1::text IS NULL OR strpos(lower(name), lower($1::text)) > 0
+`
+
+func (q *Queries) CountLookupDivisions(ctx context.Context, search pgtype.Text) (int32, error) {
+	row := q.db.QueryRow(ctx, countLookupDivisions, search)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
+const countLookupPositions = `-- name: CountLookupPositions :one
+SELECT count(*)::int AS total
+FROM positions
+WHERE $1::text IS NULL OR strpos(lower(name), lower($1::text)) > 0
+`
+
+func (q *Queries) CountLookupPositions(ctx context.Context, search pgtype.Text) (int32, error) {
+	row := q.db.QueryRow(ctx, countLookupPositions, search)
+	var total int32
+	err := row.Scan(&total)
+	return total, err
+}
+
 const deleteContractType = `-- name: DeleteContractType :one
 DELETE FROM contract_types WHERE id = $1::text RETURNING name
 `
@@ -433,6 +459,92 @@ func (q *Queries) LookupContractTypes(ctx context.Context, arg LookupContractTyp
 			&i.DefaultMonths,
 			&i.Active,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupDivisions = `-- name: LookupDivisions :many
+
+SELECT id, name, (deleted_at IS NULL)::boolean AS active
+FROM divisions
+WHERE $1::text IS NULL OR strpos(lower(name), lower($1::text)) > 0
+ORDER BY lower(name) ASC, id ASC
+LIMIT $3::int OFFSET $2::int
+`
+
+type LookupDivisionsParams struct {
+	Search    pgtype.Text
+	RowOffset int32
+	RowLimit  int32
+}
+
+type LookupDivisionsRow struct {
+	ID     string
+	Name   string
+	Active bool
+}
+
+// ── lookups of divisions and positions (BR24) ─────────────────────────────────
+// Every division. Only id, name, and active leave the query: no parent_id, no slug (BR24, AB7).
+// A soft-deleted division is not active.
+func (q *Queries) LookupDivisions(ctx context.Context, arg LookupDivisionsParams) ([]LookupDivisionsRow, error) {
+	rows, err := q.db.Query(ctx, lookupDivisions, arg.Search, arg.RowOffset, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupDivisionsRow{}
+	for rows.Next() {
+		var i LookupDivisionsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Active); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookupPositions = `-- name: LookupPositions :many
+SELECT id, name, true::boolean AS active
+FROM positions
+WHERE $1::text IS NULL OR strpos(lower(name), lower($1::text)) > 0
+ORDER BY lower(name) ASC, id ASC
+LIMIT $3::int OFFSET $2::int
+`
+
+type LookupPositionsParams struct {
+	Search    pgtype.Text
+	RowOffset int32
+	RowLimit  int32
+}
+
+type LookupPositionsRow struct {
+	ID     string
+	Name   string
+	Active bool
+}
+
+// Every position. Only id, name, and active leave the query: no rank, no flags (BR24, AB7).
+// A position has no soft delete, so it is always active.
+func (q *Queries) LookupPositions(ctx context.Context, arg LookupPositionsParams) ([]LookupPositionsRow, error) {
+	rows, err := q.db.Query(ctx, lookupPositions, arg.Search, arg.RowOffset, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupPositionsRow{}
+	for rows.Next() {
+		var i LookupPositionsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Active); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
