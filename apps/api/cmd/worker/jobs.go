@@ -9,14 +9,18 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/push"
 )
 
 // buildJobs registers the worker of every job kind and returns the periodic jobs that insert them
 // (ADR 0034). A new module with a job adds its RegisterJobs call here.
-func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*river.Workers, []*river.PeriodicJob, error) {
+//
+// sender is the one Web Push sender of the process; nil means push is off and each send job cancels.
+func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger, sender push.Sender) (*river.Workers, []*river.PeriodicJob, error) {
 	workers := river.NewWorkers()
 
 	d := deps.Deps{Pool: pool, Config: cfg, Logger: logger, Now: time.Now}
@@ -26,6 +30,9 @@ func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*riv
 	}
 	settingsPeriodic, err := settings.RegisterJobs(workers, d)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := me.RegisterJobs(workers, d, sender); err != nil {
 		return nil, nil, err
 	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)

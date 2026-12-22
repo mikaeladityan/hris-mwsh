@@ -68,12 +68,14 @@ VALUES (sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(descripti
 -- session passes the target account id.
 SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id;
 
--- name: InsertNotification :exec
+-- name: InsertNotification :many
 -- BR25: one unread notification for each distinct account id (platform/notify). It runs in the caller's
--- transaction. The id and the slug are random; an unknown account fails on the foreign key.
+-- transaction. The id and the slug are random; an unknown account fails on the foreign key. The ids
+-- go to the push fan-out job (BR34).
 INSERT INTO notifications (id, slug, account_id, title, message, link)
 SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, sqlc.arg(title)::text, sqlc.arg(message)::text, sqlc.narg(link)::text
-FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a;
+FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a
+RETURNING id, account_id;
 
 -- name: ReadSettingsRevision :one
 -- ADR 0036 §4, D10: the one-row counter that every version write and every division tree change raises.
