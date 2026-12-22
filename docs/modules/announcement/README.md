@@ -1,6 +1,6 @@
 # Announcement
 
-Status: planned (discovery Ready 2026-12-23; design written 2026-12-23; no plan yet)
+Status: planned (docs/plans/2026-12-22-announcement.md; discovery Ready 2026-12-23; design APPROVED; plan approved 2026-12-23)
 Owner modules: backend `apps/api/internal/modules/announcement/` (HR routes) and `apps/api/internal/platform/announcementread/` (employee side, called by `apps/api/internal/modules/me/`), contract `packages/contract/openapi/paths/announcement.yaml` and `paths/me.yaml`, form schemas `packages/shared/src/announcement/`, frontend `apps/web/src/features/announcement/`
 Base path: `/api/app/announcement` (HR) and `/api/app/me/announcements` (employee)
 Plans: none yet

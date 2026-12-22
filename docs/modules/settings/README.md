@@ -436,7 +436,7 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 
 ## Delta: announcement parameters and templates
 
-Status: `planned`. Source: [`announcement`](../announcement/README.md) BR8, BR12, BR22, BR23, BR27 and [`announcement/data.md`](../announcement/data.md) → Settings parameters. Data only: no Settings code, table, endpoint, or screen changes. The announcement job registers these entries in the code catalog (BR2, BR35). The plan path is not yet written.
+Status: `planned`. Source: [`announcement`](../announcement/README.md) BR8, BR12, BR22, BR23, BR27 and [`announcement/data.md`](../announcement/data.md) → Settings parameters. Data only: no Settings code, table, endpoint, or screen changes. The announcement job registers these entries in the code catalog (BR2, BR35). Plan: [`docs/plans/2026-12-22-announcement.md`](../../plans/2026-12-22-announcement.md).
 
 | Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
 |---|---|---|---|---|---|---|---|
