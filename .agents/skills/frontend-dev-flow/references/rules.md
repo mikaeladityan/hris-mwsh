@@ -120,9 +120,9 @@ When a fix restores a removed section, remove or merge the section that replaced
 | FU05 | MUST make every interactive element keyboard-reachable with an accessible name. Icon buttons have `aria-label`. Dialogs and sheets have a title (`sr-only` allowed) (DS-A02–A05) | review |
 | FU06 | MUST NOT sort, filter, or paginate API page data in the browser. The API owns it through `sortBy`, `sortOrder`, `page`, `take`, and filters; the table writes URL changes | review |
 | FU07 | MUST map enum values to labels in `<feature>.labels.ts` typed `Record<XEnumDTO, ...>` with the shared enum type (`leave-type.labels.ts` in `frontend-ui/references/data-table.md`), so a new enum value fails `typecheck` | compiler |
-| FU08 | MUST write user-facing text in Indonesian. Identifiers stay English | review |
+| FU08 | MUST write user-facing text in Indonesian. Identifiers stay English. Use the glossary terms of `docs/DESIGN.md` (DS-W06–W11) | review |
 | FU09 | MUST set `meta.label` on a table column whose `header` is a renderer: a function, a helper call, or a spread that replaces `header`. An empty string `header` (action column) needs it too. Use the first line of the header text the table shows, dynamic parts included. The column settings panel shows it; without it the panel shows the raw column id (L100) | conventions (F008) |
-| FU10 | MUST follow the screen patterns in `docs/DESIGN.md` → Screen Patterns for a new screen and for the part a change touches: one floorplan, side panel or page by the side-panel test (DS-F04; a Dialog only for decisions and confirmations), at most one primary action, the message channel by situation, the standard action labels (DS-F01–F06, DS-G01–G06, DS-O01–O06, DS-B01–B05, DS-M01–M07, DS-W01–W05; `frontend-design`) | review |
+| FU10 | MUST follow the screen patterns in `docs/DESIGN.md` → Screen Patterns for a new screen and for the part a change touches: one floorplan, side panel or page by the side-panel test (DS-F04; a Dialog only for decisions and confirmations), at most one primary action, the message channel by situation, the standard action labels (DS-F01–F06, DS-G01–G06, DS-O01–O06, DS-B01–B05, DS-M01–M07, DS-W01–W11; `frontend-design`) | review |
 
 ## FS — Security
 
