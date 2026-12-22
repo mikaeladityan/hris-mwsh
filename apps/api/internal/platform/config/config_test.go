@@ -28,7 +28,7 @@ const goodImportKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 
 func setRequired(t *testing.T) {
 	t.Helper()
-	t.Setenv(importKeyVar, goodImportKey)
+	t.Setenv(importKeyVar, "") // optional: a test that needs the key sets it itself
 	t.Setenv("DATABASE_URL", "postgresql://u@localhost:5432/db")
 	t.Setenv("PASETO_LOCAL_KEY", goodKey)
 	t.Setenv("BFF_SECRET", goodBFFSecret)
@@ -63,13 +63,22 @@ func TestE_AC18_LoadAPIRefusesAnInvalidDefaultPassword(t *testing.T) {
 	}
 }
 
-// AC117 (BR55): the API and the worker refuse to start when the key of the credential file is empty, is not
-// base64, or does not decode to 32 bytes. The refusal names the variable and never holds the value.
-func TestAC117_LoadRefusesAnEmptyOrShortCredentialKey(t *testing.T) {
+// AC117 (BR55, ARC decision 2026-12-23): the key of the credential file is optional. An empty key starts the
+// process with the feature off (ImportCredentialKeyEnabled is false).
+func TestAC117_LoadStartsWithoutTheCredentialKey(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.Load()
+	if err != nil || cfg.ImportCredentialKeyEnabled() {
+		t.Fatalf("enabled = %v, err = %v; want a start with the feature off", cfg.ImportCredentialKeyEnabled(), err)
+	}
+}
+
+// AC117: a key that is set must be base64 of 32 bytes, or the process refuses to start. The refusal names the
+// variable and never holds the value.
+func TestAC117_LoadRefusesAnInvalidCredentialKey(t *testing.T) {
 	for _, tc := range []struct {
 		name, value string
 	}{
-		{"empty", ""},
 		{"not base64", "this is not base64 !!!"},
 		{"31 bytes", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHg=="},
 		{"short", "c2hvcnQ="},
@@ -82,7 +91,7 @@ func TestAC117_LoadRefusesAnEmptyOrShortCredentialKey(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), importKeyVar) {
 				t.Fatalf("err = %v, want a refusal that names %s", err, importKeyVar)
 			}
-			if tc.value != "" && strings.Contains(err.Error(), tc.value) {
+			if strings.Contains(err.Error(), tc.value) {
 				t.Fatalf("the refusal holds the value: %v", err)
 			}
 		})
@@ -92,9 +101,13 @@ func TestAC117_LoadRefusesAnEmptyOrShortCredentialKey(t *testing.T) {
 // AC117 positive control: a base64 key of 32 bytes loads and never reaches a log line (S03).
 func TestAC117_LoadAcceptsAValidCredentialKeyAndHidesIt(t *testing.T) {
 	setRequired(t)
+	t.Setenv(importKeyVar, goodImportKey)
 	cfg, err := config.Load()
-	if err != nil || cfg.ImportCredentialKey != goodImportKey {
+	if err != nil || cfg.ImportCredentialKey != goodImportKey || !cfg.ImportCredentialKeyEnabled() {
 		t.Fatalf("key = %q, err = %v", cfg.ImportCredentialKey, err)
+	}
+	if key, err := cfg.ImportCredentialKeyBytes(); err != nil || len(key) != 32 {
+		t.Fatalf("decoded key: %d bytes, err = %v; want 32", len(key), err)
 	}
 	if strings.Contains(cfg.String(), goodImportKey) {
 		t.Fatalf("the key reached the safe form: %s", cfg.String())
