@@ -64,7 +64,7 @@ act-as, else absent. The activity logger applies BR12 from this identity.
   where a request user exists.
   Login and logout have no act-as session and keep a bare email.
 - Queued work: the activity log clean job payload feeds the logger. `actorEmail` stays the request
-  user's email (the target in act-as). The payload adds an optional `actAsActorEmail` (the real actor). The worker builds
+  user's email (the target in act-as). That payload adds an optional `actAsActorEmail` (the real actor). The worker builds
   the audit identity from both. Other payloads with `actorEmail` set business fields only
   (`created_by`), so they need no change (plan, 2026-11-17 caller sweep).
 

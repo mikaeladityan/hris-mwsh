@@ -50,7 +50,7 @@ Notifikasi @title
 | Action | Signed-in account | Act-as session |
 |---|---|---|
 | See the bell, list, and count own notifications | allow | allow (the target's rows) |
-| Mark read own notification | allow | deny (403; the UI sends no request) |
+| Mark read own notification | allow | deny: the UI sends no request; the API answers 403 `ACT_AS_BLOCKED` |
 | Mark read another account's notification | deny (404) | deny |
 
 ## List loading mode (user decision, FD04)

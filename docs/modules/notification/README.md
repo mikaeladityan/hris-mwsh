@@ -37,7 +37,7 @@ Out of scope: mark all read, delete, settings per account, email or push, real-t
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR31 | A writer gives one unread notification to each distinct recipient account. It writes in its own transaction, so a rollback removes the notification. | ADR 0036 §5 | `platform/notify` | implemented |
+| BR31 | A writer gives one unread notification to each distinct recipient account. It writes in the transaction of the caller, so a rollback removes the notification. | ADR 0036 §5 | `platform/notify` | implemented |
 | BR32 | Every read and the mark read use only the rows of the token account. | S05, S09 | `me` service | implemented |
 
 ## Acceptance criteria

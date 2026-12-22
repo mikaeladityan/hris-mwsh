@@ -93,7 +93,7 @@ Out of scope:
 | AC2 | When the admin picks "Penuh", every key of the scope is selected; "Tidak ada" clears all. | logic test |
 | AC3 | Given a custom selection, the scope shows "Kustom". | logic test |
 | AC4 | When the admin selects `user:update`, the read key `user:read` is added and listed. | logic test |
-| AC5 | Removed 2026-11-22. | – |
+| AC5 | Removed 2026-11-22: the rule applied only to a removed module. | – |
 | AC6 | Every key in the dependency map exists in the registry, and the map has no cycle. | shared test |
 | AC7 | Every registry key appears exactly once in the level map; every non-default level has a reason; a scope without a "Lihat" key adds no read prerequisite. | shared test |
 | AC8 | Given the Division "Keuangan" under parent P, when an admin creates or renames a Division under P to "keuangan", then the API answers 409 "Nama divisi sudah digunakan di induk yang sama" and no row changes. | route test |
