@@ -244,82 +244,26 @@ func (q *Queries) ListActivityLogs(ctx context.Context, arg ListActivityLogsPara
 	return items, nil
 }
 
-const listActivityLogsScoped = `-- name: ListActivityLogsScoped :many
-SELECT p.id, p.email, p.activity, p.description, p.created_at, c.code AS company_code
-FROM (
-    SELECT m.id, m.email, m.activity, m.description, m.created_at, m.company_id
-    FROM unnest($1::text[]) AS cid(company_id)
-    CROSS JOIN LATERAL (
-        SELECT l.id, l.email, l.activity, l.description, l.created_at, l.company_id
-        FROM logging_activities l
-        WHERE l.company_id = cid.company_id
-          AND ($2::"LogActivities" IS NULL OR l.activity = $2::"LogActivities")
-          AND ($3::text IS NULL OR l.email ILIKE '%' || $3::text || '%' ESCAPE '\')
-          AND ($4::text IS NULL OR l.description ILIKE '%' || $4::text || '%' ESCAPE '\')
-          AND ($5::timestamp IS NULL OR l.created_at >= $5::timestamp)
-          AND ($6::timestamp IS NULL OR l.created_at < $6::timestamp)
-        ORDER BY l.created_at DESC, l.id DESC
-        LIMIT $7::int
-    ) AS m
-    ORDER BY m.created_at DESC, m.id DESC
-    LIMIT $9::int OFFSET $8::int
-) AS p
-LEFT JOIN companies c ON c.id = p.company_id
-ORDER BY p.created_at DESC, p.id DESC
+const listCompanyCodes = `-- name: ListCompanyCodes :many
+SELECT id, code FROM companies WHERE id = ANY($1::text[])
 `
 
-type ListActivityLogsScopedParams struct {
-	CompanyIds []string
-	Activity   NullLogActivities
-	Email      pgtype.Text
-	Search     pgtype.Text
-	DateFrom   pgtype.Timestamp
-	DateTo     pgtype.Timestamp
-	RowWindow  int32
-	Skip       int32
-	Take       int32
+type ListCompanyCodesRow struct {
+	ID   string
+	Code string
 }
 
-type ListActivityLogsScopedRow struct {
-	ID          int32
-	Email       string
-	Activity    LogActivities
-	Description string
-	CreatedAt   pgtype.Timestamp
-	CompanyCode pgtype.Text
-}
-
-// A reader without the all-companies scope (BR-L2, BR-L3, N6). The rows come from a top-N-per-company lateral read
-// over the company ids of the scope: each branch uses the index (company_id, created_at DESC, id DESC) and stops
-// at `row_window` rows, which is skip + take (at most 10,000, ADR 0013). An untagged row has no branch, so it never
-// shows. The branches merge in one sort of at most (companies x window) rows.
-func (q *Queries) ListActivityLogsScoped(ctx context.Context, arg ListActivityLogsScopedParams) ([]ListActivityLogsScopedRow, error) {
-	rows, err := q.db.Query(ctx, listActivityLogsScoped,
-		arg.CompanyIds,
-		arg.Activity,
-		arg.Email,
-		arg.Search,
-		arg.DateFrom,
-		arg.DateTo,
-		arg.RowWindow,
-		arg.Skip,
-		arg.Take,
-	)
+// The codes of the companies of one scope, for the `company_code` of the merged page (at most the scope size).
+func (q *Queries) ListCompanyCodes(ctx context.Context, companyIds []string) ([]ListCompanyCodesRow, error) {
+	rows, err := q.db.Query(ctx, listCompanyCodes, companyIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListActivityLogsScopedRow{}
+	items := []ListCompanyCodesRow{}
 	for rows.Next() {
-		var i ListActivityLogsScopedRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Email,
-			&i.Activity,
-			&i.Description,
-			&i.CreatedAt,
-			&i.CompanyCode,
-		); err != nil {
+		var i ListCompanyCodesRow
+		if err := rows.Scan(&i.ID, &i.Code); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

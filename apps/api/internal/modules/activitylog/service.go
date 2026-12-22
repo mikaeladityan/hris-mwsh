@@ -1,10 +1,13 @@
 package activitylog
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -95,49 +98,109 @@ func (s *service) listScoped(ctx context.Context, q listQuery, companyIDs []stri
 	if len(companyIDs) == 0 {
 		return pageOf(q, []logItem{}, 0), nil
 	}
-	queries := store.New(s.pool)
 	activity := store.NullLogActivities{LogActivities: store.LogActivities(q.Activity), Valid: q.Activity != ""}
 	skip := int32((q.Page - 1) * q.Take) //nolint:gosec // page × take is at most 10,000 (list window)
 	take := int32(q.Take)                //nolint:gosec // take is at most 500
-	rows, err := queries.ListActivityLogsScoped(ctx, store.ListActivityLogsScopedParams{
-		CompanyIds: companyIDs,
-		Activity:   activity,
-		Email:      db.SubstringSearchText(q.Email),
-		Search:     db.SubstringSearchText(q.Search),
-		DateFrom:   timestamp(q.DateFrom),
-		DateTo:     timestamp(q.DateTo),
-		RowWindow:  skip + take,
-		Skip:       skip,
-		Take:       take,
-	})
-	if err != nil {
-		return listResult{}, fmt.Errorf("activitylog: list scoped: %w", err)
-	}
-	items := make([]logItem, len(rows))
-	for i, r := range rows {
-		items[i] = logItem{
-			ID: r.ID, Email: r.Email, Activity: string(r.Activity), Description: r.Description,
-			CreatedAt: r.CreatedAt.Time, CompanyCode: companyCode(r.CompanyCode),
+
+	// One statement per company in one batch, in one read transaction with a custom plan (data.md, decision
+	// D02-A). The number of statements is the size of the scope, never the number of rows (D03).
+	params := make([]store.ListActivityLogsScopedBranchParams, len(companyIDs))
+	for i, id := range companyIDs {
+		params[i] = store.ListActivityLogsScopedBranchParams{
+			CompanyID: id,
+			Activity:  activity,
+			Email:     db.SubstringSearchText(q.Email),
+			Search:    db.SubstringSearchText(q.Search),
+			DateFrom:  timestamp(q.DateFrom),
+			DateTo:    timestamp(q.DateTo),
+			RowWindow: skip + take,
 		}
 	}
-
-	var counted int64
-	if q.Search != "" || q.Email != "" {
-		counted, err = queries.CountActivityLogsScoped(ctx, store.CountActivityLogsScopedParams{
-			CompanyIds: companyIDs, Activity: activity,
-			Email: db.SubstringSearchText(q.Email), Search: db.SubstringSearchText(q.Search),
-			DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo),
+	var (
+		windows [][]store.LoggingActivity
+		codes   []store.ListCompanyCodesRow
+		counted int64
+	)
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = force_custom_plan"); err != nil {
+			return fmt.Errorf("plan cache mode: %w", err)
+		}
+		queries := store.New(tx)
+		windows = make([][]store.LoggingActivity, len(params))
+		var batchErr error
+		queries.ListActivityLogsScopedBranch(ctx, params).Query(func(i int, rows []store.LoggingActivity, err error) {
+			if err != nil && batchErr == nil {
+				batchErr = err
+			}
+			windows[i] = rows
 		})
-	} else {
-		counted, err = queries.CountActivityLogsCappedScoped(ctx, store.CountActivityLogsCappedScopedParams{
-			CompanyIds: companyIDs, Activity: activity,
-			DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo), Cap: httpx.MaxListWindow + 1,
-		})
-	}
+		if batchErr != nil {
+			return fmt.Errorf("list scoped: %w", batchErr)
+		}
+		var err error
+		if codes, err = queries.ListCompanyCodes(ctx, companyIDs); err != nil {
+			return fmt.Errorf("company codes: %w", err)
+		}
+		if q.Search != "" || q.Email != "" {
+			counted, err = queries.CountActivityLogsScoped(ctx, store.CountActivityLogsScopedParams{
+				CompanyIds: companyIDs, Activity: activity,
+				Email: db.SubstringSearchText(q.Email), Search: db.SubstringSearchText(q.Search),
+				DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo),
+			})
+		} else {
+			counted, err = queries.CountActivityLogsCappedScoped(ctx, store.CountActivityLogsCappedScopedParams{
+				CompanyIds: companyIDs, Activity: activity,
+				DateFrom: timestamp(q.DateFrom), DateTo: timestamp(q.DateTo), Cap: httpx.MaxListWindow + 1,
+			})
+		}
+		if err != nil {
+			return fmt.Errorf("count scoped: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return listResult{}, fmt.Errorf("activitylog: count scoped: %w", err)
+		return listResult{}, fmt.Errorf("activitylog: %w", err)
+	}
+
+	codeOf := make(map[string]string, len(codes))
+	for _, c := range codes {
+		codeOf[c.ID] = c.Code
+	}
+	merged := mergeWindows(windows, int(skip), int(take))
+	items := make([]logItem, len(merged))
+	for i, r := range merged {
+		var code *string
+		if c, ok := codeOf[r.CompanyID.String]; ok {
+			code = &c
+		}
+		items[i] = logItem{
+			ID: r.ID, Email: r.Email, Activity: string(r.Activity), Description: r.Description,
+			CreatedAt: r.CreatedAt.Time, CompanyCode: code,
+		}
 	}
 	return pageOf(q, items, counted), nil
+}
+
+// mergeWindows merges the newest-first windows of the company statements into one list in the total order
+// (created_at DESC, id DESC), then cuts `skip` rows and keeps `take`. Each window holds at most skip + take rows, so
+// the first skip + take rows of the merge are the first rows of the union (a row beyond the window of its company
+// has at least skip + take newer rows in that company). The unique id ends the order, so a page boundary never
+// repeats or skips a row with an equal created_at.
+func mergeWindows(windows [][]store.LoggingActivity, skip, take int) []store.LoggingActivity {
+	var all []store.LoggingActivity
+	for _, w := range windows {
+		all = append(all, w...)
+	}
+	slices.SortFunc(all, func(a, b store.LoggingActivity) int {
+		if c := b.CreatedAt.Time.Compare(a.CreatedAt.Time); c != 0 {
+			return c
+		}
+		return cmp.Compare(b.ID, a.ID)
+	})
+	if skip >= len(all) {
+		return []store.LoggingActivity{}
+	}
+	return all[skip:min(skip+take, len(all))]
 }
 
 // pageOf builds the page: `total` is the count, capped at the list window; `total_capped` says that it was cut.
