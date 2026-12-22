@@ -14,7 +14,7 @@ The platform has no route and no screen. It has shared parts. Each importing mod
 | Template link | "Unduh Templat CSV", an outline button next to the file chooser, always visible on the Unggah step | User requirement: template next to the upload control |
 | File chooser | A hidden `<input type="file" accept=".csv,text/csv">` opened by a shadcn `Button`, plus a drop zone | DS-N03; Do's and Don'ts row "Input file tersembunyi" |
 | Loader | `@/components/ui/progress` with percent text and a state line, `aria-live="polite"`. It shows from the moment execute returns 202 | User requirement: the user sees the process |
-| Row errors | A bounded table (20 per page, client paging) with a count line and a truncation line | Decision Q5 (2026-12-23): paged, 20 rows |
+| Row errors | A bounded table (20 per page, client paging) with one count line above it and a pager below it (indicator "Halaman x dari y", "Sebelumnya", "Berikutnya") | Decision Q5 (2026-12-23): paged, 20 rows |
 | Message channel | An `Alert` with `role="alert"` inside the card for upload, preview, and status errors. No toast for these | `import-pipeline` → Error mapping: one channel per wizard |
 | Dark mode | Not used | `AGENTS.md` → Open decisions |
 
@@ -110,11 +110,11 @@ This step is the review of BR21. It is separate from the upload and from the exe
 | Pesan | `messages[code]`; the fallback is "Baris tidak valid. Perbaiki baris ini, lalu unggah ulang." (DS-W09) | `code` |
 | Tingkat | `StatusPill`: "Kesalahan" (`ERROR`) or "Peringatan" (`WARNING`) | `severity` |
 
-Above the table: "Menampilkan {n} dari {total} masalah" when `total` is more than the items. Empty: nothing renders (no headline). The table pages on the client, 20 rows per page (Q5 default). `messages` is a prop. The module owns its map and a test asserts that every code of its enum has a text (AC16).
+The count line sits above the table whenever there is at least one issue: "{total} masalah" when every issue is loaded, and "Menampilkan {loaded} dari {total} masalah" when `issues_total` is more than the loaded issues. With 0 issues nothing renders (no headline, no table). The table pages on the client, 20 rows per page (Q5). The pager sits below the table and shows only when the loaded issues are more than 20: the indicator "Halaman {x} dari {y}" (with `aria-live="polite"`), the button "Sebelumnya", and the button "Berikutnya". It has no page numbers. "Sebelumnya" is disabled on page 1 and "Berikutnya" on the last page. `messages` is a prop. The module owns its map and a test asserts that every code of its enum has a text (AC16).
 
 | Element | Action | Endpoint | Key | AC |
 |---|---|---|---|---|
-| Table, pager, count line | page through issues | none (data already loaded) | – | AC16 |
+| Table, pager, count line | see the count line; page with "Sebelumnya" and "Berikutnya" | none (data already loaded) | – | AC16 |
 
 ### ImportProgress
 
@@ -176,5 +176,5 @@ The parts check no permission. The module route guard and `<Can>` decide (`front
 ## Tests (logic and UI)
 
 - Logic: `deriveImportStep` for every state, `uploadCsv` error mapping (a non-JSON answer, 413), the CSV route refusals, the poll stop rule.
-- UI: `ImportWizard` for each step and each slot (AC22, AC23); the four parts for each state above, the client limit message (AC17), the truncation line (AC16), the `aria-live` region, and a hidden file input opened by a `Button`.
+- UI: `ImportWizard` for each step and each slot (AC22, AC23); the four parts for each state above, the client limit message (AC17), the count line and the pager (AC16, AC30), the `aria-live` region, and a hidden file input opened by a `Button`.
 - Visual: one check per part state (plan tasks T15 and T16).
