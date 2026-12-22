@@ -285,8 +285,11 @@ important:
   come only from `src/styles.css`. Dark mode is a target, not implemented.
 - Screen patterns follow `docs/DESIGN.md` → Screen Patterns (DS-F, DS-G, DS-O, DS-B, DS-M,
   DS-W): one floorplan per screen, at most one primary action, the message channel by situation, the
-  standard Indonesian wording. Load `frontend-design` before `frontend-ui` for a new or changed
-  screen. HRIS keeps Poppins, its palette, and shadcn/ui; no SAPUI5 control or theme.
+  standard Indonesian wording. HRIS keeps Poppins, its palette, and shadcn/ui; no SAPUI5 control or theme.
+- Always load `frontend-design` (SAP Fiori for Web guidelines: floorplans, actions, messages,
+  wording) first, then `frontend-ui`, for every `apps/web` task that adds or changes a route, page,
+  component, dialog, form, table, or UI text. Only a pure logic task may skip it: a service, query,
+  hook, schema, or server function with no UI. A plan task that touches UI lists it in `REQUIRED SKILL`.
 - `<Can>` and route guards are UX only. The API `RequirePerm` is the authority.
 
 ## Docs
