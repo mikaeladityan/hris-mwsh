@@ -82,6 +82,9 @@ func TestSubpackageImportsCoreAndStoreOnly(t *testing.T) {
 		{"sub-package imports the module root", []archtest.Package{pkg(sub, "internal/modules/employee")}},
 		{"sub-package imports a sibling", []archtest.Package{pkg(sub, "internal/modules/employee/exporter")}},
 		{"core imports a sibling", []archtest.Package{pkg("internal/modules/employee/core", "internal/modules/employee/importer")}},
+		{"core imports a sub-package", []archtest.Package{pkg("internal/modules/employee/core", sub)}},
+		{"core imports the module root", []archtest.Package{pkg("internal/modules/employee/core", "internal/modules/employee")}},
+		{"nested core package imports a sub-package", []archtest.Package{pkg("internal/modules/employee/core/policy", sub)}},
 		{"nested package imports the module root", []archtest.Package{pkg(sub+"/parse", "internal/modules/employee")}},
 	}
 	for _, tc := range bad {
