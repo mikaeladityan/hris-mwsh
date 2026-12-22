@@ -446,11 +446,9 @@
       - $ref: "../components/parameters.yaml#/IdPath"
       - name: state
         in: query
+        description: The status tab. The default is `all`.
         schema:
-          type: string
-          enum: [all, error, warning, duplicate, ready]
-          x-enum-varnames: [ImportRowTabAll, ImportRowTabError, ImportRowTabWarning, ImportRowTabDuplicate, ImportRowTabReady]
-          default: all
+          $ref: "../components/employee.yaml#/EmployeeImportRowFilter"
       - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
       - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
       - name: sortBy
