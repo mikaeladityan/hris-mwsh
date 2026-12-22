@@ -90,7 +90,7 @@ func (e *annEnv) ackRows(announcementID string) int {
 	return scanOne[int](e.t, e.pool, `SELECT count(*)::int FROM announcement_acknowledgements WHERE announcement_id = $1`, announcementID)
 }
 
-func ackBody(versionID, hash string) map[string]any {
+func announcementAckBody(versionID, hash string) map[string]any {
 	return map[string]any{"version_id": versionID, "content_hash": hash}
 }
 
@@ -164,7 +164,7 @@ func TestOwnAnnouncementRoutesAnswer401WithoutAToken(t *testing.T) {
 	}{
 		{http.MethodGet, announcementsPath, nil},
 		{http.MethodGet, announcementsPath + "/" + id, nil},
-		{http.MethodPost, announcementsPath + "/" + id + "/acknowledgements", ackBody(version, e.hash(version))},
+		{http.MethodPost, announcementsPath + "/" + id + "/acknowledgements", announcementAckBody(version, e.hash(version))},
 	} {
 		wantCode(t, e.do(c.method, c.path, c.body), http.StatusUnauthorized, "")
 	}
@@ -182,7 +182,7 @@ func TestAcknowledgeRouteAnswers201ThenTheSameRowWith200(t *testing.T) {
 	path := announcementsPath + "/" + id + "/acknowledgements"
 	tok := e.token(account)
 
-	rec := e.as(tok, http.MethodPost, path, ackBody(version, e.hash(version)))
+	rec := e.as(tok, http.MethodPost, path, announcementAckBody(version, e.hash(version)))
 	wantCode(t, rec, http.StatusCreated, "")
 	first := decodeData[struct {
 		ID             string `json:"id"`
@@ -197,7 +197,7 @@ func TestAcknowledgeRouteAnswers201ThenTheSameRowWith200(t *testing.T) {
 		t.Fatalf("stored account = %s, want %s", got, account)
 	}
 
-	rec = e.as(tok, http.MethodPost, path, ackBody(version, e.hash(version)))
+	rec = e.as(tok, http.MethodPost, path, announcementAckBody(version, e.hash(version)))
 	wantCode(t, rec, http.StatusOK, "")
 	if again := decodeData[struct {
 		ID string `json:"id"`
@@ -221,7 +221,7 @@ func TestAcknowledgeRouteNamesTheCurrentVersionInThe409(t *testing.T) {
 	mustExec(t, e.pool, `UPDATE announcement_versions SET status = 'SCHEDULED', publish_at = now() + interval '1 day' WHERE id = $1`, v2)
 	path := announcementsPath + "/" + id + "/acknowledgements"
 
-	first := e.as(e.token(done), http.MethodPost, path, ackBody(v1, e.hash(v1)))
+	first := e.as(e.token(done), http.MethodPost, path, announcementAckBody(v1, e.hash(v1)))
 	wantCode(t, first, http.StatusCreated, "")
 	if got := decodeData[ownPage](t, e.as(e.token(late), http.MethodGet, announcementsPath, nil)); got.Items[0].VersionNumber != 1 {
 		t.Fatalf("while scheduled the list shows version %d, want 1", got.Items[0].VersionNumber)
@@ -230,8 +230,8 @@ func TestAcknowledgeRouteNamesTheCurrentVersionInThe409(t *testing.T) {
 	mustExec(t, e.pool, `UPDATE announcement_versions SET status = 'SUPERSEDED', updated_at = now() WHERE id = $1`, v1)
 	e.publishAt(v2, time.Now().Add(-time.Minute))
 
-	wantCode(t, e.as(e.token(done), http.MethodPost, path, ackBody(v1, e.hash(v1))), http.StatusOK, "")
-	rec := e.as(e.token(late), http.MethodPost, path, ackBody(v1, e.hash(v1)))
+	wantCode(t, e.as(e.token(done), http.MethodPost, path, announcementAckBody(v1, e.hash(v1))), http.StatusOK, "")
+	rec := e.as(e.token(late), http.MethodPost, path, announcementAckBody(v1, e.hash(v1)))
 	wantCode(t, rec, http.StatusConflict, "VERSION_NOT_CURRENT")
 	var body struct {
 		Details struct {
@@ -257,11 +257,11 @@ func TestAcknowledgeRouteRefusesAWrongHashAnExpiredAndANotRequiredVersion(t *tes
 	mustExec(t, e.pool, `UPDATE announcement_versions SET status = 'EXPIRED', ended_at = now(), updated_at = now() WHERE id = $1`, expiredVersion)
 	plain, plainVersion := e.published(time.Now().Add(-3*time.Hour), false, account)
 
-	wantCode(t, e.as(tok, http.MethodPost, announcementsPath+"/"+id+"/acknowledgements", ackBody(version, strings.Repeat("a", 64))),
+	wantCode(t, e.as(tok, http.MethodPost, announcementsPath+"/"+id+"/acknowledgements", announcementAckBody(version, strings.Repeat("a", 64))),
 		http.StatusConflict, "VERSION_NOT_CURRENT")
-	wantCode(t, e.as(tok, http.MethodPost, announcementsPath+"/"+expired+"/acknowledgements", ackBody(expiredVersion, e.hash(expiredVersion))),
+	wantCode(t, e.as(tok, http.MethodPost, announcementsPath+"/"+expired+"/acknowledgements", announcementAckBody(expiredVersion, e.hash(expiredVersion))),
 		http.StatusConflict, "VERSION_NOT_CURRENT")
-	wantCode(t, e.as(tok, http.MethodPost, announcementsPath+"/"+plain+"/acknowledgements", ackBody(plainVersion, e.hash(plainVersion))),
+	wantCode(t, e.as(tok, http.MethodPost, announcementsPath+"/"+plain+"/acknowledgements", announcementAckBody(plainVersion, e.hash(plainVersion))),
 		http.StatusConflict, "VERSION_NOT_CURRENT")
 	if n := scanOne[int](t, e.pool, `SELECT count(*)::int FROM announcement_acknowledgements`); n != 0 {
 		t.Fatalf("rows = %d, want 0", n)
@@ -322,7 +322,7 @@ func TestActAsRefusesTheAcknowledgeAndReadsTheTargetRows(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	wantCode(t, e.as(tok, http.MethodPost, announcementsPath+"/"+id+"/acknowledgements", ackBody(version, e.hash(version))),
+	wantCode(t, e.as(tok, http.MethodPost, announcementsPath+"/"+id+"/acknowledgements", announcementAckBody(version, e.hash(version))),
 		http.StatusForbidden, "ACT_AS_BLOCKED")
 	if e.ackRows(id) != 0 {
 		t.Fatal("a blocked request stored a row")
@@ -362,7 +362,7 @@ func TestOwnAnnouncementRoutesAnswerTheSame404ForARowThatIsNotOwn(t *testing.T) 
 	} {
 		get := e.as(c.token, http.MethodGet, announcementsPath+"/"+c.announcement, nil)
 		wantCode(t, get, http.StatusNotFound, "")
-		post := e.as(c.token, http.MethodPost, announcementsPath+"/"+c.announcement+"/acknowledgements", ackBody(c.version, e.hash(c.version)))
+		post := e.as(c.token, http.MethodPost, announcementsPath+"/"+c.announcement+"/acknowledgements", announcementAckBody(c.version, e.hash(c.version)))
 		wantCode(t, post, http.StatusNotFound, "")
 		bodies = append(bodies, stripRequestID(get.Body.String()), stripRequestID(post.Body.String()))
 	}
@@ -400,7 +400,7 @@ func TestListRouteShowsOnlyOwnRowsPendingFirst(t *testing.T) {
 		VALUES ('filters', true, 'hr', 'HR Tester', now()) RETURNING id`)
 	e.version(draft, 1, true)
 	e.recipient(draft, one)
-	wantCode(t, e.as(e.token(one), http.MethodPost, announcementsPath+"/"+acked+"/acknowledgements", ackBody(ackedVersion, e.hash(ackedVersion))),
+	wantCode(t, e.as(e.token(one), http.MethodPost, announcementsPath+"/"+acked+"/acknowledgements", announcementAckBody(ackedVersion, e.hash(ackedVersion))),
 		http.StatusCreated, "")
 
 	wantIDs(t, decodeData[ownPage](t, e.as(e.token(one), http.MethodGet, announcementsPath, nil)).Items, pending, newest, acked)
