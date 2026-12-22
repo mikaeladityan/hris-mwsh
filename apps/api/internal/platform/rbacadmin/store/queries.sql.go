@@ -28,6 +28,18 @@ func (q *Queries) GetPositionBasics(ctx context.Context, id string) (GetPosition
 	return i, err
 }
 
+const getPositionIDByName = `-- name: GetPositionIDByName :one
+SELECT id FROM positions WHERE lower(name) = lower($1::text) AND NOT is_system
+`
+
+// A position that matches without case. A system position is never chosen (employee BR50 item 2).
+func (q *Queries) GetPositionIDByName(ctx context.Context, name string) (string, error) {
+	row := q.db.QueryRow(ctx, getPositionIDByName, name)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getVisibleDivisionForRole = `-- name: GetVisibleDivisionForRole :one
 
 SELECT id, slug FROM divisions WHERE id = $1 AND deleted_at IS NULL

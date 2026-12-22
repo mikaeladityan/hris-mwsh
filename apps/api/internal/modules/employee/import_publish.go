@@ -17,9 +17,9 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
-	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
 )
 
@@ -128,6 +128,18 @@ func (s *Service) publishImportBatch(ctx context.Context, batchID string, limits
 			return err
 		}
 
+		// Lock order (flow.md r2, N2): step 2 the company locks, step 4.1 and 4.2 inside the creation, step 5
+		// RBAC_GRANT explicitly before the first row, step 6 the counter rows inside the creates.
+		if err := lockImportCompanies(ctx, tx, rows); err != nil {
+			return err
+		}
+		made, err := s.createImportPositions(ctx, tx, uploader, batchID, rows)
+		if err != nil {
+			return err
+		}
+		if err := accountadmin.LockRbacGrant(ctx, tx); err != nil {
+			return err
+		}
 		created, err := s.createImportRows(auth.WithUser(ctx, uploader), tx, q, uploader, rows, pw)
 		if err != nil {
 			return err
@@ -153,8 +165,8 @@ func (s *Service) publishImportBatch(ctx context.Context, batchID string, limits
 			return errors.New("employee import: the batch left PUBLISHING inside its own lock")
 		}
 		// BR41: the batch id and the counts only; no cell value and no email.
-		description := fmt.Sprintf("Impor karyawan batch %s diterbitkan: %d karyawan dibuat, %d baris duplikat dilewati",
-			batchID, created, batch.DuplicateRows)
+		description := fmt.Sprintf("Impor karyawan batch %s diterbitkan: %d karyawan dibuat, %d baris duplikat dilewati, %d posisi dan %d jabatan dibuat",
+			batchID, created, batch.DuplicateRows, made.positions, made.jabatan)
 		return s.activity.LogAsTx(ctx, tx, uploader.Email, "", activity.Create, description)
 	})
 }
@@ -253,17 +265,7 @@ func (s *Service) recheckImportRows(ctx context.Context, tx pgx.Tx, q *store.Que
 func (s *Service) createImportRows(ctx context.Context, tx pgx.Tx, q *store.Queries, uploader auth.User,
 	rows []store.ListImportRowsForPublishRow, pw *importPasswords) (int, error) {
 
-	// Step 2: the company lock of each company with a manager row, in ascending id. The rows are ordered by company.
-	var locked string
-	for _, r := range rows {
-		if r.ManagerID.Valid && r.CompanyID.Valid && r.CompanyID.String != locked {
-			if err := placement.LockCompany(ctx, tx, r.CompanyID.String); err != nil {
-				return 0, err
-			}
-			locked = r.CompanyID.String
-		}
-	}
-
+	// The company locks (step 2) and the RBAC locks (steps 4.1 to 5) were taken by the caller.
 	for _, r := range rows {
 		in, extras, err := importCreateRequest(r)
 		if err != nil {

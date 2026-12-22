@@ -994,7 +994,8 @@ SELECT id, row_number, company_id, division_id, position_id, location_id, employ
        employee_number_value, resign_date, is_resigned,
        COALESCE(birth_place_tidy, birth_place) AS birth_place,
        religion_value, marital_status_value, blood_type_value,
-       nik, address_id_card, address_residential, grade, employee_class, job_level
+       nik, address_id_card, address_residential, grade, employee_class, job_level,
+       creates_position, creates_jabatan, COALESCE(position_tidy, position_name) AS position_text
 FROM employee_import_rows
 WHERE batch_id = $1 AND state = 'READY'
 ORDER BY company_id, row_number
@@ -1031,6 +1032,9 @@ type ListImportRowsForPublishRow struct {
 	Grade               pgtype.Text
 	EmployeeClass       pgtype.Text
 	JobLevel            pgtype.Text
+	CreatesPosition     bool
+	CreatesJabatan      bool
+	PositionText        pgtype.Text
 }
 
 // The READY rows of the batch in the order of the publish: (company_id, row_number), so the counter rows are
@@ -1077,6 +1081,9 @@ func (q *Queries) ListImportRowsForPublish(ctx context.Context, batchID string) 
 			&i.Grade,
 			&i.EmployeeClass,
 			&i.JobLevel,
+			&i.CreatesPosition,
+			&i.CreatesJabatan,
+			&i.PositionText,
 		); err != nil {
 			return nil, err
 		}

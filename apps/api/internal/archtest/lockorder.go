@@ -22,6 +22,7 @@ var lockRank = map[string]int{
 	"lockPositionOrder": 2,
 	"LockPositionOrder": 2,
 	"lockRbacGrant":     3,
+	"LockRbacGrant":     3,
 }
 
 var lockLabel = map[int]string{1: "DIVISION_TREE", 2: "POSITION_ORDER", 3: "RBAC_GRANT"}
@@ -30,8 +31,8 @@ var lockLabel = map[int]string{1: "DIVISION_TREE", 2: "POSITION_ORDER", 3: "RBAC
 // a testdata tree is root). It reports a function that takes a lock with a lower rank after a lock with a
 // higher rank, for example RBAC_GRANT before DIVISION_TREE. It reads syntax only.
 //
-// A lock is taken by `takeLock(ctx, q, <lockName>)` or by a call to `LockDivisionTree` or `LockPositionOrder`
-// (the platform/rbacadmin helpers). The rule counts the calls of one function body in source order. A function
+// A lock is taken by `takeLock(ctx, q, <lockName>)` or by a call to `LockDivisionTree`, `LockPositionOrder`
+// (the platform/rbacadmin helpers), or `LockRbacGrant` (platform/accountadmin). The rule counts the calls of one function body in source order. A function
 // literal is a function of its own.
 func CheckRBACLockOrder(root string) ([]Violation, error) {
 	fset := token.NewFileSet()

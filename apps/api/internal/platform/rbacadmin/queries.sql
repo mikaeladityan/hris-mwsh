@@ -17,6 +17,10 @@ SELECT EXISTS (
     SELECT 1 FROM positions WHERE lower(name) = lower(sqlc.arg(name)::text)
 ) AS taken;
 
+-- name: GetPositionIDByName :one
+-- A position that matches without case. A system position is never chosen (employee BR50 item 2).
+SELECT id FROM positions WHERE lower(name) = lower(sqlc.arg(name)::text) AND NOT is_system;
+
 -- name: ListPositionSlugsWithPrefix :many
 SELECT slug FROM positions WHERE starts_with(slug, sqlc.arg(prefix)::text);
 

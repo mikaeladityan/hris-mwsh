@@ -47,7 +47,8 @@ func TestRBACLockOrderReportsAMissingRoot(t *testing.T) {
 
 // D14 and N2: the real rbac module and the shared rbacadmin package take the locks in order.
 func TestRealRBACPathsTakeLocksInOrder(t *testing.T) {
-	for _, root := range []string{"../modules/rbac", "../platform/rbacadmin"} {
+	// The employee module holds the publish: steps 4.1, 4.2, then 5 (AC122).
+	for _, root := range []string{"../modules/rbac", "../platform/rbacadmin", "../modules/employee"} {
 		vs, err := archtest.CheckRBACLockOrder(root)
 		if err != nil {
 			t.Fatal(err)

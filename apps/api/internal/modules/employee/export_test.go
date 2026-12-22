@@ -27,7 +27,9 @@ var (
 
 // SetPasswordHasherForTest replaces the hash function of the publish, so a test can look at the state of the pool
 // at the moment of the hash (AC110: the hash phase runs before the transaction begins).
-func (s *Service) SetPasswordHasherForTest(f func(context.Context, []string) ([]string, error)) { s.hashPasswords = f }
+func (s *Service) SetPasswordHasherForTest(f func(context.Context, []string) ([]string, error)) {
+	s.hashPasswords = f
+}
 
 // HashImportPasswordsReal is the real hash function, for a fake that wraps it.
 var HashImportPasswordsReal = hashImportPasswords

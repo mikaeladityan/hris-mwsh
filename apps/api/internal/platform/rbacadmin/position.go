@@ -9,8 +9,10 @@ package rbacadmin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
@@ -40,6 +42,28 @@ func LockPositionOrder(ctx context.Context, d DBTX) error {
 		return fmt.Errorf("rbacadmin: lock position order: %w", err)
 	}
 	return nil
+}
+
+// FindPosition returns the id of the non-system Position with the name (without case), and false when there is
+// none. The caller holds POSITION_ORDER, so the answer holds until COMMIT.
+func FindPosition(ctx context.Context, d DBTX, name string) (string, bool, error) {
+	id, err := store.New(d).GetPositionIDByName(ctx, name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("rbacadmin: find position: %w", err)
+	}
+	return id, true, nil
+}
+
+// JabatanExists reports whether a Role exists for the pair of a Division and a Position.
+func JabatanExists(ctx context.Context, d DBTX, divisionID, positionID string) (bool, error) {
+	found, err := store.New(d).RoleExistsForPair(ctx, store.RoleExistsForPairParams{DivisionID: divisionID, PositionID: positionID})
+	if err != nil {
+		return false, fmt.Errorf("rbacadmin: check role pair: %w", err)
+	}
+	return found, nil
 }
 
 // CreatePosition adds a Position at the last rank and returns its id. The caller holds POSITION_ORDER, which also
