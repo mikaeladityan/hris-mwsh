@@ -285,15 +285,16 @@ func (q *Queries) InsertAssignment(ctx context.Context, arg InsertAssignmentPara
 const lockCompany = `-- name: LockCompany :exec
 
 
-SELECT pg_advisory_xact_lock(7303001::int, hashtext($1::text))
+SELECT pg_advisory_xact_lock(7305001::int, hashtext($1::text))
 `
 
 // Queries of the shared assignment write code (plan N3, T13). The caller passes the DBTX, so every query runs
 // in the caller's transaction. Lock order (D14, employee/flow.md): company advisory lock (step 2), then the
 // employee row (step 3).
 // ── locks ─────────────────────────────────────────────────────────────────────
-// Lock step 2: one advisory lock per company serialises the manager cycle check (BR6). Namespace 7303001 is new
-// and does not collide with 7301001-7301003 (rbac) or 7302001 (account sessions).
+// Lock step 2: one advisory lock per company serialises the manager cycle check (BR6). Namespace 7305001 is
+// private to placement. Holders of the other namespaces: rbac 7301001-7301003, 7302001 (account sessions), and
+// 7304001; settings 7303001-7303003; organization (branch be-organization) 7306001.
 func (q *Queries) LockCompany(ctx context.Context, companyID string) error {
 	_, err := q.db.Exec(ctx, lockCompany, companyID)
 	return err

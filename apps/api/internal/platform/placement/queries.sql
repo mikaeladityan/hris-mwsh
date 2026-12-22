@@ -5,9 +5,10 @@
 -- ── locks ─────────────────────────────────────────────────────────────────────
 
 -- name: LockCompany :exec
--- Lock step 2: one advisory lock per company serialises the manager cycle check (BR6). Namespace 7303001 is new
--- and does not collide with 7301001-7301003 (rbac) or 7302001 (account sessions).
-SELECT pg_advisory_xact_lock(7303001::int, hashtext(sqlc.arg(company_id)::text));
+-- Lock step 2: one advisory lock per company serialises the manager cycle check (BR6). Namespace 7305001 is
+-- private to placement. Holders of the other namespaces: rbac 7301001-7301003, 7302001 (account sessions), and
+-- 7304001; settings 7303001-7303003; organization (branch be-organization) 7306001.
+SELECT pg_advisory_xact_lock(7305001::int, hashtext(sqlc.arg(company_id)::text));
 
 -- name: GetEmployeeCompany :one
 -- A plain read of the company, to take step 2 before step 3. The company of an employee never changes (no transfer).
