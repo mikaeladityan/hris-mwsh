@@ -352,6 +352,21 @@ CREATE INDEX "employee_import_rows_batch_state_idx" ON "employee_import_rows" ("
 -- employee_id FK. After the commit the rows are gone and the batch state is the guard (flow.md rule 12).
 CREATE UNIQUE INDEX "employee_import_rows_employee_id_key" ON "employee_import_rows" ("employee_id") WHERE "employee_id" IS NOT NULL;
 
+-- BR25, BR36: the company set of a batch. The staged rows are deleted at the final state, so the rows cannot
+-- scope a purged batch. The upload writes one row per company that a row resolved to, in the same transaction
+-- as the rows. The set stays for audit with the batch header and feeds the batch scope check and the batch
+-- response `companies`. RESTRICT: a company with an import history is never deleted (D11 pattern).
+CREATE TABLE "employee_import_batch_companies" (
+    "batch_id" TEXT NOT NULL,
+    "company_id" TEXT NOT NULL,
+
+    CONSTRAINT "employee_import_batch_companies_pkey" PRIMARY KEY ("batch_id", "company_id"),
+    CONSTRAINT "employee_import_batch_companies_batch_id_fkey" FOREIGN KEY ("batch_id") REFERENCES "employee_import_batches"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT "employee_import_batch_companies_company_id_fkey" FOREIGN KEY ("company_id") REFERENCES "companies"("id") ON DELETE RESTRICT ON UPDATE CASCADE
+);
+-- The FK column (D02). The batch_id side is the leading column of the primary key.
+CREATE INDEX "employee_import_batch_companies_company_id_idx" ON "employee_import_batch_companies" ("company_id");
+
 -- BR53, BR55: the encrypted credential file of a published batch, one row per batch. The plain passwords are
 -- never a column. The key is process configuration (IMPORT_CREDENTIAL_KEY), not in the database; the batch id
 -- is the additional data of the AES-GCM encryption. The row goes by the one download or by the cleanup job.
@@ -375,6 +390,7 @@ CREATE INDEX "employee_import_credentials_created_at_idx" ON "employee_import_cr
 -- canonical form stays; the old number format CHECK is restored, so this Down fails when an employee holds a
 -- number from a file that the old shape refuses (delete or renumber those rows first).
 DROP TABLE IF EXISTS "employee_import_credentials";
+DROP TABLE IF EXISTS "employee_import_batch_companies";
 DROP TABLE IF EXISTS "employee_import_rows";
 DROP TABLE IF EXISTS "employee_import_batches";
 DROP TABLE IF EXISTS "login_identifiers";

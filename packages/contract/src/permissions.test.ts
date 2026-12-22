@@ -49,6 +49,14 @@ describe("permission catalog", async () => {
     for (const key of needs.keys()) visit(key);
   });
 
+  test("the role permissions array limit equals the catalog size", async () => {
+    // `RequestRolePermission.permissions` is `maxItems` = the number of catalog keys, so a role may hold every key.
+    const rbac = Bun.YAML.parse(await Bun.file(join(ROOT, "openapi", "components", "rbac.yaml")).text()) as {
+      RequestRolePermission: { properties: { permissions: { maxItems: number } } };
+    };
+    expect(rbac.RequestRolePermission.properties.permissions.maxItems).toBe(catalog.length);
+  });
+
   test("every prerequisite is a catalog key", () => {
     const keys = new Set(catalog.map((entry) => entry.key));
     for (const entry of catalog) {
