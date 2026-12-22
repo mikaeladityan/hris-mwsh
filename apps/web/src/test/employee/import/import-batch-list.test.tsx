@@ -45,6 +45,7 @@ Element.prototype.scrollIntoView ??= () => undefined;
 const batch = (overrides: Partial<ResponseEmployeeImportBatchDTO> = {}): ResponseEmployeeImportBatchDTO =>
     ({
         id: "3f9a12bc-0000-4000-8000-000000000001",
+        reference: "IMP-3F9A12BC",
         status: "SUBMITTED",
         uploader_name: "Dewi Uploader",
         uploaded_by_me: false,

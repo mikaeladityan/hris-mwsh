@@ -4,7 +4,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import type { ResponseEmployeeImportBatchDTO } from "@/lib/contract-types";
 import { formatNumber, formatWib } from "@/lib/utils";
-import { IMPORT_STATUS_LABELS, IMPORT_STATUS_STYLES, importReference } from "../import.labels";
+import { IMPORT_STATUS_LABELS, IMPORT_STATUS_STYLES } from "../import.labels";
 
 interface Props {
     sortBy?: string;
@@ -28,7 +28,7 @@ export const ImportBatchColumns = ({ sortBy, sortOrder, onSort }: Props): Column
             header: () => plainHeader("Referensi"),
             cell: ({ row }) => (
                 <Link to="/employee/import/batches/$id" params={{ id: row.original.id }} className="text-sm font-bold text-foreground hover:underline">
-                    {importReference(row.original.id)}
+                    {row.original.reference}
                 </Link>
             ),
         },

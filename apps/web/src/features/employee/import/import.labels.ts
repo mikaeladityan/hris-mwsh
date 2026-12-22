@@ -104,9 +104,6 @@ export const IMPORT_STATUS_STYLES: Readonly<Record<ImportBatchStatus, string>> =
     EXPIRED: "border-border bg-muted text-muted-foreground",
 };
 
-/** The reference of a batch: "IMP-" and the first 8 characters of its id (`IMP-3F9A12BC`). The contract has no reference field. */
-export const importReference = (id: string): string => `IMP-${id.slice(0, 8).toUpperCase()}`;
-
 export const IMPORT_NEW_POSITION_NOTE = "Posisi yang belum ada akan dibuat di divisi yang sudah ada.";
 
 /** The two Talenta parameters (`ui.md` → Parameters of a Talenta file). */
