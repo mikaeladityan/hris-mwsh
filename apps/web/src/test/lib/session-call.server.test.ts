@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import { ApiPathError } from "@/lib/api.server";
 import { ACT_AS_ENDED_CODE } from "@/lib/bff-result";
-import { callAsSession, closeActAs, openActAs, type SessionCallContext, type SessionCallDeps } from "@/lib/session-call.server";
+import { callAsSession, callRawAsSession, closeActAs, openActAs, type SessionCallContext, type SessionCallDeps } from "@/lib/session-call.server";
 import { createSessionStore, sessionKey, type SessionData } from "@/lib/session.server";
 import { createFakeRedis } from "./session.fixtures";
 
@@ -33,6 +33,40 @@ async function setup(extra: Partial<SessionData> = {}) {
 }
 
 const withActAs = { actAs: { accessToken: ACT_AS, accessExpiresAt: NOW + 300_000, targetAccountId: TARGET.id } };
+
+describe("callRawAsSession: a file answer in the name of the session", () => {
+  it("sends the effective token and the client IP, and returns the response", async () => {
+    const { deps, ctx } = await setup(withActAs);
+    const callRaw = vi.fn().mockResolvedValueOnce(new Response("A\r\n"));
+    deps.api = { call: vi.fn(), callRaw } as never;
+    const result = await callRawAsSession(deps, ctx, "/api/app/users", "get");
+    expect(result.ok).toBe(true);
+    expect(callRaw).toHaveBeenCalledWith("/api/app/users", "get", { accessToken: ACT_AS, clientIp: "203.0.113.7" });
+  });
+
+  it("returns a failure as a value and ends the session on a 401 for the own token", async () => {
+    const { deps, ctx, cookies, redis, sessionId } = await setup();
+    deps.api = { call: vi.fn(), callRaw: vi.fn().mockRejectedValueOnce(new ApiClientError(401, "Unauthorized")) } as never;
+    const result = await callRawAsSession(deps, ctx, "/api/app/users", "get");
+    expect(result).toMatchObject({ ok: false, status: 401 });
+    expect(cookies.clear).toHaveBeenCalledTimes(1);
+    expect(await redis.get(sessionKey(sessionId))).toBeNull();
+  });
+
+  it("returns a 403 permission failure and keeps the session", async () => {
+    const { deps, ctx, cookies } = await setup();
+    deps.api = { call: vi.fn(), callRaw: vi.fn().mockRejectedValueOnce(new ApiClientError(403, "Forbidden")) } as never;
+    const result = await callRawAsSession(deps, ctx, "/api/app/users", "get");
+    expect(result).toMatchObject({ ok: false, status: 403, message: "Forbidden" });
+    expect(cookies.clear).not.toHaveBeenCalled();
+  });
+
+  it("rethrows an error that is not an ApiClientError", async () => {
+    const { deps, ctx } = await setup();
+    deps.api = { call: vi.fn(), callRaw: vi.fn().mockRejectedValueOnce(new ApiPathError("bad")) } as never;
+    await expect(callRawAsSession(deps, ctx, "/api/app/users", "get")).rejects.toBeInstanceOf(ApiPathError);
+  });
+});
 
 describe("callAsSession: the token of a call", () => {
   it("sends the own token and the client IP when no act-as session is open", async () => {
