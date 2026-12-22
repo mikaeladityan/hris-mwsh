@@ -147,7 +147,7 @@ No QA track: deferred by the user (N11).
 
 ## Execution Context
 
-- Execution mode: `PENDING` (asked in the start bundle)
+- Execution mode: `1` (Full execution; chosen in the start bundle, user, 2026-12-23)
 - Transport: `orca`; Orchestrator: `claude:claude-opus-5-5` (the user's chat session); Doc author: `claude:sonnet`; Doc reviewer: `codex:gpt-6-luna`, effort medium (cli row, read-only)
 - Main executor (contract; solo: also runs be): `claude:sonnet`; Parallel executors: every be and fe track = `claude:sonnet`
 - Code reviewer: `codex:gpt-6-luna`, effort medium (cli row, read-only). Fallback: `agy gemini` (cli, read-only, no-shell spec)
@@ -169,3 +169,4 @@ Format and writer: `docs/ai-development-flow.md` §7.
 |---|---|---|---|---|---|---|
 | self-review SA | T2 | claude:sonnet | `e3ad584` → `eca9894` | DESIGN review rounds r1 to r3 (codex:gpt-6-luna) | 0 | Every BR24–BR41 has an AC; every AC has a negative or boundary case (AC83, AC84 added by r1); every screen element names its source (`ui.md`); design APPROVED on `eca9894` |
 | self-review ARC | T5 | claude:sonnet | `eca9894` → `aef4a91` | plan checklist and `references/plan-checks.md` greps | 0 | Every task has Owner, REQUIRED SKILL, Rules, and Verification; the AC map covers AC46–AC84; the contract lock holds no path under `apps/api/internal/modules/`; no path in two tracks; migrations use only 00013 (00014 free); no advisory namespace; no QA task (user decision 2026-12-23); T10 (d3-F1) gates every later `be` task and the `fe` track |
+| 2026-12-23 | orchestrator | start bundle | user approved docs and plan; mode 1 Full; createdb hris_imp_contract(_test), hris_imp_be(_test); Redis 6386 started | approved |

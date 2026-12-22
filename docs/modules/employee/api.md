@@ -5,7 +5,7 @@ After the contract lock, the source of truth is the OpenAPI path file
 `apps/api/internal/modules/employee/routes.go`. This file lists endpoints, permissions, and error
 cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
 The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
-Every item is `implemented`, except the items marked `planned` (job `employee-import`; the plan path is written when `feature-plan` creates it).
+Every item is `implemented`, except the items marked `planned` (job `employee-import`; plan: [`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)).
 
 Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. The state-change route also has
 `ForbidActAs` (a state change during act-as is refused, as the approve routes of `settings`).
@@ -158,4 +158,4 @@ One list. `RequireActive` answers 403 `PASSWORD_CHANGE_REQUIRED` for every other
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-22 | New paths `employee.yaml`; new keys; `must_change_password`; 409 on the User menu writes | no (flag: intended 403 for a flagged account) | [`2026-12-22-hr-core`](../../plans/2026-12-22-hr-core.md) |
-| planned | Import paths and schemas in `employee.yaml`; keys `employee:import` and `employee:import:approve` in `permissions.yaml`; the column list as an enum with the parity check; `account.locked_for_default_password` and `password_change_due_at`; the reactivate path | no (additive) | planned (the plan of job `employee-import`) |
+| planned | Import paths and schemas in `employee.yaml`; keys `employee:import` and `employee:import:approve` in `permissions.yaml`; the column list as an enum with the parity check; `account.locked_for_default_password` and `password_change_due_at`; the reactivate path | no (additive) | planned ([`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)) |

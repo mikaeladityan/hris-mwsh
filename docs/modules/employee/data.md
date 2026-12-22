@@ -46,7 +46,7 @@ An account created by the User menu keeps the flag false. A password reset of th
 
 ## Import and password deadline (planned)
 
-Every item in this section is `planned` (plan of job `employee-import`, path written by `feature-plan`). Migration: one goose file after `00010`, for example `0001x_employee_import.sql` (the number is taken at plan time).
+Every item in this section is `planned` (plan: [`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)). Migration: one goose file after `00010`, `00013_employee_import.sql` (the number is reserved by the plan, note N1).
 
 ```mermaid
 erDiagram
