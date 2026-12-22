@@ -4,22 +4,22 @@ import { describe, expect, it, vi } from "vitest";
 import { Stepper } from "@/components/ui/stepper";
 
 const STEPS = [
-    { id: "group", label: "Grup & Referensi" },
-    { id: "fg", label: "FG Baru" },
-    { id: "bom", label: "BOM" },
+    { id: "personal", label: "Data Pribadi" },
+    { id: "position", label: "Jabatan" },
+    { id: "document", label: "Dokumen" },
     { id: "period", label: "Periode" },
 ];
 
 describe("Stepper", () => {
     it("marks only the current step with aria-current and numbers the others", () => {
-        render(<Stepper steps={STEPS} current={1} aria-label="Langkah proyeksi" />);
+        render(<Stepper steps={STEPS} current={1} aria-label="Langkah pendaftaran" />);
 
         const items = screen.getAllByRole("listitem");
         expect(items).toHaveLength(4);
         expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([null, "step", null, null]);
-        expect(items[1]?.textContent).toContain("FG Baru");
+        expect(items[1]?.textContent).toContain("Jabatan");
         expect(items[1]?.textContent).toContain("2");
-        expect(screen.getByRole("list", { name: "Langkah proyeksi" })).toBeDefined();
+        expect(screen.getByRole("list", { name: "Langkah pendaftaran" })).toBeDefined();
     });
 
     it("exposes a state per step: done, current, and next", () => {
@@ -43,7 +43,7 @@ describe("Stepper", () => {
         const onStepSelect = vi.fn();
         render(<Stepper steps={STEPS} current={2} onStepSelect={onStepSelect} />);
 
-        const done = screen.getByRole("button", { name: /Grup & Referensi/ });
+        const done = screen.getByRole("button", { name: /Data Pribadi/ });
         done.focus();
         expect(document.activeElement).toBe(done);
         fireEvent.click(done);
@@ -58,7 +58,7 @@ describe("Stepper", () => {
     it("does not render the current step as an action and keeps aria-current on its item", () => {
         render(<Stepper steps={STEPS} current={1} onStepSelect={vi.fn()} />);
 
-        expect(screen.queryByRole("button", { name: /FG Baru/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Jabatan/ })).toBeNull();
         expect(screen.getAllByRole("listitem")[1]?.getAttribute("aria-current")).toBe("step");
         expect(screen.getAllByRole("button")).toHaveLength(3);
     });
@@ -68,9 +68,9 @@ describe("Stepper", () => {
 
         const items = screen.getAllByRole("listitem");
         expect(items[1]?.getAttribute("data-state")).toBe("skipped");
-        expect(items[1]?.textContent).toContain("FG Baru");
+        expect(items[1]?.textContent).toContain("Jabatan");
         expect(items[1]?.textContent).toContain("dilewati");
-        expect(screen.queryByRole("button", { name: /FG Baru/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Jabatan/ })).toBeNull();
     });
 
     it("A4 and N6: renders the stopped step with the stopped label in place of its own label", () => {
@@ -79,6 +79,6 @@ describe("Stepper", () => {
         const item = screen.getAllByRole("listitem")[2];
         expect(item?.getAttribute("aria-current")).toBe("step");
         expect(item?.textContent).toContain("Dibatalkan");
-        expect(item?.textContent).not.toContain("BOM");
+        expect(item?.textContent).not.toContain("Dokumen");
     });
 });

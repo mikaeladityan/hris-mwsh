@@ -24,15 +24,15 @@ test("a Go module folder without a spec tag is reported", () => {
 });
 
 test("a web entry without a spec tag is an orphan; a matching one is clean", () => {
-  expect(checkModuleParity(tags, modules, [feEntry("bom"), feEntry("activity-log")])).toEqual([
-    { kind: "orphan", fe: "features/bom" },
+  expect(checkModuleParity(tags, modules, [feEntry("legacy-report"), feEntry("activity-log")])).toEqual([
+    { kind: "orphan", fe: "features/legacy-report" },
   ]);
 });
 
 test("the allowlist skips an exact display match; other entries still warn", () => {
-  const fe = [feEntry("settings", "route"), feEntry("bom", "route")];
+  const fe = [feEntry("settings", "route"), feEntry("legacy-report", "route")];
   expect(checkModuleParity(tags, modules, fe, ["(application)/settings"])).toEqual([
-    { kind: "orphan", fe: "(application)/bom" },
+    { kind: "orphan", fe: "(application)/legacy-report" },
   ]);
 });
 

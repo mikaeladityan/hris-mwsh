@@ -32,8 +32,8 @@ describe("PrintReport Component (Canonical Print Design)", () => {
         expect(screen.getByText(`${brand.name} - AUTO GENERATED`)).not.toBeNull();
         expect(screen.getByText("Budi Santoso")).not.toBeNull();
         expect(screen.getByText("Dibuat Oleh:")).not.toBeNull();
-        expect(screen.getByText("( PPIC )")).not.toBeNull();
+        expect(screen.getByText("( Staf HR )")).not.toBeNull();
         expect(screen.getByText("Disetujui Oleh:")).not.toBeNull();
-        expect(screen.getByText("( Direktur / CSCO )")).not.toBeNull();
+        expect(screen.getByText("( Direktur )")).not.toBeNull();
     });
 });

@@ -1,5 +1,5 @@
 // Package rbac holds the permission keys, the permission check, and the act-as rules that the
-// middleware needs (ADR 0031 §6, ADR 0007, ADR 0008). It is module-free.
+// middleware needs (ADR 0031 §6, ADR 0007). It is module-free.
 package rbac
 
 import (

@@ -10,7 +10,7 @@ const columns = (code: string, path = "src/features/user/components/columns.tsx"
 };
 
 test("F008: flags a renderer header without meta.label", () => {
-    const v = f008.check(columns(`export const c = [{ id: "net_stock", header: () => <span>Net Stock</span> }];`));
+    const v = f008.check(columns(`export const c = [{ id: "net_salary", header: () => <span>Net Salary</span> }];`));
     expect(v).toHaveLength(1);
     expect(v[0]!.rule).toBe("F008");
     expect(v[0]!.severity).toBe("error");
@@ -30,7 +30,7 @@ test("F008: passes a renderer header with a literal or a dynamic meta.label", ()
     const v = f008.check(columns(
         `const name = "Keuangan A";
          export const c = [
-            { id: "net_stock", header: () => <span>Net Stock</span>, meta: { label: "Net Stock" } },
+            { id: "net_salary", header: () => <span>Net Salary</span>, meta: { label: "Net Salary" } },
             { id: \`loc-\${name}\`, header: () => <span>{name}</span>, meta: { label: name } },
          ];`,
     ));
@@ -60,7 +60,7 @@ test("F008: flags a header built by a helper call", () => {
     const v = f008.check(columns(
         `const plainHeader = (label: string) => () => <span>{label}</span>;
          export const c = [
-            { id: "member_count", header: plainHeader("Jumlah FG") },
+            { id: "member_count", header: plainHeader("Jumlah Karyawan") },
             { id: "status", header: plainHeader("Status"), meta: { label: "Status" } },
          ];`,
     ));
@@ -93,7 +93,7 @@ test("F008: flags an empty string header without meta.label", () => {
 test("F008: skips group columns, the select column, and objects without a column id", () => {
     const v = f008.check(columns(
         `export const c = [
-            { id: "group", header: () => <span>Work Order</span>, columns: [{ id: "qty", header: "Qty" }] },
+            { id: "group", header: () => <span>Periode Kerja</span>, columns: [{ id: "qty", header: "Qty" }] },
             { id: "select", header: () => <input type="checkbox" /> },
             { header: () => <span>Not a column</span> },
          ];`,
@@ -103,7 +103,7 @@ test("F008: skips group columns, the select column, and objects without a column
 
 test("F008: skips test files", () => {
     const v = f008.check(columns(
-        `export const c = [{ id: "net_stock", header: () => <span>Net Stock</span> }];`,
+        `export const c = [{ id: "net_salary", header: () => <span>Net Salary</span> }];`,
         "src/test/components/table/column-settings.test.tsx",
     ));
     expect(v).toEqual([]);

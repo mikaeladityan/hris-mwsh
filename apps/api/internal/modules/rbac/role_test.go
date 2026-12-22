@@ -195,8 +195,8 @@ func TestRolePermissionsRejectsInvalidKeys(t *testing.T) {
 	target := e.fixture("put", fixtureOptions{perms: []string{rbac.MasterUserRead}})
 
 	// AC17: a removed key answers 422 and nothing is saved.
-	rec := e.do("PUT", roleBase+"/"+target.RoleID+"/permissions", e.superToken, map[string]any{"permissions": []string{"outlet:stock:read"}})
-	wantMessageContains(t, wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR"), "Permission key tidak valid: outlet:stock:read")
+	rec := e.do("PUT", roleBase+"/"+target.RoleID+"/permissions", e.superToken, map[string]any{"permissions": []string{"leave:balance:read"}})
+	wantMessageContains(t, wantError(t, rec, 422, "ValidationError", "VALIDATION_ERROR"), "Permission key tidak valid: leave:balance:read")
 	if got := queryString(t, e.pool, `SELECT array_to_string(permissions, ',') FROM roles WHERE id = $1`, target.RoleID); got != rbac.MasterUserRead {
 		t.Fatalf("permissions = %q, nothing may be saved", got)
 	}

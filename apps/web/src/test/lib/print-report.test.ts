@@ -8,12 +8,12 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
     const mockColumns = [
         { key: "code", label: "KODE" },
         { key: "name", label: "NAMA" },
-        { key: "stock", label: "STOK" },
+        { key: "headcount", label: "JUMLAH KARYAWAN" },
     ];
 
     const mockRows = [
-        { code: "RM-001", name: "Fragrance Rose", stock: 150 },
-        { code: "RM-002", name: "Alcohol 96%", stock: 500 },
+        { code: "DIV-001", name: "Keuangan", headcount: 150 },
+        { code: "DIV-002", name: "Pemasaran", headcount: 500 },
     ];
 
     test("generates full HTML with 2-column header, auto-generated stamp, and border-b-2", () => {
@@ -42,14 +42,14 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
         expect(html).toContain('<th style="width:40px">#</th>');
         expect(html).toContain("<th>KODE</th>");
         expect(html).toContain("<th>NAMA</th>");
-        expect(html).toContain("<th>STOK</th>");
-        expect(html).toContain("RM-001");
-        expect(html).toContain("Fragrance Rose");
+        expect(html).toContain("<th>JUMLAH KARYAWAN</th>");
+        expect(html).toContain("DIV-001");
+        expect(html).toContain("Keuangan");
         expect(html).toContain("150");
         expect(html).toContain("tbody tr:nth-child(even)");
     });
 
-    test("includes 3-column signature area with PPIC, Head Dept/Manager, and Direktur/CSCO", () => {
+    test("includes 3-column signature area with Staf HR, Head Dept/Manager, and Direktur", () => {
         const html = renderCanonicalPrintHtml({
             title: "Test Signatures",
             columns: mockColumns,
@@ -57,11 +57,11 @@ describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {
         });
 
         expect(html).toContain("Dibuat Oleh:");
-        expect(html).toContain("( PPIC )");
+        expect(html).toContain("( Staf HR )");
         expect(html).toContain("Diketahui Oleh:");
         expect(html).toContain("( Head Dept / Manager )");
         expect(html).toContain("Disetujui Oleh:");
-        expect(html).toContain("( Direktur / CSCO )");
+        expect(html).toContain("( Direktur )");
         expect(html).toContain("break-inside: avoid");
     });
 
@@ -167,7 +167,7 @@ describe("renderDocumentPrintHtml (document print: metadata, items, watermark, s
 
     test("does not change the canonical list print", () => {
         const before = renderCanonicalPrintHtml({ title: "Daftar", columns: [{ key: "a", label: "A" }], rows: [{ a: 1 }] });
-        expect(before).toContain("( Direktur / CSCO )");
+        expect(before).toContain("( Direktur )");
         expect(before).not.toContain('class="doc-meta"');
     });
 });

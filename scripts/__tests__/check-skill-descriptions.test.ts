@@ -120,9 +120,9 @@ test("reads no link inside inline code", async () => {
 
 test("reports a dead package-relative path and a dead relative link", async () => {
     const root = await fixture();
-    await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, "`src/lib/stock-ledger.ts` and [x](references/missing.md)\n"));
+    await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, "`src/lib/leave-ledger.ts` and [x](references/missing.md)\n"));
     const { errors } = await checkSkills(root);
-    expect(errors).toContain("Dead path in .agents/skills/alpha/SKILL.md: src/lib/stock-ledger.ts");
+    expect(errors).toContain("Dead path in .agents/skills/alpha/SKILL.md: src/lib/leave-ledger.ts");
     expect(errors).toContain("Dead path in .agents/skills/alpha/SKILL.md: references/missing.md");
 });
 

@@ -34,7 +34,7 @@ describe("shared report actions", () => {
         const print = vi.fn<typeof printTableReport>(async (load) => { await load(); });
         const report = vi.fn(async (_body: { id: string }) => data);
         const render = vi.fn(() => "specialized");
-        const preparedBy = { fullName: "Planner", position: "PPIC", division: "Planning" };
+        const preparedBy = { fullName: "Budi Santoso", position: "Staf HR", division: "Human Resources" };
         const { wrapper } = setup();
         const { result } = renderHook(() => useActionTableReport({ csv: vi.fn(), report, filename: "master.csv", render, print }), { wrapper });
         await act(async () => { await result.current.printPdf({ id: "first" }, preparedBy); });

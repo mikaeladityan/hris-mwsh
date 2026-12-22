@@ -10,7 +10,7 @@ describe("report selection context", () => {
   const base = {actor:"a",dataset:"unit",query:{search:"gram",status:"ACTIVE"}};
   expect(reportSelectionFingerprint(base)).toBe(reportSelectionFingerprint({...base,query:{status:"ACTIVE",search:"gram",page:2,take:10,sortBy:"id",sortOrder:"desc",columns:["name"]}}));
   expect(reportSelectionFingerprint(base)).not.toBe(reportSelectionFingerprint({...base,actor:"b"}));
-  expect(reportSelectionFingerprint(base)).not.toBe(reportSelectionFingerprint({...base,dataset:"outlet"}));
+  expect(reportSelectionFingerprint(base)).not.toBe(reportSelectionFingerprint({...base,dataset:"employee"}));
   expect(reportSelectionFingerprint(base)).not.toBe(reportSelectionFingerprint({...base,query:{search:"piece"}}));
  });
 });

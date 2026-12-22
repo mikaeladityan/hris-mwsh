@@ -249,7 +249,7 @@ export function renderCanonicalPrintHtml({
         <div class="sig-box">
             <p class="sig-title underline">Dibuat Oleh:</p>
             <div class="sig-line"></div>
-            <p class="sig-role">${escapeHtml(preparedBy?.fullName ?? "( PPIC )")}</p>
+            <p class="sig-role">${escapeHtml(preparedBy?.fullName ?? "( Staf HR )")}</p>
             <p class="sig-role">${escapeHtml(preparedBy ? `${preparedBy.position} — ${preparedBy.division}` : "")}</p>
         </div>
         <div class="sig-box">
@@ -260,7 +260,7 @@ export function renderCanonicalPrintHtml({
         <div class="sig-box">
             <p class="sig-title underline">Disetujui Oleh:</p>
             <div class="sig-line"></div>
-            <p class="sig-role">( Direktur / CSCO )</p>
+            <p class="sig-role">( Direktur )</p>
         </div>
     </div>
 

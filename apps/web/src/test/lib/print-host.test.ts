@@ -12,7 +12,7 @@ import { printHtmlInHost, printTableReportInHost } from "@/lib/utils/print-host"
 
 // Print host contract, app side.
 const JOB = "0b7c5e1a-3f4d-4c2b-9a8e-1d2f3a4b5c6d";
-const report: ResponseTableReportDTO = { title: "RM", columns: [{ key: "rm_name", label: "Material" }], rows: [{ rm_name: "Oil" }], total: 1 };
+const report: ResponseTableReportDTO = { title: "Cuti", columns: [{ key: "employee_name", label: "Karyawan" }], rows: [{ employee_name: "Budi" }], total: 1 };
 const render = (input: ResponseTableReportDTO) => `<p>${input.title}</p>`;
 
 function deferred<T>() {
@@ -71,7 +71,7 @@ describe("printTableReportInHost", () => {
         load.resolve(report);
         await expect(result).resolves.toBeUndefined();
         await vi.advanceTimersByTimeAsync(0);
-        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>Cuti</p>" }]);
         expect(FakeBroadcastChannel.channels[0]?.closed).toBe(true);
         expect(mocks.printTableReport).not.toHaveBeenCalled();
     });
@@ -84,7 +84,7 @@ describe("printTableReportInHost", () => {
         host.ready();
         await expect(result).resolves.toBeUndefined();
         await vi.advanceTimersByTimeAsync(0);
-        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>Cuti</p>" }]);
     });
 
     it("sends fail after ready when the request failed before ready", async () => {
@@ -127,7 +127,7 @@ describe("printTableReportInHost", () => {
         host.ready();
         await expect(result).resolves.toBeUndefined();
         await vi.advanceTimersByTimeAsync(5_000);
-        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>Cuti</p>" }]);
     });
 
     it("prints a slow print tab after the user went back to the app tab before 1.5 s (CODE r3 F2)", async () => {
@@ -144,7 +144,7 @@ describe("printTableReportInHost", () => {
         host.ready();
         await expect(result).resolves.toBeUndefined();
         await vi.advanceTimersByTimeAsync(0);
-        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>Cuti</p>" }]);
     });
 
     it("prints a slow print window that took the focus while the app tab stayed visible (CODE r4 F5)", async () => {
@@ -158,7 +158,7 @@ describe("printTableReportInHost", () => {
         host.ready();
         await expect(result).resolves.toBeUndefined();
         await vi.advanceTimersByTimeAsync(0);
-        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>Cuti</p>" }]);
     });
 
     it("does not report a blocked popup when the app tab had no focus at the click", async () => {
@@ -206,7 +206,7 @@ describe("printTableReportInHost", () => {
         const host = hostTab({ autoReceive: false });
         host.ready();
         await vi.advanceTimersByTimeAsync(0);
-        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>Cuti</p>" }]);
         expect(done).toBe(false);
         host.channel.postMessage({ type: "received" });
         await result;
@@ -233,7 +233,7 @@ describe("printTableReportInHost", () => {
         host.channel.postMessage({ type: "expired" });
         expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." });
         await vi.advanceTimersByTimeAsync(0);
-        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }]);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>Cuti</p>" }]);
     });
 
     it("sends fail and rejects when no receipt arrives within 10 s", async () => {
@@ -244,13 +244,13 @@ describe("printTableReportInHost", () => {
         await vi.advanceTimersByTimeAsync(10_000);
         expect(await settled).toMatchObject({ message: "Waktu menyiapkan laporan habis. Persempit filter atau coba lagi." });
         await vi.advanceTimersByTimeAsync(0);
-        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>RM</p>" }, { type: "fail" }]);
+        expect(host.received).toEqual([{ type: "ack" }, { type: "report", html: "<p>Cuti</p>" }, { type: "fail" }]);
     });
 
     it("falls back to the current popup without BroadcastChannel", async () => {
         vi.stubGlobal("BroadcastChannel", undefined);
         const load = async () => report;
-        const preparedBy = { fullName: "Planner", position: "PPIC", division: "Planning" };
+        const preparedBy = { fullName: "Budi Santoso", position: "Staf HR", division: "Human Resources" };
         mocks.printTableReport.mockResolvedValue(undefined);
         await printTableReportInHost(load, preparedBy, render);
         expect(mocks.printTableReport.mock.calls).toEqual([[load, preparedBy, render]]);

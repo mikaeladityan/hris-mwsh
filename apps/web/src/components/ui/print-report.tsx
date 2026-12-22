@@ -100,7 +100,7 @@ export function PrintReport({
                         </p>
                         <div className="border-t border-slate-900 mx-auto w-48 mb-1" />
                         <p className="text-[9px] text-slate-500 font-bold uppercase italic">
-                            ( PPIC )
+                            ( Staf HR )
                         </p>
                     </div>
                     <div className="text-center w-64">
@@ -118,7 +118,7 @@ export function PrintReport({
                         </p>
                         <div className="border-t border-slate-900 mx-auto w-48 mb-1" />
                         <p className="text-[9px] text-slate-500 font-bold uppercase italic">
-                            ( Direktur / CSCO )
+                            ( Direktur )
                         </p>
                     </div>
                 </div>
