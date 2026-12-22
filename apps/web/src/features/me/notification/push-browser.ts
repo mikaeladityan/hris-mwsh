@@ -1,6 +1,10 @@
 // Browser side of Web Push: support detection, subscribe, the endpoint hash, and the local marker (ui.md → Push control).
 // No server import and no token: the browser only holds the subscription and an opaque account slug.
 import type { RequestPushSubscriptionDTO } from "@/lib/contract-types";
+import { settleWithin } from "@/lib/settle-within";
+
+/** The browser step of the logout gets 2 seconds, like the push call of the BFF (BR40, AC76). */
+export const DROP_PUSH_TIMEOUT_MS = 2_000;
 
 /** Local marker: the slug of the account that turned push on in this browser. */
 export const PUSH_MARKER_KEY = "hris:push:account";
@@ -101,14 +105,22 @@ export async function unsubscribeBrowser(): Promise<boolean> {
 /**
  * Logout step of the browser (BR40): drop the subscription and the local marker, and answer the endpoint hash that
  * `logoutFn` passes on to the BFF. It answers `undefined` when this browser has no subscription or no support.
+ * The step ends after `DROP_PUSH_TIMEOUT_MS`. A slow or failed unsubscribe still gives the hash, so the BFF removes the row.
  */
-export async function dropPushSubscription(storage: MarkerStorage = localStorage): Promise<string | undefined> {
+export async function dropPushSubscription(
+    storage: MarkerStorage = localStorage,
+    timeoutMs: number = DROP_PUSH_TIMEOUT_MS,
+): Promise<string | undefined> {
     clearPushMarker(storage);
     if (!isPushSupported()) return undefined;
-    const registration = await navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL);
-    const subscription = await registration?.pushManager.getSubscription();
-    if (!subscription) return undefined;
-    const hash = await hashEndpoint(subscription.endpoint);
-    await subscription.unsubscribe();
+    let hash: string | undefined;
+    const drop = async () => {
+        const registration = await navigator.serviceWorker.getRegistration(SERVICE_WORKER_URL);
+        const subscription = await registration?.pushManager.getSubscription();
+        if (!subscription) return;
+        hash = await hashEndpoint(subscription.endpoint);
+        await subscription.unsubscribe();
+    };
+    await settleWithin(drop(), timeoutMs);
     return hash;
 }

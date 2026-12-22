@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
 import { bytesToBase64Url, hashEndpoint, readPushMarker } from "@/features/me/notification/push-browser";
+import { isSafePushLink } from "@/features/me/notification/push-link";
 import {
     deriveRegionState,
     handlePushMessage,
-    isSafePushLink,
     runPushSync,
     type BrowserSubscription,
     type PushSyncDeps,

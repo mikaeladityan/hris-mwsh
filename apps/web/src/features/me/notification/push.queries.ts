@@ -53,7 +53,7 @@ export const pushSyncQueries = {
                           runPushSync({
                               accountId: input.accountId,
                               port: browserPort(),
-                              config: () => input.queryClient.fetchQuery(pushQueries.config()),
+                              config: () => input.queryClient.query(pushQueries.config()),
                               status: pushService.status,
                               register: pushService.register,
                           }),

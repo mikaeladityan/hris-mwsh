@@ -92,6 +92,141 @@ describe("signOut with push_endpoint_hash (AC60 BFF part)", () => {
   });
 });
 
+// The refresh answer of the fake API: a new token pair for the same account.
+const REFRESHED = {
+  user: { id: "acc-1" },
+  accessToken: "NEW-ACCESS-SECRET",
+  refreshToken: "NEW-REFRESH-SECRET",
+  accessTokenExpiresIn: 900,
+  refreshTokenExpiresIn: 604_800,
+};
+const REFRESH_PATH = "/api/auth/refresh";
+
+describe("signOut refreshes an expired own token once (AC60, AC61, AC76)", () => {
+  it("refreshes before the push call when the access token is expired, then logs out with the new refresh token", async () => {
+    const { deps, ops, calls, store, setCookie } = setup((call) => (call.path === REFRESH_PATH ? REFRESHED : {}));
+    setCookie(await store.create(sessionOf({ accessExpiresAt: NOW - 1_000 })));
+    ops.length = 0;
+
+    await signOut(deps, { pushEndpointHash: HASH });
+
+    expect(ops).toEqual([
+      `api:post ${REFRESH_PATH}`,
+      "redis.del:lock",
+      `api:delete ${PUSH_PATH}`,
+      ...LOGOUT_AND_CLEANUP,
+    ]);
+    expect(calls[0]?.body).toEqual({ refreshToken: "REFRESH-TOKEN-SECRET" });
+    expect(calls.find((c) => c.path === PUSH_PATH)?.accessToken).toBe("NEW-ACCESS-SECRET");
+    expect(calls.find((c) => c.path === "/api/auth/logout")?.body).toEqual({ refreshToken: "NEW-REFRESH-SECRET" });
+  });
+
+  it("refreshes once and retries the delete when the push call answers 401 with a token that looks valid", async () => {
+    let pushCalls = 0;
+    const { deps, ops, calls, store, setCookie } = setup((call) => {
+      if (call.path === REFRESH_PATH) return REFRESHED;
+      if (call.path === PUSH_PATH && ++pushCalls === 1) throw new ApiClientError(401, "Unauthorized");
+      return {};
+    });
+    setCookie(await store.create(sessionOf()));
+    ops.length = 0;
+
+    await signOut(deps, { pushEndpointHash: HASH });
+
+    expect(ops).toEqual([
+      `api:delete ${PUSH_PATH}`,
+      `api:post ${REFRESH_PATH}`,
+      `api:delete ${PUSH_PATH}`,
+      ...LOGOUT_AND_CLEANUP,
+    ]);
+    const pushes = calls.filter((c) => c.path === PUSH_PATH);
+    expect(pushes.map((c) => c.accessToken)).toEqual(["OWN-ACCESS-SECRET", "NEW-ACCESS-SECRET"]);
+    expect(calls.find((c) => c.path === "/api/auth/logout")?.body).toEqual({ refreshToken: "NEW-REFRESH-SECRET" });
+  });
+
+  it("makes no third attempt when the retry answers 401 too, and still cleans up", async () => {
+    const { deps, ops, calls, store, setCookie } = setup((call) => {
+      if (call.path === REFRESH_PATH) return REFRESHED;
+      if (call.path === PUSH_PATH) throw new ApiClientError(401, "Unauthorized");
+      return {};
+    });
+    setCookie(await store.create(sessionOf()));
+    ops.length = 0;
+
+    await signOut(deps, { pushEndpointHash: HASH });
+
+    expect(calls.filter((c) => c.path === PUSH_PATH)).toHaveLength(2);
+    expect(calls.filter((c) => c.path === REFRESH_PATH)).toHaveLength(1);
+    expect(ops.slice(-3)).toEqual(LOGOUT_AND_CLEANUP);
+  });
+
+  it("does not retry when the refresh is rejected, and logs out with the old refresh token", async () => {
+    const { deps, ops, calls, store, setCookie } = setup((call) => {
+      if (call.path === REFRESH_PATH) throw new ApiClientError(401, "Invalid refresh token");
+      if (call.path === PUSH_PATH) throw new ApiClientError(401, "Unauthorized");
+      return {};
+    });
+    setCookie(await store.create(sessionOf()));
+    ops.length = 0;
+
+    await signOut(deps, { pushEndpointHash: HASH });
+
+    expect(calls.filter((c) => c.path === PUSH_PATH)).toHaveLength(1);
+    expect(calls.find((c) => c.path === "/api/auth/logout")?.body).toEqual({ refreshToken: "REFRESH-TOKEN-SECRET" });
+    expect(ops.slice(-3)).toEqual(LOGOUT_AND_CLEANUP);
+  });
+
+  it("skips the push call when the expired token cannot be refreshed, and still cleans up", async () => {
+    const { deps, ops, calls, store, setCookie } = setup((call) => {
+      if (call.path === REFRESH_PATH) throw new ApiClientError(401, "Invalid refresh token");
+      return {};
+    });
+    setCookie(await store.create(sessionOf({ accessExpiresAt: NOW - 1_000 })));
+    ops.length = 0;
+
+    await signOut(deps, { pushEndpointHash: HASH });
+
+    expect(calls.some((c) => c.path === PUSH_PATH)).toBe(false);
+    expect(ops.slice(-3)).toEqual(LOGOUT_AND_CLEANUP);
+  });
+
+  it("never sends the act-as token to the refresh or the push route", async () => {
+    const { deps, calls, store, setCookie } = setup((call) => (call.path === REFRESH_PATH ? REFRESHED : {}));
+    const actAs = { accessToken: "ACT-AS-SECRET", accessExpiresAt: NOW + 300_000, targetAccountId: "acc-2" };
+    setCookie(await store.create(sessionOf({ actAs, accessExpiresAt: NOW - 1_000 })));
+
+    await signOut(deps, { pushEndpointHash: HASH });
+
+    for (const call of calls.filter((c) => c.path === PUSH_PATH || c.path === REFRESH_PATH)) {
+      expect(JSON.stringify(call)).not.toContain("ACT-AS-SECRET");
+    }
+    expect(calls.find((c) => c.path === PUSH_PATH)?.accessToken).toBe("NEW-ACCESS-SECRET");
+  });
+
+  it("aborts at 2 seconds in total when the refresh never answers, then cleans up (AC76)", async () => {
+    const { deps, ops, store, cookies, setCookie } = setup((call) =>
+      call.path === REFRESH_PATH ? new Promise(() => undefined) : {},
+    );
+    const id = await store.create(sessionOf({ accessExpiresAt: NOW - 1_000 }));
+    setCookie(id);
+    ops.length = 0;
+
+    let done = false;
+    const pending = signOut(deps, { pushEndpointHash: HASH }).then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+
+    expect(done).toBe(true);
+    expect(ops.slice(-3)).toEqual(LOGOUT_AND_CLEANUP);
+    expect(cookies.clear).toHaveBeenCalledTimes(1);
+    expect(await store.read(id)).toBeNull();
+  });
+});
+
 describe("signOut without a usable hash (AC76)", () => {
   it.each([
     ["no hash", undefined],

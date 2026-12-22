@@ -6,7 +6,6 @@ import type {
     ResponsePushConfigDTO,
     ResponsePushSubscriptionDTO,
 } from "@/lib/contract-types";
-import { isInternalNavigationUrl } from "@/components/layout/navigation-target";
 import {
     SERVICE_WORKER_URL,
     bytesToBase64Url,
@@ -19,6 +18,7 @@ import {
     type MarkerStorage,
     type PushSubscriptionLike,
 } from "./push-browser";
+import { isSafePushLink } from "./push-link";
 
 // The query factory that runs this file is `pushSyncQueries` in `push.queries.ts` (FA06).
 
@@ -135,19 +135,6 @@ export function deriveRegionState(input: RegionInput): RegionState {
     if (input.browser.hash === null) return "off";
     if (input.status.loading) return "checking";
     return input.status.registered ? "on" : "off";
-}
-
-/**
- * The second check of a link (the first one is in `public/sw.js`): one leading "/", no "//", no backslash, and no
- * control character. A browser strips a tab or a newline from a URL, so "/" + tab + "/host" would become "//host".
- */
-export function isSafePushLink(link: unknown): link is string {
-    if (typeof link !== "string" || !isInternalNavigationUrl(link)) return false;
-    for (let i = 0; i < link.length; i += 1) {
-        const code = link.charCodeAt(i);
-        if (code < 32 || code === 127) return false;
-    }
-    return true;
 }
 
 /** Reacts to a message of the service worker. A message of another shape is ignored. */

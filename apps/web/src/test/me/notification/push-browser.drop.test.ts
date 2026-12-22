@@ -47,6 +47,38 @@ describe("dropPushSubscription (logout step of the browser, BR40, AC60)", () => 
         expect(storage.getItem("hris:push:account")).toBeNull();
     });
 
+    it("stops waiting for a slow unsubscribe after 2 seconds and still answers the hash, so the logout goes on (BR40)", async () => {
+        vi.useFakeTimers();
+        try {
+            const unsubscribe = vi.fn(() => new Promise<boolean>(() => undefined));
+            stubBrowser({ endpoint: ENDPOINT, unsubscribe });
+            const storage = memoryStorage({ "hris:push:account": "acc-1" });
+
+            let result: string | undefined;
+            let done = false;
+            const pending = dropPushSubscription(storage).then((hash) => {
+                result = hash;
+                done = true;
+            });
+            await vi.advanceTimersByTimeAsync(1_999);
+            expect(done).toBe(false);
+            await vi.advanceTimersByTimeAsync(1);
+            await pending;
+
+            expect(done).toBe(true);
+            expect(result).toBe(ENDPOINT_HASH);
+            expect(storage.getItem("hris:push:account")).toBeNull();
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("still answers the hash when the unsubscribe throws", async () => {
+        stubBrowser({ endpoint: ENDPOINT, unsubscribe: vi.fn(async () => Promise.reject(new Error("push service down"))) });
+        expect(await dropPushSubscription(memoryStorage())).toBe(ENDPOINT_HASH);
+    });
+
     it("answers undefined without support (no service worker in the browser)", async () => {
         const storage = memoryStorage({ "hris:push:account": "acc-1" });
         expect(await dropPushSubscription(storage)).toBeUndefined();
