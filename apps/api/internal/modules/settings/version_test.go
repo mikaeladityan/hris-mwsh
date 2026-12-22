@@ -417,6 +417,9 @@ func TestAnActorWithoutTheAllCompaniesKeyCannotWriteADivisionValue(t *testing.T)
 	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM settings_history WHERE target_key = $1`, key); n != 0 {
 		t.Fatalf("%d history rows, want 0", n)
 	}
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM settings_changes WHERE target_key = $1`, key); n != 0 {
+		t.Fatalf("%d settings_changes rows, want 0", n)
+	}
 }
 
 func TestTheAllCompaniesKeyCoversACompanyCreatedAfterTheGrant(t *testing.T) { // AC34
