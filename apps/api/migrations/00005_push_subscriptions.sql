@@ -4,7 +4,7 @@
 -- Delete strategy (D11): hard delete. The account delete removes the rows by the cascade.
 -- "updated_at" keeps no database default, as in 00001 and 00003: a query sets it.
 -- Ids are TEXT with a UUID default, as in 00003. Times are TIMESTAMPTZ(3).
--- The device cap of 10 per account (BR39) is a service check under an advisory lock, not a constraint.
+-- The device cap of 3 per account (BR39) is a service check under an advisory lock, not a constraint.
 CREATE TABLE "push_subscriptions" (
     "id" TEXT NOT NULL DEFAULT gen_random_uuid()::text,
     "account_id" TEXT NOT NULL,
