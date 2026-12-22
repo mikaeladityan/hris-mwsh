@@ -11,6 +11,11 @@ export const EMPLOYEE_STATUS_LABELS: Record<ResponseEmployeeListItemDTO["status"
     CANCELLED: "Dibatalkan",
 };
 
+export const EMPLOYEE_GENDER_LABELS: Record<"MALE" | "FEMALE", string> = {
+    MALE: "Laki-laki",
+    FEMALE: "Perempuan",
+};
+
 // Semantic tokens only (DS palette gate). The text always carries the meaning, never the color alone (DS-A05).
 export const EMPLOYEE_STATUS_STYLES: Record<ResponseEmployeeListItemDTO["status"], string> = {
     DRAFT: "border-border bg-muted text-muted-foreground",

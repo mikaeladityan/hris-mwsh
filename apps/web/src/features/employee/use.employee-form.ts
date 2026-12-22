@@ -46,7 +46,7 @@ export function useFormEmployeeCreate(slot: EmployeeCreateSlot) {
         releaseCodes: EMPLOYEE_CREATE_RELEASE_CODES,
         // The new account shows in the User list too.
         dependents: [EMPLOYEE_KEY, USER_LIST_KEY],
-        successToast: () => ({ title: "Tambah Karyawan", message: "Karyawan dibuat" }),
+        successToast: () => ({ title: "Tambah Karyawan", message: "Karyawan dibuat. Akun login memakai kata sandi default; minta karyawan masuk dan menggantinya." }),
     });
 }
 
