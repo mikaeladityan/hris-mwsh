@@ -1,6 +1,7 @@
 package dbtest_test
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -61,6 +62,41 @@ func TestRedisSlotsAreNotShared(t *testing.T) {
 		if !listed[slot] {
 			t.Errorf("Redis slot %d (%s) is not in the list of dbtest.go", slot, pkg)
 		}
+	}
+}
+
+// TestMaxRedisSlotMatchesDocs checks that `maxRedisSlot`, the "0 to N" text of the slot list, and
+// the Redis doc comment name the same highest slot, that no listed slot is above it, and that
+// base 32 plus the highest slot stays below the 64 indexes of the test Redis.
+func TestMaxRedisSlotMatchesDocs(t *testing.T) {
+	raw, err := os.ReadFile("dbtest.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	m := regexp.MustCompile(`(?m)^const maxRedisSlot = (\d+)`).FindStringSubmatch(src)
+	if m == nil {
+		t.Fatal("const maxRedisSlot not found in dbtest.go")
+	}
+	maxSlot, _ := strconv.Atoi(m[1])
+	for _, text := range []string{
+		fmt.Sprintf("one slot per package, 0 to %d)", maxSlot),
+		fmt.Sprintf("(slot 0 to %d)", maxSlot),
+		fmt.Sprintf("the highest slot, %d,", maxSlot),
+	} {
+		if !strings.Contains(src, text) {
+			t.Errorf("dbtest.go does not contain %q: update the comments to match maxRedisSlot = %d", text, maxSlot)
+		}
+	}
+	for slot := range listedSlots(t) {
+		if slot > maxSlot {
+			t.Errorf("listed slot %d is above maxRedisSlot %d", slot, maxSlot)
+		}
+	}
+	const redisDatabases, highBase = 64, 32
+	if highBase+maxSlot >= redisDatabases {
+		t.Errorf("base %d plus maxRedisSlot %d reaches index %d; the test Redis has %d indexes",
+			highBase, maxSlot, highBase+maxSlot, redisDatabases)
 	}
 }
 

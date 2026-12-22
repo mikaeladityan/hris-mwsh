@@ -34,12 +34,13 @@ They load no `.env` file. A shell sources the file before the command. `test:set
      Put the database on localhost:5432.
    - The two `DATABASE_URL` values differ. A test run must never touch the development database.
    - The test Redis index of a package is `REDIS_DB` plus the slot of that package. The package
-     comment of `dbtest` lists the slots (0 to 13). `REDIS_DB` is 1 or more, and `REDIS_DB` plus the
-     highest slot stays below 16. Redis has 16 indexes.
+     comment of `dbtest` lists the slots (0 to 30). `REDIS_DB` is 1 or more, and `REDIS_DB` plus the
+     highest slot stays below 64. The test Redis runs with `--databases 64` (the default is 16).
+     Use the base 1 for one worktree and the base 32 for a second worktree on the same server.
    - Before you assign a base index, run `redis-cli -n <n> dbsize` for each index of the range.
      Use the range only when every index is at 0 (L105). Tests flush their index.
    - Give the development `REDIS_DB` of a worktree an index outside every test range. A test flushes its index (L555).
-     The BFF session index (`apps/web/.env` `REDIS_URL`) counts too. With `.env.test` `REDIS_DB=1` the range is 1 to 14: use 0 and 15.
+     The BFF session index (`apps/web/.env` `REDIS_URL`) counts too. With `.env.test` `REDIS_DB=1` the range is 1 to 31: use 0 and 63.
    - The API reads `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, and `REDIS_DB`. It has no `REDIS_URL`.
    - When the track runs the API, set `PORT` to the track API port.
 5. Migrate the template database: `bun run --cwd apps/api test:setup`. It sources `.env.test` and
