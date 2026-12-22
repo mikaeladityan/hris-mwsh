@@ -37,6 +37,9 @@ vi.mock("@/features/organization/components/assignment-tab", () => ({
     AssignmentTab: ({ employeeId, asOf }: { employeeId: string; asOf?: string }) =>
         createElement("div", { "data-testid": "assignment-tab" }, `${employeeId}|${asOf ?? ""}`),
 }));
+vi.mock("@/features/organization/components/contract-tab", () => ({
+    ContractTab: ({ employeeId }: { employeeId: string }) => createElement("div", { "data-testid": "contract-tab" }, employeeId),
+}));
 
 import { EmployeeDetail } from "@/features/employee/components/employee-detail";
 
@@ -153,8 +156,14 @@ describe("header and Ringkasan (E-AC1, E-AC24)", () => {
         expect(within(account).getByText("budi@example.test")).toBeTruthy();
     });
 
-    it("falls back to Ringkasan for a tab that has no panel yet", () => {
+    it("mounts the Kontrak tab for the employee of the page (T43)", () => {
         renderPage({ tab: "kontrak" });
+        expect(screen.getByTestId("contract-tab").textContent).toBe("emp-1");
+        expect(screen.queryByRole("region", { name: "Data Pribadi" })).toBeNull();
+    });
+
+    it("falls back to Ringkasan for a tab value that is unknown", () => {
+        renderPage({ tab: "lain" as never });
         expect(screen.getByRole("region", { name: "Data Pribadi" })).toBeTruthy();
     });
 

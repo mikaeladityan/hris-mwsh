@@ -17,6 +17,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import type { EmployeeDetailTabs } from "@hris/shared/employee/employee-detail-query.schema";
 import { EMPLOYEE_ACCOUNT_STATUS_LABELS, EMPLOYEE_GENDER_LABELS, EMPLOYEE_STATUS_LABELS, EMPLOYEE_STATUS_STYLES } from "../employee.labels";
 import { AssignmentTab } from "@/features/organization/components/assignment-tab";
+import { ContractTab } from "@/features/organization/components/contract-tab";
 import { useEmployeeDetail } from "../use.employee";
 import { EmployeeEditPanel } from "./employee-edit-panel";
 import { StatusDialog } from "./status-dialog";
@@ -52,7 +53,7 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 );
 
 /**
- * `/employees/$id`: object page, display mode (employee/ui.md; DS-F03). Tabs Ringkasan, Penempatan, and Riwayat Status.
+ * `/employees/$id`: object page, display mode (employee/ui.md; DS-F03). Tabs Ringkasan, Penempatan, Kontrak, and Riwayat Status.
  * The tab Kontrak mounts here when its component exists (organization T43); until then its URL value falls back.
  */
 export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Props) {
@@ -77,7 +78,7 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
         );
     }
 
-    const active: Tab = tab === "riwayat" || tab === "penempatan" ? tab : "ringkasan";
+    const active: Tab = tab === "riwayat" || tab === "penempatan" || tab === "kontrak" ? tab : "ringkasan";
     const isFinal = FINAL_STATUSES.includes(employee.status);
     const isOwnEmployee = employee.account !== null && employee.account.id === me?.id;
     const title = `${employee.employee_number} · ${employee.full_name}`;
@@ -123,6 +124,7 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                 <TabsList>
                     <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
                     <TabsTrigger value="penempatan">Penempatan</TabsTrigger>
+                    <TabsTrigger value="kontrak">Kontrak</TabsTrigger>
                     <TabsTrigger value="riwayat">Riwayat Status</TabsTrigger>
                 </TabsList>
                 <Card className="mt-4 rounded-md border-border shadow-none">
@@ -143,6 +145,9 @@ export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Pro
                         </TabsContent>
                         <TabsContent value="penempatan">
                             <AssignmentTab employeeId={employee.id} asOf={asOf} onAsOfChange={(next) => onAsOfChange?.(next)} />
+                        </TabsContent>
+                        <TabsContent value="kontrak">
+                            <ContractTab employeeId={employee.id} />
                         </TabsContent>
                         <TabsContent value="riwayat">
                             <StatusHistory id={employee.id} />

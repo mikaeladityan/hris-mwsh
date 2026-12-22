@@ -31,6 +31,8 @@ interface Options<TValues extends FieldValues, TCommand, TResponse> {
     failedMessage: string;
     /** A 409 that is not a key problem shows on this field. Without it, the 409 shows as a toast. */
     conflictField?: Path<TValues>;
+    /** A 422 without field details (a rule answer) shows on this field. Without it, the 422 shows as a toast. */
+    unprocessableField?: Path<TValues>;
     /** A 403 shows in the form with this text (or the server text). Without it, the 403 shows as a toast. */
     forbiddenMessage?: string;
 }
@@ -41,7 +43,7 @@ interface Options<TValues extends FieldValues, TCommand, TResponse> {
  * (FS12, DS-M07). Call it in the component that stays mounted while the form shows.
  */
 export function useSubmitFlow<TValues extends FieldValues, TCommand, TResponse>(options: Options<TValues, TCommand, TResponse>) {
-    const { form, write, toCommand, onSent, failedMessage, conflictField, forbiddenMessage } = options;
+    const { form, write, toCommand, onSent, failedMessage, conflictField, unprocessableField, forbiddenMessage } = options;
     const setErr = useSetAtom(errorAtom);
     const [formMessage, setFormMessage] = useState<string | null>(null);
 
@@ -60,6 +62,9 @@ export function useSubmitFlow<TValues extends FieldValues, TCommand, TResponse>(
         // Another 409 is a key problem, not a field problem.
         if (conflictField && error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) !== "IDEMPOTENCY_KEY_REUSED") {
             return form.setError(conflictField, { type: "server", message: error.message });
+        }
+        if (unprocessableField && error instanceof ApiClientError && error.status === 422) {
+            return form.setError(unprocessableField, { type: "server", message: error.message });
         }
         setErr({ message: error instanceof Error && error.message ? error.message : failedMessage });
     };
