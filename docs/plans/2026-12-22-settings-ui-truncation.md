@@ -58,6 +58,7 @@ its hand-off.
 | final verify | – | claude:opus-5-5 | 085dbfe | `apps/web gate` (NODE_OPTIONS 8192); `test:ui`; `check:security`; `check-parity --strict`; `test:scripts`; `check:bun`; `check:workflow`; `check:plan-gate`; `check:golden`; `check-commit-msg`; `check-protected-branch` | 0 each | gate 0 error, logic 1123 passed; ui 720 passed; `security-quality: PASS (6 changed files, 1 security scope(s))`; parity 0 error; scripts 358 pass; workflow 0 error |
 | self-review QA | – | claude:opus-5-5 | 085dbfe | `QA report: n/a` reason check | 0 | presentation-only class change; no endpoint, form, or flow; visual evidence is the Chrome probe |
 | CODE r2 | T1 | codex:gpt-6-luna high | 52ec0c4 | `codex exec -s read-only` (delta 0def09b..52ec0c4) | 0 | REVISE, F1 low (r1 record line incomplete), accepted and fixed; `docs/reviews/2026-12-22-settings-ui-truncation-code-branch-r2.md`; merge rule item 3 needed a review of the post-approval lesson and Record edits, no lesson (one-step slip) |
+| CODE r3 | T1 | codex:gpt-6-luna high | f997180 | `codex exec -s read-only` (delta 52ec0c4..f997180) | 0 | APPROVED, no finding; `docs/reviews/2026-12-22-settings-ui-truncation-code-branch-r3.md` |
 
 ## Record
 
