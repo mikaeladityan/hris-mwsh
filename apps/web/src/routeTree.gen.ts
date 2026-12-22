@@ -14,6 +14,8 @@ import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as applicationSystemSettingsRouteRouteImport } from './app/(application)/system-settings/route'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
+import { Route as applicationAnnouncementIndexRouteImport } from './app/(application)/announcement/index'
+import { Route as applicationAnnouncementNewRouteImport } from './app/(application)/announcement/new'
 import { Route as applicationEmployeeIndexRouteImport } from './app/(application)/employee/index'
 import { Route as applicationEmployeeNewRouteImport } from './app/(application)/employee/new'
 import { Route as applicationMasterDataListRouteImport } from './app/(application)/master-data/$list'
@@ -24,6 +26,8 @@ import { Route as applicationSystemSettingsIndexRouteImport } from './app/(appli
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
+import { Route as applicationAnnouncementIdIndexRouteImport } from './app/(application)/announcement/$id/index'
+import { Route as applicationAnnouncementIdEditRouteImport } from './app/(application)/announcement/$id/edit'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
 import { Route as applicationMeChangePasswordIndexRouteImport } from './app/(application)/me/change-password/index'
@@ -65,6 +69,18 @@ const applicationActivityLogIndexRoute =
   applicationActivityLogIndexRouteImport.update({
     id: '/activity-log/',
     path: '/activity-log/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAnnouncementIndexRoute =
+  applicationAnnouncementIndexRouteImport.update({
+    id: '/announcement/',
+    path: '/announcement/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAnnouncementNewRoute =
+  applicationAnnouncementNewRouteImport.update({
+    id: '/announcement/new',
+    path: '/announcement/new',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationEmployeeIndexRoute =
@@ -122,6 +138,18 @@ const ApiFilesSignatureRoute = ApiFilesSignatureRouteImport.update({
   path: '/api/files/signature',
   getParentRoute: () => rootRouteImport,
 } as any)
+const applicationAnnouncementIdIndexRoute =
+  applicationAnnouncementIdIndexRouteImport.update({
+    id: '/announcement/$id/',
+    path: '/announcement/$id/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationAnnouncementIdEditRoute =
+  applicationAnnouncementIdEditRouteImport.update({
+    id: '/announcement/$id/edit',
+    path: '/announcement/$id/edit',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationEmployeeIdIndexRoute =
   applicationEmployeeIdIndexRouteImport.update({
     id: '/employee/$id/',
@@ -225,19 +253,23 @@ export interface FileRoutesByFullPath {
   '/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/announcement/new': typeof applicationAnnouncementNewRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
+  '/announcement/': typeof applicationAnnouncementIndexRoute
   '/employee/': typeof applicationEmployeeIndexRoute
   '/me/': typeof applicationMeIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
   '/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/user/': typeof applicationUserIndexRoute
+  '/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
   '/me/change-password/': typeof applicationMeChangePasswordIndexRoute
@@ -256,19 +288,23 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
   '/': typeof applicationIndexRoute
+  '/announcement/new': typeof applicationAnnouncementNewRoute
   '/employee/new': typeof applicationEmployeeNewRoute
   '/master-data/$list': typeof applicationMasterDataListRoute
   '/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
+  '/announcement': typeof applicationAnnouncementIndexRoute
   '/employee': typeof applicationEmployeeIndexRoute
   '/me': typeof applicationMeIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
   '/system-settings': typeof applicationSystemSettingsIndexRoute
   '/user': typeof applicationUserIndexRoute
+  '/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/announcement/$id': typeof applicationAnnouncementIdIndexRoute
   '/employee/$id': typeof applicationEmployeeIdIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
   '/me/change-password': typeof applicationMeChangePasswordIndexRoute
@@ -290,19 +326,23 @@ export interface FileRoutesById {
   '/(application)/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
+  '/(application)/announcement/new': typeof applicationAnnouncementNewRoute
   '/(application)/employee/new': typeof applicationEmployeeNewRoute
   '/(application)/master-data/$list': typeof applicationMasterDataListRoute
   '/(application)/master-data/contract-types': typeof applicationMasterDataContractTypesRoute
   '/api/files/avatar': typeof ApiFilesAvatarRoute
   '/api/files/signature': typeof ApiFilesSignatureRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
+  '/(application)/announcement/': typeof applicationAnnouncementIndexRoute
   '/(application)/employee/': typeof applicationEmployeeIndexRoute
   '/(application)/me/': typeof applicationMeIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
   '/(application)/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
+  '/(application)/announcement/$id/edit': typeof applicationAnnouncementIdEditRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
+  '/(application)/announcement/$id/': typeof applicationAnnouncementIdIndexRoute
   '/(application)/employee/$id/': typeof applicationEmployeeIdIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
   '/(application)/me/change-password/': typeof applicationMeChangePasswordIndexRoute
@@ -324,19 +364,23 @@ export interface FileRouteTypes {
     | '/system-settings'
     | '/login'
     | '/'
+    | '/announcement/new'
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/activity-log/'
+    | '/announcement/'
     | '/employee/'
     | '/me/'
     | '/settings/'
     | '/system-settings/'
     | '/user/'
+    | '/announcement/$id/edit'
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
+    | '/announcement/$id/'
     | '/employee/$id/'
     | '/me/address/'
     | '/me/change-password/'
@@ -355,19 +399,23 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/'
+    | '/announcement/new'
     | '/employee/new'
     | '/master-data/$list'
     | '/master-data/contract-types'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/activity-log'
+    | '/announcement'
     | '/employee'
     | '/me'
     | '/settings'
     | '/system-settings'
     | '/user'
+    | '/announcement/$id/edit'
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
+    | '/announcement/$id'
     | '/employee/$id'
     | '/me/address'
     | '/me/change-password'
@@ -388,19 +436,23 @@ export interface FileRouteTypes {
     | '/(application)/system-settings'
     | '/(auth)/login'
     | '/(application)/'
+    | '/(application)/announcement/new'
     | '/(application)/employee/new'
     | '/(application)/master-data/$list'
     | '/(application)/master-data/contract-types'
     | '/api/files/avatar'
     | '/api/files/signature'
     | '/(application)/activity-log/'
+    | '/(application)/announcement/'
     | '/(application)/employee/'
     | '/(application)/me/'
     | '/(application)/settings/'
     | '/(application)/system-settings/'
     | '/(application)/user/'
+    | '/(application)/announcement/$id/edit'
     | '/(application)/organization/contracts/expiring'
     | '/(application)/system-settings/approvals/$changeId'
+    | '/(application)/announcement/$id/'
     | '/(application)/employee/$id/'
     | '/(application)/me/address/'
     | '/(application)/me/change-password/'
@@ -459,6 +511,20 @@ declare module '@tanstack/react-router' {
       path: '/activity-log'
       fullPath: '/activity-log/'
       preLoaderRoute: typeof applicationActivityLogIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/announcement/': {
+      id: '/(application)/announcement/'
+      path: '/announcement'
+      fullPath: '/announcement/'
+      preLoaderRoute: typeof applicationAnnouncementIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/announcement/new': {
+      id: '/(application)/announcement/new'
+      path: '/announcement/new'
+      fullPath: '/announcement/new'
+      preLoaderRoute: typeof applicationAnnouncementNewRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/': {
@@ -530,6 +596,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/files/signature'
       preLoaderRoute: typeof ApiFilesSignatureRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/(application)/announcement/$id/': {
+      id: '/(application)/announcement/$id/'
+      path: '/announcement/$id'
+      fullPath: '/announcement/$id/'
+      preLoaderRoute: typeof applicationAnnouncementIdIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/announcement/$id/edit': {
+      id: '/(application)/announcement/$id/edit'
+      path: '/announcement/$id/edit'
+      fullPath: '/announcement/$id/edit'
+      preLoaderRoute: typeof applicationAnnouncementIdEditRouteImport
+      parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/$id/': {
       id: '/(application)/employee/$id/'
@@ -696,15 +776,19 @@ const applicationSystemSettingsRouteRouteWithChildren =
 interface applicationRouteRouteChildren {
   applicationSystemSettingsRouteRoute: typeof applicationSystemSettingsRouteRouteWithChildren
   applicationIndexRoute: typeof applicationIndexRoute
+  applicationAnnouncementNewRoute: typeof applicationAnnouncementNewRoute
   applicationEmployeeNewRoute: typeof applicationEmployeeNewRoute
   applicationMasterDataListRoute: typeof applicationMasterDataListRoute
   applicationMasterDataContractTypesRoute: typeof applicationMasterDataContractTypesRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
+  applicationAnnouncementIndexRoute: typeof applicationAnnouncementIndexRoute
   applicationEmployeeIndexRoute: typeof applicationEmployeeIndexRoute
   applicationMeIndexRoute: typeof applicationMeIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
+  applicationAnnouncementIdEditRoute: typeof applicationAnnouncementIdEditRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
+  applicationAnnouncementIdIndexRoute: typeof applicationAnnouncementIdIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
   applicationMeChangePasswordIndexRoute: typeof applicationMeChangePasswordIndexRoute
@@ -715,17 +799,21 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSystemSettingsRouteRoute:
     applicationSystemSettingsRouteRouteWithChildren,
   applicationIndexRoute: applicationIndexRoute,
+  applicationAnnouncementNewRoute: applicationAnnouncementNewRoute,
   applicationEmployeeNewRoute: applicationEmployeeNewRoute,
   applicationMasterDataListRoute: applicationMasterDataListRoute,
   applicationMasterDataContractTypesRoute:
     applicationMasterDataContractTypesRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
+  applicationAnnouncementIndexRoute: applicationAnnouncementIndexRoute,
   applicationEmployeeIndexRoute: applicationEmployeeIndexRoute,
   applicationMeIndexRoute: applicationMeIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
+  applicationAnnouncementIdEditRoute: applicationAnnouncementIdEditRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
+  applicationAnnouncementIdIndexRoute: applicationAnnouncementIdIndexRoute,
   applicationEmployeeIdIndexRoute: applicationEmployeeIdIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
   applicationMeChangePasswordIndexRoute: applicationMeChangePasswordIndexRoute,

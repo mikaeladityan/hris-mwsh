@@ -187,3 +187,25 @@ export type ResponseContractTypeDTO = Schema<"ResponseContractType">;
 export type ResponseContractTypeListDTO = Schema<"ResponseContractTypeList">;
 export type ResponseOrganizationLookupItemDTO = Schema<"ResponseOrganizationLookupItem">;
 export type ResponseOrganizationLookupListDTO = Schema<"ResponseOrganizationLookupList">;
+
+// ── Announcement (HR side; the employee side adds its aliases in part B) ──
+export type AnnouncementVersionStatus = Schema<"AnnouncementVersionStatus">;
+export type ResponseAnnouncementAudienceSummaryDTO = Schema<"ResponseAnnouncementAudienceSummary">;
+export type ResponseAnnouncementListItemDTO =Schema<"ResponseAnnouncementListItem">;
+export type ResponseAnnouncementListDTO = Schema<"ResponseAnnouncementList">;
+export type RequestAnnouncementCreateDTO = Schema<"RequestAnnouncementCreate">;
+export type RequestAnnouncementUpdateDTO = Schema<"RequestAnnouncementUpdate">;
+export type RequestAnnouncementPublishDTO = Schema<"RequestAnnouncementPublish">;
+export type RequestAnnouncementScheduleDTO = Schema<"RequestAnnouncementSchedule">;
+export type RequestAnnouncementExpireDTO = Schema<"RequestAnnouncementExpire">;
+export type RequestAnnouncementArchiveDTO = Schema<"RequestAnnouncementArchive">;
+export type ResponseAnnouncementDTO = Schema<"ResponseAnnouncement">;
+export type ResponseAnnouncementVersionDTO = Schema<"ResponseAnnouncementVersion">;
+export type ResponseAnnouncementRecipientListDTO = Schema<"ResponseAnnouncementRecipientList">;
+export type ResponseAnnouncementRecipientDTO = Schema<"ResponseAnnouncementRecipient">;
+export type ResponseAnnouncementVersionSummaryDTO = Schema<"ResponseAnnouncementVersionSummary">;
+export type ResponseAnnouncementAudienceCountDTO = Schema<"ResponseAnnouncementAudienceCount">;
+export type ResponseAnnouncementEmployeeLookupDTO = Schema<"ResponseAnnouncementEmployeeLookup">;
+export type ResponseAnnouncementFormConfigDTO = Schema<"ResponseAnnouncementFormConfig">;
+export type QueryAnnouncementAudienceCountDTO = OperationQuery<"/api/app/announcement/audience-count", "get">;
+export type QueryAnnouncementEmployeeLookupDTO = OperationQuery<"/api/app/announcement/employee-lookup", "get">;
