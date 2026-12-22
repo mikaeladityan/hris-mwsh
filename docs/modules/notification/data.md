@@ -29,7 +29,7 @@ erDiagram
 
 ```mermaid
 erDiagram
-    ACCOUNT ||--o{ PUSH_SUBSCRIPTION : "registers (max 10)"
+    ACCOUNT ||--o{ PUSH_SUBSCRIPTION : "registers (max 3)"
     PUSH_SUBSCRIPTION {
         string endpoint_hash
         string endpoint
@@ -54,7 +54,7 @@ Decisions:
 |---|---|---|
 | Natural key | `endpoint_hash` is stored and unique; the CHECK ties it to `endpoint`, so a bad client or bug cannot store two hashes | The path of the routes uses the hash; a btree on 2,048 characters is avoided |
 | Takeover (BR38) | `INSERT … ON CONFLICT (endpoint_hash) DO UPDATE SET account_id, p256dh, auth, vapid_key_id, updated_at` | One owner per endpoint; the repeat by the same account is the same statement (S11 by natural key) |
-| Device cap (BR39) | Service check under `pg_advisory_xact_lock(hashtext(account_id))` inside `db.InTx`: count the account's rows except this endpoint, refuse at 10 (D14) | A cap is not a row constraint; a parallel test (T07) proves it. D13 gap: no trigger, by choice |
+| Device cap (BR39) | Service check under `pg_advisory_xact_lock(hashtext(account_id))` inside `db.InTx`: count the account's rows except this endpoint, refuse at 3 (D14) | A cap is not a row constraint; a parallel test (T07) proves it. D13 gap: no trigger, by choice |
 | Delete strategy (D11) | Hard delete: turn off, logout, 404 or 410, key mismatch, the send-time SSRF check, account cascade | Device state has no history value |
 | Delivery result | Not stored (A6) | Volume; the log counter is enough |
 | Notification row | No new column. The job stores ids only (J04) | BR33: the row is the record |
