@@ -34,6 +34,20 @@ answers 403 `ACT_AS_NOT_ELIGIBLE`. The `me/` folder is outside the BSEC001 scan
 (`scripts/check-security-quality.ts:24-25`), so this guard and its 401/403 route tests carry
 S01 for these routes. The services then scope every row to BR4 or BR5 (S05).
 
+## Company scope (BR15)
+
+The eligible list and every check use one predicate: BR4 or BR5, and the company list of the target is inside the
+scope of the actor (`FindActAsTarget` in `platform/db`, `ListActAsTargets` and `CountActAsTargets` in `me`, and the
+`user` list flag `can_act_as`). The scope of the actor is read from the database per request.
+
+- `GET /me/act-as/targets`: returns only targets inside the scope. `total` counts only those rows. `search` finds
+  nothing outside the scope.
+- `POST /me/act-as/session`: a target outside the scope answers 404; a target that fails only BR4 or BR5 answers 403.
+- `POST /me/act-as/session/resume`: the same check runs again. On failure the session ends with the end entry
+  "(tidak berhak lagi)", and the answer is 404 (company) or 403 (rank).
+- Every request with an act-as token: the same check runs in `Authenticate` (BR10). On failure the session ends and
+  the answer is 401 `ACT_AS_ENDED`.
+
 ## Target row
 
 | Field | Source |
@@ -71,6 +85,7 @@ decides an approval, starts an approval flow, or fills a print signature slot mu
 | 401 | `ACT_AS_ENDED` | The act-as session ended: expired (also when the token itself is past its `exp`: `authenticate` reads the `act` claim of an expired token, ends the session, and writes the end entry), ended, replaced, or the BR10 check failed | implemented |
 | 403 | `ACT_AS_BLOCKED` | A BR7 or BR8 action, or a start or resume with an act-as token | implemented |
 | 403 | `ACT_AS_NOT_ELIGIBLE` | Start on a target outside BR4 or BR5, or a target that is not active | implemented |
+| 404 | `NOT_FOUND` | Start or resume on a target outside the company scope of the actor (BR15). The company check comes before the rank check, so the answer equals the answer for an unknown id | implemented |
 | 403 | `FORBIDDEN` | A grant endpoint called by a non-system account (`requireSystem`) | implemented |
 | 404 | `NOT_FOUND` | Unknown account; no grant on GET or DELETE; no active session on resume | implemented |
 | 409 | `ACT_AS_GRANTEE_SYSTEM` | A grant for a system account | implemented |
@@ -82,4 +97,5 @@ decides an approval, starts an approval flow, or fills a print signature slot mu
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-11-17 | New `packages/shared/src/me/act-as/act-as.schema.ts` (status, target query and row, session start and resume) and `packages/shared/src/user/act-as-grant.schema.ts` (grant request and response, user list item) | no (new) | [plan](../../plans/2026-11-17-act-as.md) |
+| 2026-12-23 | No wire change. The eligible list, the start, the resume, and the per-request check add the company scope (BR15); a start or resume outside the scope answers 404 | no | [plan](../../plans/2026-12-22-company-access-scope.md) |
 | 2026-11-17 | New `ResponseUserListItemSchema` extends `ResponseUserSchema` with `can_act_as` and `has_act_as_grant`; the list endpoint returns it; `ResponseUserSchema` does not change (plan N1) | no (additive) | [plan](../../plans/2026-11-17-act-as.md) |

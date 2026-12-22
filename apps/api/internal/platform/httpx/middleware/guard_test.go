@@ -62,7 +62,9 @@ func newFixture(t *testing.T) *fixture {
 	dbtest.SeedPosition(t, pool, "boss", &one, false)
 	dbtest.SeedPosition(t, pool, "mid", &five, false)
 	dbtest.SeedRole(t, pool, "r-sys", "root", "sys", nil)
-	dbtest.SeedRole(t, pool, "r-boss", "root", "boss", []string{rbac.UserRead})
+	// boss holds the all-companies scope, so the company predicate of act-as lets it pass (T11); the tests of
+	// the company scope narrow it in the test.
+	dbtest.SeedRole(t, pool, "r-boss", "root", "boss", []string{rbac.UserRead, rbac.CompanyAccessAll})
 	dbtest.SeedRole(t, pool, "r-mid", "child", "mid", []string{rbac.UserRead, rbac.UserUpdate})
 	dbtest.SeedRole(t, pool, "r-other", "other", "mid", nil)
 	dbtest.SeedAccount(t, pool, "sysacc", "ACTIVE", "r-sys")
@@ -566,6 +568,143 @@ func TestE_AC36_AccountWithoutTheFlagIsNotRefused(t *testing.T) {
 	if code := call(h, http.MethodGet, "/api/app/employee/employees", tok); code != 200 {
 		t.Fatalf("cleared status = %d, want 200", code)
 	}
+}
+
+// seedGuardCompanies adds companies CA and CB to the fixture and links accounts to them.
+// companies is not in ResetAccessData, so the helper empties it first (account_companies goes with accounts).
+func seedGuardCompanies(t *testing.T, links map[string][]string) {
+	t.Helper()
+	pool := dbtest.Pool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `DELETE FROM companies`); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"CA", "CB"} {
+		if _, err := pool.Exec(ctx, `INSERT INTO companies (id, code, legal_name, updated_at) VALUES ($1::text, $1::text, $1::text, now())`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for account, companies := range links {
+		for _, company := range companies {
+			if _, err := pool.Exec(ctx, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, account, company); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// scopeOfRequest answers the company scope that rbac.CompanyScope reads for the user of the request.
+func scopeOfRequest(t *testing.T) http.Handler {
+	return httpx.Handler(func(w http.ResponseWriter, r *http.Request) error {
+		u, found := auth.UserFrom(r.Context())
+		if !found {
+			return httpx.Unauthorized("", "")
+		}
+		scope, err := rbac.CompanyScope(r.Context(), dbtest.Pool(t), u)
+		if err != nil {
+			return err
+		}
+		ids := scope.IDs
+		if ids == nil {
+			ids = []string{}
+		}
+		httpx.WriteSuccess(w, 200, map[string]any{"id": u.ID, "all": scope.All, "ids": ids})
+		return nil
+	})
+}
+
+// AC15 and AC-L7 (act-as part): Given an all-scope actor in an act-as session as `u-a` {CA}, when the next request reads the
+// scope, then it is the scope of the target: {CA}, not the all scope of the actor.
+func TestAC15_AnActAsSessionReadsTheTargetCompanyScope(t *testing.T) {
+	f := newFixture(t) // bossacc holds company:access:all
+	seedGuardCompanies(t, map[string][]string{"midacc": {"CA"}})
+	s := f.startActAs(t, "bossacc", "midacc")
+	tok := f.actAsToken(t, "bossacc", "midacc", s.SID, auth.IssueOptions{ExpiresAt: time.Now().Add(time.Hour)})
+
+	rec := serve(httpx.Chain(scopeOfRequest(t), f.guard.Authenticate, f.guard.RequireActive), get("/x", bearer(tok)...))
+
+	if rec.Code != 200 {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	d := data(t, decode(t, rec))
+	ids, _ := d["ids"].([]any)
+	if d["id"] != "midacc" || d["all"] != false || len(ids) != 1 || ids[0] != "CA" {
+		t.Fatalf("scope = %v, want the target midacc with {CA} and no all scope", d)
+	}
+}
+
+// Act-as BR10 re-check (user BR5, BR6): a session stays valid while the actor scope holds every
+// company of the target list, and ends on the next request after the actor scope drops one.
+func TestAuthenticateActAsEndsWhenTheActorScopeNoLongerHoldsTheTargetCompanies(t *testing.T) {
+	narrow := func(t *testing.T) *fixture {
+		t.Helper()
+		f := newFixture(t)
+		// bossacc loses the all-companies key: the company predicate now applies to it.
+		if _, err := dbtest.Pool(t).Exec(context.Background(), `UPDATE roles SET permissions = ARRAY['user:read']::text[] WHERE id = 'r-boss'`); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	exp := auth.IssueOptions{ExpiresAt: time.Now().Add(time.Hour)}
+
+	t.Run("the session works while the target list is inside the actor scope", func(t *testing.T) {
+		f := narrow(t)
+		seedGuardCompanies(t, map[string][]string{"bossacc": {"CA"}, "midacc": {"CA"}})
+		s := f.startActAs(t, "bossacc", "midacc")
+		tok := f.actAsToken(t, "bossacc", "midacc", s.SID, exp)
+
+		if rec := serve(f.authed(), get("/x", bearer(tok)...)); rec.Code != 200 {
+			t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+		}
+		if got, _ := f.actAs.Read(context.Background(), "bossacc"); got == nil {
+			t.Fatal("the session was removed although the target is in scope")
+		}
+	})
+
+	t.Run("the actor drops the company of the target", func(t *testing.T) {
+		f := narrow(t)
+		seedGuardCompanies(t, map[string][]string{"bossacc": {"CA"}, "midacc": {"CA"}})
+		s := f.startActAs(t, "bossacc", "midacc")
+		tok := f.actAsToken(t, "bossacc", "midacc", s.SID, exp)
+		if rec := serve(f.authed(), get("/x", bearer(tok)...)); rec.Code != 200 {
+			t.Fatalf("before the change: status = %d", rec.Code)
+		}
+
+		pool := dbtest.Pool(t)
+		if _, err := pool.Exec(context.Background(), `DELETE FROM account_companies WHERE account_id = 'bossacc'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(context.Background(), `INSERT INTO account_companies (account_id, company_id) VALUES ('bossacc', 'CB')`); err != nil {
+			t.Fatal(err)
+		}
+
+		wantError(t, serve(f.authed(), get("/x", bearer(tok)...)), 401, "UnauthorizedError", "ACT_AS_ENDED", "")
+		if got, _ := f.actAs.Read(context.Background(), "bossacc"); got != nil {
+			t.Fatal("the session is still stored")
+		}
+	})
+
+	t.Run("the target gains a company outside the actor scope", func(t *testing.T) {
+		f := narrow(t)
+		seedGuardCompanies(t, map[string][]string{"bossacc": {"CA"}, "midacc": {"CA"}})
+		s := f.startActAs(t, "bossacc", "midacc")
+		tok := f.actAsToken(t, "bossacc", "midacc", s.SID, exp)
+
+		if _, err := dbtest.Pool(t).Exec(context.Background(), `INSERT INTO account_companies (account_id, company_id) VALUES ('midacc', 'CB')`); err != nil {
+			t.Fatal(err)
+		}
+
+		wantError(t, serve(f.authed(), get("/x", bearer(tok)...)), 401, "UnauthorizedError", "ACT_AS_ENDED", "")
+	})
+
+	t.Run("a target with an empty list is refused for an actor without the all scope", func(t *testing.T) {
+		f := narrow(t)
+		seedGuardCompanies(t, map[string][]string{"bossacc": {"CA"}})
+		s := f.startActAs(t, "bossacc", "midacc")
+		tok := f.actAsToken(t, "bossacc", "midacc", s.SID, exp)
+
+		wantError(t, serve(f.authed(), get("/x", bearer(tok)...)), 401, "UnauthorizedError", "ACT_AS_ENDED", "")
+	})
 }
 
 // The flag of the target counts in an act-as session: the user of the request is the target.

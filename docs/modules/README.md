@@ -11,13 +11,13 @@ them in full.
 | Module | Status | Purpose | Docs |
 |---|---|---|---|
 | `auth` | implemented | Login, token refresh, logout (PASETO) | legacy: `apps/api/docs/auth/`, `apps/api/docs/AUTH.md`; new features: [`auth/`](auth/README.md) (refresh token retention, implemented) |
-| `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented) |
+| `rbac` | implemented | Roles, divisions, positions, accounts, permission keys | legacy: `apps/api/docs/application/rbac/`; new features: [`rbac/`](rbac/README.md) (editor UX and hidden Divisions, implemented; company access scope delta, implemented) |
 | `settings` | implemented | Business parameters with scoped, effective-dated versions; maker–checker; approval workflows; templates; master data (companies, locations, reference lists); company access (ADR 0035, ADR 0036) | [`settings/`](settings/README.md) |
-| `user` | implemented | User management | legacy: `apps/api/docs/application/user/` |
+| `user` | implemented | User management | legacy: `apps/api/docs/application/user/`; new: [`user/`](user/README.md) (company access scope of `user`, `rbac`, `activity-log`, implemented) |
 | `me` | implemented | Own profile, address, signature | legacy: `apps/api/docs/application/me/`; new features: [`me/`](me/README.md) (WebP image storage, implemented) |
 | `me/notification` | implemented (with Web Push) | Topbar bell: own notifications, unread count, mark read; modules write through `platform/notify`. Web Push adds a device notification: subscriptions, River send jobs, Settings parameters | [`notification/`](notification/README.md) |
-| `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/`; new: [`activity-log/`](activity-log/README.md) (365-day retention, manual clean limit: implemented) |
-| `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) |
+| `activity-log` | implemented | Activity log of mutations | legacy: `apps/api/docs/application/activity-log/`; new: [`activity-log/`](activity-log/README.md) (365-day retention, manual clean limit: implemented; company access scope delta, implemented) |
+| `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) (company scope of the targets, BR15, implemented) |
 | `employee` | implemented | Employee record, number, state machine, account creation (`hr-core`; backoffice shell, [ADR 0037](../architecture/0037-two-shells-one-web-app.md)) | [`employee/`](employee/README.md) |
 | `organization` | implemented | Assignments, contracts, contract types, reporting line, division and position lookups (`hr-core`) | [`organization/`](organization/README.md) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |

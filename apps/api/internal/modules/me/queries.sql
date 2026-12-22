@@ -174,6 +174,11 @@ WHERE a.id = $1;
 -- name: GetAccountEmail :one
 SELECT email FROM accounts WHERE id = $1;
 
+-- name: ListAccountCompanyIds :many
+-- The companies on the access list of one account: the tags of an act-as start or end entry (BR-L1, BR-L8). An
+-- account with an empty list gives no row, so the entry stays untagged.
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id;
+
 -- name: ListActAsTargets :many
 -- BR4, BR5, BR13: the accounts the actor may act as, in one paged query (D09). The condition is the one
 -- of FindActAsTarget in platform/db. A non-system actor with no rank or no covered Division gets no call.
@@ -188,6 +193,11 @@ WHERE a.status = 'ACTIVE'
   AND p.is_system = false
   AND (sqlc.arg(actor_is_system)::boolean
        OR (r.division_id = ANY(sqlc.arg(division_ids)::text[]) AND p.rank > sqlc.narg(actor_rank)::int))
+  AND (sqlc.arg(scope_all)::boolean
+       OR (EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM account_companies ac
+                           WHERE ac.account_id = a.id AND ac.company_id <> ALL(sqlc.arg(company_ids)::text[]))
+           AND NOT (r.permissions @> ARRAY['company:access:all']::text[])))
   AND (sqlc.narg(search)::text IS NULL
        OR u.first_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
        OR u.last_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
@@ -206,6 +216,11 @@ WHERE a.status = 'ACTIVE'
   AND p.is_system = false
   AND (sqlc.arg(actor_is_system)::boolean
        OR (r.division_id = ANY(sqlc.arg(division_ids)::text[]) AND p.rank > sqlc.narg(actor_rank)::int))
+  AND (sqlc.arg(scope_all)::boolean
+       OR (EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM account_companies ac
+                           WHERE ac.account_id = a.id AND ac.company_id <> ALL(sqlc.arg(company_ids)::text[]))
+           AND NOT (r.permissions @> ARRAY['company:access:all']::text[])))
   AND (sqlc.narg(search)::text IS NULL
        OR u.first_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
        OR u.last_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
