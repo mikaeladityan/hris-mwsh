@@ -177,7 +177,10 @@ func TestAC112_TheWalkFailsOnAnUnguardedRoute(t *testing.T) {
 		_, _ = w.Write([]byte(`{"code":"PASSWORD_CHANGE_REQUIRED"}`))
 	}
 	mux.HandleFunc("GET /api/app/guarded", refuse)
-	mux.HandleFunc("GET /api/app/leak", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK); _, _ = w.Write([]byte(`{}`)) })
+	mux.HandleFunc("GET /api/app/leak", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{}`))
+	})
 	mux.HandleFunc("GET /api/app/allowed", refuse)
 	ops := []appOperation{{"GET", "/api/app/guarded"}, {"GET", "/api/app/leak"}, {"GET", "/api/app/allowed"}}
 

@@ -88,6 +88,38 @@ ON CONFLICT (identifier) DO NOTHING;
 SELECT identifier FROM login_identifiers
 WHERE identifier LIKE sqlc.arg(prefix)::text || '%' AND identifier ~ sqlc.arg(shape)::text;
 
+-- name: GetActiveUsername :one
+-- The active username of an account (BR59). No row: the account has none (left out by the backfill, BR58 item 8).
+SELECT identifier FROM login_identifiers
+WHERE account_id = sqlc.arg(account_id)::text AND kind = 'USERNAME' AND retired_at IS NULL;
+
+-- name: RetireUsernameIdentifier :execrows
+-- BR59: the old row stays to reserve the name; it never logs in again.
+UPDATE login_identifiers SET retired_at = now()
+WHERE account_id = sqlc.arg(account_id)::text AND kind = 'USERNAME' AND retired_at IS NULL;
+
+-- name: StampUsernameSelfChange :execrows
+-- BR59 (D12): one conditional update is the limit. The change is free when the column is null or the interval is 0;
+-- else the interval must have passed. 0 rows means too soon (or an unknown account).
+UPDATE accounts SET username_changed_at = now(), updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = sqlc.arg(id)::text
+  AND (username_changed_at IS NULL
+       OR sqlc.arg(interval_days)::int = 0
+       OR username_changed_at + make_interval(days => sqlc.arg(interval_days)::int) <= now());
+
+-- name: GetUsernameChangedAt :one
+SELECT username_changed_at FROM accounts WHERE id = sqlc.arg(id)::text;
+
+-- name: RevokeRefreshTokensExceptFamily :exec
+-- A self change keeps the session that made it and ends every other one (BR59 item 4). A token whose family has
+-- no live row fails the next call (ReadAuthState).
+UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC')
+WHERE account_id = sqlc.arg(account_id)::text AND revoked_at IS NULL AND family_id <> sqlc.arg(keep_family_id)::text;
+
+-- name: ListCompanyCodes :many
+-- Every company code, active or not: a username must not have the shape of a generated employee number (BR59 item 3).
+SELECT code FROM companies;
+
 -- name: ListAccountsForUsernameBackfill :many
 -- BR58 item 8: the accounts with no active username, oldest first, with the name that the username comes from.
 -- An account of an employee uses employees.full_name; an account without an employee uses the profile names.

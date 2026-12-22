@@ -55,6 +55,10 @@ func (s *service) toProfile(ctx context.Context, row store.GetProfileRow) (contr
 	out.Account.Status = contract.Status(row.Status)
 	out.Account.CreatedAt = iso(row.CreatedAt)
 	out.Account.MustChangePassword = &row.MustChangePassword
+	if row.Username != "" {
+		out.Account.Username = &row.Username
+	}
+	out.Account.UsernameNextChangeAt = s.usernameNextChange(ctx, row)
 	out.Account.Role.Slug = row.RoleSlug
 	out.Account.Role.Name = row.DivisionName + roleNameSeparator + row.PositionName
 	out.Account.Role.Division = contract.MasterRef{Name: row.DivisionName, Slug: row.DivisionSlug}

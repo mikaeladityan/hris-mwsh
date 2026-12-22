@@ -73,6 +73,19 @@ func (q *Queries) GetAccountAccess(ctx context.Context, id string) (GetAccountAc
 	return i, err
 }
 
+const getActiveUsername = `-- name: GetActiveUsername :one
+SELECT identifier FROM login_identifiers
+WHERE account_id = $1::text AND kind = 'USERNAME' AND retired_at IS NULL
+`
+
+// The active username of an account (BR59). No row: the account has none (left out by the backfill, BR58 item 8).
+func (q *Queries) GetActiveUsername(ctx context.Context, accountID string) (string, error) {
+	row := q.db.QueryRow(ctx, getActiveUsername, accountID)
+	var identifier string
+	err := row.Scan(&identifier)
+	return identifier, err
+}
+
 const getRoleForAssignment = `-- name: GetRoleForAssignment :one
 SELECT r.id, r.slug, r.permissions, d.deleted_at AS division_deleted_at, p.is_system AS position_is_system
 FROM roles r
@@ -100,6 +113,17 @@ func (q *Queries) GetRoleForAssignment(ctx context.Context, id string) (GetRoleF
 		&i.PositionIsSystem,
 	)
 	return i, err
+}
+
+const getUsernameChangedAt = `-- name: GetUsernameChangedAt :one
+SELECT username_changed_at FROM accounts WHERE id = $1::text
+`
+
+func (q *Queries) GetUsernameChangedAt(ctx context.Context, id string) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, getUsernameChangedAt, id)
+	var username_changed_at pgtype.Timestamptz
+	err := row.Scan(&username_changed_at)
+	return username_changed_at, err
 }
 
 const insertAccount = `-- name: InsertAccount :one
@@ -210,6 +234,31 @@ func (q *Queries) ListAccountsForUsernameBackfill(ctx context.Context) ([]ListAc
 	return items, nil
 }
 
+const listCompanyCodes = `-- name: ListCompanyCodes :many
+SELECT code FROM companies
+`
+
+// Every company code, active or not: a username must not have the shape of a generated employee number (BR59 item 3).
+func (q *Queries) ListCompanyCodes(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCompanyCodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTakenIdentifiers = `-- name: ListTakenIdentifiers :many
 SELECT identifier FROM login_identifiers
 WHERE identifier LIKE $1::text || '%' AND identifier ~ $2::text
@@ -300,12 +349,43 @@ func (q *Queries) ReadActorAccess(ctx context.Context, id string) (ReadActorAcce
 	return i, err
 }
 
+const retireUsernameIdentifier = `-- name: RetireUsernameIdentifier :execrows
+UPDATE login_identifiers SET retired_at = now()
+WHERE account_id = $1::text AND kind = 'USERNAME' AND retired_at IS NULL
+`
+
+// BR59: the old row stays to reserve the name; it never logs in again.
+func (q *Queries) RetireUsernameIdentifier(ctx context.Context, accountID string) (int64, error) {
+	result, err := q.db.Exec(ctx, retireUsernameIdentifier, accountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeRefreshTokens = `-- name: RevokeRefreshTokens :exec
 UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = $1::text AND revoked_at IS NULL
 `
 
 func (q *Queries) RevokeRefreshTokens(ctx context.Context, accountID string) error {
 	_, err := q.db.Exec(ctx, revokeRefreshTokens, accountID)
+	return err
+}
+
+const revokeRefreshTokensExceptFamily = `-- name: RevokeRefreshTokensExceptFamily :exec
+UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC')
+WHERE account_id = $1::text AND revoked_at IS NULL AND family_id <> $2::text
+`
+
+type RevokeRefreshTokensExceptFamilyParams struct {
+	AccountID    string
+	KeepFamilyID string
+}
+
+// A self change keeps the session that made it and ends every other one (BR59 item 4). A token whose family has
+// no live row fails the next call (ReadAuthState).
+func (q *Queries) RevokeRefreshTokensExceptFamily(ctx context.Context, arg RevokeRefreshTokensExceptFamilyParams) error {
+	_, err := q.db.Exec(ctx, revokeRefreshTokensExceptFamily, arg.AccountID, arg.KeepFamilyID)
 	return err
 }
 
@@ -336,6 +416,29 @@ UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_ti
 // transaction that holds the account lock, after the write of that transaction (L168).
 func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (int64, error) {
 	result, err := q.db.Exec(ctx, stampAccountRevocation, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const stampUsernameSelfChange = `-- name: StampUsernameSelfChange :execrows
+UPDATE accounts SET username_changed_at = now(), updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $1::text
+  AND (username_changed_at IS NULL
+       OR $2::int = 0
+       OR username_changed_at + make_interval(days => $2::int) <= now())
+`
+
+type StampUsernameSelfChangeParams struct {
+	ID           string
+	IntervalDays int32
+}
+
+// BR59 (D12): one conditional update is the limit. The change is free when the column is null or the interval is 0;
+// else the interval must have passed. 0 rows means too soon (or an unknown account).
+func (q *Queries) StampUsernameSelfChange(ctx context.Context, arg StampUsernameSelfChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, stampUsernameSelfChange, arg.ID, arg.IntervalDays)
 	if err != nil {
 		return 0, err
 	}

@@ -32,6 +32,7 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("PATCH /api/app/users/{id}/role", rbac.UserUpdate, h.changeRole)
 	route("PATCH /api/app/users/{id}/status", rbac.UserUpdate, h.changeStatus)
 	route("POST /api/app/users/{id}/reset-password", rbac.UserUpdate, h.resetPassword)
+	route("POST /api/app/users/{id}/username", rbac.UserUpdate, h.setUsername, middleware.ForbidActAs)
 	route("DELETE /api/app/users/{id}/hard", rbac.UserDelete, h.hardDelete)
 
 	// BR1 of act-as: a system account only (x-guards: system-only), on top of the user keys.

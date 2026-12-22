@@ -16,9 +16,11 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	platformauth "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/storage"
 )
 
@@ -39,9 +41,17 @@ type service struct {
 	// defaultPassword is the password of every new account. It is compared with a new password and never
 	// stored, logged, or returned (S25).
 	defaultPassword string
+	// policy reads the Settings parameter of the username change interval (BR59); zone is the business time zone
+	// of its business date.
+	policy *hrsettings.Policy
+	zone   *time.Location
 }
 
 func newService(d deps.Deps) *service {
+	reader := settings.NewReader()
+	if d.Pusher != nil && d.Pusher.Reader != nil {
+		reader = d.Pusher.Reader
+	}
 	s := &service{
 		pool:    d.Pool,
 		tokens:  d.Tokens,
@@ -52,6 +62,8 @@ func newService(d deps.Deps) *service {
 		actAs:   rbac.NewActAsStore(d.Redis),
 
 		defaultPassword: d.Config.NewAccountDefaultPassword,
+		policy:          hrsettings.NewPolicy(reader),
+		zone:            pushZone(d.Config.BusinessTimeZone),
 	}
 	if s.now == nil {
 		s.now = time.Now
