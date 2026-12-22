@@ -3,6 +3,20 @@
 Every table is `planned`. Rules: [README](README.md). API: [api.md](api.md).
 Old rows: all tables are new, so no backfill exists.
 
+## Types in the migration
+
+The tables below are written in `apps/api/migrations/00016_privacy_notice.sql`. The file follows the types of the existing schema (`00003`, `00006`), which differ from the Type column of the tables:
+
+- Every `bigint identity` id and every `bigint` foreign key or account id is `TEXT` with the default `gen_random_uuid()::text`. The wire type is a GUID.
+- Client text is `VARCHAR(n)` with the length check of the table. `body` stays `TEXT` with the check 1 to 20,000. `content_hash` is `VARCHAR(64)` with the check `^[0-9a-f]{64}$`.
+- `idempotency_key` is `VARCHAR(64)` and `request_hash` is `BYTEA`, the same as `settings_requests`.
+- Timestamps are `TIMESTAMPTZ(3)`. `updated_at` has no database default; the query sets it.
+- The enum types are `privacy_notice_status`, `privacy_notice_step_status` (`WAITING`, `APPROVED`, `REJECTED`, `SKIPPED`), and `privacy_notice_decision_kind` (`APPROVED`, `REJECTED`).
+- `privacy_notice_counter` has a `singleton` column (boolean, primary key, check true) next to `last_no`, so a second row is impossible. The row itself comes from the data-only migration `00017_calendar_privacy_seed.sql`.
+- The audience tables have no trigger. The service checks that the version is a `DRAFT` (BR2), as the section below allows.
+- The `privacy_notice_acknowledgements` insert trigger compares `content_hash` with the version and also requires the status `PUBLISHED`.
+- `privacy_notice_steps` has the check `decided_by IS DISTINCT FROM author_account_id`. The author is never null, so this form is correct here.
+
 ## Entity overview
 
 ```mermaid
@@ -149,7 +163,7 @@ Names only. The ARC assigns the namespace numbers in the registry.
 
 | Object | Kind | Value |
 |---|---|---|
-| `privacy_change_category` | reference list kind | `NEW_DATA_CATEGORY`, `NEW_PURPOSE`, `NEW_RECIPIENT`, `LONGER_RETENTION`, `NEW_COLLECTION_METHOD`, `WORDING_ONLY`, `CONTACT_UPDATE` |
+| `privacy_change_category` | reference list kind | `NEW_DATA_CATEGORY`, `NEW_PURPOSE`, `NEW_RECIPIENT`, `LONGER_RETENTION`, `NEW_COLLECT_METHOD`, `WORDING_ONLY`, `CONTACT_UPDATE` |
 | `privacy_notice.material_categories` | parameter, object, global | `{"codes": [...]}`; first value the first five categories [Guessing] |
 | `privacy_notice.ack_grace_days` | parameter, integer 0 to 90, seed 0 | BR11 |
 | `privacy_notice.publication` | workflow process | three steps; see [README](README.md) |

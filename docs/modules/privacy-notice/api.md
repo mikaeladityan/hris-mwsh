@@ -7,7 +7,7 @@ Every item is `planned`. The wire contract is the OpenAPI spec in `packages/cont
 
 - Every route chains Authenticate → RequireActive → RequirePerm → Validate (S01). The two routes in `modules/me` are self-service: no `RequirePerm`, own employee only (S01, S05). Every mutating route writes the activity log (S02).
 - A version whose audience has a company outside the account scope answers 404, and a list leaves it out (BR18, ADR 0035).
-- A list takes `page` (default 1) and `take` (default 20, max 100) (D10).
+- A list takes `page` (default 1) and `take` (default 25, max 500, ADR 0026). A list answers `data` with `items`, `total`, `page`, `take`, and `query`, the same as the other modules (D10). The contract lock follows this shape.
 - The logic of the acknowledgement lives in `platform/privacynotice`. The `me` handler only calls it (A02, A08).
 
 ## Endpoints

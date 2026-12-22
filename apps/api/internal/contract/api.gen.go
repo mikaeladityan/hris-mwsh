@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -23,6 +24,303 @@ import (
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for CalendarApprovalWarningCode.
+const (
+	CalendarApprovalWarningCodeNOACTIVEHOLDER CalendarApprovalWarningCode = "NO_ACTIVE_HOLDER"
+)
+
+// Valid indicates whether the value is a known member of the CalendarApprovalWarningCode enum.
+func (e CalendarApprovalWarningCode) Valid() bool {
+	switch e {
+	case CalendarApprovalWarningCodeNOACTIVEHOLDER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarAssignmentStatus.
+const (
+	CalendarAssignmentStatusACTIVE   CalendarAssignmentStatus = "ACTIVE"
+	CalendarAssignmentStatusCLOSED   CalendarAssignmentStatus = "CLOSED"
+	CalendarAssignmentStatusUPCOMING CalendarAssignmentStatus = "UPCOMING"
+)
+
+// Valid indicates whether the value is a known member of the CalendarAssignmentStatus enum.
+func (e CalendarAssignmentStatus) Valid() bool {
+	switch e {
+	case CalendarAssignmentStatusACTIVE:
+		return true
+	case CalendarAssignmentStatusCLOSED:
+		return true
+	case CalendarAssignmentStatusUPCOMING:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarChangeAction.
+const (
+	ADD    CalendarChangeAction = "ADD"
+	CHANGE CalendarChangeAction = "CHANGE"
+	MOVE   CalendarChangeAction = "MOVE"
+	REMOVE CalendarChangeAction = "REMOVE"
+)
+
+// Valid indicates whether the value is a known member of the CalendarChangeAction enum.
+func (e CalendarChangeAction) Valid() bool {
+	switch e {
+	case ADD:
+		return true
+	case CHANGE:
+		return true
+	case MOVE:
+		return true
+	case REMOVE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarChangeOrigin.
+const (
+	CalendarChangeOriginMANUAL CalendarChangeOrigin = "MANUAL"
+	CalendarChangeOriginSYNC   CalendarChangeOrigin = "SYNC"
+)
+
+// Valid indicates whether the value is a known member of the CalendarChangeOrigin enum.
+func (e CalendarChangeOrigin) Valid() bool {
+	switch e {
+	case CalendarChangeOriginMANUAL:
+		return true
+	case CalendarChangeOriginSYNC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarChangeScope.
+const (
+	CalendarChangeScopeDecided   CalendarChangeScope = "decided"
+	CalendarChangeScopeMine      CalendarChangeScope = "mine"
+	CalendarChangeScopeWaitingMe CalendarChangeScope = "waiting_me"
+)
+
+// Valid indicates whether the value is a known member of the CalendarChangeScope enum.
+func (e CalendarChangeScope) Valid() bool {
+	switch e {
+	case CalendarChangeScopeDecided:
+		return true
+	case CalendarChangeScopeMine:
+		return true
+	case CalendarChangeScopeWaitingMe:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarChangeStatus.
+const (
+	CalendarChangeStatusAPPROVED   CalendarChangeStatus = "APPROVED"
+	CalendarChangeStatusCANCELLED  CalendarChangeStatus = "CANCELLED"
+	CalendarChangeStatusEXPIRED    CalendarChangeStatus = "EXPIRED"
+	CalendarChangeStatusPENDING    CalendarChangeStatus = "PENDING"
+	CalendarChangeStatusREJECTED   CalendarChangeStatus = "REJECTED"
+	CalendarChangeStatusSUPERSEDED CalendarChangeStatus = "SUPERSEDED"
+)
+
+// Valid indicates whether the value is a known member of the CalendarChangeStatus enum.
+func (e CalendarChangeStatus) Valid() bool {
+	switch e {
+	case CalendarChangeStatusAPPROVED:
+		return true
+	case CalendarChangeStatusCANCELLED:
+		return true
+	case CalendarChangeStatusEXPIRED:
+		return true
+	case CalendarChangeStatusPENDING:
+		return true
+	case CalendarChangeStatusREJECTED:
+		return true
+	case CalendarChangeStatusSUPERSEDED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarEffect.
+const (
+	HALF CalendarEffect = "HALF"
+	OFF  CalendarEffect = "OFF"
+	WORK CalendarEffect = "WORK"
+)
+
+// Valid indicates whether the value is a known member of the CalendarEffect enum.
+func (e CalendarEffect) Valid() bool {
+	switch e {
+	case HALF:
+		return true
+	case OFF:
+		return true
+	case WORK:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarEntryOrigin.
+const (
+	CalendarEntryOriginMANUAL CalendarEntryOrigin = "MANUAL"
+	CalendarEntryOriginSOURCE CalendarEntryOrigin = "SOURCE"
+)
+
+// Valid indicates whether the value is a known member of the CalendarEntryOrigin enum.
+func (e CalendarEntryOrigin) Valid() bool {
+	switch e {
+	case CalendarEntryOriginMANUAL:
+		return true
+	case CalendarEntryOriginSOURCE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarEntryStatus.
+const (
+	CalendarEntryStatusCANCELLED CalendarEntryStatus = "CANCELLED"
+	CalendarEntryStatusLIVE      CalendarEntryStatus = "LIVE"
+)
+
+// Valid indicates whether the value is a known member of the CalendarEntryStatus enum.
+func (e CalendarEntryStatus) Valid() bool {
+	switch e {
+	case CalendarEntryStatusCANCELLED:
+		return true
+	case CalendarEntryStatusLIVE:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarRunStatus.
+const (
+	CalendarRunStatusFAILED    CalendarRunStatus = "FAILED"
+	CalendarRunStatusQUEUED    CalendarRunStatus = "QUEUED"
+	CalendarRunStatusRUNNING   CalendarRunStatus = "RUNNING"
+	CalendarRunStatusSKIPPED   CalendarRunStatus = "SKIPPED"
+	CalendarRunStatusSUCCEEDED CalendarRunStatus = "SUCCEEDED"
+)
+
+// Valid indicates whether the value is a known member of the CalendarRunStatus enum.
+func (e CalendarRunStatus) Valid() bool {
+	switch e {
+	case CalendarRunStatusFAILED:
+		return true
+	case CalendarRunStatusQUEUED:
+		return true
+	case CalendarRunStatusRUNNING:
+		return true
+	case CalendarRunStatusSKIPPED:
+		return true
+	case CalendarRunStatusSUCCEEDED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarSourceDayKind.
+const (
+	COLLECTIVELEAVE CalendarSourceDayKind = "COLLECTIVE_LEAVE"
+	NATIONALHOLIDAY CalendarSourceDayKind = "NATIONAL_HOLIDAY"
+)
+
+// Valid indicates whether the value is a known member of the CalendarSourceDayKind enum.
+func (e CalendarSourceDayKind) Valid() bool {
+	switch e {
+	case COLLECTIVELEAVE:
+		return true
+	case NATIONALHOLIDAY:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarSourceKind.
+const (
+	API CalendarSourceKind = "API"
+	CSV CalendarSourceKind = "CSV"
+)
+
+// Valid indicates whether the value is a known member of the CalendarSourceKind enum.
+func (e CalendarSourceKind) Valid() bool {
+	switch e {
+	case API:
+		return true
+	case CSV:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarSourceTrigger.
+const (
+	CalendarSourceTriggerMANUAL   CalendarSourceTrigger = "MANUAL"
+	CalendarSourceTriggerSCHEDULE CalendarSourceTrigger = "SCHEDULE"
+	CalendarSourceTriggerUPLOAD   CalendarSourceTrigger = "UPLOAD"
+)
+
+// Valid indicates whether the value is a known member of the CalendarSourceTrigger enum.
+func (e CalendarSourceTrigger) Valid() bool {
+	switch e {
+	case CalendarSourceTriggerMANUAL:
+		return true
+	case CalendarSourceTriggerSCHEDULE:
+		return true
+	case CalendarSourceTriggerUPLOAD:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarStepStatus.
+const (
+	CalendarStepStatusAPPROVED CalendarStepStatus = "APPROVED"
+	CalendarStepStatusEXPIRED  CalendarStepStatus = "EXPIRED"
+	CalendarStepStatusREJECTED CalendarStepStatus = "REJECTED"
+	CalendarStepStatusSKIPPED  CalendarStepStatus = "SKIPPED"
+	CalendarStepStatusWAITING  CalendarStepStatus = "WAITING"
+)
+
+// Valid indicates whether the value is a known member of the CalendarStepStatus enum.
+func (e CalendarStepStatus) Valid() bool {
+	switch e {
+	case CalendarStepStatusAPPROVED:
+		return true
+	case CalendarStepStatusEXPIRED:
+		return true
+	case CalendarStepStatusREJECTED:
+		return true
+	case CalendarStepStatusSKIPPED:
+		return true
+	case CalendarStepStatusWAITING:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for ContractCategory.
 const (
@@ -47,19 +345,19 @@ func (e ContractCategory) Valid() bool {
 
 // Defines values for DivisionVisibility.
 const (
-	Active DivisionVisibility = "active"
-	All    DivisionVisibility = "all"
-	Hidden DivisionVisibility = "hidden"
+	DivisionVisibilityActive DivisionVisibility = "active"
+	DivisionVisibilityAll    DivisionVisibility = "all"
+	DivisionVisibilityHidden DivisionVisibility = "hidden"
 )
 
 // Valid indicates whether the value is a known member of the DivisionVisibility enum.
 func (e DivisionVisibility) Valid() bool {
 	switch e {
-	case Active:
+	case DivisionVisibilityActive:
 		return true
-	case All:
+	case DivisionVisibilityAll:
 		return true
-	case Hidden:
+	case DivisionVisibilityHidden:
 		return true
 	default:
 		return false
@@ -195,6 +493,102 @@ func (e OkResultOk) Valid() bool {
 	}
 }
 
+// Defines values for PrivacyNoticeApprovalWarningCode.
+const (
+	PrivacyNoticeApprovalWarningCodeNOACTIVEHOLDER PrivacyNoticeApprovalWarningCode = "NO_ACTIVE_HOLDER"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeApprovalWarningCode enum.
+func (e PrivacyNoticeApprovalWarningCode) Valid() bool {
+	switch e {
+	case PrivacyNoticeApprovalWarningCodeNOACTIVEHOLDER:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeDecisionKind.
+const (
+	PrivacyNoticeDecisionKindAPPROVED PrivacyNoticeDecisionKind = "APPROVED"
+	PrivacyNoticeDecisionKindREJECTED PrivacyNoticeDecisionKind = "REJECTED"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeDecisionKind enum.
+func (e PrivacyNoticeDecisionKind) Valid() bool {
+	switch e {
+	case PrivacyNoticeDecisionKindAPPROVED:
+		return true
+	case PrivacyNoticeDecisionKindREJECTED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeScope.
+const (
+	PrivacyNoticeScopeAll       PrivacyNoticeScope = "all"
+	PrivacyNoticeScopeWaitingMe PrivacyNoticeScope = "waiting_me"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeScope enum.
+func (e PrivacyNoticeScope) Valid() bool {
+	switch e {
+	case PrivacyNoticeScopeAll:
+		return true
+	case PrivacyNoticeScopeWaitingMe:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeStatus.
+const (
+	PrivacyNoticeStatusDRAFT     PrivacyNoticeStatus = "DRAFT"
+	PrivacyNoticeStatusINREVIEW  PrivacyNoticeStatus = "IN_REVIEW"
+	PrivacyNoticeStatusPUBLISHED PrivacyNoticeStatus = "PUBLISHED"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeStatus enum.
+func (e PrivacyNoticeStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeStatusDRAFT:
+		return true
+	case PrivacyNoticeStatusINREVIEW:
+		return true
+	case PrivacyNoticeStatusPUBLISHED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeStepStatus.
+const (
+	PrivacyNoticeStepStatusAPPROVED PrivacyNoticeStepStatus = "APPROVED"
+	PrivacyNoticeStepStatusREJECTED PrivacyNoticeStepStatus = "REJECTED"
+	PrivacyNoticeStepStatusSKIPPED  PrivacyNoticeStepStatus = "SKIPPED"
+	PrivacyNoticeStepStatusWAITING  PrivacyNoticeStepStatus = "WAITING"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeStepStatus enum.
+func (e PrivacyNoticeStepStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeStepStatusAPPROVED:
+		return true
+	case PrivacyNoticeStepStatusREJECTED:
+		return true
+	case PrivacyNoticeStepStatusSKIPPED:
+		return true
+	case PrivacyNoticeStepStatusWAITING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RequestActivityLogCleanMode.
 const (
 	OlderThan RequestActivityLogCleanMode = "olderThan"
@@ -204,6 +598,21 @@ const (
 func (e RequestActivityLogCleanMode) Valid() bool {
 	switch e {
 	case OlderThan:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ResponseCalendarSourceCsvStatus.
+const (
+	ResponseCalendarSourceCsvStatusSUCCEEDED ResponseCalendarSourceCsvStatus = "SUCCEEDED"
+)
+
+// Valid indicates whether the value is a known member of the ResponseCalendarSourceCsvStatus enum.
+func (e ResponseCalendarSourceCsvStatus) Valid() bool {
+	switch e {
+	case ResponseCalendarSourceCsvStatusSUCCEEDED:
 		return true
 	default:
 		return false
@@ -546,6 +955,276 @@ const (
 func (e ActivityLogCleanStatus200JSONResponseBodyStatus) Valid() bool {
 	switch e {
 	case ActivityLogCleanStatus200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarListCalendars200JSONResponseBodyStatus.
+const (
+	CalendarListCalendars200JSONResponseBodyStatusSuccess CalendarListCalendars200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarListCalendars200JSONResponseBodyStatus enum.
+func (e CalendarListCalendars200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarListCalendars200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarCreateCalendar201JSONResponseBodyStatus.
+const (
+	CalendarCreateCalendar201JSONResponseBodyStatusSuccess CalendarCreateCalendar201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarCreateCalendar201JSONResponseBodyStatus enum.
+func (e CalendarCreateCalendar201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarCreateCalendar201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarGetCalendar200JSONResponseBodyStatus.
+const (
+	CalendarGetCalendar200JSONResponseBodyStatusSuccess CalendarGetCalendar200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarGetCalendar200JSONResponseBodyStatus enum.
+func (e CalendarGetCalendar200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarGetCalendar200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarUpdateCalendar200JSONResponseBodyStatus.
+const (
+	CalendarUpdateCalendar200JSONResponseBodyStatusSuccess CalendarUpdateCalendar200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarUpdateCalendar200JSONResponseBodyStatus enum.
+func (e CalendarUpdateCalendar200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarUpdateCalendar200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarListAssignments200JSONResponseBodyStatus.
+const (
+	CalendarListAssignments200JSONResponseBodyStatusSuccess CalendarListAssignments200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarListAssignments200JSONResponseBodyStatus enum.
+func (e CalendarListAssignments200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarListAssignments200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarListEntries200JSONResponseBodyStatus.
+const (
+	CalendarListEntries200JSONResponseBodyStatusSuccess CalendarListEntries200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarListEntries200JSONResponseBodyStatus enum.
+func (e CalendarListEntries200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarListEntries200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarListChanges200JSONResponseBodyStatus.
+const (
+	CalendarListChanges200JSONResponseBodyStatusSuccess CalendarListChanges200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarListChanges200JSONResponseBodyStatus enum.
+func (e CalendarListChanges200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarListChanges200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarCreateChange201JSONResponseBodyStatus.
+const (
+	CalendarCreateChange201JSONResponseBodyStatusSuccess CalendarCreateChange201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarCreateChange201JSONResponseBodyStatus enum.
+func (e CalendarCreateChange201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarCreateChange201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarGetChange200JSONResponseBodyStatus.
+const (
+	CalendarGetChange200JSONResponseBodyStatusSuccess CalendarGetChange200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarGetChange200JSONResponseBodyStatus enum.
+func (e CalendarGetChange200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarGetChange200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarApproveChange200JSONResponseBodyStatus.
+const (
+	CalendarApproveChange200JSONResponseBodyStatusSuccess CalendarApproveChange200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarApproveChange200JSONResponseBodyStatus enum.
+func (e CalendarApproveChange200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarApproveChange200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarCancelChange200JSONResponseBodyStatus.
+const (
+	CalendarCancelChange200JSONResponseBodyStatusSuccess CalendarCancelChange200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarCancelChange200JSONResponseBodyStatus enum.
+func (e CalendarCancelChange200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarCancelChange200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarRejectChange200JSONResponseBodyStatus.
+const (
+	CalendarRejectChange200JSONResponseBodyStatusSuccess CalendarRejectChange200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarRejectChange200JSONResponseBodyStatus enum.
+func (e CalendarRejectChange200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarRejectChange200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarCreateLocationAssignment201JSONResponseBodyStatus.
+const (
+	CalendarCreateLocationAssignment201JSONResponseBodyStatusSuccess CalendarCreateLocationAssignment201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarCreateLocationAssignment201JSONResponseBodyStatus enum.
+func (e CalendarCreateLocationAssignment201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarCreateLocationAssignment201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarUploadSourceCsv201JSONResponseBodyStatus.
+const (
+	CalendarUploadSourceCsv201JSONResponseBodyStatusSuccess CalendarUploadSourceCsv201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarUploadSourceCsv201JSONResponseBodyStatus enum.
+func (e CalendarUploadSourceCsv201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarUploadSourceCsv201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarListSourceDays200JSONResponseBodyStatus.
+const (
+	CalendarListSourceDays200JSONResponseBodyStatusSuccess CalendarListSourceDays200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarListSourceDays200JSONResponseBodyStatus enum.
+func (e CalendarListSourceDays200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarListSourceDays200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarListSourceRuns200JSONResponseBodyStatus.
+const (
+	CalendarListSourceRuns200JSONResponseBodyStatusSuccess CalendarListSourceRuns200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarListSourceRuns200JSONResponseBodyStatus enum.
+func (e CalendarListSourceRuns200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarListSourceRuns200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarStartSourceRun202JSONResponseBodyStatus.
+const (
+	CalendarStartSourceRun202JSONResponseBodyStatusSuccess CalendarStartSourceRun202JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarStartSourceRun202JSONResponseBodyStatus enum.
+func (e CalendarStartSourceRun202JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarStartSourceRun202JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarGetSourceStatus200JSONResponseBodyStatus.
+const (
+	CalendarGetSourceStatus200JSONResponseBodyStatusSuccess CalendarGetSourceStatus200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the CalendarGetSourceStatus200JSONResponseBodyStatus enum.
+func (e CalendarGetSourceStatus200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case CalendarGetSourceStatus200JSONResponseBodyStatusSuccess:
 		return true
 	default:
 		return false
@@ -984,6 +1663,51 @@ func (e MeUploadPhoto200JSONResponseBodyStatus) Valid() bool {
 	}
 }
 
+// Defines values for MeGetPrivacyNotice200JSONResponseBodyStatus.
+const (
+	MeGetPrivacyNotice200JSONResponseBodyStatusSuccess MeGetPrivacyNotice200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the MeGetPrivacyNotice200JSONResponseBodyStatus enum.
+func (e MeGetPrivacyNotice200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case MeGetPrivacyNotice200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MeAcknowledgePrivacyNotice200JSONResponseBodyStatus.
+const (
+	MeAcknowledgePrivacyNotice200JSONResponseBodyStatusSuccess MeAcknowledgePrivacyNotice200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the MeAcknowledgePrivacyNotice200JSONResponseBodyStatus enum.
+func (e MeAcknowledgePrivacyNotice200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case MeAcknowledgePrivacyNotice200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MeAcknowledgePrivacyNotice201JSONResponseBodyStatus.
+const (
+	MeAcknowledgePrivacyNotice201JSONResponseBodyStatusSuccess MeAcknowledgePrivacyNotice201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the MeAcknowledgePrivacyNotice201JSONResponseBodyStatus enum.
+func (e MeAcknowledgePrivacyNotice201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case MeAcknowledgePrivacyNotice201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MeGetPushConfig200JSONResponseBodyStatus.
 const (
 	MeGetPushConfig200JSONResponseBodyStatusSuccess MeGetPushConfig200JSONResponseBodyStatus = "success"
@@ -1278,6 +2002,111 @@ const (
 func (e OrganizationLookupPositions200JSONResponseBodyStatus) Valid() bool {
 	switch e {
 	case OrganizationLookupPositions200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeListVersions200JSONResponseBodyStatus.
+const (
+	PrivacyNoticeListVersions200JSONResponseBodyStatusSuccess PrivacyNoticeListVersions200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeListVersions200JSONResponseBodyStatus enum.
+func (e PrivacyNoticeListVersions200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeListVersions200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeCreateVersion201JSONResponseBodyStatus.
+const (
+	PrivacyNoticeCreateVersion201JSONResponseBodyStatusSuccess PrivacyNoticeCreateVersion201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeCreateVersion201JSONResponseBodyStatus enum.
+func (e PrivacyNoticeCreateVersion201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeCreateVersion201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeGetVersion200JSONResponseBodyStatus.
+const (
+	PrivacyNoticeGetVersion200JSONResponseBodyStatusSuccess PrivacyNoticeGetVersion200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeGetVersion200JSONResponseBodyStatus enum.
+func (e PrivacyNoticeGetVersion200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeGetVersion200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeUpdateVersion200JSONResponseBodyStatus.
+const (
+	PrivacyNoticeUpdateVersion200JSONResponseBodyStatusSuccess PrivacyNoticeUpdateVersion200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeUpdateVersion200JSONResponseBodyStatus enum.
+func (e PrivacyNoticeUpdateVersion200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeUpdateVersion200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeApproveStep200JSONResponseBodyStatus.
+const (
+	PrivacyNoticeApproveStep200JSONResponseBodyStatusSuccess PrivacyNoticeApproveStep200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeApproveStep200JSONResponseBodyStatus enum.
+func (e PrivacyNoticeApproveStep200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeApproveStep200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeRejectStep200JSONResponseBodyStatus.
+const (
+	PrivacyNoticeRejectStep200JSONResponseBodyStatusSuccess PrivacyNoticeRejectStep200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeRejectStep200JSONResponseBodyStatus enum.
+func (e PrivacyNoticeRejectStep200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeRejectStep200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PrivacyNoticeSubmitVersion200JSONResponseBodyStatus.
+const (
+	PrivacyNoticeSubmitVersion200JSONResponseBodyStatusSuccess PrivacyNoticeSubmitVersion200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the PrivacyNoticeSubmitVersion200JSONResponseBodyStatus enum.
+func (e PrivacyNoticeSubmitVersion200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case PrivacyNoticeSubmitVersion200JSONResponseBodyStatusSuccess:
 		return true
 	default:
 		return false
@@ -2489,6 +3318,154 @@ type AuthSessionUser struct {
 	Status Status `json:"status"`
 }
 
+// CalendarApprovalFlow The effective workflow of `calendar.change`, read from `platform/approval` (ADR 0038).
+type CalendarApprovalFlow struct {
+	Steps             []CalendarApprovalStep    `json:"steps"`
+	Warnings          []CalendarApprovalWarning `json:"warnings"`
+	WorkflowVersionId *Guid                     `json:"workflow_version_id"`
+}
+
+// CalendarApprovalStep defines model for CalendarApprovalStep.
+type CalendarApprovalStep struct {
+	ApproverPermission   string  `json:"approver_permission"`
+	EscalationPermission *string `json:"escalation_permission"`
+	StepOrder            int     `json:"step_order"`
+	TimeLimitHours       *int    `json:"time_limit_hours"`
+}
+
+// CalendarApprovalWarning defines model for CalendarApprovalWarning.
+type CalendarApprovalWarning struct {
+	Code      CalendarApprovalWarningCode `json:"code"`
+	StepOrder int                         `json:"step_order"`
+}
+
+// CalendarApprovalWarningCode defines model for CalendarApprovalWarning.Code.
+type CalendarApprovalWarningCode string
+
+// CalendarAssignmentLocation defines model for CalendarAssignmentLocation.
+type CalendarAssignmentLocation struct {
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id       Guid   `json:"id"`
+	Name     string `json:"name"`
+	TimeZone string `json:"time_zone"`
+}
+
+// CalendarAssignmentStatus defines model for CalendarAssignmentStatus.
+type CalendarAssignmentStatus string
+
+// CalendarChangeAction defines model for CalendarChangeAction.
+type CalendarChangeAction string
+
+// CalendarChangeCounts defines model for CalendarChangeCounts.
+type CalendarChangeCounts struct {
+	Decided   int `json:"decided"`
+	Mine      int `json:"mine"`
+	WaitingMe int `json:"waiting_me"`
+}
+
+// CalendarChangeItemEntry The current state of the entry that an item touches.
+type CalendarChangeItemEntry struct {
+	// DayType An item of the reference list `day_type`.
+	DayType CalendarDayTypeRef `json:"day_type"`
+	Effect  CalendarEffect     `json:"effect"`
+
+	// EntryDate A calendar date, `YYYY-MM-DD`.
+	EntryDate CalendarDate `json:"entry_date"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id        Guid                 `json:"id"`
+	Name      string               `json:"name"`
+	Origin    CalendarEntryOrigin  `json:"origin"`
+	Source    *CalendarSourceValue `json:"source"`
+	Status    CalendarEntryStatus  `json:"status"`
+	WorkFrom  *CalendarTime        `json:"work_from"`
+	WorkUntil *CalendarTime        `json:"work_until"`
+}
+
+// CalendarChangeOrigin defines model for CalendarChangeOrigin.
+type CalendarChangeOrigin string
+
+// CalendarChangeScope defines model for CalendarChangeScope.
+type CalendarChangeScope string
+
+// CalendarChangeSourceRun defines model for CalendarChangeSourceRun.
+type CalendarChangeSourceRun struct {
+	FinishedAt *jsontime.Time `json:"finished_at"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id Guid `json:"id"`
+}
+
+// CalendarChangeStatus defines model for CalendarChangeStatus.
+type CalendarChangeStatus string
+
+// CalendarDate A calendar date, `YYYY-MM-DD`.
+type CalendarDate = openapi_types.Date
+
+// CalendarDayTypeRef An item of the reference list `day_type`.
+type CalendarDayTypeRef struct {
+	Code string `json:"code"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// CalendarEffect defines model for CalendarEffect.
+type CalendarEffect string
+
+// CalendarEntryName defines model for CalendarEntryName.
+type CalendarEntryName = string
+
+// CalendarEntryOrigin defines model for CalendarEntryOrigin.
+type CalendarEntryOrigin string
+
+// CalendarEntryStatus defines model for CalendarEntryStatus.
+type CalendarEntryStatus string
+
+// CalendarNamedRef defines model for CalendarNamedRef.
+type CalendarNamedRef struct {
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// CalendarReason defines model for CalendarReason.
+type CalendarReason = string
+
+// CalendarRunStatus defines model for CalendarRunStatus.
+type CalendarRunStatus string
+
+// CalendarSourceDayKind defines model for CalendarSourceDayKind.
+type CalendarSourceDayKind string
+
+// CalendarSourceFailure defines model for CalendarSourceFailure.
+type CalendarSourceFailure struct {
+	At        jsontime.Time `json:"at"`
+	ErrorCode string        `json:"error_code"`
+	Message   string        `json:"message"`
+}
+
+// CalendarSourceKind defines model for CalendarSourceKind.
+type CalendarSourceKind string
+
+// CalendarSourceTrigger defines model for CalendarSourceTrigger.
+type CalendarSourceTrigger string
+
+// CalendarSourceValue The value that the holiday source gave for the entry (BR26).
+type CalendarSourceValue struct {
+	// Date A calendar date, `YYYY-MM-DD`.
+	Date    CalendarDate          `json:"date"`
+	DayKind CalendarSourceDayKind `json:"day_kind"`
+	Name    string                `json:"name"`
+}
+
+// CalendarStepStatus defines model for CalendarStepStatus.
+type CalendarStepStatus string
+
+// CalendarTime A local time, `HH:MM`.
+type CalendarTime = string
+
 // ContractCategory defines model for ContractCategory.
 type ContractCategory string
 
@@ -2649,6 +3626,83 @@ type PagedMeta struct {
 // Password Needs an upper-case letter, a lower-case letter, a digit, and a special character. The Zod schema checks these with four regular expressions.
 type Password = string
 
+// PrivacyNoticeAckSummary defines model for PrivacyNoticeAckSummary.
+type PrivacyNoticeAckSummary struct {
+	AckCount             int `json:"ack_count"`
+	AudienceCount        int `json:"audience_count"`
+	NotAcknowledgedCount int `json:"not_acknowledged_count"`
+}
+
+// PrivacyNoticeApprovalFlow The preview of the effective `privacy_notice.publication` workflow for a draft (ADR 0038).
+type PrivacyNoticeApprovalFlow struct {
+	Steps    []PrivacyNoticeApprovalStep    `json:"steps"`
+	Warnings []PrivacyNoticeApprovalWarning `json:"warnings"`
+}
+
+// PrivacyNoticeApprovalStep defines model for PrivacyNoticeApprovalStep.
+type PrivacyNoticeApprovalStep struct {
+	ApproverPermission   string  `json:"approver_permission"`
+	EscalationPermission *string `json:"escalation_permission"`
+	StepOrder            int     `json:"step_order"`
+	TimeLimitHours       *int    `json:"time_limit_hours"`
+}
+
+// PrivacyNoticeApprovalWarning defines model for PrivacyNoticeApprovalWarning.
+type PrivacyNoticeApprovalWarning struct {
+	Code      PrivacyNoticeApprovalWarningCode `json:"code"`
+	StepOrder int                              `json:"step_order"`
+}
+
+// PrivacyNoticeApprovalWarningCode defines model for PrivacyNoticeApprovalWarning.Code.
+type PrivacyNoticeApprovalWarningCode string
+
+// PrivacyNoticeBody Plain text. The service refuses a NUL byte (BR20); the spec has no pattern because Go RE2 has no `\u` escape.
+type PrivacyNoticeBody = string
+
+// PrivacyNoticeContentHash The SHA-256 of the title and the body, 64 lower-case hexadecimal characters.
+type PrivacyNoticeContentHash = string
+
+// PrivacyNoticeCounts defines model for PrivacyNoticeCounts.
+type PrivacyNoticeCounts struct {
+	WaitingMe int `json:"waiting_me"`
+}
+
+// PrivacyNoticeCurrentVersion defines model for PrivacyNoticeCurrentVersion.
+type PrivacyNoticeCurrentVersion struct {
+	Body string `json:"body"`
+
+	// ContentHash The SHA-256 of the title and the body, 64 lower-case hexadecimal characters.
+	ContentHash PrivacyNoticeContentHash `json:"content_hash"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id          Guid          `json:"id"`
+	PublishedAt jsontime.Time `json:"published_at"`
+	Title       string        `json:"title"`
+	VersionNo   int           `json:"version_no"`
+}
+
+// PrivacyNoticeDecisionKind defines model for PrivacyNoticeDecisionKind.
+type PrivacyNoticeDecisionKind string
+
+// PrivacyNoticeNamedRef defines model for PrivacyNoticeNamedRef.
+type PrivacyNoticeNamedRef struct {
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// PrivacyNoticeScope defines model for PrivacyNoticeScope.
+type PrivacyNoticeScope string
+
+// PrivacyNoticeStatus defines model for PrivacyNoticeStatus.
+type PrivacyNoticeStatus string
+
+// PrivacyNoticeStepStatus defines model for PrivacyNoticeStepStatus.
+type PrivacyNoticeStepStatus string
+
+// PrivacyNoticeTitle defines model for PrivacyNoticeTitle.
+type PrivacyNoticeTitle = string
+
 // PushEndpointHash Lower-case hex SHA-256 of the UTF-8 endpoint string.
 type PushEndpointHash = string
 
@@ -2728,6 +3782,65 @@ type RequestAssignmentCreate struct {
 
 	// WorkArrangementId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
 	WorkArrangementId Guid `json:"work_arrangement_id"`
+}
+
+// RequestCalendarChangeCreate defines model for RequestCalendarChangeCreate.
+type RequestCalendarChangeCreate struct {
+	// CalendarId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CalendarId Guid `json:"calendar_id"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid                        `json:"idempotency_key"`
+	Items          []RequestCalendarChangeItem `json:"items"`
+	Reason         CalendarReason              `json:"reason"`
+}
+
+// RequestCalendarChangeItem The required and forbidden fields per action are in BR38 and `api.md` endpoint 9. The server answers 422 for a forbidden or a missing field. `work_from` and `work_until` follow BR28.
+type RequestCalendarChangeItem struct {
+	Action CalendarChangeAction `json:"action"`
+
+	// DayTypeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	DayTypeId       *Guid           `json:"day_type_id,omitempty"`
+	Effect          *CalendarEffect `json:"effect,omitempty"`
+	EmployeeTypeIds *[]Guid         `json:"employee_type_ids,omitempty"`
+
+	// EntryDate A calendar date, `YYYY-MM-DD`.
+	EntryDate *CalendarDate `json:"entry_date,omitempty"`
+
+	// EntryId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	EntryId *Guid              `json:"entry_id,omitempty"`
+	Name    *CalendarEntryName `json:"name,omitempty"`
+
+	// WorkFrom A local time, `HH:MM`.
+	WorkFrom *CalendarTime `json:"work_from,omitempty"`
+
+	// WorkUntil A local time, `HH:MM`.
+	WorkUntil *CalendarTime `json:"work_until,omitempty"`
+}
+
+// RequestCalendarChangeReject The reason may be empty (0 to 500).
+type RequestCalendarChangeReject struct {
+	Reason *string `json:"reason,omitempty"`
+}
+
+// RequestCalendarCreate defines model for RequestCalendarCreate.
+type RequestCalendarCreate struct {
+	// CompanyId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CompanyId     Guid   `json:"company_id"`
+	FollowsSource *bool  `json:"follows_source,omitempty"`
+	IsDefault     *bool  `json:"is_default,omitempty"`
+	Name          string `json:"name"`
+}
+
+// RequestCalendarSourceCsv A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31).
+type RequestCalendarSourceCsv = string
+
+// RequestCalendarUpdate Any field. `company_id` cannot change.
+type RequestCalendarUpdate struct {
+	Active        *bool   `json:"active,omitempty"`
+	FollowsSource *bool   `json:"follows_source,omitempty"`
+	IsDefault     *bool   `json:"is_default,omitempty"`
+	Name          *string `json:"name,omitempty"`
 }
 
 // RequestContractCancel defines model for RequestContractCancel.
@@ -2842,6 +3955,18 @@ type RequestFileUpload struct {
 	File openapi_types.File `json:"file"`
 }
 
+// RequestLocationAssignmentCreate The location and the calendar need the same company. `start_date` must be after the most advanced local date of the company (BR20).
+type RequestLocationAssignmentCreate struct {
+	// CalendarId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CalendarId Guid `json:"calendar_id"`
+
+	// LocationId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	LocationId Guid `json:"location_id"`
+
+	// StartDate A calendar date, `YYYY-MM-DD`.
+	StartDate CalendarDate `json:"start_date"`
+}
+
 // RequestLogin defines model for RequestLogin.
 type RequestLogin struct {
 	// Email The API lower-cases it.
@@ -2853,6 +3978,15 @@ type RequestLogin struct {
 type RequestMePassword struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
+}
+
+// RequestMePrivacyNoticeAcknowledgement The body has no employee id. An unknown field answers 422 (BR12).
+type RequestMePrivacyNoticeAcknowledgement struct {
+	// ContentHash The SHA-256 of the title and the body, 64 lower-case hexadecimal characters.
+	ContentHash PrivacyNoticeContentHash `json:"content_hash"`
+
+	// VersionId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	VersionId Guid `json:"version_id"`
 }
 
 // RequestMeProfile defines model for RequestMeProfile.
@@ -2882,6 +4016,41 @@ type RequestPositionUpdate struct {
 
 	// Name The API trims it. It needs at least one letter or digit.
 	Name *EntityName `json:"name,omitempty"`
+}
+
+// RequestPrivacyNoticeReject defines model for RequestPrivacyNoticeReject.
+type RequestPrivacyNoticeReject struct {
+	Reason string `json:"reason"`
+}
+
+// RequestPrivacyNoticeSubmit defines model for RequestPrivacyNoticeSubmit.
+type RequestPrivacyNoticeSubmit struct {
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+}
+
+// RequestPrivacyNoticeVersionCreate defines model for RequestPrivacyNoticeVersionCreate.
+type RequestPrivacyNoticeVersionCreate struct {
+	// Body Plain text. The service refuses a NUL byte (BR20); the spec has no pattern because Go RE2 has no `\u` escape.
+	Body PrivacyNoticeBody `json:"body"`
+
+	// CategoryIds At least one category is needed at submit (api.md endpoint 6), not at save.
+	CategoryIds []Guid `json:"category_ids"`
+	CompanyIds  []Guid `json:"company_ids"`
+
+	// EmployeeTypeIds An empty list means all employee types.
+	EmployeeTypeIds []Guid             `json:"employee_type_ids"`
+	Title           PrivacyNoticeTitle `json:"title"`
+}
+
+// RequestPrivacyNoticeVersionUpdate Any field of the create body. Only a draft can change (409 `NOT_DRAFT`).
+type RequestPrivacyNoticeVersionUpdate struct {
+	// Body Plain text. The service refuses a NUL byte (BR20); the spec has no pattern because Go RE2 has no `\u` escape.
+	Body            *PrivacyNoticeBody  `json:"body,omitempty"`
+	CategoryIds     *[]Guid             `json:"category_ids,omitempty"`
+	CompanyIds      *[]Guid             `json:"company_ids,omitempty"`
+	EmployeeTypeIds *[]Guid             `json:"employee_type_ids,omitempty"`
+	Title           *PrivacyNoticeTitle `json:"title,omitempty"`
 }
 
 // RequestPushSubscription defines model for RequestPushSubscription.
@@ -3290,6 +4459,237 @@ type ResponseAuthMe struct {
 	} `json:"account"`
 }
 
+// ResponseCalendar defines model for ResponseCalendar.
+type ResponseCalendar struct {
+	Active bool `json:"active"`
+
+	// ApprovalFlow The effective workflow of `calendar.change`, read from `platform/approval` (ADR 0038).
+	ApprovalFlow  CalendarApprovalFlow `json:"approval_flow"`
+	Company       CalendarNamedRef     `json:"company"`
+	FollowsSource bool                 `json:"follows_source"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id            Guid           `json:"id"`
+	IsDefault     bool           `json:"is_default"`
+	LastSyncAt    *jsontime.Time `json:"last_sync_at"`
+	LocationCount int            `json:"location_count"`
+	Name          string         `json:"name"`
+}
+
+// ResponseCalendarAssignment `end_date` is the first day that the link no longer applies; null means open.
+type ResponseCalendarAssignment struct {
+	// CalendarId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CalendarId Guid          `json:"calendar_id"`
+	EndDate    *CalendarDate `json:"end_date"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id       Guid                       `json:"id"`
+	Location CalendarAssignmentLocation `json:"location"`
+
+	// StartDate A calendar date, `YYYY-MM-DD`.
+	StartDate CalendarDate             `json:"start_date"`
+	Status    CalendarAssignmentStatus `json:"status"`
+}
+
+// ResponseCalendarAssignmentList defines model for ResponseCalendarAssignmentList.
+type ResponseCalendarAssignmentList struct {
+	Items []ResponseCalendarAssignment `json:"items"`
+}
+
+// ResponseCalendarChange defines model for ResponseCalendarChange.
+type ResponseCalendarChange struct {
+	Calendar    CalendarNamedRef  `json:"calendar"`
+	CanDecide   bool              `json:"can_decide"`
+	CurrentStep *int              `json:"current_step"`
+	DecidedAt   *jsontime.Time    `json:"decided_at"`
+	Decider     *CalendarNamedRef `json:"decider"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id          Guid                         `json:"id"`
+	ItemCount   int                          `json:"item_count"`
+	Items       []ResponseCalendarChangeItem `json:"items"`
+	Maker       *CalendarNamedRef            `json:"maker"`
+	Origin      CalendarChangeOrigin         `json:"origin"`
+	Proposer    *CalendarNamedRef            `json:"proposer"`
+	Reason      string                       `json:"reason"`
+	SourceRun   *CalendarChangeSourceRun     `json:"source_run"`
+	Status      CalendarChangeStatus         `json:"status"`
+	Steps       []ResponseCalendarChangeStep `json:"steps"`
+	SubmittedAt jsontime.Time                `json:"submitted_at"`
+}
+
+// ResponseCalendarChangeItem defines model for ResponseCalendarChangeItem.
+type ResponseCalendarChangeItem struct {
+	Action          CalendarChangeAction     `json:"action"`
+	DayType         *CalendarDayTypeRef      `json:"day_type"`
+	Effect          *CalendarEffect          `json:"effect"`
+	EmployeeTypeIds []Guid                   `json:"employee_type_ids"`
+	Entry           *CalendarChangeItemEntry `json:"entry"`
+	EntryDate       *CalendarDate            `json:"entry_date"`
+	EntryId         *Guid                    `json:"entry_id"`
+	Name            *string                  `json:"name"`
+
+	// Result The outcome of the item after a decision, as a short text. The null value means no decision yet. The set of values is not locked; the backend track defines it [Guessing].
+	Result    *string       `json:"result"`
+	Seq       int           `json:"seq"`
+	WorkFrom  *CalendarTime `json:"work_from"`
+	WorkUntil *CalendarTime `json:"work_until"`
+}
+
+// ResponseCalendarChangeList defines model for ResponseCalendarChangeList.
+type ResponseCalendarChangeList struct {
+	Counts CalendarChangeCounts             `json:"counts"`
+	Items  []ResponseCalendarChangeListItem `json:"items"`
+	Page   int                              `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseCalendarChangeListItem defines model for ResponseCalendarChangeListItem.
+type ResponseCalendarChangeListItem struct {
+	Calendar    CalendarNamedRef `json:"calendar"`
+	CurrentStep *int             `json:"current_step"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id          Guid                 `json:"id"`
+	ItemCount   int                  `json:"item_count"`
+	Maker       *CalendarNamedRef    `json:"maker"`
+	Origin      CalendarChangeOrigin `json:"origin"`
+	Status      CalendarChangeStatus `json:"status"`
+	SubmittedAt jsontime.Time        `json:"submitted_at"`
+}
+
+// ResponseCalendarChangeStep defines model for ResponseCalendarChangeStep.
+type ResponseCalendarChangeStep struct {
+	ApproverPermission string             `json:"approver_permission"`
+	DecidedAt          *jsontime.Time     `json:"decided_at"`
+	DecidedBy          *CalendarNamedRef  `json:"decided_by"`
+	DueAt              *jsontime.Time     `json:"due_at"`
+	Reason             *string            `json:"reason"`
+	Status             CalendarStepStatus `json:"status"`
+	StepOrder          int                `json:"step_order"`
+}
+
+// ResponseCalendarEntry An effective entry. It has no source value, proposer, decider, or time: the request detail holds them (BR26). An empty `employee_types` list means all employee types.
+type ResponseCalendarEntry struct {
+	CancelledByChangeId *Guid `json:"cancelled_by_change_id"`
+
+	// CreatedByChangeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CreatedByChangeId Guid `json:"created_by_change_id"`
+
+	// DayType An item of the reference list `day_type`.
+	DayType       CalendarDayTypeRef `json:"day_type"`
+	Effect        CalendarEffect     `json:"effect"`
+	EmployeeTypes []CalendarNamedRef `json:"employee_types"`
+
+	// EntryDate A calendar date, `YYYY-MM-DD`.
+	EntryDate CalendarDate `json:"entry_date"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id               Guid                `json:"id"`
+	MovedFromEntryId *Guid               `json:"moved_from_entry_id"`
+	Name             string              `json:"name"`
+	Origin           CalendarEntryOrigin `json:"origin"`
+	ReplacesEntryId  *Guid               `json:"replaces_entry_id"`
+	Status           CalendarEntryStatus `json:"status"`
+	WorkFrom         *CalendarTime       `json:"work_from"`
+	WorkUntil        *CalendarTime       `json:"work_until"`
+}
+
+// ResponseCalendarEntryList defines model for ResponseCalendarEntryList.
+type ResponseCalendarEntryList struct {
+	Items []ResponseCalendarEntry `json:"items"`
+}
+
+// ResponseCalendarList defines model for ResponseCalendarList.
+type ResponseCalendarList struct {
+	Items []ResponseCalendarListItem `json:"items"`
+	Page  int                        `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseCalendarListItem defines model for ResponseCalendarListItem.
+type ResponseCalendarListItem struct {
+	Active        bool             `json:"active"`
+	Company       CalendarNamedRef `json:"company"`
+	FollowsSource bool             `json:"follows_source"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id            Guid   `json:"id"`
+	IsDefault     bool   `json:"is_default"`
+	LocationCount int    `json:"location_count"`
+	Name          string `json:"name"`
+}
+
+// ResponseCalendarSourceCsv defines model for ResponseCalendarSourceCsv.
+type ResponseCalendarSourceCsv struct {
+	RequestsCreated int `json:"requests_created"`
+	RowsFetched     int `json:"rows_fetched"`
+
+	// RunId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	RunId            Guid                            `json:"run_id"`
+	SkippedOverrides int                             `json:"skipped_overrides"`
+	SkippedPast      int                             `json:"skipped_past"`
+	Status           ResponseCalendarSourceCsvStatus `json:"status"`
+}
+
+// ResponseCalendarSourceCsvStatus defines model for ResponseCalendarSourceCsv.Status.
+type ResponseCalendarSourceCsvStatus string
+
+// ResponseCalendarSourceDay defines model for ResponseCalendarSourceDay.
+type ResponseCalendarSourceDay struct {
+	DayKind       CalendarSourceDayKind `json:"day_kind"`
+	Name          string                `json:"name"`
+	RunFinishedAt jsontime.Time         `json:"run_finished_at"`
+
+	// SourceDate A calendar date, `YYYY-MM-DD`.
+	SourceDate CalendarDate `json:"source_date"`
+}
+
+// ResponseCalendarSourceDayList defines model for ResponseCalendarSourceDayList.
+type ResponseCalendarSourceDayList struct {
+	Items []ResponseCalendarSourceDay `json:"items"`
+}
+
+// ResponseCalendarSourceRun defines model for ResponseCalendarSourceRun.
+type ResponseCalendarSourceRun struct {
+	ErrorCode  *string        `json:"error_code"`
+	FinishedAt *jsontime.Time `json:"finished_at"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id               Guid                  `json:"id"`
+	Kind             CalendarSourceKind    `json:"kind"`
+	RequestsCreated  int                   `json:"requests_created"`
+	RowsFetched      int                   `json:"rows_fetched"`
+	SkippedOverrides int                   `json:"skipped_overrides"`
+	SkippedPast      int                   `json:"skipped_past"`
+	StartedAt        jsontime.Time         `json:"started_at"`
+	Status           CalendarRunStatus     `json:"status"`
+	Trigger          CalendarSourceTrigger `json:"trigger"`
+}
+
+// ResponseCalendarSourceRunList The last 20 runs. There is no paging.
+type ResponseCalendarSourceRunList struct {
+	Items []ResponseCalendarSourceRun `json:"items"`
+}
+
+// ResponseCalendarSourceStatus defines model for ResponseCalendarSourceStatus.
+type ResponseCalendarSourceStatus struct {
+	Configured    bool                   `json:"configured"`
+	Enabled       bool                   `json:"enabled"`
+	LastFailure   *CalendarSourceFailure `json:"last_failure"`
+	LastSuccessAt *jsontime.Time         `json:"last_success_at"`
+	NextRunAt     *jsontime.Time         `json:"next_run_at"`
+	SourceHost    *string                `json:"source_host"`
+}
+
 // ResponseContract defines model for ResponseContract.
 type ResponseContract struct {
 	Cancelled      *OrganizationCancelInfo `json:"cancelled"`
@@ -3522,6 +4922,30 @@ type ResponseMasterUserList struct {
 	Total int       `json:"total"`
 }
 
+// ResponseMePrivacyNotice `applicable` is false for an account with no employee. The button is allowed only when `required` is true and `compliant` is false (BR15).
+type ResponseMePrivacyNotice struct {
+	AcknowledgedAt    *jsontime.Time               `json:"acknowledged_at"`
+	Applicable        bool                         `json:"applicable"`
+	Compliant         bool                         `json:"compliant"`
+	Required          bool                         `json:"required"`
+	RequiredVersionId *Guid                        `json:"required_version_id"`
+	Version           *PrivacyNoticeCurrentVersion `json:"version"`
+}
+
+// ResponseMePrivacyNoticeAcknowledgement defines model for ResponseMePrivacyNoticeAcknowledgement.
+type ResponseMePrivacyNoticeAcknowledgement struct {
+	AcknowledgedAt jsontime.Time `json:"acknowledged_at"`
+
+	// ContentHash The SHA-256 of the title and the body, 64 lower-case hexadecimal characters.
+	ContentHash PrivacyNoticeContentHash `json:"content_hash"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id Guid `json:"id"`
+
+	// VersionId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	VersionId Guid `json:"version_id"`
+}
+
 // ResponseMeProfile defines model for ResponseMeProfile.
 type ResponseMeProfile struct {
 	Account struct {
@@ -3629,6 +5053,99 @@ type ResponsePosition struct {
 	RoleCount       int           `json:"role_count"`
 	Slug            string        `json:"slug"`
 	UpdatedAt       jsontime.Time `json:"updated_at"`
+}
+
+// ResponsePrivacyNoticeHistory A decision of any round (BR22).
+type ResponsePrivacyNoticeHistory struct {
+	Actor     *PrivacyNoticeNamedRef    `json:"actor"`
+	DecidedAt jsontime.Time             `json:"decided_at"`
+	Decision  PrivacyNoticeDecisionKind `json:"decision"`
+	Reason    *string                   `json:"reason"`
+	Round     int                       `json:"round"`
+	StepOrder int                       `json:"step_order"`
+}
+
+// ResponsePrivacyNoticeStep A step of the current round.
+type ResponsePrivacyNoticeStep struct {
+	ApproverPermission string                  `json:"approver_permission"`
+	DecidedAt          *jsontime.Time          `json:"decided_at"`
+	DecidedBy          *PrivacyNoticeNamedRef  `json:"decided_by"`
+	DueAt              *jsontime.Time          `json:"due_at"`
+	Round              int                     `json:"round"`
+	Status             PrivacyNoticeStepStatus `json:"status"`
+	StepOrder          int                     `json:"step_order"`
+}
+
+// ResponsePrivacyNoticeVersion defines model for ResponsePrivacyNoticeVersion.
+type ResponsePrivacyNoticeVersion struct {
+	// Ack Set for a published version only.
+	Ack      *PrivacyNoticeAckSummary `json:"ack"`
+	AckCount int                      `json:"ack_count"`
+
+	// ApprovalFlow The preview for a draft; null for a version that is not a draft.
+	ApprovalFlow *PrivacyNoticeApprovalFlow `json:"approval_flow"`
+
+	// AudienceCount Set for a published version only.
+	AudienceCount *int                      `json:"audience_count"`
+	Author        *PrivacyNoticeNamedRef    `json:"author"`
+	Body          string                    `json:"body"`
+	CanDecide     bool                      `json:"can_decide"`
+	Categories    []PrivacyNoticeNamedRef   `json:"categories"`
+	Companies     []PrivacyNoticeNamedRef   `json:"companies"`
+	ContentHash   *PrivacyNoticeContentHash `json:"content_hash"`
+	CurrentStep   *int                      `json:"current_step"`
+
+	// EmployeeTypes An empty list means all employee types.
+	EmployeeTypes []PrivacyNoticeNamedRef        `json:"employee_types"`
+	History       []ResponsePrivacyNoticeHistory `json:"history"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id Guid `json:"id"`
+
+	// Material Null until the first submit.
+	Material    *bool                       `json:"material"`
+	PublishedAt *jsontime.Time              `json:"published_at"`
+	Status      PrivacyNoticeStatus         `json:"status"`
+	Steps       []ResponsePrivacyNoticeStep `json:"steps"`
+	SubmittedAt *jsontime.Time              `json:"submitted_at"`
+	Title       string                      `json:"title"`
+
+	// VersionNo Null for a draft that was never submitted.
+	VersionNo *int `json:"version_no"`
+}
+
+// ResponsePrivacyNoticeVersionList defines model for ResponsePrivacyNoticeVersionList.
+type ResponsePrivacyNoticeVersionList struct {
+	Counts PrivacyNoticeCounts                    `json:"counts"`
+	Items  []ResponsePrivacyNoticeVersionListItem `json:"items"`
+	Page   int                                    `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponsePrivacyNoticeVersionListItem defines model for ResponsePrivacyNoticeVersionListItem.
+type ResponsePrivacyNoticeVersionListItem struct {
+	AckCount int `json:"ack_count"`
+
+	// AudienceCount Set for a published version only.
+	AudienceCount *int                    `json:"audience_count"`
+	Companies     []PrivacyNoticeNamedRef `json:"companies"`
+	CurrentStep   *int                    `json:"current_step"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id Guid `json:"id"`
+
+	// Material Null until the first submit.
+	Material    *bool               `json:"material"`
+	PublishedAt *jsontime.Time      `json:"published_at"`
+	Status      PrivacyNoticeStatus `json:"status"`
+	Title       string              `json:"title"`
+
+	// VersionNo Null for a draft that was never submitted.
+	VersionNo *int `json:"version_no"`
 }
 
 // ResponsePushConfig `enabled` is true only when the VAPID keys are set and the Settings list of push types is not empty. Otherwise `enabled` is false and `public_key` is null.
@@ -4535,6 +6052,88 @@ type ActivityLogClean202JSONResponseBodyStatus string
 // ActivityLogCleanStatus200JSONResponseBodyStatus defines model for ActivityLogCleanStatus200JSONResponseBody.Status.
 type ActivityLogCleanStatus200JSONResponseBodyStatus string
 
+// CalendarListCalendarsParams defines parameters for CalendarListCalendars.
+type CalendarListCalendarsParams struct {
+	Search    *string `form:"search,omitempty" json:"search,omitempty"`
+	CompanyId *Guid   `form:"company_id,omitempty" json:"company_id,omitempty"`
+	Active    *bool   `form:"active,omitempty" json:"active,omitempty"`
+	Page      *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take      *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// CalendarListCalendars200JSONResponseBodyStatus defines model for CalendarListCalendars200JSONResponseBody.Status.
+type CalendarListCalendars200JSONResponseBodyStatus string
+
+// CalendarCreateCalendar201JSONResponseBodyStatus defines model for CalendarCreateCalendar201JSONResponseBody.Status.
+type CalendarCreateCalendar201JSONResponseBodyStatus string
+
+// CalendarGetCalendar200JSONResponseBodyStatus defines model for CalendarGetCalendar200JSONResponseBody.Status.
+type CalendarGetCalendar200JSONResponseBodyStatus string
+
+// CalendarUpdateCalendar200JSONResponseBodyStatus defines model for CalendarUpdateCalendar200JSONResponseBody.Status.
+type CalendarUpdateCalendar200JSONResponseBodyStatus string
+
+// CalendarListAssignments200JSONResponseBodyStatus defines model for CalendarListAssignments200JSONResponseBody.Status.
+type CalendarListAssignments200JSONResponseBodyStatus string
+
+// CalendarListEntriesParams defines parameters for CalendarListEntries.
+type CalendarListEntriesParams struct {
+	From             CalendarDate `form:"from" json:"from"`
+	To               CalendarDate `form:"to" json:"to"`
+	IncludeCancelled *bool        `form:"include_cancelled,omitempty" json:"include_cancelled,omitempty"`
+}
+
+// CalendarListEntries200JSONResponseBodyStatus defines model for CalendarListEntries200JSONResponseBody.Status.
+type CalendarListEntries200JSONResponseBodyStatus string
+
+// CalendarListChangesParams defines parameters for CalendarListChanges.
+type CalendarListChangesParams struct {
+	Scope *CalendarChangeScope `form:"scope,omitempty" json:"scope,omitempty"`
+	Page  *int                 `form:"page,omitempty" json:"page,omitempty"`
+	Take  *int                 `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// CalendarListChanges200JSONResponseBodyStatus defines model for CalendarListChanges200JSONResponseBody.Status.
+type CalendarListChanges200JSONResponseBodyStatus string
+
+// CalendarCreateChange201JSONResponseBodyStatus defines model for CalendarCreateChange201JSONResponseBody.Status.
+type CalendarCreateChange201JSONResponseBodyStatus string
+
+// CalendarGetChange200JSONResponseBodyStatus defines model for CalendarGetChange200JSONResponseBody.Status.
+type CalendarGetChange200JSONResponseBodyStatus string
+
+// CalendarApproveChange200JSONResponseBodyStatus defines model for CalendarApproveChange200JSONResponseBody.Status.
+type CalendarApproveChange200JSONResponseBodyStatus string
+
+// CalendarCancelChange200JSONResponseBodyStatus defines model for CalendarCancelChange200JSONResponseBody.Status.
+type CalendarCancelChange200JSONResponseBodyStatus string
+
+// CalendarRejectChange200JSONResponseBodyStatus defines model for CalendarRejectChange200JSONResponseBody.Status.
+type CalendarRejectChange200JSONResponseBodyStatus string
+
+// CalendarCreateLocationAssignment201JSONResponseBodyStatus defines model for CalendarCreateLocationAssignment201JSONResponseBody.Status.
+type CalendarCreateLocationAssignment201JSONResponseBodyStatus string
+
+// CalendarUploadSourceCsv201JSONResponseBodyStatus defines model for CalendarUploadSourceCsv201JSONResponseBody.Status.
+type CalendarUploadSourceCsv201JSONResponseBodyStatus string
+
+// CalendarListSourceDaysParams defines parameters for CalendarListSourceDays.
+type CalendarListSourceDaysParams struct {
+	Year int `form:"year" json:"year"`
+}
+
+// CalendarListSourceDays200JSONResponseBodyStatus defines model for CalendarListSourceDays200JSONResponseBody.Status.
+type CalendarListSourceDays200JSONResponseBodyStatus string
+
+// CalendarListSourceRuns200JSONResponseBodyStatus defines model for CalendarListSourceRuns200JSONResponseBody.Status.
+type CalendarListSourceRuns200JSONResponseBodyStatus string
+
+// CalendarStartSourceRun202JSONResponseBodyStatus defines model for CalendarStartSourceRun202JSONResponseBody.Status.
+type CalendarStartSourceRun202JSONResponseBodyStatus string
+
+// CalendarGetSourceStatus200JSONResponseBodyStatus defines model for CalendarGetSourceStatus200JSONResponseBody.Status.
+type CalendarGetSourceStatus200JSONResponseBodyStatus string
+
 // EmployeeListParams defines parameters for EmployeeList.
 type EmployeeListParams struct {
 	Search     *string                      `form:"search,omitempty" json:"search,omitempty"`
@@ -4653,6 +6252,15 @@ type MeDeletePhoto200JSONResponseBodyStatus string
 // MeUploadPhoto200JSONResponseBodyStatus defines model for MeUploadPhoto200JSONResponseBody.Status.
 type MeUploadPhoto200JSONResponseBodyStatus string
 
+// MeGetPrivacyNotice200JSONResponseBodyStatus defines model for MeGetPrivacyNotice200JSONResponseBody.Status.
+type MeGetPrivacyNotice200JSONResponseBodyStatus string
+
+// MeAcknowledgePrivacyNotice200JSONResponseBodyStatus defines model for MeAcknowledgePrivacyNotice200JSONResponseBody.Status.
+type MeAcknowledgePrivacyNotice200JSONResponseBodyStatus string
+
+// MeAcknowledgePrivacyNotice201JSONResponseBodyStatus defines model for MeAcknowledgePrivacyNotice201JSONResponseBody.Status.
+type MeAcknowledgePrivacyNotice201JSONResponseBodyStatus string
+
 // MeGetPushConfig200JSONResponseBodyStatus defines model for MeGetPushConfig200JSONResponseBody.Status.
 type MeGetPushConfig200JSONResponseBodyStatus string
 
@@ -4746,6 +6354,37 @@ type OrganizationLookupPositionsParams struct {
 
 // OrganizationLookupPositions200JSONResponseBodyStatus defines model for OrganizationLookupPositions200JSONResponseBody.Status.
 type OrganizationLookupPositions200JSONResponseBodyStatus string
+
+// PrivacyNoticeListVersionsParams defines parameters for PrivacyNoticeListVersions.
+type PrivacyNoticeListVersionsParams struct {
+	Scope     *PrivacyNoticeScope  `form:"scope,omitempty" json:"scope,omitempty"`
+	Search    *string              `form:"search,omitempty" json:"search,omitempty"`
+	Status    *PrivacyNoticeStatus `form:"status,omitempty" json:"status,omitempty"`
+	CompanyId *Guid                `form:"company_id,omitempty" json:"company_id,omitempty"`
+	Page      *int                 `form:"page,omitempty" json:"page,omitempty"`
+	Take      *int                 `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// PrivacyNoticeListVersions200JSONResponseBodyStatus defines model for PrivacyNoticeListVersions200JSONResponseBody.Status.
+type PrivacyNoticeListVersions200JSONResponseBodyStatus string
+
+// PrivacyNoticeCreateVersion201JSONResponseBodyStatus defines model for PrivacyNoticeCreateVersion201JSONResponseBody.Status.
+type PrivacyNoticeCreateVersion201JSONResponseBodyStatus string
+
+// PrivacyNoticeGetVersion200JSONResponseBodyStatus defines model for PrivacyNoticeGetVersion200JSONResponseBody.Status.
+type PrivacyNoticeGetVersion200JSONResponseBodyStatus string
+
+// PrivacyNoticeUpdateVersion200JSONResponseBodyStatus defines model for PrivacyNoticeUpdateVersion200JSONResponseBody.Status.
+type PrivacyNoticeUpdateVersion200JSONResponseBodyStatus string
+
+// PrivacyNoticeApproveStep200JSONResponseBodyStatus defines model for PrivacyNoticeApproveStep200JSONResponseBody.Status.
+type PrivacyNoticeApproveStep200JSONResponseBodyStatus string
+
+// PrivacyNoticeRejectStep200JSONResponseBodyStatus defines model for PrivacyNoticeRejectStep200JSONResponseBody.Status.
+type PrivacyNoticeRejectStep200JSONResponseBodyStatus string
+
+// PrivacyNoticeSubmitVersion200JSONResponseBodyStatus defines model for PrivacyNoticeSubmitVersion200JSONResponseBody.Status.
+type PrivacyNoticeSubmitVersion200JSONResponseBodyStatus string
 
 // RbacListAccountsParams defines parameters for RbacListAccounts.
 type RbacListAccountsParams struct {
@@ -5153,6 +6792,21 @@ type AuthRefresh200JSONResponseBodyStatus string
 // ActivityLogCleanJSONRequestBody defines body for ActivityLogClean for application/json ContentType.
 type ActivityLogCleanJSONRequestBody = RequestActivityLogClean
 
+// CalendarCreateCalendarJSONRequestBody defines body for CalendarCreateCalendar for application/json ContentType.
+type CalendarCreateCalendarJSONRequestBody = RequestCalendarCreate
+
+// CalendarUpdateCalendarJSONRequestBody defines body for CalendarUpdateCalendar for application/json ContentType.
+type CalendarUpdateCalendarJSONRequestBody = RequestCalendarUpdate
+
+// CalendarCreateChangeJSONRequestBody defines body for CalendarCreateChange for application/json ContentType.
+type CalendarCreateChangeJSONRequestBody = RequestCalendarChangeCreate
+
+// CalendarRejectChangeJSONRequestBody defines body for CalendarRejectChange for application/json ContentType.
+type CalendarRejectChangeJSONRequestBody = RequestCalendarChangeReject
+
+// CalendarCreateLocationAssignmentJSONRequestBody defines body for CalendarCreateLocationAssignment for application/json ContentType.
+type CalendarCreateLocationAssignmentJSONRequestBody = RequestLocationAssignmentCreate
+
 // EmployeeCreateJSONRequestBody defines body for EmployeeCreate for application/json ContentType.
 type EmployeeCreateJSONRequestBody = RequestEmployeeCreate
 
@@ -5180,6 +6834,9 @@ type MeChangePasswordJSONRequestBody = RequestMePassword
 // MeUploadPhotoMultipartRequestBody defines body for MeUploadPhoto for multipart/form-data ContentType.
 type MeUploadPhotoMultipartRequestBody = RequestFileUpload
 
+// MeAcknowledgePrivacyNoticeJSONRequestBody defines body for MeAcknowledgePrivacyNotice for application/json ContentType.
+type MeAcknowledgePrivacyNoticeJSONRequestBody = RequestMePrivacyNoticeAcknowledgement
+
 // MeRegisterPushSubscriptionJSONRequestBody defines body for MeRegisterPushSubscription for application/json ContentType.
 type MeRegisterPushSubscriptionJSONRequestBody = RequestPushSubscription
 
@@ -5203,6 +6860,18 @@ type OrganizationCreateAssignmentJSONRequestBody = RequestAssignmentCreate
 
 // OrganizationCreateContractJSONRequestBody defines body for OrganizationCreateContract for application/json ContentType.
 type OrganizationCreateContractJSONRequestBody = RequestContractCreate
+
+// PrivacyNoticeCreateVersionJSONRequestBody defines body for PrivacyNoticeCreateVersion for application/json ContentType.
+type PrivacyNoticeCreateVersionJSONRequestBody = RequestPrivacyNoticeVersionCreate
+
+// PrivacyNoticeUpdateVersionJSONRequestBody defines body for PrivacyNoticeUpdateVersion for application/json ContentType.
+type PrivacyNoticeUpdateVersionJSONRequestBody = RequestPrivacyNoticeVersionUpdate
+
+// PrivacyNoticeRejectStepJSONRequestBody defines body for PrivacyNoticeRejectStep for application/json ContentType.
+type PrivacyNoticeRejectStepJSONRequestBody = RequestPrivacyNoticeReject
+
+// PrivacyNoticeSubmitVersionJSONRequestBody defines body for PrivacyNoticeSubmitVersion for application/json ContentType.
+type PrivacyNoticeSubmitVersionJSONRequestBody = RequestPrivacyNoticeSubmit
 
 // RbacReplaceAccountCompaniesJSONRequestBody defines body for RbacReplaceAccountCompanies for application/json ContentType.
 type RbacReplaceAccountCompaniesJSONRequestBody = RequestRbacAccountCompanies
@@ -5308,6 +6977,60 @@ type ServerInterface interface {
 	// ActivityLogCleanStatus Read the state of a cleanup job
 	// (GET /api/app/activity-logs/clean/{jobId})
 	ActivityLogCleanStatus(w http.ResponseWriter, r *http.Request, jobId string)
+	// CalendarListCalendars List the calendars
+	// (GET /api/app/calendar/calendars)
+	CalendarListCalendars(w http.ResponseWriter, r *http.Request, params CalendarListCalendarsParams)
+	// CalendarCreateCalendar Create a calendar
+	// (POST /api/app/calendar/calendars)
+	CalendarCreateCalendar(w http.ResponseWriter, r *http.Request)
+	// CalendarGetCalendar Get a calendar with its approval flow
+	// (GET /api/app/calendar/calendars/{id})
+	CalendarGetCalendar(w http.ResponseWriter, r *http.Request, id IdPath)
+	// CalendarUpdateCalendar Update a calendar
+	// (PATCH /api/app/calendar/calendars/{id})
+	CalendarUpdateCalendar(w http.ResponseWriter, r *http.Request, id IdPath)
+	// CalendarListAssignments List the location assignments of a calendar
+	// (GET /api/app/calendar/calendars/{id}/assignments)
+	CalendarListAssignments(w http.ResponseWriter, r *http.Request, id IdPath)
+	// CalendarListEntries List the entries of a calendar in a date range
+	// (GET /api/app/calendar/calendars/{id}/entries)
+	CalendarListEntries(w http.ResponseWriter, r *http.Request, id IdPath, params CalendarListEntriesParams)
+	// CalendarListChanges List the change requests
+	// (GET /api/app/calendar/changes)
+	CalendarListChanges(w http.ResponseWriter, r *http.Request, params CalendarListChangesParams)
+	// CalendarCreateChange Submit a change request
+	// (POST /api/app/calendar/changes)
+	CalendarCreateChange(w http.ResponseWriter, r *http.Request)
+	// CalendarGetChange Get a change request
+	// (GET /api/app/calendar/changes/{id})
+	CalendarGetChange(w http.ResponseWriter, r *http.Request, id IdPath)
+	// CalendarApproveChange Approve the current step of a request
+	// (POST /api/app/calendar/changes/{id}/approve)
+	CalendarApproveChange(w http.ResponseWriter, r *http.Request, id IdPath)
+	// CalendarCancelChange Cancel a request
+	// (POST /api/app/calendar/changes/{id}/cancel)
+	CalendarCancelChange(w http.ResponseWriter, r *http.Request, id IdPath)
+	// CalendarRejectChange Reject a request
+	// (POST /api/app/calendar/changes/{id}/reject)
+	CalendarRejectChange(w http.ResponseWriter, r *http.Request, id IdPath)
+	// CalendarCreateLocationAssignment Link a location to a calendar from a date
+	// (POST /api/app/calendar/location-assignments)
+	CalendarCreateLocationAssignment(w http.ResponseWriter, r *http.Request)
+	// CalendarUploadSourceCsv Upload a holiday CSV
+	// (POST /api/app/calendar/source/csv)
+	CalendarUploadSourceCsv(w http.ResponseWriter, r *http.Request)
+	// CalendarListSourceDays List the source days of a year
+	// (GET /api/app/calendar/source/days)
+	CalendarListSourceDays(w http.ResponseWriter, r *http.Request, params CalendarListSourceDaysParams)
+	// CalendarListSourceRuns List the last 20 source runs
+	// (GET /api/app/calendar/source/runs)
+	CalendarListSourceRuns(w http.ResponseWriter, r *http.Request)
+	// CalendarStartSourceRun Start a source run now
+	// (POST /api/app/calendar/source/runs)
+	CalendarStartSourceRun(w http.ResponseWriter, r *http.Request)
+	// CalendarGetSourceStatus Get the status of the holiday source
+	// (GET /api/app/calendar/source/status)
+	CalendarGetSourceStatus(w http.ResponseWriter, r *http.Request)
 	// EmployeeList List the employees in scope
 	// (GET /api/app/employee/employees)
 	EmployeeList(w http.ResponseWriter, r *http.Request, params EmployeeListParams)
@@ -5386,6 +7109,12 @@ type ServerInterface interface {
 	// MeUploadPhoto Upload the profile photo
 	// (POST /api/app/me/photo)
 	MeUploadPhoto(w http.ResponseWriter, r *http.Request)
+	// MeGetPrivacyNotice Read the privacy notice status of the token account
+	// (GET /api/app/me/privacy-notice)
+	MeGetPrivacyNotice(w http.ResponseWriter, r *http.Request)
+	// MeAcknowledgePrivacyNotice Acknowledge the current privacy notice version
+	// (POST /api/app/me/privacy-notice/acknowledgements)
+	MeAcknowledgePrivacyNotice(w http.ResponseWriter, r *http.Request)
 	// MeGetPushConfig Read the Web Push configuration
 	// (GET /api/app/me/push/config)
 	MeGetPushConfig(w http.ResponseWriter, r *http.Request)
@@ -5446,6 +7175,30 @@ type ServerInterface interface {
 	// OrganizationLookupPositions Look up the positions
 	// (GET /api/app/organization/lookups/positions)
 	OrganizationLookupPositions(w http.ResponseWriter, r *http.Request, params OrganizationLookupPositionsParams)
+	// PrivacyNoticeListVersions List the privacy notice versions
+	// (GET /api/app/privacy-notice/versions)
+	PrivacyNoticeListVersions(w http.ResponseWriter, r *http.Request, params PrivacyNoticeListVersionsParams)
+	// PrivacyNoticeCreateVersion Create a draft version
+	// (POST /api/app/privacy-notice/versions)
+	PrivacyNoticeCreateVersion(w http.ResponseWriter, r *http.Request)
+	// PrivacyNoticeDeleteVersion Delete a draft that was never submitted
+	// (DELETE /api/app/privacy-notice/versions/{id})
+	PrivacyNoticeDeleteVersion(w http.ResponseWriter, r *http.Request, id IdPath)
+	// PrivacyNoticeGetVersion Get a version
+	// (GET /api/app/privacy-notice/versions/{id})
+	PrivacyNoticeGetVersion(w http.ResponseWriter, r *http.Request, id IdPath)
+	// PrivacyNoticeUpdateVersion Update a draft version
+	// (PATCH /api/app/privacy-notice/versions/{id})
+	PrivacyNoticeUpdateVersion(w http.ResponseWriter, r *http.Request, id IdPath)
+	// PrivacyNoticeApproveStep Approve the current step of a version
+	// (POST /api/app/privacy-notice/versions/{id}/steps/approve)
+	PrivacyNoticeApproveStep(w http.ResponseWriter, r *http.Request, id IdPath)
+	// PrivacyNoticeRejectStep Reject the current step of a version
+	// (POST /api/app/privacy-notice/versions/{id}/steps/reject)
+	PrivacyNoticeRejectStep(w http.ResponseWriter, r *http.Request, id IdPath)
+	// PrivacyNoticeSubmitVersion Submit a draft for review
+	// (POST /api/app/privacy-notice/versions/{id}/submit)
+	PrivacyNoticeSubmitVersion(w http.ResponseWriter, r *http.Request, id IdPath)
 	// RbacListAccounts List accounts for Role assignment
 	// (GET /api/app/rbac/accounts)
 	RbacListAccounts(w http.ResponseWriter, r *http.Request, params RbacListAccountsParams)
@@ -5824,6 +7577,531 @@ func (siw *ServerInterfaceWrapper) ActivityLogCleanStatus(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ActivityLogCleanStatus(w, r, jobId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarListCalendars operation middleware
+func (siw *ServerInterfaceWrapper) CalendarListCalendars(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CalendarListCalendarsParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "company_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "company_id", r.URL.Query(), &params.CompanyId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "company_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "company_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarListCalendars(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarCreateCalendar operation middleware
+func (siw *ServerInterfaceWrapper) CalendarCreateCalendar(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarCreateCalendar(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarGetCalendar operation middleware
+func (siw *ServerInterfaceWrapper) CalendarGetCalendar(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarGetCalendar(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarUpdateCalendar operation middleware
+func (siw *ServerInterfaceWrapper) CalendarUpdateCalendar(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarUpdateCalendar(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarListAssignments operation middleware
+func (siw *ServerInterfaceWrapper) CalendarListAssignments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarListAssignments(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarListEntries operation middleware
+func (siw *ServerInterfaceWrapper) CalendarListEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CalendarListEntriesParams
+
+	// ------------- Required query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "include_cancelled" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "include_cancelled", r.URL.Query(), &params.IncludeCancelled, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "include_cancelled"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "include_cancelled", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarListEntries(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarListChanges operation middleware
+func (siw *ServerInterfaceWrapper) CalendarListChanges(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CalendarListChangesParams
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarListChanges(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarCreateChange operation middleware
+func (siw *ServerInterfaceWrapper) CalendarCreateChange(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarCreateChange(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarGetChange operation middleware
+func (siw *ServerInterfaceWrapper) CalendarGetChange(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarGetChange(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarApproveChange operation middleware
+func (siw *ServerInterfaceWrapper) CalendarApproveChange(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarApproveChange(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarCancelChange operation middleware
+func (siw *ServerInterfaceWrapper) CalendarCancelChange(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarCancelChange(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarRejectChange operation middleware
+func (siw *ServerInterfaceWrapper) CalendarRejectChange(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarRejectChange(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarCreateLocationAssignment operation middleware
+func (siw *ServerInterfaceWrapper) CalendarCreateLocationAssignment(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarCreateLocationAssignment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarUploadSourceCsv operation middleware
+func (siw *ServerInterfaceWrapper) CalendarUploadSourceCsv(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarUploadSourceCsv(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarListSourceDays operation middleware
+func (siw *ServerInterfaceWrapper) CalendarListSourceDays(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CalendarListSourceDaysParams
+
+	// ------------- Required query parameter "year" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "year", r.URL.Query(), &params.Year, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "year"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "year", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarListSourceDays(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarListSourceRuns operation middleware
+func (siw *ServerInterfaceWrapper) CalendarListSourceRuns(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarListSourceRuns(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarStartSourceRun operation middleware
+func (siw *ServerInterfaceWrapper) CalendarStartSourceRun(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarStartSourceRun(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CalendarGetSourceStatus operation middleware
+func (siw *ServerInterfaceWrapper) CalendarGetSourceStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CalendarGetSourceStatus(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6538,6 +8816,34 @@ func (siw *ServerInterfaceWrapper) MeUploadPhoto(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// MeGetPrivacyNotice operation middleware
+func (siw *ServerInterfaceWrapper) MeGetPrivacyNotice(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MeGetPrivacyNotice(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MeAcknowledgePrivacyNotice operation middleware
+func (siw *ServerInterfaceWrapper) MeAcknowledgePrivacyNotice(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MeAcknowledgePrivacyNotice(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MeGetPushConfig operation middleware
 func (siw *ServerInterfaceWrapper) MeGetPushConfig(w http.ResponseWriter, r *http.Request) {
 
@@ -7138,6 +9444,274 @@ func (siw *ServerInterfaceWrapper) OrganizationLookupPositions(w http.ResponseWr
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OrganizationLookupPositions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrivacyNoticeListVersions operation middleware
+func (siw *ServerInterfaceWrapper) PrivacyNoticeListVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PrivacyNoticeListVersionsParams
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "company_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "company_id", r.URL.Query(), &params.CompanyId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "company_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "company_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrivacyNoticeListVersions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrivacyNoticeCreateVersion operation middleware
+func (siw *ServerInterfaceWrapper) PrivacyNoticeCreateVersion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrivacyNoticeCreateVersion(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrivacyNoticeDeleteVersion operation middleware
+func (siw *ServerInterfaceWrapper) PrivacyNoticeDeleteVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrivacyNoticeDeleteVersion(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrivacyNoticeGetVersion operation middleware
+func (siw *ServerInterfaceWrapper) PrivacyNoticeGetVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrivacyNoticeGetVersion(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrivacyNoticeUpdateVersion operation middleware
+func (siw *ServerInterfaceWrapper) PrivacyNoticeUpdateVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrivacyNoticeUpdateVersion(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrivacyNoticeApproveStep operation middleware
+func (siw *ServerInterfaceWrapper) PrivacyNoticeApproveStep(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrivacyNoticeApproveStep(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrivacyNoticeRejectStep operation middleware
+func (siw *ServerInterfaceWrapper) PrivacyNoticeRejectStep(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrivacyNoticeRejectStep(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PrivacyNoticeSubmitVersion operation middleware
+func (siw *ServerInterfaceWrapper) PrivacyNoticeSubmitVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PrivacyNoticeSubmitVersion(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10150,6 +12724,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/app/me/signature", wrapper.MeDeleteSignature)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/me/signature", wrapper.MeGetSignature)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/me/signature", wrapper.MeUploadSignature)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/me/privacy-notice", wrapper.MeGetPrivacyNotice)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/me/privacy-notice/acknowledgements", wrapper.MeAcknowledgePrivacyNotice)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/users", wrapper.UserList)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/users", wrapper.UserCreate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/users/role-options", wrapper.UserListRoleOptions)
@@ -10241,6 +12817,32 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/organization/contract-types/{id}", wrapper.OrganizationUpdateContractType)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/organization/lookups/divisions", wrapper.OrganizationLookupDivisions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/organization/lookups/positions", wrapper.OrganizationLookupPositions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/calendars", wrapper.CalendarListCalendars)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/calendar/calendars", wrapper.CalendarCreateCalendar)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/calendars/{id}", wrapper.CalendarGetCalendar)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/calendar/calendars/{id}", wrapper.CalendarUpdateCalendar)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/calendars/{id}/entries", wrapper.CalendarListEntries)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/calendars/{id}/assignments", wrapper.CalendarListAssignments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/calendar/location-assignments", wrapper.CalendarCreateLocationAssignment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/changes", wrapper.CalendarListChanges)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/calendar/changes", wrapper.CalendarCreateChange)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/changes/{id}", wrapper.CalendarGetChange)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/calendar/changes/{id}/approve", wrapper.CalendarApproveChange)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/calendar/changes/{id}/reject", wrapper.CalendarRejectChange)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/calendar/changes/{id}/cancel", wrapper.CalendarCancelChange)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/source/status", wrapper.CalendarGetSourceStatus)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/source/runs", wrapper.CalendarListSourceRuns)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/calendar/source/runs", wrapper.CalendarStartSourceRun)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/calendar/source/days", wrapper.CalendarListSourceDays)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/calendar/source/csv", wrapper.CalendarUploadSourceCsv)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/privacy-notice/versions", wrapper.PrivacyNoticeListVersions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/privacy-notice/versions", wrapper.PrivacyNoticeCreateVersion)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/app/privacy-notice/versions/{id}", wrapper.PrivacyNoticeDeleteVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/privacy-notice/versions/{id}", wrapper.PrivacyNoticeGetVersion)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/privacy-notice/versions/{id}", wrapper.PrivacyNoticeUpdateVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/privacy-notice/versions/{id}/submit", wrapper.PrivacyNoticeSubmitVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/privacy-notice/versions/{id}/steps/approve", wrapper.PrivacyNoticeApproveStep)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/privacy-notice/versions/{id}/steps/reject", wrapper.PrivacyNoticeRejectStep)
 
 	return m
 }
@@ -10685,6 +13287,2716 @@ func (response ActivityLogCleanStatus500JSONResponse) VisitActivityLogCleanStatu
 type ActivityLogCleanStatus504JSONResponse struct{ GatewayTimeoutJSONResponse }
 
 func (response ActivityLogCleanStatus504JSONResponse) VisitActivityLogCleanStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListCalendarsRequestObject struct {
+	Params CalendarListCalendarsParams
+}
+
+type CalendarListCalendarsResponseObject interface {
+	VisitCalendarListCalendarsResponse(w http.ResponseWriter) error
+}
+
+type CalendarListCalendars200JSONResponse struct {
+	Data   ResponseCalendarList                           `json:"data"`
+	Status CalendarListCalendars200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarListCalendars200JSONResponse) VisitCalendarListCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListCalendars400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarListCalendars400JSONResponse) VisitCalendarListCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListCalendars401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarListCalendars401JSONResponse) VisitCalendarListCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListCalendars403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarListCalendars403JSONResponse) VisitCalendarListCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListCalendars422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarListCalendars422JSONResponse) VisitCalendarListCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListCalendars429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarListCalendars429JSONResponse) VisitCalendarListCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListCalendars500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarListCalendars500JSONResponse) VisitCalendarListCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListCalendars504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarListCalendars504JSONResponse) VisitCalendarListCalendarsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendarRequestObject struct {
+	Body *CalendarCreateCalendarJSONRequestBody
+}
+
+type CalendarCreateCalendarResponseObject interface {
+	VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error
+}
+
+type CalendarCreateCalendar201JSONResponse struct {
+	Data   ResponseCalendar                                `json:"data"`
+	Status CalendarCreateCalendar201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarCreateCalendar201JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarCreateCalendar400JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarCreateCalendar401JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarCreateCalendar403JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarCreateCalendar404JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarCreateCalendar409JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarCreateCalendar413JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarCreateCalendar415JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarCreateCalendar422JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarCreateCalendar429JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarCreateCalendar500JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateCalendar504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarCreateCalendar504JSONResponse) VisitCalendarCreateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendarRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type CalendarGetCalendarResponseObject interface {
+	VisitCalendarGetCalendarResponse(w http.ResponseWriter) error
+}
+
+type CalendarGetCalendar200JSONResponse struct {
+	Data   ResponseCalendar                             `json:"data"`
+	Status CalendarGetCalendar200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarGetCalendar200JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendar400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarGetCalendar400JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendar401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarGetCalendar401JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendar403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarGetCalendar403JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendar404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarGetCalendar404JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendar422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarGetCalendar422JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendar429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarGetCalendar429JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendar500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarGetCalendar500JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetCalendar504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarGetCalendar504JSONResponse) VisitCalendarGetCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendarRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *CalendarUpdateCalendarJSONRequestBody
+}
+
+type CalendarUpdateCalendarResponseObject interface {
+	VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error
+}
+
+type CalendarUpdateCalendar200JSONResponse struct {
+	Data   ResponseCalendar                                `json:"data"`
+	Status CalendarUpdateCalendar200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarUpdateCalendar200JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarUpdateCalendar400JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarUpdateCalendar401JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarUpdateCalendar403JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarUpdateCalendar404JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarUpdateCalendar409JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarUpdateCalendar413JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarUpdateCalendar415JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarUpdateCalendar422JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarUpdateCalendar429JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarUpdateCalendar500JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUpdateCalendar504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarUpdateCalendar504JSONResponse) VisitCalendarUpdateCalendarResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignmentsRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type CalendarListAssignmentsResponseObject interface {
+	VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error
+}
+
+type CalendarListAssignments200JSONResponse struct {
+	Data   ResponseCalendarAssignmentList                   `json:"data"`
+	Status CalendarListAssignments200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarListAssignments200JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignments400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarListAssignments400JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignments401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarListAssignments401JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignments403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarListAssignments403JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignments404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarListAssignments404JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignments422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarListAssignments422JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignments429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarListAssignments429JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignments500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarListAssignments500JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListAssignments504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarListAssignments504JSONResponse) VisitCalendarListAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntriesRequestObject struct {
+	Id     IdPath `json:"id"`
+	Params CalendarListEntriesParams
+}
+
+type CalendarListEntriesResponseObject interface {
+	VisitCalendarListEntriesResponse(w http.ResponseWriter) error
+}
+
+type CalendarListEntries200JSONResponse struct {
+	Data   ResponseCalendarEntryList                    `json:"data"`
+	Status CalendarListEntries200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarListEntries200JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntries400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarListEntries400JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntries401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarListEntries401JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntries403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarListEntries403JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntries404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarListEntries404JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntries422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarListEntries422JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntries429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarListEntries429JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntries500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarListEntries500JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListEntries504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarListEntries504JSONResponse) VisitCalendarListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListChangesRequestObject struct {
+	Params CalendarListChangesParams
+}
+
+type CalendarListChangesResponseObject interface {
+	VisitCalendarListChangesResponse(w http.ResponseWriter) error
+}
+
+type CalendarListChanges200JSONResponse struct {
+	Data   ResponseCalendarChangeList                   `json:"data"`
+	Status CalendarListChanges200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarListChanges200JSONResponse) VisitCalendarListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListChanges400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarListChanges400JSONResponse) VisitCalendarListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListChanges401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarListChanges401JSONResponse) VisitCalendarListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListChanges403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarListChanges403JSONResponse) VisitCalendarListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListChanges422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarListChanges422JSONResponse) VisitCalendarListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListChanges429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarListChanges429JSONResponse) VisitCalendarListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListChanges500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarListChanges500JSONResponse) VisitCalendarListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListChanges504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarListChanges504JSONResponse) VisitCalendarListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChangeRequestObject struct {
+	Body *CalendarCreateChangeJSONRequestBody
+}
+
+type CalendarCreateChangeResponseObject interface {
+	VisitCalendarCreateChangeResponse(w http.ResponseWriter) error
+}
+
+type CalendarCreateChange201JSONResponse struct {
+	Data   ResponseCalendarChange                        `json:"data"`
+	Status CalendarCreateChange201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarCreateChange201JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarCreateChange400JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarCreateChange401JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarCreateChange403JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarCreateChange404JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarCreateChange409JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarCreateChange413JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarCreateChange415JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarCreateChange422JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarCreateChange429JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarCreateChange500JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateChange504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarCreateChange504JSONResponse) VisitCalendarCreateChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChangeRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type CalendarGetChangeResponseObject interface {
+	VisitCalendarGetChangeResponse(w http.ResponseWriter) error
+}
+
+type CalendarGetChange200JSONResponse struct {
+	Data   ResponseCalendarChange                     `json:"data"`
+	Status CalendarGetChange200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarGetChange200JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChange400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarGetChange400JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChange401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarGetChange401JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChange403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarGetChange403JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChange404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarGetChange404JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChange422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarGetChange422JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChange429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarGetChange429JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChange500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarGetChange500JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetChange504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarGetChange504JSONResponse) VisitCalendarGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChangeRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type CalendarApproveChangeResponseObject interface {
+	VisitCalendarApproveChangeResponse(w http.ResponseWriter) error
+}
+
+type CalendarApproveChange200JSONResponse struct {
+	Data   ResponseCalendarChange                         `json:"data"`
+	Status CalendarApproveChange200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarApproveChange200JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarApproveChange400JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarApproveChange401JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarApproveChange403JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarApproveChange404JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarApproveChange409JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarApproveChange413JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarApproveChange415JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarApproveChange422JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarApproveChange429JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarApproveChange500JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarApproveChange504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarApproveChange504JSONResponse) VisitCalendarApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChangeRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type CalendarCancelChangeResponseObject interface {
+	VisitCalendarCancelChangeResponse(w http.ResponseWriter) error
+}
+
+type CalendarCancelChange200JSONResponse struct {
+	Data   ResponseCalendarChange                        `json:"data"`
+	Status CalendarCancelChange200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarCancelChange200JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarCancelChange400JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarCancelChange401JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarCancelChange403JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarCancelChange404JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarCancelChange409JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarCancelChange413JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarCancelChange415JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarCancelChange429JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarCancelChange500JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCancelChange504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarCancelChange504JSONResponse) VisitCalendarCancelChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChangeRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *CalendarRejectChangeJSONRequestBody
+}
+
+type CalendarRejectChangeResponseObject interface {
+	VisitCalendarRejectChangeResponse(w http.ResponseWriter) error
+}
+
+type CalendarRejectChange200JSONResponse struct {
+	Data   ResponseCalendarChange                        `json:"data"`
+	Status CalendarRejectChange200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarRejectChange200JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarRejectChange400JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarRejectChange401JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarRejectChange403JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarRejectChange404JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarRejectChange409JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarRejectChange413JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarRejectChange415JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarRejectChange422JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarRejectChange429JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarRejectChange500JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarRejectChange504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarRejectChange504JSONResponse) VisitCalendarRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignmentRequestObject struct {
+	Body *CalendarCreateLocationAssignmentJSONRequestBody
+}
+
+type CalendarCreateLocationAssignmentResponseObject interface {
+	VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error
+}
+
+type CalendarCreateLocationAssignment201JSONResponse struct {
+	// Data `end_date` is the first day that the link no longer applies; null means open.
+	Data   ResponseCalendarAssignment                                `json:"data"`
+	Status CalendarCreateLocationAssignment201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarCreateLocationAssignment201JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarCreateLocationAssignment400JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarCreateLocationAssignment401JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarCreateLocationAssignment403JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CalendarCreateLocationAssignment404JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarCreateLocationAssignment409JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarCreateLocationAssignment413JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarCreateLocationAssignment415JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarCreateLocationAssignment422JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarCreateLocationAssignment429JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarCreateLocationAssignment500JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarCreateLocationAssignment504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarCreateLocationAssignment504JSONResponse) VisitCalendarCreateLocationAssignmentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsvRequestObject struct {
+	Body io.Reader
+}
+
+type CalendarUploadSourceCsvResponseObject interface {
+	VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error
+}
+
+type CalendarUploadSourceCsv201JSONResponse struct {
+	Data   ResponseCalendarSourceCsv                        `json:"data"`
+	Status CalendarUploadSourceCsv201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarUploadSourceCsv201JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarUploadSourceCsv400JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarUploadSourceCsv401JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarUploadSourceCsv403JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarUploadSourceCsv409JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarUploadSourceCsv413JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarUploadSourceCsv415JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarUploadSourceCsv422JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarUploadSourceCsv429JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarUploadSourceCsv500JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarUploadSourceCsv504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarUploadSourceCsv504JSONResponse) VisitCalendarUploadSourceCsvResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceDaysRequestObject struct {
+	Params CalendarListSourceDaysParams
+}
+
+type CalendarListSourceDaysResponseObject interface {
+	VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error
+}
+
+type CalendarListSourceDays200JSONResponse struct {
+	Data   ResponseCalendarSourceDayList                   `json:"data"`
+	Status CalendarListSourceDays200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarListSourceDays200JSONResponse) VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceDays400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarListSourceDays400JSONResponse) VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceDays401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarListSourceDays401JSONResponse) VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceDays403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarListSourceDays403JSONResponse) VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceDays422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response CalendarListSourceDays422JSONResponse) VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceDays429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarListSourceDays429JSONResponse) VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceDays500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarListSourceDays500JSONResponse) VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceDays504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarListSourceDays504JSONResponse) VisitCalendarListSourceDaysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceRunsRequestObject struct {
+}
+
+type CalendarListSourceRunsResponseObject interface {
+	VisitCalendarListSourceRunsResponse(w http.ResponseWriter) error
+}
+
+type CalendarListSourceRuns200JSONResponse struct {
+	// Data The last 20 runs. There is no paging.
+	Data   ResponseCalendarSourceRunList                   `json:"data"`
+	Status CalendarListSourceRuns200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarListSourceRuns200JSONResponse) VisitCalendarListSourceRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceRuns400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarListSourceRuns400JSONResponse) VisitCalendarListSourceRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceRuns401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarListSourceRuns401JSONResponse) VisitCalendarListSourceRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceRuns403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarListSourceRuns403JSONResponse) VisitCalendarListSourceRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceRuns429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarListSourceRuns429JSONResponse) VisitCalendarListSourceRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceRuns500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarListSourceRuns500JSONResponse) VisitCalendarListSourceRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarListSourceRuns504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarListSourceRuns504JSONResponse) VisitCalendarListSourceRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRunRequestObject struct {
+}
+
+type CalendarStartSourceRunResponseObject interface {
+	VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error
+}
+
+type CalendarStartSourceRun202JSONResponse struct {
+	Data   ResponseCalendarSourceRun                       `json:"data"`
+	Status CalendarStartSourceRun202JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarStartSourceRun202JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarStartSourceRun400JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarStartSourceRun401JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarStartSourceRun403JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CalendarStartSourceRun409JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response CalendarStartSourceRun413JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response CalendarStartSourceRun415JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarStartSourceRun429JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarStartSourceRun500JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarStartSourceRun504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarStartSourceRun504JSONResponse) VisitCalendarStartSourceRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetSourceStatusRequestObject struct {
+}
+
+type CalendarGetSourceStatusResponseObject interface {
+	VisitCalendarGetSourceStatusResponse(w http.ResponseWriter) error
+}
+
+type CalendarGetSourceStatus200JSONResponse struct {
+	Data   ResponseCalendarSourceStatus                     `json:"data"`
+	Status CalendarGetSourceStatus200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response CalendarGetSourceStatus200JSONResponse) VisitCalendarGetSourceStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetSourceStatus400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CalendarGetSourceStatus400JSONResponse) VisitCalendarGetSourceStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetSourceStatus401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response CalendarGetSourceStatus401JSONResponse) VisitCalendarGetSourceStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetSourceStatus403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CalendarGetSourceStatus403JSONResponse) VisitCalendarGetSourceStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetSourceStatus429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CalendarGetSourceStatus429JSONResponse) VisitCalendarGetSourceStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetSourceStatus500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response CalendarGetSourceStatus500JSONResponse) VisitCalendarGetSourceStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CalendarGetSourceStatus504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response CalendarGetSourceStatus504JSONResponse) VisitCalendarGetSourceStatusResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
@@ -14407,6 +19719,299 @@ func (response MeUploadPhoto504JSONResponse) VisitMeUploadPhotoResponse(w http.R
 	return err
 }
 
+type MeGetPrivacyNoticeRequestObject struct {
+}
+
+type MeGetPrivacyNoticeResponseObject interface {
+	VisitMeGetPrivacyNoticeResponse(w http.ResponseWriter) error
+}
+
+type MeGetPrivacyNotice200JSONResponse struct {
+	// Data `applicable` is false for an account with no employee. The button is allowed only when `required` is true and `compliant` is false (BR15).
+	Data   ResponseMePrivacyNotice                     `json:"data"`
+	Status MeGetPrivacyNotice200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response MeGetPrivacyNotice200JSONResponse) VisitMeGetPrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetPrivacyNotice400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response MeGetPrivacyNotice400JSONResponse) VisitMeGetPrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetPrivacyNotice401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response MeGetPrivacyNotice401JSONResponse) VisitMeGetPrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetPrivacyNotice429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response MeGetPrivacyNotice429JSONResponse) VisitMeGetPrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetPrivacyNotice500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response MeGetPrivacyNotice500JSONResponse) VisitMeGetPrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeGetPrivacyNotice504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response MeGetPrivacyNotice504JSONResponse) VisitMeGetPrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNoticeRequestObject struct {
+	Body *MeAcknowledgePrivacyNoticeJSONRequestBody
+}
+
+type MeAcknowledgePrivacyNoticeResponseObject interface {
+	VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error
+}
+
+type MeAcknowledgePrivacyNotice200JSONResponse struct {
+	Data   ResponseMePrivacyNoticeAcknowledgement              `json:"data"`
+	Status MeAcknowledgePrivacyNotice200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response MeAcknowledgePrivacyNotice200JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice201JSONResponse struct {
+	Data   ResponseMePrivacyNoticeAcknowledgement              `json:"data"`
+	Status MeAcknowledgePrivacyNotice201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response MeAcknowledgePrivacyNotice201JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice400JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice401JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice403JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice404JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice409JSONResponse struct{ ConflictJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice409JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice413JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response MeAcknowledgePrivacyNotice415JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice422JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice429JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice500JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MeAcknowledgePrivacyNotice504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response MeAcknowledgePrivacyNotice504JSONResponse) VisitMeAcknowledgePrivacyNoticeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MeGetPushConfigRequestObject struct {
 }
 
@@ -17356,6 +22961,1288 @@ func (response OrganizationLookupPositions500JSONResponse) VisitOrganizationLook
 type OrganizationLookupPositions504JSONResponse struct{ GatewayTimeoutJSONResponse }
 
 func (response OrganizationLookupPositions504JSONResponse) VisitOrganizationLookupPositionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeListVersionsRequestObject struct {
+	Params PrivacyNoticeListVersionsParams
+}
+
+type PrivacyNoticeListVersionsResponseObject interface {
+	VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error
+}
+
+type PrivacyNoticeListVersions200JSONResponse struct {
+	Data   ResponsePrivacyNoticeVersionList                   `json:"data"`
+	Status PrivacyNoticeListVersions200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response PrivacyNoticeListVersions200JSONResponse) VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeListVersions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PrivacyNoticeListVersions400JSONResponse) VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeListVersions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PrivacyNoticeListVersions401JSONResponse) VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeListVersions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PrivacyNoticeListVersions403JSONResponse) VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeListVersions422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PrivacyNoticeListVersions422JSONResponse) VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeListVersions429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PrivacyNoticeListVersions429JSONResponse) VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeListVersions500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response PrivacyNoticeListVersions500JSONResponse) VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeListVersions504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response PrivacyNoticeListVersions504JSONResponse) VisitPrivacyNoticeListVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersionRequestObject struct {
+	Body *PrivacyNoticeCreateVersionJSONRequestBody
+}
+
+type PrivacyNoticeCreateVersionResponseObject interface {
+	VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error
+}
+
+type PrivacyNoticeCreateVersion201JSONResponse struct {
+	Data   ResponsePrivacyNoticeVersion                        `json:"data"`
+	Status PrivacyNoticeCreateVersion201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response PrivacyNoticeCreateVersion201JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PrivacyNoticeCreateVersion400JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PrivacyNoticeCreateVersion401JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PrivacyNoticeCreateVersion403JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PrivacyNoticeCreateVersion404JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response PrivacyNoticeCreateVersion413JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response PrivacyNoticeCreateVersion415JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PrivacyNoticeCreateVersion422JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PrivacyNoticeCreateVersion429JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response PrivacyNoticeCreateVersion500JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeCreateVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response PrivacyNoticeCreateVersion504JSONResponse) VisitPrivacyNoticeCreateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersionRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type PrivacyNoticeDeleteVersionResponseObject interface {
+	VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error
+}
+
+type PrivacyNoticeDeleteVersion204Response struct {
+}
+
+func (response PrivacyNoticeDeleteVersion204Response) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PrivacyNoticeDeleteVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion400JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion401JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion403JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion404JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion409JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion413JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion429JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion500JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeDeleteVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response PrivacyNoticeDeleteVersion504JSONResponse) VisitPrivacyNoticeDeleteVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersionRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type PrivacyNoticeGetVersionResponseObject interface {
+	VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error
+}
+
+type PrivacyNoticeGetVersion200JSONResponse struct {
+	Data   ResponsePrivacyNoticeVersion                     `json:"data"`
+	Status PrivacyNoticeGetVersion200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response PrivacyNoticeGetVersion200JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PrivacyNoticeGetVersion400JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PrivacyNoticeGetVersion401JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PrivacyNoticeGetVersion403JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PrivacyNoticeGetVersion404JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PrivacyNoticeGetVersion422JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PrivacyNoticeGetVersion429JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response PrivacyNoticeGetVersion500JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeGetVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response PrivacyNoticeGetVersion504JSONResponse) VisitPrivacyNoticeGetVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersionRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *PrivacyNoticeUpdateVersionJSONRequestBody
+}
+
+type PrivacyNoticeUpdateVersionResponseObject interface {
+	VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error
+}
+
+type PrivacyNoticeUpdateVersion200JSONResponse struct {
+	Data   ResponsePrivacyNoticeVersion                        `json:"data"`
+	Status PrivacyNoticeUpdateVersion200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response PrivacyNoticeUpdateVersion200JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion400JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion401JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion403JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion404JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion409JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion413JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response PrivacyNoticeUpdateVersion415JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion422JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion429JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion500JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeUpdateVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response PrivacyNoticeUpdateVersion504JSONResponse) VisitPrivacyNoticeUpdateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStepRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type PrivacyNoticeApproveStepResponseObject interface {
+	VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error
+}
+
+type PrivacyNoticeApproveStep200JSONResponse struct {
+	Data   ResponsePrivacyNoticeVersion                      `json:"data"`
+	Status PrivacyNoticeApproveStep200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response PrivacyNoticeApproveStep200JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PrivacyNoticeApproveStep400JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PrivacyNoticeApproveStep401JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PrivacyNoticeApproveStep403JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PrivacyNoticeApproveStep404JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PrivacyNoticeApproveStep409JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response PrivacyNoticeApproveStep413JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response PrivacyNoticeApproveStep415JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PrivacyNoticeApproveStep429JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response PrivacyNoticeApproveStep500JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeApproveStep504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response PrivacyNoticeApproveStep504JSONResponse) VisitPrivacyNoticeApproveStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStepRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *PrivacyNoticeRejectStepJSONRequestBody
+}
+
+type PrivacyNoticeRejectStepResponseObject interface {
+	VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error
+}
+
+type PrivacyNoticeRejectStep200JSONResponse struct {
+	Data   ResponsePrivacyNoticeVersion                     `json:"data"`
+	Status PrivacyNoticeRejectStep200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response PrivacyNoticeRejectStep200JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PrivacyNoticeRejectStep400JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PrivacyNoticeRejectStep401JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PrivacyNoticeRejectStep403JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PrivacyNoticeRejectStep404JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PrivacyNoticeRejectStep409JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response PrivacyNoticeRejectStep413JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response PrivacyNoticeRejectStep415JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PrivacyNoticeRejectStep422JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PrivacyNoticeRejectStep429JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response PrivacyNoticeRejectStep500JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeRejectStep504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response PrivacyNoticeRejectStep504JSONResponse) VisitPrivacyNoticeRejectStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersionRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *PrivacyNoticeSubmitVersionJSONRequestBody
+}
+
+type PrivacyNoticeSubmitVersionResponseObject interface {
+	VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error
+}
+
+type PrivacyNoticeSubmitVersion200JSONResponse struct {
+	Data   ResponsePrivacyNoticeVersion                        `json:"data"`
+	Status PrivacyNoticeSubmitVersion200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response PrivacyNoticeSubmitVersion200JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion400JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion401JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion403JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion404JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion409JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion413JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response PrivacyNoticeSubmitVersion415JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion422JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion429JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion500JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PrivacyNoticeSubmitVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response PrivacyNoticeSubmitVersion504JSONResponse) VisitPrivacyNoticeSubmitVersionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
@@ -28817,6 +35704,60 @@ type StrictServerInterface interface {
 	// ActivityLogCleanStatus Read the state of a cleanup job
 	// (GET /api/app/activity-logs/clean/{jobId})
 	ActivityLogCleanStatus(ctx context.Context, request ActivityLogCleanStatusRequestObject) (ActivityLogCleanStatusResponseObject, error)
+	// CalendarListCalendars List the calendars
+	// (GET /api/app/calendar/calendars)
+	CalendarListCalendars(ctx context.Context, request CalendarListCalendarsRequestObject) (CalendarListCalendarsResponseObject, error)
+	// CalendarCreateCalendar Create a calendar
+	// (POST /api/app/calendar/calendars)
+	CalendarCreateCalendar(ctx context.Context, request CalendarCreateCalendarRequestObject) (CalendarCreateCalendarResponseObject, error)
+	// CalendarGetCalendar Get a calendar with its approval flow
+	// (GET /api/app/calendar/calendars/{id})
+	CalendarGetCalendar(ctx context.Context, request CalendarGetCalendarRequestObject) (CalendarGetCalendarResponseObject, error)
+	// CalendarUpdateCalendar Update a calendar
+	// (PATCH /api/app/calendar/calendars/{id})
+	CalendarUpdateCalendar(ctx context.Context, request CalendarUpdateCalendarRequestObject) (CalendarUpdateCalendarResponseObject, error)
+	// CalendarListAssignments List the location assignments of a calendar
+	// (GET /api/app/calendar/calendars/{id}/assignments)
+	CalendarListAssignments(ctx context.Context, request CalendarListAssignmentsRequestObject) (CalendarListAssignmentsResponseObject, error)
+	// CalendarListEntries List the entries of a calendar in a date range
+	// (GET /api/app/calendar/calendars/{id}/entries)
+	CalendarListEntries(ctx context.Context, request CalendarListEntriesRequestObject) (CalendarListEntriesResponseObject, error)
+	// CalendarListChanges List the change requests
+	// (GET /api/app/calendar/changes)
+	CalendarListChanges(ctx context.Context, request CalendarListChangesRequestObject) (CalendarListChangesResponseObject, error)
+	// CalendarCreateChange Submit a change request
+	// (POST /api/app/calendar/changes)
+	CalendarCreateChange(ctx context.Context, request CalendarCreateChangeRequestObject) (CalendarCreateChangeResponseObject, error)
+	// CalendarGetChange Get a change request
+	// (GET /api/app/calendar/changes/{id})
+	CalendarGetChange(ctx context.Context, request CalendarGetChangeRequestObject) (CalendarGetChangeResponseObject, error)
+	// CalendarApproveChange Approve the current step of a request
+	// (POST /api/app/calendar/changes/{id}/approve)
+	CalendarApproveChange(ctx context.Context, request CalendarApproveChangeRequestObject) (CalendarApproveChangeResponseObject, error)
+	// CalendarCancelChange Cancel a request
+	// (POST /api/app/calendar/changes/{id}/cancel)
+	CalendarCancelChange(ctx context.Context, request CalendarCancelChangeRequestObject) (CalendarCancelChangeResponseObject, error)
+	// CalendarRejectChange Reject a request
+	// (POST /api/app/calendar/changes/{id}/reject)
+	CalendarRejectChange(ctx context.Context, request CalendarRejectChangeRequestObject) (CalendarRejectChangeResponseObject, error)
+	// CalendarCreateLocationAssignment Link a location to a calendar from a date
+	// (POST /api/app/calendar/location-assignments)
+	CalendarCreateLocationAssignment(ctx context.Context, request CalendarCreateLocationAssignmentRequestObject) (CalendarCreateLocationAssignmentResponseObject, error)
+	// CalendarUploadSourceCsv Upload a holiday CSV
+	// (POST /api/app/calendar/source/csv)
+	CalendarUploadSourceCsv(ctx context.Context, request CalendarUploadSourceCsvRequestObject) (CalendarUploadSourceCsvResponseObject, error)
+	// CalendarListSourceDays List the source days of a year
+	// (GET /api/app/calendar/source/days)
+	CalendarListSourceDays(ctx context.Context, request CalendarListSourceDaysRequestObject) (CalendarListSourceDaysResponseObject, error)
+	// CalendarListSourceRuns List the last 20 source runs
+	// (GET /api/app/calendar/source/runs)
+	CalendarListSourceRuns(ctx context.Context, request CalendarListSourceRunsRequestObject) (CalendarListSourceRunsResponseObject, error)
+	// CalendarStartSourceRun Start a source run now
+	// (POST /api/app/calendar/source/runs)
+	CalendarStartSourceRun(ctx context.Context, request CalendarStartSourceRunRequestObject) (CalendarStartSourceRunResponseObject, error)
+	// CalendarGetSourceStatus Get the status of the holiday source
+	// (GET /api/app/calendar/source/status)
+	CalendarGetSourceStatus(ctx context.Context, request CalendarGetSourceStatusRequestObject) (CalendarGetSourceStatusResponseObject, error)
 	// EmployeeList List the employees in scope
 	// (GET /api/app/employee/employees)
 	EmployeeList(ctx context.Context, request EmployeeListRequestObject) (EmployeeListResponseObject, error)
@@ -28895,6 +35836,12 @@ type StrictServerInterface interface {
 	// MeUploadPhoto Upload the profile photo
 	// (POST /api/app/me/photo)
 	MeUploadPhoto(ctx context.Context, request MeUploadPhotoRequestObject) (MeUploadPhotoResponseObject, error)
+	// MeGetPrivacyNotice Read the privacy notice status of the token account
+	// (GET /api/app/me/privacy-notice)
+	MeGetPrivacyNotice(ctx context.Context, request MeGetPrivacyNoticeRequestObject) (MeGetPrivacyNoticeResponseObject, error)
+	// MeAcknowledgePrivacyNotice Acknowledge the current privacy notice version
+	// (POST /api/app/me/privacy-notice/acknowledgements)
+	MeAcknowledgePrivacyNotice(ctx context.Context, request MeAcknowledgePrivacyNoticeRequestObject) (MeAcknowledgePrivacyNoticeResponseObject, error)
 	// MeGetPushConfig Read the Web Push configuration
 	// (GET /api/app/me/push/config)
 	MeGetPushConfig(ctx context.Context, request MeGetPushConfigRequestObject) (MeGetPushConfigResponseObject, error)
@@ -28955,6 +35902,30 @@ type StrictServerInterface interface {
 	// OrganizationLookupPositions Look up the positions
 	// (GET /api/app/organization/lookups/positions)
 	OrganizationLookupPositions(ctx context.Context, request OrganizationLookupPositionsRequestObject) (OrganizationLookupPositionsResponseObject, error)
+	// PrivacyNoticeListVersions List the privacy notice versions
+	// (GET /api/app/privacy-notice/versions)
+	PrivacyNoticeListVersions(ctx context.Context, request PrivacyNoticeListVersionsRequestObject) (PrivacyNoticeListVersionsResponseObject, error)
+	// PrivacyNoticeCreateVersion Create a draft version
+	// (POST /api/app/privacy-notice/versions)
+	PrivacyNoticeCreateVersion(ctx context.Context, request PrivacyNoticeCreateVersionRequestObject) (PrivacyNoticeCreateVersionResponseObject, error)
+	// PrivacyNoticeDeleteVersion Delete a draft that was never submitted
+	// (DELETE /api/app/privacy-notice/versions/{id})
+	PrivacyNoticeDeleteVersion(ctx context.Context, request PrivacyNoticeDeleteVersionRequestObject) (PrivacyNoticeDeleteVersionResponseObject, error)
+	// PrivacyNoticeGetVersion Get a version
+	// (GET /api/app/privacy-notice/versions/{id})
+	PrivacyNoticeGetVersion(ctx context.Context, request PrivacyNoticeGetVersionRequestObject) (PrivacyNoticeGetVersionResponseObject, error)
+	// PrivacyNoticeUpdateVersion Update a draft version
+	// (PATCH /api/app/privacy-notice/versions/{id})
+	PrivacyNoticeUpdateVersion(ctx context.Context, request PrivacyNoticeUpdateVersionRequestObject) (PrivacyNoticeUpdateVersionResponseObject, error)
+	// PrivacyNoticeApproveStep Approve the current step of a version
+	// (POST /api/app/privacy-notice/versions/{id}/steps/approve)
+	PrivacyNoticeApproveStep(ctx context.Context, request PrivacyNoticeApproveStepRequestObject) (PrivacyNoticeApproveStepResponseObject, error)
+	// PrivacyNoticeRejectStep Reject the current step of a version
+	// (POST /api/app/privacy-notice/versions/{id}/steps/reject)
+	PrivacyNoticeRejectStep(ctx context.Context, request PrivacyNoticeRejectStepRequestObject) (PrivacyNoticeRejectStepResponseObject, error)
+	// PrivacyNoticeSubmitVersion Submit a draft for review
+	// (POST /api/app/privacy-notice/versions/{id}/submit)
+	PrivacyNoticeSubmitVersion(ctx context.Context, request PrivacyNoticeSubmitVersionRequestObject) (PrivacyNoticeSubmitVersionResponseObject, error)
 	// RbacListAccounts List accounts for Role assignment
 	// (GET /api/app/rbac/accounts)
 	RbacListAccounts(ctx context.Context, request RbacListAccountsRequestObject) (RbacListAccountsResponseObject, error)
@@ -29300,6 +36271,498 @@ func (sh *strictHandler) ActivityLogCleanStatus(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ActivityLogCleanStatusResponseObject); ok {
 		if err := validResponse.VisitActivityLogCleanStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarListCalendars operation middleware
+func (sh *strictHandler) CalendarListCalendars(w http.ResponseWriter, r *http.Request, params CalendarListCalendarsParams) {
+	var request CalendarListCalendarsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarListCalendars(ctx, request.(CalendarListCalendarsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarListCalendars")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarListCalendarsResponseObject); ok {
+		if err := validResponse.VisitCalendarListCalendarsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarCreateCalendar operation middleware
+func (sh *strictHandler) CalendarCreateCalendar(w http.ResponseWriter, r *http.Request) {
+	var request CalendarCreateCalendarRequestObject
+
+	var body CalendarCreateCalendarJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarCreateCalendar(ctx, request.(CalendarCreateCalendarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarCreateCalendar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarCreateCalendarResponseObject); ok {
+		if err := validResponse.VisitCalendarCreateCalendarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarGetCalendar operation middleware
+func (sh *strictHandler) CalendarGetCalendar(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request CalendarGetCalendarRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarGetCalendar(ctx, request.(CalendarGetCalendarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarGetCalendar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarGetCalendarResponseObject); ok {
+		if err := validResponse.VisitCalendarGetCalendarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarUpdateCalendar operation middleware
+func (sh *strictHandler) CalendarUpdateCalendar(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request CalendarUpdateCalendarRequestObject
+
+	request.Id = id
+
+	var body CalendarUpdateCalendarJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarUpdateCalendar(ctx, request.(CalendarUpdateCalendarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarUpdateCalendar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarUpdateCalendarResponseObject); ok {
+		if err := validResponse.VisitCalendarUpdateCalendarResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarListAssignments operation middleware
+func (sh *strictHandler) CalendarListAssignments(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request CalendarListAssignmentsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarListAssignments(ctx, request.(CalendarListAssignmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarListAssignments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarListAssignmentsResponseObject); ok {
+		if err := validResponse.VisitCalendarListAssignmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarListEntries operation middleware
+func (sh *strictHandler) CalendarListEntries(w http.ResponseWriter, r *http.Request, id IdPath, params CalendarListEntriesParams) {
+	var request CalendarListEntriesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarListEntries(ctx, request.(CalendarListEntriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarListEntries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarListEntriesResponseObject); ok {
+		if err := validResponse.VisitCalendarListEntriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarListChanges operation middleware
+func (sh *strictHandler) CalendarListChanges(w http.ResponseWriter, r *http.Request, params CalendarListChangesParams) {
+	var request CalendarListChangesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarListChanges(ctx, request.(CalendarListChangesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarListChanges")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarListChangesResponseObject); ok {
+		if err := validResponse.VisitCalendarListChangesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarCreateChange operation middleware
+func (sh *strictHandler) CalendarCreateChange(w http.ResponseWriter, r *http.Request) {
+	var request CalendarCreateChangeRequestObject
+
+	var body CalendarCreateChangeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarCreateChange(ctx, request.(CalendarCreateChangeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarCreateChange")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarCreateChangeResponseObject); ok {
+		if err := validResponse.VisitCalendarCreateChangeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarGetChange operation middleware
+func (sh *strictHandler) CalendarGetChange(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request CalendarGetChangeRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarGetChange(ctx, request.(CalendarGetChangeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarGetChange")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarGetChangeResponseObject); ok {
+		if err := validResponse.VisitCalendarGetChangeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarApproveChange operation middleware
+func (sh *strictHandler) CalendarApproveChange(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request CalendarApproveChangeRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarApproveChange(ctx, request.(CalendarApproveChangeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarApproveChange")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarApproveChangeResponseObject); ok {
+		if err := validResponse.VisitCalendarApproveChangeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarCancelChange operation middleware
+func (sh *strictHandler) CalendarCancelChange(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request CalendarCancelChangeRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarCancelChange(ctx, request.(CalendarCancelChangeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarCancelChange")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarCancelChangeResponseObject); ok {
+		if err := validResponse.VisitCalendarCancelChangeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarRejectChange operation middleware
+func (sh *strictHandler) CalendarRejectChange(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request CalendarRejectChangeRequestObject
+
+	request.Id = id
+
+	var body CalendarRejectChangeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarRejectChange(ctx, request.(CalendarRejectChangeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarRejectChange")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarRejectChangeResponseObject); ok {
+		if err := validResponse.VisitCalendarRejectChangeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarCreateLocationAssignment operation middleware
+func (sh *strictHandler) CalendarCreateLocationAssignment(w http.ResponseWriter, r *http.Request) {
+	var request CalendarCreateLocationAssignmentRequestObject
+
+	var body CalendarCreateLocationAssignmentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarCreateLocationAssignment(ctx, request.(CalendarCreateLocationAssignmentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarCreateLocationAssignment")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarCreateLocationAssignmentResponseObject); ok {
+		if err := validResponse.VisitCalendarCreateLocationAssignmentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarUploadSourceCsv operation middleware
+func (sh *strictHandler) CalendarUploadSourceCsv(w http.ResponseWriter, r *http.Request) {
+	var request CalendarUploadSourceCsvRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarUploadSourceCsv(ctx, request.(CalendarUploadSourceCsvRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarUploadSourceCsv")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarUploadSourceCsvResponseObject); ok {
+		if err := validResponse.VisitCalendarUploadSourceCsvResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarListSourceDays operation middleware
+func (sh *strictHandler) CalendarListSourceDays(w http.ResponseWriter, r *http.Request, params CalendarListSourceDaysParams) {
+	var request CalendarListSourceDaysRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarListSourceDays(ctx, request.(CalendarListSourceDaysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarListSourceDays")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarListSourceDaysResponseObject); ok {
+		if err := validResponse.VisitCalendarListSourceDaysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarListSourceRuns operation middleware
+func (sh *strictHandler) CalendarListSourceRuns(w http.ResponseWriter, r *http.Request) {
+	var request CalendarListSourceRunsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarListSourceRuns(ctx, request.(CalendarListSourceRunsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarListSourceRuns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarListSourceRunsResponseObject); ok {
+		if err := validResponse.VisitCalendarListSourceRunsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarStartSourceRun operation middleware
+func (sh *strictHandler) CalendarStartSourceRun(w http.ResponseWriter, r *http.Request) {
+	var request CalendarStartSourceRunRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarStartSourceRun(ctx, request.(CalendarStartSourceRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarStartSourceRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarStartSourceRunResponseObject); ok {
+		if err := validResponse.VisitCalendarStartSourceRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CalendarGetSourceStatus operation middleware
+func (sh *strictHandler) CalendarGetSourceStatus(w http.ResponseWriter, r *http.Request) {
+	var request CalendarGetSourceStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CalendarGetSourceStatus(ctx, request.(CalendarGetSourceStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CalendarGetSourceStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CalendarGetSourceStatusResponseObject); ok {
+		if err := validResponse.VisitCalendarGetSourceStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -30018,6 +37481,61 @@ func (sh *strictHandler) MeUploadPhoto(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// MeGetPrivacyNotice operation middleware
+func (sh *strictHandler) MeGetPrivacyNotice(w http.ResponseWriter, r *http.Request) {
+	var request MeGetPrivacyNoticeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MeGetPrivacyNotice(ctx, request.(MeGetPrivacyNoticeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MeGetPrivacyNotice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MeGetPrivacyNoticeResponseObject); ok {
+		if err := validResponse.VisitMeGetPrivacyNoticeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MeAcknowledgePrivacyNotice operation middleware
+func (sh *strictHandler) MeAcknowledgePrivacyNotice(w http.ResponseWriter, r *http.Request) {
+	var request MeAcknowledgePrivacyNoticeRequestObject
+
+	var body MeAcknowledgePrivacyNoticeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MeAcknowledgePrivacyNotice(ctx, request.(MeAcknowledgePrivacyNoticeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MeAcknowledgePrivacyNotice")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MeAcknowledgePrivacyNoticeResponseObject); ok {
+		if err := validResponse.VisitMeAcknowledgePrivacyNoticeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MeGetPushConfig operation middleware
 func (sh *strictHandler) MeGetPushConfig(w http.ResponseWriter, r *http.Request) {
 	var request MeGetPushConfigRequestObject
@@ -30576,6 +38094,240 @@ func (sh *strictHandler) OrganizationLookupPositions(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(OrganizationLookupPositionsResponseObject); ok {
 		if err := validResponse.VisitOrganizationLookupPositionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrivacyNoticeListVersions operation middleware
+func (sh *strictHandler) PrivacyNoticeListVersions(w http.ResponseWriter, r *http.Request, params PrivacyNoticeListVersionsParams) {
+	var request PrivacyNoticeListVersionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrivacyNoticeListVersions(ctx, request.(PrivacyNoticeListVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrivacyNoticeListVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrivacyNoticeListVersionsResponseObject); ok {
+		if err := validResponse.VisitPrivacyNoticeListVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrivacyNoticeCreateVersion operation middleware
+func (sh *strictHandler) PrivacyNoticeCreateVersion(w http.ResponseWriter, r *http.Request) {
+	var request PrivacyNoticeCreateVersionRequestObject
+
+	var body PrivacyNoticeCreateVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrivacyNoticeCreateVersion(ctx, request.(PrivacyNoticeCreateVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrivacyNoticeCreateVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrivacyNoticeCreateVersionResponseObject); ok {
+		if err := validResponse.VisitPrivacyNoticeCreateVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrivacyNoticeDeleteVersion operation middleware
+func (sh *strictHandler) PrivacyNoticeDeleteVersion(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request PrivacyNoticeDeleteVersionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrivacyNoticeDeleteVersion(ctx, request.(PrivacyNoticeDeleteVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrivacyNoticeDeleteVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrivacyNoticeDeleteVersionResponseObject); ok {
+		if err := validResponse.VisitPrivacyNoticeDeleteVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrivacyNoticeGetVersion operation middleware
+func (sh *strictHandler) PrivacyNoticeGetVersion(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request PrivacyNoticeGetVersionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrivacyNoticeGetVersion(ctx, request.(PrivacyNoticeGetVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrivacyNoticeGetVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrivacyNoticeGetVersionResponseObject); ok {
+		if err := validResponse.VisitPrivacyNoticeGetVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrivacyNoticeUpdateVersion operation middleware
+func (sh *strictHandler) PrivacyNoticeUpdateVersion(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request PrivacyNoticeUpdateVersionRequestObject
+
+	request.Id = id
+
+	var body PrivacyNoticeUpdateVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrivacyNoticeUpdateVersion(ctx, request.(PrivacyNoticeUpdateVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrivacyNoticeUpdateVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrivacyNoticeUpdateVersionResponseObject); ok {
+		if err := validResponse.VisitPrivacyNoticeUpdateVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrivacyNoticeApproveStep operation middleware
+func (sh *strictHandler) PrivacyNoticeApproveStep(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request PrivacyNoticeApproveStepRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrivacyNoticeApproveStep(ctx, request.(PrivacyNoticeApproveStepRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrivacyNoticeApproveStep")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrivacyNoticeApproveStepResponseObject); ok {
+		if err := validResponse.VisitPrivacyNoticeApproveStepResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrivacyNoticeRejectStep operation middleware
+func (sh *strictHandler) PrivacyNoticeRejectStep(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request PrivacyNoticeRejectStepRequestObject
+
+	request.Id = id
+
+	var body PrivacyNoticeRejectStepJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrivacyNoticeRejectStep(ctx, request.(PrivacyNoticeRejectStepRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrivacyNoticeRejectStep")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrivacyNoticeRejectStepResponseObject); ok {
+		if err := validResponse.VisitPrivacyNoticeRejectStepResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PrivacyNoticeSubmitVersion operation middleware
+func (sh *strictHandler) PrivacyNoticeSubmitVersion(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request PrivacyNoticeSubmitVersionRequestObject
+
+	request.Id = id
+
+	var body PrivacyNoticeSubmitVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PrivacyNoticeSubmitVersion(ctx, request.(PrivacyNoticeSubmitVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PrivacyNoticeSubmitVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PrivacyNoticeSubmitVersionResponseObject); ok {
+		if err := validResponse.VisitPrivacyNoticeSubmitVersionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -32739,385 +40491,521 @@ func (sh *strictHandler) AuthRefresh(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"AA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

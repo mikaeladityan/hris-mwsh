@@ -1,0 +1,288 @@
+# Paths of the Privacy notice module (docs/modules/privacy-notice/api.md). Company scope: ADR 0035.
+# A version whose audience has a company outside the account scope answers 404, and a list leaves it out (BR18).
+# The two self-service routes are in `paths/me.yaml`. The web server calls these paths with the BFF credential.
+# Error codes (module codes inside `ErrorBody.code`): SELF_APPROVAL, NOT_DRAFT, ALREADY_SUBMITTED,
+# STEP_NOT_CURRENT, IDEMPOTENCY_KEY_REUSED, WORKFLOW_STEP_NO_APPROVER.
+
+/api/app/privacy-notice/versions:
+  get:
+    operationId: privacyNoticeListVersions
+    tags: [privacy-notice]
+    summary: List the privacy notice versions
+    description: >-
+      `scope`: `all` or `waiting_me` (the versions whose current step key the account holds). `search` matches the
+      title. The data adds `counts.waiting_me`.
+    x-permission: "privacy-notice:read"
+    parameters:
+      - { name: scope, in: query, schema: { $ref: "../components/privacy-notice.yaml#/PrivacyNoticeScope" } }
+      - { name: search, in: query, schema: { type: string, maxLength: 200 } }
+      - { name: status, in: query, schema: { $ref: "../components/privacy-notice.yaml#/PrivacyNoticeStatus" } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 25 } }
+    responses:
+      "200":
+        description: The versions.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/privacy-notice.yaml#/ResponsePrivacyNoticeVersionList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: privacyNoticeCreateVersion
+    tags: [privacy-notice]
+    summary: Create a draft version
+    description: >-
+      The version has the status `DRAFT` and `version_no` null. The body must not contain a NUL byte.
+    x-permission: "privacy-notice:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/privacy-notice.yaml#/RequestPrivacyNoticeVersionCreate" }
+    responses:
+      "201":
+        description: The new draft.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/privacy-notice.yaml#/ResponsePrivacyNoticeVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/privacy-notice/versions/{id}:
+  get:
+    operationId: privacyNoticeGetVersion
+    tags: [privacy-notice]
+    summary: Get a version
+    description: >-
+      The detail holds the body, the author, the steps of the current round, the history of every round, the
+      approval flow preview for a draft, the acknowledgement counts for a published version, and `can_decide`.
+    x-permission: "privacy-notice:read"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/privacy-notice.yaml#/ResponsePrivacyNoticeVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  patch:
+    operationId: privacyNoticeUpdateVersion
+    tags: [privacy-notice]
+    summary: Update a draft version
+    description: >-
+      A status other than `DRAFT` answers 409 `NOT_DRAFT`. The update is a conditional `UPDATE ... WHERE status =
+      'DRAFT'` (D12).
+    x-permission: "privacy-notice:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/privacy-notice.yaml#/RequestPrivacyNoticeVersionUpdate" }
+    responses:
+      "200":
+        description: The updated draft.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/privacy-notice.yaml#/ResponsePrivacyNoticeVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  delete:
+    operationId: privacyNoticeDeleteVersion
+    tags: [privacy-notice]
+    summary: Delete a draft that was never submitted
+    description: >-
+      Only a draft with `version_no` null and no step history. A version that is not a draft answers 409
+      `NOT_DRAFT`; a submitted one answers 409 `ALREADY_SUBMITTED`. This is the only delete of the module and it
+      removes no evidence (D11).
+    x-permission: "privacy-notice:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "204":
+        description: The draft is gone.
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/privacy-notice/versions/{id}/submit:
+  post:
+    operationId: privacyNoticeSubmitVersion
+    tags: [privacy-notice]
+    summary: Submit a draft for review
+    description: >-
+      In one transaction the service checks the idempotency key (409 `IDEMPOTENCY_KEY_REUSED` for another body),
+      checks the draft (at least one category and one company), resolves the workflow version of
+      `privacy_notice.publication` and checks every step for an active holder (422 `WORKFLOW_STEP_NO_APPROVER` with
+      `step_order`), assigns `version_no` at the first submit (BR1), computes `material` (BR6) and `content_hash`,
+      sets `IN_REVIEW`, copies the steps for the round, and inserts the notification job. A version that is not a
+      draft answers 409 `NOT_DRAFT`.
+    x-permission: "privacy-notice:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/privacy-notice.yaml#/RequestPrivacyNoticeSubmit" }
+    responses:
+      "200":
+        description: The version in review.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/privacy-notice.yaml#/ResponsePrivacyNoticeVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/privacy-notice/versions/{id}/steps/approve:
+  post:
+    operationId: privacyNoticeApproveStep
+    tags: [privacy-notice]
+    summary: Approve the current step of a version
+    description: >-
+      No body. Any one of the three review keys opens the route; the service checks that the account holds the key
+      of the current step (or its escalation key after `due_at`). The author answers 403 `SELF_APPROVAL`. A step
+      that is not current, or a version that is not in review, answers 409 `STEP_NOT_CURRENT`. At the last step the
+      same transaction sets `PUBLISHED` and inserts the publish job (BR7, BR16).
+    x-permission: ["privacy-notice:review:security", "privacy-notice:review:legal", "privacy-notice:approve"]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "200":
+        description: The version after the decision.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/privacy-notice.yaml#/ResponsePrivacyNoticeVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/privacy-notice/versions/{id}/steps/reject:
+  post:
+    operationId: privacyNoticeRejectStep
+    tags: [privacy-notice]
+    summary: Reject the current step of a version
+    description: >-
+      The version returns to `DRAFT`. The decision row stores the step, the actor, the reason, and the time. The next
+      submit starts a new round at step 1 (AC3). The same keys and checks as the approve route apply.
+    x-permission: ["privacy-notice:review:security", "privacy-notice:review:legal", "privacy-notice:approve"]
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/privacy-notice.yaml#/RequestPrivacyNoticeReject" }
+    responses:
+      "200":
+        description: The version after the decision.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/privacy-notice.yaml#/ResponsePrivacyNoticeVersion" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }

@@ -3,6 +3,21 @@
 Every table is `planned`. Migrations are goose files in `apps/api/migrations/`; the plan names the numbers. Rules: [README](README.md). API: [api.md](api.md).
 Old rows: every new column has a default or is nullable, so a migration needs no backfill. The new tables have no old rows.
 
+## Types in the migration
+
+The tables below are written in `apps/api/migrations/00015_calendar.sql`. The file follows the types of the existing schema (`00003`, `00006`), which differ from the Type column of the tables:
+
+- Every `bigint identity` id and every `bigint` foreign key or account id is `TEXT` with the default `gen_random_uuid()::text`. The wire type is a GUID.
+- Client text is `VARCHAR(n)` with the length check of the table. `text` that has no length stays a short `VARCHAR`, for example `approver_permission` `VARCHAR(100)`.
+- `idempotency_key` is `VARCHAR(64)` and `request_hash` is `BYTEA`, the same as `settings_requests`.
+- `employee_type_ids` and `scope_key` hold employee type ids as `TEXT`.
+- Timestamps are `TIMESTAMPTZ(3)`. `updated_at` has no database default; the query sets it.
+- The enum type of the run status is `calendar_run_status`, and the other enum types are `calendar_effect`, `calendar_entry_status`, `calendar_entry_origin`, `calendar_change_status`, `calendar_change_origin`, `calendar_change_action`, `calendar_step_status`, `calendar_source_trigger`, `calendar_source_kind`, and `calendar_source_day_kind`.
+- `calendar_source_run_years` has the check `year BETWEEN 2000 AND 2100`. `calendar_source_runs` has the checks `finished_at` set for `SUCCEEDED`, `FAILED`, and `SKIPPED`, `error_code` set for `FAILED`, and four counts of 0 or more.
+- `calendar_entries` has the unique key `(id, calendar_id, entry_date)` that the composite foreign key of `calendar_entry_scopes` uses.
+- `locations` gets the additive constraint `locations_id_company_id_key UNIQUE (id, company_id)` (plan N1).
+- The migration needs a database role that may run `CREATE EXTENSION btree_gist` (the `IF NOT EXISTS` form).
+
 ## Entity overview
 
 ```mermaid
@@ -137,7 +152,7 @@ Checks per action (BR38): `ADD` requires `entry_date`, `effect`, `day_type_id`, 
 | `reason` | text | nullable, length 0 to 500 |
 | `escalated_at` | timestamptz | nullable |
 
-Checks: `decided_by IS DISTINCT FROM maker_account_id` (BR11; a SYNC request has a null maker, so the check passes); `(status IN ('APPROVED','REJECTED')) = (decided_by IS NOT NULL)`. The check allows `EXPIRED` and `SKIPPED` with `decided_by` null: expiry, cancel, and supersede end open steps with no decider (BR39, BR34).
+Checks: `decided_by IS NULL OR maker_account_id IS NULL OR decided_by <> maker_account_id` (BR11; a SYNC request has a null maker, so the check passes; `IS DISTINCT FROM` would refuse a waiting step of a SYNC request, because null against null is not distinct); `(status IN ('APPROVED','REJECTED')) = (decided_by IS NOT NULL)`. The check allows `EXPIRED` and `SKIPPED` with `decided_by` null: expiry, cancel, and supersede end open steps with no decider (BR39, BR34).
 
 ### `calendar_requests` (idempotency, S11)
 

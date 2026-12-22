@@ -8,7 +8,7 @@ Every item is `planned`. The wire contract is the OpenAPI spec in `packages/cont
 - Every route chains Authenticate → RequireActive → RequirePerm → Validate (S01). A mutating route also writes the activity log (S02).
 - Success: `httpx.WriteSuccess`. Error: `*httpx.AppError` with the codes of the table at the end.
 - A company out of the account scope answers 404, not 403 (ADR 0035, S05).
-- A list takes `page` (default 1) and `take` (default 20, max 100). A list answers `data`, `meta.total`, `meta.page`, `meta.take` (D10).
+- A list takes `page` (default 1) and `take` (default 25, max 500, ADR 0026). A list answers `data` with `items`, `total`, `page`, `take`, and `query`, the same as the other modules (D10). The contract lock follows this shape.
 - Time: dates are `YYYY-MM-DD` and times are `HH:MM`, both local to the calendar business time zone. Instants are RFC 3339 UTC.
 - Reading a calendar never calls the holiday source. Only the River worker calls it (BR24).
 - A day type is an item of the list `day_type`. The request carries its `id`.

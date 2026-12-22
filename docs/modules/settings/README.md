@@ -416,7 +416,7 @@ Status: `planned`. Source: [`calendar`](../calendar/README.md) BR23–BR33 and [
 
 | Item | Delta |
 |---|---|
-| Reference list kinds | `day_type` (seed: `HOLIDAY_NATIONAL` "Libur Nasional", `COLLECTIVE_LEAVE` "Cuti Bersama", `HOLIDAY_LOCAL` "Libur Daerah", `HOLIDAY_COMPANY` "Libur Perusahaan", `MALL_CLOSURE` "Libur Mall", `SUBSTITUTE_WORKDAY` "Hari Kerja Pengganti"); `privacy_change_category` (seed: `NEW_DATA_CATEGORY`, `NEW_PURPOSE`, `NEW_RECIPIENT`, `LONGER_RETENTION`, `NEW_COLLECTION_METHOD`, `WORDING_ONLY`, `CONTACT_UPDATE`) |
+| Reference list kinds | `day_type` (seed: `HOLIDAY_NATIONAL` "Libur Nasional", `COLLECTIVE_LEAVE` "Cuti Bersama", `HOLIDAY_LOCAL` "Libur Daerah", `HOLIDAY_COMPANY` "Libur Perusahaan", `MALL_CLOSURE` "Libur Mall", `SUBSTITUTE_WORKDAY` "Hari Kerja Pengganti"); `privacy_change_category` (seed: `NEW_DATA_CATEGORY`, `NEW_PURPOSE`, `NEW_RECIPIENT`, `LONGER_RETENTION`, `NEW_COLLECT_METHOD`, `WORDING_ONLY`, `CONTACT_UPDATE`) |
 | Master data `$list` | Two new URL values: `day-types` and `privacy-change-categories`. Their kind names use underscores |
 | Workflow processes | `calendar.change_approval` (approver key `calendar:approve`; one first step; time limit 72 hours [Guessing]; escalation key `company:access:all`); `privacy_notice.publication` (approver keys `privacy-notice:review:security`, `privacy-notice:review:legal`, `privacy-notice:approve`; three first steps; 72 hours [Guessing]; escalation key `company:access:all`) |
 | Notification templates | One template key per event of each module (submitted, step decision, rejected, published, escalated). Allowed placeholders follow the existing pending-change templates: `maker_name`, `subject`, `step_order`, `decision`, `checker_name` |
