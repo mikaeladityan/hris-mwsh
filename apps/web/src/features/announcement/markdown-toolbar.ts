@@ -22,7 +22,9 @@ function wrapBold({ value, selectionStart, selectionEnd }: TextSelection): TextS
 function prefixLines({ value, selectionStart, selectionEnd }: TextSelection): TextSelection {
   // `lastIndexOf` with a negative start would still test index 0, so the first position is handled apart.
   const lineStart = selectionStart === 0 ? 0 : value.lastIndexOf("\n", selectionStart - 1) + 1;
-  const newline = value.indexOf("\n", selectionEnd);
+  // A selection of whole lines ends right after its last newline, at the start of the next line. That line is not selected.
+  const touchedEnd = selectionEnd > selectionStart && value[selectionEnd - 1] === "\n" ? selectionEnd - 1 : selectionEnd;
+  const newline = value.indexOf("\n", touchedEnd);
   const lineEnd = newline === -1 ? value.length : newline;
   const block = value
     .slice(lineStart, lineEnd)

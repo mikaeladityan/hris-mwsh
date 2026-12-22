@@ -45,6 +45,18 @@ describe("applyMarkdownFormat link (BR28)", () => {
   });
 });
 
+describe("applyMarkdownFormat list: a selection that ends after its last newline (q03-F1)", () => {
+  it("does not prefix the line after a selection of whole lines", () => {
+    // "satu\ndua\n" selected: the end sits at the start of "tiga".
+    const result = apply("list", "satu\ndua\ntiga", 0, 9);
+    expect(result.value).toBe("- satu\n- dua\ntiga");
+  });
+
+  it("does not prefix the next line when a single line is selected with its newline", () => {
+    expect(apply("list", "satu\ndua", 0, 5).value).toBe("- satu\ndua");
+  });
+});
+
 describe("applyMarkdownFormat limit", () => {
   it("changes nothing when the result passes the body limit", () => {
     const value = "a".repeat(MAX - 1);
