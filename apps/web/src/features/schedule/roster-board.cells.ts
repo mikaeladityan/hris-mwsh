@@ -56,6 +56,8 @@ export const initialBoardState = (cells: Cells): BoardState => ({ cells, history
 export type BoardAction =
     | { type: "paint"; keys: readonly string[]; value: PaletteValue; employees: ReadonlyMap<string, Pick<ScheduleBoardEmployeeDTO, "pattern_type">> }
     | { type: "setCell"; key: string; periods: Cell }
+    /** Several cells at once as one edit: the fill from a Siklus (`Isi dari Siklus`, one `Urungkan` step). */
+    | { type: "fill"; cells: ReadonlyMap<string, Cell> }
     | { type: "undo" }
     | { type: "reset"; cells: Cells };
 
@@ -79,6 +81,12 @@ export function boardReducer(state: BoardState, action: BoardAction): BoardState
         }
         case "setCell":
             return { cells: withCell(state.cells, action.key, action.periods), history: [...state.history, state.cells] };
+        case "fill": {
+            if (action.cells.size === 0) return state;
+            let next = new Map(state.cells);
+            for (const [key, periods] of action.cells) next = withCell(next, key, periods);
+            return { cells: next, history: [...state.history, state.cells] };
+        }
         case "paint": {
             let next = new Map(state.cells);
             let changed = false;

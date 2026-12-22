@@ -1,6 +1,6 @@
 import { useMemo, useReducer, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Can } from "@/components/auth/can";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -17,7 +17,10 @@ import { boardReducer, cellsFromEntries, datesOf, initialBoardState, skippedRows
 import { ROSTER_STATUS_LABELS } from "../schedule.labels";
 import { hasBoardFilter, type RosterBoardFilters } from "../roster-board.search";
 import { useScheduleBoard, useScheduleCycle, useScheduleCycles } from "../use.schedule";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { RosterStateActions } from "./roster-actions";
+import { RosterCopyDialog } from "./roster-copy-dialog";
+import { RosterFillPanel, type FillMode } from "./roster-fill-panel";
 import { useActionScheduleBoardSave } from "../use.schedule-board";
 import { LeaveGuardDialog, useLeaveGuard } from "./leave-guard";
 import { RosterDayView } from "./roster-day-view";
@@ -48,6 +51,8 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
     const [palette, setPalette] = useState<PaletteValue | null>(null);
     const [areaId, setAreaId] = useState<string | null>(null);
     const [stale, setStale] = useState(false);
+    const [fillMode, setFillMode] = useState<FillMode | null>(null);
+    const [copyOpen, setCopyOpen] = useState(false);
     // The filters live in the URL (ui.md → List state in the URL). The rows in view are the scope of every edit and save (BR60).
     const division = filters.division_id ?? ALL_DIVISIONS;
     const query = filters.q ?? "";
@@ -112,6 +117,27 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
                 {board.revision_no ? <span className="text-xs text-muted-foreground">{`Revisi ${board.revision_no}`}</span> : null}
                 <span className="text-sm font-medium text-destructive">{`${findingCounts.block} Harus Diperbaiki`}</span>
                 <span className="text-sm font-medium text-warning">{`${findingCounts.warn} Perlu Dicek`}</span>
+                <Can perm={PERMISSIONS.schedule.rosterManage}>
+                    {!readOnly && (
+                        <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button type="button" variant="outline" size="sm" className="ml-auto">
+                                    Lainnya <ChevronDown aria-hidden className="size-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onSelect={() => setCopyOpen(true)}>Salin dari Minggu Lain</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setFillMode("CYCLE")}>Isi dari Siklus</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setFillMode("BULK")}>Isi Sekaligus</DropdownMenuItem>
+                                <DropdownMenuItem asChild>
+                                    <Link to="/schedule/cycles" search={{ page: 1 }}>
+                                        Kelola Siklus
+                                    </Link>
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                        </DropdownMenu>
+                    )}
+                </Can>
             </div>
 
             <div className="flex flex-wrap items-center gap-2" data-testid="board-navigator">
@@ -242,6 +268,18 @@ function RosterBoardEditor({ board, locationId, filters, onFilters, onReload, on
                 <RosterStateActions board={board} dirty={dirty} dates={dates} />
             </div>
             <LeaveGuardDialog guard={guard} uncertain={false} />
+            <RosterFillPanel
+                mode={fillMode}
+                board={board}
+                locationId={locationId}
+                employees={visible}
+                dates={dates}
+                dirty={dirty}
+                onClose={() => setFillMode(null)}
+                onLocalFill={(cells) => dispatch({ type: "fill", cells })}
+                onDone={onReload}
+            />
+            <RosterCopyDialog open={copyOpen} onOpenChange={setCopyOpen} board={board} locationId={locationId} dirty={dirty} scopeEmployeeIds={filtered ? visible.map((employee) => employee.id) : undefined} onDone={onReload} />
         </div>
     );
 }
