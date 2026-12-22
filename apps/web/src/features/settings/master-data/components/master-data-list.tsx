@@ -87,7 +87,7 @@ export function MasterDataList({ list, search, onSearchChange, onListChange }: P
 
             {list === "companies" && <CompaniesView {...view} />}
             {list === "locations" && <LocationsView {...view} />}
-            {(list === "location-types" || list === "employee-types") && <ReferenceItemsView key={list} list={list} {...view} />}
+            {list !== "companies" && list !== "locations" && <ReferenceItemsView key={list} list={list} {...view} />}
 
             <MasterDataPanel target={panel} onClose={closePanel} />
         </div>

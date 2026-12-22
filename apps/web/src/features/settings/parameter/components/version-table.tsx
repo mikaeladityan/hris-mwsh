@@ -49,7 +49,7 @@ export function VersionTable({ detail, search, onSearchChange, cancelSlot }: Pro
             }),
         [detail.key, detail.unit, canManage, canAll],
     );
-    const levelsWithTarget: ScopeLevel[] = detail.scope_levels.filter((level) => level !== "global" && level !== "employee");
+    const levelsWithTarget: ScopeLevel[] = detail.scope_levels.filter((level) => level !== "global");
 
     return (
         <div className="flex flex-col gap-3">
@@ -63,7 +63,7 @@ export function VersionTable({ detail, search, onSearchChange, cancelSlot }: Pro
                     </SelectTrigger>
                     <SelectContent>
                         <SelectItem value={ALL}>Semua Level</SelectItem>
-                        {detail.scope_levels.filter((level) => level !== "employee").map((level) => (
+                        {detail.scope_levels.map((level) => (
                             <SelectItem key={level} value={level}>
                                 {SCOPE_LEVEL_LABELS[level]}
                             </SelectItem>
