@@ -1,11 +1,13 @@
+import { useCallback } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAtomValue, useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import type { ApiClientError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
-import { currentUserAtom } from "@/features/auth/auth.store";
+import { actAsSessionAtom, currentUserAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { useCommandKey } from "@/hooks/use-command-key";
+import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import type {
     QueryRbacAccountDTO,
     RequestRbacAccountCompaniesDTO,
@@ -42,27 +44,92 @@ export function useAccountCompanies(id: string | undefined, enabled: boolean) {
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────
-/** Replace the company access list. `resetKey` renews the idempotency key when the dialog opens (FS10). */
-export function useFormAccountCompanies() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
-    const commandKey = useCommandKey(COMPANY_ACCESS_RELEASE_CODES);
+// Resend codes (FS12): none. The PUT answers `NOT_FOUND` and `FORBIDDEN` for the account before its replay check, and
+// `NOT_FOUND` and the generic `VALIDATION_ERROR` for the companies after it. The route guards answer the same codes,
+// so no code proves that the replay check ran first and a rejected resend always keeps the outcome uncertain.
+const COMPANY_ACCESS_POST_REPLAY_CODES: readonly string[] = [];
 
-    const replaceCompanies = useMutation<
-        ResponseRbacAccountCompaniesDTO,
-        ApiClientError,
-        { id: string; company_ids: RequestRbacAccountCompaniesDTO["company_ids"] }
-    >({
-        mutationFn: (vars) =>
-            commandKey.send(vars, (idempotency_key) =>
-                accountService.replaceCompanies(vars.id, { company_ids: vars.company_ids, idempotency_key }),
-            ),
-        onSuccess: () => {
-            setNotif({ title: "Akses Perusahaan", message: "Akses perusahaan disimpan" });
-            invalidateKeys(qc, [RBAC_KEYS.account]);
+/** One company access save. The body holds no key (the outcome layer adds it). */
+export interface CompanyAccessCommand {
+    id: string;
+    company_ids: RequestRbacAccountCompaniesDTO["company_ids"];
+}
+/** The account the attempt is for: the slot keeps one attempt, and a dialog of another account cannot send (FS12). */
+type CompanyAccessTarget = { accountId: string };
+/** The identity of the write is the account and the act-as state of the BFF session. */
+type CompanyAccessIdentity = string;
+export type CompanyAccessSlot = CommandAttemptSlot<CompanyAccessCommand, CompanyAccessIdentity, CompanyAccessTarget>;
+
+/** The slot of the company access dialog. Call it in the component that stays mounted while the dialog hides (FS12). */
+export const useCompanyAccessSlot = (): CompanyAccessSlot =>
+    useCommandAttemptSlot<CompanyAccessCommand, CompanyAccessIdentity, CompanyAccessTarget>();
+
+const STALE_AFTER_SAVE_MESSAGE = "Tersimpan, tetapi data terbaru gagal dimuat. Muat ulang halaman.";
+
+/**
+ * Replace the company access list of one account with the shared outcome layer (FS12). It lives here, and not in
+ * `settings`, because `rbac` does not import `settings` (FA03). The refresh after the commit never changes the outcome.
+ */
+export function useFormAccountCompanies(slot: CompanyAccessSlot, accountId: string) {
+    const qc = useQueryClient();
+    const store = useStore();
+    const setNotif = useSetAtom(notificationAtom);
+
+    const outcome = useCommandOutcome<CompanyAccessCommand, ResponseRbacAccountCompaniesDTO, CompanyAccessIdentity, CompanyAccessTarget>({
+        slot,
+        target: { accountId },
+        ownsAttempt: (attempt) => attempt.target.accountId === accountId,
+        execute: (command, idempotency_key) =>
+            accountService.replaceCompanies(command.id, { company_ids: command.company_ids, idempotency_key }),
+        readIdentity: () => `${store.get(currentUserAtom)?.id ?? ""}|${store.get(actAsSessionAtom) ? "act-as" : "own"}`,
+        postReplayCodes: COMPANY_ACCESS_POST_REPLAY_CODES,
+        releaseCodes: COMPANY_ACCESS_RELEASE_CODES,
+        // The refresh below is the status of the save. Invalidation without a fetch marks every cached read stale.
+        onCommit: () => void qc.invalidateQueries({ queryKey: RBAC_KEYS.account, type: "all", refetchType: "none" }),
+        refreshQueryKeys: () => qc.getQueryCache().findAll({ queryKey: RBAC_KEYS.account, type: "active" }).map((query) => query.queryKey),
+        onRefreshResult: (fresh) => {
+            if (!fresh) setNotif({ title: "Data Belum Terbarui", message: STALE_AFTER_SAVE_MESSAGE });
         },
     });
-    return { replaceCompanies, resetKey: commandKey.reset };
+
+    const toast = () => setNotif({ title: "Akses Perusahaan", message: "Akses perusahaan disimpan" });
+    const submit = async (command: CompanyAccessCommand) => {
+        const result = await outcome.submit(command);
+        if (result.sent) toast();
+        return result;
+    };
+    const resend = async () => {
+        const result = await outcome.resend();
+        if (result.sent) toast();
+        return result;
+    };
+
+    // The caller has shown a rejection: let the slot go when the rejection is a confirmed failure.
+    const settle = useCallback((): boolean => {
+        const held = slot.get();
+        return held !== null && outcome.acknowledge(held.key);
+    }, [outcome.acknowledge, slot.get]);
+
+    // "Periksa Data": read the data again, then tell whether it worked. It never changes the attempt.
+    const periksaData = async (): Promise<void> => {
+        const fresh = await outcome.checkData();
+        setNotif({
+            title: "Periksa Data",
+            message: fresh ? "Data terbaru dimuat. Periksa hasilnya sebelum Kirim Ulang." : "Data terbaru gagal dimuat. Coba lagi.",
+        });
+    };
+
+    return {
+        ...outcome,
+        submit,
+        resend,
+        settle,
+        periksaData,
+        /** The dialog is read-only and shows "Kirim Ulang". */
+        uncertain: outcome.status === "uncertain" || outcome.resending,
+        /** The attempt of another account holds the slot, so this dialog cannot send. */
+        lockedByOther: slot.attempt !== null && outcome.attempt === null,
+    };
 }
 
 // ── ACTION ────────────────────────────────────────────────────────────────────

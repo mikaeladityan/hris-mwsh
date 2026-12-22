@@ -20,11 +20,12 @@ const hooks = vi.hoisted(() => ({
     accounts: { data: undefined as unknown, isLoading: false, isError: false, refetch: vi.fn() },
 }));
 
-vi.mock("@/features/rbac/account/use.account", () => ({
+// The reads are fakes; the company access write hook and its slot are the real ones (FS12).
+vi.mock("@/features/rbac/account/use.account", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/rbac/account/use.account")>()),
     useRbacAccounts: () => hooks.accounts,
     useActionRbacAccount: () => ({ assignRole: { mutate: vi.fn(), isPending: false } }),
     useAccountCompanies: () => ({ data: undefined, isLoading: true, error: null, refetch: vi.fn() }),
-    useFormAccountCompanies: () => ({ replaceCompanies: { mutateAsync: vi.fn(), isPending: false }, resetKey: vi.fn() }),
 }));
 
 import { RoleAccountSection } from "@/features/rbac/role/components/role-account-section";

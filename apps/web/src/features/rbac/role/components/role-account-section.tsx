@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ResponseRbacAccountDTO, ResponseRoleDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useRbacAccounts } from "@/features/rbac/account/use.account";
+import { useCompanyAccessSlot, useRbacAccounts } from "@/features/rbac/account/use.account";
 import { AccountAssignPicker, accountName } from "./account-assign-picker";
 import { CompanyAccessDialog } from "./company-access-dialog";
 
@@ -23,6 +23,8 @@ function companyAccessLabel({ all, count }: NonNullable<ResponseRbacAccountDTO["
 /** Render inside `<Can perm={PERMISSIONS.system.accountAssign}>`. */
 export function RoleAccountSection({ role }: { role: ResponseRoleDTO }) {
     const [accessAccount, setAccessAccount] = useState<{ id: string; name: string } | null>(null);
+    // The attempt lives here: the dialog unmounts when it closes, this section stays mounted (FS12).
+    const accessSlot = useCompanyAccessSlot();
     const accounts = useRbacAccounts({ role_id: role.id, page: 1, take: MAX_ROWS }, true);
     const items = accounts.data?.items ?? [];
     const total = accounts.data?.total ?? role.account_count;
@@ -84,7 +86,7 @@ export function RoleAccountSection({ role }: { role: ResponseRoleDTO }) {
             {items.length > 0 && total > items.length && (
                 <p className="text-[11px] tabular-nums text-muted-foreground">Menampilkan {items.length} dari {total} akun.</p>
             )}
-            {accessAccount && <CompanyAccessDialog account={accessAccount} open onClose={() => setAccessAccount(null)} />}
+            {accessAccount && <CompanyAccessDialog account={accessAccount} open slot={accessSlot} onClose={() => setAccessAccount(null)} />}
         </section>
     );
 }

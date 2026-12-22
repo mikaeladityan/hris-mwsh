@@ -26,7 +26,7 @@ import {
 } from "@/features/settings/parameter/use.parameter";
 import { useFormWorkflowVersion, useWorkflowVersionSlot } from "@/features/settings/workflow/use.workflow";
 import { useFormTemplateVersion, useTemplateVersionSlot } from "@/features/settings/template/use.template";
-import { useFormAccountCompanies } from "@/features/rbac/account/use.account";
+import { useCompanyAccessSlot, useFormAccountCompanies } from "@/features/rbac/account/use.account";
 
 // Success toast texts of `docs/modules/settings/ui.md` → States (DS-W03), security review F4.
 const ID = "11111111-1111-4111-8111-111111111111";
@@ -100,8 +100,8 @@ describe("workflow, template, and company access toasts", () => {
 
     it("says Akses perusahaan disimpan without a final period", async () => {
         vi.mocked(accountService.replaceCompanies).mockResolvedValue({ company_ids: [], has_all_companies: false, companies: [] });
-        const { store, result } = setup(useFormAccountCompanies);
-        await act(() => result.current.replaceCompanies.mutateAsync({ id: ID, company_ids: [] }));
+        const { store, result } = setup(() => useFormAccountCompanies(useCompanyAccessSlot(), ID));
+        await act(() => result.current.submit({ id: ID, company_ids: [] }));
         expect(store.get(notificationAtom).message).toBe("Akses perusahaan disimpan");
     });
 });
