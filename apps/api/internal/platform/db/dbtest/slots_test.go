@@ -66,8 +66,10 @@ func TestRedisSlotsAreNotShared(t *testing.T) {
 }
 
 // TestMaxRedisSlotMatchesDocs checks that `maxRedisSlot`, the "0 to N" text of the slot list, and
-// the Redis doc comment name the same highest slot, that no listed slot is above it, and that
-// base 32 plus the highest slot stays below the 64 indexes of the test Redis.
+// the Redis doc comment name the same limit, that no listed slot is above that limit, and that
+// base 32 plus the limit stays below the 64 indexes of the test Redis. It does not require every
+// slot up to the limit to be listed: free slots are expected. TestRedisSlotsAreNotShared checks
+// that every slot in use is listed.
 func TestMaxRedisSlotMatchesDocs(t *testing.T) {
 	raw, err := os.ReadFile("dbtest.go")
 	if err != nil {

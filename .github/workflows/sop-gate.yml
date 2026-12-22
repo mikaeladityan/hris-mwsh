@@ -274,7 +274,7 @@ jobs:
       # (the default is 16; dbtest uses indexes up to REDIS_DB + 30).
       - name: Start Redis with 64 databases
         run: |
-          docker run -d --name redis-test -p 6379:6379 redis:7 redis-server --databases 64
+          docker run -d --name redis-test -p 6379:6379 redis:7.4.12@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669 redis-server --databases 64
           for i in $(seq 1 30); do
             if [ "$(docker exec redis-test redis-cli ping 2>/dev/null)" = "PONG" ]; then
               echo "Redis answered after ${i} tries"
