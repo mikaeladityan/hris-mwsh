@@ -1,6 +1,9 @@
 package config_test
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -230,5 +233,129 @@ func TestAllowedOriginsFallsBackWhenEmpty(t *testing.T) {
 	}
 	if len(cfg.AllowedOrigins()) != 2 {
 		t.Fatalf("origins = %v, want the two defaults", cfg.AllowedOrigins())
+	}
+}
+
+// vapidPair returns a base64url P-256 key pair, public key first, as the VAPID variables hold it.
+func vapidPair(t *testing.T) (publicKey, privateKey string) {
+	t.Helper()
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), base64.RawURLEncoding.EncodeToString(key.Bytes())
+}
+
+func setVAPID(t *testing.T, publicKey, privateKey, subject string) {
+	t.Helper()
+	t.Setenv("VAPID_PUBLIC_KEY", publicKey)
+	t.Setenv("VAPID_PRIVATE_KEY", privateKey)
+	t.Setenv("VAPID_SUBJECT", subject)
+}
+
+// BR42, AC47: all three VAPID variables empty is valid; push is off.
+func TestLoadAcceptsEmptyVAPIDVariables(t *testing.T) {
+	setRequired(t)
+	setVAPID(t, "", "", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.VAPIDPublicKey != "" || cfg.VAPIDPrivateKey != "" || cfg.VAPIDSubject != "" {
+		t.Fatalf("VAPID = %q %q %q, want all empty", cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
+	}
+}
+
+// BR42: a complete pair and a subject load, with both subject forms of RFC 8292 §2.1.
+func TestLoadAcceptsAValidVAPIDSetting(t *testing.T) {
+	pub, priv := vapidPair(t)
+	for _, subject := range []string{"mailto:ops@example.com", "https://hris.example.com/contact"} {
+		setRequired(t)
+		setVAPID(t, pub, priv, subject)
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("subject %q: %v", subject, err)
+		}
+		if cfg.VAPIDPublicKey != pub || cfg.VAPIDPrivateKey != priv || cfg.VAPIDSubject != subject {
+			t.Fatalf("subject %q: VAPID settings not kept", subject)
+		}
+	}
+}
+
+// BR42, AC47: some variables set and some empty stops the process.
+func TestLoadRefusesAPartialVAPIDSetting(t *testing.T) {
+	pub, priv := vapidPair(t)
+	cases := map[string][3]string{
+		"only public key":     {pub, "", ""},
+		"only private key":    {"", priv, ""},
+		"only subject":        {"", "", "mailto:ops@example.com"},
+		"keys, no subject":    {pub, priv, ""},
+		"subject, no private": {pub, "", "mailto:ops@example.com"},
+	}
+	for name, v := range cases {
+		setRequired(t)
+		setVAPID(t, v[0], v[1], v[2])
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "VAPID") {
+			t.Fatalf("%s: err = %v, want a refusal that names VAPID", name, err)
+		}
+	}
+}
+
+// BR42: a value that is not a P-256 key pair stops the process, and the message holds no key.
+func TestLoadRefusesAVAPIDKeyThatIsNotAP256Pair(t *testing.T) {
+	pub, priv := vapidPair(t)
+	otherPub, _ := vapidPair(t)
+	p384, err := ecdh.P384().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string][2]string{
+		"not base64url":         {"not base64 !!", priv},
+		"public key too short":  {pub[:20], priv},
+		"private key too short": {pub, priv[:20]},
+		"public key is P-384": {
+			base64.RawURLEncoding.EncodeToString(p384.PublicKey().Bytes()), priv,
+		},
+		"public key of another pair": {otherPub, priv},
+		"keys swapped":               {priv, pub},
+	}
+	for name, v := range cases {
+		setRequired(t)
+		setVAPID(t, v[0], v[1], "mailto:ops@example.com")
+		_, err := config.Load()
+		if err == nil || !strings.Contains(err.Error(), "VAPID") {
+			t.Fatalf("%s: err = %v, want a refusal that names VAPID", name, err)
+		}
+		if strings.Contains(err.Error(), v[0]) || strings.Contains(err.Error(), v[1]) {
+			t.Fatalf("%s: the error leaks a key: %v", name, err)
+		}
+	}
+}
+
+// BR42: the subject is a mailto: or https: URI. Anything else stops the process.
+func TestLoadRefusesABadVAPIDSubject(t *testing.T) {
+	pub, priv := vapidPair(t)
+	for _, subject := range []string{"ops@example.com", "http://hris.example.com", "ftp://x.example.com", "mailto:", "https://", "https:///path", "tel:+62123"} {
+		setRequired(t)
+		setVAPID(t, pub, priv, subject)
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "VAPID_SUBJECT") {
+			t.Fatalf("subject %q: err = %v, want a refusal that names VAPID_SUBJECT", subject, err)
+		}
+	}
+}
+
+// S03: the printed form of the config holds no VAPID value.
+func TestStringDoesNotLeakVAPIDKeys(t *testing.T) {
+	pub, priv := vapidPair(t)
+	setRequired(t)
+	setVAPID(t, pub, priv, "mailto:ops@example.com")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range []string{cfg.String(), cfg.LogValue().String()} {
+		if strings.Contains(out, priv) || strings.Contains(out, pub) {
+			t.Fatalf("VAPID key leaked: %s", out)
+		}
 	}
 }

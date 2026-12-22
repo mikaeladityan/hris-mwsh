@@ -137,10 +137,11 @@ func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) 
 	return err
 }
 
-const insertNotification = `-- name: InsertNotification :exec
+const insertNotification = `-- name: InsertNotification :many
 INSERT INTO notifications (id, slug, account_id, title, message, link)
 SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, $1::text, $2::text, $3::text
 FROM (SELECT DISTINCT unnest($4::text[]) AS account_id) AS a
+RETURNING id, account_id
 `
 
 type InsertNotificationParams struct {
@@ -150,16 +151,37 @@ type InsertNotificationParams struct {
 	AccountIds []string
 }
 
+type InsertNotificationRow struct {
+	ID        string
+	AccountID string
+}
+
 // BR25: one unread notification for each distinct account id (platform/notify). It runs in the caller's
-// transaction. The id and the slug are random; an unknown account fails on the foreign key.
-func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) error {
-	_, err := q.db.Exec(ctx, insertNotification,
+// transaction. The id and the slug are random; an unknown account fails on the foreign key. The ids
+// go to the push fan-out job (BR34).
+func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) ([]InsertNotificationRow, error) {
+	rows, err := q.db.Query(ctx, insertNotification,
 		arg.Title,
 		arg.Message,
 		arg.Link,
 		arg.AccountIds,
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InsertNotificationRow{}
+	for rows.Next() {
+		var i InsertNotificationRow
+		if err := rows.Scan(&i.ID, &i.AccountID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertSeedTemplateVersion = `-- name: InsertSeedTemplateVersion :exec

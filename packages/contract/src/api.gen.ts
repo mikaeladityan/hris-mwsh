@@ -411,6 +411,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/me/push/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Web Push configuration
+         * @description Returns `enabled` and the VAPID `public_key`. In act-as the route stays allowed, as the other `me` reads do.
+         */
+        get: operations["meGetPushConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Register or refresh the Web Push subscription of this browser
+         * @description Upsert by endpoint. A repeat of an own endpoint answers 200 and changes only the keys and `updated_at`. An endpoint that another account owns moves to the caller. A new endpoint for an account that holds 3 other subscriptions answers 422 `PUSH_DEVICE_LIMIT`. An `application_server_key` that differs from the configured VAPID public key answers 422 `PUSH_KEY_MISMATCH`. The route has a per-account rate limit (429).
+         */
+        put: operations["meRegisterPushSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/push/subscriptions/{endpoint_hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check whether this browser is registered for the token account
+         * @description Answers 404 when the hash is unknown or belongs to another account.
+         */
+        get: operations["meGetPushSubscription"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove the Web Push subscription of this browser
+         * @description A second delete of the same hash answers 404. Answers 404 when the hash belongs to another account.
+         */
+        delete: operations["meDeletePushSubscription"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/me/signature": {
         parameters: {
             query?: never;
@@ -2094,6 +2158,36 @@ export interface components {
         };
         ResponseNotificationUnreadCount: {
             unread_count: number;
+        };
+        /** @description `enabled` is true only when the VAPID keys are set and the Settings list of push types is not empty. Otherwise `enabled` is false and `public_key` is null. */
+        ResponsePushConfig: {
+            enabled: boolean;
+            /** @description The VAPID public key, base64url. */
+            public_key: string | null;
+        };
+        RequestPushSubscriptionKeys: {
+            /** @description base64url of the 65-byte uncompressed P-256 point. */
+            p256dh: string;
+            /** @description base64url of 16 bytes. */
+            auth: string;
+        };
+        RequestPushSubscription: {
+            /** @description An `https` URL. A literal IP host that is not public is refused. */
+            endpoint: string;
+            keys: components["schemas"]["RequestPushSubscriptionKeys"];
+            /** @description base64url public key that the browser used (`subscription.options.applicationServerKey`). It must equal the configured VAPID public key, else 422 `PUSH_KEY_MISMATCH`. */
+            application_server_key: string;
+        };
+        /** @description Lower-case hex SHA-256 of the UTF-8 endpoint string. */
+        PushEndpointHash: string;
+        /** @description The summary of a subscription. It never carries the endpoint or a key. */
+        ResponsePushSubscription: {
+            endpoint_hash: components["schemas"]["PushEndpointHash"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        ResponsePushSubscriptionDeleted: {
+            endpoint_hash: components["schemas"]["PushEndpointHash"];
         };
         ResponseSignature: {
             id: components["schemas"]["Guid"];
@@ -4027,6 +4121,140 @@ export interface operations {
             404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meGetPushConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The configuration. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePushConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meRegisterPushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPushSubscription"];
+            };
+        };
+        responses: {
+            /** @description The subscription summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePushSubscription"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /** @description The body failed validation (`VALIDATION_ERROR`, with `details`), the account holds 3 other subscriptions (`PUSH_DEVICE_LIMIT`), or the `application_server_key` differs from the configured VAPID public key (`PUSH_KEY_MISMATCH`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meGetPushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_hash: components["schemas"]["PushEndpointHash"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subscription summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePushSubscription"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meDeletePushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                endpoint_hash: components["schemas"]["PushEndpointHash"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The subscription is gone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePushSubscriptionDeleted"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
