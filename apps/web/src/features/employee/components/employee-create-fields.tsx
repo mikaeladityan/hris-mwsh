@@ -96,11 +96,17 @@ export function PlacementGroup({ form }: Props) {
     );
 }
 
-/** Group "Akun Login": the account is created with the default password; the page never shows it. */
+/**
+ * Group "Akun Login": the account is created with the default password; the page never shows it. The email is
+ * optional (BR43, AC88): an empty value makes an account with a hidden placeholder email and login by employee number.
+ */
 export function AccountGroup({ form }: Pick<Props, "form">) {
     return (
         <Group title="Akun Login">
-            <InputForm control={form.control} name="email" label="Email" type="email" required maxLength={100} error={form.formState.errors.email} />
+            <div className="space-y-1.5">
+                <InputForm control={form.control} name="email" label="Email (opsional)" type="email" maxLength={100} error={form.formState.errors.email} />
+                <p className="text-xs text-muted-foreground">Kosongkan bila karyawan belum punya email. Karyawan masuk dengan nomor karyawan.</p>
+            </div>
         </Group>
     );
 }
