@@ -454,6 +454,7 @@ New parameter keys (global scope level only, no approval flow):
 |---|---|---|---|---|---|---|
 | `calendar.sync.enabled` | `calendar` | boolean | true or false | no | true | planned |
 | `calendar.sync.years_ahead` | `calendar` | integer, unit years | 0 to 2 | no | 1 | planned |
+| `calendar.source_day_types` | `calendar` | object | keys `NATIONAL_HOLIDAY` and `COLLECTIVE_LEAVE`; each value is a day type code of 1 to 50 characters and an active item of the kind `day_type` | no | `{"NATIONAL_HOLIDAY":"HOLIDAY_NATIONAL","COLLECTIVE_LEAVE":"COLLECTIVE_LEAVE"}` | implemented (calendar BR23) |
 | `calendar.import.max_rows` | `calendar` | integer, unit rows | 1 to 2,000 | no | 500 | planned (delta 2026-12-23, calendar BR45) |
 | `calendar.import.max_items` | `calendar` | integer, unit items | 1 to 100 | no | 100 | planned (delta 2026-12-23, calendar BR45) |
 | `calendar.import.max_file_kib` | `calendar` | integer, unit KiB | 16 to 2,048 | no | 256 | planned (delta 2026-12-23, calendar BR45) |
