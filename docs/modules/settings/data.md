@@ -144,7 +144,8 @@ The version status that the screens show (Terjadwal, Berlaku, Berakhir, Dibatalk
 ## Data rules
 
 - Every write of `settings_parameter_versions` raises `settings_revision` in the same transaction. A trigger on
-  `divisions` raises it when `parent_id` or `deleted_at` changes, so a cached ancestor chain never goes stale (BR34, AC51).
+  `divisions` raises it on `INSERT`, on `DELETE`, and on an `UPDATE` of `parent_id` or `deleted_at` (the only
+  columns the cached parent map holds), so a cached ancestor chain never goes stale (BR34, AC51).
 - No two versions of one key at one scope overlap (BR8): the `EXCLUDE` constraint. It skips cancelled
   rows, because a cancelled version never applies; the reader ignores them too (`cancelled_at IS NULL`).
 - Every writer of `settings_parameter_versions` (create, correct, cancel, approval) takes

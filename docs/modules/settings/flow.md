@@ -127,7 +127,11 @@ sequenceDiagram
 Cache (D10, ADR 0036 decision 4). Each process keeps the versions of each key it read and the division
 parent map in memory, tagged with the `settings_revision` value it saw. Each `Resolve` first reads that
 one row. When the revision changed, the reader drops the whole cache and reads again. A commit raises the
-revision in its own transaction, so the next read after the commit always sees it (BR34). No message bus
+revision in its own transaction, so every read that starts after the commit sees it (BR34). A read that
+starts before the commit may return the old value; BR34 asks only for the next read. On a miss the
+reader stores the fresh rows under the revision it read first, so a commit between the two queries makes
+the next read drop them. The parent map holds only `id`, `parent_id`, and `deleted_at`; a division id
+that the map lacks is a miss. No message bus
 takes part, so a lost message cannot leave a stale value.
 
 A feature record that uses a value stores the version id next to it, so the record keeps the value it
