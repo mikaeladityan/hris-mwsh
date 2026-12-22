@@ -10,14 +10,12 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
-// The fourteen keys (sixteen with the import keys of T44). Each is declared in RegisterCatalog (BR35).
+// The thirteen keys (fifteen with the import keys of T44; the attendance window key is gone, S1). Each is declared in RegisterCatalog (BR35).
 var (
 	// KeyRosterPeriodDays is the length of a roster period in days (BR11).
 	KeyRosterPeriodDays = settings.NewKey("schedule.roster.period_days")
 	// KeyRosterStartWeekday is the weekday on which a roster period starts; Monday is 1 (BR11).
 	KeyRosterStartWeekday = settings.NewKey("schedule.roster.start_weekday")
-	// KeyAttendanceWindow is {"before_minutes", "after_minutes"}: the attendance window around the planned start.
-	KeyAttendanceWindow = settings.NewKey("schedule.attendance.window")
 	// KeyFlexibleLimits is {"enabled", "max_start_shift_minutes", "max_end_shift_minutes"}: the flexible start and end limits.
 	KeyFlexibleLimits = settings.NewKey("schedule.flexible.limits")
 	// KeyBreakMinContinuousMinutes is the continuous work after which a break counts (BR10).
@@ -58,16 +56,12 @@ func limits(lo, hi string) json.RawMessage {
 const ruleSwitchSchema = `{"type":"object","required":["enabled"],"additionalProperties":false,` +
 	`"properties":{"enabled":{"type":"boolean"}}}`
 
-// RegisterCatalog adds the fourteen schedule parameters to the registry (plan N5, N24). None is sensitive and
+// RegisterCatalog adds the thirteen schedule parameters to the registry (plan N5, N24). None is sensitive and
 // none has an approval flow. The scope levels and first values follow the Settings delta "schedule
 // parameters". A seed marked [Guessing] in the module README (A3, A8) needs review before a deployment.
 func RegisterCatalog(reg *settings.Registry) error {
 	narrow := []settings.ScopeLevel{settings.LevelGlobal, settings.LevelCompany, settings.LevelLocation}
 	wide := []settings.ScopeLevel{settings.LevelGlobal, settings.LevelCompany}
-	all := []settings.ScopeLevel{
-		settings.LevelGlobal, settings.LevelCompany, settings.LevelLocation, settings.LevelDivision,
-		settings.LevelPosition, settings.LevelEmployeeType, settings.LevelEmployee,
-	}
 	params := []settings.Parameter{
 		{
 			Key:         KeyRosterPeriodDays,
@@ -91,18 +85,6 @@ func RegisterCatalog(reg *settings.Registry) error {
 			Limits:      limits("1", "7"),
 			FirstValue:  json.RawMessage(`1`),
 			ScopeLevels: narrow,
-		},
-		{
-			Key:         KeyAttendanceWindow,
-			OwnerModule: ownerModule,
-			Name:        "Jendela absensi",
-			Description: "Menit sebelum dan sesudah jam mulai terencana yang dipakai absensi untuk mencocokkan kehadiran.",
-			ValueType:   settings.ValueObject,
-			ValueSchema: json.RawMessage(`{"type":"object","required":["before_minutes","after_minutes"],"additionalProperties":false,` +
-				`"properties":{"before_minutes":{"type":"integer","minimum":0,"maximum":720},` +
-				`"after_minutes":{"type":"integer","minimum":0,"maximum":720}}}`),
-			FirstValue:  json.RawMessage(`{"before_minutes":60,"after_minutes":60}`),
-			ScopeLevels: all,
 		},
 		{
 			Key:         KeyFlexibleLimits,

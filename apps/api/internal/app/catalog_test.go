@@ -408,7 +408,7 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
 		// The fourteen schedule keys of platform/plannedwork (plan N5, T57).
-		"schedule.attendance.window", "schedule.break.min_continuous_minutes", "schedule.conflict.rules",
+		"schedule.break.min_continuous_minutes", "schedule.conflict.rules",
 		"schedule.cycle.max_weeks", "schedule.flexible.limits", "schedule.pattern.default_break",
 		"schedule.rest.min_hours_between_shifts", "schedule.rest.weekly_days_off",
 		"schedule.rest.weekly_window_days", "schedule.roster.bulk_max_periods", "schedule.roster.correction_max_days",
@@ -434,9 +434,9 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	// Two push values (types and TTL), six hr-core values (plan N8), and fourteen schedule values (plan N5, T57).
-	if got.SeededParameterVersions != 22 {
-		t.Fatalf("seeded parameter versions = %d, want 22 (types, TTL, six hr-core keys, fourteen schedule keys)", got.SeededParameterVersions)
+	// Two push values (types and TTL), six hr-core values (plan N8), and thirteen schedule values (plan N5, T57).
+	if got.SeededParameterVersions != 21 {
+		t.Fatalf("seeded parameter versions = %d, want 21 (types, TTL, six hr-core keys, thirteen schedule keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,

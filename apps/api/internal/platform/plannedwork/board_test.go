@@ -31,7 +31,9 @@ func TestPatternInfoBoardAnswersManyEmployeesAndDates(t *testing.T) {
 	if len(got) != 3*7 {
 		t.Fatalf("answers = %d, want 21 (three employees, seven dates)", len(got))
 	}
-	at := func(emp, day string) plannedwork.PatternInfo { return got[plannedwork.BoardKey{EmployeeID: emp, Date: date(day)}] }
+	at := func(emp, day string) plannedwork.PatternInfo {
+		return got[plannedwork.BoardKey{EmployeeID: emp, Date: date(day)}]
+	}
 	if i := at(office, monday); !i.Hours || i.Periods != 1 || i.DayOff || i.Arrangement != plannedwork.WorkModeWFO {
 		t.Fatalf("office Monday = %+v", i)
 	}

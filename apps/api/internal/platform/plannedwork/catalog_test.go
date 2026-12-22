@@ -22,10 +22,6 @@ type wantParameter struct {
 var (
 	narrow = []settings.ScopeLevel{settings.LevelGlobal, settings.LevelCompany, settings.LevelLocation}
 	wide   = []settings.ScopeLevel{settings.LevelGlobal, settings.LevelCompany}
-	all    = []settings.ScopeLevel{
-		settings.LevelGlobal, settings.LevelCompany, settings.LevelLocation, settings.LevelDivision,
-		settings.LevelPosition, settings.LevelEmployeeType, settings.LevelEmployee,
-	}
 )
 
 // N5 and the Settings delta of docs/modules/settings/README.md: the eleven keys, their types, units,
@@ -34,7 +30,6 @@ func wantParameters() []wantParameter {
 	return []wantParameter{
 		{plannedwork.KeyRosterPeriodDays, settings.ValueInteger, "days", narrow, `7`},
 		{plannedwork.KeyRosterStartWeekday, settings.ValueInteger, "", narrow, `1`},
-		{plannedwork.KeyAttendanceWindow, settings.ValueObject, "", all, `{"before_minutes":60,"after_minutes":60}`},
 		{plannedwork.KeyFlexibleLimits, settings.ValueObject, "", narrow,
 			`{"enabled":false,"max_start_shift_minutes":0,"max_end_shift_minutes":0}`},
 		{plannedwork.KeyBreakMinContinuousMinutes, settings.ValueInteger, "minutes", wide, `240`},
@@ -64,17 +59,20 @@ func registry(t *testing.T) *settings.Registry {
 
 func compact(s string) string { return strings.NewReplacer(" ", "", "\n", "", "\t", "").Replace(s) }
 
-// AC29, AC127, BR20, BR59, N5: the catalog holds the eleven keys of T8 and the three keys of T57 (fourteen).
-// The two import keys of T44 bring the total to the sixteen of AC127. Each key has its type, unit, scope
-// levels, and first value, is not sensitive, and belongs to the owner module "schedule".
-func TestRegisterCatalogHoldsTheFourteenScheduleKeysWithTheirDefaults(t *testing.T) {
+// AC29, AC127, BR20, BR59, N5: the catalog holds ten keys of T8, the three keys of T57 (thirteen), and no
+// schedule.attendance.window (S1). The two import keys of T44 bring the total to the fifteen of AC127. Each key
+// has its type, unit, scope levels, and first value, is not sensitive, and belongs to the owner module "schedule".
+func TestRegisterCatalogHoldsTheThirteenScheduleKeysWithTheirDefaults(t *testing.T) {
 	got := map[string]settings.Parameter{}
 	for _, p := range registry(t).Parameters() {
 		got[p.Key.String()] = p
 	}
 	want := wantParameters()
-	if len(got) != len(want) || len(want) != 14 {
-		t.Fatalf("parameters = %d, want %d (fourteen keys)", len(got), len(want))
+	if len(got) != len(want) || len(want) != 13 {
+		t.Fatalf("parameters = %d, want %d (thirteen keys)", len(got), len(want))
+	}
+	if _, ok := got["schedule.attendance.window"]; ok {
+		t.Fatal("schedule.attendance.window must not be in the catalog (S1)")
 	}
 	for _, w := range want {
 		name := w.key.String()
@@ -141,10 +139,6 @@ func TestValueSchemasHoldTheLimitsOfTheSettingsDelta(t *testing.T) {
 	for _, e := range []edge{
 		{plannedwork.KeyRosterPeriodDays, []string{`1`, `31`}, []string{`0`, `32`, `7.5`, `"7"`}},
 		{plannedwork.KeyRosterStartWeekday, []string{`1`, `7`}, []string{`0`, `8`}},
-		{plannedwork.KeyAttendanceWindow,
-			[]string{`{"before_minutes":0,"after_minutes":720}`},
-			[]string{`{"before_minutes":-1,"after_minutes":0}`, `{"before_minutes":0,"after_minutes":721}`, `{"before_minutes":0}`,
-				`{"before_minutes":0,"after_minutes":0,"extra":1}`}},
 		{plannedwork.KeyFlexibleLimits,
 			[]string{`{"enabled":true,"max_start_shift_minutes":720,"max_end_shift_minutes":0}`},
 			[]string{`{"enabled":"true","max_start_shift_minutes":0,"max_end_shift_minutes":0}`,
