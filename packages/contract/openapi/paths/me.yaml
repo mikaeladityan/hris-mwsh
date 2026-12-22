@@ -823,7 +823,7 @@
         $ref: "../components/responses.yaml#/UnsupportedMediaType"
       "422":
         description: >-
-          The body failed validation (`VALIDATION_ERROR`, with `details`), the account holds 10 other
+          The body failed validation (`VALIDATION_ERROR`, with `details`), the account holds 3 other
           subscriptions (`PUSH_DEVICE_LIMIT`), or the `application_server_key` differs from the configured
           VAPID public key (`PUSH_KEY_MISMATCH`).
         content:
