@@ -163,6 +163,85 @@ UPDATE schedule_shifts SET name = sqlc.arg(name)::text, updated_at = now() WHERE
 -- name: DeleteShift :exec
 DELETE FROM schedule_shifts WHERE id = sqlc.arg(id)::text;
 
+-- ── lists and lookups (T13) ───────────────────────────────────────────────────
+
+-- name: ListPatterns :many
+-- The page of patterns inside the company scope. total is the count of all rows that match (0 when the page is past the end).
+SELECT p.id, p.name, p.pattern_type::text AS pattern_type, p.active, p.created_at, p.company_id, c.legal_name AS company_name,
+       (SELECT lower(v.period)::date FROM schedule_pattern_versions v
+        WHERE v.pattern_id = p.id AND v.cancelled_at IS NULL AND v.period @> sqlc.arg(today)::date
+        LIMIT 1) AS current_version_start,
+       count(*) OVER () AS total
+FROM schedule_patterns p
+JOIN companies c ON c.id = p.company_id
+WHERE (sqlc.arg(scope_all)::boolean OR p.company_id = ANY(sqlc.arg(company_ids)::text[]))
+  AND (sqlc.arg(search)::text = '' OR strpos(lower(p.name), lower(sqlc.arg(search)::text)) > 0)
+  AND (sqlc.arg(pattern_type)::text = '' OR p.pattern_type::text = sqlc.arg(pattern_type)::text)
+  AND (sqlc.arg(company_id)::text = '' OR p.company_id = sqlc.arg(company_id)::text)
+  AND (sqlc.narg(active)::boolean IS NULL OR p.active = sqlc.narg(active)::boolean)
+ORDER BY (CASE WHEN sqlc.arg(sort_by)::text = 'name' AND sqlc.arg(sort_order)::text = 'asc' THEN lower(p.name) END) ASC,
+         (CASE WHEN sqlc.arg(sort_by)::text = 'name' AND sqlc.arg(sort_order)::text = 'desc' THEN lower(p.name) END) DESC,
+         (CASE WHEN sqlc.arg(sort_by)::text = 'created_at' AND sqlc.arg(sort_order)::text = 'asc' THEN p.created_at END) ASC,
+         (CASE WHEN sqlc.arg(sort_by)::text = 'created_at' AND sqlc.arg(sort_order)::text = 'desc' THEN p.created_at END) DESC,
+         p.id
+LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;
+
+-- name: ListAssignments :many
+-- The page of assignments inside the company scope, newest start first. status is computed on today's date.
+SELECT * FROM (
+  SELECT a.id, a.target_level::text AS target_level, a.company_id, c.legal_name AS company_name,
+         p.id AS pattern_id, p.name AS pattern_name, p.pattern_type::text AS pattern_type,
+         COALESCE(a.employee_id, a.location_id, a.division_id, a.position_id, a.employee_type_id, a.company_id) AS target_id,
+         COALESCE(e.full_name, l.name, d.name, po.name, et.name, c.legal_name)::text AS target_name,
+         lower(a.period)::date AS valid_from, upper(a.period)::date AS valid_until, a.cancelled_at, a.cancel_reason, a.created_at,
+         (CASE WHEN a.cancelled_at IS NOT NULL THEN 'CANCELLED'
+               WHEN lower(a.period) > sqlc.arg(today)::date THEN 'UPCOMING'
+               WHEN upper(a.period) IS NOT NULL AND upper(a.period) <= sqlc.arg(today)::date THEN 'ENDED'
+               ELSE 'ACTIVE' END)::text AS status
+  FROM schedule_assignments a
+  JOIN companies c ON c.id = a.company_id
+  JOIN schedule_patterns p ON p.id = a.pattern_id
+  LEFT JOIN employees e ON e.id = a.employee_id
+  LEFT JOIN locations l ON l.id = a.location_id
+  LEFT JOIN divisions d ON d.id = a.division_id
+  LEFT JOIN positions po ON po.id = a.position_id
+  LEFT JOIN reference_list_items et ON et.id = a.employee_type_id
+  WHERE (sqlc.arg(scope_all)::boolean OR a.company_id = ANY(sqlc.arg(company_ids)::text[]))
+    AND (sqlc.arg(search)::text = '' OR strpos(lower(p.name), lower(sqlc.arg(search)::text)) > 0)
+    AND (sqlc.arg(pattern_id)::text = '' OR a.pattern_id = sqlc.arg(pattern_id)::text)
+    AND (sqlc.arg(target_level)::text = '' OR a.target_level::text = sqlc.arg(target_level)::text)
+    AND (sqlc.arg(id)::text = '' OR a.id = sqlc.arg(id)::text)
+) x
+WHERE (sqlc.arg(status)::text = '' OR x.status = sqlc.arg(status)::text)
+ORDER BY x.valid_from DESC, x.id
+LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;
+
+-- name: CountAssignments :one
+SELECT count(*) FROM (
+  SELECT (CASE WHEN a.cancelled_at IS NOT NULL THEN 'CANCELLED'
+               WHEN lower(a.period) > sqlc.arg(today)::date THEN 'UPCOMING'
+               WHEN upper(a.period) IS NOT NULL AND upper(a.period) <= sqlc.arg(today)::date THEN 'ENDED'
+               ELSE 'ACTIVE' END)::text AS status
+  FROM schedule_assignments a
+  JOIN schedule_patterns p ON p.id = a.pattern_id
+  WHERE (sqlc.arg(scope_all)::boolean OR a.company_id = ANY(sqlc.arg(company_ids)::text[]))
+    AND (sqlc.arg(search)::text = '' OR strpos(lower(p.name), lower(sqlc.arg(search)::text)) > 0)
+    AND (sqlc.arg(pattern_id)::text = '' OR a.pattern_id = sqlc.arg(pattern_id)::text)
+    AND (sqlc.arg(target_level)::text = '' OR a.target_level::text = sqlc.arg(target_level)::text)
+) x
+WHERE (sqlc.arg(status)::text = '' OR x.status = sqlc.arg(status)::text);
+
+-- name: LookupEmployees :many
+-- Employees of the company scope for the assignment panel: id, number, name, company only (BR21).
+SELECT e.id, e.employee_number, e.full_name, e.company_id, count(*) OVER () AS total
+FROM employees e
+WHERE (sqlc.arg(scope_all)::boolean OR e.company_id = ANY(sqlc.arg(company_ids)::text[]))
+  AND e.status <> 'CANCELLED'
+  AND (sqlc.arg(search)::text = '' OR strpos(lower(e.full_name), lower(sqlc.arg(search)::text)) > 0
+       OR strpos(lower(e.employee_number), lower(sqlc.arg(search)::text)) > 0)
+ORDER BY e.full_name, e.id
+LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;
+
 -- ── assignments (BR3) ─────────────────────────────────────────────────────────
 
 -- name: TargetInCompany :one

@@ -66,6 +66,47 @@ func (q *Queries) CloseOpenAssignment(ctx context.Context, arg CloseOpenAssignme
 	return err
 }
 
+const countAssignments = `-- name: CountAssignments :one
+SELECT count(*) FROM (
+  SELECT (CASE WHEN a.cancelled_at IS NOT NULL THEN 'CANCELLED'
+               WHEN lower(a.period) > $1::date THEN 'UPCOMING'
+               WHEN upper(a.period) IS NOT NULL AND upper(a.period) <= $1::date THEN 'ENDED'
+               ELSE 'ACTIVE' END)::text AS status
+  FROM schedule_assignments a
+  JOIN schedule_patterns p ON p.id = a.pattern_id
+  WHERE ($2::boolean OR a.company_id = ANY($3::text[]))
+    AND ($4::text = '' OR strpos(lower(p.name), lower($4::text)) > 0)
+    AND ($5::text = '' OR a.pattern_id = $5::text)
+    AND ($6::text = '' OR a.target_level::text = $6::text)
+) x
+WHERE ($7::text = '' OR x.status = $7::text)
+`
+
+type CountAssignmentsParams struct {
+	Today       pgtype.Date
+	ScopeAll    bool
+	CompanyIds  []string
+	Search      string
+	PatternID   string
+	TargetLevel string
+	Status      string
+}
+
+func (q *Queries) CountAssignments(ctx context.Context, arg CountAssignmentsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAssignments,
+		arg.Today,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Search,
+		arg.PatternID,
+		arg.TargetLevel,
+		arg.Status,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteDays = `-- name: DeleteDays :exec
 DELETE FROM schedule_pattern_days WHERE version_id = $1::text
 `
@@ -384,6 +425,115 @@ func (q *Queries) ListActiveLocationZones(ctx context.Context, companyID string)
 	return items, nil
 }
 
+const listAssignments = `-- name: ListAssignments :many
+SELECT id, target_level, company_id, company_name, pattern_id, pattern_name, pattern_type, target_id, target_name, valid_from, valid_until, cancelled_at, cancel_reason, created_at, status FROM (
+  SELECT a.id, a.target_level::text AS target_level, a.company_id, c.legal_name AS company_name,
+         p.id AS pattern_id, p.name AS pattern_name, p.pattern_type::text AS pattern_type,
+         COALESCE(a.employee_id, a.location_id, a.division_id, a.position_id, a.employee_type_id, a.company_id) AS target_id,
+         COALESCE(e.full_name, l.name, d.name, po.name, et.name, c.legal_name)::text AS target_name,
+         lower(a.period)::date AS valid_from, upper(a.period)::date AS valid_until, a.cancelled_at, a.cancel_reason, a.created_at,
+         (CASE WHEN a.cancelled_at IS NOT NULL THEN 'CANCELLED'
+               WHEN lower(a.period) > $1::date THEN 'UPCOMING'
+               WHEN upper(a.period) IS NOT NULL AND upper(a.period) <= $1::date THEN 'ENDED'
+               ELSE 'ACTIVE' END)::text AS status
+  FROM schedule_assignments a
+  JOIN companies c ON c.id = a.company_id
+  JOIN schedule_patterns p ON p.id = a.pattern_id
+  LEFT JOIN employees e ON e.id = a.employee_id
+  LEFT JOIN locations l ON l.id = a.location_id
+  LEFT JOIN divisions d ON d.id = a.division_id
+  LEFT JOIN positions po ON po.id = a.position_id
+  LEFT JOIN reference_list_items et ON et.id = a.employee_type_id
+  WHERE ($2::boolean OR a.company_id = ANY($3::text[]))
+    AND ($4::text = '' OR strpos(lower(p.name), lower($4::text)) > 0)
+    AND ($5::text = '' OR a.pattern_id = $5::text)
+    AND ($6::text = '' OR a.target_level::text = $6::text)
+    AND ($7::text = '' OR a.id = $7::text)
+) x
+WHERE ($8::text = '' OR x.status = $8::text)
+ORDER BY x.valid_from DESC, x.id
+LIMIT $10::int OFFSET $9::int
+`
+
+type ListAssignmentsParams struct {
+	Today       pgtype.Date
+	ScopeAll    bool
+	CompanyIds  []string
+	Search      string
+	PatternID   string
+	TargetLevel string
+	ID          string
+	Status      string
+	Skip        int32
+	Take        int32
+}
+
+type ListAssignmentsRow struct {
+	ID           string
+	TargetLevel  string
+	CompanyID    string
+	CompanyName  string
+	PatternID    string
+	PatternName  string
+	PatternType  string
+	TargetID     string
+	TargetName   string
+	ValidFrom    pgtype.Date
+	ValidUntil   pgtype.Date
+	CancelledAt  pgtype.Timestamptz
+	CancelReason pgtype.Text
+	CreatedAt    pgtype.Timestamptz
+	Status       string
+}
+
+// The page of assignments inside the company scope, newest start first. status is computed on today's date.
+func (q *Queries) ListAssignments(ctx context.Context, arg ListAssignmentsParams) ([]ListAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, listAssignments,
+		arg.Today,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Search,
+		arg.PatternID,
+		arg.TargetLevel,
+		arg.ID,
+		arg.Status,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAssignmentsRow{}
+	for rows.Next() {
+		var i ListAssignmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TargetLevel,
+			&i.CompanyID,
+			&i.CompanyName,
+			&i.PatternID,
+			&i.PatternName,
+			&i.PatternType,
+			&i.TargetID,
+			&i.TargetName,
+			&i.ValidFrom,
+			&i.ValidUntil,
+			&i.CancelledAt,
+			&i.CancelReason,
+			&i.CreatedAt,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDays = `-- name: ListDays :many
 SELECT weekday::int AS weekday, is_day_off,
        COALESCE(to_char(start_time, 'HH24:MI'), '')::text AS start_time,
@@ -468,6 +618,98 @@ func (q *Queries) ListLiveVersions(ctx context.Context, patternID string) ([]Lis
 	for rows.Next() {
 		var i ListLiveVersionsRow
 		if err := rows.Scan(&i.ID, &i.ValidFrom, &i.ValidTo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPatterns = `-- name: ListPatterns :many
+
+SELECT p.id, p.name, p.pattern_type::text AS pattern_type, p.active, p.created_at, p.company_id, c.legal_name AS company_name,
+       (SELECT lower(v.period)::date FROM schedule_pattern_versions v
+        WHERE v.pattern_id = p.id AND v.cancelled_at IS NULL AND v.period @> $1::date
+        LIMIT 1) AS current_version_start,
+       count(*) OVER () AS total
+FROM schedule_patterns p
+JOIN companies c ON c.id = p.company_id
+WHERE ($2::boolean OR p.company_id = ANY($3::text[]))
+  AND ($4::text = '' OR strpos(lower(p.name), lower($4::text)) > 0)
+  AND ($5::text = '' OR p.pattern_type::text = $5::text)
+  AND ($6::text = '' OR p.company_id = $6::text)
+  AND ($7::boolean IS NULL OR p.active = $7::boolean)
+ORDER BY (CASE WHEN $8::text = 'name' AND $9::text = 'asc' THEN lower(p.name) END) ASC,
+         (CASE WHEN $8::text = 'name' AND $9::text = 'desc' THEN lower(p.name) END) DESC,
+         (CASE WHEN $8::text = 'created_at' AND $9::text = 'asc' THEN p.created_at END) ASC,
+         (CASE WHEN $8::text = 'created_at' AND $9::text = 'desc' THEN p.created_at END) DESC,
+         p.id
+LIMIT $11::int OFFSET $10::int
+`
+
+type ListPatternsParams struct {
+	Today       pgtype.Date
+	ScopeAll    bool
+	CompanyIds  []string
+	Search      string
+	PatternType string
+	CompanyID   string
+	Active      pgtype.Bool
+	SortBy      string
+	SortOrder   string
+	Skip        int32
+	Take        int32
+}
+
+type ListPatternsRow struct {
+	ID                  string
+	Name                string
+	PatternType         string
+	Active              bool
+	CreatedAt           pgtype.Timestamptz
+	CompanyID           string
+	CompanyName         string
+	CurrentVersionStart pgtype.Date
+	Total               int64
+}
+
+// ── lists and lookups (T13) ───────────────────────────────────────────────────
+// The page of patterns inside the company scope. total is the count of all rows that match (0 when the page is past the end).
+func (q *Queries) ListPatterns(ctx context.Context, arg ListPatternsParams) ([]ListPatternsRow, error) {
+	rows, err := q.db.Query(ctx, listPatterns,
+		arg.Today,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Search,
+		arg.PatternType,
+		arg.CompanyID,
+		arg.Active,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPatternsRow{}
+	for rows.Next() {
+		var i ListPatternsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.PatternType,
+			&i.Active,
+			&i.CreatedAt,
+			&i.CompanyID,
+			&i.CompanyName,
+			&i.CurrentVersionStart,
+			&i.Total,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -657,6 +899,66 @@ func (q *Queries) LockVersion(ctx context.Context, arg LockVersionParams) (LockV
 		&i.SubstituteEnd,
 	)
 	return i, err
+}
+
+const lookupEmployees = `-- name: LookupEmployees :many
+SELECT e.id, e.employee_number, e.full_name, e.company_id, count(*) OVER () AS total
+FROM employees e
+WHERE ($1::boolean OR e.company_id = ANY($2::text[]))
+  AND e.status <> 'CANCELLED'
+  AND ($3::text = '' OR strpos(lower(e.full_name), lower($3::text)) > 0
+       OR strpos(lower(e.employee_number), lower($3::text)) > 0)
+ORDER BY e.full_name, e.id
+LIMIT $5::int OFFSET $4::int
+`
+
+type LookupEmployeesParams struct {
+	ScopeAll   bool
+	CompanyIds []string
+	Search     string
+	Skip       int32
+	Take       int32
+}
+
+type LookupEmployeesRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+	CompanyID      string
+	Total          int64
+}
+
+// Employees of the company scope for the assignment panel: id, number, name, company only (BR21).
+func (q *Queries) LookupEmployees(ctx context.Context, arg LookupEmployeesParams) ([]LookupEmployeesRow, error) {
+	rows, err := q.db.Query(ctx, lookupEmployees,
+		arg.ScopeAll,
+		arg.CompanyIds,
+		arg.Search,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LookupEmployeesRow{}
+	for rows.Next() {
+		var i LookupEmployeesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.CompanyID,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setVersionEnd = `-- name: SetVersionEnd :exec
