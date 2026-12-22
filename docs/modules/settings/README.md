@@ -410,12 +410,15 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 | `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
 | `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
 
-The job `employee-import` (`docs/modules/employee/README.md` → Import delta) registers three more parameters. Each has the global scope level only, is not sensitive, and has no approval flow. They are `planned` (plan: [`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)). `employee.password_change.deadline_days` is a user decision (30 days); the two import numbers are ASSUMPTION A13 of the employee README, accepted at its Ready.
+**Revision r2 (2026-12-23, user decisions of the same day):** `employee.import.max_rows` has the first value **1,000** (was 500; the upper bound 2,000 stays until the measurement of 1,000 rows, BR52); `employee.import.retention_days` is replaced by `employee.import.expiry_days` (first value 7: a batch with no action expires after 7 days, and the staged rows are deleted at the final state, so no retention window exists); `employee.import.max_new_positions` is new. The plan task T8 may already hold the three r1 keys in a track worktree (not on this branch); it must change then (hand-off report). No release holds the old keys, so no value migration is needed. No other Settings rule changes; Talenta status names are not a Settings value (the import matches the reference items of `employee_type`; an alias parameter is an open item of `ARC`).
+
+The job `employee-import` (`docs/modules/employee/README.md` → Import delta) registers four more parameters (three of r1, one added by r2). Each has the global scope level only, is not sensitive, and has no approval flow. They are `planned` (plan: [`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)). `employee.password_change.deadline_days` is a user decision (30 days); the two import numbers are ASSUMPTION A13 of the employee README, accepted at its Ready.
 
 | Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
 |---|---|---|---|---|---|---|---|
 | `employee.import.max_rows` | `employee` | integer, unit rows | 1 to 2000 (the upper bound keeps the publish transaction and the 2 MiB file limit in step) | global | no | 500 | planned |
-| `employee.import.retention_days` | `employee` | integer, unit days | 1 to 365 | global | no | 30 | planned |
+| `employee.import.expiry_days` **(r2, replaces `employee.import.retention_days`, seed 30)** | `employee` | integer, unit days | 1 to 30 | global | no | 7 | planned |
+| `employee.import.max_new_positions` **(r2, new)** | `employee` | integer, unit positions | 0 to 200 (0 turns the creation of positions by an import off) | global | no | 20 | planned |
 | `employee.password_change.deadline_days` | `employee` | integer, unit days | 1 to 365 | global | no | 30 | planned |
 
 ## Open questions

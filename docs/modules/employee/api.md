@@ -7,6 +7,8 @@ cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/
 The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033).
 Every item is `implemented`, except the items marked `planned` (job `employee-import`; plan: [`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)).
 
+**Revision r2 (2026-12-23, user decisions after a legacy review).** The section "Revision r2 (planned)" at the end of the endpoint tables lists what r2 changes in this file; where an older line says "2 MiB", "500", "email" as the duplicate key, or "11 failure codes", r2 wins (5 MiB, 1,000, the employee number, 13 codes). The rules are in the [README](README.md) (BR42–BR52). The contract lock `42959d6` must change for r2 (list in the hand-off report).
+
 Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. The state-change route also has
 `ForbidActAs` (a state change during act-as is refused, as the approve routes of `settings`).
 
@@ -72,6 +74,57 @@ The upload is a multipart route with its own limit of 2 MiB plus the multipart e
 `content_hash` is the SHA-256 of the canonical JSON of the staged rows as tuples (row number and every raw cell as JSON strings or `null`), computed at staging and stored. Submit and approve send the value that the screen read. The server recomputes the hash from the rows and compares it with the stored value and with the body value (BR31, L267).
 
 Notification link: the message of the password deadline (BR38) links to `/employee/$id`.
+
+## Revision r2 (planned)
+
+Every item is `planned`. The details of each rule are in the README.
+
+**Employee endpoints that change (additive unless noted).**
+
+| Method | Path | Change | Permission | Rule |
+|---|---|---|---|---|
+| POST | `/api/app/employee/employees` | `email` becomes optional (an empty or missing email makes the placeholder account email, BR43). `employee_number` is still refused with 422 (AC3, AC87). The email `x@no-email.invalid` answers 422 | `employee:manage` | BR43 |
+| GET | `/api/app/employee/employees/{id}` | The response gains `birth_place`, `religion`, `marital_status`, `blood_type`, `grade`, `employee_class`, `job_level`, `resign_date`, and `nik_masked` (all digits but the last 4 are `*`). It has no `nik` and no address. `account.email` is `null` for a placeholder account | `employee:read` | BR44, BR49 |
+| GET | `/api/app/employee/employees/{id}/sensitive` | **New.** The reveal call: returns `nik`, `address_id_card`, `address_residential`. Writes one activity line (employee id and number, field names, no value). 404 outside the company scope, 403 without the key | `employee:sensitive:read` | BR44, AC90 |
+| PATCH | `/api/app/employee/employees/{id}` | Accepts the personal columns of BR49. A body with `nik`, `address_id_card`, or `address_residential` also needs `employee:sensitive:read` (403 without it, AC91); a NIK that is not 16 digits answers 422 without the value. Still no `employee_number` (422) | `employee:manage` (and the key above for the sensitive fields) | BR44, BR49 |
+| GET | `/api/app/employee/employees` | No NIK, no address, no new personal column in a list row | `employee:read` | BR44 |
+
+**Import endpoints that change.**
+
+| Method | Path | Change | Rule |
+|---|---|---|---|
+| GET | `/api/app/employee/import/config` | The response holds the 27 columns (`EmployeeImportColumn`), their required marks, `template_version` 2, the file limit (5 MiB), `max_rows`, `max_new_positions`, and the list of the 35 Talenta headers so that the screen can say which format it will read | BR26, BR45 |
+| POST | `/api/app/employee/import/batches` | Multipart `file` plus, for a Talenta file only, the fields `company_code` (a company of the uploader's list) and `work_arrangement` (a code or name of the reference list). 400 `IMPORT_PARAMETERS_REQUIRED` when a Talenta file lacks them. The limit is 5 MiB. The response holds `source_format` | BR24, BR45 |
+| GET | `/api/app/employee/import/batches/{id}` | Gains `source_format`, `new_position_count`, `new_jabatan_count`. After a final state the row delete is shown by `rows_purged_at` | BR36, BR50 |
+| GET | `/api/app/employee/import/batches/{id}/rows` | A row holds `nik_masked` and never an address or a full NIK. It holds the tidied name, the resolved employee number (or null: generated), `resign_date`, and `issues` that may have the severity `WARNING` for a new Jabatan or an unmapped value. Empty after every final state of BR36 | BR44, BR47 |
+| POST | `/api/app/employee/import/batches/{id}/submit` | A new Jabatan or position counts as a warning for `warnings_acknowledged` | BR50 |
+| GET | `/api/app/employee/import/batches/{id}` after a final state | The rows are deleted at PUBLISHED, REJECTED, CANCELLED, EXPIRED; the page shows counts | BR36 |
+
+The upload route keeps its own limit in `uploadPaths`, now 5 MiB plus the multipart envelope (S06). Row errors stay out of HTTP status codes.
+
+**Changes to endpoints of other modules (r2).**
+
+| Module | Endpoint | Change | Breaking (H06) |
+|---|---|---|---|
+| `auth` | `POST /api/auth/login` | The body takes `identifier` (the real login email or the employee number, without case). `email` stays one release as a deprecated alias: exactly one of the two is required. The `format: email` check moves from the schema to the service. One reply for a wrong identifier or a wrong password. The rate-limit key uses the lower-case identifier. **Security change** (BR43, AC89, AC106) | no (additive; the old field still works) |
+| `auth`, `me` | login and `GET /api/app/me` replies | `email` is `null` for a placeholder account | no (the field is nullable now: a client that assumed a string must handle null; the web client changes in the same plan) |
+| `user` | `GET /api/app/users`, `POST /api/app/users` | The User menu shows no email for a placeholder; every typed email refuses `no-email.invalid`; an account create writes the identifier row | no |
+| `rbac` | positions and Jabatan create code | The create code moves to shared `platform/` code; the routes and replies do not change. A new caller (the import publish) writes through it. **Security change** (BR50) | no |
+| `settings` | parameter catalog | `employee.import.retention_days` is replaced by `employee.import.expiry_days` (seed 7); `employee.import.max_rows` seed 1,000; new `employee.import.max_new_positions` (seed 20). Not yet in any release | no |
+| `permissions.yaml` | catalog | New key `employee:sensitive:read` (group `employee`, level `view`, `depends_on: ["employee:read"]`); the two import keys stay | no (additive) |
+
+**New and changed error cases (r2).**
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 400 | `IMPORT_PARAMETERS_REQUIRED` | A Talenta file without `company_code` or `work_arrangement` (AC93) | planned |
+| 413 | `IMPORT_FILE_TOO_LARGE` | The file is over **5 MiB** (BR24; the row above says 2 MiB for r1) | planned |
+| 413 | `IMPORT_ROW_LIMIT` | More data rows than `employee.import.max_rows` (seed **1,000**) | planned |
+| 403 | `FORBIDDEN` | A PATCH with a sensitive field and no `employee:sensitive:read`; a reveal without the key | planned |
+| 422 | `VALIDATION_ERROR` | The email domain `no-email.invalid`; a NIK that is not 16 digits (no value in the message); a `resign_date` before `join_date` on a row is a row ERROR, not an HTTP error | planned |
+| 422 | `EMPLOYEE_NUMBER_EXHAUSTED` | Also after 10 skipped numbers that already exist (BR42) | planned |
+
+Failure codes of a FAILED batch with r2: the 11 values listed above plus `NUMBER_TAKEN` and `JABATAN_CREATE_FORBIDDEN` (13 in all, spec enum `EmployeeImportFailure`).
 
 ## List query of the batches (planned)
 
@@ -172,4 +225,5 @@ One list. `RequireActive` answers 403 `PASSWORD_CHANGE_REQUIRED` for every other
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
 | 2026-12-22 | New paths `employee.yaml`; new keys; `must_change_password`; 409 on the User menu writes | no (flag: intended 403 for a flagged account) | [`2026-12-22-hr-core`](../../plans/2026-12-22-hr-core.md) |
+| planned (r2, 2026-12-23) | Beyond the row below: the reveal path, `nik_masked` and the personal fields on the detail, the optional `email` of the create, the login `identifier`, `source_format`, the 27-column enum, the 13 failure codes, `employee:sensitive:read` | no (additive; the nullable `email` is the one change a client must handle) | r2 of the same plan |
 | planned | Import paths and schemas in `employee.yaml`; keys `employee:import` and `employee:import:approve` in `permissions.yaml`; the column list as an enum with the parity check; `account.locked_for_default_password` and `password_change_due_at`; the reactivate path | no (additive) | planned ([`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)) |

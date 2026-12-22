@@ -2,6 +2,8 @@
 
 Every item is `implemented`, except the items marked `planned` (job `employee-import`). Rules: [README](README.md) (BR, AC). Endpoints: [api.md](api.md). Tables: [data.md](data.md).
 
+**Revision r2 (2026-12-23).** The section "Revision r2 (planned)" at the end of the batch part lists what r2 changes in the flows. Where an older line below says 500 rows, 2 MiB, 120 s, `retention_days`, or a purge by the cleanup job, r2 wins (1,000 rows, 5 MiB, 300 s, `expiry_days`, rows deleted in the transition).
+
 ## State machine (BR5, BR12)
 
 ```mermaid
@@ -25,6 +27,7 @@ The form never leaves a record in DRAFT. The create function writes the first hi
 |---|---|---|---|
 | DRAFT → PRE_ONBOARDING | create function | Account created `PENDING`, flag `must_change_password` = true | none |
 | DRAFT → ACTIVE | create function | Account created `ACTIVE`, flag = true | none |
+| DRAFT → INACTIVE (r2, planned; import only, a row with a Resign Date, BR46) | create function (import path) | Account created `SUSPENDED`, flag = true, no password period | none |
 | PRE_ONBOARDING → ACTIVE | start job, or HR | Account set `ACTIVE`; required fields re-checked (BR9) | none |
 | PRE_ONBOARDING → CANCELLED | HR | Account deleted (BR12) | none |
 | ACTIVE → SUSPENDED / OFFBOARDING | HR | Account set `SUSPENDED` | revoked |
@@ -200,6 +203,58 @@ Design note on BR35: the create function stores an `employee_create_requests` ro
 | 6 | Number counter row of each company, ascending company id (by the row order) | publish worker |
 
 Step 0 comes before every other step and no step takes a lower number after a higher one, so no wait cycle forms with the create or the state change. The publish worker takes no step 1 (no request key), 3, or 4 (new employees and new accounts only). The deadline job and the reactivation take step 3 (employee row) and then touch the account row with a conditional UPDATE; the reactivation sets no session state, so it needs no step 4. The deadline job takes step 4 (`LockSessions`) before it revokes the sessions, as the state change does. This design takes no new advisory namespace; `ARC` registers none in the lock registry.
+
+### Revision r2 (planned)
+
+**Upload sequence changes (BR24, BR42–BR51).**
+
+1. The parser reads the header line, finds the separator (comma or semicolon), and detects the format: the 35 Talenta headers in order, or the HRIS template (BR45). A Talenta upload needs `company_code` and `work_arrangement`; the batch stores them and the format.
+2. Per row, in pure code and in this order: tidy (BR47); map the fixed lists (BR45); check the formats (NIK 16 digits, phone, dates, the formula rule with the `+` exception, BR28, BR48); check the file number (format and the generated shape against `ListCompanyCodes`, BR42); then the batched reads: existing employee numbers (duplicate key), existing emails, positions and Jabatan, locations, employee types, managers, name and birth date matches. One query per list, no query per row (D09).
+3. A row that needs a position or a Jabatan gets `creates_position` or `creates_jabatan` and a WARNING; the batch counts them (`new_position_count`, `new_jabatan_count`). Over `max_new_positions` the rows beyond it get an ERROR (BR50). The uploader needs `system:position:manage` and `system:role:manage` for such a row, else ERROR.
+4. A row with a `resign_date` is checked against the always-required fields only (BR46).
+5. Nothing of RBAC is written at upload.
+
+**Publish transaction changes.** Between the re-check and the first row the worker adds one step: **create the missing positions and Jabatan** (BR50).
+
+```mermaid
+sequenceDiagram
+    participant W as River worker (employee-import-publish)
+    participant DB as Postgres
+    W->>DB: BEGIN, lock the batch row (step 0), APPROVED to PUBLISHING
+    W->>DB: re-check (BR33): hash, scope, uploader keys (including the two RBAC keys when a creation is needed), numbers and emails free, master data
+    opt the batch has creates_position or creates_jabatan rows
+        W->>DB: DIVISION_TREE lock, then POSITION_ORDER lock (the order of the RBAC screen)
+        W->>DB: create each missing position at the last rank, then each missing Jabatan with no key (shared platform code)
+    end
+    W->>DB: rows in (company_id, row_number) order: createRecords (file number or generated number, account, profile, personal columns, assignment; a resign row goes to INACTIVE directly)
+    W->>DB: delete the staged rows (DeleteImportRowsOfBatch), PUBLISHED, created_count, activity lines, COMMIT
+```
+
+Changed rules of the publish transaction:
+
+- Rule 1 (r2): one transaction holds all rows, up to 1,000.
+- Rule 6 (r2, estimate): the statements per row stay about 25 to 30 plus the number read, the identifier insert (one more insert per account, one more for a real email), and the one set of `employee_id`. At 35 statements per row, 1,000 rows are about 35,000 statements: about 10 s to 35 s at 0.3 ms to 1 ms per round trip. [Guessing]: not measured. A row with a file number takes no counter row; a row with an empty number takes the counter row of its company as before.
+- Rule 7 (r2): `lock_timeout` 10 s and `statement_timeout` 30 s stay; the River `Timeout` is 300 s. The batch holds `RBAC_GRANT` and, when a creation is needed, `DIVISION_TREE` and `POSITION_ORDER` until COMMIT, so the RBAC screen waits for a position or division write during the publish (at most about a minute at the measured pass limit). Failure codes added: `NUMBER_TAKEN` (a file number was taken after approve, 23505 on `employees_employee_number_key`) and `JABATAN_CREATE_FORBIDDEN`.
+- Rule 9 (r2): the measurement runs with 1,000 rows (BR52): total at most 60 s and at most 40 statements per row. A fail lowers `employee.import.max_rows` to the largest multiple of 50 that passes and stops the task (AC46, AC57, AB22 reopen).
+- Rule 12 (r2, new): the staged rows are deleted at the end of the same transaction (BR36). After the commit the partial unique index on `employee_id` no longer guards a rerun, because the rows are gone; the batch state guards it: a rerun finds PUBLISHED and stops (AC105). A crash before the commit rolls back the delete with everything else.
+- Rule 13 (r2, new): a REJECTED, CANCELLED, or EXPIRED transition deletes the rows in its own transaction (`DeleteImportRowsOfBatch` after the conditional update). FAILED follows **[OPEN Q6]**: option A deletes them in the second transaction that marks FAILED; option B keeps them to the expiry.
+
+**Lock order (r2).** Step 0 (batch row) stays first. The import adds two advisory locks that the RBAC screen already uses: `DIVISION_TREE` (step 4.1) and `POSITION_ORDER` (step 4.2), taken in that order and only when a creation is needed, before `RBAC_GRANT` (step 5). Open item for `ARC`: confirm that no `rbac` path takes `RBAC_GRANT` before `DIVISION_TREE` or `POSITION_ORDER` (`CreateRole` and `CreatePosition` take neither `RBAC_GRANT` nor the reverse today [Likely]; the lock registry test must cover the new order). No new namespace.
+
+**Create function with an optional email and a file number (BR42, BR43).**
+
+1. The number: a file number is used as is; else the generator runs (BR3, with the skip of BR42 item 4). The company advisory lock and the counter row are taken only for a generated number.
+2. The account: the email is real, or the placeholder `<number lower>@no-email.invalid`. `accountadmin.Create` inserts the account and then the identifier rows (EMAIL for a real email, EMPLOYEE_NUMBER always) in the same transaction.
+3. A resign row: the employee is inserted INACTIVE with `resign_date`, one history row DRAFT → INACTIVE (reason `EMPLOYEE_CREATED`), the assignment ends on the resign date, the account is inserted SUSPENDED with the flag and no period (`default_password_since` null).
+
+**Login by identifier (BR43, security).**
+
+1. The request carries `identifier` (or the deprecated `email`). The service lower-cases and trims it.
+2. The rate-limit counters (identifier + IP, and IP) run first, as today, with the lower-case identifier as the key.
+3. One query joins `login_identifiers` to the account. If no row exists, the service verifies the password against the dummy hash, so the time is the same, and answers the same message as for a wrong password.
+4. The rest (flag, status check, session) is unchanged.
+
+**Cleanup job (r2).** The job `employee-import-cleanup` now has one task: move STAGED and SUBMITTED batches that no one touched for `employee.import.expiry_days` to EXPIRED and delete their rows in the same transaction (a conditional update, then the delete). The purge of final batches is removed (the transition does it), except for FAILED under Q6 option B. Idempotency: the conditional update; a rerun finds no row.
 
 ### Cleanup job (BR36)
 

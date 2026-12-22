@@ -36,7 +36,7 @@ erDiagram
 
 | Table | Purpose | Key constraints | Indexes | Migration file | Status |
 |---|---|---|---|---|---|
-| `employees` | The employee record (BR1–BR5, BR20) | PK `id`; `UNIQUE (employee_number)`; `UNIQUE (account_id)`; FK `company_id` RESTRICT; FK `account_id` RESTRICT; `CHECK (status = 'CANCELLED' OR account_id IS NOT NULL)`; no column for NIK, bank, tax, health, or salary | `(company_id, status)`; trigram GIN on `full_name`; `(join_date)` partial `WHERE status = 'PRE_ONBOARDING'` for the start job | `apps/api/migrations/00006_employee.sql` | implemented |
+| `employees` | The employee record (BR1–BR5, BR20) | PK `id`; `UNIQUE (employee_number)`; `UNIQUE (account_id)`; FK `company_id` RESTRICT; FK `account_id` RESTRICT; `CHECK (status = 'CANCELLED' OR account_id IS NOT NULL)`; no column for bank, tax, health, or salary (**r2, planned: NIK and the personal columns are added, see "Revision r2"**) | `(company_id, status)`; trigram GIN on `full_name`; `(join_date)` partial `WHERE status = 'PRE_ONBOARDING'` for the start job | `apps/api/migrations/00006_employee.sql` | implemented |
 | `employee_status_history` | Append-only status history (BR6) | FK `employee_id` RESTRICT; composite FK (`reason_kind`, `reason_id`) to `reference_list_items` with `CHECK (reason_kind = 'status_change_reason')`; trigger refuses UPDATE and DELETE (as `settings_history`); `actor_account_id` has no FK, with the actor name stored | `(employee_id, created_at DESC)` | same file | implemented |
 | `employee_create_requests` | Idempotency of the create (S11, BR8) | `UNIQUE (actor_account_id, idempotency_key)`; `request_hash`; FK `employee_id` RESTRICT | the unique key | same file | implemented |
 | `accounts` (existing, `user`) | Adds the flag `must_change_password boolean NOT NULL DEFAULT false` (BR10, BR23) | – | – | `apps/api/migrations/00006_employee.sql` (same file) | implemented |
@@ -47,6 +47,8 @@ An account created by the User menu keeps the flag false. A password reset of th
 ## Import and password deadline (planned)
 
 Every item in this section is `planned` (plan: [`2026-12-22-employee-import`](../../plans/2026-12-22-employee-import.md)). Migration: one goose file after `00010`, `00013_employee_import.sql` (the number is reserved by the plan, note N1).
+
+**Revision r2 (2026-12-23).** Rows and columns marked "r2" change the contract lock `42959d6` (migration `00013`, committed). The lock migration is not merged, so the plan edits `00013` in place and re-runs `migrate down` and `up` (the alternative is `00014`, which the reservation rule allows only after the orchestrator says yes). The r2 changes are listed in the section "Revision r2 (planned)" at the end of this section. Where the older text below says otherwise, r2 wins: the staged rows go at the final state (not after `retention_days`), the duplicate key is the employee number (not the email), and the file limit is 5 MiB.
 
 ```mermaid
 erDiagram
@@ -90,10 +92,80 @@ Failure codes (`failed_code`, spec enum `EmployeeImportFailure`; migration `0001
 - `TIMEOUT`: a statement or the job passed its limit (`flow.md` rule 7).
 - `LOCK_TIMEOUT`: a lock wait passed its limit on the last attempt (`flow.md` rule 7).
 - `INTERNAL`: an unexpected error on the last attempt (`flow.md` rule 10).
+- `NUMBER_TAKEN` (r2): a file employee number now belongs to an employee (BR42, AC107).
+- `JABATAN_CREATE_FORBIDDEN` (r2): the uploader lost `system:position:manage` or `system:role:manage` before a Jabatan was created (BR50, AC97).
+
+With r2 the list has 13 values; the text "11 values" above is the r1 state. The CHECK of `00013`, the spec enum, `api.md`, and `ui.md` change together (the contract lock must change).
 
 The staged rows hold personal data of people who may never become employees. They live in Postgres only (A16), are returned only to the uploader and to the approvers of the companies, are never logged (BR41), and are deleted by the cleanup job (BR36). The uploaded file is not stored.
 
-Parameters (Settings catalog, planned; the delta is in `docs/modules/settings/README.md`): `employee.import.max_rows`, `employee.import.retention_days`, `employee.password_change.deadline_days`.
+Parameters (Settings catalog, planned; the delta is in `docs/modules/settings/README.md`): `employee.import.max_rows` (seed 1,000; r2), `employee.import.expiry_days` (seed 7; r2, replaces `employee.import.retention_days`), `employee.import.max_new_positions` (seed 20; r2), `employee.password_change.deadline_days`.
+
+### Revision r2 (planned)
+
+Changes to the tables above and the new tables. The lock migration `00013` takes them (see the intro).
+
+**`employees` (existing, `employee`): new columns.**
+
+| Column | Type | Constraint | Rule |
+|---|---|---|---|
+| `birth_place` | `VARCHAR(100)` null | length 1 to 100 | BR49 |
+| `religion` | enum `religion` null | `ISLAM`, `CHRISTIAN`, `CATHOLIC`, `HINDU`, `BUDDHIST`, `CONFUCIAN`, `OTHER` | BR49 |
+| `marital_status` | enum `marital_status` null | `SINGLE`, `MARRIED`, `DIVORCED`, `WIDOWED` | BR49 |
+| `blood_type` | enum `blood_type` null | `A`, `B`, `AB`, `O` | BR49 |
+| `nik` | `CHAR(16)` null | `CHECK (nik ~ '^[0-9]{16}$')` | BR44; sensitive |
+| `address_id_card`, `address_residential` | `VARCHAR(500)` null | length 1 to 500 | BR44; sensitive |
+| `grade`, `employee_class`, `job_level` | `VARCHAR(50)` null | length 1 to 50 | BR49 |
+| `resign_date` | `DATE` null | `CHECK (resign_date IS NULL OR (status IN ('OFFBOARDING','INACTIVE') AND resign_date >= join_date))` | BR46 |
+
+The check `employees_employee_number_format_check` changes from the generated shape to `employee_number ~ '^[A-Z0-9][A-Z0-9._/-]{0,39}$'` (BR42: the column holds a generated number or a number from a file). `UNIQUE (employee_number)` stays and is the duplicate key of the import. No new index: nobody searches by NIK (Q3 = A keeps plain text; a NIK search is a non-goal). The enums are spec enums `Religion`, `MaritalStatus`, `BloodType`; `bun run check:parity` keeps each pair equal (G12, D06).
+
+**`login_identifiers` (new table, owner `employee`, written through shared `platform/accountadmin`).**
+
+| Column | Type | Constraint |
+|---|---|---|
+| `identifier` | `VARCHAR(100)` | `PRIMARY KEY`; `CHECK (identifier = lower(identifier))`; the unique key across both kinds is the PK (BR43) |
+| `kind` | enum `login_identifier_kind` | `EMAIL`, `EMPLOYEE_NUMBER`; `CHECK ((kind = 'EMAIL') = (position('@' in identifier) > 0))`, so the two kinds can never collide (a number has no `@`, BR42) |
+| `account_id` | `TEXT` | FK `accounts(id)` `ON DELETE CASCADE`; index on `account_id` |
+| `created_at` | `TIMESTAMPTZ(3)` | default `now()` |
+
+Every writer of a real `accounts.email` or of an employee number for an employee with an account writes its row in the same transaction (the shared account create). A placeholder email has no row. A test fails when a create path skips the row. The migration backfills one EMAIL row for each existing account whose email is not a placeholder, and one EMPLOYEE_NUMBER row (lower case) for each employee that has an account. A CANCELLED employee's account is deleted, so the cascade removes its rows.
+
+`accounts.email` stays `NOT NULL` and `UNIQUE` (answer Q2 = B). A new check allows the domain `no-email.invalid` only in the placeholder form: `CHECK (email !~ '@no-email\.invalid$' OR email ~ '^[a-z0-9._/-]+@no-email\.invalid$')`. A placeholder derives from the employee number, so it is unique with it.
+
+**`employee_import_batches`: changes.** New columns: `source_format` (enum `employee_import_source`: `HRIS_TEMPLATE`, `TALENTA`), `batch_company_id` (FK `companies`, set for a Talenta batch, null otherwise), `default_work_arrangement_id` (FK to the reference item, set for a Talenta batch), `new_position_count` and `new_jabatan_count` (integers ≥ 0, derived and stored for the list and the dialog; `CHECK (new_jabatan_count >= new_position_count)` is wrong because a Jabatan can be new for an old position, so the only check is `>= 0`). `failed_code` gains two values, 13 in all: `NUMBER_TAKEN` (a file number now belongs to an employee, AC107) and `JABATAN_CREATE_FORBIDDEN` (the uploader lost `system:position:manage` or `system:role:manage`, BR50, AC97); the CHECK, the spec enum `EmployeeImportFailure`, `api.md`, and `ui.md` change together. `EMAIL_TAKEN` stays. `rows_purged_at` is set in the transaction that deletes the rows (BR36). The partial index for the row purge (`rows_purged_at IS NULL AND status IN (...)`) is dropped; the expiry index stays. `CHECK (created_count = 0 OR status = 'PUBLISHED')` stays.
+
+**`employee_import_rows`: changes.** The columns of the earlier text change as follows.
+
+- Removed: nothing of the earlier columns, except that `email` is no longer a duplicate key (it stays a staged column).
+- New raw cells (trimmed text, length ≤ 500 for addresses, ≤ 320 for the other new columns): `employee_number`, `resign_date`, `birth_place`, `religion`, `marital_status`, `blood_type`, `nik`, `address_id_card`, `address_residential`, `grade`, `employee_class`, `job_level`.
+- New derived values (BR47, BR45): `full_name_tidy`, `preferred_name_tidy`, `birth_place_tidy`, `position_tidy`; the mapped values `gender_value`, `religion_value`, `marital_status_value`, `blood_type_value` (the enums of BR49; null when the text did not match); `employee_number_value` (upper case, null for an empty cell: generated at publish).
+- New flags: `creates_position` and `creates_jabatan` (booleans; the publish creates the object before the first row that needs it, BR50), `is_resigned` (true when `resign_date` parsed).
+- The `issues` array may hold the severity `WARNING` for "Jabatan baru" (BR50) and for an unmapped value (BR45).
+- `CHECK (state <> 'READY' OR (... all earlier resolved ids ...))` stays; for a row with `creates_jabatan` the `division_id` is required and `position_id` may be null (the position is created).
+- The partial unique index on `employee_id` stays as a guard inside the publish transaction. The publish deletes all rows of the batch at its end, so after the commit the row guard is gone and the batch state is the guard (flow rule 12).
+- NIK, addresses, and the other raw cells live only here until the batch ends (BR36, BR44); they are never selected into a list response (`api.md`).
+
+**Enums (r2):** `religion`, `marital_status`, `blood_type`, `login_identifier_kind`, `employee_import_source` (spec: `Religion`, `MaritalStatus`, `BloodType`, none for the identifier kind (internal), `EmployeeImportSource`). The spec enum `EmployeeImportColumn` has the 27 columns of BR26. The set of the sensitive columns is one constant list in code (BR44): `nik`, `address_id_card`, `address_residential`.
+
+**Queries (r2).**
+
+| Query (sqlc name) | Used by | Notes | Status |
+|---|---|---|---|
+| `FindExistingEmployeeNumbers` | upload, publish re-check | `SELECT employee_number FROM employees WHERE employee_number = ANY(@numbers::text[])`; the duplicate key (BR34); replaces `FindExistingEmails` as the duplicate check. `FindExistingEmails` stays for the ERROR "email taken" and reads `login_identifiers` | planned |
+| `ListCompanyCodes` | upload | One read of all company codes, active or not, for the generated-shape check (BR42 item 3) | planned |
+| `ResolvePositionsAndJabatan` | upload, publish re-check | Positions by tidied name (case-insensitive) and the Jabatan of each (division, position) pair in one query each (D09) | planned |
+| `DeleteImportRowsOfBatch` | every transition to PUBLISHED, REJECTED, CANCELLED, EXPIRED | `DELETE FROM employee_import_rows WHERE batch_id = @id` in the transaction of the transition, then `rows_purged_at = now()` | planned |
+| `NextEmployeeNumber` (changed) | create | After formatting, a read checks that the number is free; if not, the upsert runs again (at most 10 times, BR42) | planned change of an implemented query |
+| `InsertLoginIdentifier` | create, `accountadmin` | One row per identifier; a unique violation maps to 409 | planned |
+| `FindCredentialByIdentifier` | login | Joins `login_identifiers` on the lower-case identifier; replaces `FindCredentialByEmail` | planned change of an implemented query |
+| `ListBatchesToExpire` | cleanup job | The partial index `(updated_at) WHERE status IN ('STAGED','SUBMITTED')`; `PurgeImportRows` is removed unless Q6 = B | planned |
+
+The shared create code for a position and a Jabatan (`CreatePosition`, `CreateRole`, BR50) keeps its queries; they move with the code to `platform/` (the queries of `rbac` that they use are copied into the shared package, not imported).
+
+**Delete strategy (r2).** `employee_import_rows`: hard delete in the transaction of PUBLISHED, REJECTED, CANCELLED, and EXPIRED, and by the expiry after `employee.import.expiry_days` (the earlier text with `retention_days` is replaced). FAILED: **[OPEN Q6]**. `login_identifiers`: the cascade of the account.
+
+**Normalization (r2).** The raw cell, the tidied value, and the mapped enum value of a staged row are three columns on purpose: the raw cell is the evidence (and the input of the content hash), the tidied and mapped values are what the preview showed and the publish writes, so a later change of the tidy function cannot change a previewed row (BR47). `new_position_count` and `new_jabatan_count` are derived and stored like the other counters.
 
 ## Queries
 
@@ -176,6 +248,7 @@ Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": 
 - The company never changes: no query updates `company_id` (BR4).
 - A transition is a conditional UPDATE; the history row is in the same transaction (D12, BR6).
 - The activity log line holds the number, the id, and field names only (BR17).
+- r2 (planned): the NIK, the two addresses, and every other new raw cell never go to a log, an activity line, a notification, a job argument, or an error message (BR44). The identifier table has one unique key across email and number (BR43). A resigned employee has `resign_date` and status INACTIVE together (the CHECK).
 - Import (planned): a batch moves only by a conditional UPDATE (D12). The counters, the status, and the error rows are tied by CHECK constraints, so an SUBMITTED batch with an error row cannot exist (BR31). A staged row creates at most one employee: the partial unique index on `employee_id` (BR35). The staged rows never change after the upload; only the purge deletes them.
 - Password deadline (planned): a locked account is SUSPENDED, flagged, and has no running period (the CHECK above). Setting the status ACTIVE through the employee state change does not clear the mark (BR39): the service reads the mark, and the CHECK refuses a row that is ACTIVE with the mark.
 - Gender has the values MALE and FEMALE only: ASSUMPTION A7 in the README. [Guessing]
