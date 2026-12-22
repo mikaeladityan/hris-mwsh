@@ -139,6 +139,37 @@ func Create(ctx context.Context, d DBTX, in CreateInput) (string, error) {
 	return id, nil
 }
 
+// ErrNotPlaceholder means that the account email is not a placeholder (or the account is unknown): a real
+// email is never changed here (employee BR56).
+var ErrNotPlaceholder = errors.New("accountadmin: the account email is not a placeholder")
+
+// SetPlaceholderEmail gives a placeholder account its real login email and writes the EMAIL identifier row
+// (BR56). The statement is conditional on the placeholder (D12), so no check-then-act race exists. A taken email
+// answers 409 (the unique index of accounts and the identifier key are the guards, D03). The caller holds the
+// session lock, revokes the sessions, and writes the activity line.
+func SetPlaceholderEmail(ctx context.Context, d DBTX, accountID, email string) error {
+	email = LoginIdentifier(KindEmail, email)
+	queries := store.New(d)
+	n, err := queries.SetPlaceholderAccountEmail(ctx, store.SetPlaceholderAccountEmailParams{Email: email, ID: accountID})
+	if db.ErrorCode(err) == pgUniqueViolation {
+		return httpx.Conflict("Email sudah digunakan", "", nil)
+	}
+	if err != nil {
+		return fmt.Errorf("accountadmin: set email: %w", err)
+	}
+	if n == 0 {
+		return ErrNotPlaceholder
+	}
+	err = queries.InsertLoginIdentifier(ctx, store.InsertLoginIdentifierParams{Identifier: email, Kind: store.LoginIdentifierKindEMAIL, AccountID: accountID})
+	if db.ErrorCode(err) == pgUniqueViolation {
+		return httpx.Conflict("Email sudah digunakan", "", nil)
+	}
+	if err != nil {
+		return fmt.Errorf("accountadmin: insert email identifier: %w", err)
+	}
+	return nil
+}
+
 // SetStatus sets the status of an account. It does not revoke sessions: the caller does, under the session
 // lock, when the new status needs it. It returns ErrNotFound for an unknown account.
 func SetStatus(ctx context.Context, d DBTX, accountID string, status Status) error {

@@ -200,8 +200,22 @@ UPDATE employees SET
     gender = CASE WHEN @set_gender::boolean THEN sqlc.narg(gender)::gender ELSE gender END,
     phone = CASE WHEN @set_phone::boolean THEN sqlc.narg(phone)::text ELSE phone END,
     personal_email = CASE WHEN @set_personal_email::boolean THEN sqlc.narg(personal_email)::text ELSE personal_email END,
+    birth_place = CASE WHEN @set_birth_place::boolean THEN sqlc.narg(birth_place)::text ELSE birth_place END,
+    religion = CASE WHEN @set_religion::boolean THEN sqlc.narg(religion)::religion ELSE religion END,
+    marital_status = CASE WHEN @set_marital_status::boolean THEN sqlc.narg(marital_status)::marital_status ELSE marital_status END,
+    blood_type = CASE WHEN @set_blood_type::boolean THEN sqlc.narg(blood_type)::blood_type ELSE blood_type END,
+    grade = CASE WHEN @set_grade::boolean THEN sqlc.narg(grade)::text ELSE grade END,
+    employee_class = CASE WHEN @set_employee_class::boolean THEN sqlc.narg(employee_class)::text ELSE employee_class END,
+    job_level = CASE WHEN @set_job_level::boolean THEN sqlc.narg(job_level)::text ELSE job_level END,
+    nik = CASE WHEN @set_nik::boolean THEN sqlc.narg(nik)::text ELSE nik END,
+    address_id_card = CASE WHEN @set_address_id_card::boolean THEN sqlc.narg(address_id_card)::text ELSE address_id_card END,
+    address_residential = CASE WHEN @set_address_residential::boolean THEN sqlc.narg(address_residential)::text ELSE address_residential END,
     updated_at = now()
 WHERE id = @id;
+
+-- name: GetEmployeeSensitive :one
+-- The reveal (BR44). The caller checks the permission and the company scope.
+SELECT id, employee_number, company_id, nik, address_id_card, address_residential FROM employees WHERE id = @id;
 
 -- name: UpdateProfileName :exec
 -- Keeps the profile name of the login account in step with the full name (create splits it the same way).

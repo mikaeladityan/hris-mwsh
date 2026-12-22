@@ -140,6 +140,34 @@ func (q *Queries) GetCreateRequest(ctx context.Context, arg GetCreateRequestPara
 	return i, err
 }
 
+const getEmployeeSensitive = `-- name: GetEmployeeSensitive :one
+SELECT id, employee_number, company_id, nik, address_id_card, address_residential FROM employees WHERE id = $1
+`
+
+type GetEmployeeSensitiveRow struct {
+	ID                 string
+	EmployeeNumber     string
+	CompanyID          string
+	Nik                pgtype.Text
+	AddressIDCard      pgtype.Text
+	AddressResidential pgtype.Text
+}
+
+// The reveal (BR44). The caller checks the permission and the company scope.
+func (q *Queries) GetEmployeeSensitive(ctx context.Context, id string) (GetEmployeeSensitiveRow, error) {
+	row := q.db.QueryRow(ctx, getEmployeeSensitive, id)
+	var i GetEmployeeSensitiveRow
+	err := row.Scan(
+		&i.ID,
+		&i.EmployeeNumber,
+		&i.CompanyID,
+		&i.Nik,
+		&i.AddressIDCard,
+		&i.AddressResidential,
+	)
+	return i, err
+}
+
 const getEmployeeState = `-- name: GetEmployeeState :one
 
 SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = $1
@@ -1204,24 +1232,54 @@ UPDATE employees SET
     gender = CASE WHEN $7::boolean THEN $8::gender ELSE gender END,
     phone = CASE WHEN $9::boolean THEN $10::text ELSE phone END,
     personal_email = CASE WHEN $11::boolean THEN $12::text ELSE personal_email END,
+    birth_place = CASE WHEN $13::boolean THEN $14::text ELSE birth_place END,
+    religion = CASE WHEN $15::boolean THEN $16::religion ELSE religion END,
+    marital_status = CASE WHEN $17::boolean THEN $18::marital_status ELSE marital_status END,
+    blood_type = CASE WHEN $19::boolean THEN $20::blood_type ELSE blood_type END,
+    grade = CASE WHEN $21::boolean THEN $22::text ELSE grade END,
+    employee_class = CASE WHEN $23::boolean THEN $24::text ELSE employee_class END,
+    job_level = CASE WHEN $25::boolean THEN $26::text ELSE job_level END,
+    nik = CASE WHEN $27::boolean THEN $28::text ELSE nik END,
+    address_id_card = CASE WHEN $29::boolean THEN $30::text ELSE address_id_card END,
+    address_residential = CASE WHEN $31::boolean THEN $32::text ELSE address_residential END,
     updated_at = now()
-WHERE id = $13
+WHERE id = $33
 `
 
 type UpdateEmployeePersonalParams struct {
-	SetFullName      bool
-	FullName         string
-	SetPreferredName bool
-	PreferredName    pgtype.Text
-	SetBirthDate     bool
-	BirthDate        pgtype.Date
-	SetGender        bool
-	Gender           NullGender
-	SetPhone         bool
-	Phone            pgtype.Text
-	SetPersonalEmail bool
-	PersonalEmail    pgtype.Text
-	ID               string
+	SetFullName           bool
+	FullName              string
+	SetPreferredName      bool
+	PreferredName         pgtype.Text
+	SetBirthDate          bool
+	BirthDate             pgtype.Date
+	SetGender             bool
+	Gender                NullGender
+	SetPhone              bool
+	Phone                 pgtype.Text
+	SetPersonalEmail      bool
+	PersonalEmail         pgtype.Text
+	SetBirthPlace         bool
+	BirthPlace            pgtype.Text
+	SetReligion           bool
+	Religion              NullReligion
+	SetMaritalStatus      bool
+	MaritalStatus         NullMaritalStatus
+	SetBloodType          bool
+	BloodType             NullBloodType
+	SetGrade              bool
+	Grade                 pgtype.Text
+	SetEmployeeClass      bool
+	EmployeeClass         pgtype.Text
+	SetJobLevel           bool
+	JobLevel              pgtype.Text
+	SetNik                bool
+	Nik                   pgtype.Text
+	SetAddressIDCard      bool
+	AddressIDCard         pgtype.Text
+	SetAddressResidential bool
+	AddressResidential    pgtype.Text
+	ID                    string
 }
 
 // One statement for the six personal fields: a set_* flag keeps the stored value when it is false.
@@ -1239,6 +1297,26 @@ func (q *Queries) UpdateEmployeePersonal(ctx context.Context, arg UpdateEmployee
 		arg.Phone,
 		arg.SetPersonalEmail,
 		arg.PersonalEmail,
+		arg.SetBirthPlace,
+		arg.BirthPlace,
+		arg.SetReligion,
+		arg.Religion,
+		arg.SetMaritalStatus,
+		arg.MaritalStatus,
+		arg.SetBloodType,
+		arg.BloodType,
+		arg.SetGrade,
+		arg.Grade,
+		arg.SetEmployeeClass,
+		arg.EmployeeClass,
+		arg.SetJobLevel,
+		arg.JobLevel,
+		arg.SetNik,
+		arg.Nik,
+		arg.SetAddressIDCard,
+		arg.AddressIDCard,
+		arg.SetAddressResidential,
+		arg.AddressResidential,
 		arg.ID,
 	)
 	return err

@@ -48,4 +48,8 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	}
 	route("POST "+basePath+"/employees/{id}/status", h.changeStatus, noActAs(statusChange),
 		middleware.BodyLimit(editBodyLimit, "Employee status body exceeds 64 KiB"))
+	// The reveal needs its own key (BR44). The email set refuses act-as and needs employee:manage (BR56).
+	route("GET "+basePath+"/employees/{id}/sensitive", h.getSensitive, middleware.RequirePerm(rbac.EmployeeSensitiveRead))
+	route("POST "+basePath+"/employees/{id}/account/email", h.setAccountEmail, noActAs(manage),
+		middleware.BodyLimit(editBodyLimit, "Account email body exceeds 64 KiB"))
 }

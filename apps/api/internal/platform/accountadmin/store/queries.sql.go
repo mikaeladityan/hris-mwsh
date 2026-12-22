@@ -309,6 +309,25 @@ func (q *Queries) RevokeRefreshTokens(ctx context.Context, accountID string) err
 	return err
 }
 
+const setPlaceholderAccountEmail = `-- name: SetPlaceholderAccountEmail :execrows
+UPDATE accounts SET email = $1::text, updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $2::text AND email ~ '@no-email\.invalid$'
+`
+
+type SetPlaceholderAccountEmailParams struct {
+	Email string
+	ID    string
+}
+
+// BR56 (D12): the email changes only while it is still the placeholder, so a parallel call or a real email gives 0 rows.
+func (q *Queries) SetPlaceholderAccountEmail(ctx context.Context, arg SetPlaceholderAccountEmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPlaceholderAccountEmail, arg.Email, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const stampAccountRevocation = `-- name: StampAccountRevocation :execrows
 UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = $1::text
 `

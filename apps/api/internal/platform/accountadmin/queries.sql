@@ -51,6 +51,11 @@ RETURNING id;
 -- name: UpdateAccountStatus :execrows
 UPDATE accounts SET status = sqlc.arg(status)::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
 
+-- name: SetPlaceholderAccountEmail :execrows
+-- BR56 (D12): the email changes only while it is still the placeholder, so a parallel call or a real email gives 0 rows.
+UPDATE accounts SET email = sqlc.arg(email)::text, updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = sqlc.arg(id)::text AND email ~ '@no-email\.invalid$';
+
 -- name: RevokeRefreshTokens :exec
 UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = sqlc.arg(account_id)::text AND revoked_at IS NULL;
 

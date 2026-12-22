@@ -89,7 +89,6 @@ func TestE_AC6_ABodyWithACompanyOrAFieldOfTheRecordAnswers422AndTheCompanyStays(
 		`{"employee_number":"MDL-1"}`,
 		`{"join_date":"2020-01-01"}`,
 		`{"status":"ACTIVE"}`,
-		`{"nik":"3201010101010001"}`,
 		`{"bank_account":"1234567"}`,
 		`{"full_name":"Ok","id":"x"}`,
 		`{}`,
