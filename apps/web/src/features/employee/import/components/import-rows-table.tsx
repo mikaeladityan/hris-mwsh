@@ -96,7 +96,9 @@ export function ImportRowsTable({ batch }: { batch: ResponseEmployeeImportBatchD
     const [state, setState] = useState<ImportRowFilter>("all");
     const [page, setPage] = useState(1);
     const params = useMemo(() => ({ state, page, take: EMPLOYEE_IMPORT_TAKE }), [state, page]);
-    const { data, isLoading, isError, refetch } = useImportRows(batch.id, params, false);
+    // While a worker moves the batch the rows must not stay cached (BR40).
+    const publishing = batch.status === "APPROVED" || batch.status === "PUBLISHING";
+    const { data, isLoading, isError, refetch } = useImportRows(batch.id, params, publishing);
     const counts = TAB_COUNTS(batch);
     const items = data?.items ?? [];
 

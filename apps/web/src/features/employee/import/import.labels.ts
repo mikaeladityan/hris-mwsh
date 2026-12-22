@@ -171,6 +171,25 @@ export const IMPORT_SOURCE_LABELS: Readonly<Record<NonNullable<ResponseEmployeeI
     TALENTA: "Ekspor Talenta",
 };
 
+type ImportFailureCode = NonNullable<ResponseEmployeeImportBatchDTO["failed_code"]>;
+
+/** One fixed Indonesian message per `failed_code` of a FAILED batch (`employee/ui.md` → Failure reason messages). Never a cell value. */
+export const IMPORT_FAILURE_MESSAGES: Readonly<Record<ImportFailureCode, string>> = {
+    ROW_INVALID: "Data baris tidak lagi memenuhi aturan: kolom wajib, format, atau data master.",
+    EMAIL_TAKEN: "Email login baris ini sudah dipakai akun lain.",
+    LOCATION_INVALID: "Lokasi baris ini tidak lagi valid untuk perusahaannya.",
+    JABATAN_NOT_ASSIGNABLE: "Jabatan untuk divisi dan posisi baris ini tidak ada atau tidak dapat diberikan oleh pengunggah.",
+    UPLOADER_UNAVAILABLE: "Akun pengunggah tidak ada atau tidak lagi punya izin impor.",
+    SCOPE_LOST: "Pengunggah tidak lagi punya akses ke salah satu perusahaan dalam batch ini.",
+    CONTENT_CHANGED: "Isi baris berubah setelah disetujui.",
+    ROW_LIMIT: "Jumlah baris melebihi batas yang berlaku saat ini.",
+    TIMEOUT: "Proses terlalu lama dan dihentikan. Unggah ulang file dengan baris lebih sedikit.",
+    LOCK_TIMEOUT: "Sistem sedang sibuk dan proses dihentikan. Unggah ulang file nanti.",
+    INTERNAL: "Terjadi kesalahan sistem. Hubungi administrator.",
+    NUMBER_TAKEN: "Nomor karyawan dari file ini sudah dipakai karyawan lain.",
+    JABATAN_CREATE_FORBIDDEN: "Pengunggah tidak lagi punya izin membuat posisi atau jabatan.",
+};
+
 export const IMPORT_NEW_POSITION_NOTE = "Posisi yang belum ada akan dibuat di divisi yang sudah ada.";
 
 /** The two Talenta parameters (`ui.md` → Parameters of a Talenta file). */
