@@ -15,6 +15,11 @@ ResponseActivityLog:
       $ref: "#/LogActivity"
     description:
       type: string
+    company_code:
+      type: [string, "null"]
+      description: >-
+        The code of the company of the action. Null for an untagged row (a login, an old row, a global
+        change) and for a row whose company no longer exists.
     created_at:
       type: string
       format: date-time
