@@ -1,8 +1,8 @@
 # Privacy notice — UI
 
-Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/privacy-notice/`. Routes: `apps/web/src/app/(application)/privacy-notice/` and `apps/web/src/app/(application)/me/privacy-notice`.
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/privacy-notice/`. Routes: `apps/web/src/app/(application)/privacy-notice/` (backoffice) and the employee page `Pemberitahuan Privasi` in the employee shell route group of the schedule pipeline (URL `/me/privacy-notice`; the shell pipeline fixes the group name and the URL prefix).
 Every item is `planned`. Rules: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md).
-All screens are in the backoffice shell (ADR 0037). The employee shell does not exist yet, so the employee page lives under the existing `/me` group. QA report: `docs/qa/<YYYY-MM-DD>-privacy-notice.md`.
+The HR and reviewer screens are in the backoffice shell. The employee page `Pemberitahuan Privasi` is in the employee shell and is mobile only (user decision 2026-12-23): one column, no desktop layout, designed for phones. The schedule pipeline owns the employee shell (ADR 0037 amendment, layout, landing rule, web app manifest). **FE dependency:** the frontend task of the employee page depends on the employee shell being on `staging`; the plan states it. The API does not change. QA report: `docs/qa/<YYYY-MM-DD>-privacy-notice.md`.
 
 ## Screen design decisions
 
@@ -11,7 +11,7 @@ All screens are in the backoffice shell (ADR 0037). The employee shell does not 
 | Aviso Privasi `/privacy-notice` | HR and reviewers find a version and its status; weekly | List report, paged, page size 20 (user, design round 1) with tabs Semua and Menunggu Saya | – | + Buat Versi | DS-F02 |
 | Versi baru `/privacy-notice/new` | HR writes a new draft; a few times a year | Object page, create mode | Page: title, long body, audience; too large for a panel | Simpan (footer) | DS-F03, DS-F04 |
 | Detail versi `/privacy-notice/$id` | HR edits a draft and submits it; a reviewer reads and decides; anyone reads the history and the acknowledgement count | Object page. Draft: edit mode. Other statuses: display with a decision footer | Page | Ajukan (draft); Setujui (reviewer) | DS-F03, DS-B03 |
-| Notis saya `/me/privacy-notice` | An employee reads the required version and acknowledges it; once per material version | Object page (display) with one action | – | Saya Sudah Membaca dan Memahami | DS-F03 |
+| Pemberitahuan Privasi `/me/privacy-notice` (employee shell, mobile only) | An employee reads the required version on a phone and acknowledges it; once per material version | Single-column page, display, one action; the primary button sits in a sticky bottom bar; no table, no side panel | – | Saya Sudah Membaca dan Memahami | DS-F03 (mobile) |
 | Shell banner | An employee who must acknowledge sees a banner in the shell | `Alert` at the top of the content area, with a link | – | – | DS-M01 |
 | Change categories (Data Master) | A master data administrator keeps the list `privacy_change_category`; rarely | The existing master-data list with a new `$list` value (Settings delta) | The existing side panel | + Tambah | DS-F02 |
 
@@ -41,7 +41,7 @@ flowchart LR
   me -->|"Acknowledge"| done["Success state"]
 ```
 
-Entry points. HR: the sidebar item "Aviso Privasi". A reviewer: the notification of a version in review opens `/privacy-notice/$id`. An employee: the publish notification or the shell banner opens `/me/privacy-notice`.
+Entry points. HR: the sidebar item "Aviso Privasi". A reviewer: the notification of a version in review opens `/privacy-notice/$id`. An employee: the publish notification or the banner of the employee shell opens `/me/privacy-notice`. Navigation entry: the item "Pemberitahuan Privasi" in the bottom navigation or the menu of the employee shell (the shell pipeline owns the navigation; the employee pages are Jadwal Saya, Pengumuman Saya, Pemberitahuan Privasi, and Profil Saya).
 
 ## Screens
 
@@ -131,13 +131,14 @@ Tolak | Setujui @primary
 
 ### Page `/me/privacy-notice`
 
-Floorplan: object page, display. One action. No sidebar permission gate: any active account may open it (the server answers by the employee of the account).
+Floorplan: employee shell, mobile only, one column, no desktop layout. The text scrolls; the primary button sits in a sticky bottom bar above the bottom navigation. One action. No permission gate: any active account may open it (the server answers by the employee of the account).
 
 ```wireframe
-Sidebar @sidebar | Aviso Privasi | Versi 4
-Berlaku sejak | Perlu pengakuan
-Isi (teks biasa)
-Saya Sudah Membaca dan Memahami @primary
+Header | Pemberitahuan Privasi
+Versi 4 | Berlaku sejak <tanggal> @muted
+Isi (teks biasa, satu kolom, gulir)
+Bottom bar: Saya Sudah Membaca dan Memahami @primary
+Bottom navigation @muted
 ```
 
 | Element | Data shown or sent | Action → endpoint | Permission | AC |
@@ -147,9 +148,9 @@ Saya Sudah Membaca dan Memahami @primary
 
 States: an account with no employee (`applicable` false) sees "Akun ini tidak terhubung ke karyawan." and no button. An employee with nothing required sees "Tidak ada aviso baru yang perlu Anda baca." and, when a version is published, its text in read-only form. A compliant employee (`required` true and `compliant` true, or an acknowledgement of the current version) sees the page title, "Aviso versi <nomor> sudah Anda akui pada <tanggal>.", the read-only text, and no button. An employee inside the grace period is compliant (BR11), so the page shows no button and no banner: it shows the read-only text and an `Alert` "Aviso versi <nomor> mulai wajib diakui pada <tanggal>." The date is the published date plus D days. When that date comes, `compliant` turns false and the button shows. After success the page shows "Terima kasih. Pengakuan Anda tercatat pada <tanggal>." with no button.
 
-### Shell banner
+### Employee shell banner
 
-An `Alert` at the top of the backoffice content shows "Ada aviso privasi baru yang perlu Anda baca." with a link "Baca Sekarang" to `/me/privacy-notice`. It shows when `GET /api/app/me/privacy-notice` answers `required` true and `compliant` false. A dismiss action does not exist: the banner stays until the employee acknowledges.
+The acknowledgement is a banner in the employee shell, not a blocking screen. Reason: the emergency attendance path must stay reachable (README Problem and impact), and the module only reports the status; attendance enforces it (BR15). An `Alert` at the top of the content of every employee page shows "Ada aviso privasi baru yang perlu Anda baca." with a link "Baca Sekarang" to `/me/privacy-notice`. It shows when `GET /api/app/me/privacy-notice` answers `required` true and `compliant` false. A dismiss action does not exist: the banner stays until the employee acknowledges. The banner is the one-line form; its link opens the full page. A backoffice user who is also an employee sees the page in the employee shell through the link or the shell switch that the shell pipeline defines.
 
 ## Permission matrix
 

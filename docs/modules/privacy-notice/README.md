@@ -259,6 +259,7 @@ Round 1 was answered by the user on 2026-12-22: option 1 for Q2, Q4, and Q5. Rou
 ### Design session 2026-12-22
 
 - Design round 1 (user, 2026-12-22, option 1 for all four): list modes are paged (version list 20); the acknowledgement lives at `/me/privacy-notice` with its logic in `platform/privacynotice`, S01 unchanged. This closes Decision A5: routes `GET /api/app/me/privacy-notice` and `POST /api/app/me/privacy-notice/acknowledgements` sit in `modules/me`.
+- User decision 2026-12-23 (mobile scope): every employee-facing page is in the employee shell and is mobile only. The acknowledgement page `Pemberitahuan Privasi` (`/me/privacy-notice`) moves there: one column, no desktop layout. The schedule pipeline owns the shell (ADR 0037 amendment, layout, landing rule, web app manifest); the frontend task of this page depends on the shell being on `staging`. The API and the BR/AC rows do not change.
 - ARC decisions (ADR 0038): step instances stay in `privacy_notice_steps`; the shared package is `platform/approval`; the readers are `platform/privacynotice` and `platform/calendar`.
 - Design decision: `version_no` is assigned at the first submit by a counter row. A draft shows "Draf". Reason: BR1 says the number grows by one, and a deleted draft must leave no gap. A never-submitted draft can be deleted. No BR or AC changes.
 - Design decision: the approve and reject routes use `RequireAnyPerm(review:security, review:legal, approve)` and the service checks the key of the current step. The author gets 403 `SELF_APPROVAL` (AC4).
