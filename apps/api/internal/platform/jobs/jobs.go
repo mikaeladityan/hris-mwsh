@@ -30,6 +30,8 @@ const (
 	KindSettingsExpireChanges = "settings_expire_changes"
 	// KindEmployeeStart moves the PRE_ONBOARDING employees whose join date came to ACTIVE (employee BR5, BR12).
 	KindEmployeeStart = "employee_start"
+	// KindEmployeePasswordDeadline disables the accounts that kept the default password past the deadline (employee BR37, BR38).
+	KindEmployeePasswordDeadline = "employee_password_deadline"
 	// KindEmployeeImportPublish creates the employees of one approved import batch in one transaction (employee BR32).
 	KindEmployeeImportPublish = "employee_import_publish"
 	// KindEmployeeImportCleanup expires the idle import batches and deletes the stale credential files (employee BR36, BR55).

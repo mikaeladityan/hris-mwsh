@@ -984,6 +984,59 @@ func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfilePa
 	return err
 }
 
+const listAccountsPastDeadline = `-- name: ListAccountsPastDeadline :many
+
+SELECT a.id AS account_id, e.id AS employee_id, e.employee_number, e.company_id
+FROM accounts a
+JOIN employees e ON e.account_id = a.id
+WHERE a.status = 'ACTIVE' AND a.must_change_password AND a.default_password_since <= $1::timestamptz
+  AND a.id > $2::text
+ORDER BY a.id
+LIMIT $3
+`
+
+type ListAccountsPastDeadlineParams struct {
+	Cutoff   pgtype.Timestamptz
+	AfterID  string
+	RowLimit int32
+}
+
+type ListAccountsPastDeadlineRow struct {
+	AccountID      string
+	EmployeeID     string
+	EmployeeNumber string
+	CompanyID      string
+}
+
+// ── the password deadline job (flow.md → Password deadline; plan T20; BR37, BR38) ───────────────────
+// The accounts that the daily deadline job looks at: ACTIVE with the flag and a period that began at or before the
+// cutoff (now minus the deadline days). A SUSPENDED account (resign, state change, or already locked) never matches.
+// Keyset order by account id, so a row that fails or is skipped is not read again in the same run.
+func (q *Queries) ListAccountsPastDeadline(ctx context.Context, arg ListAccountsPastDeadlineParams) ([]ListAccountsPastDeadlineRow, error) {
+	rows, err := q.db.Query(ctx, listAccountsPastDeadline, arg.Cutoff, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAccountsPastDeadlineRow{}
+	for rows.Next() {
+		var i ListAccountsPastDeadlineRow
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.EmployeeID,
+			&i.EmployeeNumber,
+			&i.CompanyID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBatchesToExpire = `-- name: ListBatchesToExpire :many
 SELECT id FROM employee_import_batches
 WHERE status IN ('STAGED', 'SUBMITTED')
@@ -1104,6 +1157,46 @@ type ListDueStartsParams struct {
 // Keyset order by id, so a row that stays (a failed required-field check) is not read again in the same run.
 func (q *Queries) ListDueStarts(ctx context.Context, arg ListDueStartsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, listDueStarts, arg.Today, arg.AfterID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeManageHolders = `-- name: ListEmployeeManageHolders :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR $1::text = ANY(r.permissions))
+  AND (p.is_system OR $2::text = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = $3::text))
+ORDER BY a.id ASC
+`
+
+type ListEmployeeManageHoldersParams struct {
+	Permission string
+	AllKey     string
+	CompanyID  string
+}
+
+// The active accounts that hold `employee:manage` and have the company in scope (BR38): the access list names it, or
+// the role holds `company:access:all`. A system position holds every key.
+func (q *Queries) ListEmployeeManageHolders(ctx context.Context, arg ListEmployeeManageHoldersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listEmployeeManageHolders, arg.Permission, arg.AllKey, arg.CompanyID)
 	if err != nil {
 		return nil, err
 	}

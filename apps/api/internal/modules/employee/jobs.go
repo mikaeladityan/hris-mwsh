@@ -92,6 +92,14 @@ func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, er
 	if err := river.AddWorkerSafely(workers, NewImportCleanupWorker(svc)); err != nil {
 		return nil, fmt.Errorf("employee: register import cleanup worker: %w", err)
 	}
+	if err := river.AddWorkerSafely(workers, NewPasswordDeadlineWorker(svc)); err != nil {
+		return nil, fmt.Errorf("employee: register password deadline worker: %w", err)
+	}
+	deadline := river.NewPeriodicJob(
+		PasswordDeadlineSchedule(),
+		func() (river.JobArgs, *river.InsertOpts) { return PasswordDeadlineArgs{}, nil },
+		&river.PeriodicJobOpts{ID: passwordDeadlineJobID},
+	)
 	job := river.NewPeriodicJob(
 		StartSchedule(),
 		func() (river.JobArgs, *river.InsertOpts) { return StartArgs{}, nil },
@@ -102,5 +110,5 @@ func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, er
 		func() (river.JobArgs, *river.InsertOpts) { return ImportCleanupArgs{}, nil },
 		&river.PeriodicJobOpts{ID: importCleanupJobID},
 	)
-	return []*river.PeriodicJob{job, cleanup}, nil
+	return []*river.PeriodicJob{job, cleanup, deadline}, nil
 }

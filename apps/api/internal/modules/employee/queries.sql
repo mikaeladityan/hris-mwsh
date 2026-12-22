@@ -251,6 +251,33 @@ WHERE status = 'PRE_ONBOARDING' AND join_date <= @today::date AND id > @after_id
 ORDER BY id
 LIMIT @row_limit;
 
+-- ── the password deadline job (flow.md → Password deadline; plan T20; BR37, BR38) ───────────────────
+
+-- name: ListAccountsPastDeadline :many
+-- The accounts that the daily deadline job looks at: ACTIVE with the flag and a period that began at or before the
+-- cutoff (now minus the deadline days). A SUSPENDED account (resign, state change, or already locked) never matches.
+-- Keyset order by account id, so a row that fails or is skipped is not read again in the same run.
+SELECT a.id AS account_id, e.id AS employee_id, e.employee_number, e.company_id
+FROM accounts a
+JOIN employees e ON e.account_id = a.id
+WHERE a.status = 'ACTIVE' AND a.must_change_password AND a.default_password_since <= @cutoff::timestamptz
+  AND a.id > @after_id::text
+ORDER BY a.id
+LIMIT @row_limit;
+
+-- name: ListEmployeeManageHolders :many
+-- The active accounts that hold `employee:manage` and have the company in scope (BR38): the access list names it, or
+-- the role holds `company:access:all`. A system position holds every key.
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR @permission::text = ANY(r.permissions))
+  AND (p.is_system OR @all_key::text = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = @company_id::text))
+ORDER BY a.id ASC;
+
 -- ── import: the publish worker (flow.md → Import batch; plan T9) ─────────────────────────────────────
 
 -- name: SetImportTimeouts :exec

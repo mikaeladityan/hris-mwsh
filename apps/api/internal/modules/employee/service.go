@@ -19,6 +19,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/hrsettings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
@@ -49,6 +50,15 @@ type Service struct {
 	// importJobs is the River client that inserts the publish job of an approved batch (BR32). It is nil in a
 	// process that approves nothing; the approve then refuses, so no batch is APPROVED without its job (J02).
 	importJobs *river.Client[pgx.Tx]
+	// pusher adds a push fan-out job to the notification of the password deadline job (BR38). A nil pusher writes
+	// the notification rows only.
+	pusher *notify.Pusher
+}
+
+// WithPusher sets the pusher of the deadline job notification (BR34). A nil pusher is valid. It returns the service.
+func (s *Service) WithPusher(p *notify.Pusher) *Service {
+	s.pusher = p
+	return s
 }
 
 // newServiceFromDeps builds the Service of the API and of the worker, with the credential key of the configuration.
@@ -58,6 +68,7 @@ func newServiceFromDeps(d deps.Deps) *Service {
 	svc := NewService(d.Pool, d.Logger, d.Now, d.Config.BusinessTimeZone, d.Config.NewAccountDefaultPassword,
 		hrsettings.NewPolicy(settings.NewReader()))
 	svc.SetImportJobs(d.Jobs)
+	svc.WithPusher(d.Pusher)
 	if d.Config.ImportCredentialKeyEnabled() {
 		if key, err := d.Config.ImportCredentialKeyBytes(); err == nil {
 			svc.SetImportCredentialKey(key)
