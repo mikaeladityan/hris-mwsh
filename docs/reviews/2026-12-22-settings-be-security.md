@@ -1,80 +1,167 @@
-# Security review: settings pending changes and workflows (be-settings, T14)
+# Security review: settings backend, T8 to T17 (be-settings, T18)
 
-Branch: `feature/settings-be`. Reviewed diff: `git diff a598563..fbdea14` (commit fbdea14).
+Branch: `feature/settings-be`. Reviewed diff: `git diff d6d69ec..HEAD -- apps/api scripts` (HEAD ac5e209).
 Reviewer: claude:sonnet-5-5 (Orca worker, BE position), skill `backend-security-review`.
 
-Scope: apps/api/internal/modules/settings, apps/api/internal/platform/config
+Scope: apps/api/internal/modules/settings, apps/api/internal/modules/rbac, apps/api/internal/platform/rbac, apps/api/internal/platform/settings, apps/api/internal/platform/db, apps/api/internal/platform/notify, apps/api/internal/platform/config, apps/api/internal/platform/jobs, apps/api/internal/app, apps/api/internal/archtest, apps/api/cmd
 
 Skill: backend-security-review
 
+Section result: T14 first version (commit fbdea14) covered the pending change, workflow version, and approval limiter routes. This version replaces it and covers the whole diff of T8 to T17. The T14 findings stay valid: none.
+
 ## Routes reviewed
 
-Routes added in T14 (9), all in `apps/api/internal/modules/settings/routes.go`:
+All routes of `apps/api/internal/modules/settings/routes.go` (31) and the three company routes of the rbac module. Chain column: A = `Guard.Authenticate`, R = `Guard.RequireActive`, P = `RequirePerm`, V = `d.Validate`. S02 column: the activity log of the mutating handler.
 
-- `GET /changes`, `GET /changes/{changeId}`: read permission. The service filters by company scope and by the caller's role in the change (S05).
-- `POST /changes/{changeId}/approve`: approve permission, `ForbidActAs`, rate limiter `settings-approve` (BR37, BR25).
-- `POST /changes/{changeId}/reject`: approve permission, `ForbidActAs`.
-- `GET /workflows`, `GET /workflows/{key}`, `GET /workflows/{key}/versions`, `GET /workflows/{key}/versions/{versionId}`: read permission.
-- `POST /workflows/{key}/versions`: manage permission, `ForbidActAs`.
+| Route | Chain | Key | S02 |
+| --- | --- | --- | --- |
+| GET /parameters | A R P V | `settings:read` | n/a (read) |
+| GET /parameters/{key} | A R P V | `settings:read` | n/a |
+| GET /parameters/{key}/versions | A R P V | `settings:read` | n/a |
+| GET /parameters/{key}/impact | A R P V | `settings:manage` | n/a |
+| POST /parameters/{key}/versions | A R P V | `settings:manage` | `service_version.go:639`; sensitive: `service_change.go:289` |
+| PUT /parameters/{key}/versions/{versionId} | A R P V | `settings:manage` | `service_version.go:755`; sensitive: `service_change.go:289` |
+| POST /parameters/{key}/versions/{versionId}/cancel | A R P V | `settings:manage` | `service_version.go:836`; sensitive: `service_change.go:289` |
+| GET /history | A R P V | `settings:read` | n/a |
+| GET /scope-targets | A R P V | `settings:read` | n/a |
+| GET /changes, GET /changes/{changeId} | A R P V | `settings:read` | n/a |
+| POST /changes/{changeId}/approve | A R P ForbidActAs RateLimit V | `settings:approve` | `service_change.go:849` |
+| POST /changes/{changeId}/reject | A R P ForbidActAs V | `settings:approve` | `service_change.go:849` |
+| GET /workflows, /workflows/{key}, /workflows/{key}/versions, /workflows/{key}/versions/{versionId} | A R P V | `settings:read` | n/a |
+| POST /workflows/{key}/versions | A R P ForbidActAs V | `settings:manage` | `service_change.go:289` (shared `submit`) |
+| GET /templates, /templates/{key}, /templates/{key}/versions | A R P V | `settings:read` | n/a |
+| POST /templates/{key}/versions | A R P ForbidActAs V | `settings:manage` | `service_change.go:289` (shared `submit`) |
+| GET /companies, /locations, /reference-lists/{kind}/items | A R P V | `master-data:manage` | n/a |
+| POST, PATCH, DELETE /companies, /companies/{id} | A R P V | `master-data:manage` (create and delete also need `company:access:all` in the service) | `service_masterdata.go:175, 221, 253` |
+| POST, PATCH, DELETE /locations, /locations/{id} | A R P V | `master-data:manage` | `service_masterdata.go:387, 449, 479` |
+| POST, PATCH, DELETE /reference-lists/{kind}/items, /items/{id} | A R P V | `master-data:manage` | `service_masterdata.go:591, 644, 669` |
+| GET /lookups/companies | A R V (no P) | none, BSEC001 named exception (ADR 0036 decision 8) | n/a (read) |
+| GET /lookups/locations | A R V (no P) | none, same exception | n/a (read) |
+| GET /lookups/reference-lists/{kind} | A R V (no P) | none, same exception | n/a (read) |
+| GET /api/app/rbac/accounts/{id}/companies | A R P V | `system:account:assign` | n/a (read) |
+| PUT /api/app/rbac/accounts/{id}/companies | A R P BodyLimit V | `system:account:assign` | `handler_account.go` (`logActivity`, skipped on replay) |
 
-Changed routes: the sensitive create, correct and cancel of a parameter version now answer 202 with a pending change. Their chains are unchanged.
+For task T29 (S01 rule text and the BSEC001 exception), the three lookup routes with no `RequirePerm` are:
 
-Every route chains Authenticate, RequireActive, RequirePerm and Validate (S01). The route table test checks 401 and 403 for each new route.
+- `GET /api/app/settings/lookups/companies`
+- `GET /api/app/settings/lookups/locations`
+- `GET /api/app/settings/lookups/reference-lists/{kind}`
 
-## Change summary
+Each is registered directly in `routes.go:115-120` with a full literal pattern. No helper hides the missing permission.
 
-- A sensitive parameter write saves a pending change, not a version (BR14). A maker cannot decide the own change (403). A change that has a pending change blocks a second one (409).
-- Approve needs a password re-check with argon2. Wrong password answers 401. The password is excluded from the idempotency request hash and is never logged or stored.
-- Lock order (D14): the idempotency lock (7_303_001), then the target lock (7_303_002 for a parameter, 7_303_003 for a workflow), then the change row through one conditional `UPDATE`. Reject takes no target lock.
-- Approve and reject end in one decision. A parallel pair gets one 200 and one 409 (AC24).
-- BR18: a change whose start date has begun expires. The expiry commits, and the call answers 409.
-- A sensitive write during act-as answers 403 `ACT_AS_BLOCKED` in the service (BR37).
-- The approval limiter reads `SETTINGS_APPROVE_RATE_MAX` and `SETTINGS_APPROVE_RATE_WINDOW_SEC` and refuses a value below 1.
+The catalog (`/parameters`) and the history have no write route. A write method on those paths gets 405 from the router (BR2, BR20).
+
+## Orchestrator items
+
+Each item: verdict, evidence, and a proposal when a change helps.
+
+- **BE-1 (two lock namespaces on `settings_requests`): rejected as a security finding. One 🟢 nit.**
+  Evidence: the table key is `(account_id, idempotency_key)` (`migrations/00003_settings.sql:434`). Settings locks 7_303_001 (`idempotency.go:17`) and rbac locks 7_304_001 (`service_account_companies.go:22`). Both read the row by account and key.
+  - Sequential reuse of one key across the two modules: the second request finds the row. The hashes differ (`operation` prefix in settings, `account.companies.replace:` in rbac), so it answers 409 `IDEMPOTENCY_KEY_REUSED`. No bypass.
+  - Parallel reuse by the same account of one key on a settings route and on the rbac PUT: the two locks do not exclude each other. Both read no row. The second insert hits the primary key. The error is not mapped (`wrap` in rbac and `begin`/`finish` in settings pass it up), so the client gets 500 and the transaction rolls back. There is no double effect.
+  - Scope: the key is per account, so another account cannot collide.
+  - Proposal: map `23505` on `settings_requests_pkey` to 409 in both `finish` and `InsertCompanyAccessRequest`, or use one shared namespace. Low value: the case needs a client that reuses one key on two endpoints at the same time.
+
+- **BE-2 (cancel restores the previous end date): rejected. No finding.**
+  Evidence: `FindPreviousVersion` selects the live version whose `effective_to` equals the start of the current version (`queries.sql:418-424`), so the link is exact, not a guess. `insertVersion` closes the open version with `effective_to = from` (`service_version.go:426`), and `correctVersion` moves `previous.effective_to` with `from` in both directions (`service_version.go:479-495`). After any number of corrections the equality `previous.effective_to = current.effective_from` still holds. A cancelled row is excluded by `cancelled_at IS NULL`. Cancel gives the previous version the end date of the cancelled one (`service_version.go:537-541`), so an open end is open again and a later version stays adjacent. A gap or an overlap is refused by the exclusion constraint (`mapVersionWrite`). The cancel runs under the scope lock (D14).
+
+- **BE-3 (soft-deleted division in the reader): rejected. No finding.**
+  Evidence: `scopeKeys` adds no level for a deleted division and goes on to its parent (`platform/settings/reader.go:183-205`). Test `TestResolveSkipsADeletedDivisionAndContinuesUp` (`reader_test.go:255`). A trigger raises the revision when `deleted_at` or `parent_id` changes (`migrations/00003_settings.sql:483-489`), so the cache is not stale.
+
+- **BE-4 (404 equal for a missing and an out-of-scope company): confirmed. No enumeration.**
+  Evidence: company reads and writes use one scope-filtered query (`GetCompany`, `UpdateCompany` with `scope_all` and `company_ids`) and answer `notFound("Perusahaan tidak ditemukan")` when no row matches (`service_masterdata.go:214, 238, 251, 362`, `service_workflow.go:112`). The same applies in rbac: the scope check runs before the 422 check (`service_account_companies.go:165-171`), so an actor with a limited scope gets 404 for an unknown and for an out-of-scope company alike. An actor with the all scope sees every company, so nothing hides.
+  - Difference from the orchestrator text: the code message is `Perusahaan tidak ditemukan`, not `Perusahaan tidak ditemukan atau di luar akses Anda.` The message is the same for both cases, so there is no security effect. If `api.md` or `ui.md` quotes the longer text, one side needs a change (documentation task, not a finding).
+
+- **BE-5 (lookup routes without `RequirePerm`): confirmed. Reference data only.**
+  Evidence: the chain is Authenticate, RequireActive, Validate (`routes.go:115-120`). Each response item has four fields only: `id`, `code`, `name`, `active` (`service_lookup.go:44, 75, 98`). The queries return active rows only. Company and location queries filter by the company scope of the actor (`queries.sql:189-230`, `scope_all OR id = ANY(company_ids)`), including the count query, so the total leaks nothing. A `company_id` filter outside the scope returns an empty list with 200, the same as a company with no location. The reference list is global by design (BR32). An unknown `kind` answers 404. The page size has a window check (`handler.go:42`) and `LIMIT` in every query.
+
+- **BE-6 (password step-up): confirmed, with a correction of the premise.**
+  The password check is on **approve**, not on the sensitive create, correct or cancel (BR16, AC22). The maker's three writes use `idempotency_key` and the act-as block, with no password. This follows BR14 and BR16.
+  Evidence for approve (`service_change.go:730, 914-929`): `auth.VerifyPassword` (argon2id) against the hash read from the database; a wrong password answers 401 `Kata sandi salah`; an empty password answers 422. The password is not in the request hash (`newRequest` gets the note only, line 699), not in the payload, and not in any activity or notification text (descriptions at `service_change.go:289, 849` carry the target key only; the error bodies carry fixed texts). A replay takes the `peek` path before the password check (`service_change.go:706`), so a replay returns the first answer and writes no second row. The limiter: see BE-7. The password check runs before the transaction, so no lock waits on argon2.
+
+- **BE-7 (approval limiter): confirmed. No bypass.**
+  Evidence: `config.go` default 10 per 300 s, and `Load` fails when a value is below 1 (`config_test.go`). `approveLimiter` falls back to the same defaults when the config is zero (`routes.go:26-33`). The limiter is on when `Env != "test"`, with `EnableBlocking: false` (a sliding window that refuses the call with 429). The identity is the account of a valid access token (`limits.go:97-104`), else the IP. The route refuses act-as before the limiter (`ForbidActAs`, `routes.go:77`) and again in the service (`service_change.go:688`), so an act-as session cannot use the target's account to start or decide an approval (BR37, AC50). The limiter runs after `RequirePerm`, so a 403 does not use the budget.
+  - Note: `Env = test` turns every limiter off. Use that value on a test host only. This is the same rule as the existing limiters.
+
+- **BE-8 (template bodies): confirmed. Plain text, JSON only.**
+  Evidence: `WriteSuccess` and the error writer set `Content-Type: application/json; charset=utf-8` (`platform/httpx/errors.go:133, 138`, `response.go`). No handler renders HTML. The service parses only `{name}` placeholders and stores the rest verbatim (`service_template.go:25-48`). Unknown placeholders answer 422. The body is stored as a bound parameter. Rendering as text is the task of the web track (frontend security review).
+  - Observation (🟢, not a finding of this change): the API sets no `X-Content-Type-Options: nosniff` header. A JSON response has no risk in a browser that does not call the API (BFF, ADR 0033).
+
+- **BE-9 (expiry job and escalation job against a parallel decision): confirmed safe. One 🟢 nit.**
+  Evidence: every end state is a conditional write with a row-count check (D12).
+  - Approve: `DecideChangeStep` is conditional on `status = 'waiting'`, then `FinishChange` is conditional on `status = 'pending'`, and `n == 0` answers 409 and rolls the whole transaction back (`service_change.go:860-869`). If the expiry job commits first, the approve sees a started date and goes to the expiry branch, or its `FinishChange` finds 0 rows and rolls back. The apply never commits for an expired change.
+  - Reject: the same, through `finishChange`.
+  - Expiry: `ExpireBegunChanges` uses `FOR UPDATE SKIP LOCKED` and `AND c.status = 'pending'` (`queries.sql:936-954`). A change that a decision holds is skipped and runs in the next hour. It takes no scope lock, so it joins no lock cycle.
+  - Escalation: `EscalateChangeStep` is conditional on pending, current step, waiting, and not yet escalated (`queries.sql:911-919`), so a double run notifies once.
+  - 🟢 nit: the escalation `UPDATE ... FROM settings_changes c` does not lock the change row. If an expiry commits between the check and the notice, one escalation notice can reach a holder for a change that just expired. No data effect. Proposal: add `FOR SHARE` of the change row, or leave as is.
+
+- **BE-10 (salary or personal data to a `settings:read` holder): rejected. No finding.**
+  Evidence: the design lets every `settings:read` holder read all values and the history of the catalog (README Roles; `api.md:19`). `sensitive` marks maker-checker only, not hiding. No production catalog entry exists: the keys `test.max_items` and `test.rate` appear only in `archtest/testdata/` and in `_test.go` files, and the seed holds no personal data (N3, AC43). Every read that could show a company-bound value filters by scope: `ListVersions`, `CountVersions` (`queries.sql:295-380`), `ListHistory`, `CountHistory` (`queries.sql:550-585`), `ListChanges`, `CountChanges`, `ListWorkflowVersions`, `ListScopeTargets`, and `versionHead` for a single version (404). The impact preview needs `settings:manage`.
+  - Forward note for the task that adds the `employee` scope: `ListHistory` and `ListVersions` filter `company` and `location` rows only (`queries.sql:582`). `checkLevel` refuses the `employee` level today (`service_version.go:107-114`), so no such row exists. The task that enables it must add its company to these filters (BR26).
+
+## Business rules without a test
+
+Not checked line by line in this launch. The T14 to T17 tasks each ran a table of rules with tests, and the full suite is green (see Verification). QA runs the white-box check per BR.
 
 ## Coverage (owasp.md)
 
-- Idempotency: found and fixed during build. Create, correct, cancel, approve and reject use `settings_requests`. A replay returns the first answer (S11, AB5). A held-lock test covers the idempotency row.
-- Race conditions: not found. The conditional `UPDATE` gives one decision. Tests cover parallel approve and reject, the held scope lock and the held change row (D03, D14).
-- N+1: not found. The holder list, the step list and the worklist use one query each. No query runs in a loop over rows.
-- A01 Access control / API1 / API5 / API7: not found. An approver must hold the step permission and have the company in scope. A change at a scope not bound to a company also needs `company:access:all`. The maker is refused. A user outside the scope gets no notification and no detail (AC31, S05).
-- A02 Misconfiguration / API8: not found. The limiter defaults to 10 per 300 s when the config is zero. It is off only when `Env` is `test`.
-- A03 Supply chain: n/a. No dependency change.
-- A04 Cryptography: not found. The password check uses the existing argon2 verifier. No new secret or token.
-- A05 Injection: not found. All SQL is in `queries.sql` with bound parameters. The interval is built in SQL from a column, not from a string.
-- A06 Insecure design / API6: not found. Maker-checker is enforced in the service, not in the UI. The workflow version is fixed at submit time (BR22).
-- A07 Authentication / API2: not found. Approve re-checks the password. Wrong password answers 401. The limiter bounds guesses (AB9, 429).
-- A08 Data integrity: not found. Apply of an approved change runs in the same transaction as the decision. A failed apply rolls back the decision.
-- A09 Logging and alerting: not found. Each mutating handler writes the activity log. Notifications carry no password and no value of a secret parameter.
-- A10 Exceptional conditions: not found. A missing template version returns an error and rolls back. A workflow with zero live steps answers 422.
-- API3 Object properties: not found. Handlers bind the generated request types only. The maker, status and step are server fields.
-- API4 Resource consumption: not found. The lists are paged. Workflow steps are bounded (time limit 1 to 720 hours).
-- API9 Inventory: not found. The new routes are in the OpenAPI spec. `check:parity` passes.
-- API10 Third-party APIs: n/a. No outbound call.
+- Idempotency: not found (one 🟢 nit, BE-1). Every mutating Settings endpoint with an effect carries `idempotency_key` in the spec (create, correct, cancel, approve, reject, company, location, reference item, workflow version, template version, company access PUT). Key, account, and hash are stored in `settings_requests` in the transaction of the effect. Tests: `idempotency_test.go` (replay, reuse 409, parallel, held lock).
+- Race conditions: not found. One conditional write or a locked check-then-act per end state, with a database constraint behind it (exclusion constraint on version periods, one pending change per scope). Lock order is documented (D14). Tests: parallel approve and reject, held scope lock, held change row, parallel idempotent create.
+- N+1: not found. `n1_test.go` runs a fixed statement count for 1 and 50 rows on the lists. The holder list, step list and worklist use one query each. The expiry job runs one `UPDATE` per batch of 500 and one notification insert per expired change (bounded by the batch; hand review).
+- A01 Access control / API1 / API5 / API7: not found. S01 chain on every route (table above), the three lookup routes are the named exception (BE-5). Company scope filters in SQL and 404 for out of scope (BE-4). The S2-F2 subset rule and the protected-role rule hold for the company access routes (`assertCompanyAccessManageable`). An actor changes links only inside its own scope, so the PUT cannot grant a company the actor lacks, nor the all-companies flag. Actor from `auth.UserFrom`, never from the body (S10). API7: no outbound call, n/a.
+- A02 Misconfiguration / API8: not found. New env keys are validated in `config.Load`, are in `.env.example` with placeholders, and fail closed (BE-7). The new body limit is on the rbac PUT. No debug route.
+- A03 Supply chain: not found. `apps/api/go.mod` moves `santhosh-tekuri/jsonschema/v6 v6.0.3` from indirect to direct. Checked: the version is the same and no module is new. `go.sum` is unchanged. No JS dependency changed. Go `vulncheck` runs in the continuation launch with the final checks.
+- A04 Cryptography: not found. The only secret operation is the existing argon2id verifier. No new key, token or hash scheme. The request hash is SHA-256 over the operation and the body (not a secret).
+- A05 Injection: not found. All SQL is in `queries.sql` with bound parameters; `sqlc diff` is clean (gate). Search uses `strpos(lower(...))`, not `ILIKE`, so no pattern characters need escaping. Sort is a fixed `ORDER BY`. Activity descriptions pass through the writer that strips control characters (`platform/activity/activity.go:82-84`, L139).
+- A06 Insecure design / API6: not found. Maker-checker is enforced in the service (maker cannot decide the own change, step permission, company scope), act-as refused for approval flows (BR37), the approval password is rate limited (AB9). Abuse-case walk below.
+- A07 Authentication / API2: not found. Wrong password 401, limiter 429, one credential type for `/api/app/*` (no new route group). The company access change applies on the next request because the scope reads Postgres each time (ADR 0035 §4).
+- A08 Data integrity: not found. History rows are append-only (trigger, BR20). Apply of an approved change runs in the transaction of the last decision. Every mutating handler writes the activity log in the same transaction (S02, table above); the rbac PUT writes none on replay. The two jobs insert with `InsertTx` and use unique args (J02, J09).
+- A09 Logging and alerting: not found. Activity log and notifications carry no password, no value of a parameter, and no token. User text reaches the log writer, which strips control characters. Alerting on 5xx and auth failures has no rule; the 429 of the limiter logs a warning in production.
+- A10 Exceptional conditions: not found. `AppError` is used for every business error. An unexpected error returns the 500 envelope with no internal text. A job with a payload that cannot work is cancelled (J06). A replay whose result is gone answers 409 (`errReplayGone`). The only unmapped case is the BE-1 nit.
+- API3 Object properties: not found. Handlers bind the generated request types. Maker, status, step, actor and timestamps are server fields. Responses are mapped contract types with no credential field.
+- API4 Resource consumption: not found. Lists are paged with `CheckListWindow` (10 000) and a `LIMIT` in each query. The spec holds `maxLength` and `maxItems` (parity gate green). Search has no ILIKE pattern. The rbac PUT has a body limit. Jobs work in batches of 500 and stop on context end. The database has no `statement_timeout` (known gap, S22).
+- API9 Inventory: not found. Every route is in the OpenAPI spec; `check:parity` reports 0 error and 0 warn.
+- API10 Third-party APIs: n/a. No outbound call in this diff.
 
 ## Abuse-case walk
 
 | Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
 |---|---|---|---|---|---|---|---|
-| POST /parameters/.../versions (sensitive) | ok: the maker and status are server fields | ok: idempotency key (S11) | ok: 401/403 tests | ok: scope and subset checks | n/a | ok: open change blocks a second one | n/a |
-| POST /changes/{id}/approve | ok: the password and the step are checked | ok: replay or 409 | ok: 401/403 tests; the maker gets 403 | ok: company scope in `canDecide` | n/a | ok: a decided change answers 409 | n/a |
-| POST /changes/{id}/reject | ok | ok: replay or 409 | ok: 401/403 tests | ok: same as approve | n/a | ok: 409 | n/a |
-| POST /workflows/{key}/versions | ok: steps are validated | ok: idempotency key | ok: 401/403 tests | n/a: master data | n/a | ok: the old version closes in the same transaction | n/a |
-| GET /changes, /changes/{id} | n/a | n/a | ok: 401/403 tests | ok: scope filter | n/a | n/a | n/a |
-| GET /workflows... | n/a | n/a | ok: 401/403 tests | n/a | n/a | n/a | n/a |
+| POST/PATCH/DELETE /companies | ok: id, active flags only from the body, `updated_by` from the session | ok: `idempotency_key` on create; patch and delete are conditional | ok: 401/403; create and delete need the all key (BR27) | ok: 404 | n/a | n/a | n/a |
+| POST/PATCH/DELETE /locations | ok | ok: key on create | ok | ok: company checked in scope | n/a | ok: a used location answers 409 | n/a |
+| POST/PATCH/DELETE /reference-lists/{kind}/items | ok | ok: key on create | ok | n/a: global data | n/a | ok: a used item answers 409 | n/a |
+| POST /parameters/{key}/versions | ok: maker, status, scope key are server fields | ok: key and hash | ok: 401/403, write scope rule (BR27) | ok: 404, scope check | ok: value checked against `value_schema` and `limits` | ok: a begun version is refused (BR11) | n/a |
+| PUT /parameters/{key}/versions/{versionId} | ok: the scope cannot change | ok | ok | ok: 404 | ok: same schema check | ok: only a future version | n/a |
+| POST /parameters/{key}/versions/{versionId}/cancel | ok | ok | ok | ok: 404 | n/a | ok: only a future version | n/a |
+| POST /changes/{id}/approve | ok: password and step checked | ok: replay or 409 | ok: 401/403; the maker gets 403; act-as 403 | ok: scope in `holdsStep` | n/a | ok: a decided change answers 409; a begun start date expires it | n/a |
+| POST /changes/{id}/reject | ok | ok | ok | ok | n/a | ok | n/a |
+| POST /workflows/{key}/versions | ok: steps validated; the company comes from the actor scope | ok | ok: 401/403, act-as 403 | ok: a company outside the scope answers 404 | ok: time limit 1 to 720 hours | ok: the old version closes in the same transaction | n/a |
+| POST /templates/{key}/versions | ok | ok | ok: act-as 403 | n/a: global data | ok: body length bound | n/a | ok: plain text, unknown placeholders 422 (AB10) |
+| PUT /rbac/accounts/{id}/companies | ok: the link list is replaced only inside the actor scope | ok: key and hash, replay writes no second log | ok: 401/403, S2-F2 | ok: 404 before 422 | ok: list bounded in the spec | n/a | n/a |
+| GET /lookups/* | n/a | n/a | n/a: any active session by design | ok: scope filter | n/a | n/a | n/a |
+| GET list and detail routes | n/a | n/a | ok: 401/403 | ok: scope filter | n/a | n/a | n/a |
 
 ## Verification
 
 | Command | Exit | Last output |
 | --- | --- | --- |
-| `go test -race -count=1 ./internal/modules/settings/... ./internal/platform/config/... ./internal/app/...` (apps/api) | 0 | ok |
-| `bun run --cwd apps/api gate` | 0 | golangci-lint 0 issues; sqlc diff clean; archtest ok |
+| `bun run --cwd apps/api gate` | 0 | go vet, gofmt, golangci-lint 0 issues, sqlc diff clean, archtest ok |
+| `go test -race -count=1 ./internal/modules/settings/... ./internal/modules/rbac/... ./internal/platform/... ./internal/app/... ./cmd/...` (apps/api) | 0 | 21 packages ok |
 | `bun run --cwd apps/api typecheck` | 0 | go build ./... |
 | `bun run check:parity` | 0 | 0 error, 0 warn |
 
-Findings: none
+## Findings
 
-Remediation: none needed.
+All findings are 🟢 nit. None blocks the gate.
 
-Re-review: not needed (0 findings). The scan runs on the commit that adds this file.
+1. 🟢 `apps/api/internal/modules/settings/idempotency.go:17`, `apps/api/internal/modules/rbac/service_account_companies.go:22` (S11, D14): two advisory lock namespaces for one table. A parallel request with one key on a settings route and on the rbac PUT gives 500, with no double effect. Proposal: map the `settings_requests_pkey` unique violation to 409, or share one namespace.
+2. 🟢 `apps/api/internal/modules/settings/queries.sql:911` (D12): the escalation update does not lock the change row, so one stray notice can follow an expiry. Proposal: `FOR SHARE` on the change row, or accept.
+3. 🟢 `apps/api/internal/modules/settings/queries.sql:582` (S05): history and version filters do not cover the future `employee` scope. Proposal: the task that enables the `employee` level adds its company filter.
+4. 🟢 `apps/api/internal/modules/settings/jobs.go:20` : the cron string names the zone `Asia/Jakarta` as a literal. The schedule is hourly at minute 0, so the zone has no effect. Proposal: drop `CRON_TZ=` from the string.
+5. 🟢 BE-4 message text differs from the orchestrator text (see BE-4). Proposal: align `api.md` and `ui.md` with the code text, or the reverse.
+
+Remediation: the five nits stay open as proposals for the continuation launch. The orchestrator decides which to apply. No 🔴 and no 🟡 finding exists.
+
+Re-review: not needed (0 findings above nit). The scan runs on the commit that adds this file.
 
 Status: PASS
