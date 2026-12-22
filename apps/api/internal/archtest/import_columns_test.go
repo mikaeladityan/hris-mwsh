@@ -105,7 +105,7 @@ func TestImportColumnsCheckFailsWhenAColumnIsAddedRemovedOrMoved(t *testing.T) {
 		list []string
 		want string
 	}{
-		"a column added to the Go list only": {append(slices.Clone(spec), "nik"), "holds the column nik"},
+		"a column added to the Go list only": {append(slices.Clone(spec), "extra_column"), "holds the column extra_column"},
 		"a column removed from the Go list":  {slices.DeleteFunc(slices.Clone(spec), func(s string) bool { return s == "gender" }), "lacks the column gender"},
 		"two columns swapped":                {swap(spec, 0, 1), "different order"},
 	} {

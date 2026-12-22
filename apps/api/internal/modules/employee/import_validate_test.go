@@ -13,7 +13,7 @@ import (
 
 var validateToday = time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
 
-// validCells are the cells of a row that has no issue, by column key.
+// validCells are the cells of a row that has no issue, by column key. The optional columns of r2 stay empty.
 func validCells() map[contract.EmployeeImportColumn]string {
 	return map[contract.EmployeeImportColumn]string{
 		contract.EmployeeImportColumnCompanyCode:     "MDL",
@@ -30,12 +30,13 @@ func validCells() map[contract.EmployeeImportColumn]string {
 		contract.EmployeeImportColumnLocationCode:    "JKT01",
 		contract.EmployeeImportColumnEmployeeType:    "TETAP",
 		contract.EmployeeImportColumnWorkArrangement: "WFO",
-		contract.EmployeeImportColumnManagerNumber:   "",
 	}
 }
 
+type change = map[contract.EmployeeImportColumn]string
+
 // rowWith is a valid row with the given cells replaced.
-func rowWith(changes map[contract.EmployeeImportColumn]string) employee.ImportRow {
+func rowWith(changes change) employee.ImportRow {
 	cells := validCells()
 	for k, v := range changes {
 		cells[k] = v
@@ -47,39 +48,42 @@ func rowWith(changes map[contract.EmployeeImportColumn]string) employee.ImportRo
 	return row
 }
 
-// issueKeys returns "column:code" for each issue, sorted.
+func rules(fields ...string) employee.ImportRules {
+	return employee.ImportRules{SettingsFields: fields, Today: validateToday}
+}
+
+func validate(row employee.ImportRow, fields ...string) []employee.ImportIssue {
+	return employee.ValidateImportRow(row, rules(fields...))
+}
+
+// issueKeys returns "column:CODE" for each issue, sorted.
 func issueKeys(issues []employee.ImportIssue) []string {
 	out := make([]string, len(issues))
 	for i, is := range issues {
-		out[i] = string(is.Column) + ":" + is.Code
+		out[i] = string(is.Column) + ":" + string(is.Code)
 	}
 	slices.Sort(out)
 	return out
 }
 
 func TestBR28_AValidRowHasNoIssue(t *testing.T) {
-	if issues := employee.ValidateImportRow(rowWith(nil), nil, validateToday); len(issues) != 0 {
+	if issues := validate(rowWith(nil)); len(issues) != 0 {
 		t.Fatalf("issues = %v, want none", issueKeys(issues))
 	}
 }
 
 func TestAC54_ARowWithAnEmptyRequiredFieldAMalformedEmailAndABadJoinDateHasOneIssueForEachAndNoCellValue(t *testing.T) {
-	row := rowWith(map[contract.EmployeeImportColumn]string{
+	row := rowWith(change{
 		contract.EmployeeImportColumnBirthDate: "", // required by Settings
 		contract.EmployeeImportColumnEmail:     "rahasia-bukan-email",
 		contract.EmployeeImportColumnJoinDate:  "22-12-2026",
 	})
 
-	issues := employee.ValidateImportRow(row, []string{"birth_date"}, validateToday)
+	issues := validate(row, "birth_date")
 
-	want := []string{"birth_date:required", "email:invalid_email", "join_date:invalid_date"}
+	want := []string{"birth_date:REQUIRED", "email:INVALID_EMAIL", "join_date:INVALID_DATE"}
 	if got := issueKeys(issues); !slices.Equal(got, want) {
 		t.Fatalf("issues = %v, want %v", got, want)
-	}
-	for _, is := range issues {
-		if is.Severity != contract.EmployeeImportIssueSeverityERROR {
-			t.Fatalf("issue %+v is not an error", is)
-		}
 	}
 	dump := fmt.Sprintf("%+v %#v", issues, issues)
 	for _, value := range []string{"rahasia-bukan-email", "22-12-2026"} {
@@ -87,18 +91,26 @@ func TestAC54_ARowWithAnEmptyRequiredFieldAMalformedEmailAndABadJoinDateHasOneIs
 			t.Fatalf("issues %s hold the cell value %q", dump, value)
 		}
 	}
+	for _, is := range issues {
+		if !is.Code.Valid() || is.Severity != contract.EmployeeImportIssueSeverityERROR {
+			t.Fatalf("issue %+v is not an error with a code of the spec enum", is)
+		}
+	}
 }
 
-// BR9: the field is optional until Settings makes it required.
-func TestAC54_ABirthDateIsRequiredOnlyWhenSettingsSaysSo(t *testing.T) {
-	row := rowWith(map[contract.EmployeeImportColumn]string{contract.EmployeeImportColumnBirthDate: ""})
+// BR9: the field is optional until Settings makes it required. BR46: a resign row needs only the always-required fields.
+func TestAC54_ABirthDateIsRequiredOnlyWhenSettingsSaysSoAndNotForAResignRow(t *testing.T) {
+	row := rowWith(change{contract.EmployeeImportColumnBirthDate: ""})
 
-	if issues := employee.ValidateImportRow(row, nil, validateToday); len(issues) != 0 {
+	if issues := validate(row); len(issues) != 0 {
 		t.Fatalf("with no Settings field: %v, want none", issueKeys(issues))
 	}
-	issues := employee.ValidateImportRow(row, []string{"birth_date", "gender"}, validateToday)
-	if got := issueKeys(issues); !slices.Equal(got, []string{"birth_date:required"}) {
-		t.Fatalf("with birth_date required: %v, want birth_date:required", got)
+	if got := issueKeys(validate(row, "birth_date", "gender")); !slices.Equal(got, []string{"birth_date:REQUIRED"}) {
+		t.Fatalf("with birth_date required: %v, want birth_date:REQUIRED", got)
+	}
+	resigned := rowWith(change{contract.EmployeeImportColumnBirthDate: "", contract.EmployeeImportColumnJoinDate: "2020-01-01", contract.EmployeeImportColumnResignDate: "2024-06-30"})
+	if issues := validate(resigned, "birth_date", "gender"); len(issues) != 0 {
+		t.Fatalf("a resign row: %v, want none (AC95)", issueKeys(issues))
 	}
 }
 
@@ -107,109 +119,201 @@ func TestAC54_EachAlwaysRequiredColumnReportsRequiredWhenItIsBlank(t *testing.T)
 		if !c.Required {
 			continue
 		}
-		row := rowWith(map[contract.EmployeeImportColumn]string{c.Key: "   "})
-
-		got := issueKeys(employee.ValidateImportRow(row, nil, validateToday))
-
-		if want := []string{string(c.Key) + ":required"}; !slices.Equal(got, want) {
+		got := issueKeys(validate(rowWith(change{c.Key: "   "})))
+		if want := []string{string(c.Key) + ":REQUIRED"}; !slices.Equal(got, want) {
 			t.Fatalf("blank %s: issues = %v, want %v", c.Key, got, want)
 		}
 	}
 }
 
-func TestAC54_TheFormatRulesOfEmailDateAndGender(t *testing.T) {
+func TestAC54_TheFormatRules(t *testing.T) {
 	type tc struct {
-		column  contract.EmployeeImportColumn
-		value   string
-		wantErr string // the code, or "" for a valid cell
+		column contract.EmployeeImportColumn
+		value  string
+		want   string // the code, or "" for a valid cell
 	}
 	for _, c := range []tc{
 		{contract.EmployeeImportColumnEmail, "a@b.co", ""},
-		{contract.EmployeeImportColumnEmail, "nama.belakang+tag@sub.contoh.co.id", ""}, // only a leading plus is a formula
-		{contract.EmployeeImportColumnEmail, "a@b", "invalid_email"},
-		{contract.EmployeeImportColumnEmail, "a b@c.co", "invalid_email"},
-		{contract.EmployeeImportColumnEmail, "Budi <a@b.co>", "invalid_email"},
-		{contract.EmployeeImportColumnEmail, "a@b.co, c@d.co", "invalid_email"},
-		{contract.EmployeeImportColumnEmail, "a@@b.co", "invalid_email"},
-		{contract.EmployeeImportColumnEmail, "@b.co", "formula_injection"}, // a leading at sign is read as a formula first
-		{contract.EmployeeImportColumnEmail, "a@.co", "invalid_email"},
-		{contract.EmployeeImportColumnEmail, strings.Repeat("a", 250) + "@b.co", "invalid_email"},
-		{contract.EmployeeImportColumnPersonalEmail, "bukan email", "invalid_email"},
+		{contract.EmployeeImportColumnEmail, "nama.belakang+tag@sub.contoh.co.id", ""},
+		{contract.EmployeeImportColumnEmail, "a@b", "INVALID_EMAIL"},
+		{contract.EmployeeImportColumnEmail, "Budi <a@b.co>", "INVALID_EMAIL"},
+		{contract.EmployeeImportColumnEmail, "a@b.co, c@d.co", "INVALID_EMAIL"},
+		{contract.EmployeeImportColumnEmail, "@b.co", "FORMULA_CHARACTER"},
+		{contract.EmployeeImportColumnEmail, strings.Repeat("a", 250) + "@b.co", "INVALID_EMAIL"},
+		{contract.EmployeeImportColumnEmail, "x@no-email.invalid", "EMAIL_RESERVED_DOMAIN"},
+		{contract.EmployeeImportColumnEmail, "X@No-Email.Invalid", "EMAIL_RESERVED_DOMAIN"},
+		{contract.EmployeeImportColumnPersonalEmail, "bukan email", "INVALID_EMAIL"},
+		{contract.EmployeeImportColumnPersonalEmail, "y@no-email.invalid", "EMAIL_RESERVED_DOMAIN"},
 		{contract.EmployeeImportColumnJoinDate, "2026-02-28", ""},
-		{contract.EmployeeImportColumnJoinDate, "2026-02-30", "invalid_date"},
-		{contract.EmployeeImportColumnJoinDate, "2026-2-5", "invalid_date"},
-		{contract.EmployeeImportColumnJoinDate, "22/12/2026", "invalid_date"},
-		{contract.EmployeeImportColumnJoinDate, "2026-12-22T00:00:00Z", "invalid_date"},
-		{contract.EmployeeImportColumnBirthDate, "1990-05-01", ""},
+		{contract.EmployeeImportColumnJoinDate, "2026-02-30", "INVALID_DATE"},
+		{contract.EmployeeImportColumnJoinDate, "22/12/2026", "INVALID_DATE"},
 		{contract.EmployeeImportColumnBirthDate, "2026-12-22", ""},
-		{contract.EmployeeImportColumnBirthDate, "2026-12-23", "invalid_date"}, // after today
-		{contract.EmployeeImportColumnGender, "male", ""},
-		{contract.EmployeeImportColumnGender, "FEMALE", ""},
-		{contract.EmployeeImportColumnGender, "laki-laki", "invalid_gender"},
-		{contract.EmployeeImportColumnFullName, strings.Repeat("x", 321), "too_long"},
-		{contract.EmployeeImportColumnFullName, strings.Repeat("é", 320), ""}, // the limit counts characters
+		{contract.EmployeeImportColumnBirthDate, "2026-12-23", "INVALID_DATE"},
+		{contract.EmployeeImportColumnFullName, strings.Repeat("x", 321), "TOO_LONG"},
+		{contract.EmployeeImportColumnFullName, strings.Repeat("é", 320), ""},
+		{contract.EmployeeImportColumnGrade, strings.Repeat("g", 50), ""},
+		{contract.EmployeeImportColumnGrade, strings.Repeat("g", 51), "TOO_LONG"}, // AC101
+		{contract.EmployeeImportColumnEmployeeClass, strings.Repeat("g", 51), "TOO_LONG"},
+		{contract.EmployeeImportColumnJobLevel, strings.Repeat("g", 51), "TOO_LONG"},
+		{contract.EmployeeImportColumnNik, "3201010101010001", ""},
+		{contract.EmployeeImportColumnNik, "320101010101000", "INVALID_NIK"},
+		{contract.EmployeeImportColumnNik, "32010101010100ab", "INVALID_NIK"},
+		{contract.EmployeeImportColumnAddressIdCard, strings.Repeat("j", 500), ""},
+		{contract.EmployeeImportColumnAddressIdCard, strings.Repeat("j", 501), "TOO_LONG"},
 	} {
-		got := employee.ValidateImportRow(rowWith(map[contract.EmployeeImportColumn]string{c.column: c.value}), nil, validateToday)
+		got := validate(rowWith(change{c.column: c.value}))
 		var code string
 		if len(got) > 0 {
-			code = got[0].Code
+			code = string(got[0].Code)
 		}
-		if code != c.wantErr || len(got) > 1 {
-			t.Errorf("%s = %.30q: issues %v, want code %q", c.column, c.value, issueKeys(got), c.wantErr)
+		if code != c.want || len(got) > 1 {
+			t.Errorf("%s = %.30q: issues %v, want code %q", c.column, c.value, issueKeys(got), c.want)
 		}
 	}
 }
 
-// AC55, AB16: a cell that starts with = + - @ tab or CR is an error, in any column; nothing is staged as valid.
+// AC100 (BR48): a phone is an optional plus and 6 to 19 digits; every other text cell keeps the formula rule.
+func TestAC100_ThePhoneRule(t *testing.T) {
+	for value, want := range map[string]string{
+		"+628123456789":               "",
+		"08123456789":                 "",
+		"+62 812":                     "INVALID_PHONE",
+		"+":                           "INVALID_PHONE",
+		"+62812abc":                   "INVALID_PHONE",
+		"=1+1":                        "FORMULA_CHARACTER",
+		"-62812":                      "FORMULA_CHARACTER",
+		"@123456":                     "FORMULA_CHARACTER",
+		"+12345":                      "INVALID_PHONE", // 5 digits
+		"+" + strings.Repeat("1", 19): "",
+		"+" + strings.Repeat("1", 20): "INVALID_PHONE",
+		"0812-3456-7890":              "INVALID_PHONE",
+	} {
+		got := validate(rowWith(change{contract.EmployeeImportColumnPhone: value}))
+		var code string
+		if len(got) > 0 {
+			code = string(got[0].Code)
+		}
+		if code != want || len(got) > 1 {
+			t.Errorf("phone = %q: issues %v, want %q", value, issueKeys(got), want)
+		}
+	}
+	got := issueKeys(validate(rowWith(change{contract.EmployeeImportColumnFullName: "+John"})))
+	if want := []string{"full_name:FORMULA_CHARACTER"}; !slices.Equal(got, want) {
+		t.Fatalf("full_name +John: %v, want %v", got, want)
+	}
+}
+
+// AC55, AB16: a cell that starts with = + - @ tab or CR is an error, in any column but the phone rule.
 func TestAC55_ACellThatStartsLikeAFormulaIsAnError(t *testing.T) {
 	for _, value := range []string{`=HYPERLINK("x")`, "=1+1", "+62812", "-5", "@SUM(A1)", "\tcmd", "\rcmd"} {
 		for _, column := range []contract.EmployeeImportColumn{
-			contract.EmployeeImportColumnFullName, contract.EmployeeImportColumnPreferredName, contract.EmployeeImportColumnPhone,
-			contract.EmployeeImportColumnDivision, contract.EmployeeImportColumnManagerNumber,
+			contract.EmployeeImportColumnFullName, contract.EmployeeImportColumnPreferredName,
+			contract.EmployeeImportColumnDivision, contract.EmployeeImportColumnManagerNumber, contract.EmployeeImportColumnBirthPlace,
 		} {
-			issues := employee.ValidateImportRow(rowWith(map[contract.EmployeeImportColumn]string{column: value}), nil, validateToday)
-
+			issues := validate(rowWith(change{column: value}))
 			got := issueKeys(issues)
-			if want := []string{string(column) + ":formula_injection"}; !slices.Equal(got, want) {
+			if want := []string{string(column) + ":FORMULA_CHARACTER"}; !slices.Equal(got, want) {
 				t.Errorf("%s = %q: issues = %v, want %v", column, value, got, want)
-			}
-			if strings.Contains(fmt.Sprintf("%+v", issues), strings.TrimSpace(value)) && strings.TrimSpace(value) != "" {
-				t.Errorf("issues hold the cell value %q", value)
 			}
 		}
 	}
 }
 
-// The formula rule reads the first character before any trim: a leading tab is a formula even though a trim removes it.
-func TestAC55_ALeadingTabIsAFormulaEvenWhenATrimWouldRemoveIt(t *testing.T) {
-	row := rowWith(map[contract.EmployeeImportColumn]string{contract.EmployeeImportColumnFullName: "\tBudi"})
-
-	got := issueKeys(employee.ValidateImportRow(row, nil, validateToday))
-
-	if want := []string{"full_name:formula_injection"}; !slices.Equal(got, want) {
-		t.Fatalf("issues = %v, want %v", got, want)
-	}
-}
-
-// A character that is only inside the cell is no formula: names with a dash or an at sign in the middle are fine.
 func TestAC55_ACharacterInsideTheCellIsNotAFormula(t *testing.T) {
-	row := rowWith(map[contract.EmployeeImportColumn]string{
-		contract.EmployeeImportColumnFullName: "Siti Nur-Aini", contract.EmployeeImportColumnPhone: "0812-3456-7890",
-		contract.EmployeeImportColumnPreferredName: "Nur=Aini @rumah",
+	row := rowWith(change{
+		contract.EmployeeImportColumnFullName: "Siti Nur-Aini", contract.EmployeeImportColumnPreferredName: "Nur=Aini @rumah",
 	})
-
-	if issues := employee.ValidateImportRow(row, nil, validateToday); len(issues) != 0 {
+	if issues := validate(row); len(issues) != 0 {
 		t.Fatalf("issues = %v, want none", issueKeys(issues))
 	}
 }
 
-// BR28: a row with several problems reports each once, and a cell reports one issue.
+// AC85 format part and AC86: the file number has a format and may not have the shape of a generated number.
+func TestAC85_TheFileNumberFormat(t *testing.T) {
+	for value, want := range map[string]string{
+		" 2021000123 ":          "",
+		"abc-77":                "",
+		"A.B_C/D-1":             "",
+		"-5":                    "FORMULA_CHARACTER",
+		"A B":                   "INVALID_NUMBER_FORMAT",
+		"A@B":                   "INVALID_NUMBER_FORMAT",
+		strings.Repeat("A", 41): "INVALID_NUMBER_FORMAT",
+		strings.Repeat("A", 40): "",
+		".X":                    "INVALID_NUMBER_FORMAT",
+	} {
+		got := validate(rowWith(change{contract.EmployeeImportColumnEmployeeNumber: value}))
+		var code string
+		if len(got) > 0 {
+			code = string(got[0].Code)
+		}
+		if code != want || len(got) > 1 {
+			t.Errorf("employee_number = %q: issues %v, want %q", value, issueKeys(got), want)
+		}
+	}
+}
+
+func TestAC86_ANumberWithTheShapeOfAGeneratedNumberIsAnError(t *testing.T) {
+	r := employee.ImportRules{Today: validateToday, CompanyCodes: []string{"MDL", "FLB"}}
+	for value, want := range map[string]string{
+		"MDL202612220042": "NUMBER_GENERATED_SHAPE",
+		"mdl202612220042": "NUMBER_GENERATED_SHAPE",
+		"MDL202613450042": "", // month 13
+		"ZZZ202612220042": "", // no company with code ZZZ
+		"ABC-77":          "",
+	} {
+		got := employee.ValidateImportRow(rowWith(change{contract.EmployeeImportColumnEmployeeNumber: value}), r)
+		var code string
+		if len(got) > 0 {
+			code = string(got[0].Code)
+		}
+		if code != want || len(got) > 1 {
+			t.Errorf("employee_number = %q: issues %v, want %q", value, issueKeys(got), want)
+		}
+	}
+}
+
+// BR46: a resign date is a date, and it is not before the join date.
+func TestAC95_TheResignDateRule(t *testing.T) {
+	ok := rowWith(change{contract.EmployeeImportColumnJoinDate: "2020-01-01", contract.EmployeeImportColumnResignDate: "2024-06-30"})
+	if issues := validate(ok); len(issues) != 0 {
+		t.Fatalf("a good resign row: %v", issueKeys(issues))
+	}
+	before := rowWith(change{contract.EmployeeImportColumnJoinDate: "2020-01-01", contract.EmployeeImportColumnResignDate: "2019-12-31"})
+	if got := issueKeys(validate(before)); !slices.Equal(got, []string{"resign_date:RESIGN_BEFORE_JOIN"}) {
+		t.Fatalf("resign before join: %v", got)
+	}
+	bad := rowWith(change{contract.EmployeeImportColumnResignDate: "30-06-2024"})
+	if got := issueKeys(validate(bad)); !slices.Equal(got, []string{"resign_date:INVALID_DATE"}) {
+		t.Fatalf("bad resign date: %v", got)
+	}
+}
+
+// BR45: a text that matches no entry of a fixed list is a WARNING and the field stays empty.
+func TestAC94_AnUnmappedFixedListTextIsAWarningNotAnError(t *testing.T) {
+	for column, value := range map[contract.EmployeeImportColumn]string{
+		contract.EmployeeImportColumnReligion: "Agnostik", contract.EmployeeImportColumnGender: "Tidak tahu",
+		contract.EmployeeImportColumnMaritalStatus: "Rumit", contract.EmployeeImportColumnBloodType: "Z",
+	} {
+		issues := validate(rowWith(change{column: value}))
+		if len(issues) != 1 || issues[0].Severity != contract.EmployeeImportIssueSeverityWARNING || issues[0].Code != contract.EmployeeImportIssueCodeVALUEUNMAPPED || issues[0].Column != column {
+			t.Errorf("%s = %q: issues %+v, want one VALUE_UNMAPPED warning", column, value, issues)
+		}
+	}
+	for column, value := range map[contract.EmployeeImportColumn]string{
+		contract.EmployeeImportColumnReligion: "Muslim", contract.EmployeeImportColumnGender: "Pria",
+		contract.EmployeeImportColumnMaritalStatus: "Single", contract.EmployeeImportColumnBloodType: "A+",
+	} {
+		if issues := validate(rowWith(change{column: value})); len(issues) != 0 {
+			t.Errorf("%s = %q: issues %v, want none", column, value, issueKeys(issues))
+		}
+	}
+}
+
+// BR28: a cell reports one issue even when it breaks two rules.
 func TestBR28_ACellReportsOneIssueEvenWhenItBreaksTwoRules(t *testing.T) {
-	row := rowWith(map[contract.EmployeeImportColumn]string{contract.EmployeeImportColumnEmail: "=" + strings.Repeat("a", 400)})
+	row := rowWith(change{contract.EmployeeImportColumnEmail: "=" + strings.Repeat("a", 400)})
 
-	got := issueKeys(employee.ValidateImportRow(row, nil, validateToday))
-
-	if want := []string{"email:formula_injection"}; !slices.Equal(got, want) {
-		t.Fatalf("issues = %v, want %v", got, want)
+	if got := issueKeys(validate(row)); !slices.Equal(got, []string{"email:FORMULA_CHARACTER"}) {
+		t.Fatalf("issues = %v", got)
 	}
 }

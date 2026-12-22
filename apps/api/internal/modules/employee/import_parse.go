@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
@@ -34,23 +35,22 @@ type ImportRow struct {
 // Cell returns the raw text of a column of the row.
 func (r ImportRow) Cell(index int) string { return r.Cells[index] }
 
-// ParseImportFile reads the bytes of an uploaded CSV file (BR24, BR26). The order of the checks is the order of
-// api.md: the size, the type, the header, then the row cap, all before any row rule:
-//
-//   - over ImportMaxFileBytes: 413 IMPORT_FILE_TOO_LARGE;
-//   - not UTF-8 text, a NUL byte, or a ZIP container such as XLSX: 400 IMPORT_FILE_INVALID;
-//   - a header that is unknown, duplicated, or missing while required: 400 IMPORT_HEADER_INVALID, with the header
-//     name in the details;
-//   - more than maxRows data rows: 413 IMPORT_ROW_LIMIT (the read stops at the first row over the cap);
-//   - a data row with another number of cells than the header, or no data row at all ("file kosong"): 400
-//     IMPORT_FILE_INVALID.
-//
-// A UTF-8 byte-order mark is allowed. A record whose first cell starts with "#" is a comment row and is skipped, as
-// is a record whose cells are all blank. A message never holds a cell value; only a header name appears, cut to a
-// safe length. The function reads no database and holds no Settings value: the caller passes maxRows.
-func ParseImportFile(data []byte, maxRows int) ([]ImportRow, error) {
+// Value returns the raw text of a column of the row by its key.
+func (r ImportRow) Value(key contract.EmployeeImportColumn) string {
+	return r.Cells[importColumnAt(key)]
+}
+
+// openedImport is a file that passed the size and type checks, with its reader at the first data record.
+type openedImport struct {
+	reader *csv.Reader
+	header []string
+}
+
+// openImportFile runs the checks that come before any row: the size, the type, the separator, and the header
+// record. The separator is a comma or a semicolon, read from the header line (BR24).
+func openImportFile(data []byte) (*openedImport, error) {
 	if len(data) > ImportMaxFileBytes {
-		return nil, httpx.PayloadTooLarge("Ukuran berkas melebihi 2 MiB", CodeImportFileTooLarge)
+		return nil, httpx.PayloadTooLarge("Ukuran berkas melebihi 5 MiB", CodeImportFileTooLarge)
 	}
 	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	if bytes.HasPrefix(data, []byte("PK\x03\x04")) || bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
@@ -60,13 +60,71 @@ func ParseImportFile(data []byte, maxRows int) ([]ImportRow, error) {
 	reader := csv.NewReader(bytes.NewReader(data))
 	reader.FieldsPerRecord = -1
 	reader.Comment = '#'
+	reader.Comma = importSeparator(data)
 
 	header, err := readImportHeader(reader)
 	if err != nil {
 		return nil, err
 	}
-	positions, err := mapImportHeader(header)
+	return &openedImport{reader: reader, header: header}, nil
+}
+
+// importSeparator reads the separator from the first line that is not a comment row: a semicolon when it holds more
+// semicolons than commas, else a comma.
+func importSeparator(data []byte) rune {
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.Count(line, ";") > strings.Count(line, ",") {
+			return ';'
+		}
+		return ','
+	}
+	return ','
+}
+
+// DetectImportFormat names the format of a file by its header row (BR45): TALENTA when the header equals the 35
+// Talenta headers in order (any case, edge spaces trimmed), else HRIS_TEMPLATE. It runs the checks that come before
+// the header, so a file of the wrong type or size answers the same error as the parser.
+func DetectImportFormat(data []byte) (contract.EmployeeImportSource, error) {
+	op, err := openImportFile(data)
 	if err != nil {
+		return "", err
+	}
+	if isTalentaHeader(op.header) {
+		return contract.TALENTA, nil
+	}
+	return contract.HRISTEMPLATE, nil
+}
+
+// ParseImportFile reads the bytes of an uploaded CSV file (BR24, BR26, BR45). The order of the checks is the order
+// of api.md: the size, the type, the header, then the row cap, all before any row rule:
+//
+//   - over ImportMaxFileBytes: 413 IMPORT_FILE_TOO_LARGE;
+//   - not UTF-8 text, a NUL byte, or a ZIP container such as XLSX: 400 IMPORT_FILE_INVALID;
+//   - a header that is unknown, duplicated, or missing while required: 400 IMPORT_HEADER_INVALID, with the header
+//     name in the details;
+//   - more than maxRows data rows: 413 IMPORT_ROW_LIMIT (the read stops at the first row over the cap);
+//   - a data row with another number of cells than the header, or no data row at all ("file kosong"): 400
+//     IMPORT_FILE_INVALID.
+//
+// A UTF-8 byte-order mark is allowed. The separator is a comma or a semicolon. A record whose first cell starts with
+// "#" is a comment row and is skipped, as is a record whose cells are all blank. A Talenta export (35 headers) is
+// read into the same 27 cells: the financial columns and the other discard columns are thrown away at this point,
+// so no later step can stage, log, or return them. A message never holds a cell value; only a header name appears,
+// cut to a safe length. The function reads no database and holds no Settings value: the caller passes maxRows.
+func ParseImportFile(data []byte, maxRows int) ([]ImportRow, error) {
+	op, err := openImportFile(data)
+	if err != nil {
+		return nil, err
+	}
+	reader, header := op.reader, op.header
+	var positions []int
+	if isTalentaHeader(header) {
+		positions = talentaPositions()
+	} else if positions, err = mapImportHeader(header); err != nil {
 		return nil, err
 	}
 
@@ -90,7 +148,9 @@ func ParseImportFile(data []byte, maxRows int) ([]ImportRow, error) {
 		}
 		cells := make([]string, len(importColumns))
 		for i, raw := range record {
-			cells[positions[i]] = raw
+			if positions[i] >= 0 {
+				cells[positions[i]] = raw
+			}
 		}
 		rows = append(rows, ImportRow{Number: len(rows) + 1, Cells: cells})
 	}

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 )
@@ -61,9 +60,15 @@ func TestAC51_TheMarkRowFollowsTheAlwaysRequiredColumnsAndTheSettingsList(t *tes
 
 	none, some := marks(nil), marks([]string{"birth_date", "phone"})
 
-	for _, key := range []string{"company_code", "full_name", "email", "join_date", "division", "position", "location_code", "employee_type", "work_arrangement"} {
+	for _, key := range []string{"company_code", "full_name", "join_date", "division", "position", "location_code", "employee_type", "work_arrangement"} {
 		if none[key] != "WAJIB" || some[key] != "WAJIB" {
 			t.Fatalf("%s: marks %q and %q, want WAJIB in both", key, none[key], some[key])
+		}
+	}
+	// AC109: the email and the employee number are optional.
+	for _, key := range []string{"email", "employee_number"} {
+		if none[key] != "OPSIONAL" || some[key] != "OPSIONAL" {
+			t.Fatalf("%s: marks %q and %q, want OPSIONAL in both", key, none[key], some[key])
 		}
 	}
 	for _, key := range []string{"birth_date", "phone"} {
@@ -91,8 +96,25 @@ func TestAC51_TheExampleRowPassesTheValidatorWhenItIsCopiedAsData(t *testing.T) 
 		t.Fatalf("%d rows, %v; want 1 row", len(rows), err)
 	}
 	all := []string{"birth_date", "gender", "phone", "personal_email"} // every Settings field required: the example fills them
-	if issues := employee.ValidateImportRow(rows[0], all, time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)); len(issues) != 0 {
+	if issues := validate(rows[0], all...); len(issues) != 0 {
 		t.Fatalf("example row issues = %v, want none", issueKeys(issues))
+	}
+}
+
+// BR27 (r2): the example row holds a made-up NIK and the words "Jalan Contoh 1": no example holds a real person.
+func TestBR27_TheExampleRowHoldsTheMadeUpNIKAndAddress(t *testing.T) {
+	example := readTemplate(t, nil)[2]
+	for i, key := range employee.ImportHeader() {
+		switch key {
+		case "nik":
+			if example[i] != "0000000000000000" {
+				t.Fatalf("example nik = %q", example[i])
+			}
+		case "address_id_card", "address_residential":
+			if example[i] != "Jalan Contoh 1" {
+				t.Fatalf("example %s = %q", key, example[i])
+			}
+		}
 	}
 }
 
