@@ -370,6 +370,10 @@ func TestPublishedVersionShowsTheAcknowledgementFigures_PAC1(t *testing.T) {
 			fmt.Sprintf("EMP20260101%04d", i+1), e.companyA, account, status))
 	}
 	id := e.createVia("Terbit")
+	// A version with employee types counts only the employees whose effective assignment has one of them (the rule is
+	// tested with the reader in platform/privacynotice). The fixture has no assignment rows, so the version lists no
+	// type: the audience is every ACTIVE employee of the company.
+	mustExec(t, e.pool, `DELETE FROM privacy_notice_version_employee_types WHERE version_id = $1`, id)
 	e.force(id, "PUBLISHED")
 	mustExec(t, e.pool, `INSERT INTO privacy_notice_acknowledgements (employee_id, version_id, content_hash, account_id)
 		SELECT $1, v.id, v.content_hash, 'acc' FROM privacy_notice_versions v WHERE v.id = $2`, employees[0], id)

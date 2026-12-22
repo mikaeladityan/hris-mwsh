@@ -138,7 +138,8 @@ func TestRejectNeedsAReason_PAC3(t *testing.T) {
 func TestAuthorCannotDecideItsOwnVersion_PAC4(t *testing.T) {
 	s := newSubmitEnv(t)
 	id := s.inReview("Sendiri")
-	author := reviewer("hr", rbac.PrivacyNoticeReviewSecurity)
+	// The author sees every company (the all scope), so the 404 of the scope check does not hide the version.
+	author := reviewer("hr", rbac.PrivacyNoticeReviewSecurity, rbac.CompanyAccessAll)
 
 	_, err := s.approve(author, id)
 	wantApp(t, err, 403, "SELF_APPROVAL")

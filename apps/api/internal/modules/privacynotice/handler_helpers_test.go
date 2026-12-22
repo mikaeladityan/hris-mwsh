@@ -104,7 +104,8 @@ func (e *httpEnv) suspendHolders(key string) {
 func (e *httpEnv) token(accountID string, perms ...string) string {
 	e.t.Helper()
 	e.seq++
-	family := fmt.Sprintf("fam-%s-%d", accountID, e.seq)
+	// refresh_tokens.family_id holds at most 32 characters, so a GUID account id gives its first 8.
+	family := fmt.Sprintf("f%d-%.8s", e.seq, accountID)
 	dbtest.SeedRefreshToken(e.t, e.pool, "rt-"+family, accountID, family, time.Hour, false)
 	tok, err := e.tokens.EncryptAccess(
 		auth.AccessClaims{Sub: accountID, Role: "r", Perms: perms, IsSystem: false, Email: accountID + "@example.test", Fid: family},

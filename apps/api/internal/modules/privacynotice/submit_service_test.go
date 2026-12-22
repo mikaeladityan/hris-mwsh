@@ -118,8 +118,16 @@ func (s *submitEnv) setMaterialCategories(codes ...string) {
 // holder seeds an ACTIVE account whose role holds the key, with company A in its access list.
 func (s *submitEnv) holder(id, key string) {
 	s.t.Helper()
-	dbtest.SeedRole(s.t, s.pool, "role-"+id, "pnv-div", "pnv-pos", []string{key})
-	dbtest.SeedAccount(s.t, s.pool, id, "ACTIVE", "role-"+id)
+	// A role is unique per (division, position), so each holder gets its own position.
+	// The slug of a role and of a position is at most 32 characters, so a GUID id gives its first 8 characters.
+	tag := id
+	if len(tag) > 20 {
+		tag = tag[:8]
+	}
+	rank := 5
+	dbtest.SeedPosition(s.t, s.pool, "pos-"+tag, &rank, false)
+	dbtest.SeedRole(s.t, s.pool, "role-"+tag, "pnv-div", "pos-"+tag, []string{key})
+	dbtest.SeedAccount(s.t, s.pool, id, "ACTIVE", "role-"+tag)
 	mustExec(s.t, s.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2)`, id, s.companyA)
 }
 
@@ -156,6 +164,9 @@ func (s *submitEnv) publishedFor(no int, companies ...string) {
 // useCategories replaces the categories of a draft.
 func (s *submitEnv) useCategories(id string, categories ...string) {
 	s.t.Helper()
+	if categories == nil {
+		categories = []string{} // an empty list clears the categories; a nil list leaves them unchanged
+	}
 	if _, err := s.svc.UpdateVersion(s.as(s.hr), id, privacynotice.UpdateVersionInput{CategoryIDs: categories}); err != nil {
 		s.t.Fatalf("set categories: %v", err)
 	}
@@ -289,6 +300,8 @@ func TestSubmitRefusesAStepWithNoHolder_PAC6(t *testing.T) {
 	mustExec(t, s.pool, `DELETE FROM account_companies WHERE account_id = 'legal1'`)
 	mustExec(t, s.pool, `UPDATE roles SET permissions = '{}' WHERE id = 'role-legal1'`)
 	mustExec(t, s.pool, `UPDATE roles SET permissions = permissions || ARRAY[$1]::text[] WHERE id = 'pnv-role'`, legalKey)
+	// scoped-a shares the role pnv-role and has company A in its list: it would be a holder, so it must not be ACTIVE.
+	mustExec(t, s.pool, `UPDATE accounts SET status = 'SUSPENDED' WHERE id = 'scoped-a'`)
 	_, err = s.submit(v.ID)
 	wantApp(t, err, 422, "WORKFLOW_STEP_NO_APPROVER")
 	assertStillDraft(t, s, v.ID)
