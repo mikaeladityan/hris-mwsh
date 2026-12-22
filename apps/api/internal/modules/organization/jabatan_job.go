@@ -313,5 +313,9 @@ func RegisterJobs(workers *river.Workers, d deps.Deps) ([]*river.PeriodicJob, er
 		func() (river.JobArgs, *river.InsertOpts) { return JabatanSyncArgs{}, nil },
 		&river.PeriodicJobOpts{ID: jabatanSyncJobID},
 	)
-	return []*river.PeriodicJob{job}, nil
+	expiry, err := registerExpiryJob(workers, d)
+	if err != nil {
+		return nil, err
+	}
+	return []*river.PeriodicJob{job, expiry}, nil
 }

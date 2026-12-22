@@ -148,6 +148,9 @@ func TestPolicyReadsTheSeededValues(t *testing.T) {
 	if got, err := p.FixedTermMaxYears(ctx, pool, on); err != nil || got != 5 {
 		t.Fatalf("fixed-term limit = %d, err = %v; want 5", got, err)
 	}
+	if got, err := p.ExpiryWindowDays(ctx, pool, on); err != nil || got != 30 {
+		t.Fatalf("expiry window = %d, err = %v; want 30 (BR22)", got, err)
+	}
 }
 
 // Policy reads the number width and the required field list of the employee create (employee BR3, BR9).

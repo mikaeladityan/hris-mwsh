@@ -78,6 +78,36 @@ func (q *Queries) CloseLiveContract(ctx context.Context, arg CloseLiveContractPa
 	return result.RowsAffected(), nil
 }
 
+const countExpiringContracts = `-- name: CountExpiringContracts :one
+SELECT count(*)::bigint
+FROM employee_contracts c
+JOIN employees e ON e.id = c.employee_id
+WHERE c.cancelled_at IS NULL
+  AND NOT upper_inf(c.period)
+  AND (upper(c.period) - 1) BETWEEN $1::date AND $2::date
+  AND ($3::text[] IS NULL OR e.company_id = ANY($3::text[]))
+  AND ($4::text IS NULL OR e.company_id = $4::text)
+`
+
+type CountExpiringContractsParams struct {
+	BusinessDate pgtype.Date
+	WindowEnd    pgtype.Date
+	CompanyIds   []string
+	CompanyID    pgtype.Text
+}
+
+func (q *Queries) CountExpiringContracts(ctx context.Context, arg CountExpiringContractsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countExpiringContracts,
+		arg.BusinessDate,
+		arg.WindowEnd,
+		arg.CompanyIds,
+		arg.CompanyID,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countLiveContracts = `-- name: CountLiveContracts :one
 SELECT count(*)::int AS live
 FROM employee_contracts
@@ -388,6 +418,42 @@ func (q *Queries) InsertContractType(ctx context.Context, arg InsertContractType
 	return i, err
 }
 
+const insertExpiryNotices = `-- name: InsertExpiryNotices :many
+INSERT INTO contract_expiry_notices (contract_id, last_day, recipient_account_id)
+SELECT $1::text, $2::date, r
+FROM unnest($3::text[]) AS r
+ON CONFLICT (contract_id, last_day, recipient_account_id) DO NOTHING
+RETURNING recipient_account_id
+`
+
+type InsertExpiryNoticesParams struct {
+	ContractID   string
+	LastDay      pgtype.Date
+	RecipientIds []string
+}
+
+// BR22 dedupe: the unique key (contract, last day, recipient) refuses a second row. The result lists only the new
+// rows, so only those accounts get a notification, also when two runs overlap.
+func (q *Queries) InsertExpiryNotices(ctx context.Context, arg InsertExpiryNoticesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, insertExpiryNotices, arg.ContractID, arg.LastDay, arg.RecipientIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var recipient_account_id string
+		if err := rows.Scan(&recipient_account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, recipient_account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertOrganizationRequest = `-- name: InsertOrganizationRequest :exec
 INSERT INTO organization_requests (actor_account_id, idempotency_key, request_hash, result_type, result_id)
 VALUES ($1, $2, $3, $4, $5)
@@ -410,6 +476,188 @@ func (q *Queries) InsertOrganizationRequest(ctx context.Context, arg InsertOrgan
 		arg.ResultID,
 	)
 	return err
+}
+
+const listContractsExpiringIn = `-- name: ListContractsExpiringIn :many
+SELECT c.id, e.employee_number, e.company_id, (upper(c.period) - 1)::date AS last_day
+FROM employee_contracts c
+JOIN employees e ON e.id = c.employee_id
+WHERE c.cancelled_at IS NULL
+  AND NOT upper_inf(c.period)
+  AND (upper(c.period) - 1) BETWEEN $1::date AND $2::date
+  AND c.id > $3::text
+ORDER BY c.id
+LIMIT $4::int
+`
+
+type ListContractsExpiringInParams struct {
+	BusinessDate pgtype.Date
+	WindowEnd    pgtype.Date
+	AfterID      string
+	BatchSize    int32
+}
+
+type ListContractsExpiringInRow struct {
+	ID             string
+	EmployeeNumber string
+	CompanyID      string
+	LastDay        pgtype.Date
+}
+
+// The job read: the same rows for the whole window in keyset batches by contract id (D09).
+func (q *Queries) ListContractsExpiringIn(ctx context.Context, arg ListContractsExpiringInParams) ([]ListContractsExpiringInRow, error) {
+	rows, err := q.db.Query(ctx, listContractsExpiringIn,
+		arg.BusinessDate,
+		arg.WindowEnd,
+		arg.AfterID,
+		arg.BatchSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListContractsExpiringInRow{}
+	for rows.Next() {
+		var i ListContractsExpiringInRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeNumber,
+			&i.CompanyID,
+			&i.LastDay,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiringContracts = `-- name: ListExpiringContracts :many
+
+SELECT c.id,
+       c.employee_id,
+       e.employee_number,
+       e.full_name,
+       e.company_id,
+       co.code AS company_code,
+       co.legal_name AS company_name,
+       c.contract_type_id,
+       t.name AS contract_type_name,
+       c.contract_number,
+       (upper(c.period) - 1)::date AS last_day
+FROM employee_contracts c
+JOIN employees e ON e.id = c.employee_id
+JOIN companies co ON co.id = e.company_id
+JOIN contract_types t ON t.id = c.contract_type_id
+WHERE c.cancelled_at IS NULL
+  AND NOT upper_inf(c.period)
+  AND (upper(c.period) - 1) BETWEEN $1::date AND $2::date
+  AND ($3::text[] IS NULL OR e.company_id = ANY($3::text[]))
+  AND ($4::text IS NULL OR e.company_id = $4::text)
+ORDER BY (upper(c.period) - 1), c.id
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListExpiringContractsParams struct {
+	BusinessDate pgtype.Date
+	WindowEnd    pgtype.Date
+	CompanyIds   []string
+	CompanyID    pgtype.Text
+	RowOffset    int32
+	RowLimit     int32
+}
+
+type ListExpiringContractsRow struct {
+	ID               string
+	EmployeeID       string
+	EmployeeNumber   string
+	FullName         string
+	CompanyID        string
+	CompanyCode      string
+	CompanyName      string
+	ContractTypeID   string
+	ContractTypeName string
+	ContractNumber   string
+	LastDay          pgtype.Date
+}
+
+// ── expiring contracts: worklist and job (BR21, BR22, T28) ────────────────────
+// Live contracts whose last day (included) is between the business date and the date of the window. A contract with
+// no end never matches. company_ids is NULL for the all scope. One page, a fixed order, a hard LIMIT (D10, S22).
+func (q *Queries) ListExpiringContracts(ctx context.Context, arg ListExpiringContractsParams) ([]ListExpiringContractsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiringContracts,
+		arg.BusinessDate,
+		arg.WindowEnd,
+		arg.CompanyIds,
+		arg.CompanyID,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListExpiringContractsRow{}
+	for rows.Next() {
+		var i ListExpiringContractsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.CompanyID,
+			&i.CompanyCode,
+			&i.CompanyName,
+			&i.ContractTypeID,
+			&i.ContractTypeName,
+			&i.ContractNumber,
+			&i.LastDay,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExpiryRecipients = `-- name: ListExpiryRecipients :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR 'employee:manage' = ANY(r.permissions))
+  AND (p.is_system OR 'company:access:all' = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = $1::text))
+ORDER BY a.id
+`
+
+// The accounts that hold employee:manage in the company scope of the employee (BR22, BR23). A system account holds
+// every key and the all scope.
+func (q *Queries) ListExpiryRecipients(ctx context.Context, companyID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listExpiryRecipients, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listJabatanSyncCandidates = `-- name: ListJabatanSyncCandidates :many

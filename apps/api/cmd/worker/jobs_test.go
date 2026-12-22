@@ -50,8 +50,8 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(periodic) != 5 {
-		t.Fatalf("periodic jobs = %d, want 5 (refresh token cleanup, activity log retention, settings expiry, employee start, Jabatan sync)", len(periodic))
+	if len(periodic) != 6 {
+		t.Fatalf("periodic jobs = %d, want 6 (refresh token cleanup, activity log retention, settings expiry, employee start, Jabatan sync, contract expiry)", len(periodic))
 	}
 	client, err := jobs.NewWorkerClient(pool, workers, periodic)
 	if err != nil {
@@ -75,6 +75,7 @@ func TestWorkerRegistersEveryJobKind(t *testing.T) {
 		{"settings expiry", settings.ExpireChangesArgs{}, false},
 		{"employee start", employee.StartArgs{}, false},
 		{"organization Jabatan sync", organization.JabatanSyncArgs{}, false},
+		{"organization contract expiry", organization.ExpiryArgs{}, false},
 		{"push fan-out", notify.FanoutArgs{NotificationIDs: []string{"n1"}}, false},
 		{"push send", notify.SendArgs{NotificationID: "n1", SubscriptionID: "s1"}, false},
 		{"a kind nobody registered", strangerArgs{}, true},

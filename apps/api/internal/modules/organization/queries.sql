@@ -234,6 +234,78 @@ ORDER BY lower(c.period) DESC, c.id;
 -- A type that a contract references is refused by the RESTRICT foreign key (BR16).
 DELETE FROM contract_types WHERE id = @id::text RETURNING name;
 
+-- ── expiring contracts: worklist and job (BR21, BR22, T28) ────────────────────
+
+-- name: ListExpiringContracts :many
+-- Live contracts whose last day (included) is between the business date and the date of the window. A contract with
+-- no end never matches. company_ids is NULL for the all scope. One page, a fixed order, a hard LIMIT (D10, S22).
+SELECT c.id,
+       c.employee_id,
+       e.employee_number,
+       e.full_name,
+       e.company_id,
+       co.code AS company_code,
+       co.legal_name AS company_name,
+       c.contract_type_id,
+       t.name AS contract_type_name,
+       c.contract_number,
+       (upper(c.period) - 1)::date AS last_day
+FROM employee_contracts c
+JOIN employees e ON e.id = c.employee_id
+JOIN companies co ON co.id = e.company_id
+JOIN contract_types t ON t.id = c.contract_type_id
+WHERE c.cancelled_at IS NULL
+  AND NOT upper_inf(c.period)
+  AND (upper(c.period) - 1) BETWEEN @business_date::date AND @window_end::date
+  AND (sqlc.narg(company_ids)::text[] IS NULL OR e.company_id = ANY(sqlc.narg(company_ids)::text[]))
+  AND (sqlc.narg(company_id)::text IS NULL OR e.company_id = sqlc.narg(company_id)::text)
+ORDER BY (upper(c.period) - 1), c.id
+LIMIT @row_limit::int OFFSET @row_offset::int;
+
+-- name: CountExpiringContracts :one
+SELECT count(*)::bigint
+FROM employee_contracts c
+JOIN employees e ON e.id = c.employee_id
+WHERE c.cancelled_at IS NULL
+  AND NOT upper_inf(c.period)
+  AND (upper(c.period) - 1) BETWEEN @business_date::date AND @window_end::date
+  AND (sqlc.narg(company_ids)::text[] IS NULL OR e.company_id = ANY(sqlc.narg(company_ids)::text[]))
+  AND (sqlc.narg(company_id)::text IS NULL OR e.company_id = sqlc.narg(company_id)::text);
+
+-- name: ListContractsExpiringIn :many
+-- The job read: the same rows for the whole window in keyset batches by contract id (D09).
+SELECT c.id, e.employee_number, e.company_id, (upper(c.period) - 1)::date AS last_day
+FROM employee_contracts c
+JOIN employees e ON e.id = c.employee_id
+WHERE c.cancelled_at IS NULL
+  AND NOT upper_inf(c.period)
+  AND (upper(c.period) - 1) BETWEEN @business_date::date AND @window_end::date
+  AND c.id > @after_id::text
+ORDER BY c.id
+LIMIT @batch_size::int;
+
+-- name: ListExpiryRecipients :many
+-- The accounts that hold employee:manage in the company scope of the employee (BR22, BR23). A system account holds
+-- every key and the all scope.
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (p.is_system OR 'employee:manage' = ANY(r.permissions))
+  AND (p.is_system OR 'company:access:all' = ANY(r.permissions)
+       OR EXISTS (SELECT 1 FROM account_companies ac WHERE ac.account_id = a.id AND ac.company_id = @company_id::text))
+ORDER BY a.id;
+
+-- name: InsertExpiryNotices :many
+-- BR22 dedupe: the unique key (contract, last day, recipient) refuses a second row. The result lists only the new
+-- rows, so only those accounts get a notification, also when two runs overlap.
+INSERT INTO contract_expiry_notices (contract_id, last_day, recipient_account_id)
+SELECT @contract_id::text, @last_day::date, r
+FROM unnest(@recipient_ids::text[]) AS r
+ON CONFLICT (contract_id, last_day, recipient_account_id) DO NOTHING
+RETURNING recipient_account_id;
+
 -- ── Jabatan sync job (BR12, BR13, T24) ────────────────────────────────────────
 
 -- name: ListJabatanSyncCandidates :many

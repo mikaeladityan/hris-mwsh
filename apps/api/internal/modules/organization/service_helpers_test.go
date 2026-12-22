@@ -27,6 +27,12 @@ type fakePolicy struct {
 	backdate   int
 	// fixedTermYears is L of BR19.
 	fixedTermYears int
+	// expiryWindow is W of BR22.
+	expiryWindow int
+}
+
+func (f fakePolicy) ExpiryWindowDays(context.Context, placement.DBTX, time.Time) (int, error) {
+	return f.expiryWindow, nil
 }
 
 func (f fakePolicy) FixedTermMaxYears(context.Context, placement.DBTX, time.Time) (int, error) {
@@ -53,7 +59,7 @@ const (
 
 // defaultPolicy is the priority order of ASSUMPTION A3 and the backdate limit N = 90.
 func defaultPolicy() fakePolicy {
-	return fakePolicy{priorities: map[string]int32{"PRIMARY": 1, "TEMPORARY": 2, "BUSINESS_TRAVEL": 3}, backdate: 90, fixedTermYears: 5}
+	return fakePolicy{priorities: map[string]int32{"PRIMARY": 1, "TEMPORARY": 2, "BUSINESS_TRAVEL": 3}, backdate: 90, fixedTermYears: 5, expiryWindow: 30}
 }
 
 // env is one test setup: a clean database and the service with a fixed clock.

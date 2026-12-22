@@ -22,6 +22,7 @@ import (
 // the fixed-term limit of BR19 to placement.Policy, which gives the priority of BR2 and the backdate limit N of BR9.
 type Policy interface {
 	placement.Policy
+	ExpiryWindow
 	// FixedTermMaxYears returns L of BR19 (`organization.contract.fixed_term_max_years`) on the business date.
 	FixedTermMaxYears(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error)
 }

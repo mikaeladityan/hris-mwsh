@@ -33,6 +33,7 @@ func Register(mux *http.ServeMux, d deps.Deps, policy Policy) {
 	route("GET "+basePath+"/employees/{id}/contracts", h.listContracts, read)
 	route("POST "+basePath+"/employees/{id}/contracts", h.createContract, manage)
 	route("POST "+basePath+"/contracts/{id}/cancel", h.cancelContract, manage)
+	route("GET "+basePath+"/contracts/expiring", h.listExpiringContracts, read)
 	registerContractTypeRoutes(mux, d, h)
 
 	// The two lookups of BR24 need an active session and no key (S01 exception, as the contract type lookup). Each

@@ -32,6 +32,8 @@ const (
 	KindEmployeeStart = "employee_start"
 	// KindOrganizationJabatanSync gives the account the Jabatan of a primary assignment that started (organization BR12, BR13).
 	KindOrganizationJabatanSync = "organization_jabatan_sync"
+	// KindOrganizationContractExpiry warns the HR accounts about contracts that end soon (organization BR22).
+	KindOrganizationContractExpiry = "organization_contract_expiry"
 	// KindNotificationPushFanout turns new notification rows into one send job per subscription (BR34).
 	KindNotificationPushFanout = "notification_push_fanout"
 	// KindNotificationPushSend sends one Web Push message to one subscription (BR41).

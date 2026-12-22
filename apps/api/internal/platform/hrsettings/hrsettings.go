@@ -154,6 +154,11 @@ func (p *Policy) FixedTermMaxYears(ctx context.Context, d placement.DBTX, busine
 	return p.integer(ctx, d, KeyContractFixedTermMaxYears, businessDate)
 }
 
+// ExpiryWindowDays returns W of organization BR22.
+func (p *Policy) ExpiryWindowDays(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
+	return p.integer(ctx, d, KeyContractExpiryWindowDays, businessDate)
+}
+
 // NumberWidth returns the digits of the per-company sequence of an employee number (employee BR3). A missing
 // value is an error: the code holds no default (BR19).
 func (p *Policy) NumberWidth(ctx context.Context, d placement.DBTX, businessDate time.Time) (int, error) {
