@@ -257,6 +257,113 @@ WHERE r.announcement_id = sqlc.arg(announcement_id)::text
 ORDER BY r.id
 LIMIT sqlc.arg(row_limit)::int;
 
+-- ── HR reads (T15) ───────────────────────────────────────────────────────────
+
+-- name: ListAnnouncements :many
+-- The HR list in one statement (D09). The shown version is the latest PUBLISHED, EXPIRED, or ARCHIVED one; an
+-- announcement with none shows its only open version. SUPERSEDED is never shown. The scope filter is the one of
+-- IsAnnouncementInScope (BR7, BR24). The sort columns come from a whitelist of CASE branches (D05); the id is the
+-- tie-break. `ack_counted` is false for a version that does not require acknowledgement: its `ack_count` is then
+-- null on the wire (A5).
+WITH shown AS (
+    SELECT a.id, sv.title, sv.number AS version_number, sv.status, sv.published_at, a.created_by_name,
+           GREATEST(a.updated_at, sv.updated_at)::timestamptz AS updated_at,
+           a.audience_mode, a.all_companies,
+           (SELECT count(*) FROM announcement_recipients r WHERE r.announcement_id = a.id)::int AS recipient_count,
+           (sv.ack_required AND sv.status IN ('PUBLISHED', 'EXPIRED', 'ARCHIVED'))::boolean AS ack_counted,
+           (CASE WHEN sv.ack_required AND sv.status IN ('PUBLISHED', 'EXPIRED', 'ARCHIVED')
+                THEN (SELECT count(*) FROM announcement_acknowledgements k WHERE k.version_id = sv.id) ELSE 0 END)::int AS ack_count,
+           (SELECT coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.legal_name) ORDER BY c.code), '[]'::jsonb)
+              FROM announcement_audience_companies ac JOIN companies c ON c.id = ac.company_id
+             WHERE ac.announcement_id = a.id)::jsonb AS companies,
+           (SELECT count(*) FROM announcement_audience_employee_types x WHERE x.announcement_id = a.id)::int AS employee_type_count,
+           (SELECT count(*) FROM announcement_audience_divisions x WHERE x.announcement_id = a.id)::int AS division_count,
+           (SELECT count(*) FROM announcement_audience_positions x WHERE x.announcement_id = a.id)::int AS position_count,
+           (SELECT count(*) FROM announcement_audience_locations x WHERE x.announcement_id = a.id)::int AS location_count,
+           (SELECT count(*) FROM announcement_audience_employees x WHERE x.announcement_id = a.id)::int AS employee_count
+    FROM announcements a
+    CROSS JOIN LATERAL (
+        SELECT v.* FROM announcement_versions v
+        WHERE v.announcement_id = a.id
+        ORDER BY (v.status IN ('PUBLISHED', 'EXPIRED', 'ARCHIVED')) DESC, v.number DESC
+        LIMIT 1
+    ) sv
+    WHERE NOT (
+            (a.all_companies AND NOT sqlc.arg(has_all_companies)::boolean)
+            OR EXISTS (
+                SELECT 1 FROM announcement_audience_companies c
+                WHERE c.announcement_id = a.id AND c.company_id <> ALL (sqlc.arg(company_ids)::text[])
+            )
+        )
+      AND (sqlc.narg(status)::announcement_version_status IS NULL OR sv.status = sqlc.narg(status)::announcement_version_status)
+      AND (sqlc.narg(company_id)::text IS NULL OR EXISTS (
+            SELECT 1 FROM announcement_audience_companies f
+            WHERE f.announcement_id = a.id AND f.company_id = sqlc.narg(company_id)::text
+        ))
+)
+SELECT shown.*, count(*) OVER ()::int AS total
+FROM shown
+ORDER BY
+    CASE WHEN sqlc.arg(sort_by)::text = 'title' AND sqlc.arg(sort_order)::text = 'asc' THEN title END ASC,
+    CASE WHEN sqlc.arg(sort_by)::text = 'title' AND sqlc.arg(sort_order)::text = 'desc' THEN title END DESC,
+    CASE WHEN sqlc.arg(sort_by)::text = 'published_at' AND sqlc.arg(sort_order)::text = 'asc' THEN published_at END ASC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_by)::text = 'published_at' AND sqlc.arg(sort_order)::text = 'desc' THEN published_at END DESC NULLS LAST,
+    CASE WHEN sqlc.arg(sort_by)::text = 'updated_at' AND sqlc.arg(sort_order)::text = 'asc' THEN updated_at END ASC,
+    CASE WHEN sqlc.arg(sort_by)::text = 'updated_at' AND sqlc.arg(sort_order)::text = 'desc' THEN updated_at END DESC,
+    id
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: GetAudienceDetail :one
+-- The audience with names, in one statement (D09). Each list is a JSON array sorted by its name.
+SELECT a.audience_mode, a.all_companies,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.legal_name) ORDER BY c.code), '[]'::jsonb)
+          FROM announcement_audience_companies x JOIN companies c ON c.id = x.company_id WHERE x.announcement_id = a.id)::jsonb AS companies,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name) ORDER BY i.name, i.id), '[]'::jsonb)
+          FROM announcement_audience_employee_types x JOIN reference_list_items i ON i.kind = x.employee_type_kind AND i.id = x.employee_type_id
+         WHERE x.announcement_id = a.id)::jsonb AS employee_types,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name) ORDER BY d.name, d.id), '[]'::jsonb)
+          FROM announcement_audience_divisions x JOIN divisions d ON d.id = x.division_id WHERE x.announcement_id = a.id)::jsonb AS divisions,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) ORDER BY p.name, p.id), '[]'::jsonb)
+          FROM announcement_audience_positions x JOIN positions p ON p.id = x.position_id WHERE x.announcement_id = a.id)::jsonb AS positions,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name) ORDER BY l.name, l.id), '[]'::jsonb)
+          FROM announcement_audience_locations x JOIN locations l ON l.id = x.location_id WHERE x.announcement_id = a.id)::jsonb AS locations,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'employee_number', e.employee_number, 'full_name', e.full_name)
+                                  ORDER BY e.employee_number, e.id), '[]'::jsonb)
+          FROM announcement_audience_employees x JOIN employees e ON e.id = x.employee_id WHERE x.announcement_id = a.id)::jsonb AS employees
+FROM announcements a
+WHERE a.id = sqlc.arg(id)::text;
+
+-- name: CountVersionAcks :one
+-- The acknowledgements of one version. Served by announcement_acknowledgements_version_id_recipient_id_idx.
+SELECT count(*)::int FROM announcement_acknowledgements WHERE version_id = sqlc.arg(version_id)::text;
+
+-- name: ListRecipientsForVersion :many
+-- The recipient table of #13 for one version (BR8). `status` is pending (no acknowledgement of this version),
+-- acknowledged, or null for both. `overdue`: the due date passed on the business date and the row is pending.
+-- Sorted by the employee number, then the recipient id (a stable tie-break).
+SELECT e.id AS employee_id, e.employee_number, e.full_name, e.status AS employee_status,
+       k.acknowledged_at,
+       (sqlc.narg(due_date)::date IS NOT NULL AND sqlc.arg(business_date)::date > sqlc.narg(due_date)::date AND k.id IS NULL)::boolean AS overdue
+FROM announcement_recipients r
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN announcement_acknowledgements k ON k.recipient_id = r.id AND k.version_id = sqlc.arg(version_id)::text
+WHERE r.announcement_id = sqlc.arg(announcement_id)::text
+  AND (sqlc.narg(status)::text IS NULL
+       OR (sqlc.narg(status)::text = 'pending' AND k.id IS NULL)
+       OR (sqlc.narg(status)::text = 'acknowledged' AND k.id IS NOT NULL))
+ORDER BY e.employee_number, r.id
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountRecipientsForVersion :one
+-- The total of ListRecipientsForVersion with the same filter.
+SELECT count(*)::int
+FROM announcement_recipients r
+LEFT JOIN announcement_acknowledgements k ON k.recipient_id = r.id AND k.version_id = sqlc.arg(version_id)::text
+WHERE r.announcement_id = sqlc.arg(announcement_id)::text
+  AND (sqlc.narg(status)::text IS NULL
+       OR (sqlc.narg(status)::text = 'pending' AND k.id IS NULL)
+       OR (sqlc.narg(status)::text = 'acknowledged' AND k.id IS NOT NULL));
+
 -- ── reminders (BR22) ─────────────────────────────────────────────────────────
 
 -- name: ListDueReminders :many

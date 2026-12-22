@@ -45,6 +45,42 @@ func (q *Queries) CountRecipients(ctx context.Context, announcementID string) (i
 	return column_1, err
 }
 
+const countRecipientsForVersion = `-- name: CountRecipientsForVersion :one
+SELECT count(*)::int
+FROM announcement_recipients r
+LEFT JOIN announcement_acknowledgements k ON k.recipient_id = r.id AND k.version_id = $1::text
+WHERE r.announcement_id = $2::text
+  AND ($3::text IS NULL
+       OR ($3::text = 'pending' AND k.id IS NULL)
+       OR ($3::text = 'acknowledged' AND k.id IS NOT NULL))
+`
+
+type CountRecipientsForVersionParams struct {
+	VersionID      string
+	AnnouncementID string
+	Status         pgtype.Text
+}
+
+// The total of ListRecipientsForVersion with the same filter.
+func (q *Queries) CountRecipientsForVersion(ctx context.Context, arg CountRecipientsForVersionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countRecipientsForVersion, arg.VersionID, arg.AnnouncementID, arg.Status)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countVersionAcks = `-- name: CountVersionAcks :one
+SELECT count(*)::int FROM announcement_acknowledgements WHERE version_id = $1::text
+`
+
+// The acknowledgements of one version. Served by announcement_acknowledgements_version_id_recipient_id_idx.
+func (q *Queries) CountVersionAcks(ctx context.Context, versionID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countVersionAcks, versionID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteAnnouncement = `-- name: DeleteAnnouncement :execrows
 DELETE FROM announcements WHERE id = $1::text AND recipients_fixed_at IS NULL
 `
@@ -206,6 +242,54 @@ func (q *Queries) GetAudience(ctx context.Context, id string) (GetAudienceRow, e
 		&i.PositionIds,
 		&i.LocationIds,
 		&i.EmployeeIds,
+	)
+	return i, err
+}
+
+const getAudienceDetail = `-- name: GetAudienceDetail :one
+SELECT a.audience_mode, a.all_companies,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.legal_name) ORDER BY c.code), '[]'::jsonb)
+          FROM announcement_audience_companies x JOIN companies c ON c.id = x.company_id WHERE x.announcement_id = a.id)::jsonb AS companies,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'name', i.name) ORDER BY i.name, i.id), '[]'::jsonb)
+          FROM announcement_audience_employee_types x JOIN reference_list_items i ON i.kind = x.employee_type_kind AND i.id = x.employee_type_id
+         WHERE x.announcement_id = a.id)::jsonb AS employee_types,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name) ORDER BY d.name, d.id), '[]'::jsonb)
+          FROM announcement_audience_divisions x JOIN divisions d ON d.id = x.division_id WHERE x.announcement_id = a.id)::jsonb AS divisions,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name) ORDER BY p.name, p.id), '[]'::jsonb)
+          FROM announcement_audience_positions x JOIN positions p ON p.id = x.position_id WHERE x.announcement_id = a.id)::jsonb AS positions,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name) ORDER BY l.name, l.id), '[]'::jsonb)
+          FROM announcement_audience_locations x JOIN locations l ON l.id = x.location_id WHERE x.announcement_id = a.id)::jsonb AS locations,
+       (SELECT coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'employee_number', e.employee_number, 'full_name', e.full_name)
+                                  ORDER BY e.employee_number, e.id), '[]'::jsonb)
+          FROM announcement_audience_employees x JOIN employees e ON e.id = x.employee_id WHERE x.announcement_id = a.id)::jsonb AS employees
+FROM announcements a
+WHERE a.id = $1::text
+`
+
+type GetAudienceDetailRow struct {
+	AudienceMode  AnnouncementAudienceMode
+	AllCompanies  bool
+	Companies     []byte
+	EmployeeTypes []byte
+	Divisions     []byte
+	Positions     []byte
+	Locations     []byte
+	Employees     []byte
+}
+
+// The audience with names, in one statement (D09). Each list is a JSON array sorted by its name.
+func (q *Queries) GetAudienceDetail(ctx context.Context, id string) (GetAudienceDetailRow, error) {
+	row := q.db.QueryRow(ctx, getAudienceDetail, id)
+	var i GetAudienceDetailRow
+	err := row.Scan(
+		&i.AudienceMode,
+		&i.AllCompanies,
+		&i.Companies,
+		&i.EmployeeTypes,
+		&i.Divisions,
+		&i.Positions,
+		&i.Locations,
+		&i.Employees,
 	)
 	return i, err
 }
@@ -643,6 +727,145 @@ func (q *Queries) IsAnnouncementInScope(ctx context.Context, arg IsAnnouncementI
 	return in_scope, err
 }
 
+const listAnnouncements = `-- name: ListAnnouncements :many
+
+WITH shown AS (
+    SELECT a.id, sv.title, sv.number AS version_number, sv.status, sv.published_at, a.created_by_name,
+           GREATEST(a.updated_at, sv.updated_at)::timestamptz AS updated_at,
+           a.audience_mode, a.all_companies,
+           (SELECT count(*) FROM announcement_recipients r WHERE r.announcement_id = a.id)::int AS recipient_count,
+           (sv.ack_required AND sv.status IN ('PUBLISHED', 'EXPIRED', 'ARCHIVED'))::boolean AS ack_counted,
+           (CASE WHEN sv.ack_required AND sv.status IN ('PUBLISHED', 'EXPIRED', 'ARCHIVED')
+                THEN (SELECT count(*) FROM announcement_acknowledgements k WHERE k.version_id = sv.id) ELSE 0 END)::int AS ack_count,
+           (SELECT coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.legal_name) ORDER BY c.code), '[]'::jsonb)
+              FROM announcement_audience_companies ac JOIN companies c ON c.id = ac.company_id
+             WHERE ac.announcement_id = a.id)::jsonb AS companies,
+           (SELECT count(*) FROM announcement_audience_employee_types x WHERE x.announcement_id = a.id)::int AS employee_type_count,
+           (SELECT count(*) FROM announcement_audience_divisions x WHERE x.announcement_id = a.id)::int AS division_count,
+           (SELECT count(*) FROM announcement_audience_positions x WHERE x.announcement_id = a.id)::int AS position_count,
+           (SELECT count(*) FROM announcement_audience_locations x WHERE x.announcement_id = a.id)::int AS location_count,
+           (SELECT count(*) FROM announcement_audience_employees x WHERE x.announcement_id = a.id)::int AS employee_count
+    FROM announcements a
+    CROSS JOIN LATERAL (
+        SELECT v.id, v.announcement_id, v.number, v.title, v.body, v.status, v.ack_required, v.due_date, v.display_ends_at, v.publish_at, v.published_at, v.content_hash, v.settings_versions, v.ended_at, v.created_at, v.updated_at FROM announcement_versions v
+        WHERE v.announcement_id = a.id
+        ORDER BY (v.status IN ('PUBLISHED', 'EXPIRED', 'ARCHIVED')) DESC, v.number DESC
+        LIMIT 1
+    ) sv
+    WHERE NOT (
+            (a.all_companies AND NOT $5::boolean)
+            OR EXISTS (
+                SELECT 1 FROM announcement_audience_companies c
+                WHERE c.announcement_id = a.id AND c.company_id <> ALL ($6::text[])
+            )
+        )
+      AND ($7::announcement_version_status IS NULL OR sv.status = $7::announcement_version_status)
+      AND ($8::text IS NULL OR EXISTS (
+            SELECT 1 FROM announcement_audience_companies f
+            WHERE f.announcement_id = a.id AND f.company_id = $8::text
+        ))
+)
+SELECT shown.id, shown.title, shown.version_number, shown.status, shown.published_at, shown.created_by_name, shown.updated_at, shown.audience_mode, shown.all_companies, shown.recipient_count, shown.ack_counted, shown.ack_count, shown.companies, shown.employee_type_count, shown.division_count, shown.position_count, shown.location_count, shown.employee_count, count(*) OVER ()::int AS total
+FROM shown
+ORDER BY
+    CASE WHEN $1::text = 'title' AND $2::text = 'asc' THEN title END ASC,
+    CASE WHEN $1::text = 'title' AND $2::text = 'desc' THEN title END DESC,
+    CASE WHEN $1::text = 'published_at' AND $2::text = 'asc' THEN published_at END ASC NULLS LAST,
+    CASE WHEN $1::text = 'published_at' AND $2::text = 'desc' THEN published_at END DESC NULLS LAST,
+    CASE WHEN $1::text = 'updated_at' AND $2::text = 'asc' THEN updated_at END ASC,
+    CASE WHEN $1::text = 'updated_at' AND $2::text = 'desc' THEN updated_at END DESC,
+    id
+LIMIT $4::int OFFSET $3::int
+`
+
+type ListAnnouncementsParams struct {
+	SortBy          string
+	SortOrder       string
+	RowOffset       int32
+	RowLimit        int32
+	HasAllCompanies bool
+	CompanyIds      []string
+	Status          NullAnnouncementVersionStatus
+	CompanyID       pgtype.Text
+}
+
+type ListAnnouncementsRow struct {
+	ID                string
+	Title             string
+	VersionNumber     int32
+	Status            AnnouncementVersionStatus
+	PublishedAt       pgtype.Timestamptz
+	CreatedByName     string
+	UpdatedAt         pgtype.Timestamptz
+	AudienceMode      AnnouncementAudienceMode
+	AllCompanies      bool
+	RecipientCount    int32
+	AckCounted        bool
+	AckCount          int32
+	Companies         []byte
+	EmployeeTypeCount int32
+	DivisionCount     int32
+	PositionCount     int32
+	LocationCount     int32
+	EmployeeCount     int32
+	Total             int32
+}
+
+// ── HR reads (T15) ───────────────────────────────────────────────────────────
+// The HR list in one statement (D09). The shown version is the latest PUBLISHED, EXPIRED, or ARCHIVED one; an
+// announcement with none shows its only open version. SUPERSEDED is never shown. The scope filter is the one of
+// IsAnnouncementInScope (BR7, BR24). The sort columns come from a whitelist of CASE branches (D05); the id is the
+// tie-break. `ack_counted` is false for a version that does not require acknowledgement: its `ack_count` is then
+// null on the wire (A5).
+func (q *Queries) ListAnnouncements(ctx context.Context, arg ListAnnouncementsParams) ([]ListAnnouncementsRow, error) {
+	rows, err := q.db.Query(ctx, listAnnouncements,
+		arg.SortBy,
+		arg.SortOrder,
+		arg.RowOffset,
+		arg.RowLimit,
+		arg.HasAllCompanies,
+		arg.CompanyIds,
+		arg.Status,
+		arg.CompanyID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAnnouncementsRow{}
+	for rows.Next() {
+		var i ListAnnouncementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.VersionNumber,
+			&i.Status,
+			&i.PublishedAt,
+			&i.CreatedByName,
+			&i.UpdatedAt,
+			&i.AudienceMode,
+			&i.AllCompanies,
+			&i.RecipientCount,
+			&i.AckCounted,
+			&i.AckCount,
+			&i.Companies,
+			&i.EmployeeTypeCount,
+			&i.DivisionCount,
+			&i.PositionCount,
+			&i.LocationCount,
+			&i.EmployeeCount,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCompanyIDsOfEmployees = `-- name: ListCompanyIDsOfEmployees :many
 SELECT id, company_id FROM employees WHERE id = ANY ($1::text[])
 `
@@ -852,6 +1075,78 @@ func (q *Queries) ListRecipientAccountIDs(ctx context.Context, arg ListRecipient
 	for rows.Next() {
 		var i ListRecipientAccountIDsRow
 		if err := rows.Scan(&i.RecipientID, &i.AccountID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecipientsForVersion = `-- name: ListRecipientsForVersion :many
+SELECT e.id AS employee_id, e.employee_number, e.full_name, e.status AS employee_status,
+       k.acknowledged_at,
+       ($1::date IS NOT NULL AND $2::date > $1::date AND k.id IS NULL)::boolean AS overdue
+FROM announcement_recipients r
+JOIN employees e ON e.id = r.employee_id
+LEFT JOIN announcement_acknowledgements k ON k.recipient_id = r.id AND k.version_id = $3::text
+WHERE r.announcement_id = $4::text
+  AND ($5::text IS NULL
+       OR ($5::text = 'pending' AND k.id IS NULL)
+       OR ($5::text = 'acknowledged' AND k.id IS NOT NULL))
+ORDER BY e.employee_number, r.id
+LIMIT $7::int OFFSET $6::int
+`
+
+type ListRecipientsForVersionParams struct {
+	DueDate        pgtype.Date
+	BusinessDate   pgtype.Date
+	VersionID      string
+	AnnouncementID string
+	Status         pgtype.Text
+	RowOffset      int32
+	RowLimit       int32
+}
+
+type ListRecipientsForVersionRow struct {
+	EmployeeID     string
+	EmployeeNumber string
+	FullName       string
+	EmployeeStatus EmployeeStatus
+	AcknowledgedAt pgtype.Timestamptz
+	Overdue        bool
+}
+
+// The recipient table of #13 for one version (BR8). `status` is pending (no acknowledgement of this version),
+// acknowledged, or null for both. `overdue`: the due date passed on the business date and the row is pending.
+// Sorted by the employee number, then the recipient id (a stable tie-break).
+func (q *Queries) ListRecipientsForVersion(ctx context.Context, arg ListRecipientsForVersionParams) ([]ListRecipientsForVersionRow, error) {
+	rows, err := q.db.Query(ctx, listRecipientsForVersion,
+		arg.DueDate,
+		arg.BusinessDate,
+		arg.VersionID,
+		arg.AnnouncementID,
+		arg.Status,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRecipientsForVersionRow{}
+	for rows.Next() {
+		var i ListRecipientsForVersionRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.EmployeeStatus,
+			&i.AcknowledgedAt,
+			&i.Overdue,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
