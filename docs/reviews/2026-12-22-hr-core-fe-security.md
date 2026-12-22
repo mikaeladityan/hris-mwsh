@@ -69,7 +69,7 @@ Entry points reviewed: 7 routes, 20 server functions (7 employee, 13 organizatio
 
 ## Findings
 
-Open findings: none. Accepted low risks and open items (flow §7 disposition):
+Findings: none open. Accepted low risks and open items (flow §7 disposition):
 
 - **L1 (FS11, low, accepted):** the `search` param of `/employees` holds a name fragment or a number in the URL. `employee/ui.md` (FD04, FS11) decides it, "as the other lists do". Risk: a name shows in the browser history and in access logs. Accepted by design; revisit if the product owner wants POST search.
 - **L2 (open item, verify after merge):** Go `RequirePerm` and the 409 on user access actions for employee accounts (BR13) belong to be T17.
