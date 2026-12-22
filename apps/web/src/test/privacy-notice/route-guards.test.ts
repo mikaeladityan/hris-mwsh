@@ -2,7 +2,7 @@
 // The guard is UX only; the API `RequirePerm` stays the authority. A route file holds no logic, so the test reads its source.
 import { describe, expect, it } from "vitest";
 
-const sources = import.meta.glob<string>("/src/app/(application)/privacy-notice/**/*.tsx", { query: "?raw", import: "default", eager: true });
+const sources = import.meta.glob<string>("/src/app/\\(application\\)/privacy-notice/**/*.tsx", { query: "?raw", import: "default", eager: true });
 
 const GUARDS: Array<[string, string]> = [
     ["/src/app/(application)/privacy-notice/index.tsx", "PERMISSIONS.privacyNotice.read"],
