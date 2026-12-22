@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useAtomValue } from "jotai";
 import { Building2, ChevronRight, Loader2, Lock, LogOut, MapPin } from "lucide-react";
+import { InstallAppItem } from "@/components/employee-shell/install-app-item";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -42,6 +43,7 @@ export function AccountHubPage() {
                             <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />
                         </Link>
                     </Button>
+                    <InstallAppItem rowClass={rowClass} />
                     {showBackoffice && (
                         <Button asChild variant="ghost" className={rowClass}>
                             <Link to="/">

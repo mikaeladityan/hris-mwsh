@@ -22,28 +22,44 @@ function hasNetworkHandlerOrCache(source: string): boolean {
     return fetchListener || cacheUse;
 }
 
-describe("web app manifest (AC53)", () => {
+/** The width and height in the header of a PNG file (the IHDR chunk: bytes 16 to 23). */
+function pngSize(file: string): string {
+    const bytes = readFileSync(resolve(PUBLIC_DIR, file));
+    return `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}`;
+}
+
+describe("web app manifest (AC53, AC151)", () => {
     const manifest = JSON.parse(read("manifest.json")) as Record<string, unknown>;
 
-    it("has a name and a short name", () => {
+    it("has a name, a short name, and an id", () => {
         expect(manifest.name).toBe("HRIS");
         expect(manifest.short_name).toBe("HRIS");
+        expect(manifest.id).toBe("/me");
     });
 
-    it("starts at the root and runs standalone", () => {
-        expect(manifest.start_url).toBe("/");
+    it("starts at the employee shell and runs standalone", () => {
+        expect(manifest.start_url).toBe("/me");
         expect(manifest.display).toBe("standalone");
         expect(manifest.scope).toBe("/");
     });
 
-    it("lists icons that exist in public/", () => {
-        const icons = manifest.icons as { src: string; sizes: string; type: string }[];
-        expect(icons.length).toBeGreaterThan(0);
+    it("lists the icons 192 and 512 (any) and 512 (maskable); each file has the declared size", () => {
+        const icons = manifest.icons as { src: string; sizes: string; type: string; purpose: string }[];
+        expect(icons.map((icon) => [icon.sizes, icon.purpose, icon.type])).toEqual([
+            ["192x192", "any", "image/png"],
+            ["512x512", "any", "image/png"],
+            ["512x512", "maskable", "image/png"],
+        ]);
         for (const icon of icons) {
-            expect(() => read(icon.src)).not.toThrow();
+            expect(pngSize(icon.src.replace(/^\//, ""))).toBe(icon.sizes);
         }
-        expect(icons.some(icon => icon.sizes === "192x192" && icon.type === "image/png")).toBe(true);
-        expect(icons.some(icon => icon.sizes === "512x512" && icon.type === "image/png")).toBe(true);
+    });
+
+    it("the root head links the manifest and an apple-touch-icon of 180x180", () => {
+        const root = readFileSync(resolve(__dirname, "../../app/__root.tsx"), "utf8");
+        expect(root).toContain("rel: 'manifest', href: '/manifest.json'");
+        expect(root).toContain("rel: 'apple-touch-icon', href: '/apple-touch-icon.png'");
+        expect(pngSize("apple-touch-icon.png")).toBe("180x180");
     });
 
     it("takes its colors from the tokens of styles.css", () => {
