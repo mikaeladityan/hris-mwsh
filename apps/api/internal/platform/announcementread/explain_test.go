@@ -2,6 +2,7 @@ package announcementread_test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -144,8 +145,57 @@ func TestExplainOwnListWithACursor(t *testing.T) {
 		if strings.Contains(plan, "Sort Method: quicksort") || strings.Contains(plan, "Sort Method: external") {
 			t.Errorf("%s: the whole feed is sorted; want a top-N sort", name)
 		}
-		if limit, sort := strings.Index(plan, "Limit "), strings.Index(plan, "Sort  "); limit < 0 || sort < limit {
-			t.Errorf("%s: the Sort node is not below a Limit node", name)
+	}
+
+	// Structure check on the JSON plan: the Limit node has a direct child Sort node with the method top-N heapsort. A
+	// text search cannot show this, because a parent prints before its child anyway.
+	for _, c := range []struct {
+		name string
+		args []any
+	}{
+		{"first page", []any{today, target.employeeID, false, false, 0, cursorAt, "", 11}},
+		{"with cursor", []any{today, target.employeeID, false, true, 0, cursorAt, "ann1500", 11}},
+		{"pending with cursor", []any{today, target.employeeID, true, true, 1, cursorAt, "ann1498", 6}},
+	} {
+		root := e.explainJSON(explainList, c.args...)
+		if !limitHasTopNSortChild(root) {
+			t.Errorf("%s: no Limit node whose child is a Sort node with Sort Method top-N heapsort", c.name)
 		}
 	}
+}
+
+// explainJSON runs EXPLAIN (ANALYZE, FORMAT JSON) and returns the root plan node.
+func (e *env) explainJSON(sql string, args ...any) map[string]any {
+	e.t.Helper()
+	var raw []byte
+	if err := e.pool.QueryRow(context.Background(), "EXPLAIN (ANALYZE, FORMAT JSON) "+sql, args...).Scan(&raw); err != nil {
+		e.t.Fatalf("explain json: %v", err)
+	}
+	var doc []struct {
+		Plan map[string]any `json:"Plan"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil || len(doc) != 1 {
+		e.t.Fatalf("explain json: %v (%s)", err, raw)
+	}
+	return doc[0].Plan
+}
+
+// limitHasTopNSortChild walks the plan tree and reports whether a Limit node has a direct child Sort node that ran as a
+// top-N heapsort.
+func limitHasTopNSortChild(node map[string]any) bool {
+	children, _ := node["Plans"].([]any)
+	if node["Node Type"] == "Limit" {
+		for _, c := range children {
+			child, _ := c.(map[string]any)
+			if child["Node Type"] == "Sort" && child["Sort Method"] == "top-N heapsort" {
+				return true
+			}
+		}
+	}
+	for _, c := range children {
+		if child, ok := c.(map[string]any); ok && limitHasTopNSortChild(child) {
+			return true
+		}
+	}
+	return false
 }
