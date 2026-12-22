@@ -43,13 +43,46 @@ WHERE r.id = sqlc.arg(id)::text;
 -- ── writes ────────────────────────────────────────────────────────────────────
 
 -- name: InsertAccount :one
-INSERT INTO accounts (id, email, password, status, role_id, must_change_password, created_at, updated_at)
+-- The password period (BR37) starts when the account is created ACTIVE with the flag; a PENDING or SUSPENDED
+-- account gets none (the CHECK of 00013 needs the flag and ACTIVE).
+INSERT INTO accounts (id, email, password, status, role_id, must_change_password, default_password_since, created_at, updated_at)
 VALUES (gen_random_uuid()::text, sqlc.arg(email), sqlc.arg(password), sqlc.arg(status)::"STATUS", sqlc.arg(role_id),
-        sqlc.arg(must_change_password)::boolean, (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
+        sqlc.arg(must_change_password)::boolean,
+        CASE WHEN sqlc.arg(status)::"STATUS" = 'ACTIVE' AND sqlc.arg(must_change_password)::boolean THEN now() END,
+        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
 RETURNING id;
 
 -- name: UpdateAccountStatus :execrows
-UPDATE accounts SET status = sqlc.arg(status)::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
+-- The one status writer, so it keeps the period columns valid (the CHECKs of 00013, BR37 to BR39):
+-- a marked account (locked for the default password) stays SUSPENDED when the new status is ACTIVE, and the mark
+-- stays only while the account is SUSPENDED; the period runs only while the account is ACTIVE with the flag, and
+-- an existing period is kept (it never restarts on a repeated ACTIVE).
+UPDATE accounts SET
+  status = CASE WHEN sqlc.arg(status)::"STATUS" = 'ACTIVE' AND locked_for_default_password_at IS NOT NULL THEN status ELSE sqlc.arg(status)::"STATUS" END,
+  locked_for_default_password_at = CASE WHEN sqlc.arg(status)::"STATUS" = 'SUSPENDED' OR sqlc.arg(status)::"STATUS" = 'ACTIVE' THEN locked_for_default_password_at ELSE NULL END,
+  default_password_since = CASE
+    WHEN sqlc.arg(status)::"STATUS" = 'ACTIVE' AND must_change_password AND locked_for_default_password_at IS NULL
+      THEN COALESCE(default_password_since, now())
+    ELSE NULL END,
+  updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = sqlc.arg(id)::text;
+
+-- name: ClearPasswordPeriod :execrows
+-- The password change clears the period before it clears the flag (the CHECK needs the flag while a period runs).
+UPDATE accounts SET default_password_since = NULL WHERE id = sqlc.arg(id)::text AND default_password_since IS NOT NULL;
+
+-- name: LockAccountForDeadline :execrows
+-- BR37 (D12): the account is locked only while it is still ACTIVE, still flagged, and its period is past the cutoff.
+-- 0 rows means skip: a parallel password change, state change, or re-enable won.
+UPDATE accounts SET status = 'SUSPENDED', locked_for_default_password_at = now(), default_password_since = NULL,
+       updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = sqlc.arg(id)::text AND status = 'ACTIVE' AND must_change_password AND default_password_since <= sqlc.arg(cutoff)::timestamptz;
+
+-- name: ReactivateLockedAccount :execrows
+-- BR39 (D12): only an account locked by BR37 comes back; it keeps the flag and the password and starts a new period.
+UPDATE accounts SET status = 'ACTIVE', locked_for_default_password_at = NULL, default_password_since = now(),
+       updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = sqlc.arg(id)::text AND status = 'SUSPENDED' AND locked_for_default_password_at IS NOT NULL;
 
 -- name: SetPlaceholderAccountEmail :execrows
 -- BR56 (D12): the email changes only while it is still the placeholder, so a parallel call or a real email gives 0 rows.

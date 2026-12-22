@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearPasswordPeriod = `-- name: ClearPasswordPeriod :execrows
+UPDATE accounts SET default_password_since = NULL WHERE id = $1::text AND default_password_since IS NOT NULL
+`
+
+// The password change clears the period before it clears the flag (the CHECK needs the flag while a period runs).
+func (q *Queries) ClearPasswordPeriod(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, clearPasswordPeriod, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteAccountInStatus = `-- name: DeleteAccountInStatus :execrows
 DELETE FROM accounts WHERE id = $1::text AND status::text = ANY($2::text[])
 `
@@ -128,9 +141,11 @@ func (q *Queries) GetUsernameChangedAt(ctx context.Context, id string) (pgtype.T
 
 const insertAccount = `-- name: InsertAccount :one
 
-INSERT INTO accounts (id, email, password, status, role_id, must_change_password, created_at, updated_at)
+INSERT INTO accounts (id, email, password, status, role_id, must_change_password, default_password_since, created_at, updated_at)
 VALUES (gen_random_uuid()::text, $1, $2, $3::"STATUS", $4,
-        $5::boolean, (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
+        $5::boolean,
+        CASE WHEN $3::"STATUS" = 'ACTIVE' AND $5::boolean THEN now() END,
+        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
 RETURNING id
 `
 
@@ -143,6 +158,8 @@ type InsertAccountParams struct {
 }
 
 // ── writes ────────────────────────────────────────────────────────────────────
+// The password period (BR37) starts when the account is created ACTIVE with the flag; a PENDING or SUSPENDED
+// account gets none (the CHECK of 00013 needs the flag and ACTIVE).
 func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (string, error) {
 	row := q.db.QueryRow(ctx, insertAccount,
 		arg.Email,
@@ -291,6 +308,27 @@ func (q *Queries) ListTakenIdentifiers(ctx context.Context, arg ListTakenIdentif
 	return items, nil
 }
 
+const lockAccountForDeadline = `-- name: LockAccountForDeadline :execrows
+UPDATE accounts SET status = 'SUSPENDED', locked_for_default_password_at = now(), default_password_since = NULL,
+       updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $1::text AND status = 'ACTIVE' AND must_change_password AND default_password_since <= $2::timestamptz
+`
+
+type LockAccountForDeadlineParams struct {
+	ID     string
+	Cutoff pgtype.Timestamptz
+}
+
+// BR37 (D12): the account is locked only while it is still ACTIVE, still flagged, and its period is past the cutoff.
+// 0 rows means skip: a parallel password change, state change, or re-enable won.
+func (q *Queries) LockAccountForDeadline(ctx context.Context, arg LockAccountForDeadlineParams) (int64, error) {
+	result, err := q.db.Exec(ctx, lockAccountForDeadline, arg.ID, arg.Cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockAccountRow = `-- name: LockAccountRow :one
 SELECT id FROM accounts WHERE id = $1::text FOR UPDATE
 `
@@ -325,6 +363,21 @@ SELECT pg_advisory_xact_lock(7301003::bigint)
 func (q *Queries) LockRbacGrant(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockRbacGrant)
 	return err
+}
+
+const reactivateLockedAccount = `-- name: ReactivateLockedAccount :execrows
+UPDATE accounts SET status = 'ACTIVE', locked_for_default_password_at = NULL, default_password_since = now(),
+       updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $1::text AND status = 'SUSPENDED' AND locked_for_default_password_at IS NOT NULL
+`
+
+// BR39 (D12): only an account locked by BR37 comes back; it keeps the flag and the password and starts a new period.
+func (q *Queries) ReactivateLockedAccount(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, reactivateLockedAccount, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const readActorAccess = `-- name: ReadActorAccess :one
@@ -446,7 +499,15 @@ func (q *Queries) StampUsernameSelfChange(ctx context.Context, arg StampUsername
 }
 
 const updateAccountStatus = `-- name: UpdateAccountStatus :execrows
-UPDATE accounts SET status = $1::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $2::text
+UPDATE accounts SET
+  status = CASE WHEN $1::"STATUS" = 'ACTIVE' AND locked_for_default_password_at IS NOT NULL THEN status ELSE $1::"STATUS" END,
+  locked_for_default_password_at = CASE WHEN $1::"STATUS" = 'SUSPENDED' OR $1::"STATUS" = 'ACTIVE' THEN locked_for_default_password_at ELSE NULL END,
+  default_password_since = CASE
+    WHEN $1::"STATUS" = 'ACTIVE' AND must_change_password AND locked_for_default_password_at IS NULL
+      THEN COALESCE(default_password_since, now())
+    ELSE NULL END,
+  updated_at = (now() AT TIME ZONE 'UTC')
+WHERE id = $2::text
 `
 
 type UpdateAccountStatusParams struct {
@@ -454,6 +515,10 @@ type UpdateAccountStatusParams struct {
 	ID     string
 }
 
+// The one status writer, so it keeps the period columns valid (the CHECKs of 00013, BR37 to BR39):
+// a marked account (locked for the default password) stays SUSPENDED when the new status is ACTIVE, and the mark
+// stays only while the account is SUSPENDED; the period runs only while the account is ACTIVE with the flag, and
+// an existing period is kept (it never restarts on a repeated ACTIVE).
 func (q *Queries) UpdateAccountStatus(ctx context.Context, arg UpdateAccountStatusParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateAccountStatus, arg.Status, arg.ID)
 	if err != nil {
