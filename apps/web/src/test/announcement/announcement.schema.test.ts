@@ -234,6 +234,26 @@ describe("PublishFormSchema (AC18)", () => {
     }
   });
 
+  it.each(["America/Los_Angeles", "Pacific/Auckland", "Asia/Jakarta"])(
+    "judges the schedule in WIB, whatever the device zone is (%s)",
+    (zone) => {
+      const original = process.env.TZ;
+      process.env.TZ = zone;
+      vi.useFakeTimers({ toFake: ["Date"] });
+      // 03:00 UTC is 10:00 WIB.
+      vi.setSystemTime(new Date("2026-12-23T03:00:00.000Z"));
+      try {
+        const at = (publish_time: string) => PublishFormSchema.safeParse({ mode: "schedule", publish_date: "2026-12-23", publish_time }).success;
+        expect(at("09:59")).toBe(false);
+        expect(at("10:01")).toBe(true);
+      } finally {
+        vi.useRealTimers();
+        if (original === undefined) delete process.env.TZ;
+        else process.env.TZ = original;
+      }
+    },
+  );
+
   it("rejects a bad time text", () => {
     expect(PublishFormSchema.safeParse({ mode: "schedule", publish_date: "2027-01-05", publish_time: "25:00" }).success).toBe(false);
   });
