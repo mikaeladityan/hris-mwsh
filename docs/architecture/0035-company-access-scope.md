@@ -1,6 +1,6 @@
 # 0035 Company access scope
 
-Status: Proposed (2026-12-22, branch `feature/settings`). It closes the open decision "Organization or
+Status: Accepted (2026-12-22, user; proposed 2026-12-22, branch `feature/settings`). It closes the open decision "Organization or
 tenant isolation" of `AGENTS.md` for the model below. Module docs: `docs/modules/settings/`.
 
 ## Context
