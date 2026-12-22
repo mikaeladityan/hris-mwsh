@@ -42,6 +42,12 @@ function DayCard({ day, isToday }: DayCardProps) {
                     {rest !== null && <span className="text-muted-foreground"> | {rest}</span>}
                 </p>
             )}
+            {isPlanned && planned.work_mode && (
+                <p className="flex flex-wrap items-center gap-2 text-sm text-foreground" data-testid="work-place">
+                    <Badge variant="outline">{planned.work_mode}</Badge>
+                    {planned.wfa_area && <span className="text-muted-foreground">{planned.wfa_area.name}</span>}
+                </p>
+            )}
             {badges.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                     {badges.map((badge) => (

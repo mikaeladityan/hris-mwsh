@@ -28,6 +28,26 @@ afterEach(() => {
     state.result = { data: undefined, isLoading: false, isError: false, refetch: vi.fn() };
 });
 
+describe("AC128: the work place on the day card (BR47)", () => {
+    it("shows the Tempat Kerja badge and the Area WFA name of a WFA day", () => {
+        state.result = { ...state.result, data: { ...week, days: [dayOf({ work_mode: "WFA", work_mode_source: "ROSTER_ENTRY", wfa_area: { id: "55555555-5555-4555-8555-555555555555", name: "Dekat Office 1" } })] } };
+        render(<MySchedulePage />);
+
+        const place = within(screen.getByTestId("work-place"));
+        expect(place.getByText("WFA")).toBeTruthy();
+        expect(place.getByText("Dekat Office 1")).toBeTruthy();
+    });
+
+    it("shows WFO without an area, and shows no work place when none is planned", () => {
+        state.result = { ...state.result, data: { ...week, days: [dayOf({ work_mode: "WFO", work_mode_source: "ARRANGEMENT" }), dayOf({ work_date: "2026-03-10" })] } };
+        render(<MySchedulePage />);
+
+        const [first, second] = screen.getAllByTestId("schedule-day-card");
+        expect(within(first!).getByText("WFO")).toBeTruthy();
+        expect(within(second!).queryByTestId("work-place")).toBeNull();
+    });
+});
+
 describe("AC39: day cards of Jadwal Saya", () => {
     it("shows today first with the time, the zone label, and the break", () => {
         state.result = { ...state.result, data: week };

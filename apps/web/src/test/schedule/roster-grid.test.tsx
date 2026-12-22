@@ -172,6 +172,18 @@ describe("AC130: paint, undo, escape, drag", () => {
     });
 });
 
+describe("AC118: the week navigator", () => {
+    it("the arrows move the period start by one period and the header names the period", () => {
+        renderBoard();
+
+        expect(within(screen.getByTestId("board-navigator")).getByText(/21.*2026.*27.*2026/)).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /Minggu berikutnya/ }));
+        expect(mocks.onMove).toHaveBeenLastCalledWith("2026-12-28");
+        fireEvent.click(screen.getByRole("button", { name: /Minggu sebelumnya/ }));
+        expect(mocks.onMove).toHaveBeenLastCalledWith("2026-12-14");
+    });
+});
+
 describe("AC136: a mode chip skips SHIFT rows", () => {
   it("paints the fixed row and says that one row was skipped", () => {
         renderBoard();

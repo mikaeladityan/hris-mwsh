@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     navigate: vi.fn(),
     create: vi.fn(),
     replace: vi.fn(),
+    setActive: vi.fn(),
     cycle: undefined as unknown,
     cycleState: { isLoading: false, isError: false },
     list: { items: [] as unknown[], isError: false },
@@ -35,7 +36,7 @@ vi.mock("@/features/schedule/use.schedule-cycle", () => ({
     useActionScheduleCycle: () => ({
         create: { mutateAsync: mocks.create, isPending: false },
         replace: { mutateAsync: mocks.replace, isPending: false },
-        setActive: { mutate: vi.fn(), isPending: false },
+        setActive: { mutate: mocks.setActive, isPending: false },
     }),
 }));
 vi.mock("@/features/schedule/use.schedule", () => ({
@@ -155,6 +156,20 @@ describe("AC112, AC130, AC132: the Siklus form", () => {
         expect(await screen.findByText(/Nama: Nama siklus wajib diisi/)).toBeTruthy();
         expect(screen.getByText(/Anggota: Pilih minimal satu anggota/)).toBeTruthy();
         expect(mocks.create).not.toHaveBeenCalled();
+    });
+});
+
+describe("AC113: Nonaktifkan and Aktifkan", () => {
+    it("an active Siklus offers Nonaktifkan, an inactive one offers Aktifkan", () => {
+        render(<CycleForm id={CYCLE} canWrite />);
+        fireEvent.click(screen.getByRole("button", { name: "Nonaktifkan" }));
+        expect(mocks.setActive).toHaveBeenCalledWith({ id: CYCLE, active: false });
+        cleanup();
+
+        mocks.cycle = cycleOf({ active: false });
+        render(<CycleForm id={CYCLE} canWrite />);
+        expect(screen.getByText("Nonaktif")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Aktifkan" })).toBeTruthy();
     });
 });
 

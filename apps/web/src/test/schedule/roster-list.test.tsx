@@ -85,6 +85,13 @@ describe("AC16, AC30: the list screen", () => {
         expect(screen.queryByText("Draft")).toBeNull();
     });
 
+    it("has no approve button in the row: Setujui goes through the grid page so the approver sees the plan (AC23)", () => {
+        render(<RosterList search={{ page: 1 }} onSearch={vi.fn()} />);
+
+        expect(screen.queryByRole("button", { name: "Setujui" })).toBeNull();
+        expect(screen.getByRole("link", { name: "Office 1" }).getAttribute("href")).toContain("/schedule/rosters/");
+    });
+
     it("reads the default status by key and marks the choice", () => {
         render(<RosterList search={{ page: 1 }} onSearch={vi.fn()} />);
 
