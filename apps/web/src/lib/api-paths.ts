@@ -99,6 +99,22 @@ const API_PATH_METHODS: Record<ApiPath, readonly HttpMethod[]> = {
   "/api/app/organization/contract-types/{id}": ["patch", "delete"],
   "/api/app/organization/lookups/divisions": ["get"],
   "/api/app/organization/lookups/positions": ["get"],
+  "/api/app/announcement/announcements": ["get", "post"],
+  "/api/app/announcement/announcements/{id}": ["get"],
+  "/api/app/announcement/announcements/{id}/versions": ["post"],
+  "/api/app/announcement/announcements/{id}/versions/{number}": ["get", "patch", "delete"],
+  "/api/app/announcement/announcements/{id}/versions/{number}/publish": ["post"],
+  "/api/app/announcement/announcements/{id}/versions/{number}/schedule": ["post"],
+  "/api/app/announcement/announcements/{id}/versions/{number}/cancel-schedule": ["post"],
+  "/api/app/announcement/announcements/{id}/versions/{number}/expire": ["post"],
+  "/api/app/announcement/announcements/{id}/versions/{number}/archive": ["post"],
+  "/api/app/announcement/announcements/{id}/versions/{number}/recipients": ["get"],
+  "/api/app/announcement/audience-count": ["get"],
+  "/api/app/announcement/employee-lookup": ["get"],
+  "/api/app/announcement/form-config": ["get"],
+  "/api/app/me/announcements": ["get"],
+  "/api/app/me/announcements/{id}": ["get"],
+  "/api/app/me/announcements/{id}/acknowledgements": ["post"],
 };
 
 export const API_PATHS: readonly ApiPath[] = Object.keys(API_PATH_METHODS) as ApiPath[];
