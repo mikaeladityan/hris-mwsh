@@ -42,6 +42,28 @@ sql:
         emit_json_tags: false
   - engine: postgresql
     schema: migrations
+    queries: internal/modules/announcement/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/announcement/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
+    queries: internal/platform/announcementread/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/platform/announcementread/store
+        sql_package: pgx/v5
+        emit_interface: false
+        emit_empty_slices: true
+        emit_json_tags: false
+  - engine: postgresql
+    schema: migrations
     queries: internal/modules/employee/queries.sql
     gen:
       go:
