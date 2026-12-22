@@ -158,6 +158,21 @@ ScheduleEmployeeRef:
       type: string
 
 # ----- Pattern: days and shifts -----
+SchedulePatternCycleWeeks:
+  type: integer
+  minimum: 1
+  maximum: 4
+  default: 1
+  description: >-
+    The pattern repeats every N weeks (BR61). 1 is every week. Only FIXED and FLEXIBLE patterns have more than 1
+    (422 `VALIDATION_ERROR` for SHIFT). 4 is the bound of the contract.
+
+SchedulePatternCycleAnchor:
+  oneOf: [{ $ref: "#/ScheduleDate" }, { type: "null" }]
+  description: >-
+    A Monday: day 1 of week 1 of the cycle (BR61). Required when `cycle_weeks` is above 1 and null when it is 1. The
+    reader picks the week as `((date - anchor) div 7) mod cycle_weeks + 1`. Each version keeps its own anchor.
+
 ScheduleDay:
   type: object
   description: >-
@@ -182,6 +197,13 @@ ScheduleDay:
       type: integer
       minimum: 1
       maximum: 7
+    week_no:
+      type: integer
+      minimum: 1
+      maximum: 4
+      description: >-
+        The week of the cycle that this row belongs to (BR61). Absent means 1. It never exceeds the `cycle_weeks`
+        of the version (422 `VALIDATION_ERROR`).
     is_day_off:
       type: boolean
     start_time:
@@ -275,7 +297,7 @@ RequestSchedulePatternCreate:
   type: object
   description: >-
     It creates the pattern and its first version in one transaction. A FIXED or FLEXIBLE pattern sends seven
-    `days`; a SHIFT pattern sends `shifts` (at least one) and no `days`. `valid_from` has not begun (BR2).
+    `days` for each week of the cycle (BR61; `cycle_weeks` 1 is seven rows); a SHIFT pattern sends `shifts` (at least one) and no `days`. `valid_from` has not begun (BR2).
     Rule errors: 409 `PATTERN_NAME_TAKEN`; 422 `START_BEGUN`, `VALIDATION_ERROR`.
   required: [name, company_id, pattern_type, valid_from, idempotency_key]
   additionalProperties: false
@@ -292,9 +314,16 @@ RequestSchedulePatternCreate:
       $ref: "#/ScheduleDate"
     days:
       type: array
-      maxItems: 7
+      maxItems: 28
+      description: >-
+        Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the
+        rows hold no `week_no` or `week_no` 1.
       items:
         $ref: "#/ScheduleDay"
+    cycle_weeks:
+      $ref: "#/SchedulePatternCycleWeeks"
+    cycle_anchor:
+      $ref: "#/SchedulePatternCycleAnchor"
     shifts:
       type: array
       maxItems: 50
@@ -332,9 +361,16 @@ RequestScheduleVersionCreate:
       $ref: "#/ScheduleDate"
     days:
       type: array
-      maxItems: 7
+      maxItems: 28
+      description: >-
+        Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the
+        rows hold no `week_no` or `week_no` 1.
       items:
         $ref: "#/ScheduleDay"
+    cycle_weeks:
+      $ref: "#/SchedulePatternCycleWeeks"
+    cycle_anchor:
+      $ref: "#/SchedulePatternCycleAnchor"
     shifts:
       type: array
       maxItems: 50
@@ -361,9 +397,16 @@ RequestScheduleVersionUpdate:
       $ref: "#/ScheduleDate"
     days:
       type: array
-      maxItems: 7
+      maxItems: 28
+      description: >-
+        Seven rows for each week of the cycle (BR61): `7 × cycle_weeks` rows, at most 28. With `cycle_weeks` 1 the
+        rows hold no `week_no` or `week_no` 1.
       items:
         $ref: "#/ScheduleDay"
+    cycle_weeks:
+      $ref: "#/SchedulePatternCycleWeeks"
+    cycle_anchor:
+      $ref: "#/SchedulePatternCycleAnchor"
     shifts:
       type: array
       maxItems: 50
@@ -420,6 +463,10 @@ ScheduleVersion:
       type: [string, "null"]
     row_version:
       $ref: "#/ScheduleRowVersion"
+    cycle_weeks:
+      $ref: "#/SchedulePatternCycleWeeks"
+    cycle_anchor:
+      $ref: "#/SchedulePatternCycleAnchor"
     days:
       type: array
       items:
@@ -1670,6 +1717,11 @@ SchedulePlannedWork:
       type: array
       items:
         $ref: "./common.yaml#/Guid"
+    cycle_week:
+      description: The week of the pattern cycle that gave the hours (BR61). Null when no pattern day answered.
+      type: [integer, "null"]
+      minimum: 1
+      maximum: 4
     work_mode:
       description: The planned work place (BR46, BR47). Null when none is planned.
       oneOf: [{ $ref: "#/ScheduleWorkMode" }, { type: "null" }]

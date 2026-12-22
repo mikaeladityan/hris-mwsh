@@ -174,6 +174,28 @@ describe("schedule UX delta contract (T56)", async () => {
     expect(roster.oneOf.some((item) => item.type === "null")).toBe(true);
   });
 
+  test("a pattern repeats every N weeks: cycle_weeks, the anchor, and week_no are optional and bounded (BR61)", () => {
+    expect(schemas.SchedulePatternCycleWeeks).toMatchObject({ type: "integer", minimum: 1, maximum: 4, default: 1 });
+    for (const name of ["RequestSchedulePatternCreate", "RequestScheduleVersionCreate", "RequestScheduleVersionUpdate", "ScheduleVersion"]) {
+      expect(Object.keys(schemas[name]!.properties ?? {}), name).toEqual(expect.arrayContaining(["cycle_weeks", "cycle_anchor"]));
+      expect(schemas[name]!.required ?? [], name).not.toContain("cycle_weeks");
+      expect(schemas[name]!.required ?? [], name).not.toContain("cycle_anchor");
+    }
+    const day = schemas.ScheduleDay as Schema & { properties: Record<string, { minimum?: number; maximum?: number }> };
+    expect(day.required).not.toContain("week_no");
+    expect(day.properties.week_no).toMatchObject({ minimum: 1, maximum: 4 });
+    const days = (schemas.RequestSchedulePatternCreate!.properties as Record<string, { maxItems?: number }>).days!;
+    expect(days.maxItems).toBe(28);
+    expect(Object.keys(schemas.SchedulePlannedWork!.properties ?? {})).toContain("cycle_week");
+  });
+
+  test("the migration holds the cycle weeks columns, the week key, and the week check (BR61)", () => {
+    expect(migration).toContain(`ADD COLUMN "cycle_weeks" SMALLINT NOT NULL DEFAULT 1`);
+    expect(migration).toContain(`ADD COLUMN "cycle_anchor" DATE`);
+    expect(migration).toContain(`PRIMARY KEY ("version_id", "week_no", "weekday")`);
+    expect(migration).toContain(`"week_no" <= "cycle_weeks"`);
+  });
+
   test("the migration holds the Siklus tables, the area kind, and a Down part", () => {
     for (const table of ["schedule_cycles", "schedule_cycle_members", "schedule_cycle_cells"]) {
       expect(migration, table).toContain(`CREATE TABLE "${table}"`);
