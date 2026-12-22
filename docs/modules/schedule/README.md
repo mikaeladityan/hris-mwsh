@@ -6,7 +6,7 @@ Shared code: reader `apps/api/internal/platform/plannedwork/`. The self-service 
 Base path: `/api/app/schedule`
 Design files: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md), [discovery-ux.md](discovery-ux.md) (research and options of the UX delta); [ADR 0039](../../architecture/0039-employee-shell-minimal.md)
 Names: in code, tables, paths, and permission keys the weekly grid is a **roster**. In UI text it is **Jadwal Mingguan**; the word "roster" never shows to a user (BR58, DS-W06, DS-W07).
-Plans: none yet
+Plans: [2026-12-22-schedule](../../plans/2026-12-22-schedule.md) (tasks T1–T55; the UX delta is T56–T74, not started)
 Design scope: `product` (`docs/prd/README.md` → Design session scope). Tier Full. One module, two PRD rows.
 
 ## Purpose
