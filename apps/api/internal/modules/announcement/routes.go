@@ -12,6 +12,9 @@ import (
 
 const basePath = "/api/app/announcement"
 
+// versionPath is a const so the parity test can read the transition patterns.
+const versionPath = basePath + "/announcements/{id}/versions/{number}"
+
 // writeBodyLimit caps the body of a draft write: the text is at most 20,000 characters, and a list of 1,000 ids is
 // about 40 KiB. 256 KiB leaves room for the largest valid body (S06).
 const writeBodyLimit = 256 * 1024
@@ -49,7 +52,6 @@ func Register(mux *http.ServeMux, d deps.Deps, reader *settings.Reader) {
 
 	// Transitions need the publish key (BR24). The key depends on manage in the catalog, but the check is literal.
 	publish := noActAs(middleware.RequirePerm(rbac.AnnouncementPublish))
-	versionPath := basePath + "/announcements/{id}/versions/{number}"
 	route("POST "+versionPath+"/publish", h.publish, publish, limit)
 	route("POST "+versionPath+"/schedule", h.schedule, publish, limit)
 	route("POST "+versionPath+"/cancel-schedule", h.cancelSchedule, publish)
