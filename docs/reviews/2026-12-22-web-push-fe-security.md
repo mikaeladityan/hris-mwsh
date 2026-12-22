@@ -1,13 +1,13 @@
 # Security review: web-push fe track (T19 to T22), self-review checkpoint T23
 
-Branch: `feature/web-push-fe`. Reviewed diff: `b0dc136..689aec6` (T19 `aefb40e`, T20 `99685a1`, T21 `f09582f`, T22 `689aec6`).
-Reviewer: claude:sonnet (the fe worker that built the track; self-review, flow §7). The orchestrator decides the open findings.
+Branch: `feature/web-push-fe`. Reviewed diff: `b0dc136..10c555c` (T19 `aefb40e`, T20 `99685a1`, T21 `f09582f`, T22 `689aec6`, fix commit `10c555c`).
+Reviewer: claude:sonnet (the fe worker that built the track; self-review, flow §7). The orchestrator set the dispositions (2026-12-22).
 
 Scope: apps/web (`src/features/me/notification`, `src/features/auth` (logout files), `src/lib/csp.ts`, `src/lib/contract-types.ts`, `public/sw.js`)
 
 Skill: frontend-security-review
 
-Section result: no must-fix finding. Three should-fix findings and two nits are open. None is exploitable for a leak of a token, an endpoint, or a key.
+Section result: no must-fix finding. Three should-fix findings and one nit are fixed in `10c555c`. One nit (F4) is an accepted low risk. None was exploitable for a leak of a token, an endpoint, or a key.
 
 ## Entry points reviewed: 5
 
@@ -21,7 +21,17 @@ The service worker `public/sw.js` has no entry point to the API: it calls nothin
 
 ## Findings
 
-Severity labels: should-fix, nit. A pre-existing item is marked.
+Severity labels: should-fix, nit. A pre-existing item is marked. The numbered list below is the text as found at `689aec6`. The table gives the disposition (flow §7).
+
+| # | Disposition | Fix commit | What changed |
+|---|---|---|---|
+| 1 | accepted and fixed | `10c555c` | `signOut` refreshes an expired or near-expiry own token under the store lock (`withFreshTokens`, helper `refreshWith` shared with `loadShellSession`). A 401 from the push route refreshes once and retries once. All inside the 2 second budget. The API logout uses the rotated refresh token. The act-as token is never used. Tests: "signOut refreshes an expired own token once" (7 cases). |
+| 2 | accepted and fixed | `10c555c` | `dropPushSubscription` ends after 2 seconds (`settleWithin`, new `src/lib/settle-within.ts`, shared with the BFF). A slow or failed unsubscribe still gives the hash. Tests in `push-browser.drop.test.ts`. |
+| 3 | accepted and fixed | `10c555c` | `queryClient.query` replaces `fetchQuery`. `verify-greps.ts --include-ui` exits 0. |
+| 4 | accepted, low risk, no fix | – | The 2 second limit stops the wait, not the fetch. `api.server.ts` has its own 30 second timeout and sends only to the API. No data leaves, no state changes after the logout. |
+| 5 | accepted and fixed | `10c555c` | `isSafePushLink` moved to `push-link.ts`. The bell row link and the service worker message use the one check. Test: bell row links `"/\t/evil.example"` and `"/a\nb"`. |
+
+Residual note on finding 1: after a refresh on the 401 path, the new tokens are not written back to Redis, because the session is destroyed in the same call. A parallel request of another tab that refreshes in the same moment can race on the refresh token. At a logout this is accepted.
 
 1. **should-fix, `apps/web/src/features/auth/auth-session.server.ts:98-104`, BR40 and AC60 (FS02 neighborhood)**: `signOut` sends `session.accessToken` as it is stored and does no refresh. After the access token expires (about 15 minutes), the push `DELETE` answers 401 and the row stays. The logout still ends the session (AC61 holds), but AC60 ("the row is deleted") fails for an idle session. Mitigation that exists: step 4 of the shell load drops the browser subscription on the next sign-in on that browser (AC73), and the push service then answers 404 or 410 and the worker deletes the row. Risk: a short window with a live row for a browser that the account left. Fix: refresh the token inside the 2 second budget (`store.withFreshTokens`) before the push call.
 2. **should-fix, `apps/web/src/features/auth/use.auth.ts:65` and `apps/web/src/features/me/notification/push-browser.ts:105-116`, BR40 (availability)**: the browser step of the logout has no time limit. A failure never blocks the logout, but a slow or hanging `subscription.unsubscribe()` (a network call to the push service) delays `authService.logout` and so the cookie clear. Fix: limit `dropPushSubscription` to 2 seconds in the hook (a race that resolves `undefined`).
@@ -87,18 +97,23 @@ Severity labels: should-fix, nit. A pre-existing item is marked.
 - Browser check of the service worker registration under the production CSP and the iOS install guidance (N8). It needs the user's yes. Visual: bell popover footer in six states — browser run pending user yes.
 - Security scan `check:security`: see Re-review.
 
-Findings: 5 open, see "Findings" (F1 to F5): 3 should-fix, 2 nit (F5 is pre-existing).
+Findings: 5 found (F1 to F5): 3 should-fix, 2 nit (F5 pre-existing). F1, F2, F3, F5 fixed in `10c555c`. F4 accepted as low risk. No finding is open. No must-fix.
 
-Remediation: none yet. The orchestrator decides which finding is fixed, accepted, or sent to `be`/`ARC`.
+Remediation: see the disposition table under "Findings". All fixes are in `10c555c`.
 
 ## Verification
 
-Commands run in this worktree on `689aec6` (the evidence file is not yet committed at this point):
+Commands run in this worktree on `10c555c`, all exit 0:
 
-- `bun run check:parity`: exit 0, `enum-parity: 0 error`, `module-parity: 0 warn`.
-- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: exit 1, one hit: `[6d] FD05` at `push.queries.ts:56` (finding 3). No other hit in 2,289 added lines.
-- Tests of the track (earlier launches, same commits): `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` exit 0 (145 files, 1,240 tests); `bun run --cwd apps/web test:ui src/test/me/notification` exit 0 (3 files, 49 tests).
+- `bun run --cwd apps/web test:logic src/test/me/notification src/test/auth src/test/lib`: 55 files, 502 tests.
+- `bun run --cwd apps/web test:ui src/test/me/notification`: 3 files, 52 tests.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web typecheck`.
+- `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate`: conventions 0 error 0 warn, arch 15 tests, typecheck, 145 files, 1,249 tests.
+- `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: no hit (6a-6i, 2,543 added lines). Before the fix it had one hit, `[6d] FD05`.
+- `bun run check:parity` (no `--strict`, plan note N7): exit 0, 0 error, 0 warn (run at `689aec6`; the fix touches no contract file).
 
-Re-review: pending the decision on the open findings.
+Expected scan error: the diff from the merge base includes the contract lock `b0dc136` (an `apps/api` migration). The scan then asks for `backend-security-review` evidence. That file belongs to the `be` and `ARC` tracks and does not exist yet. The fe track writes no backend evidence. The error disappears when the `be` evidence exists.
 
-Status: OPEN
+Re-review: scan output follows in the next commit.
+
+Status: PASS
