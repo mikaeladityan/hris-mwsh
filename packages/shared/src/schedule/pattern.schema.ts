@@ -78,13 +78,12 @@ export const ScheduleShiftBaseSchema = z
   })
   .strict();
 // AC3: a shift ends after it starts, or it ends the next day and then ends before it starts.
-export const ScheduleShiftSchema = ScheduleShiftBaseSchema.refine(
-  (value) =>
-    value.ends_next_day
-      ? minutesOfDay(value.end_time) < minutesOfDay(value.start_time)
-      : minutesOfDay(value.end_time) > minutesOfDay(value.start_time),
-  { message: "Jam selesai harus setelah jam mulai, atau centang selesai hari berikutnya", path: ["end_time"] },
-);
+const SHIFT_TIMES_MESSAGE = "Jam selesai harus setelah jam mulai, atau centang selesai hari berikutnya";
+const shiftTimesValid = (shift: { start_time: string; end_time: string; ends_next_day: boolean }): boolean =>
+  shift.ends_next_day
+    ? minutesOfDay(shift.end_time) < minutesOfDay(shift.start_time)
+    : minutesOfDay(shift.end_time) > minutesOfDay(shift.start_time);
+export const ScheduleShiftSchema = ScheduleShiftBaseSchema.refine(shiftTimesValid, { message: SHIFT_TIMES_MESSAGE, path: ["end_time"] });
 export type ScheduleShiftFormValues = z.input<typeof ScheduleShiftSchema>;
 export const toScheduleShift = (values: z.output<typeof ScheduleShiftSchema>) =>
   ({
@@ -120,6 +119,10 @@ const versionContentIssues = (
   }
   if (type === "SHIFT") {
     if (!value.shifts || value.shifts.length === 0) ctx.addIssue({ code: "custom", path: ["shifts"], message: "Tambah minimal satu shift" });
+    // AC3: the array holds the unrefined shift, so the shift time rule runs here with the path of the row.
+    value.shifts?.forEach((shift, index) => {
+      if (!shiftTimesValid(shift)) ctx.addIssue({ code: "custom", path: ["shifts", index, "end_time"], message: SHIFT_TIMES_MESSAGE });
+    });
     return;
   }
   if (!value.days || value.days.length !== 7) {
@@ -174,16 +177,23 @@ const versionContent = (value: {
       };
 
 // ----- Pattern create -----
-export const RequestSchedulePatternCreateBaseSchema = z
+// The form schema holds every field the user edits and no idempotency key (the hook adds it at submit). The base
+// stays unrefined for `.pick` and `.extend`; the refined schema is the resolver of the form (FF02).
+export const SchedulePatternFormBaseSchema = z
   .object({
     name: z.string({ message: "Nama pola harus berupa teks" }).min(1, "Nama pola wajib diisi").max(100, "Nama pola maksimal 100 karakter"),
     company_id: ScheduleGuidSchema,
     pattern_type: z.enum(SchedulePatternTypes, { message: "Tipe pola tidak valid" }),
     valid_from: ScheduleDateSchema,
     ...versionContentFields,
-    idempotency_key: ScheduleIdempotencyKeySchema,
   })
   .strict();
+export const SchedulePatternFormSchema = SchedulePatternFormBaseSchema.superRefine(versionContentIssues);
+export type SchedulePatternFormValues = z.input<typeof SchedulePatternFormSchema>;
+
+export const RequestSchedulePatternCreateBaseSchema = SchedulePatternFormBaseSchema.extend({
+  idempotency_key: ScheduleIdempotencyKeySchema,
+}).strict();
 export const RequestSchedulePatternCreateSchema = RequestSchedulePatternCreateBaseSchema.superRefine(versionContentIssues);
 export type RequestSchedulePatternCreateFormValues = z.input<typeof RequestSchedulePatternCreateSchema>;
 
@@ -210,14 +220,19 @@ export const toRequestSchedulePatternUpdate = (values: z.output<typeof RequestSc
   ({ name: values.name, active: values.active }) satisfies ContractSchema<"RequestSchedulePatternUpdate">;
 
 // ----- Version create and edit. The type comes from the pattern, so the form carries it (not sent). -----
-export const RequestScheduleVersionCreateBaseSchema = z
+export const ScheduleVersionFormBaseSchema = z
   .object({
     pattern_type: z.enum(SchedulePatternTypes, { message: "Tipe pola tidak valid" }),
     valid_from: ScheduleDateSchema,
     ...versionContentFields,
-    idempotency_key: ScheduleIdempotencyKeySchema,
   })
   .strict();
+export const ScheduleVersionFormSchema = ScheduleVersionFormBaseSchema.superRefine(versionContentIssues);
+export type ScheduleVersionFormValues = z.input<typeof ScheduleVersionFormSchema>;
+
+export const RequestScheduleVersionCreateBaseSchema = ScheduleVersionFormBaseSchema.extend({
+  idempotency_key: ScheduleIdempotencyKeySchema,
+}).strict();
 export const RequestScheduleVersionCreateSchema = RequestScheduleVersionCreateBaseSchema.superRefine(versionContentIssues);
 export type RequestScheduleVersionCreateFormValues = z.input<typeof RequestScheduleVersionCreateSchema>;
 export const toRequestScheduleVersionCreate = (values: z.output<typeof RequestScheduleVersionCreateSchema>): ContractSchema<"RequestScheduleVersionCreate"> =>

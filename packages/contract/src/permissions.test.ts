@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { loadCatalog, renderPermissionsTs } from "../scripts/lib.ts";
+import { loadCatalog, readSpec, renderPermissionsTs } from "../scripts/lib.ts";
 import { PERMISSION_KEYS, PERMISSION_CATALOG } from "./permissions.gen.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -47,6 +47,12 @@ describe("permission catalog", async () => {
       done.add(key);
     };
     for (const key of needs.keys()) visit(key);
+  });
+
+  test("the role permission limit of the spec equals the catalog size", async () => {
+    const spec = await readSpec(join(ROOT, "openapi.bundled.yaml"));
+    const schemas = spec.components?.schemas as Record<string, { properties: { permissions: { maxItems: number } } }>;
+    expect(schemas.RequestRolePermission!.properties.permissions.maxItems).toBe(catalog.length);
   });
 
   test("every prerequisite is a catalog key", () => {

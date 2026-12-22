@@ -193,16 +193,39 @@ ScheduleShiftInput:
       type: boolean
 
 ScheduleShift:
-  allOf:
-    - $ref: "#/ScheduleShiftInput"
-    - type: object
-      required: [id, used]
-      properties:
-        id:
-          $ref: "./common.yaml#/Guid"
-        used:
-          type: boolean
-          description: True when the version has begun or an entry in any roster state refers to the shift (BR38).
+  type: object
+  description: >-
+    A stored shift: every field of `ScheduleShiftInput` plus `id` and `used`. It is a flat object, not an `allOf`
+    of the input, because the input has `additionalProperties: false` and the response validator would then
+    reject `id` and `used`.
+  required: [id, used, code, name, start_time, end_time, ends_next_day, break_minutes, break_paid]
+  additionalProperties: false
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    used:
+      type: boolean
+      description: True when the version has begun or an entry in any roster state refers to the shift (BR38).
+    code:
+      type: string
+      minLength: 1
+      maxLength: 20
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    start_time:
+      $ref: "#/ScheduleTime"
+    end_time:
+      $ref: "#/ScheduleTime"
+    ends_next_day:
+      type: boolean
+    break_minutes:
+      type: integer
+      minimum: 0
+      maximum: 1440
+    break_paid:
+      type: boolean
 
 # ----- Pattern: requests -----
 RequestSchedulePatternCreate:
@@ -932,6 +955,31 @@ ResponseScheduleRoster:
     updated_at:
       type: string
       format: date-time
+    skipped:
+      type: array
+      description: >-
+        Only after a copy of the previous period (`POST /rosters` with `copy_previous` and `copy-previous`): the
+        entries that were not copied, each with its reason (AC57). Absent on every other read.
+      items:
+        $ref: "#/ScheduleSkippedEntry"
+
+ScheduleSkipReason:
+  type: string
+  description: >-
+    Why a cell was not copied. SHIFT_NOT_IN_VERSION: the shift code is not in the SHIFT version of the new
+    period. ATTENDANCE_EXISTS: the date has attendance (BR34).
+  enum: [SHIFT_NOT_IN_VERSION, ATTENDANCE_EXISTS]
+
+ScheduleSkippedEntry:
+  type: object
+  required: [employee_id, work_date, reason]
+  properties:
+    employee_id:
+      $ref: "./common.yaml#/Guid"
+    work_date:
+      $ref: "#/ScheduleDate"
+    reason:
+      $ref: "#/ScheduleSkipReason"
 
 ResponseScheduleEntriesSaved:
   type: object
