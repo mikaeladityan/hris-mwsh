@@ -142,6 +142,7 @@ export function useFormContractCreate(slot: ContractCreateSlot, employeeId: stri
 }
 
 // ── WRITE — contract type master data ─────────────────────────────────────────
+const SHOWN_ON_FIELD: readonly number[] = [400, 409, 422];
 export function useFormContractType() {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
@@ -154,7 +155,10 @@ export function useFormContractType() {
             setNotif({ title: "Tambah Jenis Kontrak", message: "Jenis kontrak ditambahkan" });
             refresh();
         },
-        onError: (err) => setErr({ message: err.message }),
+        // A 400, 409, or 422 answer shows on a field of the panel (O-AC22); a toast too would say the same twice (DS-M).
+        onError: (err) => {
+            if (!SHOWN_ON_FIELD.includes(err.status)) setErr({ message: err.message });
+        },
     });
 
     const update = useMutation<ResponseContractTypeDTO, ApiClientError, { id: string; body: RequestContractTypeUpdateDTO }>({
@@ -163,7 +167,10 @@ export function useFormContractType() {
             setNotif({ title: "Ubah Jenis Kontrak", message: "Jenis kontrak diperbarui" });
             refresh();
         },
-        onError: (err) => setErr({ message: err.message }),
+        // The panel shows these on a field. A caller without a form (the row menu) reports the failure itself.
+        onError: (err) => {
+            if (!SHOWN_ON_FIELD.includes(err.status)) setErr({ message: err.message });
+        },
     });
 
     return { create, update };

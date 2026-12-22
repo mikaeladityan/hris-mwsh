@@ -145,24 +145,13 @@ describe("each new key has a permission scope (N4)", () => {
 });
 
 const sources = import.meta.glob<string>("/src/app/**/*.tsx", { query: "?raw", import: "default", eager: true });
-const sourceOf = (file: string): string => {
-    const found = sources[`/src/app/(application)/${file}`];
-    if (found === undefined) throw new Error(`missing route file ${file}`);
-    return found;
-};
 
 describe("shells link to each other and stay thin (FA01)", () => {
     // `employees/index.tsx` (T38), `employees/new.tsx` (T39), `employees/$id/index.tsx` (T40), and
     // `change-password/index.tsx` (T37) hold their real components now: their links are tested in the component tests.
     // `employees/$id/assignments/new.tsx` (T42) too: the link to the Penempatan tab is tested in `assignment.test.tsx`.
-    // `contracts/expiring.tsx` (T44) too: the row link is tested in `expiring.test.tsx`.
-    // The thin check below still covers them.
-    it.each([
-        ["system-settings/master-data/contract-types.tsx", ["/system-settings"]],
-    ])("%s links to %j", (file, targets) => {
-        for (const target of targets) expect(sourceOf(file)).toContain(`to="${target}"`);
-    });
-
+    // `contracts/expiring.tsx` (T44) and `contract-types.tsx` (T45) too: the links are tested in `expiring.test.tsx` and
+    // `contract-type.test.tsx`. The thin check below still covers them.
     it("no route file calls a service or a server function (FD07)", () => {
         for (const file of Object.keys(sources).filter((f) => /employees|contracts|change-password|contract-types/.test(f))) {
             expect(sources[file]).not.toMatch(/\.service"|\.functions"|process\.env/);
