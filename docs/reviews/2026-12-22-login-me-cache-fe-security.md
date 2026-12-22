@@ -48,6 +48,6 @@ Findings: none
 
 Remediation: none needed
 
-Re-review: `bun run check:security` on the evidence commit: `security-quality: PASS (10 changed files, 1 security scope(s))`
+Re-review: `bun run check:security` on the evidence commit: `security-quality: PASS (15 changed files, 1 security scope(s))`
 
 Status: PASS
