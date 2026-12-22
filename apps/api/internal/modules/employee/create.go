@@ -149,7 +149,7 @@ func (s *Service) createRecords(ctx context.Context, tx pgx.Tx, q *store.Queries
 	}
 	accountID, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
 		Email: strings.ToLower(strings.TrimSpace(loginEmail(in))), PasswordHash: passwordHash, RoleID: roleID,
-		Status: accountStatus, MustChangePassword: true,
+		Status: accountStatus, MustChangePassword: true, FullName: fullName, EmployeeNumber: number,
 	})
 	if err != nil {
 		return "", err

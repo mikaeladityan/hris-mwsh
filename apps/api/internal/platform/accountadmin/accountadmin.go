@@ -81,19 +81,56 @@ type CreateInput struct {
 	RoleID             string
 	Status             Status
 	MustChangePassword bool
+	// FullName is the name that the generated username comes from (employee BR58). An empty name gives "user".
+	FullName string
+	// EmployeeNumber is the number of the employee of the account, or "" for an account with no employee (the
+	// User menu). It becomes the EMPLOYEE_NUMBER identifier (BR43, BR57).
+	EmployeeNumber string
 }
 
-// Create inserts an account and returns its id. A taken email answers 409. The form and a later import (#18)
-// call this one function.
+// Create inserts an account and its login identifier rows, and returns its id. It is the one writer of those
+// rows (BR43, BR57, BR58): an EMAIL row for a real email (none for a placeholder or an empty email), an
+// EMPLOYEE_NUMBER row when the number is given, and a generated USERNAME row. A taken email answers 409; a taken
+// number answers 409 NUMBER_TAKEN; a username that cannot be allocated answers 409 USERNAME_ALLOCATION_FAILED and
+// the caller's transaction rolls back, so nothing is written. The form and the import call this one function.
 func Create(ctx context.Context, d DBTX, in CreateInput) (string, error) {
-	id, err := store.New(d).InsertAccount(ctx, store.InsertAccountParams{
-		Email: in.Email, Password: in.PasswordHash, Status: store.STATUS(in.Status), RoleID: in.RoleID, MustChangePassword: in.MustChangePassword,
+	queries := store.New(d)
+	email := LoginIdentifier(KindEmail, in.Email)
+	id, err := queries.InsertAccount(ctx, store.InsertAccountParams{
+		Email: email, Password: in.PasswordHash, Status: store.STATUS(in.Status), RoleID: in.RoleID, MustChangePassword: in.MustChangePassword,
 	})
 	if db.ErrorCode(err) == pgUniqueViolation {
 		return "", httpx.Conflict("Email sudah digunakan", "", nil)
 	}
 	if err != nil {
 		return "", fmt.Errorf("accountadmin: insert account: %w", err)
+	}
+	if email != "" && !IsPlaceholderEmail(email) {
+		err := queries.InsertLoginIdentifier(ctx, store.InsertLoginIdentifierParams{Identifier: email, Kind: store.LoginIdentifierKindEMAIL, AccountID: id})
+		if db.ErrorCode(err) == pgUniqueViolation {
+			return "", httpx.Conflict("Email sudah digunakan", "", nil)
+		}
+		if err != nil {
+			return "", fmt.Errorf("accountadmin: insert email identifier: %w", err)
+		}
+	}
+	if number := LoginIdentifier(KindEmployeeNumber, in.EmployeeNumber); number != "" {
+		err := queries.InsertLoginIdentifier(ctx, store.InsertLoginIdentifierParams{Identifier: number, Kind: store.LoginIdentifierKindEMPLOYEENUMBER, AccountID: id})
+		if db.ErrorCode(err) == pgUniqueViolation {
+			return "", httpx.Conflict("Nomor karyawan sudah digunakan", "NUMBER_TAKEN", nil)
+		}
+		if err != nil {
+			return "", fmt.Errorf("accountadmin: insert number identifier: %w", err)
+		}
+	}
+	base, err := UsernameBase(in.FullName)
+	if err != nil {
+		return "", err
+	}
+	if _, err := AllocateUsername(ctx, NewUsernameStore(d), id, base); errors.Is(err, ErrUsernameAllocationFailed) {
+		return "", httpx.Conflict("Username tidak dapat dibuat, coba lagi", "USERNAME_ALLOCATION_FAILED", nil)
+	} else if err != nil {
+		return "", err
 	}
 	return id, nil
 }

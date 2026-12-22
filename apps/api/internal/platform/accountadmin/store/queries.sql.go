@@ -30,6 +30,16 @@ func (q *Queries) DeleteAccountInStatus(ctx context.Context, arg DeleteAccountIn
 	return result.RowsAffected(), nil
 }
 
+const deleteUsernameIdentifiers = `-- name: DeleteUsernameIdentifiers :exec
+DELETE FROM login_identifiers WHERE kind = 'USERNAME'
+`
+
+// Down of 00014 only.
+func (q *Queries) DeleteUsernameIdentifiers(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteUsernameIdentifiers)
+	return err
+}
+
 const getAccountAccess = `-- name: GetAccountAccess :one
 
 SELECT a.id, a.status, r.slug AS role_slug, r.permissions, p.is_system AS position_is_system
@@ -120,6 +130,116 @@ func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (s
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertLoginIdentifier = `-- name: InsertLoginIdentifier :exec
+
+INSERT INTO login_identifiers (identifier, kind, account_id)
+VALUES ($1::text, $2::login_identifier_kind, $3::text)
+`
+
+type InsertLoginIdentifierParams struct {
+	Identifier string
+	Kind       LoginIdentifierKind
+	AccountID  string
+}
+
+// ── login identifiers (employee BR43, BR57, BR58) ──────────────────────────────────
+// One EMAIL or EMPLOYEE_NUMBER row. The primary key is the guard: a taken value raises 23505.
+func (q *Queries) InsertLoginIdentifier(ctx context.Context, arg InsertLoginIdentifierParams) error {
+	_, err := q.db.Exec(ctx, insertLoginIdentifier, arg.Identifier, arg.Kind, arg.AccountID)
+	return err
+}
+
+const insertUsernameIdentifier = `-- name: InsertUsernameIdentifier :execrows
+INSERT INTO login_identifiers (identifier, kind, account_id)
+VALUES ($1::text, 'USERNAME', $2::text)
+ON CONFLICT (identifier) DO NOTHING
+`
+
+type InsertUsernameIdentifierParams struct {
+	Identifier string
+	AccountID  string
+}
+
+// 0 rows means that a concurrent writer took the name (the allocator reads again and picks the next number).
+func (q *Queries) InsertUsernameIdentifier(ctx context.Context, arg InsertUsernameIdentifierParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertUsernameIdentifier, arg.Identifier, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listAccountsForUsernameBackfill = `-- name: ListAccountsForUsernameBackfill :many
+SELECT a.id,
+       COALESCE(e.full_name, btrim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')))::text AS full_name
+FROM accounts a
+LEFT JOIN employees e ON e.account_id = a.id
+LEFT JOIN users u ON u.account_id = a.id
+WHERE NOT EXISTS (
+  SELECT 1 FROM login_identifiers li WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL
+)
+ORDER BY a.created_at, a.id
+`
+
+type ListAccountsForUsernameBackfillRow struct {
+	ID       string
+	FullName string
+}
+
+// BR58 item 8: the accounts with no active username, oldest first, with the name that the username comes from.
+// An account of an employee uses employees.full_name; an account without an employee uses the profile names.
+func (q *Queries) ListAccountsForUsernameBackfill(ctx context.Context) ([]ListAccountsForUsernameBackfillRow, error) {
+	rows, err := q.db.Query(ctx, listAccountsForUsernameBackfill)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAccountsForUsernameBackfillRow{}
+	for rows.Next() {
+		var i ListAccountsForUsernameBackfillRow
+		if err := rows.Scan(&i.ID, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTakenIdentifiers = `-- name: ListTakenIdentifiers :many
+SELECT identifier FROM login_identifiers
+WHERE identifier LIKE $1::text || '%' AND identifier ~ $2::text
+`
+
+type ListTakenIdentifiersParams struct {
+	Prefix string
+	Shape  string
+}
+
+// d11b-F2: every kind, because the primary key is shared. The prefix is [a-z0-9] only (UsernameBase guards it), so the
+// LIKE needs no escape. The text_pattern_ops index serves the prefix; the shape is an anchored regex of the same prefix.
+func (q *Queries) ListTakenIdentifiers(ctx context.Context, arg ListTakenIdentifiersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listTakenIdentifiers, arg.Prefix, arg.Shape)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var identifier string
+		if err := rows.Scan(&identifier); err != nil {
+			return nil, err
+		}
+		items = append(items, identifier)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockAccountRow = `-- name: LockAccountRow :one

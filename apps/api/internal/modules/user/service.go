@@ -292,6 +292,7 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 		}
 		id, err := accountadmin.Create(ctx, tx, accountadmin.CreateInput{
 			Email: in.email, PasswordHash: hash, RoleID: in.roleID, Status: accountadmin.StatusActive,
+			FullName: fullNameOf(in.firstName, in.lastName),
 		})
 		if err != nil {
 			return err
@@ -303,6 +304,14 @@ func createUser(ctx context.Context, pool *pgxpool.Pool, in createInput, actorID
 		return err
 	})
 	return out, err
+}
+
+// fullNameOf joins the profile names into the name that the generated username comes from (employee BR58).
+func fullNameOf(first string, last *string) string {
+	if last == nil {
+		return strings.TrimSpace(first)
+	}
+	return strings.TrimSpace(first + " " + *last)
 }
 
 type profileInput struct {

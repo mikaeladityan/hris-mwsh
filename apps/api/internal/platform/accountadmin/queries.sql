@@ -63,3 +63,39 @@ UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_ti
 -- The status is checked again in the statement: a parallel status change must not purge an account in another
 -- status (TOCTOU).
 DELETE FROM accounts WHERE id = sqlc.arg(id)::text AND status::text = ANY(sqlc.arg(statuses)::text[]);
+
+-- ── login identifiers (employee BR43, BR57, BR58) ──────────────────────────────────
+
+-- name: InsertLoginIdentifier :exec
+-- One EMAIL or EMPLOYEE_NUMBER row. The primary key is the guard: a taken value raises 23505.
+INSERT INTO login_identifiers (identifier, kind, account_id)
+VALUES (sqlc.arg(identifier)::text, sqlc.arg(kind)::login_identifier_kind, sqlc.arg(account_id)::text);
+
+-- name: InsertUsernameIdentifier :execrows
+-- 0 rows means that a concurrent writer took the name (the allocator reads again and picks the next number).
+INSERT INTO login_identifiers (identifier, kind, account_id)
+VALUES (sqlc.arg(identifier)::text, 'USERNAME', sqlc.arg(account_id)::text)
+ON CONFLICT (identifier) DO NOTHING;
+
+-- name: ListTakenIdentifiers :many
+-- d11b-F2: every kind, because the primary key is shared. The prefix is [a-z0-9] only (UsernameBase guards it), so the
+-- LIKE needs no escape. The text_pattern_ops index serves the prefix; the shape is an anchored regex of the same prefix.
+SELECT identifier FROM login_identifiers
+WHERE identifier LIKE sqlc.arg(prefix)::text || '%' AND identifier ~ sqlc.arg(shape)::text;
+
+-- name: ListAccountsForUsernameBackfill :many
+-- BR58 item 8: the accounts with no active username, oldest first, with the name that the username comes from.
+-- An account of an employee uses employees.full_name; an account without an employee uses the profile names.
+SELECT a.id,
+       COALESCE(e.full_name, btrim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')))::text AS full_name
+FROM accounts a
+LEFT JOIN employees e ON e.account_id = a.id
+LEFT JOIN users u ON u.account_id = a.id
+WHERE NOT EXISTS (
+  SELECT 1 FROM login_identifiers li WHERE li.account_id = a.id AND li.kind = 'USERNAME' AND li.retired_at IS NULL
+)
+ORDER BY a.created_at, a.id;
+
+-- name: DeleteUsernameIdentifiers :exec
+-- Down of 00014 only.
+DELETE FROM login_identifiers WHERE kind = 'USERNAME';
