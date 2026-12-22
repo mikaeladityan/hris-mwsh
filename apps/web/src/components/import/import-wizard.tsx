@@ -139,7 +139,7 @@ function ReviewStep({ preview, messages, columnLabels, onExecute, isExecuting, e
 export function ImportWizard(props: Props) {
   const { title, onBack, preview, importId, status, isUploading } = props;
   // The wizard never holds the berkas: the upload panel does. `isUploading` only keeps the Unggah step.
-  const step = deriveImportStep({ file: isUploading ? new File([], "") : null, preview, importId, status });
+  const step = deriveImportStep({ isUploading, preview, importId, status });
 
   return (
     <div className="flex w-full flex-col gap-5">

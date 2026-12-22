@@ -31,7 +31,10 @@ const fillParams = (text: string, params?: Readonly<Record<string, string>>): st
 
 /** The issue table of the review and the result: a count line, a table of 20 rows per page, and a pager (BR8, AC16, AC30). */
 export function ImportRowErrors({ issues, total, messages, columnLabels }: Props) {
-  const [page, setPage] = useState(1);
+  // The page belongs to one list: a new list (another preview or result) starts at page 1. Derived in render, no effect (FT05).
+  const [paging, setPaging] = useState({ list: issues, page: 1 });
+  const page = paging.list === issues ? paging.page : 1;
+  const setPage = (next: number) => setPaging({ list: issues, page: next });
   if (issues.length === 0) return null;
 
   const pages = Math.ceil(issues.length / IMPORT_ISSUES_PAGE_SIZE);

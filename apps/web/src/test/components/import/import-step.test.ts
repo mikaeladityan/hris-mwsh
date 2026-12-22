@@ -37,6 +37,11 @@ describe("deriveImportStep (FT05)", () => {
     expect(deriveImportStep({ file })).toBe("uploading");
   });
 
+  it("is uploading while the module sends the file, without a File object (q1-F1)", () => {
+    expect(deriveImportStep({ isUploading: true })).toBe("uploading");
+    expect(deriveImportStep({ isUploading: false })).toBe("idle");
+  });
+
   it("is previewing once the preview exists, even with the file still set", () => {
     expect(deriveImportStep({ file, preview })).toBe("previewing");
   });

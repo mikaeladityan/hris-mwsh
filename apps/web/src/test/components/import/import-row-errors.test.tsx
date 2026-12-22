@@ -119,6 +119,35 @@ describe("ImportRowErrors: the count line and the pager (AC30)", () => {
         expect(screen.getByText("Halaman 1 dari 3").getAttribute("aria-live")).toBe("polite");
     });
 
+    it("goes back to page 1 when a new list of issues arrives (q0-F1)", () => {
+        const { rerender } = render(<ImportRowErrors issues={issues(45)} total={45} messages={messages} />);
+        fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+        expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+
+        rerender(<ImportRowErrors issues={issues(60)} total={60} messages={messages} />);
+        expect(screen.getByText("Halaman 1 dari 3")).toBeTruthy();
+        expect(within(dataRows()[0]!).getAllByRole("cell")[0]?.textContent).toBe("2");
+    });
+
+    it("keeps a valid page and a working pager when the new list is shorter (q3-F1)", () => {
+        const { rerender } = render(<ImportRowErrors issues={issues(45)} total={45} messages={messages} />);
+        fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+        fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+        expect(screen.getByText("Halaman 3 dari 3")).toBeTruthy();
+
+        rerender(<ImportRowErrors issues={issues(5)} total={5} messages={messages} />);
+        expect(dataRows()).toHaveLength(5);
+        expect(screen.queryByRole("button", { name: "Sebelumnya" })).toBeNull();
+    });
+
+    it("keeps the page while the same list rerenders", () => {
+        const list = issues(45);
+        const { rerender } = render(<ImportRowErrors issues={list} total={45} messages={messages} />);
+        fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+        rerender(<ImportRowErrors issues={list} total={45} messages={messages} />);
+        expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+    });
+
     it("groups thousands in the count line", () => {
         render(<ImportRowErrors issues={issues(200)} total={1200} messages={messages} />);
         expect(screen.getByText("Menampilkan 200 dari 1.200 masalah")).toBeTruthy();
