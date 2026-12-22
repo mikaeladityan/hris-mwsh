@@ -33,8 +33,12 @@ func webpChunks(t testing.TB, raw []byte) []string {
 	pos := 12
 	for pos+8 <= len(raw) {
 		n := int(binary.LittleEndian.Uint32(raw[pos+4:]))
+		size := 8 + n + n&1 // chunk data is padded to an even size
+		if n < 0 || size > len(raw)-pos {
+			t.Fatalf("chunk %q at %d claims %d data bytes, only %d bytes remain", raw[pos:pos+4], pos, n, len(raw)-pos-8)
+		}
 		chunks = append(chunks, string(raw[pos:pos+4]))
-		pos += 8 + n + n&1 // chunk data is padded to an even size
+		pos += size
 	}
 	if pos != len(raw) {
 		t.Fatalf("the chunk list ends at %d, the file has %d bytes", pos, len(raw))

@@ -269,9 +269,14 @@ func TestUploadPhotoPutsATransparentPNGOnAWhiteBackground(t *testing.T) {
 	wantStatus(t, e.upload(e.token("a1"), photoPath, filePart("a.png", "image/png", encodePNG(t, src))), 200)
 
 	img, _, _, _, _ := storedImage(t, e)
+	// Lossy WebP stores white as video-range luma 235 (0xEB), and the pure Go decoder does not expand it
+	// to 255. BR5 keeps the white background (flatten) and BR6 sets the lossy encode, so the check is
+	// "near white": every channel at 0xEA or more, and the three channels close to each other. A
+	// transparent pixel left black, or a gray background, still fails.
 	r, g, b, _ := img.At(4, 4).RGBA()
-	if r < 0xF000 || g < 0xF000 || b < 0xF000 {
-		t.Fatalf("pixel = %x %x %x, want white", r, g, b)
+	const nearWhite, spread = 0xEA00, 0x0300
+	if r < nearWhite || g < nearWhite || b < nearWhite || max(r, g, b)-min(r, g, b) > spread {
+		t.Fatalf("pixel = %x %x %x, want near white (each channel >= %x)", r, g, b, nearWhite)
 	}
 }
 

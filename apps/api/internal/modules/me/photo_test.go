@@ -91,7 +91,7 @@ func TestProfileAndSignatureAC5AC13OldJPEGAndPNGObjectsStillPresign(t *testing.T
 	e.account("a1")
 	tok := e.token("a1")
 	mustExec(t, e.pool, `UPDATE users SET photo = 'accounts/a1/old.jpg' WHERE account_id = 'a1'`)
-	mustExec(t, e.pool, `INSERT INTO user_signatures (id, user_id, file_key) VALUES ('sig-old', 'u-a1', 'signatures/a1/old.png')`)
+	mustExec(t, e.pool, `INSERT INTO user_signatures (id, user_id, file_key) VALUES ('0b6f6f0e-6d3c-4a52-9c0e-5d1f2a7c9b11', 'u-a1', 'signatures/a1/old.png')`)
 
 	profile := objectOf(t, e.as(tok, http.MethodGet, "/api/app/me", nil))
 	signature := objectOf(t, e.as(tok, http.MethodGet, signaturePath, nil))
