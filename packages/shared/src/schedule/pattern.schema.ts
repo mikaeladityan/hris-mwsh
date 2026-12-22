@@ -18,10 +18,15 @@ import {
 
 export const SchedulePatternTypes = ["FIXED", "FLEXIBLE", "SHIFT"] as const satisfies readonly ContractSchema<"SchedulePatternType">[];
 
+/** The bound of the contract for `cycle_weeks` (BR61). */
+export const ScheduleCycleMaxWeeksOfPattern = 4;
+
 // ----- One weekday row -----
 export const ScheduleDayBaseSchema = z
   .object({
     weekday: z.number().int().min(1).max(7),
+    // BR61: the week of the cycle. Absent means week 1.
+    week_no: z.number().int().min(1).max(ScheduleCycleMaxWeeksOfPattern).optional(),
     is_day_off: z.boolean(),
     start_time: ScheduleOptionalTimeSchema,
     end_time: ScheduleOptionalTimeSchema,
@@ -40,6 +45,7 @@ export const toScheduleDay = (values: z.output<typeof ScheduleDayBaseSchema>) =>
   values.is_day_off
     ? ({
         weekday: values.weekday,
+        week_no: values.week_no ?? 1,
         is_day_off: true,
         start_time: null,
         end_time: null,
@@ -53,6 +59,7 @@ export const toScheduleDay = (values: z.output<typeof ScheduleDayBaseSchema>) =>
       } satisfies ContractSchema<"ScheduleDay">)
     : ({
         weekday: values.weekday,
+        week_no: values.week_no ?? 1,
         is_day_off: false,
         start_time: timeOrNull(values.start_time),
         end_time: timeOrNull(values.end_time),
@@ -104,10 +111,21 @@ export const versionContentIssues = (
     shifts?: z.output<typeof ScheduleShiftBaseSchema>[];
     substitute_start?: string;
     substitute_end?: string;
+    cycle_weeks?: number;
+    cycle_anchor?: string;
   },
   ctx: z.RefinementCtx,
 ) => {
   const type = value.pattern_type;
+  const weeks = value.cycle_weeks ?? 1;
+  const hasAnchor = (value.cycle_anchor ?? "") !== "";
+  // BR61: only FIXED and FLEXIBLE repeat over several weeks; the anchor is a Monday and exists iff weeks > 1.
+  if (type === "SHIFT" && weeks !== 1) ctx.addIssue({ code: "custom", path: ["cycle_weeks"], message: "Pola shift tidak berulang per minggu" });
+  if (weeks > 1 && !hasAnchor) ctx.addIssue({ code: "custom", path: ["cycle_anchor"], message: "Pilih Senin minggu ke-1" });
+  if (weeks === 1 && hasAnchor) ctx.addIssue({ code: "custom", path: ["cycle_anchor"], message: "Tanggal minggu ke-1 hanya untuk pola yang berulang lebih dari satu minggu" });
+  if (hasAnchor && new Date(`${value.cycle_anchor}T00:00:00Z`).getUTCDay() !== 1) {
+    ctx.addIssue({ code: "custom", path: ["cycle_anchor"], message: "Tanggal minggu ke-1 harus hari Senin" });
+  }
   // BR9: both substitute times or none. A SHIFT pattern has none.
   const hasStart = (value.substitute_start ?? "") !== "";
   const hasEnd = (value.substitute_end ?? "") !== "";
@@ -125,8 +143,11 @@ export const versionContentIssues = (
     });
     return;
   }
-  if (!value.days || value.days.length !== 7) {
-    ctx.addIssue({ code: "custom", path: ["days"], message: "Isi ketujuh hari" });
+  // Seven rows for each week of the cycle, each (week, weekday) once.
+  const slots = new Set((value.days ?? []).map((day) => `${day.week_no ?? 1}|${day.weekday}`));
+  const outOfCycle = (value.days ?? []).some((day) => (day.week_no ?? 1) > weeks);
+  if (!value.days || value.days.length !== 7 * weeks || slots.size !== value.days.length || outOfCycle) {
+    ctx.addIssue({ code: "custom", path: ["days"], message: weeks === 1 ? "Isi ketujuh hari" : "Isi ketujuh hari untuk setiap minggu" });
     return;
   }
   value.days.forEach((day, index) => {
@@ -155,7 +176,10 @@ export const versionContentIssues = (
 };
 
 const versionContentFields = {
-  days: z.array(ScheduleDayBaseSchema).max(7).optional(),
+  days: z.array(ScheduleDayBaseSchema).max(7 * ScheduleCycleMaxWeeksOfPattern).optional(),
+  // BR61: the pattern repeats every N weeks; the anchor is the Monday of week 1.
+  cycle_weeks: z.number().int("Jumlah minggu tidak valid").min(1, "Minimal 1 minggu").max(ScheduleCycleMaxWeeksOfPattern, "Maksimal 4 minggu").optional(),
+  cycle_anchor: z.union([z.literal(""), ScheduleDateSchema]).optional(),
   shifts: z.array(ScheduleShiftBaseSchema).max(50).optional(),
   substitute_start: ScheduleOptionalTimeSchema.optional(),
   substitute_end: ScheduleOptionalTimeSchema.optional(),
@@ -167,11 +191,15 @@ const versionContent = (value: {
   shifts?: z.output<typeof ScheduleShiftBaseSchema>[];
   substitute_start?: string;
   substitute_end?: string;
+  cycle_weeks?: number;
+  cycle_anchor?: string;
 }) =>
   value.pattern_type === "SHIFT"
     ? { shifts: (value.shifts ?? []).map(toScheduleShift) }
     : {
         days: (value.days ?? []).map(toScheduleDay),
+        cycle_weeks: value.cycle_weeks ?? 1,
+        cycle_anchor: (value.cycle_weeks ?? 1) > 1 && value.cycle_anchor ? value.cycle_anchor : null,
         substitute_start: timeOrNull(value.substitute_start),
         substitute_end: timeOrNull(value.substitute_end),
       };

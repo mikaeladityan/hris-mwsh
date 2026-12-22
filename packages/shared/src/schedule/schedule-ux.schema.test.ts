@@ -21,7 +21,7 @@ import {
   toRequestScheduleRosterCreate,
   toScheduleCellValue,
 } from "./roster.schema.js";
-import { ScheduleWorkHoursFormSchema } from "./work-hours.schema.js";
+import { ScheduleWorkHoursFormSchema, toWorkHoursPatternRequest } from "./work-hours.schema.js";
 
 const key = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
 const employee = "aaaaaaaa-0000-0000-0000-000000000002";
@@ -228,6 +228,73 @@ test("AC123: the quick form refuses a group with no target, a company target id,
   expect(ScheduleWorkHoursFormSchema.safeParse({ idempotency_key: key, company_id: location, groups: [companyWithId] }).success).toBe(false);
   const backwards = { ...group, days: group.days.map((day) => (day.weekday === 1 ? { ...day, end_time: "08:00" } : day)) };
   expect(ScheduleWorkHoursFormSchema.safeParse({ idempotency_key: key, company_id: location, groups: [backwards] }).success).toBe(false);
+});
+
+// BR61: week 1 ends Saturday 13:00, week 2 ends Saturday 15:30; the anchor is a Monday.
+const weekRows = (weekNo: number, saturdayEnd: string) =>
+  [1, 2, 3, 4, 5, 6, 7].map((weekday) => ({
+    weekday,
+    week_no: weekNo,
+    is_day_off: weekday === 7,
+    start_time: weekday === 7 ? "" : "08:00",
+    end_time: weekday === 7 ? "" : weekday === 6 ? saturdayEnd : "16:00",
+    earliest_start: "",
+    latest_start: "",
+    core_start: "",
+    core_end: "",
+    min_work_minutes: "",
+    break_minutes: weekday === 7 ? 0 : 30,
+    break_paid: false,
+  }));
+const alternating = {
+  ...group,
+  cycle_weeks: 2,
+  cycle_anchor: "2027-03-01",
+  days: [...weekRows(1, "13:00"), ...weekRows(2, "15:30")],
+};
+
+test("AC138: the quick form accepts a pattern of two alternating weeks and sends week_no and the anchor", () => {
+  const parsed = ScheduleWorkHoursFormSchema.parse({ idempotency_key: key, company_id: location, groups: [alternating] });
+  const body = toWorkHoursPatternRequest(parsed.groups[0]!, location, key);
+  expect(body.cycle_weeks).toBe(2);
+  expect(body.cycle_anchor).toBe("2027-03-01");
+  const saturdays = (body.days ?? []).filter((day) => day.weekday === 6).map((day) => [day.week_no, day.end_time]);
+  expect(saturdays).toEqual([
+    [1, "13:00"],
+    [2, "15:30"],
+  ]);
+});
+
+test("AC138: a single-week pattern sends cycle_weeks 1, week_no 1, and no anchor", () => {
+  const parsed = ScheduleWorkHoursFormSchema.parse({ idempotency_key: key, company_id: location, groups: [group] });
+  const body = toWorkHoursPatternRequest(parsed.groups[0]!, location, key);
+  expect(body.cycle_weeks).toBe(1);
+  expect(body.cycle_anchor).toBeNull();
+  expect((body.days ?? []).every((day) => day.week_no === 1)).toBe(true);
+});
+
+test("AC139: a cycle refuses a missing anchor, an anchor that is not a Monday, a missing week, and a week above the cycle", () => {
+  const parse = (override: object) => ScheduleWorkHoursFormSchema.safeParse({ idempotency_key: key, company_id: location, groups: [{ ...alternating, ...override }] }).success;
+  expect(parse({})).toBe(true);
+  expect(parse({ cycle_anchor: "" })).toBe(false);
+  expect(parse({ cycle_anchor: "2027-03-02" })).toBe(false);
+  expect(parse({ days: weekRows(1, "13:00") })).toBe(false);
+  expect(parse({ cycle_weeks: 5 })).toBe(false);
+  expect(parse({ days: [...weekRows(1, "13:00"), ...weekRows(3, "15:30")] })).toBe(false);
+  // One week with an anchor is refused: the anchor belongs to a cycle above one week.
+  expect(parse({ cycle_weeks: 1, days: weekRows(1, "13:00") })).toBe(false);
+});
+
+test("AC139: a SHIFT group cannot repeat over several weeks", () => {
+  const shiftGroup = {
+    ...group,
+    pattern_type: "SHIFT",
+    days: undefined,
+    cycle_weeks: 2,
+    cycle_anchor: "2027-03-01",
+    shifts: [{ code: "I", name: "Pagi", start_time: "08:00", end_time: "16:00", ends_next_day: false, break_minutes: 30, break_paid: false }],
+  };
+  expect(ScheduleWorkHoursFormSchema.safeParse({ idempotency_key: key, company_id: location, groups: [shiftGroup] }).success).toBe(false);
 });
 
 test("the quick form refuses two groups with the same name in any letter case", () => {

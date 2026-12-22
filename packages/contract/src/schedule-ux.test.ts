@@ -59,6 +59,20 @@ describe("schedule UX delta contract (T56)", async () => {
     expect(schemas.ScheduleWorkModeSource!.enum).toEqual(["ROSTER_ENTRY", "ARRANGEMENT", "NONE"]);
   });
 
+  test("the planned work answer holds no clock-in window and holds the FLEXIBLE fields that attendance reads (S1, S4)", () => {
+    const planned = schemas.SchedulePlannedWork!;
+    const names = Object.keys(planned.properties ?? {});
+    expect(names).not.toContain("window_before_minutes");
+    expect(names).not.toContain("window_after_minutes");
+    expect(planned.required ?? []).not.toContain("window_before_minutes");
+    expect(names).toEqual(
+      expect.arrayContaining(["pattern_type", "start_window_earliest", "start_window_latest", "required_minutes", "break_minutes", "work_mode", "wfa_area"]),
+    );
+    for (const name of ["pattern_type", "start_window_earliest", "start_window_latest", "required_minutes"]) {
+      expect(planned.required ?? [], name).not.toContain(name);
+    }
+  });
+
   test("the new paths exist with their methods", () => {
     const has = (method: string, path: string) => schedule.some((op) => op.method === method && op.path === path);
     expect(has("GET", "/api/app/schedule/rosters/board")).toBe(true);
@@ -172,6 +186,28 @@ describe("schedule UX delta contract (T56)", async () => {
   test("a roster may have no shift list: the version is nullable (BR50)", () => {
     const roster = schemas.ResponseScheduleRoster!.properties!.pattern_version_id as { oneOf: Array<{ type?: string }> };
     expect(roster.oneOf.some((item) => item.type === "null")).toBe(true);
+  });
+
+  test("a pattern repeats every N weeks: cycle_weeks, the anchor, and week_no are optional and bounded (BR61)", () => {
+    expect(schemas.SchedulePatternCycleWeeks).toMatchObject({ type: "integer", minimum: 1, maximum: 4, default: 1 });
+    for (const name of ["RequestSchedulePatternCreate", "RequestScheduleVersionCreate", "RequestScheduleVersionUpdate", "ScheduleVersion"]) {
+      expect(Object.keys(schemas[name]!.properties ?? {}), name).toEqual(expect.arrayContaining(["cycle_weeks", "cycle_anchor"]));
+      expect(schemas[name]!.required ?? [], name).not.toContain("cycle_weeks");
+      expect(schemas[name]!.required ?? [], name).not.toContain("cycle_anchor");
+    }
+    const day = schemas.ScheduleDay as Schema & { properties: Record<string, { minimum?: number; maximum?: number }> };
+    expect(day.required).not.toContain("week_no");
+    expect(day.properties.week_no).toMatchObject({ minimum: 1, maximum: 4 });
+    const days = (schemas.RequestSchedulePatternCreate!.properties as Record<string, { maxItems?: number }>).days!;
+    expect(days.maxItems).toBe(28);
+    expect(Object.keys(schemas.SchedulePlannedWork!.properties ?? {})).toContain("cycle_week");
+  });
+
+  test("the migration holds the cycle weeks columns, the week key, and the week check (BR61)", () => {
+    expect(migration).toContain(`ADD COLUMN "cycle_weeks" SMALLINT NOT NULL DEFAULT 1`);
+    expect(migration).toContain(`ADD COLUMN "cycle_anchor" DATE`);
+    expect(migration).toContain(`PRIMARY KEY ("version_id", "week_no", "weekday")`);
+    expect(migration).toContain(`"week_no" <= "cycle_weeks"`);
   });
 
   test("the migration holds the Siklus tables, the area kind, and a Down part", () => {
