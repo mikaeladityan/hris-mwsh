@@ -258,15 +258,14 @@ Order for the final approval and for the expiry (BR39): the calendar lock, then 
 | `calendar.import.max_items` | parameter, integer 1 to 100, seed 100, global, not sensitive | ADD items in one request of an import (BR45). The ceiling 100 is the check `seq BETWEEN 1 AND 100` of `calendar_change_items` and BR22 |
 | `calendar.import.max_file_kib` | parameter, integer 16 to 2,048, seed 256, global, not sensitive | file size of an import in KiB (BR45) |
 
-## Entry import (delta 2026-12-23): no new table
+## Entry import (delta 2026-12-23): no calendar table
 
-The import writes no table of its own. Inspected tables and the reason:
+The import adds no calendar table and no calendar migration. The run record is the platform table `import_runs` (migration 00029 of `feature/csv-import-platform`, `docs/modules/import-platform/data.md`). Inspected tables and the reason:
 
 | Need | Existing table | Reason it fits |
 |---|---|---|
 | The result of an import | `calendar_changes`, `calendar_change_items`, `calendar_change_steps` | An import makes manual requests with ADD items (BR40). The activity log line has `via = import` (BR52) |
+| The preview and the run | the platform table `import_runs`: `module` = `calendar`, `import_type` = `entries`, `owner_email`, `state`, `progress`, `chunks_done`, `payload` (`{reason, groups[]}` with the valid rows), `result`, `expires_at` | Owner scope, 30 minutes for a preview, 7 days for a result, and the resume point `chunks_done` come from the platform (BR47, BR49). The payload is deleted at a final state. Calendar sets `chunk_size` to 1 and counts one chunk for each calendar group (README follow-up F1) |
 | Idempotency of the execute (L455) | `calendar_requests` (`account_id`, `idempotency_key`, `request_hash`, `change_id`) | One row for each request. The key is a UUID v5 of the `import_id` and the calendar id. The first attempt is stored by this row and by the request it points to (BR48) |
-| The preview | the platform preview cache (Redis, owner, TTL; P3), not Postgres | The preview holds parsed rows, never entries. It has no value after the TTL. No migration |
-| The run state | none | The import is not a job (BR49). If Q-IMP1 moves it to a job, the platform run record is needed |
 
 Checks that the design read: `calendar_change_items.seq` has the check 1 to 100 (the reason for the ceiling of `calendar.import.max_items`); `calendar_requests.idempotency_key` is `VARCHAR(64)` and holds the 36 characters of a UUID; no `CHECK` ties the request `origin` to an import, so an import request is a plain `MANUAL` request. The contract lock needs no migration change. Lock namespaces: none new (the idempotency lock `7_308_002` and the calendar lock `7_308_001` serve the import through the submit function).
