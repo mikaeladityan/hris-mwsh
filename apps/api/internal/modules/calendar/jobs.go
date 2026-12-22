@@ -185,9 +185,9 @@ func (s *Service) escalateStep(ctx context.Context, changeID string, stepOrder i
 // BR39) and returns how many it expired. It reads the candidates in id order, in batches, and works on each in its
 // own transaction (J01, D09).
 func (s *Service) expireBegunChanges(ctx context.Context) (int, error) {
-	// The latest local date of any zone is the UTC date plus one (UTC+14), so this horizon keeps every request that
-	// may have begun in some zone. The locks and the real zones decide below.
-	horizon := civilDate(s.now().UTC()).AddDate(0, 0, 1)
+	// The horizon is the business date (BUSINESS_TIME_ZONE) plus one day. A location may sit east of the business
+	// zone, so the extra day keeps every request that may have begun there. The locks and the real zones decide below.
+	horizon := s.businessToday().AddDate(0, 0, 1)
 	expired, after := 0, ""
 	for {
 		if err := ctx.Err(); err != nil {
