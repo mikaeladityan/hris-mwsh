@@ -124,7 +124,7 @@ func cellIssue(row ImportRow, key contract.EmployeeImportColumn, raw string, req
 		if !fileNumberFormat.MatchString(number) {
 			return contract.EmployeeImportIssueCodeINVALIDNUMBERFORMAT, fail
 		}
-		if hasGeneratedShape(number, r.CompanyCodes) {
+		if accountadmin.HasGeneratedNumberShape(number, r.CompanyCodes) {
 			return contract.EmployeeImportIssueCodeNUMBERGENERATEDSHAPE, fail
 		}
 	case contract.EmployeeImportColumnGender:

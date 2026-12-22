@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 )
 
 // maxNumberWidth is the widest sequence that fits the column employees.employee_number (VARCHAR 40: company
@@ -43,30 +44,6 @@ func formatNumber(companyCode string, joinDate time.Time, sequence int32, width 
 // normalizeFileNumber trims the edge spaces and upper-cases the letters of a number from a file (BR42 item 1).
 func normalizeFileNumber(raw string) string { return strings.ToUpper(strings.TrimSpace(raw)) }
 
-// hasGeneratedShape reports whether number is a company code, then 8 digits that form a real date, then 1 to 9
-// digits (BR42 item 3). Month 13 or an unknown code does not match. The codes are the codes of every company.
-func hasGeneratedShape(number string, codes []string) bool {
-	for _, code := range codes {
-		rest, found := strings.CutPrefix(number, strings.ToUpper(code))
-		if !found || len(rest) < 9 || len(rest) > 17 || !allDigits(rest) {
-			continue
-		}
-		if _, err := time.Parse("20060102", rest[:8]); err == nil {
-			return true
-		}
-	}
-	return false
-}
-
-func allDigits(s string) bool {
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return s != ""
-}
-
 // checkFileNumber answers 422 for a number from a file that has a bad format or the shape of a generated number.
 // It does not check that the number is free: the unique index and the identifier row are that guard (BR42 item 4).
 func checkFileNumber(ctx context.Context, q *store.Queries, number string) error {
@@ -77,7 +54,7 @@ func checkFileNumber(ctx context.Context, q *store.Queries, number string) error
 	if err != nil {
 		return fmt.Errorf("employee: read company codes: %w", err)
 	}
-	if hasGeneratedShape(number, codes) {
+	if accountadmin.HasGeneratedNumberShape(number, codes) { // BR42 item 3, one rule in platform/accountadmin
 		return invalid("invalid_value", "Format nomor dipakai untuk nomor otomatis", "employee_number")
 	}
 	return nil

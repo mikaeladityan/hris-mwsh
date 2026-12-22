@@ -8,14 +8,15 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/accountadmin"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 )
 
 // CreateExtras is the import-only part of the create function (BR42, BR46, BR49), for the service tests.
 type CreateExtras = createExtras
 
-// HasGeneratedShape is hasGeneratedShape, for a unit test.
-var HasGeneratedShape = hasGeneratedShape
+// HasGeneratedShape is the one shape rule of platform/accountadmin, kept for the unit test of BR42 item 3.
+var HasGeneratedShape = accountadmin.HasGeneratedNumberShape
 
 // The import password and credential functions, for the tests of T38.
 var (
