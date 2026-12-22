@@ -1,4 +1,4 @@
-# L587 — Merge only into an open branch that no other session uses
+# L588 — Merge only into an open branch that no other session uses
 
 Date: 2026-12-22 · Area: process · Source: user · Status: active
 Keywords: merge, worktree, session, branch, pr, checked-out, reset
