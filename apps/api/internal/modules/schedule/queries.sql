@@ -1,0 +1,164 @@
+-- Queries of the schedule module (docs/modules/schedule/data.md → Queries). Every query takes a store.DBTX; a
+-- function with two or more writes runs in db.InTx (D03). Local times come out as "HH24:MI" text (BR1).
+
+-- ── locks (data.md → Locks) ───────────────────────────────────────────────────
+
+-- name: TakeIdempotencyLock :exec
+-- Advisory lock namespace 7_309_001: see the lock namespace registry (backend-database). First statement of a write
+-- that carries an idempotency key.
+SELECT pg_advisory_xact_lock(7309001::int, hashtext(sqlc.arg(request_key)::text));
+
+-- name: TakeCompanyEntriesLock :exec
+-- Advisory lock namespace 7_309_002: see the lock namespace registry (backend-database). The company lock of every
+-- writer or reader of roster entries and shifts.
+SELECT pg_advisory_xact_lock(7309002::int, hashtext(sqlc.arg(company_id)::text));
+
+-- ── idempotency (S11, BR32) ───────────────────────────────────────────────────
+
+-- name: GetRequest :one
+SELECT request_hash, result_type, result_id
+FROM schedule_requests
+WHERE actor_account_id = sqlc.arg(actor_account_id)::text AND idempotency_key = sqlc.arg(idempotency_key)::text;
+
+-- name: InsertRequest :exec
+INSERT INTO schedule_requests (actor_account_id, idempotency_key, request_hash, result_type, result_id)
+VALUES (sqlc.arg(actor_account_id)::text, sqlc.arg(idempotency_key)::text, sqlc.arg(request_hash)::bytea,
+        sqlc.arg(result_type)::text, sqlc.arg(result_id)::text);
+
+-- ── time zones (BR2: "begun" by the zone of every active location of the company) ──
+
+-- name: ListActiveLocationZones :many
+SELECT DISTINCT time_zone FROM locations WHERE company_id = sqlc.arg(company_id)::text AND active;
+
+-- ── patterns ──────────────────────────────────────────────────────────────────
+
+-- name: InsertPattern :one
+INSERT INTO schedule_patterns (company_id, name, pattern_type, updated_at)
+VALUES (sqlc.arg(company_id)::text, sqlc.arg(name)::text, sqlc.arg(pattern_type)::schedule_pattern_type, now())
+RETURNING id;
+
+-- name: GetPattern :one
+SELECT p.id, p.company_id, c.legal_name AS company_name, p.name, p.pattern_type::text AS pattern_type, p.active,
+       p.created_at, p.updated_at
+FROM schedule_patterns p
+JOIN companies c ON c.id = p.company_id
+WHERE p.id = sqlc.arg(id)::text;
+
+-- name: UpdatePattern :one
+UPDATE schedule_patterns
+SET name = COALESCE(sqlc.narg(name)::text, name),
+    active = COALESCE(sqlc.narg(active)::boolean, active),
+    updated_at = now()
+WHERE id = sqlc.arg(id)::text
+RETURNING id;
+
+-- ── versions ──────────────────────────────────────────────────────────────────
+
+-- name: InsertVersion :one
+INSERT INTO schedule_pattern_versions (pattern_id, pattern_type, version_no, period, substitute_start, substitute_end, updated_at)
+VALUES (sqlc.arg(pattern_id)::text, sqlc.arg(pattern_type)::schedule_pattern_type,
+        COALESCE((SELECT max(version_no) FROM schedule_pattern_versions WHERE pattern_id = sqlc.arg(pattern_id)::text), 0) + 1,
+        daterange(sqlc.arg(valid_from)::date, NULL),
+        sqlc.narg(substitute_start)::time, sqlc.narg(substitute_end)::time, now())
+RETURNING id;
+
+-- name: ListVersions :many
+-- Every version of the pattern, newest first. valid_to is null for an open end.
+SELECT v.id, v.version_no, lower(v.period)::date AS valid_from, upper(v.period)::date AS valid_to,
+       COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start,
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end,
+       v.cancelled_at, v.cancel_reason, v.row_version
+FROM schedule_pattern_versions v
+WHERE v.pattern_id = sqlc.arg(pattern_id)::text
+ORDER BY v.version_no DESC;
+
+-- name: LockVersion :one
+-- The version with its pattern and company, locked for the edit or cancel.
+SELECT v.id, v.pattern_id, v.pattern_type::text AS pattern_type, p.company_id, lower(v.period)::date AS valid_from,
+       upper(v.period)::date AS valid_to, v.cancelled_at, v.row_version,
+       COALESCE(to_char(v.substitute_start, 'HH24:MI'), '')::text AS substitute_start,
+       COALESCE(to_char(v.substitute_end, 'HH24:MI'), '')::text AS substitute_end
+FROM schedule_pattern_versions v
+JOIN schedule_patterns p ON p.id = v.pattern_id
+WHERE v.id = sqlc.arg(id)::text AND v.pattern_id = sqlc.arg(pattern_id)::text
+FOR UPDATE OF v;
+
+-- name: ListLiveVersions :many
+-- The live (not cancelled) versions of a pattern, oldest first.
+SELECT id, lower(period)::date AS valid_from, upper(period)::date AS valid_to
+FROM schedule_pattern_versions
+WHERE pattern_id = sqlc.arg(pattern_id)::text AND cancelled_at IS NULL
+ORDER BY lower(period);
+
+-- name: SetVersionEnd :exec
+-- Moves the end of a live version. A null end opens it again.
+UPDATE schedule_pattern_versions
+SET period = daterange(lower(period), sqlc.narg(valid_to)::date), updated_at = now()
+WHERE id = sqlc.arg(id)::text;
+
+-- name: UpdateVersionBody :one
+-- The in-place edit of an unbegun version (BR2). The row_version guard has been checked under the row lock.
+UPDATE schedule_pattern_versions
+SET period = daterange(sqlc.arg(valid_from)::date, upper(period)),
+    substitute_start = sqlc.narg(substitute_start)::time,
+    substitute_end = sqlc.narg(substitute_end)::time,
+    row_version = row_version + 1,
+    updated_at = now()
+WHERE id = sqlc.arg(id)::text
+RETURNING row_version;
+
+-- name: CancelVersion :exec
+UPDATE schedule_pattern_versions
+SET cancelled_at = now(), cancel_reason = sqlc.arg(reason)::text,
+    cancelled_by_account_id = sqlc.arg(account_id)::text, row_version = row_version + 1, updated_at = now()
+WHERE id = sqlc.arg(id)::text;
+
+-- ── days and shifts ───────────────────────────────────────────────────────────
+
+-- name: InsertDay :exec
+INSERT INTO schedule_pattern_days (version_id, pattern_type, weekday, is_day_off, start_time, end_time, earliest_start, latest_start,
+                                   core_start, core_end, min_work_minutes, break_minutes, break_paid)
+VALUES (sqlc.arg(version_id)::text, sqlc.arg(pattern_type)::schedule_pattern_type, sqlc.arg(weekday)::smallint,
+        sqlc.arg(is_day_off)::boolean, sqlc.narg(start_time)::time, sqlc.narg(end_time)::time,
+        sqlc.narg(earliest_start)::time, sqlc.narg(latest_start)::time, sqlc.narg(core_start)::time,
+        sqlc.narg(core_end)::time, sqlc.narg(min_work_minutes)::int, sqlc.arg(break_minutes)::int,
+        sqlc.arg(break_paid)::boolean);
+
+-- name: DeleteDays :exec
+DELETE FROM schedule_pattern_days WHERE version_id = sqlc.arg(version_id)::text;
+
+-- name: ListDays :many
+SELECT weekday::int AS weekday, is_day_off,
+       COALESCE(to_char(start_time, 'HH24:MI'), '')::text AS start_time,
+       COALESCE(to_char(end_time, 'HH24:MI'), '')::text AS end_time,
+       COALESCE(to_char(earliest_start, 'HH24:MI'), '')::text AS earliest_start,
+       COALESCE(to_char(latest_start, 'HH24:MI'), '')::text AS latest_start,
+       COALESCE(to_char(core_start, 'HH24:MI'), '')::text AS core_start,
+       COALESCE(to_char(core_end, 'HH24:MI'), '')::text AS core_end,
+       min_work_minutes, break_minutes, break_paid
+FROM schedule_pattern_days
+WHERE version_id = sqlc.arg(version_id)::text
+ORDER BY weekday;
+
+-- name: InsertShift :exec
+INSERT INTO schedule_shifts (version_id, code, name, start_time, end_time, ends_next_day, break_minutes, break_paid, updated_at)
+VALUES (sqlc.arg(version_id)::text, sqlc.arg(code)::text, sqlc.arg(name)::text, sqlc.arg(start_time)::time,
+        sqlc.arg(end_time)::time, sqlc.arg(ends_next_day)::boolean, sqlc.arg(break_minutes)::int,
+        sqlc.arg(break_paid)::boolean, now());
+
+-- name: ListShifts :many
+-- used is true when any roster entry, in any roster state, refers to the shift (BR38). A begun version is checked by the service.
+SELECT s.id, s.code, s.name,
+       to_char(s.start_time, 'HH24:MI')::text AS start_time,
+       to_char(s.end_time, 'HH24:MI')::text AS end_time,
+       s.ends_next_day, s.break_minutes, s.break_paid,
+       EXISTS (SELECT 1 FROM schedule_roster_entries e WHERE e.shift_id = s.id)::boolean AS used
+FROM schedule_shifts s
+WHERE s.version_id = sqlc.arg(version_id)::text
+ORDER BY s.code;
+
+-- name: UpdateShiftName :exec
+UPDATE schedule_shifts SET name = sqlc.arg(name)::text, updated_at = now() WHERE id = sqlc.arg(id)::text;
+
+-- name: DeleteShift :exec
+DELETE FROM schedule_shifts WHERE id = sqlc.arg(id)::text;
