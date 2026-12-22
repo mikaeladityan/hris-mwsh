@@ -80,6 +80,19 @@ test("a scope shows its breadcrumb and description", () => {
     expect(within(section).getByText("Melihat, mengajukan, dan menyetujui perubahan parameter, workflow, dan template.")).toBeDefined();
 });
 
+test("the scope of master-data:manage reads Data Master, not Pengaturan", () => {
+    render(<PermissionScopePanel
+        scopes={getPermissionScopes([{ key: "master-data:manage", description: "Kelola data master", module: "master-data" }])}
+        selected={new Set()}
+        onToggle={vi.fn()}
+        onToggleScope={vi.fn()}
+        onScopeLevel={vi.fn()}
+        delegable={() => true}
+    />);
+    const section = screen.getByRole("region", { name: "Data Master" });
+    expect(within(section).queryByText(/Pengaturan/)).toBeNull();
+});
+
 // API-shaped fixtures with level, depends_on, and retired (GET /rbac/permissions).
 const apiItems = [
     { key: "payroll:slip:read", description: "Lihat slip", module: "payroll", level: "view" as const, depends_on: [] },
