@@ -15,8 +15,6 @@ export const dayOf = (planned: Partial<SchedulePlannedWorkDTO> = {}, calendar_da
         break_minutes: 60,
         break_paid: false,
         holiday_work: false,
-        window_before_minutes: null,
-        window_after_minutes: null,
         assignment_id: null,
         pattern_version_id: null,
         roster_entry_id: null,
