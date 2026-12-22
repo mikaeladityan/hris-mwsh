@@ -112,7 +112,7 @@ erDiagram
 
 | Table | Purpose | Constraints | Indexes |
 |---|---|---|---|
-| `auth_sessions` | One row per password sign-in: the device session. Holds the absolute end, the step-up time, and the end reason | `family_id` unique; `account_id` FK `ON DELETE CASCADE`; `end_reason` CHECK in (`LOGOUT`, `IDLE`, `ABSOLUTE`, `REUSE`, `PASSWORD_CHANGED`, `ACCOUNT_INACTIVE`, `ADMIN_RESET`, `REMOTE`, `ROLE_CHANGED`); `ended_at` and `end_reason` are both null or both set; `absolute_expires_at` > `started_at`; `device_label` at most 80 characters; `user_agent` at most 500; `ip` and `last_ip` at most 45 | `(account_id, started_at DESC)` for the list; `(ended_at)` for the cleanup; `family_id` is unique |
+| `auth_sessions` | One row per password sign-in: the device session. Holds the absolute end, the step-up time, and the end reason | `family_id` unique; `account_id` FK `ON DELETE CASCADE`; `end_reason` CHECK in (`LOGOUT`, `IDLE`, `ABSOLUTE`, `REUSE`, `PASSWORD_CHANGED`, `ACCOUNT_INACTIVE`, `ADMIN_RESET`, `REMOTE`); `ended_at` and `end_reason` are both null or both set; `absolute_expires_at` > `started_at`; `device_label` at most 80 characters; `user_agent` at most 500; `ip` and `last_ip` at most 45 | `(account_id, started_at DESC)` for the list; `(ended_at)` for the cleanup; `family_id` is unique |
 
 `refresh_tokens.family_id` stays a plain column without a foreign key (as today, retention BR1). The join is by value.
 
@@ -150,7 +150,7 @@ after the deploy window. The backfill makes this case empty for live families.
 
 | Key | Type, unit | Default | Limits (code) | Scope | Sensitive |
 |---|---|---|---|---|---|
-| `auth.session_idle_days` | integer, days | 30 | 1–90; at most `auth.session_absolute_days` | global only | yes (maker–checker) |
+| `auth.session_idle_days` | integer, days | 7 (user answer Q2) | 1–90; at most `auth.session_absolute_days` | global only | yes (maker–checker) |
 | `auth.session_absolute_days` | integer, days | 90 | 7–180 | global only | yes (maker–checker) |
 
 Code invariants with no key: access token 15 min (`ACCESS_TOKEN_TTL_SEC`, as built), grace 60 s, step-up window 5 min, refresh and login limits,

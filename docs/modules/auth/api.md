@@ -26,12 +26,12 @@ the routes touch only the rows of the token's account (S05). The browser sends n
 
 | Method | Path | Purpose | Guards | Success | Errors |
 |---|---|---|---|---|---|
-| GET | `/api/app/me/sessions` | List the live sessions of the account. Items: `id`, `device_label`, `ip`, `last_ip`, `started_at`, `last_seen_at`, `expires_at` (absolute end), `current`. Sorted by `last_seen_at` desc. No paging: an account has a handful of sessions (capped at 20 live, see below) | none beyond the chain | 200 | 401, 403 `ACT_AS_BLOCKED` |
+| GET | `/api/app/me/sessions` | List the live sessions of the account. Items: `id`, `device_label`, `ip`, `last_ip`, `started_at`, `last_seen_at`, `expires_at` (absolute end), `current`; plus one top-level `step_up_valid_until` (the end of the 5-minute step-up window, or null; the UI shows the password field only when it is null or past, [ui.md](ui.md)). The API shortens the last block of an IPv4 address (`103.10.x.x`) in `ip` and `last_ip`. Sorted by `last_seen_at` desc. No paging: an account has a handful of sessions (capped at 20 live, see below) | none beyond the chain | 200 | 401, 403 `ACT_AS_BLOCKED` |
 | POST | `/api/app/me/reauth` | Step-up. Body `password`. Sets `reauth_at` of the token's session | rate limit `auth-reauth`, 5 per 300 s per session | 200 `{ valid_until }` | 401 (wrong password; the BFF keeps the session), 403 `ACT_AS_BLOCKED`, 422, 429 |
 | DELETE | `/api/app/me/sessions/{id}` | End one other session of the account | `RequireRecentAuth(5 min)`; rate limit `auth-session-end`, 10 per 60 s per account | 200 `OkResult` | 401, 403 `REAUTH_REQUIRED`, 403 `ACT_AS_BLOCKED`, 404 (not found, ended, other account, or the current session), 429 |
 | DELETE | `/api/app/me/sessions` | End every other live session of the account (the current one stays) | same as above | 200 `{ ended: <count> }` | same as above |
 
-- The current session ends through `POST /api/auth/logout`. `DELETE .../sessions/{id}` with the current ID answers 404, so the list "Keluarkan" button is hidden on the current row.
+- The current session ends through `POST /api/auth/logout`. `DELETE .../sessions/{id}` with the current ID answers 404, so the list button "Akhiri Sesi" is hidden on the current row. An end of a session that ended already answers 404; the UI treats it as "Sesi sudah berakhir" (an end is safe to repeat).
 - A route that needs step-up adds the guard `x-guards: step-up` to the OpenAPI operation; `check-parity` reads it (to confirm with `ARC`).
 - The list has no cap rule in v1. The cap of live sessions per account is open item OI1.
 
@@ -39,6 +39,16 @@ the routes touch only the rows of the token's account (S05). The browser sends n
 
 `RequireRecentAuth(5 min)` also guards `POST /api/app/me/act-as/session` (start act-as) in `modules/me/`, per Q4. `ARC` lists any other route that Q4 adds. It answers
 403 `REAUTH_REQUIRED` with no side effect. The BFF shows the password dialog and repeats the call once.
+
+## BFF answers (not API endpoints)
+
+| Answer | When | Cookie |
+|---|---|---|
+| 503 `SESSION_BUSY` | the refresh lock stays busy, or the refresh call times out or fails with a network error or 5xx | stays |
+| 503 `SESSION_UNAVAILABLE` | Redis is unreachable (fail closed, SP-BR23); no API call is made | stays |
+| 401 with a reason | the refresh answered 401 (SP-BR17) | cleared; `/login?notice=<enum>` |
+
+The browser-facing `notice` values: `idle`, `expired`, `ended`, `password_changed`, `security` (new), plus the existing `inactive`, `rate_limited`, `account_changed`.
 
 ## Settings
 

@@ -132,7 +132,7 @@ Discovery rules BR1 and BR2 are in the plan.
 
 # Session persistence (change 2026-12-23, proposed)
 
-Rules: README → `SP-BR1`–`SP-BR22`. Numbers below are the defaults of the assumptions Q1–Q5. This section
+Rules: README → `SP-BR1`–`SP-BR23` (Ready 2026-12-23). Numbers: idle 7 days, absolute 90 days, grace 60 s, step-up 5 min. This section
 replaces the Redis, Prisma, and BullMQ wording of the sections above where they disagree; the Go code is the truth.
 
 ## Session lifecycle
@@ -153,7 +153,7 @@ stateDiagram-v2
     ended --> deleted: cleanup job, 30 days after ended_at
 ```
 
-A role change does **not** end a session (SP-BR12, Q3 soft). A hard variant ends it with `ROLE_CHANGED`.
+A role change does **not** end a session (SP-BR12, user answer Q3). The `ROLE_CHANGED` end reason is not used and is dropped from the CHECK list.
 
 | Transition | Who | Guard | Side effects |
 |---|---|---|---|
@@ -209,6 +209,9 @@ sequenceDiagram
     participant A as API
     B->>F: server function (cookie)
     F->>R: read session by sha256(ID)
+    alt Redis unreachable
+        F-->>B: 503 SESSION_UNAVAILABLE (no API call, cookie stays)
+    end
     alt access token has less than 30 s
         F->>R: SET NX refresh lock
         F->>A: refresh
@@ -239,7 +242,7 @@ sequenceDiagram
 |---|---|---|
 | Password change by the user (`me`) | new hash; every **other** session ended (`PASSWORD_CHANGED`); a new family and session row for this device; `sessions_revoked_at` stamped | the answer carries the new session; the BFF stores it and rotates the cookie ID; activity |
 | Admin password reset, suspend, delete, deactivate | all sessions ended (`ADMIN_RESET`, `ACCOUNT_INACTIVE`); `sessions_revoked_at` | notification none; activity (existing) |
-| Role change or assignment | `sessions_revoked_at` only (Q3 soft). The refresh rows stay live | the next call: 401, BFF refreshes once, the new token has the new role |
+| Role change or assignment | `sessions_revoked_at` only (SP-BR12). The refresh rows stay live | the next call: 401, BFF refreshes once, the new token has the new role |
 | Remote end | the family revoked; `end_reason REMOTE` | activity |
 | Reuse | the family revoked; `end_reason REUSE` | one notification (web push and in-app) and activity |
 
@@ -279,20 +282,55 @@ list of notices avoids any user text in the URL.
 
 | API code | `notice` | Indonesian text (draft; `ui.md` owns the final wording) |
 |---|---|---|
-| `SESSION_IDLE_EXPIRED` | `idle` | Sesi Anda berakhir karena tidak dipakai. Masuk lagi untuk melanjutkan. |
+| `SESSION_IDLE_EXPIRED` | `idle` | Sesi Anda berakhir karena lama tidak dipakai. Masuk lagi untuk melanjutkan. |
 | `SESSION_ABSOLUTE_EXPIRED` | `expired` | Sesi Anda sudah mencapai batas waktu. Masuk lagi untuk melanjutkan. |
 | `SESSION_REMOTE_ENDED` | `ended` | Sesi ini dihentikan dari perangkat lain. Masuk lagi untuk melanjutkan. |
-| `SESSION_PASSWORD_CHANGED` | `password-changed` | Kata sandi Anda diubah. Masuk lagi dengan kata sandi baru. |
+| `SESSION_PASSWORD_CHANGED` | `password_changed` | Kata sandi Anda diubah. Masuk lagi dengan kata sandi baru. |
 | `SESSION_REUSE` | `security` | Sesi dihentikan demi keamanan. Masuk lagi. Ganti kata sandi jika bukan Anda yang memakai perangkat ini. |
 | existing inactive account | `inactive` | (as built) |
 | no reason (Redis key gone) | `expired` | as `expired` |
 
-The page "Perangkat aktif" lives in the profile area of the employee shell and the administrator shell. It shows the device label, the place (IP),
-the start time, the last use, and the end of the session. It marks "Perangkat ini". It offers "Keluarkan" per row and "Keluarkan semua perangkat lain".
+The final wording and the layout are in [ui.md](ui.md). The card "Perangkat Aktif" is a section of "Profil Saya" (`/me`) on phone and desktop. It shows the device label,
+the place (IP), the last use, and the end of the session. It marks "Perangkat ini". It offers "Akhiri Sesi" per row and "Akhiri Semua Sesi Lain". Each action opens a confirm dialog.
+The login notice shows no number of days (the sign-in page is public).
 
-## Redis durability (SP-BR18)
+## Why reuse detection stays whole
 
-The BFF session store is the only place that holds the raw refresh token (ADR 0033 §3). A lost key is a forced sign-in. Ops settings:
-AOF `appendonly yes` with `appendfsync everysec`, and `maxmemory-policy noeviction` for the session database. The plan adds a startup log line
-from the web server when `CONFIG GET maxmemory-policy` answers an evicting policy (a warning, not a block; managed Redis may deny the command).
-A fallback that stores an encrypted token copy in Postgres is **not** proposed: it doubles the token store and moves the secret into backups.
+The grace rule changes one case only. These cases still revoke the whole session:
+
+| Presented token | Result | Why it is safe |
+|---|---|---|
+| The current token (live) | rotate | normal path |
+| The previous token, at most 60 s after its rotation, replacement unused | the same replacement again, no new row | The honest client lost the answer. A thief who holds the old token gains only the replacement that the honest client was about to hold. He gains no new lifetime and opens no second branch |
+| The previous token after 60 s | revoke the session, `REUSE` | the honest client has refreshed by now; a late replay is a copy |
+| The previous token, but the replacement was already rotated | revoke the session, `REUSE` | two live holders exist: one of them is not the owner |
+| Any older token (two or more rotations back) | revoke the session, `REUSE` | same |
+| Any token of an ended session | 401 with the end reason | nothing is forgiven after an end |
+
+A thief and the owner can hold the same replacement for at most 60 s after a rotation. The two cannot stay unnoticed beyond that: the first rotation by either
+side leaves the other side with a token that is more than 60 s old, or already rotated, so its next use is reuse and ends the session. Accepted risk R1 covers the
+60 s window itself.
+
+## Redis durability and fail closed (SP-BR18, SP-BR23)
+
+The BFF session store is the only place that holds the raw refresh token (ADR 0033 §3). A lost key is a forced sign-in.
+
+**Deployment requirement (ARC decision O1).** The Redis database of the BFF session runs with:
+
+| Setting | Value | Reason |
+|---|---|---|
+| `appendonly` | `yes` | a restart keeps the sessions |
+| `appendfsync` | `everysec` | worst-case loss is the last second of writes; the grace rule of SP-BR6 absorbs a lost refresh write |
+| `maxmemory-policy` | `noeviction` | an eviction would delete a live session key and sign the person out |
+
+The release checklist runs `CONFIG GET` for the three values and records the answer in the QA report (SP-AC21). Managed Redis that forbids `CONFIG` needs the provider setting
+shown in its console instead. The web server writes one warning log line at startup when `CONFIG GET maxmemory-policy` answers an evicting policy (a warning, not a block).
+
+**Fail closed.** When Redis cannot be reached, the BFF:
+1. answers 503 `SESSION_UNAVAILABLE` to the server function (and to sign-in, which cannot store the session);
+2. makes no API call, so no request runs with an unchecked session;
+3. keeps the cookie, because the session may be alive (as `SESSION_BUSY` does);
+4. never falls back to a cookie-only, in-memory, or Postgres copy of the session.
+
+The browser shows "Layanan sedang tidak tersedia. Coba lagi." with a retry; it does not go to the sign-in page. A fallback that stores an encrypted token
+copy in Postgres is **not** proposed: it doubles the token store and moves the secret into backups.
