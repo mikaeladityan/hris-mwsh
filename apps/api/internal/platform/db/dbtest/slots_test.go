@@ -95,8 +95,9 @@ func TestMaxRedisSlotMatchesDocs(t *testing.T) {
 			t.Errorf("listed slot %d is above maxRedisSlot %d", slot, maxSlot)
 		}
 	}
-	// The one list of documented bases. dbtest.go, AGENTS.md, worktree-env.md, and the flow doc name
-	// the same list; change them together.
+	// The one list of documented bases. This test checks the list against the "Documented bases"
+	// sentence of dbtest.go and against the 64-index limit. It does not read the docs: review keeps
+	// the lists of AGENTS.md, worktree-env.md, and docs/ai-development-flow.md equal to this one.
 	const redisDatabases = 64
 	documentedBases := []int{1, 2, 32}
 	names := make([]string, len(documentedBases))
