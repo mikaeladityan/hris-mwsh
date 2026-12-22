@@ -17,7 +17,9 @@ Source the worktree env file before migrate; an env DATABASE_URL prefix alone fa
 
 ## Guard
 
-none yet. Fold into `worktree-env.md` steps 4 and 5 (secrets in `.env.test`; source `.env` before `migrate`) in a later fold.
+The same failure came back in a phase B migrate of the legacy-gap pipeline (user relay 2026-12-23). The fix is `set -a; . apps/api/.env; set +a` before `migrate`, not only `DATABASE_URL`. No new lesson: this one holds the rule.
+
+Still none yet. Fold into `worktree-env.md` steps 4 and 5 (secrets in `.env.test`; source `.env` before `migrate`) in a later fold.
 
 ## Evidence
 
