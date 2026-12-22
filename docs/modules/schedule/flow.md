@@ -109,7 +109,7 @@ sequenceDiagram
 
 The web server makes the two calls in order. A lost answer repeats with the same keys. Opening a period never creates a row.
 
-With a filter (Divisi or Siklus, BR60) the save is scoped: `PUT .../entries` carries `scope_employee_ids` and replaces only those employees' entries. The guard of a scoped save is a version per employee row: the board read returns `employee_versions`, the save sends `scope_versions`, and the service compares them under the company and chain locks. Two team leads who save different teams both succeed. A save that touches an employee whose row another lead changed since the board was read answers 409 `STALE_SCOPE` and saves nothing; the page reloads, keeps the local cells of the rows that did not clash, and shows the clashing rows with the saved values. `Ajukan` needs the current `row_version`, so it answers 409 after any later save and the page reloads (the submit covers the whole location roster).
+With a filter (Divisi or Siklus, BR60) the save is scoped: `PUT .../entries` carries `scope_employee_ids` and replaces only those employees' entries. The guard of a scoped save is a version per employee row: the board read returns `employee_versions`, the save sends `scope_versions`, and the service compares them under the company and chain locks. Two team leads who save different teams both succeed. A save that touches an employee whose row another lead changed since the board was read answers 409 `STALE_SCOPE` and saves nothing; the page reloads, keeps the local cells of the rows that did not clash, and shows the clashing rows with the saved values. `Ajukan` needs the current `row_version`, so it answers 409 after any later save and the page reloads (the submit covers the whole location roster). The version of an employee is a hash over every stored value of that employee's entries (data.md → Employee version). The same guard covers the scoped copy and the bulk fill: the fill preview returns a version for each `(period, employee)` pair, the real request sends them back, and any stale pair answers 409 `STALE_SCOPE` and rolls the whole request back.
 
 ## Siklus generation (BR52, BR53)
 
@@ -169,7 +169,7 @@ flowchart TD
   F --> Q["skip and count cells: attendance, missing shift code"]
 ```
 
-The whole request runs in one transaction: it takes the company lock first, then the chain locks in ascending order, and one failure in any period rolls back every period (AC83). A period in a state other than DRAFT or none is skipped, not failed (AC84). A dry run only counts and takes no write lock. "Ikut pola" removes the entry of the date (BR37).
+Before it writes a period, the request compares the `scope_versions` of that period with the stored employee versions (409 `STALE_SCOPE` rolls everything back). The whole request runs in one transaction: it takes the company lock first, then the chain locks in ascending order, and one failure in any period rolls back every period (AC83). A period in a state other than DRAFT or none is skipped, not failed (AC84). A dry run only counts and takes no write lock. "Ikut pola" removes the entry of the date (BR37).
 
 ## CSV import of assignments (BR40–BR45)
 
