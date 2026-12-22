@@ -81,11 +81,11 @@ test("accepts comparison signs that are not tags", async () => {
 
 test("reports a dead repo path in SKILL.md and in a reference file", async () => {
     const root = await fixture();
-    await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, "Read `docs/App/purchase/PRD.md` first.\n"));
-    await put(root, ".agents/skills/alpha/references/guide.md", "See `apps/api/src/modules/application/suppliers/`.\n");
+    await put(root, ".agents/skills/alpha/SKILL.md", skill("alpha", undefined, "Read `docs/App/payroll/PRD.md` first.\n"));
+    await put(root, ".agents/skills/alpha/references/guide.md", "See `apps/api/src/modules/application/payroll/`.\n");
     const { errors } = await checkSkills(root);
-    expect(errors).toContain("Dead path in .agents/skills/alpha/SKILL.md: docs/App/purchase/PRD.md");
-    expect(errors).toContain("Dead path in .agents/skills/alpha/references/guide.md: apps/api/src/modules/application/suppliers/");
+    expect(errors).toContain("Dead path in .agents/skills/alpha/SKILL.md: docs/App/payroll/PRD.md");
+    expect(errors).toContain("Dead path in .agents/skills/alpha/references/guide.md: apps/api/src/modules/application/payroll/");
 });
 
 test("accepts existing paths, line suffixes, and package-relative paths", async () => {
@@ -167,7 +167,7 @@ test("skips placeholders, local-only files, URLs, and fenced code", async () => 
         "`apps/web/src/features/*/` `docs/modules/{a,b}/` `apps/api/.env.test` `apps/api/dist/rpc.d.ts`",
         "[site](https://example.com/docs/x.md) `apps/web/node_modules/x/`",
         "```ts",
-        "// apps/api/src/modules/application/suppliers/supplier.route.ts",
+        "// apps/api/src/modules/application/payroll/payroll.route.ts",
         "const path = `docs/missing.md`;",
         "```",
     ].join("\n");

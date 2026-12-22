@@ -20,7 +20,7 @@ type AccessTokenClaims = {
     sub:       string;   // account UUID
     email:     string;   // email aktif account
     role:      string;   // Role.slug (Jabatan): "superadmin" atau "<slug divisi>-<slug posisi>"
-    perms:     string[]; // permission keys: ["supplier:read", "inventory:fg:write", ...]
+    perms:     string[]; // permission keys: ["user:read", "system:role:manage", ...]
     is_system: boolean;
     exp:       string;   // ISO 8601 UTC
 };
@@ -54,7 +54,7 @@ GET /api/app/* → 401 Unauthorized
 ## Permission Model
 
 - Permission key format: `<module>:<resource>:<action>` atau `<module>:<action>`
-- Contoh: `supplier:read`, `supplier:create`, `inventory:fg:write`
+- Contoh: `user:read`, `user:create`, `activity_log:read`
 - Disimpan di `Role.permissions String[]` (Postgres array). Role (Jabatan) = Division × Position. Position tidak menyimpan permission.
 - `requirePerm("key")` middleware cek bahwa `perms` array token mengandung key tersebut
 - 403 jika key tidak ada; 401 jika token tidak ada/expired

@@ -47,7 +47,7 @@ describe("validatePrBase (flow §2.0.1)", () => {
     test("main accepts only the staging release PR and hotfix branches", () => {
         expect(validatePrBase("staging", "main")).toEqual([]);
         expect(validatePrBase("hotfix/auth-token-null", "main")).toEqual([]);
-        for (const head of ["feature/item-issuance", "bugfix/x-y", "refactor/a", "chore/b", "docs/c"]) {
+        for (const head of ["feature/leave-request", "bugfix/x-y", "refactor/a", "chore/b", "docs/c"]) {
             const errors = validatePrBase(head, "main");
             expect(errors).toHaveLength(1);
             expect(errors[0]).toContain("staging");
@@ -55,14 +55,14 @@ describe("validatePrBase (flow §2.0.1)", () => {
     });
 
     test("staging accepts job branches and the main back-merge, but not a hotfix", () => {
-        for (const head of ["feature/item-issuance", "bugfix/x-y", "refactor/a", "chore/b", "docs/c", "main"]) {
+        for (const head of ["feature/leave-request", "bugfix/x-y", "refactor/a", "chore/b", "docs/c", "main"]) {
             expect(validatePrBase(head, "staging")).toEqual([]);
         }
         expect(validatePrBase("hotfix/auth-token-null", "staging")).toHaveLength(1);
     });
 
     test("a track PR into a job branch is not checked", () => {
-        expect(validatePrBase("feature/item-issuance-be", "feature/item-issuance")).toEqual([]);
+        expect(validatePrBase("feature/leave-request-be", "feature/leave-request")).toEqual([]);
     });
 
     test("a protected head targets only the other protected branch", () => {

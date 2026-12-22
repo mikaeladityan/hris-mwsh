@@ -38,7 +38,7 @@ const DOCS_ONLY: RegExp[] = [
 ];
 
 // The migration job runs for every apps/api change: the migration tests also read and import
-// service source (for example the query-plan tests of purchase services).
+// service source (for example the query-plan tests of module services).
 const MIGRATION: RegExp[] = [/^apps\/api\//];
 
 const matches = (path: string, rules: RegExp[]) => rules.some((rule) => rule.test(path));

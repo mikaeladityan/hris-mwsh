@@ -42,7 +42,7 @@ describe("prBase (flow §2.0.1)", () => {
     });
 
     test("every other job branch targets staging", () => {
-        for (const branch of ["feature/item-issuance", "bugfix/x", "refactor/a", "chore/b", "docs/c", "detached"]) {
+        for (const branch of ["feature/leave-request", "bugfix/x", "refactor/a", "chore/b", "docs/c", "detached"]) {
             expect(prBase(branch)).toBe("staging");
         }
     });

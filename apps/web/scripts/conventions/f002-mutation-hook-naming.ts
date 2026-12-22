@@ -57,28 +57,17 @@ const reachesWrapper = (node: Node, helpers: Map<string, Node>, visited: Set<Nod
 
 const WRITE_HOOK_NAME = /^use(Form|Action)/;
 
-// Hooks exempt from F002: deliberate "trigger + poll progress" compound
-// hooks for long-running BullMQ jobs (sheet resync-all). Each combines a
-// mutation (start the job) with a polled useQuery (progress bar) in one
-// hook so the drawer UI gets both from a single call — not accidental
-// READ/WRITE mixing. Each entry must carry a one-line reason.
-const F002_EXEMPT = new Set<string>([
-    // useFGResyncAll / useRMResyncAll / useSupplierResyncAll / useFragranceResyncAll:
-    // mutation starts the resync-all BullMQ job; the same hook polls
-    // getResyncAllStatus() so the drawer shows live progress without a second
-    // hook call at every call site. (decided 2026-07-16)
-    "useFGResyncAll",
-    "useRMResyncAll",
-    "useSupplierResyncAll",
-    "useFragranceResyncAll",
-]);
+// Hooks exempt from F002: a deliberate "trigger + poll progress" compound hook for a long-running
+// job. It combines a mutation (start the job) with a polled useQuery (progress) in one hook. Each
+// entry must carry a one-line reason. The list is empty.
+const F002_EXEMPT = new Set<string>([]);
 
 /**
  * F002 enforces the frontend-api-client hook split "READ / WRITE / ACTION":
  * 1. A single exported hook must not mix useQuery and a mutation in the same body.
  * 2. A hook that calls `useMutation` or a local `use*Mutation` wrapper, directly or through a local
  *    helper hook, is named `useForm*` or `useAction*` (FD10). Existing violations sit in
- *    `f002-baseline.ts` (the QC wrapper hooks and the direct hooks); a stale entry fails the check.
+ *    `f002-baseline.ts`; a stale entry fails the check.
  */
 const hookKey = (path: string, name: string): string => {
     const at = path.indexOf("src/features/");

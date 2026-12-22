@@ -24,9 +24,7 @@ Do these steps in order before your first edit. Each step points to the rule tha
 
 HRIS is a human resource information system (`docs/product-context.md`). It has no built-in
 organization, brand, or tenant. An organization that uses HRIS is a deployment. It is not the
-product identity, an authorization scope, or data to hard-code. The codebase starts from an
-ERP-FLAMBOYAN `staging` snapshot that keeps only auth, RBAC, user management, the profile,
-notifications, and the activity log.
+product identity, an authorization scope, or data to hard-code.
 
 Bun + Turborepo monorepo with a **Go API** (`apps/api`, `net/http` + PostgreSQL + Redis + River)
 and a **TanStack Start frontend** (`apps/web`, React 19 + TanStack Router + Query) that is a

@@ -92,8 +92,8 @@ export type ResponsePermissionDTO = z.infer<typeof ResponsePermissionSchema>;
 ```typescript
 {
   data: Array<{
-    key:         string;  // e.g. "inventory:view"
-    description: string;  // e.g. "Lihat data inventory"
+    key:         string;  // e.g. "user:read"
+    description: string;  // e.g. "Lihat data akun"
     module:      string;  // e.g. "INVENTORY"
   }>
 }
@@ -124,7 +124,7 @@ export function getAllPermissions(): Array<{ key: string; description: string; m
 }
 ```
 
-Field `permissions String[]` pada tabel `roles` menyimpan key string (misal `"supplier:read"`). Validitas key dicek saat `PUT /roles/:id/permissions` (422 jika key tidak ada di registry).
+Field `permissions String[]` pada tabel `roles` menyimpan key string (misal `"user:read"`). Validitas key dicek saat `PUT /roles/:id/permissions` (422 jika key tidak ada di registry).
 
 ---
 

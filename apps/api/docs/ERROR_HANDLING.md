@@ -31,7 +31,7 @@ type ApiError = { success: false; error: string; message: string; code: string; 
 
 | HTTP | Class | Code | Trigger umum |
 |---|---|---|---|
-| `400` | `BadRequestError` | `BAD_REQUEST` / code domain | Business rule ditolak (mis. stok tidak cukup) |
+| `400` | `BadRequestError` | `BAD_REQUEST` / code domain | Business rule ditolak (mis. saldo cuti tidak cukup) |
 | `401` | `UnauthorizedError` | `UNAUTHORIZED` | Token expired / invalid / missing |
 | `403` | `ForbiddenError` | `FORBIDDEN` | Permission tidak cukup |
 | `404` | `NotFoundError` | `NOT_FOUND` | Resource tidak ditemukan |
@@ -98,33 +98,6 @@ FE: iterasi `details` untuk per-field error message di form.
 | `S3_DELETE_ERROR` | `deleteObject` gagal (non-404 error) |
 | `S3_PRESIGN_ERROR` | `presignUrl` / `presignPutUrl` gagal |
 | `STORAGE_ERROR` | Generic fallback |
-
-## Item stock import (S7d)
-
-The opening-balance import of item stock (`/warehouse/stock/{fg,rm}/import/*`) raises these codes. The
-module docs hold the full rules and the Indonesian texts: [`api.md`](../../../docs/modules/warehouse/item-stock/api.md) → Error cases.
-The web maps each case by its code. The status of a failed job never carries a raw error (`failed_reason` is a fixed text).
-
-| HTTP | Code | Trigger |
-|---|---|---|
-| 400 | `IMPORT_FILE_EMPTY` | The file has a header and no data row, or only blank bytes |
-| 400 | `IMPORT_FILE_INVALID` | A record has a cell count that differs from the header (for example an unquoted comma decimal) |
-| 400 | `IMPORT_HEADER_INVALID` | The header is not `SKU` and `QTY`, each once, with one comma or semicolon delimiter |
-| 400 | `XLSX_NOT_SUPPORTED` | The file starts with the ZIP signature `50 4B 03 04` (an `.xlsx` renamed to `.csv`) or with the legacy `.xls` OLE2 signature `D0 CF 11 E0 A1 B1 1A E1`. Raised by `GetUploadedFile` for every CSV import (ADR 0024 §5 and §8) |
-| 400 | `IMPORT_NO_VALID_ROWS` | The execute of a preview with no valid row |
-| 400 | `IMPORT_TEMPLATE_TOO_LARGE` | The type has more than 10,000 live items, so no template is built |
-| 404 | `IMPORT_NOT_FOUND` | The preview or the status expired, belongs to another user, or has the other item type |
-| 409 | `IMPORT_IN_PROGRESS` | Another `import_id` holds the lock of this Warehouse and item type |
-
-A file above 5 MiB, or with more than 10,000 records, answers 413 `PAYLOAD_TOO_LARGE`. A Warehouse that is not a live STANDARD
-Warehouse answers 400 `STOCK_LOCATION_INVALID`.
-
-## Purchase PO compatibility notes
-
-- Optimistic-lock failures use `STALE_PURCHASE_ORDER_VERSION`. This is the canonical replacement for the legacy `PURCHASE_PO_STALE_VERSION` string; external clients should accept the canonical code and treat both as HTTP 409 during migration.
-- Payment-term unpay intentionally reuses the category-scoped `pay` permission because the permission registry has no separate reversal key. The backend still applies the ordered-state allowlist before mutating.
-
----
 
 ## Konvensi FE — error handling
 

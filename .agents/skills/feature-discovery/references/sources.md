@@ -11,8 +11,8 @@ question.
 |---|---|---|
 | 1 | Indonesian law and regulation (peraturan.bpk.go.id, jdih.*.go.id, pajak.go.id) | Personal data, tax invoices (e-Faktur), document retention, accounting records |
 | 2 | Standards bodies (ISO, IEEE, OWASP, W3C) and the official docs of a library at the version in `AGENTS.md` → Stack | Security, accessibility, requirement quality, library behavior |
-| 3 | Professional bodies and recognized guides (IIBA BABOK, APICS/ASCM, Agile Alliance) | Business analysis, inventory, purchasing, and production practice |
-| 4 | Documentation of established ERP products in the same domain | How the market solves the same problem (for example purchase approval, stock valuation, goods receipt) |
+| 3 | Professional bodies and recognized guides (IIBA BABOK, APICS/ASCM, Agile Alliance) | Business analysis, HR, attendance, and payroll practice |
+| 4 | Documentation of established HRIS products in the same domain | How the market solves the same problem (for example leave approval, attendance correction, payroll run) |
 | 5 | Practitioner articles and posts | Ideas only; confirm with a higher source before it becomes a default |
 
 Cite the title and the URL in the `Practice:` line. Write the date when the fact can change.

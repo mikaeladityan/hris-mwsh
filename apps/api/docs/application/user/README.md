@@ -5,7 +5,7 @@
 **Tests**: `src/test/user/`
 **Prisma models**: `Account`, `User`, `Role`
 
-Modul administrasi akun ERP: pemegang permission `user:*` mengelola siklus akun — buat, ubah profil, ganti Role (Jabatan), kelola status, reset password, dan hapus. Dirancang terpisah dari self-service `/me` (user kelola data sendiri).
+Modul administrasi akun HRIS: pemegang permission `user:*` mengelola siklus akun — buat, ubah profil, ganti Role (Jabatan), kelola status, reset password, dan hapus. Dirancang terpisah dari self-service `/me` (user kelola data sendiri).
 
 > **Auth guard**: Setiap endpoint memiliki permission-specific guard — `user:read`, `user:create`, `user:update`, `user:delete`. Middleware `requirePerm` menangani granular authorization per route (lihat §0).
 

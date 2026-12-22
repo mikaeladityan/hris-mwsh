@@ -6,9 +6,7 @@ HRIS monorepo (Bun workspaces + Turborepo).
 - `apps/web`: TanStack Start + React 19 frontend.
 - `packages/shared`: Zod wire contract shared by the API and the web app.
 
-This codebase starts from a snapshot of ERP-FLAMBOYAN branch `staging` (2026-12-21).
-It keeps only login, RBAC, user management, the user profile, notifications, and the
-activity log. All ERP transaction modules were removed. See `docs/product-context.md`.
+Product scope and vocabulary: `docs/product-context.md`.
 
 ## Quick start
 

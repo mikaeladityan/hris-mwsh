@@ -76,8 +76,8 @@ describe("team config", () => {
 
     test("the first matching ownership row wins; unmatched paths belong to ARC", () => {
         expect(ownersOf(config, "docs/modules/README.md")).toEqual(["ARC"]);
-        expect(ownersOf(config, "docs/modules/forecast/anchor-group/README.md")).toEqual(["SA", "ARC"]);
-        expect(ownersOf(config, "docs/modules/forecast/anchor-group/api.md")).toEqual(["ARC"]);
+        expect(ownersOf(config, "docs/modules/leave/leave-request/README.md")).toEqual(["SA", "ARC"]);
+        expect(ownersOf(config, "docs/modules/leave/leave-request/api.md")).toEqual(["ARC"]);
         expect(ownersOf(config, "apps/api/prisma/schema.prisma")).toEqual(["ARC"]);
         expect(ownersOf(config, "apps/api/src/app.ts")).toEqual(["BE"]);
         expect(ownersOf(config, "docs/plans/2026-11-15-x.md")).toBe("all");

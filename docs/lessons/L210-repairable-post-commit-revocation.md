@@ -23,4 +23,4 @@ Tests in `auth.access-revocation.test.ts`: "a logout retry after a failed Redis 
 
 ## Evidence
 
-Fixes `d866bb861` (A13) and `215b322ba` (A14). Reviews: `docs/reviews/2026-11-20-purchase-order-tracking-code-audit-r4.md`, `-r5.md`, `-r6.md`. Issue #387.
+Fixes `d866bb861` (A13) and `215b322ba` (A14). Code audits r4, r5, and r6. Issue #387.

@@ -26,7 +26,7 @@ apps/api/docs/
 ```
 
 Nama folder mengikuti module dan scope aktual di
-`apps/api/src/modules/application/`. Dokumentasi bersifat ERP-neutral; nama
+`apps/api/src/modules/application/`. Dokumentasi bersifat netral; nama
 deployment, organisasi, atau pelanggan bukan bagian dari kontrak API.
 
 ## Source-of-truth hierarchy
