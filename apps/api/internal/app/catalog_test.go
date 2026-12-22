@@ -398,11 +398,13 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, or organization", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "announcement"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, or announcement", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
+		"announcement.ack_required_default", "announcement.default_display_days", "announcement.max_listed_employees",
+		"announcement.max_recipients", "announcement.reminder_hour", "announcement.reminder_offsets",
 		"employee.number.format", "employee.required_fields",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
@@ -428,9 +430,9 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	// Two push values (types and TTL) and six hr-core values (plan N8).
-	if got.SeededParameterVersions != 8 {
-		t.Fatalf("seeded parameter versions = %d, want 8 (types, TTL, and the six hr-core keys)", got.SeededParameterVersions)
+	// Two push values (types and TTL), six hr-core values (plan N8), and six announcement values.
+	if got.SeededParameterVersions != 14 {
+		t.Fatalf("seeded parameter versions = %d, want 14 (types, TTL, six hr-core keys, six announcement keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,
