@@ -1,10 +1,10 @@
 # User — API
 
 Delta for the company access scope. The source after the contract lock is the OpenAPI path file
-`packages/contract/openapi/paths/user.yaml` (TBD <!-- verify: file name at the contract lock -->) and
+`packages/contract/openapi/paths/user.yaml` and
 `apps/api/internal/modules/user/routes.go`. This file lists endpoints, permissions, and error cases. It copies no schema
 field. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. The browser never calls these endpoints; the web
-server calls them with the BFF credential (ADR 0033). Every item is `planned`.
+server calls them with the BFF credential (ADR 0033). Every item is `implemented`.
 
 The permission keys do not change. No new key is added. The scope is a row filter, not a key (S05).
 
@@ -12,19 +12,19 @@ The permission keys do not change. No new key is added. The scope is a row filte
 
 | Method | Path | Change | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/users` | Rows follow [README BR1](README.md#business-rules). New query `without_company` (boolean). Each item gets `company_all` and `company_count`. `total` counts visible rows | `user:read` | 200 | 401, 403, 422 | planned |
-| GET | `/api/app/users/{id}` | Out of scope: 404. The item gets `company_all` and `company_count` | `user:read` | 200 | 401, 403, 404 | planned |
-| POST | `/api/app/users` | New optional `company_ids` (string array). The server writes the list in the account transaction ([BR3](README.md#business-rules)) | `user:create` | 201 | 401, 403, 404, 409, 422 | planned |
-| PATCH | `/api/app/users/{id}/profile` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 422 | planned |
-| PATCH | `/api/app/users/{id}/role` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 409, 422 | planned |
-| PATCH | `/api/app/users/{id}/status` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 422 | planned |
-| POST | `/api/app/users/{id}/reset-password` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 422 | planned |
-| DELETE | `/api/app/users/{id}/hard` | The service runs the same scope check as `GET /users/{id}` (`GetUser` with the scope predicate) on the target, inside its own transaction and after it takes the existing locks, before any delete. A target out of scope answers 404 with the text of a missing account, and nothing is deleted ([`flow.md`](flow.md#hard-delete-of-an-account-br2)) | `user:delete` | 200 | 401, 403, 404, 409 | planned |
-| GET, PUT, DELETE | `/api/app/users/{id}/act-as-grant` | Out of scope: 404. The route keeps the system-only guard, so a non-system actor still gets 403 first | `user:read`, `user:update` plus system | 200 | 401, 403, 404, 422 | planned |
-| GET | `/api/app/users/role-options` | none (global lookup, BR4) | `user:read` | 200 | 401, 403 | planned |
-| GET | `/api/app/me/act-as/targets` (module `act-as`, `me/routes.go:67`) | The eligible-target list follows [BR5](README.md#business-rules) | act-as capability | 200 | 401, 403 | planned |
-| POST | `/api/app/me/act-as/session` (module `act-as`, `me/routes.go:68`) | A target outside BR5 answers 404 | act-as capability | 200 | 401, 403, 404 | planned |
-| POST | `/api/app/me/act-as/session/resume` (module `act-as`, `me/routes.go:69`) | The same check as start runs again | act-as capability | 200 | 401, 403, 404 | planned |
+| GET | `/api/app/users` | Rows follow [README BR1](README.md#business-rules). New query `without_company` (boolean). Each item gets `company_all` and `company_count`. `total` counts visible rows | `user:read` | 200 | 401, 403, 422 | implemented |
+| GET | `/api/app/users/{id}` | Out of scope: 404. The item gets `company_all` and `company_count` | `user:read` | 200 | 401, 403, 404 | implemented |
+| POST | `/api/app/users` | New optional `company_ids` (string array). The server writes the list in the account transaction ([BR3](README.md#business-rules)) | `user:create` | 201 | 401, 403, 404, 409, 422 | implemented |
+| PATCH | `/api/app/users/{id}/profile` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 422 | implemented |
+| PATCH | `/api/app/users/{id}/role` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 409, 422 | implemented |
+| PATCH | `/api/app/users/{id}/status` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 422 | implemented |
+| POST | `/api/app/users/{id}/reset-password` | Out of scope: 404 | `user:update` | 200 | 401, 403, 404, 422 | implemented |
+| DELETE | `/api/app/users/{id}/hard` | The service runs the same scope check as `GET /users/{id}` (`GetUser` with the scope predicate) on the target, inside its own transaction and after it takes the existing locks, before any delete. A target out of scope answers 404 with the text of a missing account, and nothing is deleted ([`flow.md`](flow.md#hard-delete-of-an-account-br2)) | `user:delete` | 200 | 401, 403, 404, 409 | implemented |
+| GET, PUT, DELETE | `/api/app/users/{id}/act-as-grant` | Out of scope: 404. The route keeps the system-only guard, so a non-system actor still gets 403 first | `user:read`, `user:update` plus system | 200 | 401, 403, 404, 422 | implemented |
+| GET | `/api/app/users/role-options` | none (global lookup, BR4) | `user:read` | 200 | 401, 403 | implemented |
+| GET | `/api/app/me/act-as/targets` (module `act-as`, `me/routes.go:67`) | The eligible-target list follows [BR5](README.md#business-rules) | act-as capability | 200 | 401, 403 | implemented |
+| POST | `/api/app/me/act-as/session` (module `act-as`, `me/routes.go:68`) | A target outside BR5 answers 404 | act-as capability | 200 | 401, 403, 404 | implemented |
+| POST | `/api/app/me/act-as/session/resume` (module `act-as`, `me/routes.go:69`) | The same check as start runs again | act-as capability | 200 | 401, 403, 404 | implemented |
 
 Every route keeps the chain Authenticate → RequireActive → RequirePerm → Validate (S01). The company scope check runs in
 the service, after the key check, so 401 comes before 403 and 403 before 404.

@@ -15,16 +15,16 @@
   ! Ditambahkan otomatis: Lihat pengguna
 ```
 
-## Delta: company access scope (planned, 2026-12-22)
+## Delta: company access scope (implemented, 2026-12-22)
 
 Screen: `/settings` (Struktur Organisasi). No new screen and no new element type. Feature code:
 `apps/web/src/features/rbac/` (`rbac-access.ts` and the components that read it). The wording below is final UI text.
 
 | Screen | Route | Change | Status |
 |---|---|---|---|
-| Chart, Jabatan, Posisi & Rank, permission editor | `/settings` | Every write control of a division, position, or Jabatan, and "Atur Izin", needs `company:access:all` on top of its `system:*:manage` key. Without it the control is hidden, and the chart is read-only (`chartReadOnly`). The reason: a Jabatan is global and a change affects every company (BR-R4, DS-O03: hide a control the user can never use) | planned |
-| Jabatan side panel, Akun section | `/settings` → Jabatan | The account list follows user BR1; the account count of the Jabatan counts accounts inside the scope. "Akses Perusahaan" and the company options stay inside the scope (exists) | planned |
-| Read-only note | `/settings` | A holder of a manage key without the all-key sees one line at the top of the chart: "Perubahan struktur dan hak akses berlaku untuk semua perusahaan. Hubungi administrator grup." (DS-M: a notice, not a toast) | planned |
+| Chart, Jabatan, Posisi & Rank, permission editor | `/settings` | Every write control of a division, position, or Jabatan, and "Atur Izin", needs `company:access:all` on top of its `system:*:manage` key. Without it the control is hidden, and the chart is read-only (`chartReadOnly`). The reason: a Jabatan is global and a change affects every company (BR-R4, DS-O03: hide a control the user can never use) | implemented |
+| Jabatan side panel, Akun section | `/settings` → Jabatan | The account list follows user BR1; the account count of the Jabatan counts accounts inside the scope. "Akses Perusahaan" and the company options stay inside the scope (exists) | implemented |
+| Read-only note | `/settings` | A holder of a manage key without the all-key sees one line at the top of the chart: "Perubahan struktur dan hak akses berlaku untuk semua perusahaan. Hubungi administrator grup." (DS-M: a notice, not a toast) | implemented |
 
 Elements changed (all on `/settings`):
 

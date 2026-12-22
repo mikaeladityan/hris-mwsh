@@ -1,7 +1,7 @@
 # User — Flows
 
 Delta for the company access scope. The flows of the module `user` that this job changes. Cross-module calls are listed
-here because `user` is the calling module. Every item is `planned`. No River job is added or changed. No new advisory
+here because `user` is the calling module. Every item is `implemented`. No River job is added or changed. No new advisory
 lock namespace is added; the registry (`.agents/skills/backend-database/references/queries.md` → Lock namespace registry)
 stays as it is.
 

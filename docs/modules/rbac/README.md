@@ -159,7 +159,7 @@ Shared discovery (problem, weak points, findings, coverage, Clarifications Q1–
 [`user`](../user/README.md). This section holds the rules and examples of `rbac`. ADR:
 [0035](../../architecture/0035-company-access-scope.md). Prefix `BR-R` and `AC-R` so the three modules do not collide.
 Design (2026-12-22): [api.md](api.md) and [ui.md](ui.md) (each has a "Delta: company access scope" section). No new table, so
-`rbac` has no `data.md` change; the queries that change are listed in [`user` data](../user/data.md). Status of every item: planned (docs/plans/2026-12-22-company-access-scope.md).
+`rbac` has no `data.md` change; the queries that change are listed in [`user` data](../user/data.md). Status of every item: implemented (docs/plans/2026-12-22-company-access-scope.md).
 Setup names: companies A and B; `hr-a` scope {A}; `group` holds `company:access:all`; accounts `u-a`, `u-b`, `u-none`, `dev`.
 
 ### Business rules (company access scope)
@@ -167,10 +167,10 @@ Setup names: companies A and B; `hr-a` scope {A}; `group` holds `company:access:
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR-R1 | The company access list of an account stays managed by `PUT /rbac/accounts/{id}/companies` with `system:account:assign`. A non-all actor changes only links inside its scope. The S2-F2 rule, the protected-target rule, and the idempotency key stay. This job adds no new manager. | ADR 0035 point 2; `service_account_companies.go:99-210` | service (exists) | implemented |
-| BR-R2 | `GET /rbac/accounts` applies the account rule of `user` BR1: a non-all actor sees only accounts whose list touches its scope, never an account with an empty list, the all-companies key, a system or developer position. `total` counts visible rows. A hidden id answers 404 on the company routes. `company_count` counts only companies inside the scope of the actor (design D-1); for an actor with the all-companies scope it counts every company of the account. | Q1; `user` BR1, BR2; ADR 0035 point 5 | query + service | planned |
-| BR-R3 | Division, position, and role lists and details stay global. The `account_count` of a role, the account counts of the division tree, and the count in a delete message show only accounts inside the scope of a non-all actor. | Q3; ADR 0035 point 6 | query | planned |
-| BR-R4 | A create, change, visibility change, order change, or delete of a division, position, or role, and a change of the permission keys of a role, needs `company:access:all` on top of the `system:*:manage` key. A holder of the manage key without the all-companies key answers 403. `PATCH /rbac/accounts/{id}/role` keeps `system:account:assign` and the account scope of BR-R2, because it changes one account. | Q3; Settings BR27 (global value needs the all-companies key) | service | planned |
-| BR-R5 | A guard that blocks a delete because accounts use a Jabatan counts every account, not only the visible ones. BR-R4 means the deleting actor holds the all-companies scope, so the count and the guard agree. | D13 | service | planned |
+| BR-R2 | `GET /rbac/accounts` applies the account rule of `user` BR1: a non-all actor sees only accounts whose list touches its scope, never an account with an empty list, the all-companies key, a system or developer position. `total` counts visible rows. A hidden id answers 404 on the company routes. `company_count` counts only companies inside the scope of the actor (design D-1); for an actor with the all-companies scope it counts every company of the account. | Q1; `user` BR1, BR2; ADR 0035 point 5 | query + service | implemented |
+| BR-R3 | Division, position, and role lists and details stay global. The `account_count` of a role, the account counts of the division tree, and the count in a delete message show only accounts inside the scope of a non-all actor. | Q3; ADR 0035 point 6 | query | implemented |
+| BR-R4 | A create, change, visibility change, order change, or delete of a division, position, or role, and a change of the permission keys of a role, needs `company:access:all` on top of the `system:*:manage` key. A holder of the manage key without the all-companies key answers 403. `PATCH /rbac/accounts/{id}/role` keeps `system:account:assign` and the account scope of BR-R2, because it changes one account. | Q3; Settings BR27 (global value needs the all-companies key) | service | implemented |
+| BR-R5 | A guard that blocks a delete because accounts use a Jabatan counts every account, not only the visible ones. BR-R4 means the deleting actor holds the all-companies scope, so the count and the guard agree. | D13 | service | implemented |
 | BR-R6 | The company options in `GET /rbac/accounts/{id}/companies` and the list stay limited to the scope of the actor (exists). The read of a divisions, positions, or roles list for a holder of any RBAC read key is unchanged. | ADR 0035 point 5; `service_account_companies.go:81-110` | service (exists) | implemented |
 
 ### Acceptance criteria (company access scope)
@@ -194,9 +194,9 @@ QA scope: black box AC-R1–AC-R10; white box BR-R1–BR-R6. `feature-plan` copi
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB-R1 | Count oracle | `hr-a` reads `account_count` to learn how many accounts company B has | The count holds in-scope accounts only | BR-R3 | AC-R4 | planned |
-| AB-R2 | Global role edit | A company administrator adds a key to a Jabatan that company B uses | 403 without the all-companies key | BR-R4 | AC-R5 | planned |
-| AB-R3 | Developer listing | A holder of `system:account:assign` lists developer accounts | Absent for a non-system actor | BR-R2 | AC-R2 | planned |
+| AB-R1 | Count oracle | `hr-a` reads `account_count` to learn how many accounts company B has | The count holds in-scope accounts only | BR-R3 | AC-R4 | implemented |
+| AB-R2 | Global role edit | A company administrator adds a key to a Jabatan that company B uses | 403 without the all-companies key | BR-R4 | AC-R5 | implemented |
+| AB-R3 | Developer listing | A holder of `system:account:assign` lists developer accounts | Absent for a non-system actor | BR-R2 | AC-R2 | implemented |
 | AB-R4 | Self grant | `hr-a` adds company B to its own list | 404 (outside the scope), as today | BR-R1 | AC-R1 | implemented |
 
 ### Clarifications and Ready

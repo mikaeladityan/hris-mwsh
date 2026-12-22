@@ -32,17 +32,17 @@ Latest migration: `20261125103308_logging_activities_trgm` adds the two GIN trig
 - No new index. The T14 plan check passed (`docs/benchmarks/2026-11-25-activity-log-bounded-count/plans/plan-check.out`). Measured plans at 5,000,000 rows: without a filter, and with `activity` or a date range, `[created_at]` or `[activity, created_at]` gives `created_at` order, and an Incremental Sort orders `id` inside each equal `created_at` group. With `search` or `email`, the GIN trigram bitmap scan returns rows in no order, so a top-N Sort over the matched rows runs before and after this change.
 - The plan check runs EXPLAIN (ANALYZE, BUFFERS) on the 5,000,000-row benchmark data for six filter groups: none, `activity`, date range, `activity` + date range, `search`, `email`. Each group runs with the old order (`created_at desc`) and the new order (`created_at desc, id desc`). A new full Sort over more than 10,000 rows that the old order does not have fails the check (README SOP D02).
 
-## Delta: company access scope (planned, design 2026-12-22, branch `feature/company-access-scope`)
+## Delta: company access scope (implemented, design 2026-12-22, branch `feature/company-access-scope`)
 
 Rules: [README → Delta](README.md#delta-company-access-scope-discovery-2026-12-22-branch-featurecompany-access-scope-tier-full)
 (BR-L1 to BR-L9). The goose files in `apps/api/migrations/` are the schema source; the sections above that cite Prisma
-describe the old schema. Every item here is `planned`.
+describe the old schema. Every item here is `implemented`.
 
 ### Tables
 
 | Table | Change | Key constraints | Indexes | Migration file | Status |
 |---|---|---|---|---|---|
-| `logging_activities` | New column `company_id` (text, nullable, no default). A NULL value means "no company" (BR-L2) | none. **No foreign key** to `companies` (see Data rules) | new `(company_id, created_at DESC, id DESC)` | two goose files, next numbers after `00010`: `<NNNNN>_logging_activities_company.sql` (the column) and `<NNNNN+1>_logging_activities_company_idx.sql` (the index, `-- +goose NO TRANSACTION`) | planned |
+| `logging_activities` | New column `company_id` (text, nullable, no default). A NULL value means "no company" (BR-L2) | none. **No foreign key** to `companies` (see Data rules) | new `(company_id, created_at DESC, id DESC)` | two goose files, next numbers after `00010`: `<NNNNN>_logging_activities_company.sql` (the column) and `<NNNNN+1>_logging_activities_company_idx.sql` (the index, `-- +goose NO TRANSACTION`) | implemented |
 
 | Existing index | Used by | Status |
 |---|---|---|
@@ -53,9 +53,9 @@ describe the old schema. Every item here is `planned`.
 | Query (sqlc name) | Used by | Notes (lock, join, page) | Status |
 |---|---|---|---|
 | `InsertActivity` (exists) | `Log`, `LogTx`, `LogFor`, `LogAs`, `LogAsTx` | Writes `company_id` NULL (untagged, fail closed) | implemented |
-| `InsertActivityForCompanies` (new) | `LogCompanies`, `LogTxCompanies`, `LogAsTxCompanies` | One statement: `INSERT ... SELECT unnest(@company_ids::text[])` with the same email, activity, and description. No loop (N+1). An empty array writes one untagged row through `InsertActivity` | planned |
-| `ListActivityLogs`, `CountActivityLogs`, `CountActivityLogsCapped` (exist) | the all-companies reader | Unchanged text. `ListActivityLogs` adds a `LEFT JOIN companies` for `company_code` (at most 500 rows per page) | planned |
-| `ListActivityLogsScopedBranch` (new, replaces `ListActivityLogsScoped`), `CountActivityLogsScoped`, `CountActivityLogsCappedScoped` (new) | a reader without the all-companies scope | The list runs **one statement per company** of the reader scope: `WHERE company_id = @company_id AND <filters> ORDER BY created_at DESC, id DESC LIMIT <window>`. The statements go in one `pgx.Batch` inside one read transaction that starts with `SET LOCAL plan_cache_mode = force_custom_plan`. Go merges the per-company windows in the total order `created_at DESC, id DESC` (the unique id ends the order, so a page boundary never repeats or skips a row), then cuts `skip` and `take`. `<window>` is `skip + take` and at most 10,000 (ADR 0013). The count uses `company_id = ANY(@company_ids)` and the same bounded `LIMIT 10001` rule (BR8) | planned |
+| `InsertActivityForCompanies` (new) | `LogCompanies`, `LogTxCompanies`, `LogAsTxCompanies` | One statement: `INSERT ... SELECT unnest(@company_ids::text[])` with the same email, activity, and description. No loop (N+1). An empty array writes one untagged row through `InsertActivity` | implemented |
+| `ListActivityLogs`, `CountActivityLogs`, `CountActivityLogsCapped` (exist) | the all-companies reader | Unchanged text. `ListActivityLogs` adds a `LEFT JOIN companies` for `company_code` (at most 500 rows per page) | implemented |
+| `ListActivityLogsScopedBranch` (new, replaces `ListActivityLogsScoped`), `CountActivityLogsScoped`, `CountActivityLogsCappedScoped` (new) | a reader without the all-companies scope | The list runs **one statement per company** of the reader scope: `SELECT id, created_at ... WHERE company_id = @company_id AND <filters> ORDER BY created_at DESC, id DESC LIMIT <window>`. A branch returns the key columns only, so a deep page holds small rows in memory (S22). The page rows, with `company_code`, come from one read, `ListActivityLogsByIDs` (new; at most 500 ids, taken from the branches only, so no row outside the scope shows). The statements go in one `pgx.Batch` inside one read transaction that starts with `SET LOCAL plan_cache_mode = force_custom_plan`. Go merges the per-company windows in the total order `created_at DESC, id DESC` (the unique id ends the order, so a page boundary never repeats or skips a row), then cuts `skip` and `take`. `<window>` is `skip + take` and at most 10,000 (ADR 0013). The count uses `company_id = ANY(@company_ids)` and the same bounded `LIMIT 10001` rule (BR8) | implemented |
 
 The scoped list is a separate query because the shape would slow the all-companies reader, which keeps its plan
 (AC-L6, D02). A scope with an empty `company_ids` returns an empty page without a query. A company with no row returns

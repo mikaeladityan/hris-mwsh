@@ -144,7 +144,7 @@ Ready (bounded list count): 2026-11-25, user ([plan → Discovery → Ready](../
 
 ## Delta: company access scope (discovery 2026-12-22, branch `feature/company-access-scope`, tier Full)
 
-Status of every item of this delta: planned (docs/plans/2026-12-22-company-access-scope.md).
+Status of every item of this delta: implemented (docs/plans/2026-12-22-company-access-scope.md).
 
 Shared discovery (problem, weak points, findings, coverage, Clarifications Q1–Q5, ASSUMPTION A1–A4):
 [`user`](../user/README.md). This section holds the rules and examples of `activity-log`. ADR:
@@ -156,15 +156,15 @@ Setup names: companies A and B; `hr-a` scope {A} with `activity_log:read`; `grou
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR-L1 | A log row carries at most one company: a new nullable column `company_id` on `logging_activities`, with an index on (`company_id`, `created_at`). The writer takes the company from the caller: the company of an employee row, a company-bound Settings change, or one company of an account row. An action that touches several companies (an account with a list of two companies, a change of a company access list) writes one row per touched company in the same transaction (ASSUMPTION A5). A caller that gives no company writes an untagged row. The company is fixed at write time and never changes when a list changes later. | Q4 (user, 2026-12-22); S02; OWASP logging | `activity.Writer` + module services | planned |
-| BR-L2 | An untagged row is visible to the all-companies scope only. This holds for every row that exists before the release (no backfill), for login and logout rows, for rows of a global Settings value, and for rows of a system or developer actor. | Q4; ASSUMPTION A3 | query | planned |
-| BR-L3 | The list shows a row with a company to a non-all reader when that company is in the scope of the reader. The row leaves the list otherwise; no 404 applies, because the list has no id route. The scope comes from `rbac.CompanyScope`; in an act-as session it is the scope of the target. | ADR 0035 points 4, 5; `user` BR6 | query | planned |
-| BR-L4 | Every filter (`activity`, `email`, `search`, dates) and the page count work inside the scope. The capped count of BR8 and the exact count of BR8 count visible rows only. A filter never shows that a hidden row exists. | BR8, BR9, BR12 of the base rules | query | planned |
-| BR-L5 | A row written in an act-as session keeps the real actor email (BR12 of act-as). It carries the tags of the action, not of the actor. | S02; act-as BR12 | writer | planned |
-| BR-L6 | The clean (`POST /activity-logs/clean`) and its status route need `company:access:all` on top of `activity_log:clean`. The clean deletes rows of every company, so it stays global. The daily job stays system-level. BR5 of the base rules stays. | ASSUMPTION A2 | service | planned |
-| BR-L7 | The release adds no backfill and no migration of old rows. A reader without the all-companies scope sees only rows that the new code writes after the release. | ASSUMPTION A1 | release step | planned |
-| BR-L9 | The list shows a column "Perusahaan" with the code of the company of the row, and "-" for an untagged row. There is no company filter. Screen: `/activity-log` (header "Perusahaan"; a UI test asserts it). | Design Q2 (user, 2026-12-22) | service + web | planned |
-| BR-L8 | A mutating handler of `employee`, `organization`, `settings`, `rbac`, and `user` passes its companies to the writer in the same transaction as the write (`LogTx`). A review check lists each caller of the writer and names its tag or its reason for none. | S02; BR-L1; blast radius | handlers | planned |
+| BR-L1 | A log row carries at most one company: a new nullable column `company_id` on `logging_activities`, with an index on (`company_id`, `created_at`). The writer takes the company from the caller: the company of an employee row, a company-bound Settings change, or one company of an account row. An action that touches several companies (an account with a list of two companies, a change of a company access list) writes one row per touched company in the same transaction (ASSUMPTION A5). A caller that gives no company writes an untagged row. The company is fixed at write time and never changes when a list changes later. | Q4 (user, 2026-12-22); S02; OWASP logging | `activity.Writer` + module services | implemented |
+| BR-L2 | An untagged row is visible to the all-companies scope only. This holds for every row that exists before the release (no backfill), for login and logout rows, for rows of a global Settings value, and for rows of a system or developer actor. | Q4; ASSUMPTION A3 | query | implemented |
+| BR-L3 | The list shows a row with a company to a non-all reader when that company is in the scope of the reader. The row leaves the list otherwise; no 404 applies, because the list has no id route. The scope comes from `rbac.CompanyScope`; in an act-as session it is the scope of the target. | ADR 0035 points 4, 5; `user` BR6 | query | implemented |
+| BR-L4 | Every filter (`activity`, `email`, `search`, dates) and the page count work inside the scope. The capped count of BR8 and the exact count of BR8 count visible rows only. A filter never shows that a hidden row exists. | BR8, BR9, BR12 of the base rules | query | implemented |
+| BR-L5 | A row written in an act-as session keeps the real actor email (BR12 of act-as). It carries the tags of the action, not of the actor. | S02; act-as BR12 | writer | implemented |
+| BR-L6 | The clean (`POST /activity-logs/clean`) and its status route need `company:access:all` on top of `activity_log:clean`. The clean deletes rows of every company, so it stays global. The daily job stays system-level. BR5 of the base rules stays. | ASSUMPTION A2 | service | implemented |
+| BR-L7 | The release adds no backfill and no migration of old rows. A reader without the all-companies scope sees only rows that the new code writes after the release. | ASSUMPTION A1 | release step | implemented |
+| BR-L9 | The list shows a column "Perusahaan" with the code of the company of the row, and "-" for an untagged row. There is no company filter. Screen: `/activity-log` (header "Perusahaan"; a UI test asserts it). | Design Q2 (user, 2026-12-22) | service + web | implemented |
+| BR-L8 | A mutating handler of `employee`, `organization`, `settings`, `rbac`, and `user` passes its companies to the writer in the same transaction as the write (`LogTx`). A review check lists each caller of the writer and names its tag or its reason for none. | S02; BR-L1; blast radius | handlers | implemented |
 
 ### Acceptance criteria (company access scope)
 
@@ -192,12 +192,12 @@ QA scope: black box AC-L2–AC-L9 and AC-L14 (two companies, two readers, a grou
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB-L1 | Search oracle | `hr-a` searches a text that only company B rows hold, and reads `total` | `total` is 0; no sign of a hidden row | BR-L4 | AC-L5 | planned |
-| AB-L2 | Read another company | `hr-a` lists all rows to read employee numbers of company B | Rows of B are absent | BR-L3 | AC-L2 | planned |
-| AB-L3 | Clean of others | A company administrator with `activity_log:clean` deletes rows of company B | 403 without the all-companies key | BR-L6 | AC-L9 | planned |
-| AB-L4 | Act-as row forgery | An actor acts as another company to write rows tagged B | The row carries the tags of the action; the actor email stays real | BR-L5 | AC-L8 | planned |
-| AB-L5 | Untagged leak | A new handler forgets the tag and a company row becomes untagged | The row is visible to the all-companies scope only (fail closed); the review check of BR-L8 finds the caller | BR-L2, BR-L8 | AC-L12 | planned |
-| AB-L6 | Count flood in scope | Many parallel list requests of a non-all reader on a large table | The count stays bounded to 10,001 visible rows | BR-L4 | AC-L6 | planned |
+| AB-L1 | Search oracle | `hr-a` searches a text that only company B rows hold, and reads `total` | `total` is 0; no sign of a hidden row | BR-L4 | AC-L5 | implemented |
+| AB-L2 | Read another company | `hr-a` lists all rows to read employee numbers of company B | Rows of B are absent | BR-L3 | AC-L2 | implemented |
+| AB-L3 | Clean of others | A company administrator with `activity_log:clean` deletes rows of company B | 403 without the all-companies key | BR-L6 | AC-L9 | implemented |
+| AB-L4 | Act-as row forgery | An actor acts as another company to write rows tagged B | The row carries the tags of the action; the actor email stays real | BR-L5 | AC-L8 | implemented |
+| AB-L5 | Untagged leak | A new handler forgets the tag and a company row becomes untagged | The row is visible to the all-companies scope only (fail closed); the review check of BR-L8 finds the caller | BR-L2, BR-L8 | AC-L12 | implemented |
+| AB-L6 | Count flood in scope | Many parallel list requests of a non-all reader on a large table | The count stays bounded to 10,001 visible rows | BR-L4 | AC-L6 | implemented |
 
 ### Design (2026-12-22)
 

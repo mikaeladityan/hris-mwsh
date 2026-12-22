@@ -101,7 +101,7 @@ Unchanged: processing (spinner and job state), completed (deleted count), and er
 
 List footer: empty → "Menampilkan 0-0 dari 0" (unchanged); exact total → raw number; capped total → "10.000+" with the info text (AC21).
 
-## Delta: company access scope (planned, design 2026-12-22)
+## Delta: company access scope (implemented, design 2026-12-22)
 
 Screen: `/activity-log` (legacy list, paged, unchanged mode). Feature code: `apps/web/src/features/activity-log/`.
 User decision (design Q2, 2026-12-22): a column "Perusahaan", and no new filter. This design adds no list screen, so it asks

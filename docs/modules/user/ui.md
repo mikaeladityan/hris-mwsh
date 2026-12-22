@@ -1,8 +1,8 @@
 # User — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/user/`. Route:
-`apps/web/src/app/(application)/user/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-company-access-scope.md` (planned).
-This file holds only the screens that the company access scope touches. Every item is `planned`. The other screens of
+`apps/web/src/app/(application)/user/`. QA report (black box per AC): `docs/qa/2026-12-22-company-access-scope.md` (deferred by the user; QA runs at the end).
+This file holds only the screens that the company access scope touches. Every item is `implemented`. The other screens of
 the module (edit profile, change Jabatan, status, password, delete, act-as grant) keep their legacy design.
 
 ## Screen design decisions
@@ -32,8 +32,8 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/user` (`app/(application)/user/index.tsx`) | List; new column Perusahaan; new filter Tanpa perusahaan | `user:read` | Tambah User (`user:create`); row actions as today | planned |
-| Create panel (`features/user/components/dialogs/create.tsx` becomes a `Sheet`) | Create an account with its company list | `user:create` | Simpan (`user:create`) | planned |
+| `/user` (`app/(application)/user/index.tsx`) | List; new column Perusahaan; new filter Tanpa perusahaan | `user:read` | Tambah User (`user:create`); row actions as today | implemented |
+| Create panel (`features/user/components/dialogs/create.tsx` becomes a `Sheet`) | Create an account with its company list | `user:create` | Simpan (`user:create`) | implemented |
 
 ## Elements
 
@@ -106,7 +106,7 @@ Roles come from `README.md` → Actors and permissions.
 
 | Form | Fields (from the form schema in `packages/shared/src/user/`) | Server errors mapped | Status |
 |---|---|---|---|
-| create | `email`, `password`, `role_id`, `first_name`, `last_name`, `company_ids` | 404 → `company_ids`, 422 → fields, 409 (email) → field as today | planned |
+| create | `email`, `password`, `role_id`, `first_name`, `last_name`, `company_ids` | 404 → `company_ids`, 422 → fields, 409 (email) → field as today | implemented |
 
 ## States
 

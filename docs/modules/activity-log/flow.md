@@ -68,7 +68,7 @@ lock loss, and every delete repeats the cutoff guard, so a lost lock never delet
 The processor refuses an unknown job name, `wipe` included (AC7). A stale delayed `wipe` job
 therefore fails and deletes nothing.
 
-## Delta: company access scope (planned, design 2026-12-22)
+## Delta: company access scope (implemented, design 2026-12-22)
 
 Rules: [README → Delta](README.md#delta-company-access-scope-discovery-2026-12-22-branch-featurecompany-access-scope-tier-full).
 No River job is added or changed. The cleanup jobs above stay global (BR-L6). The advisory lock `activity-log:clean:lock`
