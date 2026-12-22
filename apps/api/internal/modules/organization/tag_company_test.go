@@ -19,7 +19,9 @@ func logCompanyOf(t testing.TB, e *env, text string) string {
 func TestACL12_TheAssignmentAddAndCancelRowsCarryTheCompanyOfTheEmployee(t *testing.T) {
 	e := newEnv(t)
 	emp := e.employee(e.companyB, "ACTIVE")
-	id := e.mustAdd(e.hr(), emp, e.input("2026-01-01"))
+	in := e.input("2026-01-01")
+	in.LocationID = e.locB // the location must belong to the company of the employee
+	id := e.mustAdd(e.hr(), emp, in)
 
 	if got := logCompanyOf(t, e, id); got != e.companyB {
 		t.Fatalf("assignment add row company = %q, want %q", got, e.companyB)

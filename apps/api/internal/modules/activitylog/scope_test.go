@@ -41,7 +41,9 @@ func newScopeEnv(t *testing.T) *env {
 	rank := 20
 	dbtest.SeedPosition(t, e.pool, "pos-scope-hr", &rank, false)
 	dbtest.SeedPosition(t, e.pool, "pos-scope-group", &rank, false)
-	dbtest.SeedPosition(t, e.pool, "pos-scope-u", &rank, false)
+	// An act-as target needs a rank larger than the rank of the actor (act-as BR4).
+	targetRank := 30
+	dbtest.SeedPosition(t, e.pool, "pos-scope-u", &targetRank, false)
 	dbtest.SeedRole(t, e.pool, "r-scope-hr", "div", "pos-scope-hr", []string{rbac.ActivityLogRead})
 	dbtest.SeedRole(t, e.pool, "r-scope-group", "div", "pos-scope-group", []string{rbac.ActivityLogRead, rbac.CompanyAccessAll})
 	dbtest.SeedRole(t, e.pool, "r-scope-u", "div", "pos-scope-u", []string{rbac.ActivityLogRead})
