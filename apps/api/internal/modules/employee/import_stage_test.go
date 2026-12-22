@@ -490,6 +490,34 @@ func TestStageImportTalenta(t *testing.T) {
 	wantCode(t, err, http.StatusBadRequest, employee.CodeImportHeaderInvalid)
 }
 
+// BR25 r11, AC135 (write part): the upload stores the company set of the batch with the rows, in one transaction:
+// the distinct companies that the rows resolved to. An unknown code adds none. The set stays when the rows go.
+func TestStageImportStoresTheCompanySetOfTheBatch(t *testing.T) {
+	e := newEnv(t)
+	ctx := e.stager(importKeys...)
+
+	batch := e.mustStage(ctx,
+		e.goodRow(nil), e.goodRow(nil),
+		e.goodRow(csvRow{"company_code": "FLB", "location_code": "LFLB"}),
+		e.goodRow(csvRow{"company_code": "NOPE"}),
+	)
+
+	got := queryString(t, e.pool, `SELECT COALESCE(string_agg(company_id, ',' ORDER BY company_id), '') FROM employee_import_batch_companies WHERE batch_id = $1`, batch.Id)
+	want := e.companyMDL + "," + e.companyFLB
+	if e.companyFLB < e.companyMDL {
+		want = e.companyFLB + "," + e.companyMDL
+	}
+	if got != want {
+		t.Fatalf("stored company set = %q, want %q (two distinct companies, none for the unknown code)", got, want)
+	}
+
+	// The set is part of the batch, not of the rows: it stays when the rows are deleted (BR36).
+	mustExec(t, e.pool, `DELETE FROM employee_import_rows WHERE batch_id = $1`, batch.Id)
+	if n := queryInt(t, e.pool, `SELECT count(*)::int FROM employee_import_batch_companies WHERE batch_id = $1`, batch.Id); n != 2 {
+		t.Fatalf("%d companies in the set after the purge, want 2", n)
+	}
+}
+
 // BR9, BR43, BR45: the default seed of `employee.required_fields` has no personal email, so a Talenta row with no
 // email and no personal email passes the required check. The list set here equals the catalog seed, which
 // `hrsettings_test.go` pins; a template database seeded before the change would keep the old stored value.

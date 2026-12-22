@@ -440,3 +440,126 @@ FROM employee_status_history h
 JOIN reference_list_items r ON r.kind = h.reason_kind AND r.id = h.reason_id
 WHERE h.employee_id = @employee_id
 ORDER BY h.created_at DESC, h.id DESC;
+
+-- ── import: the batch company set and the readers (flow.md → Upload and staging sequence; plan T12, T13) ────────
+
+-- name: InsertImportBatchCompanies :exec
+-- The stored company set of a batch (BR25, r11): the distinct companies that its rows resolved to, written in the
+-- transaction of the rows. It stays after the rows are deleted (BR36) and is the one source of the batch scope.
+INSERT INTO employee_import_batch_companies (batch_id, company_id)
+SELECT @batch_id::text, c FROM unnest(@company_ids::text[]) AS c
+ON CONFLICT DO NOTHING;
+
+-- name: ListImportBatches :many
+-- The batch list (BR40). The scope clause is the same for every reader (BR25, D-G): the uploader reads its own
+-- batch; any other reader needs a non-empty stored set whose companies are all in its list (or the all scope).
+-- `uploader_me` only narrows. Stable order with an id tie-break (D10).
+SELECT b.*
+FROM employee_import_batches b
+WHERE (b.uploader_account_id = @me::text
+       OR (EXISTS (SELECT 1 FROM employee_import_batch_companies bc WHERE bc.batch_id = b.id)
+           AND (@scope_all::boolean
+                OR NOT EXISTS (SELECT 1 FROM employee_import_batch_companies bc
+                               WHERE bc.batch_id = b.id AND bc.company_id <> ALL(@company_ids::text[])))))
+  AND (sqlc.narg(status)::text IS NULL OR b.status::text = sqlc.narg(status)::text)
+  AND (NOT @uploader_me::boolean OR b.uploader_account_id = @me::text)
+ORDER BY
+  CASE WHEN @sort_by::text = 'created_at' AND @sort_order::text = 'asc' THEN b.created_at END ASC,
+  CASE WHEN @sort_by::text = 'created_at' AND @sort_order::text = 'desc' THEN b.created_at END DESC,
+  CASE WHEN @sort_by::text = 'status' AND @sort_order::text = 'asc' THEN b.status::text END ASC,
+  CASE WHEN @sort_by::text = 'status' AND @sort_order::text = 'desc' THEN b.status::text END DESC,
+  CASE WHEN @sort_by::text = 'total_rows' AND @sort_order::text = 'asc' THEN b.total_rows END ASC,
+  CASE WHEN @sort_by::text = 'total_rows' AND @sort_order::text = 'desc' THEN b.total_rows END DESC,
+  b.id ASC
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountImportBatches :one
+SELECT count(*)
+FROM employee_import_batches b
+WHERE (b.uploader_account_id = @me::text
+       OR (EXISTS (SELECT 1 FROM employee_import_batch_companies bc WHERE bc.batch_id = b.id)
+           AND (@scope_all::boolean
+                OR NOT EXISTS (SELECT 1 FROM employee_import_batch_companies bc
+                               WHERE bc.batch_id = b.id AND bc.company_id <> ALL(@company_ids::text[])))))
+  AND (sqlc.narg(status)::text IS NULL OR b.status::text = sqlc.narg(status)::text)
+  AND (NOT @uploader_me::boolean OR b.uploader_account_id = @me::text);
+
+-- name: ReadImportBatch :one
+-- One batch for a reader: the same scope clause. A batch outside the scope is "no row", which the caller answers as 404.
+SELECT b.*
+FROM employee_import_batches b
+WHERE b.id = @id
+  AND (b.uploader_account_id = @me::text
+       OR (EXISTS (SELECT 1 FROM employee_import_batch_companies bc WHERE bc.batch_id = b.id)
+           AND (@scope_all::boolean
+                OR NOT EXISTS (SELECT 1 FROM employee_import_batch_companies bc
+                               WHERE bc.batch_id = b.id AND bc.company_id <> ALL(@company_ids::text[])))));
+
+-- name: ListImportBatchCompanies :many
+-- The stored company sets of a page of batches, in one statement (D09).
+SELECT bc.batch_id, c.id AS company_id, c.code AS company_code, c.legal_name AS company_name
+FROM employee_import_batch_companies bc
+JOIN companies c ON c.id = bc.company_id
+WHERE bc.batch_id = ANY(@batch_ids::text[])
+ORDER BY bc.batch_id, c.code;
+
+-- name: ListImportNewObjects :many
+-- BR50: the positions and Jabatan that the publish creates, one line per name and division, for a page of batches.
+-- Only a batch that still holds rows has any (the rows go at the final state).
+SELECT r.batch_id, 'POSITION'::text AS kind, COALESCE(r.position_tidy, r.position_name, '')::text AS name,
+       d.name AS division_name, count(*)::int AS row_count
+FROM employee_import_rows r
+JOIN divisions d ON d.id = r.division_id
+WHERE r.batch_id = ANY(@batch_ids::text[]) AND r.state = 'READY' AND r.creates_position
+GROUP BY r.batch_id, COALESCE(r.position_tidy, r.position_name, ''), d.name, r.division_id
+UNION ALL
+SELECT r.batch_id, 'JABATAN'::text, COALESCE(r.position_tidy, r.position_name, '')::text, d.name, count(*)::int
+FROM employee_import_rows r
+JOIN divisions d ON d.id = r.division_id
+WHERE r.batch_id = ANY(@batch_ids::text[]) AND r.state = 'READY' AND r.creates_jabatan
+GROUP BY r.batch_id, COALESCE(r.position_tidy, r.position_name, ''), d.name, r.division_id
+ORDER BY 1, 2, 3, 4;
+
+-- name: ListImportCredentialBatches :many
+-- The batches of a page whose credential file exists and is younger than the cutoff (BR55). It reads no ciphertext.
+SELECT batch_id FROM employee_import_credentials
+WHERE batch_id = ANY(@batch_ids::text[]) AND created_at > @cutoff::timestamptz;
+
+-- name: ListImportRows :many
+-- The staged rows of one batch for a reader (BR28, BR44): the tidied and mapped values, the NIK masked in SQL so the
+-- full value never leaves the database, and no address. One status tab at a time.
+SELECT r.row_number, r.state::text AS state, r.has_warning, r.issues::text AS issues,
+       r.company_code, COALESCE(r.full_name_tidy, r.full_name) AS full_name,
+       COALESCE(r.preferred_name_tidy, r.preferred_name) AS preferred_name, r.email, r.join_date, r.birth_date,
+       COALESCE(r.gender_value::text, r.gender) AS gender, r.phone, r.personal_email, r.division_name,
+       COALESCE(r.position_tidy, r.position_name) AS position_name, r.location_code, r.employee_type,
+       r.work_arrangement, r.manager_number, r.employee_number_value, r.resign_date,
+       COALESCE(r.birth_place_tidy, r.birth_place) AS birth_place,
+       COALESCE(r.religion_value::text, r.religion) AS religion,
+       COALESCE(r.marital_status_value::text, r.marital_status) AS marital_status,
+       COALESCE(r.blood_type_value::text, r.blood_type) AS blood_type,
+       (CASE WHEN r.nik IS NULL THEN NULL
+             WHEN char_length(r.nik) <= 4 THEN repeat('*', char_length(r.nik))
+             ELSE repeat('*', char_length(r.nik) - 4) || right(r.nik, 4) END)::text AS nik_masked,
+       r.grade, r.employee_class, r.job_level
+FROM employee_import_rows r
+WHERE r.batch_id = @batch_id
+  AND (@tab::text = 'all'
+       OR (@tab::text = 'error' AND r.state = 'ERROR')
+       OR (@tab::text = 'duplicate' AND r.state = 'DUPLICATE')
+       OR (@tab::text = 'ready' AND r.state = 'READY')
+       OR (@tab::text = 'warning' AND r.has_warning))
+ORDER BY
+  CASE WHEN @sort_order::text = 'asc' THEN r.row_number END ASC,
+  CASE WHEN @sort_order::text = 'desc' THEN r.row_number END DESC
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountImportRows :one
+SELECT count(*)
+FROM employee_import_rows r
+WHERE r.batch_id = @batch_id
+  AND (@tab::text = 'all'
+       OR (@tab::text = 'error' AND r.state = 'ERROR')
+       OR (@tab::text = 'duplicate' AND r.state = 'DUPLICATE')
+       OR (@tab::text = 'ready' AND r.state = 'READY')
+       OR (@tab::text = 'warning' AND r.has_warning));

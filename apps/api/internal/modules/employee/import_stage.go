@@ -382,6 +382,12 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 		if err := q.InsertImportRows(ctx, records); err != nil {
 			return fmt.Errorf("employee import: insert the rows: %w", err)
 		}
+		// BR25 r11: the company set of the batch, in the transaction of the rows. It outlives the rows (BR36).
+		if err := q.InsertImportBatchCompanies(ctx, store.InsertImportBatchCompaniesParams{
+			BatchID: batch.ID, CompanyIds: stagedCompanyIDs(staged),
+		}); err != nil {
+			return fmt.Errorf("employee import: insert the company set: %w", err)
+		}
 		// BR41: the batch id and the counts only; no cell value, no email.
 		description := fmt.Sprintf("Impor karyawan batch %s diunggah: %d baris, %d siap, %d duplikat, %d galat",
 			batch.ID, summary.total, summary.ready, summary.duplicate, summary.errored)
@@ -392,6 +398,21 @@ func (s *Service) StageImport(ctx context.Context, in StageImportInput) (contrac
 		return nil
 	})
 	return out, err
+}
+
+// stagedCompanyIDs is the distinct set of the companies that the rows resolved to, in id order. A row with an
+// unknown or out-of-scope code has no company id and adds none.
+func stagedCompanyIDs(rows []*stagedRow) []string {
+	seen := map[string]bool{}
+	ids := []string{}
+	for _, r := range rows {
+		if r.companyID != "" && !seen[r.companyID] {
+			seen[r.companyID] = true
+			ids = append(ids, r.companyID)
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 // newBatchReference makes the label IMP- plus 8 random upper-case hex digits (data.md).
