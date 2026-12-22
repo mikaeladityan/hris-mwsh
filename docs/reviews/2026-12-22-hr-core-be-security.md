@@ -85,9 +85,9 @@ The periodic job `employee-start` has no route.
 - The dbtest change (max Redis slot 14, slot 14 for `modules/employee`) touches test code only. It does not touch production code and the slot rule stays one slot per package.
 - Free text values reach logs as `slog` attributes. The activity lines carry no user text.
 
-## Findings
+## Findings detail
 
-All findings are low or informational. No high or medium finding is open.
+Findings: 4 informational (F1 lock before scope check, F2 email taken 409, F3 actor email in history, F4 no act-as guard on create and edit). No high or medium finding is open.
 
 1. **Informational, S01/D14:** `Edit` takes the row lock (step 3) before the company scope check, because the scope check reads `company_id` from the locked row. An actor with `employee:manage` can hold a row lock on an employee outside their scope for the length of one short transaction, and the answer is 404. Disposition: accepted. The transaction ends at once on the 404, the id is unguessable (a `Guid`), and the actor needs `employee:manage`.
 2. **Informational, S15:** the create answers 409 `Email sudah digunakan` for a taken email. It tells an actor with `employee:manage` that an account exists. Disposition: accepted. The same answer exists in the User module for the same role, the route is not public, and the actor can already list accounts.
