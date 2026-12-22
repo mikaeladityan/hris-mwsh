@@ -46,6 +46,8 @@ const (
 	KindAnnouncementNotify = "announcement_notify"
 	// KindAnnouncementRemind sends the acknowledgement reminders that are due (announcement BR22).
 	KindAnnouncementRemind = "announcement_remind"
+	// KindImportRunCleanup deletes expired import previews and finished import runs (import platform BR16).
+	KindImportRunCleanup = "import_run_cleanup"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

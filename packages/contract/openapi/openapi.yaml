@@ -305,6 +305,23 @@ paths:
   "/api/app/privacy-notice/versions/{id}/steps/reject":
     $ref: "./paths/privacy-notice.yaml#/~1api~1app~1privacy-notice~1versions~1{id}~1steps~1reject"
 components:
+  schemas:
+    ImportIssueSeverity:
+      $ref: "./components/import.yaml#/ImportIssueSeverity"
+    ImportRowIssue:
+      $ref: "./components/import.yaml#/ImportRowIssue"
+    ImportRunState:
+      $ref: "./components/import.yaml#/ImportRunState"
+    ImportSampleRow:
+      $ref: "./components/import.yaml#/ImportSampleRow"
+    ImportPreview:
+      $ref: "./components/import.yaml#/ImportPreview"
+    ImportEnqueued:
+      $ref: "./components/import.yaml#/ImportEnqueued"
+    ImportRunResult:
+      $ref: "./components/import.yaml#/ImportRunResult"
+    ImportRunStatus:
+      $ref: "./components/import.yaml#/ImportRunStatus"
   securitySchemes:
     bearerAuth:
       type: http

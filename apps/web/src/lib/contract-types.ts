@@ -255,3 +255,12 @@ export type ResponseAnnouncementEmployeeLookupDTO = Schema<"ResponseAnnouncement
 export type ResponseAnnouncementFormConfigDTO = Schema<"ResponseAnnouncementFormConfig">;
 export type QueryAnnouncementAudienceCountDTO = OperationQuery<"/api/app/announcement/audience-count", "get">;
 export type QueryAnnouncementEmployeeLookupDTO = OperationQuery<"/api/app/announcement/employee-lookup", "get">;
+// ── Import platform (shared schemas, no path) ──
+export type ImportIssueSeverityDTO = Schema<"ImportIssueSeverity">;
+export type ImportRowIssueDTO = Schema<"ImportRowIssue">;
+export type ImportRunStateDTO = Schema<"ImportRunState">;
+export type ImportSampleRowDTO = Schema<"ImportSampleRow">;
+export type ImportPreviewDTO = Schema<"ImportPreview">;
+export type ImportEnqueuedDTO = Schema<"ImportEnqueued">;
+export type ImportRunResultDTO = Schema<"ImportRunResult">;
+export type ImportRunStatusDTO = Schema<"ImportRunStatus">;

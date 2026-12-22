@@ -6,6 +6,11 @@ FD01–FD03, FD05, FD10, FF07, FU01, FU04, FU05, FU08, FS01, FS08, FQ01, FQ03, F
 The browser never calls the Go API (ADR 0033). The file goes to a BFF file route. Every other call
 is a server function that calls the Go API through `apps/web/src/lib/api.server.ts`.
 
+Planned shared parts (`docs/modules/import-platform/ui.md`): `CsvUploadPanel`,
+`TemplateDownloadButton`, `ImportProgress`, `ImportRowErrors`, and the pure `deriveImportStep`.
+Use them in the upload, preview, execute, and result sections. Do not write a second upload
+component.
+
 Shared parts that exist: `apps/web/src/components/import/` (`import-steps.tsx`,
 `import-run-alerts.tsx`, `csv-rules-alert.tsx`, `import-messages.ts`) and
 `apps/web/src/lib/import-status-poll.ts` (`importStatusPollInterval`). Tests go to

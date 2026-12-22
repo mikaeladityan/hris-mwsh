@@ -161,6 +161,45 @@ describe("X-Client-IP syntax (T21 finding 9, BR7)", () => {
   });
 });
 
+describe("createApiClient.callRaw: a file answer", () => {
+  const csvResponse = () => new Response("\uFEFFA,B\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8" } });
+
+  it("sends the same credentials as call, asks for CSV, and returns the response with its body unread", async () => {
+    const { client, fetchSpy } = setup(csvResponse);
+    const response = await client.callRaw("/api/app/users", "get", { accessToken: "tok-1", clientIp: "203.0.113.9" });
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(String(url)).toBe(`${API_URL}/api/app/users`);
+    const headers = headersOf(init);
+    expect(headers.get("Accept")).toBe("text/csv, application/json");
+    expect(headers.get("Authorization")).toBe("Bearer tok-1");
+    expect(headers.get(BFF_SECRET_HEADER)).toBe("s3cret");
+    expect(headers.get(BFF_CLIENT_IP_HEADER)).toBe("203.0.113.9");
+    expect(response.bodyUsed).toBe(false);
+    expect(new Uint8Array(await response.arrayBuffer())).toEqual(new TextEncoder().encode("\uFEFFA,B\r\n"));
+  });
+
+  it("throws ApiClientError with the API message and body for a non-2xx answer", async () => {
+    const { client } = setup(() => new Response(JSON.stringify({ message: "Forbidden", code: "FORBIDDEN" }), { status: 403 }));
+    const error = await client.callRaw("/api/app/users", "get", { clientIp: "203.0.113.9" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiClientError);
+    expect(error).toMatchObject({ status: 403, message: "Forbidden" });
+  });
+
+  it("uses a generic message when the error body is not JSON", async () => {
+    const { client } = setup(() => new Response("<html>", { status: 502 }));
+    const error = await client.callRaw("/api/app/users", "get", { clientIp: "203.0.113.9" }).catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 502, message: "API request failed (502)" });
+  });
+
+  it("refuses a path that is not in the contract before any network call", async () => {
+    const { client, fetchSpy } = setup(csvResponse);
+    // reason: the test proves the runtime check against a path that the types already refuse.
+    await expect(client.callRaw("/api/evil" as never, "get" as never, { clientIp: "203.0.113.9" } as never)).rejects.toBeInstanceOf(ApiPathError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
 describe("resolveClientIp (ADR 0033 §8)", () => {
   it("uses the socket address when no trusted proxy is configured and ignores a browser X-Forwarded-For", () => {
     expect(resolveClientIp({ socketIp: "203.0.113.7", forwardedFor: "10.9.9.9", trustedProxy: false })).toBe("203.0.113.7");
