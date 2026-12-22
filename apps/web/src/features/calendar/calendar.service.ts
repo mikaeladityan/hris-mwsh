@@ -1,5 +1,5 @@
 import { unwrapBff } from "@/lib/bff-result";
-import { postSourceCsv } from "./source-csv-upload";
+import { postSourceCsv } from "./source-csv.service";
 import type {
     QueryCalendarChangeListDTO,
     QueryCalendarEntryDTO,
@@ -83,7 +83,7 @@ export const sourceRuns = async (): Promise<ResponseCalendarSourceRunListDTO> =>
     unwrapBff(await calendarSourceRunListFn({ data: {} }));
 export const startSourceRun = async (): Promise<ResponseCalendarSourceRunDTO> =>
     unwrapBff(await calendarSourceRunStartFn({ data: {} }));
-/** Endpoint 18: the CSV text goes through the server route of this app, as `text/csv` (`source-csv-upload.ts`). */
+/** Endpoint 18: the CSV text goes through the server route of this app, as `text/csv` (`source-csv.service.ts`). */
 export const uploadSourceCsv = async (csvText: string): Promise<ResponseCalendarSourceCsvDTO> => postSourceCsv(csvText);
 export const sourceDays = async (year: number): Promise<ResponseCalendarSourceDayListDTO> =>
     unwrapBff(await calendarSourceDayListFn({ data: { query: { year } } }));

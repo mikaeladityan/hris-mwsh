@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "@/lib/api-error";
-import { csvLineErrors, postSourceCsv, SOURCE_CSV_ROUTE } from "@/features/calendar/source-csv-upload";
+import { csvLineErrors } from "@/features/calendar/source-csv-upload";
+import { postSourceCsv, SOURCE_CSV_ROUTE } from "@/features/calendar/source-csv.service";
 
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
