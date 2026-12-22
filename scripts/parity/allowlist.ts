@@ -4,6 +4,7 @@ import type { EnumNameAliases } from "./enum-parity.ts";
 // Additions require review — this is the only escape hatch from --strict.
 export const FE_ALLOWLIST: readonly string[] = [
   "(application)/settings", // pure UI page (renders rbac settings) — no data module
+  "(application)/system-settings", // Settings module UI; `/settings` is Struktur Organisasi (L567)
   "features/dashboard", // HRIS welcome page; reads the user module KPIs, no spec tag
 ];
 
