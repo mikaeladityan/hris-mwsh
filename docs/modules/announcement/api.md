@@ -39,7 +39,7 @@ The `body` of #2, #5, and the publish routes is Markdown text in the closed subs
 | 13 | GET | `/announcements/{id}/versions/{number}/recipients` | Recipients of the announcement with their status for this version: `status` (`pending`, `acknowledged`), `page`, `take` (recipient table) | `announcement:read` | 200 | 401, 403, 404, 422 |
 | 14 | GET | `/audience-count` | Number of ACTIVE employees that match an audience today, or the recipient count of an announcement (create form, publish dialog) | `announcement:manage` | 200 | 401, 403, 404, 422 `AUDIENCE_TOO_LARGE` |
 | 15 | GET | `/employee-lookup` | Search employees in the company scope for the picker: `search`, `take` (create form, mode "Karyawan tertentu") | `announcement:manage` | 200 | 401, 403, 422 |
-| 16 | GET | `/form-config` | The Settings defaults for the form: `ack_required_default` and `default_display_days`; the form shows them, and the request sends explicit values (create form) | `announcement:manage` | 200 | 401, 403 |
+| 16 | GET | `/form-config` | The Settings defaults for the form: `ack_required_default` and `default_display_days`; the form shows them, and the request sends explicit values (create form) | `announcement:manage` | 200 | 401, 403, 422 `SETTING_NOT_SET` [changed 2026-12-23: a key with no Settings version fails closed] |
 
 Success codes: reads and transitions answer 200; create answers 201; a delete answers 204 (the handlers use `httpx.WriteSuccess`, H05). No endpoint answers 202: the
 publish writes the recipients in its own transaction, and only the notification fan-out and the reminders run as jobs (flow.md). The spec operation of each route
@@ -131,6 +131,8 @@ A version of a company that the employee never received answers 404 (AC32).
   both fields into `NullableTime` (`Set` false = not sent; `Set` true with a nil `Value` = clear).
 - A change of `audience.mode` replaces the whole audience. The service reads the new mode as a fresh audience: it keeps no list of the old mode.
 - A publish, a schedule, and a repeat of one with the same `idempotency_key` return the same version. The key is compared in lower case.
+- The list (#1) with a `company_id` outside the access list answers an empty page, not 404: the scope filter already drops every announcement that holds that company.
+- `announcement:manage` depends on `announcement:read` in the catalog, so a real account holds both. `RequirePerm` reads the token keys as they are; a read route does not accept `announcement:manage` alone.
 - A SCHEDULED version cannot be published by hand: #8 answers 409 `INVALID_TRANSITION`. Cancel the schedule first.
 
 ## Contract changes

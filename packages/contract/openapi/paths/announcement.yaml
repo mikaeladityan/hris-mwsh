@@ -606,6 +606,7 @@
       "400": { $ref: "../components/responses.yaml#/BadRequest" }
       "401": { $ref: "../components/responses.yaml#/Unauthorized" }
       "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
       "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
