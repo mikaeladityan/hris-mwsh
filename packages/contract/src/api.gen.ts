@@ -1265,7 +1265,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a template version
-         * @description The result is always a pending change (Q28). An unknown placeholder answers 422 (BR24). During act-as it answers 403 `ACT_AS_BLOCKED`.
+         * @description The result is always a pending change (Q28). An unknown placeholder answers 422 (BR24). A template is global, so the service also needs `company:access:all` and answers 403 without it (BR27). During act-as it answers 403 `ACT_AS_BLOCKED`.
          */
         post: operations["settingsCreateTemplateVersion"];
         delete?: never;

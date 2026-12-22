@@ -242,7 +242,7 @@ LEFT JOIN companies c ON h.scope_level = 'company' AND c.id = split_part(h.scope
 LEFT JOIN locations l ON h.scope_level = 'location' AND l.id = split_part(h.scope_key, ':', 2)
 WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
   AND ($2::text IS NULL OR h.target_key = $2::text)
-  AND ($3::boolean OR h.scope_level NOT IN ('company', 'location')
+  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
        OR COALESCE(c.id, l.company_id) = ANY($4::text[]))
 `
 
@@ -522,7 +522,7 @@ SELECT count(*)::int AS total
 FROM v
 WHERE ($1::text IS NULL OR scope_id = $1::text)
   AND ($2::text IS NULL OR status = $2::text)
-  AND ($3::boolean OR scope_level NOT IN ('company', 'location')
+  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
        OR row_company_id = ANY($4::text[]))
 `
 
@@ -1972,7 +1972,7 @@ LEFT JOIN users mu ON mu.account_id = h.maker_id
 LEFT JOIN users cu ON cu.account_id = h.checker_id
 WHERE ($1::settings_target_type IS NULL OR h.target_type = $1::settings_target_type)
   AND ($2::text IS NULL OR h.target_key = $2::text)
-  AND ($3::boolean OR h.scope_level NOT IN ('company', 'location')
+  AND ($3::boolean OR h.scope_level IN ('global', 'division', 'position', 'employee_type')
        OR COALESCE(c.id, l.company_id) = ANY($4::text[]))
 ORDER BY h.created_at DESC, h.id ASC
 LIMIT $6::int OFFSET $5::int
@@ -2656,7 +2656,7 @@ SELECT id, parameter_key, scope_level, value, effective_from, effective_to, crea
 FROM v
 WHERE ($1::text IS NULL OR scope_id = $1::text)
   AND ($2::text IS NULL OR status = $2::text)
-  AND ($3::boolean OR scope_level NOT IN ('company', 'location')
+  AND ($3::boolean OR scope_level IN ('global', 'division', 'position', 'employee_type')
        OR row_company_id = ANY($4::text[]))
 ORDER BY effective_from DESC, id ASC
 LIMIT $6::int OFFSET $5::int
@@ -2974,6 +2974,19 @@ type LockParameterScopeParams struct {
 // scope key. A hash collision only makes two scopes wait for each other; it breaks nothing. It ends with the transaction.
 func (q *Queries) LockParameterScope(ctx context.Context, arg LockParameterScopeParams) error {
 	_, err := q.db.Exec(ctx, lockParameterScope, arg.Namespace, arg.LockKey)
+	return err
+}
+
+const lockRequestAccount = `-- name: LockRequestAccount :exec
+SELECT id FROM accounts WHERE id = $1 FOR KEY SHARE
+`
+
+// Takes a key share lock on the account row of the actor before the first insert of the request. The
+// insert into settings_requests needs this same lock for its foreign key. The company access route of
+// rbac locks the account row for update first and inserts into the same table later; both paths now
+// take the account row before the request row, so no wait cycle exists (D14).
+func (q *Queries) LockRequestAccount(ctx context.Context, accountID string) error {
+	_, err := q.db.Exec(ctx, lockRequestAccount, accountID)
 	return err
 }
 

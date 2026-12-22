@@ -55,7 +55,15 @@ type replayed struct {
 // transaction that holds the effect, so two parallel requests with one key run one after the other:
 // the second one finds the row of the first and replays it. It returns nil when the key is new, and
 // 409 IDEMPOTENCY_KEY_REUSED when the key was used with another operation or body.
+//
+// Lock order (D14): the account row of the actor first, then the request lock, then the request row.
+// The company access route of rbac locks the same account row for update before its own insert into
+// `settings_requests`. A request row inserted before the account lock would close a wait cycle with it
+// (SQLSTATE 40P01).
 func (r request) begin(ctx context.Context, q *store.Queries) (*replayed, error) {
+	if err := q.LockRequestAccount(ctx, r.accountID); err != nil {
+		return nil, fmt.Errorf("lock request account: %w", err)
+	}
 	if err := q.TakeRequestLock(ctx, store.TakeRequestLockParams{
 		Namespace: requestLockNamespace, RequestKey: r.accountID + ":" + r.key,
 	}); err != nil {
