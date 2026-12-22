@@ -124,6 +124,6 @@ Findings: 4 informational (F1 lock before scope check, F2 email taken 409, F3 ac
 
 Remediation: none needed. The four findings are informational and accepted with the reasons above.
 
-Re-review: no high or medium finding, so no fix to re-check. The scan output of `bun run check:security` on the commit that holds this file is below.
+Re-review: no high or medium finding, so no fix to re-check. Scan of this branch (base `080dcd8`): 0 source findings. One evidence error remains: `Evidence is missing frontend-security-review`. The cause is `apps/web/src/lib/api-paths.ts`, a generated file that the contract lock commit `4f659e0` changed. It is outside this record (backend scope). The frontend evidence belongs to the FE track.
 
 Status: PASS
