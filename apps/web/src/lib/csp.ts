@@ -20,6 +20,7 @@ export type CspOptions = {
  * - `style-src 'self' 'unsafe-inline'`: Radix and Tailwind set inline styles.
  * - `img-src 'self' data: blob: https:`: the profile photo URL comes from the API and its storage host is a deploy setting.
  * - `font-src 'self' data:`: Poppins is bundled (`@fontsource`).
+ * - `worker-src 'self'`: the Web Push service worker `/sw.js` only (BR47).
  */
 export function buildCsp({ nonce, production }: CspOptions): string {
   const script = production ? `'self' 'nonce-${nonce}'` : "'self' 'unsafe-inline' 'unsafe-eval'";
@@ -31,6 +32,9 @@ export function buildCsp({ nonce, production }: CspOptions): string {
     "img-src 'self' data: blob: https:",
     "font-src 'self' data:",
     `connect-src ${connect}`,
+    // The Web Push service worker is the same-origin file `/sw.js`. `default-src` would cover it; the explicit
+    // directive keeps it allowed if `default-src` ever tightens, and allows no blob: or other origin.
+    "worker-src 'self'",
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",

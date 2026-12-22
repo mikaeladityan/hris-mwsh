@@ -2,10 +2,12 @@
 // API client, client IP), so every step here is testable with fakes.
 import type { ApiClient } from "@/lib/api.server";
 import { ApiClientError } from "@/lib/api-error";
+import { settleWithin } from "@/lib/settle-within";
 import {
   requireSession,
   SessionError,
   tokensFromAuthSession,
+  type SessionData,
   type SessionStore,
 } from "@/lib/session.server";
 import type { AuthUser, RequestLoginDTO, ResponseAuthMeDTO } from "./auth.schema";
@@ -52,11 +54,71 @@ export async function signIn(deps: AuthSessionDeps, input: RequestLoginDTO): Pro
   return { ok: true, user: session.user };
 }
 
+/** The push removal call gets 2 seconds. A slow push route never holds the logout (BR40, AC76). */
+export const PUSH_REMOVE_TIMEOUT_MS = 2_000;
+
+const ENDPOINT_HASH_FORMAT = /^[0-9a-f]{64}$/;
+const PUSH_SUBSCRIPTION_PATH = "/api/app/me/push/subscriptions/{endpoint_hash}";
+
+/** The refresh of the access token (ADR 0033 §2): the API answer becomes the token pair of the session. */
+const refreshWith =
+  (deps: AuthSessionDeps) =>
+  async (refreshToken: string) =>
+    tokensFromAuthSession(
+      await deps.api.call("/api/auth/refresh", "post", { clientIp: deps.clientIp, body: { refreshToken } }),
+      deps.now?.() ?? Date.now(),
+    );
+
+/**
+ * Removes the push subscription of this browser with the OWN token (BR40). An expired or near-expiry token is
+ * refreshed first, under the store lock. A 401 from the push route refreshes once and retries once. Every failure is
+ * ignored. The result is the refresh token that the API logout must use next: a refresh rotates it.
+ */
+async function removePushSubscription(
+  deps: AuthSessionDeps,
+  sessionId: string,
+  session: SessionData,
+  endpointHash: string,
+): Promise<string> {
+  const refresh = refreshWith(deps);
+  let refreshToken = session.refreshToken;
+  const remove = (accessToken: string) =>
+    deps.api.call(PUSH_SUBSCRIPTION_PATH, "delete", {
+      clientIp: deps.clientIp,
+      accessToken,
+      params: { endpoint_hash: endpointHash },
+    });
+  try {
+    // `session.accessToken` is the own token; the act-as token lives apart in `session.actAs` and is never used here.
+    const fresh = await deps.store.withFreshTokens(sessionId, refresh);
+    if (!fresh) return refreshToken;
+    refreshToken = fresh.refreshToken;
+    try {
+      await remove(fresh.accessToken);
+    } catch (error) {
+      if (!(error instanceof ApiClientError) || error.status !== 401) return refreshToken;
+      const tokens = await refresh(refreshToken);
+      refreshToken = tokens.refreshToken;
+      await remove(tokens.accessToken);
+    }
+  } catch {
+    // A failed refresh or push call changes nothing: the logout goes on (AC61, AC76).
+  }
+  return refreshToken;
+}
+
+export type SignOutInput = {
+  /** Lower-case hex SHA-256 of the push endpoint of this browser (api.md → Logout). A bad shape is ignored. */
+  pushEndpointHash?: string;
+};
+
 /**
  * Logout in the order of ADR 0033 §7: the API revokes the refresh family, then the BFF deletes the Redis key, then it
  * clears the cookie. Steps 2 and 3 run also when step 1 fails; then a warning names the account and no token.
+ * Before step 1, a valid `pushEndpointHash` removes the push subscription of this browser with the OWN token (BR40).
+ * That call ends at 2 seconds and any failure is ignored (AC61, AC76).
  */
-export async function signOut(deps: AuthSessionDeps): Promise<void> {
+export async function signOut(deps: AuthSessionDeps, input: SignOutInput = {}): Promise<void> {
   const id = deps.cookies.read();
   const session = id ? await deps.store.read(id) : null;
   try {
@@ -68,8 +130,19 @@ export async function signOut(deps: AuthSessionDeps): Promise<void> {
           .call("/api/app/me/act-as/session", "delete", { clientIp: deps.clientIp, accessToken: session.actAs.accessToken })
           .catch(() => undefined);
       }
+      const hash = input.pushEndpointHash;
+      let refreshToken = session.refreshToken;
+      if (id && hash !== undefined && ENDPOINT_HASH_FORMAT.test(hash)) {
+        // The whole step, refresh included, shares one budget. A timeout keeps the token known so far.
+        await settleWithin(
+          removePushSubscription(deps, id, session, hash).then((next) => {
+            refreshToken = next;
+          }),
+          PUSH_REMOVE_TIMEOUT_MS,
+        );
+      }
       try {
-        await deps.api.call("/api/auth/logout", "post", { clientIp: deps.clientIp, body: { refreshToken: session.refreshToken } });
+        await deps.api.call("/api/auth/logout", "post", { clientIp: deps.clientIp, body: { refreshToken } });
       } catch {
         deps.warn?.("API logout failed; the refresh family ends at its expiry", { accountId: session.accountId });
       }
@@ -91,14 +164,9 @@ export type ShellSession =
  */
 export async function loadShellSession(deps: AuthSessionDeps): Promise<ShellSession> {
   const id = deps.cookies.read();
-  const refresh = async (refreshToken: string) => {
-    const fresh = await deps.api.call("/api/auth/refresh", "post", { clientIp: deps.clientIp, body: { refreshToken } });
-    return tokensFromAuthSession(fresh, deps.now?.() ?? Date.now());
-  };
-
   let session;
   try {
-    session = await requireSession(deps.store, id, refresh);
+    session = await requireSession(deps.store, id, refreshWith(deps));
   } catch (error) {
     // 503: the refresh lock stayed busy and the session may be alive. Keep the cookie and let the caller retry.
     if (error instanceof SessionError && error.status === 401) {

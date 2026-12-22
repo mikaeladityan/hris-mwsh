@@ -14,6 +14,11 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ history: { push: state.navigate } }) }));
+// The push footer has its own tests (push-device-control.test.tsx).
+vi.mock("@/features/me/notification/components/push-device-control", () => ({
+    PushDeviceControl: () => null,
+    PushShellSync: () => null,
+}));
 vi.mock("@/features/me/notification/use.notification", () => ({
     useNotificationCount: () => state.count,
     useNotificationList: () => state.list,
@@ -140,14 +145,18 @@ describe("NotificationBell popover", () => {
         expect(screen.queryByText(TITLE)).toBeNull();
     });
 
-    it.each([null, "https://example.com", "//evil.example"])("marks read but does not navigate for link %s", (link) => {
-        state.list = listOf([row("a", null, link)]);
-        renderBell();
-        fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
-        fireEvent.click(screen.getByText(TITLE));
-        expect(state.markRead).toHaveBeenCalledWith("a");
-        expect(state.navigate).not.toHaveBeenCalled();
-    });
+    // A tab or newline inside the path is a control character: a browser strips it, so "/\t/host" would read as "//host" (FS04).
+    it.each([null, "https://example.com", "//evil.example", "/\\evil.example", "/\t/evil.example", "/a\nb"])(
+        "marks read but does not navigate for link %j",
+        (link) => {
+            state.list = listOf([row("a", null, link)]);
+            renderBell();
+            fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
+            fireEvent.click(screen.getByText(TITLE));
+            expect(state.markRead).toHaveBeenCalledWith("a");
+            expect(state.navigate).not.toHaveBeenCalled();
+        },
+    );
 
     it("a click on a read row navigates without a mark read call", () => {
         state.list = listOf([row("b", "2026-03-05T00:00:00.000Z")]);
