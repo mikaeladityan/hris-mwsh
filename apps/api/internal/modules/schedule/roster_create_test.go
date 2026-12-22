@@ -294,6 +294,10 @@ func TestCopyPreviousPeriod(t *testing.T) {
 	if len(report.SkippedShiftCodes) != 1 || report.SkippedShiftCodes[0] != "III" || report.SkippedInactive != 1 || report.Copied != 1 {
 		t.Fatalf("report = %+v", report)
 	}
+	if out.Skipped == nil || len(*out.Skipped) != 1 || (*out.Skipped)[0].EmployeeId != active ||
+		(*out.Skipped)[0].Reason != contract.SHIFTNOTINVERSION || (*out.Skipped)[0].WorkDate.Format(time.DateOnly) != "2027-03-09" {
+		t.Fatalf("skipped = %+v, want E on 2027-03-09 SHIFT_NOT_IN_VERSION", out.Skipped)
+	}
 	if out.RowVersion != 2 {
 		t.Fatalf("row_version = %d, want 2", out.RowVersion)
 	}

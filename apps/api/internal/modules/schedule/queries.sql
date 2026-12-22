@@ -425,14 +425,16 @@ LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::te
 WHERE x.roster_id = sqlc.arg(previous_roster_id)::text
   AND x.work_date + sqlc.arg(day_offset)::int BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date;
 
--- name: ListCopySkippedCodes :many
-SELECT DISTINCT os.code
+-- name: ListCopySkippedEntries :many
+-- The cells of ACTIVE employees that the copy skips because the new version lacks the shift code, on the new date.
+SELECT x.employee_id, (x.work_date + sqlc.arg(day_offset)::int)::date AS work_date, os.code
 FROM schedule_roster_entries x
 JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
 JOIN schedule_shifts os ON os.id = x.shift_id
 LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::text AND ns.code = os.code
 WHERE x.roster_id = sqlc.arg(previous_roster_id)::text AND ns.id IS NULL
-ORDER BY os.code;
+  AND x.work_date + sqlc.arg(day_offset)::int BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date
+ORDER BY x.work_date, x.employee_id;
 
 -- name: DeleteRosterEntries :exec
 DELETE FROM schedule_roster_entries WHERE roster_id = sqlc.arg(roster_id)::text;

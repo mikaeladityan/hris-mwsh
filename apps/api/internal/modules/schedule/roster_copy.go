@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule/store"
@@ -21,6 +22,8 @@ type CopyReport struct {
 	Copied int
 	// SkippedShiftCodes are the shift codes of the previous period that the new SHIFT version lacks.
 	SkippedShiftCodes []string
+	// Skipped lists the cells that the wire answer shows, each with its reason.
+	Skipped []contract.ScheduleSkippedEntry
 	// SkippedInactive is the number of entries of employees whose state is not ACTIVE.
 	SkippedInactive int
 }
@@ -46,10 +49,21 @@ func copyPreviousInto(ctx context.Context, q *store.Queries, rosterID, locationI
 	}
 	report.SkippedInactive = int(skipped.Inactive)
 	if skipped.MissingShift > 0 {
-		if report.SkippedShiftCodes, err = q.ListCopySkippedCodes(ctx, store.ListCopySkippedCodesParams{
-			PatternVersionID: versionID, PreviousRosterID: prev.ID,
-		}); err != nil {
-			return report, fmt.Errorf("list skipped codes: %w", err)
+		rows, err := q.ListCopySkippedEntries(ctx, store.ListCopySkippedEntriesParams{
+			PatternVersionID: versionID, PreviousRosterID: prev.ID, DayOffset: offset, PeriodStart: pgDate(start), PeriodEnd: pgDate(end),
+		})
+		if err != nil {
+			return report, fmt.Errorf("list skipped entries: %w", err)
+		}
+		seen := map[string]bool{}
+		for _, r := range rows {
+			report.Skipped = append(report.Skipped, contract.ScheduleSkippedEntry{
+				EmployeeId: r.EmployeeID, WorkDate: openapi_types.Date{Time: r.WorkDate.Time}, Reason: contract.SHIFTNOTINVERSION,
+			})
+			if !seen[r.Code] {
+				seen[r.Code] = true
+				report.SkippedShiftCodes = append(report.SkippedShiftCodes, r.Code)
+			}
 		}
 	}
 	n, err := q.CopyEntriesFromPrevious(ctx, store.CopyEntriesFromPreviousParams{
@@ -121,5 +135,12 @@ func (s *Service) CopyPrevious(ctx context.Context, id string, in contract.Reque
 		return contract.ResponseScheduleRoster{}, report, err
 	}
 	out, err := s.GetRoster(ctx, id)
+	if err == nil {
+		skipped := report.Skipped
+		if skipped == nil {
+			skipped = []contract.ScheduleSkippedEntry{}
+		}
+		out.Skipped = &skipped
+	}
 	return out, report, err
 }

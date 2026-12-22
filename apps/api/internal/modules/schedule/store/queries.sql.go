@@ -821,34 +821,51 @@ func (q *Queries) ListBoardEmployees(ctx context.Context, arg ListBoardEmployees
 	return items, nil
 }
 
-const listCopySkippedCodes = `-- name: ListCopySkippedCodes :many
-SELECT DISTINCT os.code
+const listCopySkippedEntries = `-- name: ListCopySkippedEntries :many
+SELECT x.employee_id, (x.work_date + $1::int)::date AS work_date, os.code
 FROM schedule_roster_entries x
 JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
 JOIN schedule_shifts os ON os.id = x.shift_id
-LEFT JOIN schedule_shifts ns ON ns.version_id = $1::text AND ns.code = os.code
-WHERE x.roster_id = $2::text AND ns.id IS NULL
-ORDER BY os.code
+LEFT JOIN schedule_shifts ns ON ns.version_id = $2::text AND ns.code = os.code
+WHERE x.roster_id = $3::text AND ns.id IS NULL
+  AND x.work_date + $1::int BETWEEN $4::date AND $5::date
+ORDER BY x.work_date, x.employee_id
 `
 
-type ListCopySkippedCodesParams struct {
+type ListCopySkippedEntriesParams struct {
+	DayOffset        int32
 	PatternVersionID string
 	PreviousRosterID string
+	PeriodStart      pgtype.Date
+	PeriodEnd        pgtype.Date
 }
 
-func (q *Queries) ListCopySkippedCodes(ctx context.Context, arg ListCopySkippedCodesParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, listCopySkippedCodes, arg.PatternVersionID, arg.PreviousRosterID)
+type ListCopySkippedEntriesRow struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+	Code       string
+}
+
+// The cells of ACTIVE employees that the copy skips because the new version lacks the shift code, on the new date.
+func (q *Queries) ListCopySkippedEntries(ctx context.Context, arg ListCopySkippedEntriesParams) ([]ListCopySkippedEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listCopySkippedEntries,
+		arg.DayOffset,
+		arg.PatternVersionID,
+		arg.PreviousRosterID,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []string{}
+	items := []ListCopySkippedEntriesRow{}
 	for rows.Next() {
-		var code string
-		if err := rows.Scan(&code); err != nil {
+		var i ListCopySkippedEntriesRow
+		if err := rows.Scan(&i.EmployeeID, &i.WorkDate, &i.Code); err != nil {
 			return nil, err
 		}
-		items = append(items, code)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
