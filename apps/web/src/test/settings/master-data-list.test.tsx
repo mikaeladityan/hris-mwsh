@@ -191,6 +191,8 @@ describe("Master data list: one list per $list", () => {
         ["work-arrangements", "work_arrangement", "Mode Kerja"],
         ["assignment-types", "assignment_type", "Tipe Penempatan"],
         ["status-change-reasons", "status_change_reason", "Alasan Perubahan Status"],
+        ["day-types", "day_type", "Tipe Hari"],
+        ["privacy-change-categories", "privacy_change_category", "Kategori Perubahan Privasi"],
     ] as const)("reads the kind %s through %s and writes it in the add panel", (list, kind, object) => {
         renderList(list, ADMIN);
 
@@ -207,6 +209,7 @@ describe("Master data list: one list per $list", () => {
         fireEvent.click(screen.getByRole("combobox", { name: "Daftar" }));
         expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
             "Perusahaan", "Lokasi", "Tipe Lokasi", "Tipe Karyawan", "Mode Kerja", "Tipe Penempatan", "Alasan Perubahan Status",
+            "Tipe Hari", "Kategori Perubahan Privasi",
         ]);
         fireEvent.click(screen.getByRole("option", { name: "Lokasi" }));
 

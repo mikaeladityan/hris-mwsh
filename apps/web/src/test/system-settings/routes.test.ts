@@ -104,7 +104,7 @@ describe("child route guards (FS01)", () => {
     });
 
     it("master data needs master-data:manage and a known list", () => {
-        for (const list of ["companies", "locations", "location-types", "employee-types", "work-arrangements", "assignment-types", "status-change-reasons"]) {
+        for (const list of ["companies", "locations", "location-types", "employee-types", "work-arrangements", "assignment-types", "status-change-reasons", "day-types", "privacy-change-categories"]) {
             expect(redirectOf(MasterDataRoute, context(user([MASTER]), { list }))).toBeUndefined();
         }
         expect(redirectOf(MasterDataRoute, context(user([READ]), { list: "companies" }))).toBe("/");
