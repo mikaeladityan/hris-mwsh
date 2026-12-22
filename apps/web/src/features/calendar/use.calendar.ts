@@ -1,6 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useAtomValue, useSetAtom } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { useDebouncedUrlInput } from "@/shared/hooks";
+import { PERMISSIONS } from "@/shared/permissions";
+import type { QueryCalendarDTO } from "@hris/shared/calendar/calendar.schema";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import type { CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { ApiClientError } from "@/lib/api-error";
@@ -23,20 +29,91 @@ import { CALENDAR_KEY, calendarQueries } from "./calendar.queries";
 import * as calendarService from "./calendar.service";
 
 // ── READ ──────────────────────────────────────────────────────────────────────
+// Every read waits for `calendar:read` (L073). The API `RequirePerm` stays the authority.
+function useCanRead(): boolean {
+    return usePermissions().has(PERMISSIONS.calendar.read);
+}
+
+/** Page size of the calendar list (`calendar/ui.md` → List loading mode). */
+export const CALENDAR_LIST_TAKE = 20;
+
 export function useCalendarList(params: QueryCalendarListDTO) {
-    const q = useQuery(calendarQueries.list(params));
+    const options = calendarQueries.list(params);
+    const q = useQuery({ ...options, queryFn: useCanRead() ? options.queryFn : skipToken });
     return { items: q.data?.items ?? [], total: q.data?.total ?? 0, isLoading: q.isLoading, isFetching: q.isFetching, isError: q.isError, refetch: q.refetch };
 }
 
-export const useCalendarDetail = (id: string) => useQuery(calendarQueries.detail(id));
-export const useCalendarEntries = (id: string, query: QueryCalendarEntryDTO) => useQuery(calendarQueries.entries(id, query));
-export const useCalendarAssignments = (id: string) => useQuery(calendarQueries.assignments(id));
-export const useCalendarChangeList = (params: QueryCalendarChangeListDTO) => useQuery(calendarQueries.changes(params));
-export const useCalendarChange = (id: string) => useQuery(calendarQueries.change(id));
-export const useSourceStatus = () => useQuery(calendarQueries.sourceStatus());
+export function useCalendarDetail(id: string) {
+    const options = calendarQueries.detail(id);
+    return useQuery({ ...options, queryFn: useCanRead() && id.length > 0 ? options.queryFn : skipToken });
+}
+export function useCalendarEntries(id: string, query: QueryCalendarEntryDTO) {
+    const options = calendarQueries.entries(id, query);
+    return useQuery({ ...options, queryFn: useCanRead() && id.length > 0 ? options.queryFn : skipToken });
+}
+export function useCalendarAssignments(id: string) {
+    const options = calendarQueries.assignments(id);
+    return useQuery({ ...options, queryFn: useCanRead() && id.length > 0 ? options.queryFn : skipToken });
+}
+export function useCalendarChangeList(params: QueryCalendarChangeListDTO) {
+    const options = calendarQueries.changes(params);
+    return useQuery({ ...options, queryFn: useCanRead() ? options.queryFn : skipToken });
+}
+export function useCalendarChange(id: string) {
+    const options = calendarQueries.change(id);
+    return useQuery({ ...options, queryFn: useCanRead() && id.length > 0 ? options.queryFn : skipToken });
+}
+export function useSourceStatus() {
+    const options = calendarQueries.sourceStatus();
+    return useQuery({ ...options, queryFn: useCanRead() ? options.queryFn : skipToken });
+}
 /** The run table; it polls while the newest run is QUEUED or RUNNING (C-AC51). */
-export const useSourceRuns = () => useQuery(calendarQueries.sourceRuns());
-export const useSourceDays = (year: number) => useQuery(calendarQueries.sourceDays(year));
+export function useSourceRuns() {
+    const options = calendarQueries.sourceRuns();
+    return useQuery({ ...options, queryFn: useCanRead() ? options.queryFn : skipToken });
+}
+export function useSourceDays(year: number) {
+    const options = calendarQueries.sourceDays(year);
+    return useQuery({ ...options, queryFn: useCanRead() ? options.queryFn : skipToken });
+}
+
+// ── TableState — URL state of `/calendar` via TanStack Router (FD04) ──────────
+// `useSearch` resolves `from` against the route ID (group included); `useNavigate` against the fullPath (group stripped).
+const LIST_ROUTE_ID = "/(application)/calendar/";
+const LIST_ROUTE_PATH = "/calendar/";
+
+export function useCalendarTableState() {
+    const navigate = useNavigate({ from: LIST_ROUTE_PATH });
+    const search = useSearch({ from: LIST_ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryCalendarDTO>) => navigate({ from: LIST_ROUTE_PATH, search: (prev: QueryCalendarDTO) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+    const commitSearch = useCallback((value: string) => void patch({ search: value || undefined, page: 1 }), [patch]);
+    const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
+
+    const queryParams = useMemo<QueryCalendarDTO>(
+        () => ({
+            take: search.take ?? CALENDAR_LIST_TAKE,
+            page: search.page ?? 1,
+            search: search.search,
+            company_id: search.company_id,
+            active: search.active,
+        }),
+        [search],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        page: queryParams.page ?? 1,
+        take: queryParams.take ?? CALENDAR_LIST_TAKE,
+        setPage: (page: number) => patch({ page }),
+        setCompany: (company_id?: string) => patch({ company_id, page: 1 }),
+        setActive: (active?: boolean) => patch({ active, page: 1 }),
+    };
+}
 
 // ── WRITE ─────────────────────────────────────────────────────────────────────
 /** Create and update a calendar, and link a location. Field errors are mapped by the panel (`handleApiFormError`). */
