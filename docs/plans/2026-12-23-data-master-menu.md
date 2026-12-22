@@ -98,3 +98,5 @@ Modules: [settings](../modules/settings/README.md), [organization](../modules/or
 | review-CODE | r1 | codex:gpt-6.3-astra high (cli, read-only) | `4fda27e` | `codex exec` | 1 | Not done: usage limit of the account until 2026-12-27 21:35. No finding and no verdict |
 | T9–T11 | qa | – | – | – | – | Skipped by the user, 2026-12-23: no QA report |
 | review-CODE | r1, second reviewer | agy:gemini-4-neon-high high (cli, `--mode plan --sandbox`) | `ef21ef6` | record `docs/reviews/2026-12-23-data-master-menu-code-r1.md` | 0 | APPROVED: 1 low, accepted and fixed (docs only); no lesson |
+| review-CODE | r2 | agy:gemini-4-neon-high high (cli, `--mode plan --sandbox`) | `e7a6688` | record `docs/reviews/2026-12-23-data-master-menu-code-r2.md` | 0 | APPROVED: no finding |
+| lessons | close-out | claude:claude-opus-5-6 | – | `lessons.ts check` | 0 | none — the reviewer quota stop is already L262 |
