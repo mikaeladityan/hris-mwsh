@@ -62,7 +62,10 @@ export function useFormEmployee(id: string) {
             setNotif({ title: "Ubah Data Karyawan", message: "Data karyawan diperbarui" });
             qc.invalidateQueries({ queryKey: EMPLOYEE_KEY, type: "all" });
         },
-        onError: (err) => setErr({ message: err.message }),
+        // A 400 or 422 answer shows on the fields of the panel; a toast too would say the same twice (DS-M).
+        onError: (err) => {
+            if (err.status !== 400 && err.status !== 422) setErr({ message: err.message });
+        },
     });
 
     return { update };

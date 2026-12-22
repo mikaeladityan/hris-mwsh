@@ -101,6 +101,13 @@ describe("validateSearch uses the shared URL schema and never throws (FD04)", ()
         expect(parsed.take).toBe(25);
     });
 
+    it("/employees/$id keeps a known tab and a real as_of date, and drops the rest (O-AC44)", () => {
+        expect(search(EmployeeDetailRoute, { tab: "riwayat", as_of: "2026-12-22" })).toMatchObject({ tab: "riwayat", as_of: "2026-12-22" });
+        const parsed = search(EmployeeDetailRoute, { tab: "gaji", as_of: "besok" });
+        expect(parsed.tab).toBeUndefined();
+        expect(parsed.as_of).toBeUndefined();
+    });
+
     it("/contracts/expiring keeps within_days and drops a value outside 1 to 365 (O-AC32)", () => {
         expect(search(ExpiringRoute, { within_days: "45", page: "2" })).toMatchObject({ within_days: 45, page: 2 });
         expect(search(ExpiringRoute, { within_days: "999" }).within_days).toBeUndefined();
@@ -145,10 +152,10 @@ const sourceOf = (file: string): string => {
 };
 
 describe("shells link to each other and stay thin (FA01)", () => {
-    // `employees/index.tsx` (T38), `employees/new.tsx` (T39), and `change-password/index.tsx` (T37) hold their real
-    // components now: their links are tested in the component tests. The thin check below still covers them.
+    // `employees/index.tsx` (T38), `employees/new.tsx` (T39), `employees/$id/index.tsx` (T40), and
+    // `change-password/index.tsx` (T37) hold their real components now: their links are tested in the component tests.
+    // The thin check below still covers them. The link to `assignments/new` comes back with the Penempatan tab (T42).
     it.each([
-        ["employees/$id/index.tsx", ["/employees", "/employees/$id/assignments/new"]],
         ["employees/$id/assignments/new.tsx", ["/employees/$id"]],
         ["contracts/expiring.tsx", ["/employees"]],
         ["system-settings/master-data/contract-types.tsx", ["/system-settings"]],

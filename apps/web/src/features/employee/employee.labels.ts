@@ -11,6 +11,13 @@ export const EMPLOYEE_STATUS_LABELS: Record<ResponseEmployeeListItemDTO["status"
     CANCELLED: "Dibatalkan",
 };
 
+/** The state of the login account of an employee (`account.status`). */
+export const EMPLOYEE_ACCOUNT_STATUS_LABELS: Record<"PENDING" | "ACTIVE" | "SUSPENDED", string> = {
+    PENDING: "Menunggu",
+    ACTIVE: "Aktif",
+    SUSPENDED: "Ditangguhkan",
+};
+
 export const EMPLOYEE_GENDER_LABELS: Record<"MALE" | "FEMALE", string> = {
     MALE: "Laki-laki",
     FEMALE: "Perempuan",
