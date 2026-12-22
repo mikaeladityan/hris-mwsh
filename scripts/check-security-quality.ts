@@ -33,6 +33,17 @@ const NO_PERMISSION_MODULES: ReadonlySet<string> = new Set(["auth", "me"]);
 const isGeneratedGo = (file: string): boolean =>
     file.includes("/store/") || file.startsWith("apps/api/internal/contract/");
 
+// The one named BSEC001 exception (ADR 0036 decision 8, S01): the Settings lookup routes need an active
+// session and no permission key. It holds for a direct registration of a GET pattern under the lookup
+// prefix, in the Settings route file only, and only when the chain still authenticates and requires an
+// active account. Any other registration, method, or module keeps the full check.
+const LOOKUP_ROUTE_FILE = "apps/api/internal/modules/settings/routes.go";
+const isNamedLookupException = (file: string, registration: string): boolean =>
+    file === LOOKUP_ROUTE_FILE &&
+    /^\w+\.Handle(?:Func)?\s*\(\s*"GET \/api\/app\/settings\/lookups\//.test(registration) &&
+    /\bAuthenticate\b/.test(registration) &&
+    /\bRequireActive\b/.test(registration);
+
 const isBackendProduction = (file: string): boolean => {
     if (!file.startsWith(BACKEND_ROOT)) return false;
     if (file.endsWith(".go")) {
@@ -75,6 +86,44 @@ export function classifyChangedFiles(files: readonly string[]): Set<SecurityScop
     return scopes;
 }
 
+// Replaces each Go comment (`//` and `/* */`) with spaces and keeps newlines, so offsets and line numbers
+// hold. Comment markers inside a string or rune literal stay.
+function blankGoComments(source: string): string {
+    let out = "";
+    let i = 0;
+    const blank = (text: string): string => text.replace(/[^\n]/g, " ");
+    while (i < source.length) {
+        const ch = source[i]!;
+        const next = source[i + 1];
+        if (ch === "/" && next === "/") {
+            const end = source.indexOf("\n", i);
+            const stop = end === -1 ? source.length : end;
+            out += blank(source.slice(i, stop));
+            i = stop;
+        } else if (ch === "/" && next === "*") {
+            const end = source.indexOf("*/", i + 2);
+            const stop = end === -1 ? source.length : end + 2;
+            out += blank(source.slice(i, stop));
+            i = stop;
+        } else if (ch === '"' || ch === "'") {
+            let j = i + 1;
+            while (j < source.length && source[j] !== ch && source[j] !== "\n") j += source[j] === "\\" ? 2 : 1;
+            const stop = Math.min(j + 1, source.length);
+            out += source.slice(i, stop);
+            i = stop;
+        } else if (ch === "`") {
+            const end = source.indexOf("`", i + 1);
+            const stop = end === -1 ? source.length : end + 1;
+            out += source.slice(i, stop);
+            i = stop;
+        } else {
+            out += ch;
+            i += 1;
+        }
+    }
+    return out;
+}
+
 function scanBackend(file: string, source: string): SecurityFinding[] {
     const findings: SecurityFinding[] = [];
     const add = (rule: string, pattern: RegExp, message: string): void => {
@@ -92,15 +141,16 @@ function scanBackend(file: string, source: string): SecurityFinding[] {
         // permission itself. A registration through a local helper (`route(…)`, `protected(…)`, or a helper
         // that calls `mux.Handle(pattern, …)`) is covered by the file check below: the helper is defined in
         // the same file and must call RequirePerm or RequireAnyPerm.
-        // The receiver may have any name and the method may be Handle or HandleFunc. A `//` comment line is
+        // The receiver may have any name and the method may be Handle or HandleFunc. Every comment is
         // blanked first (same length, so line numbers hold): a comment must not satisfy or trigger a check.
-        const code = source.replace(/^[ \t]*\/\/.*$/gm, (line) => " ".repeat(line.length));
+        const code = blankGoComments(source);
         const registrations = /\b\w+\.Handle(?:Func)?\s*\(\s*"/g;
         let match: RegExpExecArray | null;
         while ((match = registrations.exec(code)) !== null) {
             const bodyStart = match.index + match[0].length;
             const stop = code.slice(bodyStart).search(/\n\s*\n|\n\}|\b\w+\.Handle(?:Func)?\s*\(/);
             const registration = code.slice(match.index, stop >= 0 ? bodyStart + stop : code.length);
+            if (isNamedLookupException(file, registration)) continue;
             if (!hasPermission.test(registration) && !/\b(?:protected|route)\s*\(/.test(registration)) {
                 findings.push(finding(
                     "BSEC001",

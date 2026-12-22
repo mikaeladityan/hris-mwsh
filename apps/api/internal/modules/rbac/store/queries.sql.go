@@ -159,6 +159,30 @@ func (q *Queries) CountRolesInDivision(ctx context.Context, divisionID string) (
 	return total, err
 }
 
+const deleteAccountCompanies = `-- name: DeleteAccountCompanies :exec
+DELETE FROM account_companies WHERE account_id = $1
+`
+
+func (q *Queries) DeleteAccountCompanies(ctx context.Context, accountID string) error {
+	_, err := q.db.Exec(ctx, deleteAccountCompanies, accountID)
+	return err
+}
+
+const deleteAccountCompaniesIn = `-- name: DeleteAccountCompaniesIn :exec
+DELETE FROM account_companies WHERE account_id = $1 AND company_id = ANY($2::text[])
+`
+
+type DeleteAccountCompaniesInParams struct {
+	AccountID  string
+	CompanyIds []string
+}
+
+// Removes only the links inside the actor scope (ADR 0035 §5). A link outside it stays.
+func (q *Queries) DeleteAccountCompaniesIn(ctx context.Context, arg DeleteAccountCompaniesInParams) error {
+	_, err := q.db.Exec(ctx, deleteAccountCompaniesIn, arg.AccountID, arg.CompanyIds)
+	return err
+}
+
 const deleteDivision = `-- name: DeleteDivision :execrows
 DELETE FROM divisions WHERE id = $1
 `
@@ -229,6 +253,24 @@ func (q *Queries) DivisionSiblingNameTaken(ctx context.Context, arg DivisionSibl
 	return taken, err
 }
 
+const getAccountCompanyAll = `-- name: GetAccountCompanyAll :one
+
+SELECT COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.id = $1
+`
+
+// Company access list (ADR 0035 §2) ----------------------------------------------------------------
+// True when the Role of the account holds the all-companies key, or the Position is a system Position.
+func (q *Queries) GetAccountCompanyAll(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, getAccountCompanyAll, id)
+	var company_all bool
+	err := row.Scan(&company_all)
+	return company_all, err
+}
+
 const getActorAccess = `-- name: GetActorAccess :one
 SELECT a.status, r.permissions, p.is_system
 FROM accounts a
@@ -285,6 +327,30 @@ func (q *Queries) GetAssignableRole(ctx context.Context, id string) (GetAssignab
 		&i.DivisionDeletedAt,
 		&i.PositionIsSystem,
 	)
+	return i, err
+}
+
+const getCompanyAccessRequest = `-- name: GetCompanyAccessRequest :one
+SELECT request_hash, result_type, result_id
+FROM settings_requests
+WHERE account_id = $1 AND idempotency_key = $2
+`
+
+type GetCompanyAccessRequestParams struct {
+	AccountID      string
+	IdempotencyKey string
+}
+
+type GetCompanyAccessRequestRow struct {
+	RequestHash []byte
+	ResultType  string
+	ResultID    string
+}
+
+func (q *Queries) GetCompanyAccessRequest(ctx context.Context, arg GetCompanyAccessRequestParams) (GetCompanyAccessRequestRow, error) {
+	row := q.db.QueryRow(ctx, getCompanyAccessRequest, arg.AccountID, arg.IdempotencyKey)
+	var i GetCompanyAccessRequestRow
+	err := row.Scan(&i.RequestHash, &i.ResultType, &i.ResultID)
 	return i, err
 }
 
@@ -431,6 +497,45 @@ func (q *Queries) HideDivision(ctx context.Context, id string) (Division, error)
 	return i, err
 }
 
+const insertAccountCompanies = `-- name: InsertAccountCompanies :exec
+INSERT INTO account_companies (account_id, company_id)
+SELECT $1::text, unnest($2::text[])
+`
+
+type InsertAccountCompaniesParams struct {
+	AccountID  string
+	CompanyIds []string
+}
+
+func (q *Queries) InsertAccountCompanies(ctx context.Context, arg InsertAccountCompaniesParams) error {
+	_, err := q.db.Exec(ctx, insertAccountCompanies, arg.AccountID, arg.CompanyIds)
+	return err
+}
+
+const insertCompanyAccessRequest = `-- name: InsertCompanyAccessRequest :exec
+INSERT INTO settings_requests (account_id, idempotency_key, request_hash, result_type, result_id)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertCompanyAccessRequestParams struct {
+	AccountID      string
+	IdempotencyKey string
+	RequestHash    []byte
+	ResultType     string
+	ResultID       string
+}
+
+func (q *Queries) InsertCompanyAccessRequest(ctx context.Context, arg InsertCompanyAccessRequestParams) error {
+	_, err := q.db.Exec(ctx, insertCompanyAccessRequest,
+		arg.AccountID,
+		arg.IdempotencyKey,
+		arg.RequestHash,
+		arg.ResultType,
+		arg.ResultID,
+	)
+	return err
+}
+
 const insertDivision = `-- name: InsertDivision :one
 INSERT INTO divisions (id, name, slug, parent_id, created_at, updated_at)
 VALUES (gen_random_uuid()::text, $1, $2, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
@@ -502,6 +607,66 @@ func (q *Queries) InsertRole(ctx context.Context, arg InsertRoleParams) (string,
 	return id, err
 }
 
+const listAccountCompanyIds = `-- name: ListAccountCompanyIds :many
+SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id
+`
+
+func (q *Queries) ListAccountCompanyIds(ctx context.Context, accountID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAccountCompanyIds, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var company_id string
+		if err := rows.Scan(&company_id); err != nil {
+			return nil, err
+		}
+		items = append(items, company_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listActiveCompanyOptions = `-- name: ListActiveCompanyOptions :many
+SELECT id, code, legal_name, active FROM companies WHERE active ORDER BY code, id
+`
+
+type ListActiveCompanyOptionsRow struct {
+	ID        string
+	Code      string
+	LegalName string
+	Active    bool
+}
+
+func (q *Queries) ListActiveCompanyOptions(ctx context.Context) ([]ListActiveCompanyOptionsRow, error) {
+	rows, err := q.db.Query(ctx, listActiveCompanyOptions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListActiveCompanyOptionsRow{}
+	for rows.Next() {
+		var i ListActiveCompanyOptionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.LegalName,
+			&i.Active,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveDivisionTreeRows = `-- name: ListActiveDivisionTreeRows :many
 SELECT id, name, slug, parent_id FROM divisions WHERE deleted_at IS NULL ORDER BY name ASC
 `
@@ -557,6 +722,36 @@ func (q *Queries) ListAllDivisionParents(ctx context.Context) ([]ListAllDivision
 	for rows.Next() {
 		var i ListAllDivisionParentsRow
 		if err := rows.Scan(&i.ID, &i.ParentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCompanyActiveByIds = `-- name: ListCompanyActiveByIds :many
+SELECT id, active FROM companies WHERE id = ANY($1::text[])
+`
+
+type ListCompanyActiveByIdsRow struct {
+	ID     string
+	Active bool
+}
+
+// One row per known id, with its active flag. An id with no row is unknown.
+func (q *Queries) ListCompanyActiveByIds(ctx context.Context, ids []string) ([]ListCompanyActiveByIdsRow, error) {
+	rows, err := q.db.Query(ctx, listCompanyActiveByIds, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCompanyActiveByIdsRow{}
+	for rows.Next() {
+		var i ListCompanyActiveByIdsRow
+		if err := rows.Scan(&i.ID, &i.Active); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -764,7 +959,10 @@ const listRbacAccounts = `-- name: ListRbacAccounts :many
 
 SELECT a.id, a.email, u.first_name AS user_first_name, u.last_name AS user_last_name,
        r.id AS role_id, r.slug AS role_slug,
-       d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system
+       d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
+       -- company_access (ADR 0035 §3): the all-companies key, or a system Position, which passes every key check.
+       COALESCE(p.is_system OR r.permissions @> ARRAY['company:access:all']::text[], false)::bool AS company_all,
+       (SELECT count(*)::int FROM account_companies ac WHERE ac.account_id = a.id) AS company_count
 FROM accounts a
 LEFT JOIN users u ON u.account_id = a.id
 JOIN roles r ON r.id = a.role_id
@@ -798,6 +996,8 @@ type ListRbacAccountsRow struct {
 	DivisionName     string
 	PositionName     string
 	PositionIsSystem bool
+	CompanyAll       bool
+	CompanyCount     int32
 }
 
 // Account assignment -----------------------------------------------------------------------------
@@ -827,6 +1027,8 @@ func (q *Queries) ListRbacAccounts(ctx context.Context, arg ListRbacAccountsPara
 			&i.DivisionName,
 			&i.PositionName,
 			&i.PositionIsSystem,
+			&i.CompanyAll,
+			&i.CompanyCount,
 		); err != nil {
 			return nil, err
 		}
@@ -1181,6 +1383,21 @@ SELECT pg_advisory_xact_lock($1::bigint)
 // A transaction-scoped advisory lock. Postgres releases it at commit or rollback.
 func (q *Queries) TakeAdvisoryLock(ctx context.Context, lockKey int64) error {
 	_, err := q.db.Exec(ctx, takeAdvisoryLock, lockKey)
+	return err
+}
+
+const takeCompanyAccessRequestLock = `-- name: TakeCompanyAccessRequestLock :exec
+SELECT pg_advisory_xact_lock($1::int, hashtext($2::text))
+`
+
+type TakeCompanyAccessRequestLockParams struct {
+	Namespace  int32
+	RequestKey string
+}
+
+// Serializes two requests with the same account and idempotency key until the transaction ends (S11).
+func (q *Queries) TakeCompanyAccessRequestLock(ctx context.Context, arg TakeCompanyAccessRequestLockParams) error {
+	_, err := q.db.Exec(ctx, takeCompanyAccessRequestLock, arg.Namespace, arg.RequestKey)
 	return err
 }
 

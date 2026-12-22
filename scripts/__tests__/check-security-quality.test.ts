@@ -416,3 +416,122 @@ test("accepts evidence whose last Status line is PASS after an earlier FAIL (L32
 test("accepts evidence with one Status: PASS line (L323)", async () => {
     expect(await statusErrors(["Status: PASS"])).toEqual([]);
 });
+
+// ADR 0036 decision 8: one named BSEC001 exception for the Settings lookup prefix.
+const SETTINGS_ROUTE = "apps/api/internal/modules/settings/routes.go";
+
+test("a settings lookup registration without RequirePerm passes (ADR 0036 decision 8)", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.lookupCompanies),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\tmux.Handle("GET /api/app/settings/companies", httpx.Chain(httpx.Handler(h.listCompanies),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, middleware.RequirePerm(rbac.MasterDataManage), d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([]);
+});
+
+test("a settings registration outside the lookup prefix still needs RequirePerm", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.lookupCompanies),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\tmux.Handle("GET /api/app/settings/companies", httpx.Chain(httpx.Handler(h.listCompanies),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 4 }),
+    ]);
+});
+
+test("the lookup prefix exception does not extend to a method other than GET", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("POST /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.x),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("a lookup registration must still authenticate and require an active account", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.lookupCompanies), d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});
+
+test("a comment that names Authenticate and RequireActive does not satisfy the lookup exception", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.lookupCompanies),\n' +
+            '\t\t// Authenticate, RequireActive\n' +
+            '\t\td.Validate))\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/units", httpx.Chain(httpx.Handler(h.lookupUnits),\n' +
+            '\t\td.Validate)) // Authenticate, RequireActive\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/zones", httpx.Chain(httpx.Handler(h.lookupZones),\n' +
+            '\t\td.Validate /* Authenticate, RequireActive */))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+        expect.objectContaining({ rule: "BSEC001", line: 5 }),
+        expect.objectContaining({ rule: "BSEC001", line: 7 }),
+    ]);
+});
+
+test("a lookup chain that really authenticates still passes when a comment trails it", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.lookupCompanies),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate)) // no RequirePerm by design\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.MasterDataManage)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([]);
+});
+
+test("the settings route file still needs RequirePerm somewhere when it has lookups only", async () => {
+    const root = await fixture({
+        [SETTINGS_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.lookupCompanies),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [SETTINGS_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 1 }),
+    ]);
+});
+
+test("a lookup prefix in another module still needs RequirePerm", async () => {
+    const root = await fixture({
+        [USER_ROUTE]:
+            'func Register(mux *http.ServeMux, d deps.Deps) {\n' +
+            '\tmux.Handle("GET /api/app/settings/lookups/companies", httpx.Chain(httpx.Handler(h.x),\n' +
+            '\t\td.Guard.Authenticate, d.Guard.RequireActive, d.Validate))\n' +
+            '\n\t_ = middleware.RequirePerm(rbac.UserRead)\n' +
+            '}\n',
+    });
+    expect(scanChangedFiles(root, [USER_ROUTE])).toEqual([
+        expect.objectContaining({ rule: "BSEC001", line: 2 }),
+    ]);
+});

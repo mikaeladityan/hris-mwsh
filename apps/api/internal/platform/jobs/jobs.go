@@ -24,6 +24,10 @@ const (
 	KindActivityLogCleanup = "activity_log_cleanup"
 	// KindRefreshTokenCleanup deletes refresh token rows past retention (BR14, #341).
 	KindRefreshTokenCleanup = "refresh_token_cleanup"
+	// KindSettingsStepEscalation notifies the escalation target of a change step that passed its time limit (BR23).
+	KindSettingsStepEscalation = "settings_step_escalation"
+	// KindSettingsExpireChanges expires the pending changes whose start date began (BR18).
+	KindSettingsExpireChanges = "settings_expire_changes"
 )
 
 // Migrate brings River's own tables up to the current version. cmd/migrate calls it after the

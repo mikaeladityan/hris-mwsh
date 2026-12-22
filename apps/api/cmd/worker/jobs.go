@@ -9,6 +9,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/config"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/deps"
 )
@@ -18,11 +19,17 @@ import (
 func buildJobs(cfg config.Config, pool *pgxpool.Pool, logger *slog.Logger) (*river.Workers, []*river.PeriodicJob, error) {
 	workers := river.NewWorkers()
 
-	authPeriodic, err := auth.RegisterJobs(workers, deps.Deps{Pool: pool, Config: cfg, Logger: logger, Now: time.Now})
+	d := deps.Deps{Pool: pool, Config: cfg, Logger: logger, Now: time.Now}
+	authPeriodic, err := auth.RegisterJobs(workers, d)
+	if err != nil {
+		return nil, nil, err
+	}
+	settingsPeriodic, err := settings.RegisterJobs(workers, d)
 	if err != nil {
 		return nil, nil, err
 	}
 	periodic := append([]*river.PeriodicJob{}, authPeriodic...)
+	periodic = append(periodic, settingsPeriodic...)
 	periodic = append(periodic, activitylog.RegisterJobs(workers, pool, logger)...)
 	return workers, periodic, nil
 }

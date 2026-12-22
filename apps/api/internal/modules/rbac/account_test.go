@@ -84,7 +84,7 @@ func TestAccountListFiltersAndFields(t *testing.T) {
 	// Only non-sensitive fields.
 	raw := items(t, rec)[0]
 	keys := keysOf(raw)
-	if keys != "email,first_name,id,last_name,role" {
+	if keys != "company_access,email,first_name,id,last_name,role" {
 		t.Fatalf("account keys = %s", keys)
 	}
 	if got := keysOf(raw["role"].(map[string]any)); got != "id,is_system,name,slug" {
