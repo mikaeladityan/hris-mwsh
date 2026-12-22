@@ -71,21 +71,47 @@ type keyScan struct {
 	refs      map[string][]string            // package dir -> identifiers in a Parameter's Key field
 
 	selectorRefs []string // names after the dot of pkg.Name in a Parameter's Key field
+
+	// names holds the local names of platform/settings in the file that visit reads. The rule matches the import
+	// path, so `platformsettings.NewKey` counts as much as `settings.NewKey`.
+	names map[string]bool
+}
+
+// settingsImportPath is the import path of the package that defines Key, NewKey, and Parameter.
+const settingsImportPath = "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+
+// settingsNames returns the names under which the file imports platform/settings. A blank or dot import adds none.
+func settingsNames(file *ast.File) map[string]bool {
+	names := map[string]bool{}
+	for _, imp := range file.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil || path != settingsImportPath {
+			continue
+		}
+		switch {
+		case imp.Name == nil:
+			names["settings"] = true
+		case imp.Name.Name != "_" && imp.Name.Name != ".":
+			names[imp.Name.Name] = true
+		}
+	}
+	return names
 }
 
 // visit reads one file. dir is the directory of the file: one directory is one Go package, so a
 // variable name resolves only inside its own directory.
 func (s *keyScan) visit(file *ast.File, dir string) {
+	s.names = settingsNames(file)
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
-			if lit, ok := newKeyCall(n); ok {
+			if lit, ok := s.newKeyCall(n); ok {
 				s.uses = append(s.uses, keyUse{at: s.position(n), literal: lit})
 			}
 		case *ast.ValueSpec:
 			for i, v := range n.Values {
 				if call, ok := v.(*ast.CallExpr); ok && i < len(n.Names) {
-					if lit, isNewKey := newKeyCall(call); isNewKey && lit != "" {
+					if lit, isNewKey := s.newKeyCall(call); isNewKey && lit != "" {
 						if s.variables[dir] == nil {
 							s.variables[dir] = map[string][]string{}
 						}
@@ -94,11 +120,11 @@ func (s *keyScan) visit(file *ast.File, dir string) {
 				}
 			}
 		case *ast.CompositeLit:
-			if isParameterType(n.Type) {
+			if s.isParameterType(n.Type) {
 				s.parameterKeys(n, dir)
 			}
 			// []settings.Parameter{{Key: ...}}: the element literals have no type of their own.
-			if list, ok := n.Type.(*ast.ArrayType); ok && isParameterType(list.Elt) {
+			if list, ok := n.Type.(*ast.ArrayType); ok && s.isParameterType(list.Elt) {
 				for _, elt := range n.Elts {
 					if inner, ok := elt.(*ast.CompositeLit); ok && inner.Type == nil {
 						s.parameterKeys(inner, dir)
@@ -122,7 +148,7 @@ func (s *keyScan) parameterKeys(lit *ast.CompositeLit, dir string) {
 		}
 		switch v := kv.Value.(type) {
 		case *ast.CallExpr:
-			if l, isNewKey := newKeyCall(v); isNewKey && l != "" {
+			if l, isNewKey := s.newKeyCall(v); isNewKey && l != "" {
 				s.declared[l] = true
 			}
 		case *ast.Ident:
@@ -172,14 +198,14 @@ func (s *keyScan) violations() []Violation {
 	return out
 }
 
-// newKeyCall reports whether call is `settings.NewKey(...)`. The literal is the unquoted argument, or
-// "" when the argument is not a string literal.
-func newKeyCall(call *ast.CallExpr) (literal string, ok bool) {
+// newKeyCall reports whether call is `<name>.NewKey(...)`, where name is an import name of platform/settings in
+// the file. The literal is the unquoted argument, or "" when the argument is not a string literal.
+func (s *keyScan) newKeyCall(call *ast.CallExpr) (literal string, ok bool) {
 	sel, isSel := call.Fun.(*ast.SelectorExpr)
 	if !isSel || sel.Sel.Name != "NewKey" {
 		return "", false
 	}
-	if pkg, isIdent := sel.X.(*ast.Ident); !isIdent || pkg.Name != "settings" {
+	if pkg, isIdent := sel.X.(*ast.Ident); !isIdent || !s.names[pkg.Name] {
 		return "", false
 	}
 	if len(call.Args) != 1 {
@@ -196,12 +222,12 @@ func newKeyCall(call *ast.CallExpr) (literal string, ok bool) {
 	return value, true
 }
 
-// isParameterType reports whether the type expression is `settings.Parameter`.
-func isParameterType(t ast.Expr) bool {
+// isParameterType reports whether the type expression is `<name>.Parameter` for an import name of platform/settings.
+func (s *keyScan) isParameterType(t ast.Expr) bool {
 	sel, ok := t.(*ast.SelectorExpr)
 	if !ok || sel.Sel.Name != "Parameter" {
 		return false
 	}
 	pkg, ok := sel.X.(*ast.Ident)
-	return ok && pkg.Name == "settings"
+	return ok && s.names[pkg.Name]
 }

@@ -15,15 +15,26 @@ import (
 // Insert writes one unread notification for each distinct account id (BR25). An empty list writes
 // nothing. An empty link is stored as no link. An unknown account id fails the call.
 func Insert(ctx context.Context, db store.DBTX, accountIDs []string, title, message, link string) error {
+	_, err := insertRows(ctx, db, accountIDs, title, message, link)
+	return err
+}
+
+// insertRows is Insert that also returns the ids of the new rows, in no fixed order.
+func insertRows(ctx context.Context, db store.DBTX, accountIDs []string, title, message, link string) ([]string, error) {
 	if len(accountIDs) == 0 {
-		return nil
+		return nil, nil
 	}
 	params := store.InsertNotificationParams{AccountIds: accountIDs, Title: title, Message: message}
 	if link != "" {
 		params.Link = pgtype.Text{String: link, Valid: true}
 	}
-	if err := store.New(db).InsertNotification(ctx, params); err != nil {
-		return fmt.Errorf("notify: insert: %w", err)
+	rows, err := store.New(db).InsertNotification(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("notify: insert: %w", err)
 	}
-	return nil
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	return ids, nil
 }

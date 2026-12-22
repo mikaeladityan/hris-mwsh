@@ -18,9 +18,10 @@ import (
 // answers with a value from code. The caller decides what a missing value means.
 var ErrNoValue = errors.New("settings: no value")
 
-// Subject names the scope rows that one read is for. An empty field skips its level. The employee
-// level joins when the Employee record module adds the employee scope column.
+// Subject names the scope rows that one read is for. An empty field skips its level. SubjectOf fills
+// the fields from the effective assignment of an employee (BR26).
 type Subject struct {
+	EmployeeID     string
 	CompanyID      string
 	LocationID     string
 	DivisionID     string
@@ -191,6 +192,7 @@ func scopeKeys(s Subject, divisions map[string]division) []string {
 			keys = append(keys, string(level)+":"+id)
 		}
 	}
+	add(LevelEmployee, s.EmployeeID)
 	add(LevelEmployeeType, s.EmployeeTypeID)
 	add(LevelPosition, s.PositionID)
 	seen := map[string]bool{}

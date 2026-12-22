@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const accountBelongsToEmployee = `-- name: AccountBelongsToEmployee :one
+SELECT EXISTS (SELECT 1 FROM employees WHERE account_id = $1::text)
+`
+
+// BR13: an account that an employee owns is managed from the employee, not from the User menu.
+func (q *Queries) AccountBelongsToEmployee(ctx context.Context, accountID string) (bool, error) {
+	row := q.db.QueryRow(ctx, accountBelongsToEmployee, accountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const countUsers = `-- name: CountUsers :one
 SELECT count(*)::int
 FROM accounts a
@@ -56,19 +68,6 @@ func (q *Queries) DeleteGrantRows(ctx context.Context, accountID string) error {
 	return err
 }
 
-const deleteSuspendedAccount = `-- name: DeleteSuspendedAccount :execrows
-DELETE FROM accounts WHERE id = $1::text AND status = 'SUSPENDED'
-`
-
-// The status is checked again in the statement: a parallel unsuspend must not purge an active account (TOCTOU).
-func (q *Queries) DeleteSuspendedAccount(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteSuspendedAccount, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const getAccountAccess = `-- name: GetAccountAccess :one
 
 SELECT a.id, a.status, r.slug AS role_slug, r.permissions, p.is_system AS position_is_system
@@ -102,45 +101,18 @@ func (q *Queries) GetAccountAccess(ctx context.Context, id string) (GetAccountAc
 	return i, err
 }
 
-const getRoleForAssignment = `-- name: GetRoleForAssignment :one
-SELECT r.id, r.slug, r.permissions, d.deleted_at AS division_deleted_at, p.is_system AS position_is_system
-FROM roles r
-JOIN divisions d ON d.id = r.division_id
-JOIN positions p ON p.id = r.position_id
-WHERE r.id = $1::text
-`
-
-type GetRoleForAssignmentRow struct {
-	ID                string
-	Slug              string
-	Permissions       []string
-	DivisionDeletedAt pgtype.Timestamp
-	PositionIsSystem  bool
-}
-
-func (q *Queries) GetRoleForAssignment(ctx context.Context, id string) (GetRoleForAssignmentRow, error) {
-	row := q.db.QueryRow(ctx, getRoleForAssignment, id)
-	var i GetRoleForAssignmentRow
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Permissions,
-		&i.DivisionDeletedAt,
-		&i.PositionIsSystem,
-	)
-	return i, err
-}
-
 const getUser = `-- name: GetUser :one
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       e.id AS employee_id, e.employee_number
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id = $1::text
 `
 
@@ -160,6 +132,8 @@ type GetUserRow struct {
 	Photo            pgtype.Text
 	Phone            pgtype.Text
 	Whatsapp         pgtype.Text
+	EmployeeID       pgtype.Text
+	EmployeeNumber   pgtype.Text
 }
 
 // Same columns, in the same order, as ListUsers: the service converts one row type to the other.
@@ -182,30 +156,10 @@ func (q *Queries) GetUser(ctx context.Context, id string) (GetUserRow, error) {
 		&i.Photo,
 		&i.Phone,
 		&i.Whatsapp,
+		&i.EmployeeID,
+		&i.EmployeeNumber,
 	)
 	return i, err
-}
-
-const insertAccount = `-- name: InsertAccount :one
-
-INSERT INTO accounts (id, email, password, status, role_id, created_at, updated_at)
-VALUES (gen_random_uuid()::text, $1, $2, 'ACTIVE', $3,
-        (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
-RETURNING id
-`
-
-type InsertAccountParams struct {
-	Email    string
-	Password string
-	RoleID   string
-}
-
-// ── writes ────────────────────────────────────────────────────────────────────
-func (q *Queries) InsertAccount(ctx context.Context, arg InsertAccountParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertAccount, arg.Email, arg.Password, arg.RoleID)
-	var id string
-	err := row.Scan(&id)
-	return id, err
 }
 
 const insertGrantRows = `-- name: InsertGrantRows :exec
@@ -226,6 +180,7 @@ func (q *Queries) InsertGrantRows(ctx context.Context, arg InsertGrantRowsParams
 }
 
 const insertUserProfile = `-- name: InsertUserProfile :exec
+
 INSERT INTO users (id, account_id, first_name, last_name, created_at, updated_at)
 VALUES (gen_random_uuid()::text, $1, $2, $3,
         (now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))
@@ -237,6 +192,7 @@ type InsertUserProfileParams struct {
 	LastName  pgtype.Text
 }
 
+// ── writes ────────────────────────────────────────────────────────────────────
 func (q *Queries) InsertUserProfile(ctx context.Context, arg InsertUserProfileParams) error {
 	_, err := q.db.Exec(ctx, insertUserProfile, arg.AccountID, arg.FirstName, arg.LastName)
 	return err
@@ -407,12 +363,14 @@ const listUsers = `-- name: ListUsers :many
 SELECT a.id, a.email, a.status, a.created_at, a.updated_at,
        r.id AS role_id, r.slug AS role_slug,
        d.name AS division_name, p.name AS position_name, p.is_system AS position_is_system,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       e.id AS employee_id, e.employee_number
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN divisions d ON d.id = r.division_id
 JOIN positions p ON p.id = r.position_id
 LEFT JOIN users u ON u.account_id = a.id
+LEFT JOIN employees e ON e.account_id = a.id
 WHERE a.id <> $1::text
   AND r.slug <> 'developer'
   AND ($2::"STATUS" IS NULL OR a.status = $2::"STATUS")
@@ -452,13 +410,16 @@ type ListUsersRow struct {
 	Photo            pgtype.Text
 	Phone            pgtype.Text
 	Whatsapp         pgtype.Text
+	EmployeeID       pgtype.Text
+	EmployeeNumber   pgtype.Text
 }
 
 // Timestamps: `created_at` and `updated_at` are `timestamp` columns that hold the UTC wall clock
 // (Prisma wrote them from JS dates), so a write uses (now() AT TIME ZONE 'UTC').
 // ── list and read ─────────────────────────────────────────────────────────────
 // One page of the user list. The actor and the developer Role are left out. `search` is a LIKE pattern
-// that the caller escaped; NULL means no filter.
+// that the caller escaped; NULL means no filter. The employee columns are NULL for an account with no employee
+// (employees.account_id is unique, so the join adds no row).
 func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error) {
 	rows, err := q.db.Query(ctx, listUsers,
 		arg.ActorID,
@@ -491,6 +452,8 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 			&i.Photo,
 			&i.Phone,
 			&i.Whatsapp,
+			&i.EmployeeID,
+			&i.EmployeeNumber,
 		); err != nil {
 			return nil, err
 		}
@@ -500,28 +463,6 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockAccountRow = `-- name: LockAccountRow :one
-SELECT id FROM accounts WHERE id = $1::text FOR UPDATE
-`
-
-func (q *Queries) LockAccountRow(ctx context.Context, id string) (string, error) {
-	row := q.db.QueryRow(ctx, lockAccountRow, id)
-	var id_2 string
-	err := row.Scan(&id_2)
-	return id_2, err
-}
-
-const lockAccountSessions = `-- name: LockAccountSessions :exec
-SELECT pg_advisory_xact_lock(7302001::int, hashtext($1::text))
-`
-
-// D14: one lock per account for everything that creates or revokes its refresh tokens. Take it FIRST in a
-// transaction, before RBAC_GRANT and before any row write (a reverse order deadlocked with refresh, 40P01).
-func (q *Queries) LockAccountSessions(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, lockAccountSessions, accountID)
-	return err
 }
 
 const lockDivisionsShared = `-- name: LockDivisionsShared :many
@@ -612,29 +553,6 @@ func (q *Queries) ReadActorAccess(ctx context.Context, id string) (ReadActorAcce
 	return i, err
 }
 
-const revokeRefreshTokens = `-- name: RevokeRefreshTokens :exec
-UPDATE refresh_tokens SET revoked_at = (now() AT TIME ZONE 'UTC') WHERE account_id = $1::text AND revoked_at IS NULL
-`
-
-func (q *Queries) RevokeRefreshTokens(ctx context.Context, accountID string) error {
-	_, err := q.db.Exec(ctx, revokeRefreshTokens, accountID)
-	return err
-}
-
-const stampAccountRevocation = `-- name: StampAccountRevocation :execrows
-UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_timestamp()) WHERE id = $1::text
-`
-
-// BR3: the revocation time comes from the Postgres clock, and the trigger keeps it from going down. Call it in the
-// transaction that holds the account lock, after the write of that transaction (L168).
-func (q *Queries) StampAccountRevocation(ctx context.Context, id string) (int64, error) {
-	result, err := q.db.Exec(ctx, stampAccountRevocation, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const touchAccount = `-- name: TouchAccount :execrows
 UPDATE accounts SET updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $1::text
 `
@@ -675,23 +593,6 @@ type UpdateAccountRoleParams struct {
 
 func (q *Queries) UpdateAccountRole(ctx context.Context, arg UpdateAccountRoleParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateAccountRole, arg.RoleID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const updateAccountStatus = `-- name: UpdateAccountStatus :execrows
-UPDATE accounts SET status = $1::"STATUS", updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $2::text
-`
-
-type UpdateAccountStatusParams struct {
-	Status STATUS
-	ID     string
-}
-
-func (q *Queries) UpdateAccountStatus(ctx context.Context, arg UpdateAccountStatusParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateAccountStatus, arg.Status, arg.ID)
 	if err != nil {
 		return 0, err
 	}

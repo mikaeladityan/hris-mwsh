@@ -35,10 +35,17 @@ export const loginFn = createServerFn({ method: "POST" })
   .validator(RequestLoginSchema)
   .handler(({ data }) => signIn(authSessionDeps(), data));
 
+/** `push_endpoint_hash` is optional. A value of another type is dropped here; `signOut` checks the shape of a string. */
+const logoutInput = (data: unknown): { push_endpoint_hash?: string } => {
+  const hash = typeof data === "object" && data !== null && "push_endpoint_hash" in data ? data.push_endpoint_hash : undefined;
+  return typeof hash === "string" ? { push_endpoint_hash: hash } : {};
+};
+
 export const logoutFn = createServerFn({ method: "POST" })
   .middleware([noStore])
-  .handler(async () => {
-    await signOut(authSessionDeps());
+  .validator(logoutInput)
+  .handler(async ({ data }) => {
+    await signOut(authSessionDeps(), { pushEndpointHash: data.push_endpoint_hash });
     return { ok: true as const };
   });
 

@@ -104,11 +104,10 @@ func boundToCompany(level store.SettingsScopeLevel) bool {
 	return false
 }
 
-// checkLevel refuses a level that the entry does not allow, the `employee` level that no version can
-// use yet, and a scope id that does not fit the level (BR4).
+// checkLevel refuses a level that the entry does not allow and a scope id that does not fit the level (BR4).
 func checkLevel(p store.GetParameterRow, level string, scopeID *string) (store.SettingsScopeLevel, error) {
 	l := store.SettingsScopeLevel(level)
-	if !slices.Contains(p.ScopeLevels, level) || l == store.SettingsScopeLevelEmployee {
+	if !slices.Contains(p.ScopeLevels, level) {
 		return "", invalid("invalid_value", "Tingkat cakupan tidak diizinkan untuk parameter ini", "scope_level")
 	}
 	switch {
@@ -152,6 +151,9 @@ func (s *Service) resolveTarget(ctx context.Context, q *store.Queries, scope com
 		if err == nil && !item.Active {
 			return scopeTarget{}, invalid("invalid_value", "Tipe karyawan tidak aktif", "scope_id")
 		}
+	case store.SettingsScopeLevelEmployee:
+		// An employee is bound to its company: one outside the access list of the actor is not found (BR26).
+		_, err = q.GetEmployeeTarget(ctx, store.GetEmployeeTargetParams{ID: id, ScopeAll: scope.all, CompanyIds: scope.ids})
 	default:
 		return scopeTarget{}, invalid("invalid_value", "Tingkat cakupan tidak dikenal", "scope_level")
 	}
@@ -164,7 +166,7 @@ func (s *Service) resolveTarget(ctx context.Context, q *store.Queries, scope com
 	return scopeTarget{level: level, id: id}, nil
 }
 
-func (t scopeTarget) params() (company, location, division, position, employeeType pgtype.Text) {
+func (t scopeTarget) params() (company, location, division, position, employeeType, employee pgtype.Text) {
 	id := text(t.id)
 	switch t.level {
 	case store.SettingsScopeLevelCompany:
@@ -177,8 +179,10 @@ func (t scopeTarget) params() (company, location, division, position, employeeTy
 		position = id
 	case store.SettingsScopeLevelEmployeeType:
 		employeeType = id
+	case store.SettingsScopeLevelEmployee:
+		employee = id
 	}
-	return company, location, division, position, employeeType
+	return company, location, division, position, employeeType, employee
 }
 
 // validateValue checks the value against the JSON Schema of the entry (BR3, AB6). The value comes from
@@ -428,10 +432,10 @@ func (s *Service) insertVersion(ctx context.Context, q *store.Queries, key strin
 	}); err != nil && !isNoRows(err) {
 		return "", mapVersionWrite(fmt.Errorf("close open version: %w", err))
 	}
-	company, location, division, position, employeeType := target.params()
+	company, location, division, position, employeeType, employee := target.params()
 	id, err := q.InsertParameterVersion(ctx, store.InsertParameterVersionParams{
 		ParameterKey: key, ScopeLevel: target.level, CompanyID: company, LocationID: location, DivisionID: division,
-		PositionID: position, EmployeeTypeID: employeeType, Value: value, EffectiveFrom: dateArg(from),
+		PositionID: position, EmployeeTypeID: employeeType, EmployeeID: employee, Value: value, EffectiveFrom: dateArg(from),
 	})
 	if err != nil {
 		return "", mapVersionWrite(fmt.Errorf("insert version: %w", err))

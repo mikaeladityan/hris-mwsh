@@ -25,6 +25,13 @@ describe("Content-Security-Policy (T21 finding 2, X6, BR16)", () => {
     expect(directive(csp, "connect-src")).toBe("'self'");
   });
 
+  it("sets an explicit worker-src 'self' for the Web Push service worker, in production and in development (BR47, N8)", () => {
+    expect(directive(csp, "worker-src")).toBe("'self'");
+    expect(directive(buildCsp({ nonce: "N", production: false }), "worker-src")).toBe("'self'");
+    // No blob: or wildcard: only the same-origin file `/sw.js` may run as a worker.
+    expect(csp).not.toMatch(/worker-src[^;]*(blob:|\*|https?:)/);
+  });
+
   it("keeps unsafe-inline for styles only (Radix inline styles)", () => {
     expect(directive(csp, "style-src")).toBe("'self' 'unsafe-inline'");
   });

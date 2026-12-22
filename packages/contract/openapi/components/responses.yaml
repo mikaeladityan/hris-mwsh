@@ -10,7 +10,9 @@ Unauthorized:
 Forbidden:
   description: >-
     The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the
-    request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`).
+    request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`). Every `/api/app` route also
+    answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the
+    routes of the allowlist (employee BR23).
   content:
     application/json:
       schema:

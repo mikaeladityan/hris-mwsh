@@ -109,15 +109,20 @@ func (q *Queries) FindActAsTarget(ctx context.Context, arg FindActAsTargetParams
 }
 
 const getAccountStatus = `-- name: GetAccountStatus :one
-SELECT status FROM accounts WHERE id = $1
+SELECT status, must_change_password FROM accounts WHERE id = $1
 `
 
+type GetAccountStatusRow struct {
+	Status             STATUS
+	MustChangePassword bool
+}
+
 // requireActive for a user who is not the token account (act-as: the target).
-func (q *Queries) GetAccountStatus(ctx context.Context, id string) (STATUS, error) {
+func (q *Queries) GetAccountStatus(ctx context.Context, id string) (GetAccountStatusRow, error) {
 	row := q.db.QueryRow(ctx, getAccountStatus, id)
-	var status STATUS
-	err := row.Scan(&status)
-	return status, err
+	var i GetAccountStatusRow
+	err := row.Scan(&i.Status, &i.MustChangePassword)
+	return i, err
 }
 
 const insertActivity = `-- name: InsertActivity :exec
@@ -137,10 +142,11 @@ func (q *Queries) InsertActivity(ctx context.Context, arg InsertActivityParams) 
 	return err
 }
 
-const insertNotification = `-- name: InsertNotification :exec
+const insertNotification = `-- name: InsertNotification :many
 INSERT INTO notifications (id, slug, account_id, title, message, link)
 SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, $1::text, $2::text, $3::text
 FROM (SELECT DISTINCT unnest($4::text[]) AS account_id) AS a
+RETURNING id, account_id
 `
 
 type InsertNotificationParams struct {
@@ -150,16 +156,37 @@ type InsertNotificationParams struct {
 	AccountIds []string
 }
 
+type InsertNotificationRow struct {
+	ID        string
+	AccountID string
+}
+
 // BR25: one unread notification for each distinct account id (platform/notify). It runs in the caller's
-// transaction. The id and the slug are random; an unknown account fails on the foreign key.
-func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) error {
-	_, err := q.db.Exec(ctx, insertNotification,
+// transaction. The id and the slug are random; an unknown account fails on the foreign key. The ids
+// go to the push fan-out job (BR34).
+func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotificationParams) ([]InsertNotificationRow, error) {
+	rows, err := q.db.Query(ctx, insertNotification,
 		arg.Title,
 		arg.Message,
 		arg.Link,
 		arg.AccountIds,
 	)
-	return err
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InsertNotificationRow{}
+	for rows.Next() {
+		var i InsertNotificationRow
+		if err := rows.Scan(&i.ID, &i.AccountID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertSeedTemplateVersion = `-- name: InsertSeedTemplateVersion :exec
@@ -543,7 +570,8 @@ SELECT a.status,
              AND r.account_id = a.id
              AND r.revoked_at IS NULL
              AND r.expires_at > (now() AT TIME ZONE 'UTC')
-       ))::boolean AS family_live
+       ))::boolean AS family_live,
+       a.must_change_password
 FROM accounts a
 WHERE a.id = $3
 `
@@ -555,9 +583,10 @@ type ReadAuthStateParams struct {
 }
 
 type ReadAuthStateRow struct {
-	Status     STATUS
-	Revoked    bool
-	FamilyLive bool
+	Status             STATUS
+	Revoked            bool
+	FamilyLive         bool
+	MustChangePassword bool
 }
 
 // BR4, BR4a, BR5 of ADR 0010: one statement answers whether an access token may pass. Postgres is the
@@ -569,7 +598,12 @@ type ReadAuthStateRow struct {
 func (q *Queries) ReadAuthState(ctx context.Context, arg ReadAuthStateParams) (ReadAuthStateRow, error) {
 	row := q.db.QueryRow(ctx, readAuthState, arg.IssuedAt, arg.FamilyID, arg.AccountID)
 	var i ReadAuthStateRow
-	err := row.Scan(&i.Status, &i.Revoked, &i.FamilyLive)
+	err := row.Scan(
+		&i.Status,
+		&i.Revoked,
+		&i.FamilyLive,
+		&i.MustChangePassword,
+	)
 	return i, err
 }
 

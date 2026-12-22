@@ -248,6 +248,8 @@ are `golangci-lint` (`apps/api/.golangci.yml`, depguard), the archtest rules in
 - Two or more writes in one function use `db.InTx`. A service takes `store.DBTX`. No query in a
   loop over rows (N+1). No check-then-act race: map a unique violation or use an atomic `UPDATE` (D03).
 - SQL lives only in `queries.sql`. No string-built SQL.
+- Each advisory lock has its own namespace from the registry in
+  `.agents/skills/backend-database/references/queries.md` → Lock namespace registry. The code comment only points there.
 - Handlers are thin. Every mutating handler writes the activity log (`activity.Writer`, S02).
   Use `httpx.WriteSuccess` and `*httpx.AppError`.
 - Every route chains Authenticate → RequireActive → RequirePerm → Validate (S01). Exception: a

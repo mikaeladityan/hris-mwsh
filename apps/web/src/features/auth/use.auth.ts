@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useNavigate } from "@tanstack/react-router";
 import type { ApiClientError } from "@/lib/api-error";
+import { dropPushSubscription } from "@/features/me/notification/push-browser";
 import * as authService from "./auth.service";
 import { authQueries, AUTH_ME_KEY } from "./auth.queries";
 import { postAuthSignal, removePersonalCaches } from "./auth.cross-tab";
@@ -60,8 +61,10 @@ export const useActionAuth = () => {
     // its own state in every case: a copied cookie has no session left after the server step (BR8).
     mutationFn: async () => {
       try {
+        // The browser drops its push subscription first (BR40). A failure of this step never blocks the logout.
+        const pushEndpointHash = await dropPushSubscription().catch(() => undefined);
         // A logout during act-as also ends the act-as session: the BFF holds its token and ends it before the logout.
-        return await authService.logout();
+        return await authService.logout(pushEndpointHash);
       } finally {
         clearSession();
         qc.removeQueries({ queryKey: [AUTH_ME_KEY] });

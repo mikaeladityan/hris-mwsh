@@ -11,7 +11,8 @@ SELECT u.id AS user_id,
        r.slug AS role_slug,
        d.name AS division_name, d.slug AS division_slug,
        p.name AS position_name, p.slug AS position_slug,
-       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp
+       u.first_name, u.last_name, u.photo, u.phone, u.whatsapp,
+       a.must_change_password
 FROM users u
 JOIN accounts a ON a.id = u.account_id
 JOIN roles r ON r.id = a.role_id
@@ -45,11 +46,13 @@ WHERE id = sqlc.arg(id);
 SELECT pg_advisory_xact_lock(7302001, hashtext(sqlc.arg(account_id)::text));
 
 -- name: GetAccountPassword :one
-SELECT password FROM accounts WHERE id = $1;
+-- The hash and the flag "must change password" (employee BR23), read under the account session lock.
+SELECT password, must_change_password FROM accounts WHERE id = $1;
 
 -- name: SetAccountPassword :exec
+-- A new password always clears the flag: the account chose it, so it is no longer the default (BR23).
 UPDATE accounts
-SET password = sqlc.arg(password), updated_at = (now() AT TIME ZONE 'UTC')
+SET password = sqlc.arg(password), must_change_password = false, updated_at = (now() AT TIME ZONE 'UTC')
 WHERE id = sqlc.arg(id);
 
 -- name: RevokeAccountRefreshTokens :exec
@@ -207,3 +210,71 @@ WHERE a.status = 'ACTIVE'
        OR u.first_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
        OR u.last_name ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\'
        OR a.email ILIKE '%' || sqlc.narg(search)::text || '%' ESCAPE '\');
+
+-- ---------------------------------------------------------------- Web Push subscriptions
+
+-- name: LockPushDevices :exec
+-- BR39, D14: the device cap is a count, so two registrations of one account take turns. Namespace 7302002 is
+-- new (7302001 is the account session lock); it never meets another key. Take it first in the transaction.
+SELECT pg_advisory_xact_lock(7302002, hashtext(sqlc.arg(account_id)::text));
+
+-- name: CountPushSubscriptionsExcept :one
+-- BR39: the devices of the account other than the endpoint that is being registered.
+SELECT count(*)::bigint FROM push_subscriptions
+WHERE account_id = sqlc.arg(account_id) AND endpoint_hash <> sqlc.arg(endpoint_hash);
+
+-- name: UpsertPushSubscription :one
+-- BR36, BR38: one row for each endpoint. A conflict on endpoint_hash moves the row to the caller and replaces
+-- the keys (S11 by natural key). `previous_account_id` is the owner before the statement: empty for a new
+-- endpoint, so the service writes the activity row only when the owner is new. The result has no endpoint and no key.
+WITH previous AS (
+    SELECT account_id FROM push_subscriptions WHERE endpoint_hash = sqlc.arg(endpoint_hash)
+)
+INSERT INTO push_subscriptions (account_id, endpoint, endpoint_hash, p256dh, auth, vapid_key_id, updated_at)
+VALUES (sqlc.arg(account_id), sqlc.arg(endpoint), sqlc.arg(endpoint_hash), sqlc.arg(p256dh), sqlc.arg(auth), sqlc.arg(vapid_key_id), now())
+ON CONFLICT (endpoint_hash) DO UPDATE SET
+    account_id = EXCLUDED.account_id,
+    p256dh = EXCLUDED.p256dh,
+    auth = EXCLUDED.auth,
+    vapid_key_id = EXCLUDED.vapid_key_id,
+    updated_at = now()
+RETURNING endpoint_hash, created_at, COALESCE((SELECT p.account_id FROM previous p), '')::text AS previous_account_id;
+
+-- name: GetPushSubscriptionByHash :one
+-- S05, BR48: an own row only. The columns are the summary; the endpoint and the keys never leave the table.
+SELECT endpoint_hash, created_at FROM push_subscriptions
+WHERE endpoint_hash = sqlc.arg(endpoint_hash) AND account_id = sqlc.arg(account_id);
+
+-- name: DeletePushSubscriptionByHash :execrows
+-- BR45: the same predicate as the status. Zero rows is a 404 (unknown hash or another account's row).
+DELETE FROM push_subscriptions WHERE endpoint_hash = sqlc.arg(endpoint_hash) AND account_id = sqlc.arg(account_id);
+
+-- name: ListPushTargets :many
+-- BR34: one row for each subscription of the account of each notification, in one statement (no N+1). The
+-- fan-out job turns each row into one send job. The join on account_id is the owner rule of BR38.
+SELECT n.id AS notification_id, s.id AS subscription_id
+FROM notifications n
+JOIN push_subscriptions s ON s.account_id = n.account_id
+WHERE n.id = ANY(sqlc.arg(notification_ids)::text[])
+ORDER BY n.id, s.id
+LIMIT sqlc.arg(max_rows)::bigint;
+
+-- name: GetPushSendRow :one
+-- BR38, AC74: the send job reads the notification and the subscription in one statement and joins them on
+-- the owner. No row means the subscription moved to another account or is gone. age_seconds is the age of the
+-- notification by the clock of the database, so the deadline does not depend on the clock of the worker.
+SELECT n.title, n.message, n.link,
+       s.endpoint, s.p256dh, s.auth, s.vapid_key_id,
+       EXTRACT(EPOCH FROM (localtimestamp - n.created_at))::float8 AS age_seconds
+FROM notifications n
+JOIN push_subscriptions s ON s.account_id = n.account_id
+WHERE n.id = sqlc.arg(notification_id) AND s.id = sqlc.arg(subscription_id);
+
+-- name: DeletePushSubscriptionByID :execrows
+-- BR41: the push service said the endpoint is gone (404, 410), or the address check refused its host.
+DELETE FROM push_subscriptions WHERE id = sqlc.arg(id);
+
+-- name: DeleteStalePushSubscription :execrows
+-- AC65: delete a row whose key is not the configured one. The key id is part of the predicate, so a row that
+-- the browser registered again with the new key between the read and this delete stays.
+DELETE FROM push_subscriptions WHERE id = sqlc.arg(id) AND vapid_key_id = sqlc.arg(vapid_key_id);

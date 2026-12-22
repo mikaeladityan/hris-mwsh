@@ -1,6 +1,11 @@
 package config_test
 
 import (
+	"bytes"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -11,11 +16,101 @@ const goodKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde
 
 const goodBFFSecret = "bff-secret-of-at-least-32-characters!"
 
+// goodDefaultPassword passes the whole password policy of the change-password route (BR11).
+const goodDefaultPassword = "Default-Pass-2026!"
+
+const defaultPasswordVar = "NEW_ACCOUNT_DEFAULT_PASSWORD"
+
 func setRequired(t *testing.T) {
 	t.Helper()
 	t.Setenv("DATABASE_URL", "postgresql://u@localhost:5432/db")
 	t.Setenv("PASETO_LOCAL_KEY", goodKey)
 	t.Setenv("BFF_SECRET", goodBFFSecret)
+	t.Setenv(defaultPasswordVar, goodDefaultPassword)
+}
+
+// E-AC18 (BR11): the API refuses to start when the default password of new accounts is empty, too short, too
+// long, or breaks any other rule of the password policy. The refusal names the variable and never holds the value.
+func TestE_AC18_LoadAPIRefusesAnInvalidDefaultPassword(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+	}{
+		{"empty", ""},
+		{"fewer than 8 characters", "Aa1!xyz"},
+		{"more than 128 characters", "Aa1!" + strings.Repeat("x", 125)},
+		{"no upper case letter", "default-pass-2026!"},
+		{"no lower case letter", "DEFAULT-PASS-2026!"},
+		{"no digit", "Default-Pass-Year!"},
+		{"no special character", "DefaultPass2026"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv(defaultPasswordVar, tc.value)
+			_, err := config.LoadAPI()
+			if err == nil || !strings.Contains(err.Error(), defaultPasswordVar) {
+				t.Fatalf("err = %v, want a refusal that names %s", err, defaultPasswordVar)
+			}
+			if tc.value != "" && strings.Contains(err.Error(), tc.value) {
+				t.Fatalf("the refusal holds the value: %v", err)
+			}
+		})
+	}
+}
+
+// E-AC18: a value that passes the policy loads and reaches the config.
+func TestE_AC18_LoadAPIAcceptsAValidDefaultPassword(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.LoadAPI()
+	if err != nil || cfg.NewAccountDefaultPassword != goodDefaultPassword {
+		t.Fatalf("cfg = %q, err = %v", cfg.NewAccountDefaultPassword, err)
+	}
+}
+
+// The worker and the migrator create no account, so they start without the variable. A value that is set
+// must still pass the policy: a bad value never loads quietly.
+func TestE_AC18_LoadNeedsNoDefaultPasswordButChecksOneThatIsSet(t *testing.T) {
+	setRequired(t)
+	t.Setenv(defaultPasswordVar, "")
+	if _, err := config.Load(); err != nil {
+		t.Fatalf("empty value: %v", err)
+	}
+	t.Setenv(defaultPasswordVar, "weak")
+	if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), defaultPasswordVar) {
+		t.Fatalf("weak value: err = %v, want a refusal that names %s", err, defaultPasswordVar)
+	}
+}
+
+// BR11, S25: the value never appears in a log line or a refusal. The config prints only its safe form, and a
+// refused value is not echoed (log capture).
+func TestE_AC18_TheDefaultPasswordNeverReachesALog(t *testing.T) {
+	setRequired(t)
+	cfg, err := config.LoadAPI()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	log.Info("config loaded", "config", cfg)
+	log.Info("config as text", "text", cfg.String())
+	log.Info("config as value", "value", cfg)
+	if buf.Len() == 0 {
+		t.Fatal("the log capture is empty")
+	}
+	if strings.Contains(buf.String(), goodDefaultPassword) || strings.Contains(cfg.String(), goodDefaultPassword) {
+		t.Fatalf("the default password reached a log line: %s", buf.String())
+	}
+
+	const refused = "refused-Value-1!x"
+	t.Setenv(defaultPasswordVar, strings.ToLower(refused)) // no upper case: refused
+	_, err = config.LoadAPI()
+	if err == nil {
+		t.Fatal("a value without an upper case letter loaded")
+	}
+	buf.Reset()
+	log.Error("config refused", "error", err)
+	if strings.Contains(buf.String(), strings.ToLower(refused)) {
+		t.Fatalf("the refusal logged the value: %s", buf.String())
+	}
 }
 
 // BR3: the API refuses to start without the BFF secret, and a short secret is refused.
@@ -230,5 +325,129 @@ func TestAllowedOriginsFallsBackWhenEmpty(t *testing.T) {
 	}
 	if len(cfg.AllowedOrigins()) != 2 {
 		t.Fatalf("origins = %v, want the two defaults", cfg.AllowedOrigins())
+	}
+}
+
+// vapidPair returns a base64url P-256 key pair, public key first, as the VAPID variables hold it.
+func vapidPair(t *testing.T) (publicKey, privateKey string) {
+	t.Helper()
+	key, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(key.PublicKey().Bytes()), base64.RawURLEncoding.EncodeToString(key.Bytes())
+}
+
+func setVAPID(t *testing.T, publicKey, privateKey, subject string) {
+	t.Helper()
+	t.Setenv("VAPID_PUBLIC_KEY", publicKey)
+	t.Setenv("VAPID_PRIVATE_KEY", privateKey)
+	t.Setenv("VAPID_SUBJECT", subject)
+}
+
+// BR42, AC47: all three VAPID variables empty is valid; push is off.
+func TestLoadAcceptsEmptyVAPIDVariables(t *testing.T) {
+	setRequired(t)
+	setVAPID(t, "", "", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.VAPIDPublicKey != "" || cfg.VAPIDPrivateKey != "" || cfg.VAPIDSubject != "" {
+		t.Fatalf("VAPID = %q %q %q, want all empty", cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
+	}
+}
+
+// BR42: a complete pair and a subject load, with both subject forms of RFC 8292 §2.1.
+func TestLoadAcceptsAValidVAPIDSetting(t *testing.T) {
+	pub, priv := vapidPair(t)
+	for _, subject := range []string{"mailto:ops@example.com", "https://hris.example.com/contact"} {
+		setRequired(t)
+		setVAPID(t, pub, priv, subject)
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatalf("subject %q: %v", subject, err)
+		}
+		if cfg.VAPIDPublicKey != pub || cfg.VAPIDPrivateKey != priv || cfg.VAPIDSubject != subject {
+			t.Fatalf("subject %q: VAPID settings not kept", subject)
+		}
+	}
+}
+
+// BR42, AC47: some variables set and some empty stops the process.
+func TestLoadRefusesAPartialVAPIDSetting(t *testing.T) {
+	pub, priv := vapidPair(t)
+	cases := map[string][3]string{
+		"only public key":     {pub, "", ""},
+		"only private key":    {"", priv, ""},
+		"only subject":        {"", "", "mailto:ops@example.com"},
+		"keys, no subject":    {pub, priv, ""},
+		"subject, no private": {pub, "", "mailto:ops@example.com"},
+	}
+	for name, v := range cases {
+		setRequired(t)
+		setVAPID(t, v[0], v[1], v[2])
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "VAPID") {
+			t.Fatalf("%s: err = %v, want a refusal that names VAPID", name, err)
+		}
+	}
+}
+
+// BR42: a value that is not a P-256 key pair stops the process, and the message holds no key.
+func TestLoadRefusesAVAPIDKeyThatIsNotAP256Pair(t *testing.T) {
+	pub, priv := vapidPair(t)
+	otherPub, _ := vapidPair(t)
+	p384, err := ecdh.P384().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string][2]string{
+		"not base64url":         {"not base64 !!", priv},
+		"public key too short":  {pub[:20], priv},
+		"private key too short": {pub, priv[:20]},
+		"public key is P-384": {
+			base64.RawURLEncoding.EncodeToString(p384.PublicKey().Bytes()), priv,
+		},
+		"public key of another pair": {otherPub, priv},
+		"keys swapped":               {priv, pub},
+	}
+	for name, v := range cases {
+		setRequired(t)
+		setVAPID(t, v[0], v[1], "mailto:ops@example.com")
+		_, err := config.Load()
+		if err == nil || !strings.Contains(err.Error(), "VAPID") {
+			t.Fatalf("%s: err = %v, want a refusal that names VAPID", name, err)
+		}
+		if strings.Contains(err.Error(), v[0]) || strings.Contains(err.Error(), v[1]) {
+			t.Fatalf("%s: the error leaks a key: %v", name, err)
+		}
+	}
+}
+
+// BR42: the subject is a mailto: or https: URI. Anything else stops the process.
+func TestLoadRefusesABadVAPIDSubject(t *testing.T) {
+	pub, priv := vapidPair(t)
+	for _, subject := range []string{"ops@example.com", "http://hris.example.com", "ftp://x.example.com", "mailto:", "https://", "https:///path", "tel:+62123"} {
+		setRequired(t)
+		setVAPID(t, pub, priv, subject)
+		if _, err := config.Load(); err == nil || !strings.Contains(err.Error(), "VAPID_SUBJECT") {
+			t.Fatalf("subject %q: err = %v, want a refusal that names VAPID_SUBJECT", subject, err)
+		}
+	}
+}
+
+// S03: the printed form of the config holds no VAPID value.
+func TestStringDoesNotLeakVAPIDKeys(t *testing.T) {
+	pub, priv := vapidPair(t)
+	setRequired(t)
+	setVAPID(t, pub, priv, "mailto:ops@example.com")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, out := range []string{cfg.String(), cfg.LogValue().String()} {
+		if strings.Contains(out, priv) || strings.Contains(out, pub) {
+			t.Fatalf("VAPID key leaked: %s", out)
+		}
 	}
 }

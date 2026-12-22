@@ -155,6 +155,8 @@ func sessionUser(row store.GetSessionAccountRow) contract.AuthSessionUser {
 		Permissions: perms,
 		IsSystem:    row.IsSystem,
 		Profile:     profileOf(row),
+		// BR23: the web app sends a flagged session to the change-password screen.
+		MustChangePassword: &row.MustChangePassword,
 	}
 }
 
@@ -460,6 +462,7 @@ func (s *service) Me(ctx context.Context, accountID string) (contract.ResponseAu
 	out.Account.Permissions = user.Permissions
 	out.Account.IsSystem = &user.IsSystem
 	out.Account.Profile = user.Profile
+	out.Account.MustChangePassword = user.MustChangePassword
 	out.Account.CreatedAt = jsontime.Format(row.CreatedAt.Time)
 	return out, nil
 }

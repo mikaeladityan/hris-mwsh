@@ -17,13 +17,14 @@ SELECT a.status,
              AND r.account_id = a.id
              AND r.revoked_at IS NULL
              AND r.expires_at > (now() AT TIME ZONE 'UTC')
-       ))::boolean AS family_live
+       ))::boolean AS family_live,
+       a.must_change_password
 FROM accounts a
 WHERE a.id = sqlc.arg(account_id);
 
 -- name: GetAccountStatus :one
 -- requireActive for a user who is not the token account (act-as: the target).
-SELECT status FROM accounts WHERE id = $1;
+SELECT status, must_change_password FROM accounts WHERE id = $1;
 
 -- name: ReadActAsActor :one
 -- The actor of an act-as start: its status and Position (ADR 0007).
@@ -67,12 +68,14 @@ VALUES (sqlc.arg(email), sqlc.arg(activity)::"LogActivities", sqlc.arg(descripti
 -- session passes the target account id.
 SELECT company_id FROM account_companies WHERE account_id = $1 ORDER BY company_id;
 
--- name: InsertNotification :exec
+-- name: InsertNotification :many
 -- BR25: one unread notification for each distinct account id (platform/notify). It runs in the caller's
--- transaction. The id and the slug are random; an unknown account fails on the foreign key.
+-- transaction. The id and the slug are random; an unknown account fails on the foreign key. The ids
+-- go to the push fan-out job (BR34).
 INSERT INTO notifications (id, slug, account_id, title, message, link)
 SELECT gen_random_uuid()::text, gen_random_uuid()::text, a.account_id, sqlc.arg(title)::text, sqlc.arg(message)::text, sqlc.narg(link)::text
-FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a;
+FROM (SELECT DISTINCT unnest(sqlc.arg(account_ids)::text[]) AS account_id) AS a
+RETURNING id, account_id;
 
 -- name: ReadSettingsRevision :one
 -- ADR 0036 §4, D10: the one-row counter that every version write and every division tree change raises.

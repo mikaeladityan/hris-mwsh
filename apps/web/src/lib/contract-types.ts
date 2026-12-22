@@ -43,7 +43,11 @@ export type ResponseNotificationDTO = Schema<"ResponseNotification">;
 export type ResponseNotificationListDTO = Schema<"ResponseNotificationList">;
 export type ResponseNotificationUnreadCountDTO = Schema<"ResponseNotificationUnreadCount">;
 export type QueryNotificationDTO = OperationQuery<"/api/app/me/notifications", "get">;
-export type ResponseSignatureDTO = Schema<"ResponseSignature">;
+export type ResponsePushConfigDTO = Schema<"ResponsePushConfig">;
+export type RequestPushSubscriptionDTO = Schema<"RequestPushSubscription">;
+export type ResponsePushSubscriptionDTO = Schema<"ResponsePushSubscription">;
+export type ResponsePushSubscriptionDeletedDTO = Schema<"ResponsePushSubscriptionDeleted">;
+export type ResponseSignatureDTO =Schema<"ResponseSignature">;
 
 // ── User ──
 export type ResponseUserDTO = Schema<"ResponseUser">;

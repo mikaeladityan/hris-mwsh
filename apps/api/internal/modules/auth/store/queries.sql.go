@@ -152,7 +152,8 @@ SELECT a.id,
        d.slug AS division_slug,
        u.first_name,
        u.last_name,
-       u.photo
+       u.photo,
+       a.must_change_password
 FROM accounts a
 JOIN roles r ON r.id = a.role_id
 JOIN positions p ON p.id = r.position_id
@@ -162,21 +163,22 @@ WHERE a.id = $1
 `
 
 type GetSessionAccountRow struct {
-	ID           string
-	Email        string
-	Password     string
-	Status       STATUS
-	CreatedAt    pgtype.Timestamp
-	RoleSlug     string
-	Permissions  []string
-	PositionName string
-	PositionSlug string
-	IsSystem     bool
-	DivisionName string
-	DivisionSlug string
-	FirstName    pgtype.Text
-	LastName     pgtype.Text
-	Photo        pgtype.Text
+	ID                 string
+	Email              string
+	Password           string
+	Status             STATUS
+	CreatedAt          pgtype.Timestamp
+	RoleSlug           string
+	Permissions        []string
+	PositionName       string
+	PositionSlug       string
+	IsSystem           bool
+	DivisionName       string
+	DivisionSlug       string
+	FirstName          pgtype.Text
+	LastName           pgtype.Text
+	Photo              pgtype.Text
+	MustChangePassword bool
 }
 
 // The account with its Role, Position, Division, and profile: what login, refresh, and me answer. A user row
@@ -200,6 +202,7 @@ func (q *Queries) GetSessionAccount(ctx context.Context, id string) (GetSessionA
 		&i.FirstName,
 		&i.LastName,
 		&i.Photo,
+		&i.MustChangePassword,
 	)
 	return i, err
 }

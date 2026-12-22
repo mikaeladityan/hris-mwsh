@@ -685,6 +685,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -823,6 +825,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '429':
@@ -900,6 +904,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1131,6 +1137,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -1164,6 +1172,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1222,6 +1232,179 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/push/config:
+    get:
+      operationId: meGetPushConfig
+      tags:
+        - me
+      summary: Read the Web Push configuration
+      description: Returns `enabled` and the VAPID `public_key`. In act-as the route stays allowed, as the other `me` reads do.
+      x-permission: '-'
+      responses:
+        '200':
+          description: The configuration.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePushConfig'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/push/subscriptions:
+    put:
+      operationId: meRegisterPushSubscription
+      tags:
+        - me
+      summary: Register or refresh the Web Push subscription of this browser
+      description: Upsert by endpoint. A repeat of an own endpoint answers 200 and changes only the keys and `updated_at`. An endpoint that another account owns moves to the caller. A new endpoint for an account that holds 3 other subscriptions answers 422 `PUSH_DEVICE_LIMIT`. An `application_server_key` that differs from the configured VAPID public key answers 422 `PUSH_KEY_MISMATCH`. The route has a per-account rate limit (429).
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestPushSubscription'
+      responses:
+        '200':
+          description: The subscription summary.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePushSubscription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: The body failed validation (`VALIDATION_ERROR`, with `details`), the account holds 3 other subscriptions (`PUSH_DEVICE_LIMIT`), or the `application_server_key` differs from the configured VAPID public key (`PUSH_KEY_MISMATCH`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/me/push/subscriptions/{endpoint_hash}:
+    get:
+      operationId: meGetPushSubscription
+      tags:
+        - me
+      summary: Check whether this browser is registered for the token account
+      description: Answers 404 when the hash is unknown or belongs to another account.
+      x-permission: '-'
+      parameters:
+        - name: endpoint_hash
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/PushEndpointHash'
+      responses:
+        '200':
+          description: The subscription summary.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePushSubscription'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: meDeletePushSubscription
+      tags:
+        - me
+      summary: Remove the Web Push subscription of this browser
+      description: A second delete of the same hash answers 404. Answers 404 when the hash belongs to another account.
+      x-permission: '-'
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - name: endpoint_hash
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/PushEndpointHash'
+      responses:
+        '200':
+          description: The subscription is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponsePushSubscriptionDeleted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/me/signature:
     get:
       operationId: meGetSignature
@@ -1249,6 +1432,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1670,6 +1855,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -4940,6 +5127,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -4997,6 +5186,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -5056,6 +5247,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -5826,6 +6019,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -6022,6 +6217,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -6075,6 +6272,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -6812,6 +7011,82 @@ components:
         unread_count:
           type: integer
           minimum: 0
+    ResponsePushConfig:
+      type: object
+      description: '`enabled` is true only when the VAPID keys are set and the Settings list of push types is not empty. Otherwise `enabled` is false and `public_key` is null.'
+      required:
+        - enabled
+        - public_key
+      properties:
+        enabled:
+          type: boolean
+        public_key:
+          type:
+            - string
+            - 'null'
+          description: The VAPID public key, base64url.
+    RequestPushSubscriptionKeys:
+      type: object
+      additionalProperties: false
+      required:
+        - p256dh
+        - auth
+      properties:
+        p256dh:
+          type: string
+          description: base64url of the 65-byte uncompressed P-256 point.
+          minLength: 87
+          maxLength: 87
+        auth:
+          type: string
+          description: base64url of 16 bytes.
+          minLength: 22
+          maxLength: 22
+    RequestPushSubscription:
+      type: object
+      additionalProperties: false
+      required:
+        - endpoint
+        - keys
+        - application_server_key
+      properties:
+        endpoint:
+          type: string
+          description: An `https` URL. A literal IP host that is not public is refused.
+          minLength: 1
+          maxLength: 2048
+        keys:
+          $ref: '#/components/schemas/RequestPushSubscriptionKeys'
+        application_server_key:
+          type: string
+          description: base64url public key that the browser used (`subscription.options.applicationServerKey`). It must equal the configured VAPID public key, else 422 `PUSH_KEY_MISMATCH`.
+          minLength: 1
+          maxLength: 256
+    PushEndpointHash:
+      type: string
+      description: Lower-case hex SHA-256 of the UTF-8 endpoint string.
+      pattern: ^[0-9a-f]{64}$
+      minLength: 64
+      maxLength: 64
+    ResponsePushSubscription:
+      type: object
+      description: The summary of a subscription. It never carries the endpoint or a key.
+      required:
+        - endpoint_hash
+        - created_at
+      properties:
+        endpoint_hash:
+          $ref: '#/components/schemas/PushEndpointHash'
+        created_at:
+          type: string
+          format: date-time
+    ResponsePushSubscriptionDeleted:
+      type: object
+      required:
+        - endpoint_hash
+      properties:
+        endpoint_hash:
+          $ref: '#/components/schemas/PushEndpointHash'
     ResponseSignature:
       type: object
       required:
@@ -7398,7 +7673,7 @@ components:
       properties:
         permissions:
           type: array
-          maxItems: 16
+          maxItems: 19
           items:
             type: string
             maxLength: 255
@@ -9639,7 +9914,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorBody'
     Forbidden:
-      description: The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`).
+      description: The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`). Every `/api/app` route also answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the routes of the allowlist (employee BR23).
       content:
         application/json:
           schema:
