@@ -4,6 +4,7 @@ import {
   FileClock,
   Home,
   History,
+  Megaphone,
   Users,
   ShieldCheck,
   SlidersHorizontal,
@@ -65,6 +66,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     items: [
       { title: "Daftar Karyawan", url: "/employee", icon: Contact, perm: PERMISSIONS.employee.read },
       { title: "Kontrak Segera Habis", url: "/organization/contracts/expiring", icon: FileClock, perm: PERMISSIONS.employee.read },
+      { title: "Pengumuman", url: "/announcement", icon: Megaphone, perm: PERMISSIONS.announcement.read },
     ],
   },
   {

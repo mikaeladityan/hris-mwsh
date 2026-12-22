@@ -9,6 +9,13 @@ describe("Sidebar Navigation", () => {
         expect(isPathActive("/activity-log/detail", "/activity-log")).toBe(true);
     });
 
+    it("isPathActive keeps /announcement active on its detail and edit pages (T27)", () => {
+        expect(isPathActive("/announcement", "/announcement")).toBe(true);
+        expect(isPathActive("/announcement/a1", "/announcement")).toBe(true);
+        expect(isPathActive("/announcement/a1/edit", "/announcement")).toBe(true);
+        expect(isPathActive("/announcements", "/announcement")).toBe(false);
+    });
+
     it("isPathActive does not match a path that only shares a prefix", () => {
         expect(isPathActive("/user-archive", "/user")).toBe(false);
     });
