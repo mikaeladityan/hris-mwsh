@@ -5,7 +5,11 @@ import {
   RequestSchedulePatternUpdateSchema,
   RequestScheduleVersionCancelSchema,
   RequestScheduleVersionUpdateSchema,
+  SchedulePatternFormBaseSchema,
+  SchedulePatternFormSchema,
   ScheduleShiftSchema,
+  ScheduleVersionFormBaseSchema,
+  ScheduleVersionFormSchema,
   toRequestSchedulePatternCreate,
   toRequestScheduleVersionUpdate,
 } from "./pattern.schema.js";
@@ -99,6 +103,22 @@ test("BR9: the substitute hours are both set or both empty", () => {
 
 test("the unrefined base stays exported and extendable (FF02)", () => {
   expect(Object.keys(RequestSchedulePatternCreateBaseSchema.extend({ extra: RequestSchedulePatternCreateBaseSchema.shape.name }).shape)).toContain("extra");
+});
+
+test("the pattern form schema has no idempotency key and keeps the version content checks", () => {
+  const form = { name: "Kantor", company_id: company, pattern_type: "FIXED" as const, valid_from: "2027-03-15", days: week(fixed(1, "09:00", "17:30")) };
+  expect(SchedulePatternFormSchema.safeParse(form).success).toBe(true);
+  expect("idempotency_key" in SchedulePatternFormBaseSchema.shape).toBe(false);
+  expect(SchedulePatternFormSchema.safeParse({ ...form, days: week(fixed(1, "17:30", "09:00")) }).success).toBe(false);
+  expect(RequestSchedulePatternCreateSchema.safeParse(form).success).toBe(false);
+});
+
+test("the version form schema has no idempotency key and keeps the version content checks", () => {
+  const form = { pattern_type: "SHIFT" as const, valid_from: "2027-03-15", shifts: [] };
+  expect("idempotency_key" in ScheduleVersionFormBaseSchema.shape).toBe(false);
+  expect(ScheduleVersionFormSchema.safeParse(form).success).toBe(false);
+  const shift = { code: "I", name: "Shift I", start_time: "10:00", end_time: "19:00", ends_next_day: false, break_minutes: 60, break_paid: false };
+  expect(ScheduleVersionFormSchema.safeParse({ ...form, shifts: [shift] }).success).toBe(true);
 });
 
 test("pattern update needs one field; version cancel needs a reason", () => {

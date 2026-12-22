@@ -3724,10 +3724,18 @@ export interface components {
         ScheduleValidityStatus: "UPCOMING" | "ACTIVE" | "ENDED" | "CANCELLED";
         /** @description The optimistic guard (D12). A different value answers 409 `STALE_VERSION`. */
         ScheduleRowVersion: number;
-        ScheduleShift: components["schemas"]["ScheduleShiftInput"] & {
+        /** @description A stored shift: every field of `ScheduleShiftInput` plus `id` and `used`. It is a flat object, not an `allOf` of the input, because the input has `additionalProperties: false` and the response validator would then reject `id` and `used`. */
+        ScheduleShift: {
             id: components["schemas"]["Guid"];
             /** @description True when the version has begun or an entry in any roster state refers to the shift (BR38). */
             used: boolean;
+            code: string;
+            name: string;
+            start_time: components["schemas"]["ScheduleTime"];
+            end_time: components["schemas"]["ScheduleTime"];
+            ends_next_day: boolean;
+            break_minutes: number;
+            break_paid: boolean;
         };
         ScheduleVersion: {
             id: components["schemas"]["Guid"];
