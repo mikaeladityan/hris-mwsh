@@ -31,7 +31,7 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     },
     {
         id: "employee", module: "employee", family: "management", label: "Karyawan", breadcrumb: ["Karyawan", "Data Karyawan"], prefixes: ["employee:"],
-        description: "Melihat, mengelola data, dan mengubah status karyawan beserta penempatan dan kontraknya. Juga mengunggah dan menyetujui impor karyawan.",
+        description: "Melihat, mengelola data, dan mengubah status karyawan beserta penempatan dan kontraknya. Juga mengunggah dan menyetujui impor karyawan, serta melihat dan mengubah NIK dan alamat karyawan (data sensitif).",
     },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];

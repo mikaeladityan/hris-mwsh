@@ -109,10 +109,14 @@ describe("validateSearch uses the shared URL schemas and never throws (FD04)", (
 describe("each new key has a permission scope (N4)", () => {
     const item = (key: string): ResponsePermissionItemDTO => ({ key, description: key, module: key.split(":")[0] ?? "unknown" });
 
-    it.each([PERMISSIONS.employee.import, PERMISSIONS.employee.importApprove])("%s is in the Karyawan scope and its text names the import", (key) => {
+    it.each([
+        [PERMISSIONS.employee.import, "impor"],
+        [PERMISSIONS.employee.importApprove, "menyetujui impor"],
+        [PERMISSIONS.employee.sensitiveRead, "NIK dan alamat"],
+    ])("%s is in the Karyawan scope and its text names %s", (key, words) => {
         const scope = classifyPermission(item(key));
         expect(scope).toMatchObject({ id: "employee", module: "employee" });
-        expect(scope.description).toContain("impor");
+        expect(scope.description).toContain(words);
     });
 });
 
