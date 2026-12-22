@@ -74,7 +74,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | HR core | Employee import from Excel: staging, validation, duplicate match, HR review, approval. Input: issue #18 (closed draft). | `employee` | idea | SA | — |
 | Attendance | Privacy notice versions and employee acknowledgement before normal attendance. Input: issue #19 (closed draft). | `privacy-notice` | idea | SA | — |
 | Attendance | Work locations with versioned geofences and GPS accuracy limits. Input: issue #20 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Work schedules per location, division, position, and employee: fixed, flexible, and shift patterns. Input: issue #21 (closed draft). | `schedule` | idea | SA | — |
+| Attendance | Work schedules per location, division, position, and employee: fixed, flexible, and shift patterns. Input: issue #21 (closed draft). | `schedule` | ready | SA | [`docs/modules/schedule/`](../modules/schedule/README.md) (discovery ready 2026-12-23) |
 | Attendance | One primary attendance device per employee. Input: issue #22 (closed draft). | `attendance` | idea | SA | — |
 | Attendance | Online Clock In/Out with a live selfie, GPS, server time, idempotent submit, and an evidence checksum. Input: issue #23 (closed draft), checksum from #10. | `attendance` | idea | SA | — |
 | Attendance | Daily attendance status: late, missing Clock In, missing Clock Out, rebuildable projection. Input: issue #24 (closed draft). | `attendance` | idea | SA | — |
@@ -85,7 +85,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Attendance | Data holds and a retention dry-run for selfie and GPS. Input: issue #29 (closed draft). | `attendance` | idea | SA | — |
 | Attendance | Daily reconciliation with the legacy attendance system and pilot monitoring. Input: issue #30 (closed draft). | `attendance` | idea | SA | — |
 | Attendance | Schedule and attendance rules for production employees. Input: issue #31 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Store shift schedules with conflict checks. Input: issue #32 (closed draft). | `schedule` | idea | SA | — |
+| Attendance | Store shift schedules with conflict checks. Input: issue #32 (closed draft). | `schedule` | ready | SA | [`docs/modules/schedule/`](../modules/schedule/README.md) (discovery ready 2026-12-23) |
 | Attendance | Holiday calendar, collective leave, substitute workdays, and mall calendar. Input: issue #33 (closed draft). | `calendar` | idea | SA | — |
 | Attendance | WIB, WITA, and WIT time zones and cross-midnight shifts. Input: issue #34 (closed draft). | `attendance` | idea | SA | — |
 | Attendance | Offline attendance packages with mandatory review. Input: issue #54 (closed draft). | `attendance` | idea | SA | — |

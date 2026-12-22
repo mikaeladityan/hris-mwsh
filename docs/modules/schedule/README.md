@@ -270,8 +270,9 @@ QA scope: black box AC1–AC46, white box BR1–BR25. `feature-plan` copies this
 
 ## Ready
 
-Not yet confirmed. The user confirms at the Ready stop. Summary for that stop: work schedules (fixed, flexible, shift) and store rosters in one module `schedule`; 25 rules, 45 examples, 5 ASSUMPTION rows (A1–A5); screens exist, so `Next: SA` after Ready.
-The weak points of the request are answered by rounds 1 and 2. The Definition of Ready holds.
+Ready: 2026-12-23, user — the Definition of Ready holds (`feature-discovery` step 7). The user answered `ya` to "Ready untuk masuk design? schedule, 25 rules, 46 examples, 5 ASSUMPTION". A1–A5 are now decisions, including A5 (a correction revision is LOCKED at once). The new terms of C12 are confirmed.
+Summary: work schedules (fixed, flexible, shift) and store rosters in one module `schedule`. Screens exist, so `Next: SA` (`ui.md` first, `feature-design` step 6 part A).
+The weak points of the request are answered by rounds 1 and 2.
 
 ## Open questions
 
