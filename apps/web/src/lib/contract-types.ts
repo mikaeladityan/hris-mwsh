@@ -262,6 +262,7 @@ export type QueryScheduleRosterDetailDTO = OperationQuery<"/api/app/schedule/ros
 export type QueryScheduleRosterCandidateDTO = OperationQuery<"/api/app/schedule/rosters/{id}/candidates", "get">;
 export type ResponseScheduleBoardDTO = Schema<"ResponseScheduleBoard">;
 export type ResponseScheduleStartDateDTO = Schema<"ResponseScheduleStartDate">;
+export type ResponseSchedulePatternDefaultsDTO = Schema<"ResponseSchedulePatternDefaults">;
 export type RequestScheduleCycleCreateDTO = Schema<"RequestScheduleCycleCreate">;
 export type RequestScheduleCycleReplaceDTO = Schema<"RequestScheduleCycleReplace">;
 export type RequestScheduleCycleUpdateDTO = Schema<"RequestScheduleCycleUpdate">;

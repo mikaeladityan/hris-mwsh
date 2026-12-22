@@ -2091,6 +2091,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/schedule/lookups/pattern-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the Settings defaults of the form "Atur Jam Kerja"
+         * @description The default break (minutes and paid flag) from the Settings key `schedule.pattern.default_break` (BR59). A lookup with the key `schedule:manage`, as `/lookups/employees`: the web server reads Settings with no `settings:read` key of the actor.
+         */
+        get: operations["scheduleLookupPatternDefaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/schedule/lookups/employees": {
         parameters: {
             query?: never;
@@ -3948,6 +3968,12 @@ export interface components {
         /** @description The first date on which a new version or assignment may start for a company (BR57): the day after the latest local date among the active locations of the company (BR2). */
         ResponseScheduleStartDate: {
             earliest_valid_from: components["schemas"]["ScheduleDate"];
+        };
+        ScheduleBreakMinutes: number;
+        /** @description The Settings values that the form "Atur Jam Kerja" shows as defaults (BR57, BR59, AC125). They come from the key `schedule.pattern.default_break`; the form needs no Settings read key. */
+        ResponseSchedulePatternDefaults: {
+            default_break_minutes: components["schemas"]["ScheduleBreakMinutes"];
+            default_break_paid: boolean;
         };
         ResponseScheduleEmployeeLookupItem: {
             id: components["schemas"]["Guid"];
@@ -9262,6 +9288,34 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    scheduleLookupPatternDefaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The defaults. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSchedulePatternDefaults"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];

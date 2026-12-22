@@ -70,6 +70,15 @@ describe("schedule UX delta contract (T56)", async () => {
     expect(has("PATCH", "/api/app/schedule/cycles/{id}")).toBe(true);
   });
 
+  test("the pattern defaults lookup needs schedule:manage and answers the default break (BR57, BR59, AC125)", () => {
+    const route = schedule.find((op) => op.method === "GET" && op.path === "/api/app/schedule/lookups/pattern-defaults");
+    expect(route).toBeDefined();
+    expect(route!.permission).toBe("schedule:manage");
+    const defaults = schemas.ResponseSchedulePatternDefaults!;
+    expect(defaults.required).toEqual(["default_break_minutes", "default_break_paid"]);
+    expect(Object.keys(defaults.properties ?? {})).toEqual(["default_break_minutes", "default_break_paid"]);
+  });
+
   test("a Siklus has no DELETE route (AC129, BR52)", () => {
     const cycleRoutes = schedule.filter((op) => op.path.includes("/cycles"));
     expect(cycleRoutes.length).toBe(5);

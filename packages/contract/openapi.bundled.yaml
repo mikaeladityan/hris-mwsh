@@ -6997,6 +6997,40 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/schedule/lookups/pattern-defaults:
+    get:
+      operationId: scheduleLookupPatternDefaults
+      tags:
+        - schedule
+      summary: Look up the Settings defaults of the form "Atur Jam Kerja"
+      description: 'The default break (minutes and paid flag) from the Settings key `schedule.pattern.default_break` (BR59). A lookup with the key `schedule:manage`, as `/lookups/employees`: the web server reads Settings with no `settings:read` key of the actor.'
+      x-permission: schedule:manage
+      responses:
+        '200':
+          description: The defaults.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSchedulePatternDefaults'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/schedule/lookups/employees:
     get:
       operationId: scheduleLookupEmployees
@@ -12426,6 +12460,21 @@ components:
       properties:
         earliest_valid_from:
           $ref: '#/components/schemas/ScheduleDate'
+    ScheduleBreakMinutes:
+      type: integer
+      minimum: 0
+      maximum: 1440
+    ResponseSchedulePatternDefaults:
+      type: object
+      description: The Settings values that the form "Atur Jam Kerja" shows as defaults (BR57, BR59, AC125). They come from the key `schedule.pattern.default_break`; the form needs no Settings read key.
+      required:
+        - default_break_minutes
+        - default_break_paid
+      properties:
+        default_break_minutes:
+          $ref: '#/components/schemas/ScheduleBreakMinutes'
+        default_break_paid:
+          type: boolean
     ResponseScheduleEmployeeLookupItem:
       type: object
       required:

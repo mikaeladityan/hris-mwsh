@@ -1247,6 +1247,23 @@ ResponseScheduleStartDate:
     earliest_valid_from:
       $ref: "#/ScheduleDate"
 
+ResponseSchedulePatternDefaults:
+  type: object
+  description: >-
+    The Settings values that the form "Atur Jam Kerja" shows as defaults (BR57, BR59, AC125). They come from the
+    key `schedule.pattern.default_break`; the form needs no Settings read key.
+  required: [default_break_minutes, default_break_paid]
+  properties:
+    default_break_minutes:
+      $ref: "#/ScheduleBreakMinutes"
+    default_break_paid:
+      type: boolean
+
+ScheduleBreakMinutes:
+  type: integer
+  minimum: 0
+  maximum: 1440
+
 ScheduleSkipReason:
   type: string
   description: >-

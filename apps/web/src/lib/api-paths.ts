@@ -109,6 +109,7 @@ const API_PATH_METHODS: Record<ApiPath, readonly HttpMethod[]> = {
   "/api/app/schedule/assignments/{id}/end": ["post"],
   "/api/app/schedule/assignments/{id}/cancel": ["post"],
   "/api/app/schedule/lookups/start-date": ["get"],
+  "/api/app/schedule/lookups/pattern-defaults": ["get"],
   "/api/app/schedule/lookups/employees": ["get"],
   "/api/app/schedule/rosters": ["get", "post"],
   "/api/app/schedule/rosters/board": ["get"],

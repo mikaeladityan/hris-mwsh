@@ -455,6 +455,35 @@
       "500": { $ref: "../components/responses.yaml#/InternalError" }
       "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
 
+/api/app/schedule/lookups/pattern-defaults:
+  get:
+    operationId: scheduleLookupPatternDefaults
+    tags: [schedule]
+    summary: Look up the Settings defaults of the form "Atur Jam Kerja"
+    description: >-
+      The default break (minutes and paid flag) from the Settings key `schedule.pattern.default_break` (BR59). A
+      lookup with the key `schedule:manage`, as `/lookups/employees`: the web server reads Settings with no
+      `settings:read` key of the actor.
+    x-permission: "schedule:manage"
+    responses:
+      "200":
+        description: The defaults.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/schedule.yaml#/ResponseSchedulePatternDefaults" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
 /api/app/schedule/lookups/employees:
   get:
     operationId: scheduleLookupEmployees

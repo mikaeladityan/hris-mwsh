@@ -246,6 +246,8 @@ paths:
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1cancel"
   "/api/app/schedule/lookups/start-date":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1start-date"
+  "/api/app/schedule/lookups/pattern-defaults":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1pattern-defaults"
   "/api/app/schedule/lookups/employees":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1employees"
   "/api/app/schedule/rosters":
