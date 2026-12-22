@@ -33,5 +33,15 @@ export function csvFileProblem(file: File, maxBytes: number): string | null {
   return null;
 }
 
+/** The text of an issue code that the module map does not know (DS-W09). */
+export const IMPORT_ISSUE_FALLBACK_MESSAGE = "Baris tidak valid. Perbaiki baris ini, lalu unggah ulang.";
+
+const FAILED_INVALID_PAYLOAD = "Data impor tidak valid. Unggah ulang berkas.";
+const FAILED_INTERNAL = "Terjadi gangguan pada sistem. Coba lagi. Jika tetap gagal, hubungi administrator.";
+
+/** The cause text of a failed run. An unknown or missing `failed_code` gets the system text. */
+export const importFailedText = (failedCode: string | null | undefined): string =>
+  failedCode === "INVALID_PAYLOAD" ? FAILED_INVALID_PAYLOAD : FAILED_INTERNAL;
+
 /** The text of the import rate limit (429). The limiter answers in English, so the web maps it (ui.md → Messages). */
 export const IMPORT_RATE_LIMIT_MESSAGE = "Terlalu banyak permintaan impor. Tunggu sebentar, lalu coba lagi.";
