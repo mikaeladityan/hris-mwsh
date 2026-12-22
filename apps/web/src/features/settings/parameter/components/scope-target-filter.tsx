@@ -44,6 +44,14 @@ export function ScopeTargetFilter({ level, value, onChange }: Props) {
                     <CommandList>
                         {targets.isLoading ? (
                             <p role="status" className="p-3 text-xs text-muted-foreground">Memuat target...</p>
+                        ) : targets.isError ? (
+                            // A failed request is not an empty result (FU04, DS-G06).
+                            <div role="alert" className="flex flex-col items-start gap-2 p-3">
+                                <p className="text-xs text-destructive">Target gagal dimuat.</p>
+                                <Button type="button" variant="outline" size="sm" onClick={() => void targets.refetch()}>
+                                    Coba Lagi
+                                </Button>
+                            </div>
                         ) : (
                             <CommandEmpty>Target tidak ditemukan.</CommandEmpty>
                         )}
