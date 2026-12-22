@@ -142,7 +142,11 @@ func TestLoginLowerCasesTheEmail(t *testing.T) {
 func TestLoginValidatesTheBody(t *testing.T) {
 	e := newEnv(t)
 	wantError(t, e.post("/api/auth/login", map[string]string{}), 422, "ValidationError", "VALIDATION_ERROR", "")
-	wantError(t, e.post("/api/auth/login", map[string]string{"email": "bad", "password": "x"}), 422, "ValidationError", "", "")
+	// T49 removed the email format check: "bad" is a valid identifier (a username shape), so it passes the
+	// request check and gets the same 401 as any unknown identifier.
+	wantError(t, e.post("/api/auth/login", map[string]string{"email": "bad", "password": "x"}), 401, "UnauthorizedError", "UNAUTHORIZED", "Invalid credentials")
+	wantError(t, e.post("/api/auth/login", map[string]string{"identifier": "", "password": "x"}), 422, "ValidationError", "", "")
+	wantError(t, e.post("/api/auth/login", map[string]string{"identifier": "a", "email": "b", "password": "x"}), 422, "ValidationError", "", "")
 	wantError(t, e.post("/api/auth/login", map[string]string{"email": "a@example.test", "password": ""}), 422, "ValidationError", "", "")
 }
 

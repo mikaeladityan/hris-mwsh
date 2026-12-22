@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
@@ -100,7 +99,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
 	} else {
 		login = *in.Email
 	}
-	session, err := h.svc.Login(r.Context(), strings.ToLower(login), in.Password, device(r))
+	session, err := h.svc.Login(r.Context(), login, in.Password, device(r))
 	if err != nil {
 		return err
 	}

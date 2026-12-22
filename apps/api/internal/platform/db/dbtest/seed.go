@@ -58,6 +58,8 @@ func SeedRole(t testing.TB, pool *pgxpool.Pool, id, divisionID, positionID strin
 func SeedAccount(t testing.TB, pool *pgxpool.Pool, id, status, roleID string) {
 	t.Helper()
 	exec(t, pool, `INSERT INTO accounts (id, email, password, status, role_id, updated_at) VALUES ($1::text, $1::text || '@example.test', 'x', $2::"STATUS", $3::text, now())`, id, status, roleID)
+	// The login reads login_identifiers (employee BR43): the seeded email is an identifier of the account.
+	exec(t, pool, `INSERT INTO login_identifiers (identifier, kind, account_id) VALUES ($1::text || '@example.test', 'EMAIL', $1::text)`, id)
 }
 
 // SeedActAsGrant lets the account act as accounts of the Division and its sub-Divisions.
