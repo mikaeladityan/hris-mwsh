@@ -5,7 +5,7 @@ import { RequestSettingsReferenceItemCreateSchema } from "@hris/shared/settings/
 import { InputForm } from "@/components/ui/form/input";
 import type { ResponseSettingsReferenceItemDTO } from "@/lib/contract-types";
 import { referenceObject } from "../master-data.labels";
-import { useFormMasterData } from "../use.master-data";
+import { useFormMasterData, type MasterDataCommand, type MasterDataSlot } from "../use.master-data";
 import { MasterDataPanelFrame } from "./master-data-panel-frame";
 
 const FormSchema = RequestSettingsReferenceItemCreateSchema.omit({ idempotency_key: true });
@@ -15,23 +15,36 @@ interface Props {
     kind: string;
     /** The row to edit; none means create. */
     row?: ResponseSettingsReferenceItemDTO;
+    /** The attempt slot of the panel that stays mounted (FS12). */
+    slot: MasterDataSlot;
+    /** The list that opened the panel (`location-types` or `employee-types`): part of the attempt target. */
+    list: string;
     onClose: () => void;
     requestClose: MutableRefObject<() => void>;
 }
 
+/** The form values of the attempt that waits for its outcome (a reopened panel shows them again). */
+function attemptValues(command: MasterDataCommand | undefined, row: ResponseSettingsReferenceItemDTO | undefined): Values | undefined {
+    if (command?.op === "item-create") return { code: command.body.code, name: command.body.name, sort_order: command.body.sort_order };
+    if (command?.op === "item-update" && row) {
+        return { code: row.code, name: command.body.name ?? row.name, sort_order: command.body.sort_order ?? row.sort_order };
+    }
+    return undefined;
+}
+
 /** Reference list item panel: `code`, `name`, `sort_order`. The code is fixed after create (BR30). */
-export function ReferenceItemForm({ kind, row, onClose, requestClose }: Props) {
-    const { createItem, updateItem } = useFormMasterData();
+export function ReferenceItemForm({ kind, list, row, slot, onClose, requestClose }: Props) {
+    const write = useFormMasterData(slot, `${list}:${row?.id ?? "new"}`);
     const object = referenceObject(kind);
     const form = useForm<Values>({
         resolver: zodResolver(FormSchema),
-        defaultValues: { code: row?.code ?? "", name: row?.name ?? "", sort_order: row?.sort_order ?? 0 },
+        defaultValues: attemptValues(write.attempt?.payload, row) ?? { code: row?.code ?? "", name: row?.name ?? "", sort_order: row?.sort_order ?? 0 },
     });
     const { errors } = form.formState;
-    const send = (values: Values) =>
+    const toCommand = (values: Values): MasterDataCommand =>
         row
-            ? updateItem.mutateAsync({ kind, id: row.id, body: { name: values.name, sort_order: values.sort_order } })
-            : createItem.mutateAsync({ kind, body: values });
+            ? { op: "item-update", kind, id: row.id, body: { name: values.name, sort_order: values.sort_order } }
+            : { op: "item-create", kind, body: values };
 
     return (
         <MasterDataPanelFrame
@@ -39,9 +52,9 @@ export function ReferenceItemForm({ kind, row, onClose, requestClose }: Props) {
             description={row ? row.code : `${object} baru`}
             form={form}
             codeField="code"
-            pending={createItem.isPending || updateItem.isPending}
+            write={write}
+            toCommand={toCommand}
             submitLabel={row ? "Simpan" : "Tambah"}
-            send={send}
             onClose={onClose}
             requestClose={requestClose}
         >

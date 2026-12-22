@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError } from "@/lib/api-error";
 
 vi.mock("@/features/settings/parameter/parameter.service", () => ({
     list: vi.fn(), detail: vi.fn(), listVersions: vi.fn(), listHistory: vi.fn(), impact: vi.fn(),
@@ -28,10 +27,9 @@ import * as lookupService from "@/features/settings/lookup/lookup.service";
 import * as scopeTargetService from "@/features/settings/scope-target/scope-target.service";
 import { isSettingsChange, useParameterImpact, useParameterList } from "@/features/settings/parameter/use.parameter";
 import { useApprovalCount } from "@/features/settings/approval/use.approval";
-import { useActionMasterData, useFormMasterData } from "@/features/settings/master-data/use.master-data";
+import { useActionMasterData } from "@/features/settings/master-data/use.master-data";
 import { useLookupCompanies } from "@/features/settings/lookup/use.lookup";
 import { useScopeTargets } from "@/features/settings/scope-target/use.scope-target";
-import { RBAC_KEYS } from "@/features/rbac/rbac-keys";
 
 function makeWrapper() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -42,79 +40,6 @@ function makeWrapper() {
 afterEach(() => vi.resetAllMocks());
 
 const ID = "11111111-1111-4111-8111-111111111111";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const keyOf = (mock: ReturnType<typeof vi.fn>, call: number, arg: number): string =>
-    (mock.mock.calls[call]?.[arg] as { idempotency_key: string }).idempotency_key;
-
-// Every write hook with an idempotency_key: one key per dialog open (FS10).
-const wrappers = new Map<string, ReturnType<typeof makeWrapper>>();
-const renderWrite = <TVars,>(name: string, useHook: () => { mutation: { mutateAsync: (vars: TVars) => Promise<unknown> }; resetKey: () => void }, vars: (v: "a" | "b") => TVars) => {
-    const ctx = makeWrapper();
-    wrappers.set(name, ctx);
-    const { result } = renderHook(useHook, { wrapper: ctx.wrapper });
-    return { send: (v: "a" | "b") => result.current.mutation.mutateAsync(vars(v)), resetKey: () => result.current.resetKey() };
-};
-
-const companyBody = (v: "a" | "b") => ({ code: v === "a" ? "C1" : "C2", legal_name: "Company" });
-const locationBody = (v: "a" | "b") => ({ company_id: ID, code: v, name: "Site", location_type_id: ID, time_zone: "Asia/Jakarta" });
-const itemBody = (v: "a" | "b") => ({ code: v, name: "Item", sort_order: 1 });
-
-const cases: {
-    name: string;
-    service: () => ReturnType<typeof vi.fn>;
-    bodyArg: number;
-    roots: readonly (readonly string[])[];
-    make: (name: string) => { send: (v: "a" | "b") => Promise<unknown>; resetKey: () => void };
-}[] = [
-    { name: "company create", service: () => vi.mocked(masterDataService.createCompany), bodyArg: 0, roots: [SETTINGS_KEYS.masterData, SETTINGS_KEYS.lookup, SETTINGS_KEYS.scopeTarget, RBAC_KEYS.account], make: (n) => renderWrite(n, () => { const h = useFormMasterData(); return { mutation: h.createCompany, resetKey: h.resetKey }; }, companyBody) },
-    { name: "location create", service: () => vi.mocked(masterDataService.createLocation), bodyArg: 0, roots: [SETTINGS_KEYS.masterData, SETTINGS_KEYS.lookup, SETTINGS_KEYS.scopeTarget, RBAC_KEYS.account], make: (n) => renderWrite(n, () => { const h = useFormMasterData(); return { mutation: h.createLocation, resetKey: h.resetKey }; }, locationBody) },
-    { name: "reference item create", service: () => vi.mocked(masterDataService.createItem), bodyArg: 1, roots: [SETTINGS_KEYS.masterData, SETTINGS_KEYS.lookup, SETTINGS_KEYS.scopeTarget, RBAC_KEYS.account], make: (n) => renderWrite(n, () => { const h = useFormMasterData(); return { mutation: h.createItem, resetKey: h.resetKey }; }, (v) => ({ kind: "employee_type", body: itemBody(v) })) },
-];
-
-describe.each(cases)("$name idempotency_key and invalidation", ({ name, service, bodyArg, roots, make }) => {
-    it("sends a UUID key and invalidates its roots with type all", async () => {
-        service().mockResolvedValue({});
-        const hook = make(name);
-        await act(async () => { await hook.send("a"); });
-        expect(keyOf(service(), 0, bodyArg)).toMatch(UUID);
-        const qc = wrappers.get(name)!.qc;
-        for (const root of roots) expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: root, type: "all" });
-    });
-
-    it("reuses the key for the same payload after a failed attempt", async () => {
-        service().mockRejectedValueOnce(new Error("lost answer")).mockResolvedValueOnce({});
-        const hook = make(name);
-        await act(async () => { await hook.send("a").catch(() => undefined); });
-        await act(async () => { await hook.send("a"); });
-        expect(keyOf(service(), 1, bodyArg)).toBe(keyOf(service(), 0, bodyArg));
-    });
-
-    it("sends a new key for a changed payload, after success, and after resetKey", async () => {
-        service().mockResolvedValue({});
-        const hook = make(name);
-        await act(async () => { await hook.send("a"); });
-        await act(async () => { await hook.send("a"); });
-        expect(keyOf(service(), 1, bodyArg)).not.toBe(keyOf(service(), 0, bodyArg));
-        await act(async () => { await hook.send("b"); });
-        expect(keyOf(service(), 2, bodyArg)).not.toBe(keyOf(service(), 1, bodyArg));
-        service().mockRejectedValueOnce(new Error("lost answer"));
-        await act(async () => { await hook.send("b").catch(() => undefined); });
-        act(() => hook.resetKey());
-        await act(async () => { await hook.send("b"); });
-        expect(keyOf(service(), 4, bodyArg)).not.toBe(keyOf(service(), 3, bodyArg));
-    });
-
-    it("releases the key on 409 IDEMPOTENCY_KEY_REUSED", async () => {
-        service()
-            .mockRejectedValueOnce(new ApiClientError(409, "Key reused", { success: false, code: "IDEMPOTENCY_KEY_REUSED", message: "x" }))
-            .mockResolvedValueOnce({});
-        const hook = make(name);
-        await act(async () => { await hook.send("a").catch(() => undefined); });
-        await act(async () => { await hook.send("a"); });
-        expect(keyOf(service(), 1, bodyArg)).not.toBe(keyOf(service(), 0, bodyArg));
-    });
-});
-
 describe("isSettingsChange", () => {
     it("tells a pending change (202) from a version (201)", () => {
         expect(isSettingsChange({ id: ID, target_type: "parameter", action: "create" } as never)).toBe(true);

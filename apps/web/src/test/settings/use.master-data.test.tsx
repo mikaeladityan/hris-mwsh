@@ -15,7 +15,7 @@ vi.mock("@/features/settings/master-data/master-data.service", () => ({
 }));
 
 import * as service from "@/features/settings/master-data/master-data.service";
-import { useActionMasterData, useFormMasterData } from "@/features/settings/master-data/use.master-data";
+import { useActionMasterData, useFormMasterData, useMasterDataSlot } from "@/features/settings/master-data/use.master-data";
 
 const ID = "11111111-1111-4111-8111-111111111111";
 
@@ -39,39 +39,40 @@ describe("master data success toasts (ui.md → States)", () => {
         vi.mocked(service.createCompany).mockResolvedValue({} as never);
         vi.mocked(service.createLocation).mockResolvedValue({} as never);
         vi.mocked(service.createItem).mockResolvedValue({} as never);
-        const { result } = renderHook(() => useFormMasterData(), { wrapper });
+        const { result } = renderHook(() => useFormMasterData(useMasterDataSlot(), "panel"), { wrapper });
 
-        await act(async () => { await result.current.createCompany.mutateAsync({ code: "A", legal_name: "A" }); });
+        await act(async () => { await result.current.submit({ op: "company-create", body: { code: "A", legal_name: "A" } }); });
         expect(store.get(notificationAtom).message).toBe("Perusahaan ditambahkan");
         await act(async () => {
-            await result.current.createLocation.mutateAsync({ company_id: ID, code: "L", name: "L", location_type_id: ID, time_zone: "Asia/Jakarta" });
+            await result.current.submit({ op: "location-create", body: { company_id: ID, code: "L", name: "L", location_type_id: ID, time_zone: "Asia/Jakarta" } });
         });
         expect(store.get(notificationAtom).message).toBe("Lokasi ditambahkan");
-        await act(async () => { await result.current.createItem.mutateAsync({ kind: "location_type", body: { code: "T", name: "T", sort_order: 1 } }); });
+        await act(async () => { await result.current.submit({ op: "item-create", kind: "location_type", body: { code: "T", name: "T", sort_order: 1 } }); });
         expect(store.get(notificationAtom).message).toBe("Tipe Lokasi ditambahkan");
-        await act(async () => { await result.current.createItem.mutateAsync({ kind: "employee_type", body: { code: "E", name: "E", sort_order: 1 } }); });
+        await act(async () => { await result.current.submit({ op: "item-create", kind: "employee_type", body: { code: "E", name: "E", sort_order: 1 } }); });
         expect(store.get(notificationAtom).message).toBe("Tipe Karyawan ditambahkan");
     });
 
-    it("tells a save, a deactivate, and an activate apart", async () => {
+    it("tells a save from the panel apart from a deactivate and an activate from the list", async () => {
         vi.mocked(service.updateLocation).mockResolvedValue({} as never);
-        const { result } = renderHook(() => useFormMasterData(), { wrapper });
+        const form = renderHook(() => useFormMasterData(useMasterDataSlot(), "panel"), { wrapper });
+        const action = renderHook(() => useActionMasterData(), { wrapper });
 
-        await act(async () => { await result.current.updateLocation.mutateAsync({ id: ID, body: { name: "Baru" } }); });
+        await act(async () => { await form.result.current.submit({ op: "location-update", id: ID, body: { name: "Baru" } }); });
         expect(store.get(notificationAtom).message).toBe("Lokasi disimpan");
-        await act(async () => { await result.current.updateLocation.mutateAsync({ id: ID, body: { active: false } }); });
+        await act(async () => { await action.result.current.updateLocation.mutateAsync({ id: ID, body: { active: false } }); });
         expect(store.get(notificationAtom).message).toBe("Lokasi dinonaktifkan");
-        await act(async () => { await result.current.updateLocation.mutateAsync({ id: ID, body: { active: true } }); });
+        await act(async () => { await action.result.current.updateLocation.mutateAsync({ id: ID, body: { active: true } }); });
         expect(store.get(notificationAtom).message).toBe("Lokasi diaktifkan");
     });
 
     it("names the reference list on a save and a delete", async () => {
         vi.mocked(service.updateItem).mockResolvedValue({} as never);
         vi.mocked(service.removeItem).mockResolvedValue(undefined);
-        const form = renderHook(() => useFormMasterData(), { wrapper });
+        const form = renderHook(() => useFormMasterData(useMasterDataSlot(), "panel"), { wrapper });
         const action = renderHook(() => useActionMasterData(), { wrapper });
 
-        await act(async () => { await form.result.current.updateItem.mutateAsync({ kind: "employee_type", id: ID, body: { name: "Baru" } }); });
+        await act(async () => { await form.result.current.submit({ op: "item-update", kind: "employee_type", id: ID, body: { name: "Baru" } }); });
         expect(store.get(notificationAtom).message).toBe("Tipe Karyawan disimpan");
         await act(async () => { await action.result.current.removeItem.mutateAsync({ kind: "location_type", id: ID }); });
         expect(store.get(notificationAtom).message).toBe("Tipe Lokasi dihapus");

@@ -8,7 +8,7 @@ import type { ResponseSettingsLocationDTO } from "@/lib/contract-types";
 import { useDebounce } from "@/shared/hooks";
 import { useLookupCompanies, useLookupReferenceItems } from "@/features/settings/lookup/use.lookup";
 import { SETTINGS_PICKER_TAKE } from "@/features/settings/settings-keys";
-import { useFormMasterData } from "../use.master-data";
+import { useFormMasterData, type MasterDataCommand, type MasterDataSlot } from "../use.master-data";
 import { timeZoneOptions } from "../time-zones";
 import { MasterDataPanelFrame } from "./master-data-panel-frame";
 
@@ -18,6 +18,8 @@ type Values = { company_id: string; code: string; name: string; location_type_id
 interface Props {
     /** The row to edit; none means create. The company and the code stay fixed on edit (BR29, BR30). */
     row?: ResponseSettingsLocationDTO;
+    /** The attempt slot of the panel that stays mounted (FS12). */
+    slot: MasterDataSlot;
     onClose: () => void;
     requestClose: MutableRefObject<() => void>;
 }
@@ -32,9 +34,24 @@ function lookupOptions(
     return loaded;
 }
 
+/** The form values of the attempt that waits for its outcome (a reopened panel shows them again). */
+function attemptValues(command: MasterDataCommand | undefined, row: ResponseSettingsLocationDTO | undefined): Values | undefined {
+    if (command?.op === "location-create") return command.body;
+    if (command?.op === "location-update" && row) {
+        return {
+            company_id: row.company.id,
+            code: row.code,
+            name: command.body.name ?? row.name,
+            location_type_id: command.body.location_type_id ?? row.location_type.id,
+            time_zone: command.body.time_zone ?? row.time_zone,
+        };
+    }
+    return undefined;
+}
+
 /** Location panel: company, code, name, type, and time zone (`ui.md` → Master data panel). */
-export function LocationForm({ row, onClose, requestClose }: Props) {
-    const { createLocation, updateLocation } = useFormMasterData();
+export function LocationForm({ row, slot, onClose, requestClose }: Props) {
+    const write = useFormMasterData(slot, `locations:${row?.id ?? "new"}`);
     const [companySearch, setCompanySearch] = useState("");
     const term = useDebounce(companySearch.trim(), 300);
     const companies = useLookupCompanies(term ? { search: term } : {});
@@ -43,7 +60,7 @@ export function LocationForm({ row, onClose, requestClose }: Props) {
 
     const form = useForm<Values>({
         resolver: zodResolver(FormSchema),
-        defaultValues: {
+        defaultValues: attemptValues(write.attempt?.payload, row) ?? {
             company_id: row?.company.id ?? "",
             code: row?.code ?? "",
             name: row?.name ?? "",
@@ -52,13 +69,10 @@ export function LocationForm({ row, onClose, requestClose }: Props) {
         },
     });
     const { errors } = form.formState;
-    const send = (values: Values) =>
+    const toCommand = (values: Values): MasterDataCommand =>
         row
-            ? updateLocation.mutateAsync({
-                  id: row.id,
-                  body: { name: values.name, location_type_id: values.location_type_id, time_zone: values.time_zone },
-              })
-            : createLocation.mutateAsync(values);
+            ? { op: "location-update", id: row.id, body: { name: values.name, location_type_id: values.location_type_id, time_zone: values.time_zone } }
+            : { op: "location-create", body: values };
 
     return (
         <MasterDataPanelFrame
@@ -66,9 +80,9 @@ export function LocationForm({ row, onClose, requestClose }: Props) {
             description={row ? row.code : "Lokasi baru"}
             form={form}
             codeField="code"
-            pending={createLocation.isPending || updateLocation.isPending}
+            write={write}
+            toCommand={toCommand}
             submitLabel={row ? "Simpan" : "Tambah"}
-            send={send}
             onClose={onClose}
             requestClose={requestClose}
         >

@@ -10,6 +10,7 @@ import type { MasterDataList as MasterDataListKey } from "@/features/settings/se
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import type { ResponseSettingsCompanyDTO, ResponseSettingsLocationDTO, ResponseSettingsReferenceItemDTO } from "@/lib/contract-types";
 import { PERMISSIONS } from "@/shared/permissions";
+import { notificationAtom } from "@/shared/store";
 
 type Feed = {
     data: unknown; isLoading: boolean; isError: boolean; isFetching: boolean;
@@ -30,22 +31,33 @@ const hooks = vi.hoisted(() => ({
     useLocationList: vi.fn(),
     useReferenceItemList: vi.fn(),
     useLookupCompanies: vi.fn(),
-    form: {} as Record<string, { mutateAsync: ReturnType<typeof vi.fn>; isPending: boolean }>,
     action: {} as Record<string, { mutateAsync: ReturnType<typeof vi.fn>; isPending: boolean }>,
     lookupCompanies: undefined as unknown,
     lookupItems: undefined as unknown,
+    // A leave attempt: the blocker mock answers "blocked" only when the panel asks to block it.
+    leaving: false,
+    proceed: vi.fn(),
+    reset: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-    useBlocker: () => ({ status: "idle" }),
+    useBlocker: (options: { shouldBlockFn?: () => boolean }) => ({
+        status: hooks.leaving && options.shouldBlockFn?.() ? "blocked" : "idle",
+        proceed: hooks.proceed,
+        reset: hooks.reset,
+    }),
 }));
-vi.mock("@/features/settings/master-data/use.master-data", () => ({
+// The reads and the row actions are fakes; the panel write hook is the real one, on a faked service (FS12).
+vi.mock("@/features/settings/master-data/use.master-data", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/settings/master-data/use.master-data")>()),
     useCompanyList: (...args: unknown[]) => { hooks.useCompanyList(...args); return hooks.companies; },
     useLocationList: (...args: unknown[]) => { hooks.useLocationList(...args); return hooks.locations; },
     useReferenceItemList: (...args: unknown[]) => { hooks.useReferenceItemList(...args); return hooks.items; },
-    useFormMasterData: () => ({ ...hooks.form, resetKey: vi.fn() }),
     useActionMasterData: () => hooks.action,
+}));
+vi.mock("@/features/settings/master-data/master-data.service", () => ({
+    createCompany: vi.fn(), updateCompany: vi.fn(), createLocation: vi.fn(), updateLocation: vi.fn(), createItem: vi.fn(), updateItem: vi.fn(),
 }));
 vi.mock("@/features/settings/lookup/use.lookup", () => ({
     useLookupCompanies: (...args: unknown[]) => { hooks.useLookupCompanies(...args); return hooks.lookupCompanies; },
@@ -54,6 +66,18 @@ vi.mock("@/features/settings/lookup/use.lookup", () => ({
 }));
 
 import { MasterDataList } from "@/features/settings/master-data/components/master-data-list";
+import * as masterDataService from "@/features/settings/master-data/master-data.service";
+
+const KEY = expect.stringMatching(/^[0-9a-f-]{36}$/);
+const service = {
+    createCompany: () => vi.mocked(masterDataService.createCompany),
+    updateCompany: () => vi.mocked(masterDataService.updateCompany),
+    createLocation: () => vi.mocked(masterDataService.createLocation),
+    updateLocation: () => vi.mocked(masterDataService.updateLocation),
+    createItem: () => vi.mocked(masterDataService.createItem),
+    updateItem: () => vi.mocked(masterDataService.updateItem),
+};
+const LOST = () => new ApiOutcomeUnknownError("network", new Error("offline"));
 
 const ID = "11111111-1111-4111-8111-111111111111";
 const TYPE_ID = "22222222-2222-4222-8222-222222222222";
@@ -87,13 +111,21 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false 
 function renderList(list: MasterDataListKey, permissions: string[], search: { active?: boolean; search?: string; company_id?: string } = {}) {
     const store = createStore();
     store.set(currentUserAtom, user(permissions));
-    render(
+    // A new element each time, so a rerender reaches the panel (React skips an identical element).
+    const tree = () => (
         <QueryClientProvider client={queryClient}>
             <JotaiProvider store={store}>
                 <MasterDataList list={list} search={{ active: true, ...search }} onSearchChange={onSearchChange} onListChange={onListChange} />
             </JotaiProvider>
-        </QueryClientProvider>,
+        </QueryClientProvider>
     );
+    const view = render(tree());
+    // A navigation attempt: the blocker mock now answers "blocked" if the panel asks to block it.
+    const leave = () => {
+        hooks.leaving = true;
+        view.rerender(tree());
+    };
+    return { store, leave };
 }
 
 globalThis.ResizeObserver ??= class {
@@ -111,11 +143,14 @@ beforeEach(() => {
     hooks.companies = feed([company()]);
     hooks.locations = feed([location()]);
     hooks.items = feed([item()]);
-    hooks.form = {
-        createCompany: mutation(), updateCompany: mutation(), createLocation: mutation(),
-        updateLocation: mutation(), createItem: mutation(), updateItem: mutation(),
+    for (const fake of Object.values(service)) fake().mockReset();
+    hooks.leaving = false;
+    hooks.proceed.mockReset();
+    hooks.reset.mockReset();
+    hooks.action = {
+        updateCompany: mutation(), updateLocation: mutation(), updateItem: mutation(),
+        removeCompany: mutation(), removeLocation: mutation(), removeItem: mutation(),
     };
-    hooks.action = { removeCompany: mutation(), removeLocation: mutation(), removeItem: mutation() };
     hooks.lookupCompanies = feed([{ id: ID, code: "C01", name: "Perusahaan Satu", active: true }]);
     hooks.lookupItems = feed([{ id: TYPE_ID, code: "OFFICE", name: "Kantor", active: true }]);
 });
@@ -218,7 +253,7 @@ describe("Master data panel: reference list item (AC36)", () => {
     const openCreate = () => fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
 
     it("sends the item with the kind and closes on success", async () => {
-        hooks.form.createItem!.mutateAsync.mockResolvedValue(item());
+        service.createItem().mockResolvedValue(item());
         renderList("employee-types", ADMIN);
         openCreate();
 
@@ -227,13 +262,13 @@ describe("Master data panel: reference list item (AC36)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
 
         await waitFor(() =>
-            expect(hooks.form.createItem!.mutateAsync).toHaveBeenCalledWith({ kind: "employee_type", body: { code: "PKWT", name: "Kontrak", sort_order: 0 } }),
+            expect(service.createItem()).toHaveBeenCalledWith("employee_type", { code: "PKWT", name: "Kontrak", sort_order: 0, idempotency_key: KEY }),
         );
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
     it("shows a 409 at the Kode field", async () => {
-        hooks.form.createItem!.mutateAsync.mockRejectedValue(new ApiClientError(409, "duplicate", { success: false, code: "CONFLICT", message: "duplicate" }));
+        service.createItem().mockRejectedValue(new ApiClientError(409, "duplicate", { success: false, code: "CONFLICT", message: "duplicate" }));
         renderList("employee-types", ADMIN);
         openCreate();
 
@@ -246,7 +281,7 @@ describe("Master data panel: reference list item (AC36)", () => {
     });
 
     it("keeps the code read-only on edit and sends only name and order", async () => {
-        hooks.form.updateItem!.mutateAsync.mockResolvedValue(item());
+        service.updateItem().mockResolvedValue(item());
         renderList("employee-types", ADMIN);
         openRowMenu();
         fireEvent.click(screen.getByRole("menuitem", { name: "Ubah" }));
@@ -255,9 +290,7 @@ describe("Master data panel: reference list item (AC36)", () => {
         fill(/Nama/, "Kontrak Baru");
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
-        await waitFor(() =>
-            expect(hooks.form.updateItem!.mutateAsync).toHaveBeenCalledWith({ kind: "employee_type", id: ID, body: { name: "Kontrak Baru", sort_order: 10 } }),
-        );
+        await waitFor(() => expect(service.updateItem()).toHaveBeenCalledWith("employee_type", ID, { name: "Kontrak Baru", sort_order: 10 }));
     });
 });
 
@@ -297,10 +330,9 @@ describe("Locations list: Perusahaan filter (security review F2)", () => {
 });
 
 describe("Master data panel: uncertain outcome (DS-M07)", () => {
-    it("offers Periksa Data after a lost answer and reloads the master data (security review F3)", async () => {
-        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-        hooks.form.createCompany!.mutateAsync.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
-        renderList("companies", GROUP_ADMIN);
+    it("offers Periksa Data after a lost answer; it reads the data and keeps the attempt (security review F3)", async () => {
+        service.createCompany().mockRejectedValueOnce(LOST());
+        const { store } = renderList("companies", GROUP_ADMIN);
         fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
 
         fill(/Kode/, "C09");
@@ -309,8 +341,163 @@ describe("Master data panel: uncertain outcome (DS-M07)", () => {
 
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
-        expect(invalidate).toHaveBeenCalledWith({ queryKey: ["settings.master-data"], type: "all" });
+        await waitFor(() => expect(store.get(notificationAtom).title).toBe("Periksa Data"));
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    });
+});
+
+// Each form of the panel (company, location, reference item): a lost answer keeps the attempt in the slot of the panel.
+const FORMS = [
+    {
+        name: "company create",
+        render: () => renderList("companies", GROUP_ADMIN),
+        open: () => fireEvent.click(screen.getByRole("button", { name: "+ Tambah" })),
+        fillIn: () => { fill(/Kode/, "C09"); fill(/Nama/, "Perusahaan Baru"); },
+        submit: "Tambah",
+        write: service.createCompany,
+        field: /Nama/,
+        value: "Perusahaan Baru",
+        sent: [{ code: "C09", legal_name: "Perusahaan Baru", idempotency_key: KEY }],
+    },
+    {
+        name: "location update",
+        render: () => renderList("locations", ADMIN),
+        open: () => { openRowMenu(); fireEvent.click(screen.getByRole("menuitem", { name: "Ubah" })); },
+        fillIn: () => fill(/Nama/, "Kantor Baru"),
+        submit: "Simpan",
+        write: service.updateLocation,
+        field: /Nama/,
+        value: "Kantor Baru",
+        sent: [ID, { name: "Kantor Baru", location_type_id: TYPE_ID, time_zone: "Asia/Jakarta" }],
+    },
+    {
+        name: "reference item create",
+        render: () => renderList("employee-types", ADMIN),
+        open: () => fireEvent.click(screen.getByRole("button", { name: "+ Tambah" })),
+        fillIn: () => { fill(/Kode/, "PKWT"); fill(/Nama/, "Kontrak"); },
+        submit: "Tambah",
+        write: service.createItem,
+        field: /Nama/,
+        value: "Kontrak",
+        sent: ["employee_type", { code: "PKWT", name: "Kontrak", sort_order: 0, idempotency_key: KEY }],
+    },
+] as const;
+
+describe.each(FORMS)("Master data panel: $name while the outcome is uncertain (DS-M07, FS12)", (form) => {
+    const loseTheAnswer = async () => {
+        (form.write() as ReturnType<typeof vi.fn>).mockRejectedValueOnce(LOST());
+        const view = form.render();
+        form.open();
+        form.fillIn();
+        fireEvent.click(screen.getByRole("button", { name: form.submit }));
+        await screen.findByText("Status penyimpanan belum pasti");
+        return view;
+    };
+    const question = () => screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+
+    it("freezes the fields and resends the same request with Kirim Ulang", async () => {
+        await loseTheAnswer();
+        (form.write() as ReturnType<typeof vi.fn>).mockResolvedValueOnce(item());
+        expect(textbox(form.field).matches(":disabled")).toBe(true);
+
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(form.write()).toHaveBeenCalledTimes(2);
+        expect(form.write().mock.calls[0]).toEqual(form.sent);
+        expect(form.write().mock.calls[1]).toEqual(form.write().mock.calls[0]);
+    });
+
+    it("asks the question for Escape and keeps the panel and its attempt", async () => {
+        await loseTheAnswer();
+
+        fireEvent.keyDown(screen.getAllByRole("dialog")[0]!, { key: "Escape", code: "Escape" });
+
+        expect(await question()).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Kirim Ulang", hidden: true })).toBeTruthy();
+    });
+
+    it("asks the question for a click outside the panel", async () => {
+        await loseTheAnswer();
+
+        fireEvent.pointerDown(document.body);
+        fireEvent.click(document.body);
+
+        expect(await question()).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Kirim Ulang", hidden: true })).toBeTruthy();
+    });
+
+    it("asks the question for Batal, never Buang, and shows the attempt again when the panel opens again", async () => {
+        await loseTheAnswer();
+
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(screen.queryByRole("button", { name: "Buang" })).toBeNull();
+        fireEvent.click(within(await question()).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        form.open();
+
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(textbox(form.field).value).toBe(form.value);
+        expect(form.write()).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the attempt when the question is cancelled", async () => {
+        await loseTheAnswer();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+
+        fireEvent.click(within(await question()).getByRole("button", { name: "Batal" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeNull());
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+    });
+
+    it("asks the same question, not Buang, when the route blocks a leave", async () => {
+        const { leave } = await loseTheAnswer();
+
+        leave();
+
+        expect(await question()).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Buang" })).toBeNull();
+        expect(hooks.proceed).not.toHaveBeenCalled();
+        fireEvent.click(within(await question()).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(hooks.proceed).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe("Master data panel: a changed form keeps Buang when the outcome is not uncertain (DS-O05)", () => {
+    it("asks Buang for Batal and for a blocked leave", async () => {
+        const { leave } = renderList("companies", GROUP_ADMIN);
+        fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+        fill(/Kode/, "C09");
+
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(await screen.findByRole("dialog", { name: "Buang perubahan?" })).toBeTruthy();
+        fireEvent.click(within(screen.getByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Batal" }));
+        leave();
+
+        expect(await screen.findByRole("dialog", { name: "Buang perubahan?" })).toBeTruthy();
+        expect(screen.queryByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeNull();
+    });
+});
+
+describe("Master data panel: another panel holds an uncertain attempt (FS12, one slot)", () => {
+    it("locks the form of another row and shows the notice", async () => {
+        service.updateLocation().mockRejectedValueOnce(LOST());
+        renderList("locations", ADMIN);
+        openRowMenu();
+        fireEvent.click(screen.getByRole("menuitem", { name: "Ubah" }));
+        fill(/Nama/, "Kantor Baru");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(within(await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" })).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        fireEvent.click(screen.getByRole("button", { name: "+ Tambah" }));
+
+        expect(await screen.findByText("Perubahan lain belum pasti")).toBeTruthy();
+        expect(textbox(/Kode/).matches(":disabled")).toBe(true);
+        expect((screen.getByRole("button", { name: "Tambah" }) as HTMLButtonElement).disabled).toBe(true);
     });
 });
 
@@ -324,7 +511,7 @@ describe("Master data panel: location (AC35)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Tambah" }));
 
         expect(await screen.findByText("Zona waktu wajib dipilih")).toBeTruthy();
-        expect(hooks.form.createLocation!.mutateAsync).not.toHaveBeenCalled();
+        expect(service.createLocation()).not.toHaveBeenCalled();
     });
 
     it("offers the Indonesian zones first", () => {
@@ -340,13 +527,13 @@ describe("Master data panel: location (AC35)", () => {
 
 describe("Master data row actions (AC37)", () => {
     it("deactivates with a PATCH of active false", async () => {
-        hooks.form.updateLocation!.mutateAsync.mockResolvedValue(location());
+        hooks.action.updateLocation!.mutateAsync.mockResolvedValue(location());
         renderList("locations", ADMIN);
         openRowMenu();
 
         fireEvent.click(screen.getByRole("menuitem", { name: "Nonaktifkan" }));
 
-        await waitFor(() => expect(hooks.form.updateLocation!.mutateAsync).toHaveBeenCalledWith({ id: ID, body: { active: false } }));
+        await waitFor(() => expect(hooks.action.updateLocation!.mutateAsync).toHaveBeenCalledWith({ id: ID, body: { active: false } }));
     });
 
     it("offers Aktifkan on an inactive row", () => {

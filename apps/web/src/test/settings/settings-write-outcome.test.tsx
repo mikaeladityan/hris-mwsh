@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api-error";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { SETTINGS_KEYS } from "@/features/settings/settings-keys";
+import { MASTER_DATA_DEPENDENTS, SETTINGS_KEYS } from "@/features/settings/settings-keys";
 import { CHANGE_ID, changeDetail, userWith } from "./approval-fixtures";
 
 vi.mock("@/features/settings/parameter/parameter.service", () => ({
@@ -25,10 +25,15 @@ vi.mock("@/features/settings/parameter/parameter.service", () => ({
 vi.mock("@/features/settings/approval/approval.service", () => ({ list: vi.fn(), detail: vi.fn(), approve: vi.fn(), reject: vi.fn() }));
 vi.mock("@/features/settings/workflow/workflow.service", () => ({ list: vi.fn(), detail: vi.fn(), listVersions: vi.fn(), versionDetail: vi.fn(), createVersion: vi.fn() }));
 vi.mock("@/features/settings/template/template.service", () => ({ list: vi.fn(), detail: vi.fn(), listVersions: vi.fn(), createVersion: vi.fn() }));
+vi.mock("@/features/settings/master-data/master-data.service", () => ({
+    createCompany: vi.fn(), updateCompany: vi.fn(), createLocation: vi.fn(), updateLocation: vi.fn(), createItem: vi.fn(), updateItem: vi.fn(),
+}));
 
 import * as approvalService from "@/features/settings/approval/approval.service";
 import * as workflowService from "@/features/settings/workflow/workflow.service";
 import * as templateService from "@/features/settings/template/template.service";
+import * as masterDataService from "@/features/settings/master-data/master-data.service";
+import { useFormMasterData, useMasterDataSlot } from "@/features/settings/master-data/use.master-data";
 import { useFormWorkflowVersion, useWorkflowVersionSlot } from "@/features/settings/workflow/use.workflow";
 import { useFormTemplateVersion, useTemplateVersionSlot } from "@/features/settings/template/use.template";
 import { useActionApprove, useActionReject, useApprovalDecisionSlot } from "@/features/settings/approval/use.approval";
@@ -64,6 +69,8 @@ interface Case {
     service: () => ReturnType<typeof vi.fn>;
     /** Where the idempotency key sits in the service arguments. */
     bodyAt: number;
+    /** The write has no `idempotency_key` (a PATCH): the outcome layer still holds its attempt. */
+    keyless?: boolean;
     useCommand: () => Command;
     payload: unknown;
     otherPayload: unknown;
@@ -123,6 +130,69 @@ const CASES: Case[] = [
         postReplay: [],
     },
     {
+        name: "company create",
+        service: () => vi.mocked(masterDataService.createCompany) as never,
+        bodyAt: 0,
+        useCommand: () => useFormMasterData(useMasterDataSlot(), "companies:new") as unknown as Command,
+        payload: { op: "company-create", body: { code: "C1", legal_name: "Perusahaan" } },
+        otherPayload: { op: "company-create", body: { code: "C2", legal_name: "Perusahaan" } },
+        reply: { id: CHANGE_ID },
+        postReplay: [],
+    },
+    {
+        name: "company update",
+        service: () => vi.mocked(masterDataService.updateCompany) as never,
+        bodyAt: 1,
+        keyless: true,
+        useCommand: () => useFormMasterData(useMasterDataSlot(), `companies:${CHANGE_ID}`) as unknown as Command,
+        payload: { op: "company-update", id: CHANGE_ID, body: { legal_name: "Baru" } },
+        otherPayload: { op: "company-update", id: CHANGE_ID, body: { legal_name: "Lain" } },
+        reply: { id: CHANGE_ID },
+        postReplay: [],
+    },
+    {
+        name: "location create",
+        service: () => vi.mocked(masterDataService.createLocation) as never,
+        bodyAt: 0,
+        useCommand: () => useFormMasterData(useMasterDataSlot(), "locations:new") as unknown as Command,
+        payload: { op: "location-create", body: { company_id: CHANGE_ID, code: "L1", name: "Kantor", location_type_id: CHANGE_ID, time_zone: "Asia/Jakarta" } },
+        otherPayload: { op: "location-create", body: { company_id: CHANGE_ID, code: "L2", name: "Kantor", location_type_id: CHANGE_ID, time_zone: "Asia/Jakarta" } },
+        reply: { id: CHANGE_ID },
+        postReplay: [],
+    },
+    {
+        name: "location update",
+        service: () => vi.mocked(masterDataService.updateLocation) as never,
+        bodyAt: 1,
+        keyless: true,
+        useCommand: () => useFormMasterData(useMasterDataSlot(), `locations:${CHANGE_ID}`) as unknown as Command,
+        payload: { op: "location-update", id: CHANGE_ID, body: { name: "Baru" } },
+        otherPayload: { op: "location-update", id: CHANGE_ID, body: { name: "Lain" } },
+        reply: { id: CHANGE_ID },
+        postReplay: [],
+    },
+    {
+        name: "reference item create",
+        service: () => vi.mocked(masterDataService.createItem) as never,
+        bodyAt: 1,
+        useCommand: () => useFormMasterData(useMasterDataSlot(), "employee-types:new") as unknown as Command,
+        payload: { op: "item-create", kind: "employee_type", body: { code: "PKWT", name: "Kontrak", sort_order: 1 } },
+        otherPayload: { op: "item-create", kind: "employee_type", body: { code: "PKWTT", name: "Kontrak", sort_order: 1 } },
+        reply: { id: CHANGE_ID },
+        postReplay: [],
+    },
+    {
+        name: "reference item update",
+        service: () => vi.mocked(masterDataService.updateItem) as never,
+        bodyAt: 2,
+        keyless: true,
+        useCommand: () => useFormMasterData(useMasterDataSlot(), `employee-types:${CHANGE_ID}`) as unknown as Command,
+        payload: { op: "item-update", kind: "employee_type", id: CHANGE_ID, body: { name: "Baru", sort_order: 2 } },
+        otherPayload: { op: "item-update", kind: "employee_type", id: CHANGE_ID, body: { name: "Lain", sort_order: 2 } },
+        reply: { id: CHANGE_ID },
+        postReplay: [],
+    },
+    {
         name: "approve",
         service: () => vi.mocked(approvalService.approve) as never,
         bodyAt: 1,
@@ -148,6 +218,12 @@ const DEPENDENT_ROOTS: Record<string, readonly (readonly string[])[]> = {
     "version create": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
     "version update": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
     "version cancel": [SETTINGS_KEYS.parameter, SETTINGS_KEYS.approval],
+    "company create": MASTER_DATA_DEPENDENTS,
+    "company update": MASTER_DATA_DEPENDENTS,
+    "location create": MASTER_DATA_DEPENDENTS,
+    "location update": MASTER_DATA_DEPENDENTS,
+    "reference item create": MASTER_DATA_DEPENDENTS,
+    "reference item update": MASTER_DATA_DEPENDENTS,
     "workflow create": [SETTINGS_KEYS.workflow, SETTINGS_KEYS.approval],
     "template create": [SETTINGS_KEYS.template, SETTINGS_KEYS.approval],
     approve: [SETTINGS_KEYS.approval, SETTINGS_KEYS.parameter, SETTINGS_KEYS.workflow, SETTINGS_KEYS.template],
@@ -205,8 +281,12 @@ describe.each(CASES)("$name write (FQ08)", (testCase) => {
         expect(service).toHaveBeenCalledTimes(2);
         const [first, second] = service.mock.calls;
         expect(second).toEqual(first);
-        const key = (first[testCase.bodyAt] as { idempotency_key: string }).idempotency_key;
-        expect(key).toMatch(/^[0-9a-f-]{36}$/);
+        if (testCase.keyless) {
+            expect(JSON.stringify(first)).not.toContain("idempotency_key");
+        } else {
+            const key = (first[testCase.bodyAt] as { idempotency_key: string }).idempotency_key;
+            expect(key).toMatch(/^[0-9a-f-]{36}$/);
+        }
         expect(result.current.status).toBe("success");
     });
 
@@ -289,7 +369,30 @@ describe.each(CASES)("$name write (FQ08)", (testCase) => {
         }
     });
 
-    it("keeps one key through confirmed rejections, and renews it after a success and after IDEMPOTENCY_KEY_REUSED (FS10)", async () => {
+    it(testCase.postReplay.length > 0 ? "resolves a resend rejected with a post-replay code" : "keeps the uncertain state after a resend rejected with 409 CONFLICT", async () => {
+        const service = testCase.service();
+        const code = testCase.postReplay[0] ?? "CONFLICT";
+        service.mockRejectedValueOnce(LOST()).mockRejectedValueOnce(failure(409, code));
+        const { result } = setup(testCase.useCommand);
+        await act(async () => {
+            await result.current.submit(testCase.payload as never).catch(() => undefined);
+        });
+        await act(async () => {
+            await result.current.resend().catch(() => undefined);
+        });
+        act(() => {
+            result.current.settle();
+        });
+
+        // CONFLICT is also what a replay answers when the stored result left the scope: it proves nothing.
+        expect(result.current.status).toBe(testCase.postReplay.length > 0 ? "failure" : "uncertain");
+        expect(result.current.canResend).toBe(testCase.postReplay.length === 0);
+    });
+});
+
+// A PATCH of master data has no `idempotency_key`: only the keyed writes have a key to keep or to renew.
+describe.each(CASES.filter((testCase) => !testCase.keyless))("$name key (FS10)", (testCase) => {
+    it("keeps one key through confirmed rejections, and renews it after a success and after IDEMPOTENCY_KEY_REUSED", async () => {
         const service = testCase.service();
         const keyOf = (call: number) => (service.mock.calls[call]?.[testCase.bodyAt] as { idempotency_key: string }).idempotency_key;
         service
@@ -315,25 +418,5 @@ describe.each(CASES)("$name write (FQ08)", (testCase) => {
         expect(keyOf(1)).toBe(keyOf(0));
         expect(keyOf(2)).not.toBe(keyOf(1));
         expect(keyOf(4)).not.toBe(keyOf(3));
-    });
-
-    it(testCase.postReplay.length > 0 ? "resolves a resend rejected with a post-replay code" : "keeps the uncertain state after a resend rejected with 409 CONFLICT", async () => {
-        const service = testCase.service();
-        const code = testCase.postReplay[0] ?? "CONFLICT";
-        service.mockRejectedValueOnce(LOST()).mockRejectedValueOnce(failure(409, code));
-        const { result } = setup(testCase.useCommand);
-        await act(async () => {
-            await result.current.submit(testCase.payload as never).catch(() => undefined);
-        });
-        await act(async () => {
-            await result.current.resend().catch(() => undefined);
-        });
-        act(() => {
-            result.current.settle();
-        });
-
-        // CONFLICT is also what a replay answers when the stored result left the scope: it proves nothing.
-        expect(result.current.status).toBe(testCase.postReplay.length > 0 ? "failure" : "uncertain");
-        expect(result.current.canResend).toBe(testCase.postReplay.length === 0);
     });
 });

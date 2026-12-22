@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { errorAtom } from "@/shared/store";
 import type { ResponseSettingsCompanyDTO, ResponseSettingsLocationDTO, ResponseSettingsReferenceItemDTO } from "@/lib/contract-types";
 import { MASTER_DATA_CONFIG } from "../master-data.labels";
-import { useActionMasterData, useCompanyList, useFormMasterData, useLocationList, useReferenceItemList } from "../use.master-data";
+import { useActionMasterData, useCompanyList, useLocationList, useReferenceItemList } from "../use.master-data";
 import { companyColumns, locationColumns, referenceItemColumns, type RowActions } from "./master-data-columns";
 import type { PanelTarget } from "./master-data-panel";
 import { MasterDataTable } from "./master-data-table";
@@ -60,8 +60,7 @@ function useRemoval<TRow extends { id: string; code: string }>(run: (row: TRow) 
 
 export function CompaniesView({ search, canCreate, onCreate, onEdit, onReset }: ViewProps) {
     const feed = useCompanyList(textFilter(search));
-    const { updateCompany } = useFormMasterData();
-    const { removeCompany } = useActionMasterData();
+    const { updateCompany, removeCompany } = useActionMasterData();
     const reportFailure = useReportToggleFailure();
     const removal = useRemoval((row: ResponseSettingsCompanyDTO) => removeCompany.mutateAsync(row.id));
     const toggle = updateCompany.mutateAsync;
@@ -95,8 +94,7 @@ export function CompaniesView({ search, canCreate, onCreate, onEdit, onReset }: 
 
 export function LocationsView({ search, canCreate, onCreate, onEdit, onReset }: ViewProps) {
     const feed = useLocationList({ ...textFilter(search), ...(search.company_id ? { company_id: search.company_id } : {}) });
-    const { updateLocation } = useFormMasterData();
-    const { removeLocation } = useActionMasterData();
+    const { updateLocation, removeLocation } = useActionMasterData();
     const reportFailure = useReportToggleFailure();
     const removal = useRemoval((row: ResponseSettingsLocationDTO) => removeLocation.mutateAsync(row.id));
     const toggle = updateLocation.mutateAsync;
@@ -130,8 +128,7 @@ export function LocationsView({ search, canCreate, onCreate, onEdit, onReset }: 
 export function ReferenceItemsView({ list, search, canCreate, onCreate, onEdit, onReset }: ViewProps & { list: "location-types" | "employee-types" }) {
     const { kind = "", object } = MASTER_DATA_CONFIG[list];
     const feed = useReferenceItemList(kind, textFilter(search));
-    const { updateItem } = useFormMasterData();
-    const { removeItem } = useActionMasterData();
+    const { updateItem, removeItem } = useActionMasterData();
     const reportFailure = useReportToggleFailure();
     const removal = useRemoval((row: ResponseSettingsReferenceItemDTO) => removeItem.mutateAsync({ kind, id: row.id }));
     const toggle = updateItem.mutateAsync;

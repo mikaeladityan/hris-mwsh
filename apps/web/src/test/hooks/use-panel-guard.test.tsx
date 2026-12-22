@@ -179,3 +179,69 @@ describe("in-app navigation and tab close (DS-O05, useBlocker)", () => {
     expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
   });
 });
+
+describe("a panel that holds an uncertain outcome (DS-M07, FS12)", () => {
+  /** The panel keeps its attempt: close and navigation ask the uncertain-outcome question, never "Buang". */
+  function HoldHarness({ dirty, onClose }: { dirty: boolean; onClose: () => void }) {
+    const guard = usePanelGuard({ dirty, hold: true, onClose });
+    return (
+      <>
+        <Sheet open onOpenChange={(next) => { if (!next) guard.requestClose(); }}>
+          <SheetContent>
+            <SheetTitle>Produk Baru</SheetTitle>
+            <button type="button" onClick={guard.requestClose}>Batal</button>
+          </SheetContent>
+        </Sheet>
+        <ConfirmDialog open={guard.hold.open} onOpenChange={guard.hold.onOpenChange} title="Tutup tanpa memastikan status?"
+          description="Perubahan mungkin sudah tersimpan." confirmLabel="Tutup" cancelLabel="Batal" onConfirm={guard.hold.onConfirm} />
+        <ConfirmDialog open={guard.leaveHold.open} onOpenChange={guard.leaveHold.onOpenChange} title="Tutup tanpa memastikan status?"
+          description="Perubahan mungkin sudah tersimpan." confirmLabel="Tutup" cancelLabel="Batal" onConfirm={guard.leaveHold.onConfirm} />
+        <PanelGuardDialogs guard={guard} discardDescription="Perubahan belum disimpan." />
+      </>
+    );
+  }
+
+  it("asks the uncertain-outcome question on Batal and on Escape, even when nothing changed", () => {
+    const onClose = vi.fn();
+    render(<HoldHarness dirty={false} onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    expect(screen.getByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Tutup tanpa memastikan status?" })).getByRole("button", { name: "Batal" }));
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Produk Baru" }), { key: "Escape" });
+
+    expect(screen.getByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("closes only after the question is confirmed", () => {
+    const onClose = vi.fn();
+    render(<HoldHarness dirty onClose={onClose} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Tutup tanpa memastikan status?" })).getByRole("button", { name: "Tutup" }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks navigation and asks the same question, never Buang, when the router blocks", () => {
+    const { rerender } = render(<HoldHarness dirty onClose={vi.fn()} />);
+    expect(state.blockerOptions?.shouldBlockFn()).toBe(true);
+    state.blocker = { status: "blocked", proceed: vi.fn(), reset: vi.fn() };
+    rerender(<HoldHarness dirty onClose={vi.fn()} />);
+
+    expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull();
+    const question = screen.getByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+    fireEvent.click(within(question).getByRole("button", { name: "Tutup" }));
+
+    expect(state.blocker.proceed).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks navigation while held, even when the form is not changed", () => {
+    render(<HoldHarness dirty={false} onClose={vi.fn()} />);
+
+    expect(state.blockerOptions?.shouldBlockFn()).toBe(true);
+    expect(state.blockerOptions?.enableBeforeUnload()).toBe(true);
+  });
+});

@@ -1,5 +1,4 @@
-import { useState, type MutableRefObject, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import type { FormEvent, MutableRefObject, ReactNode } from "react";
 import { useSetAtom } from "jotai";
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -8,11 +7,14 @@ import { Form } from "@/components/ui/form/main";
 import { SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { usePanelGuard } from "@/hooks/use-panel-guard";
 import { errorAtom } from "@/shared/store";
-import { CloseUncertainDialog, UncertainOutcomeNotice, useUncertainWrite } from "@/features/settings/components/uncertain-outcome";
+import { LockedByOtherNotice } from "@/features/settings/components/locked-by-other-notice";
+import { CloseUncertainDialog, UncertainOutcomeNotice } from "@/features/settings/components/uncertain-outcome";
 import { reportSettingsWriteError } from "@/features/settings/components/write-error";
-import { invalidateKeys } from "@/features/rbac/rbac-keys";
-import { MASTER_DATA_DEPENDENTS } from "@/features/settings/settings-keys";
+import { SESSION_CHANGED_MESSAGE, writeAnswer } from "@/features/settings/settings-command";
 import { DUPLICATE_CODE_MESSAGE } from "../master-data.labels";
+import type { MasterDataCommand, useFormMasterData } from "../use.master-data";
+
+export type MasterDataWrite = ReturnType<typeof useFormMasterData>;
 
 interface Props<TValues extends FieldValues> {
     title: string;
@@ -20,10 +22,12 @@ interface Props<TValues extends FieldValues> {
     form: UseFormReturn<TValues>;
     /** The `code` field that the API keeps unique (BR30): a 409 shows there. */
     codeField?: Path<TValues>;
-    pending: boolean;
+    /** The write hook of the form. Its attempt lives in the slot of the panel that stays mounted (FS12). */
+    write: MasterDataWrite;
+    /** The command of the valid form values. */
+    toCommand: (values: TValues) => MasterDataCommand;
     /** "Tambah" on create, "Simpan" on edit (`ui.md` → Master data panel). */
     submitLabel: string;
-    send: (values: TValues) => Promise<unknown>;
     onClose: () => void;
     requestClose: MutableRefObject<() => void>;
     children: ReactNode;
@@ -34,29 +38,48 @@ interface Props<TValues extends FieldValues> {
  * (DS-O05), the uncertain outcome of a save (DS-M07), and the mapping of a failed save (`ui.md` → Forms).
  */
 export function MasterDataPanelFrame<TValues extends FieldValues>({
-    title, description, form, codeField, pending, submitLabel, send, onClose, requestClose, children,
+    title, description, form, codeField, write, toCommand, submitLabel, onClose, requestClose, children,
 }: Props<TValues>) {
-    const qc = useQueryClient();
     const setToast = useSetAtom(errorAtom);
-    const write = useUncertainWrite<TValues>();
-    const [confirmClose, setConfirmClose] = useState(false);
-    const guard = usePanelGuard({ dirty: form.formState.isDirty, onClose });
-    const busy = pending || form.formState.isSubmitting;
+    const uncertain = write.uncertain;
+    // While the outcome is uncertain or the send runs, every close and every leave asks the DS-M07 question (never "Buang").
+    const guard = usePanelGuard({ dirty: form.formState.isDirty, hold: uncertain || write.isSaving, onClose });
+    const busy = write.isSaving || form.formState.isSubmitting;
 
-    requestClose.current = () => (write.isUncertain ? setConfirmClose(true) : guard.requestClose());
+    // Escape, a click outside, the X, and "Batal" all go through the guard: it never drops the attempt silently.
+    requestClose.current = () => {
+        if (write.isSaving) return;
+        guard.requestClose();
+    };
 
-    const submit = async (values: TValues) => {
+    const reportError = (error: unknown) => {
+        const answer = writeAnswer(error);
+        if (answer === "uncertain") return;
+        if (answer === "identity") return setToast({ message: SESSION_CHANGED_MESSAGE, details: [] });
+        write.settle();
+        reportSettingsWriteError(error, {
+            setFieldError: form.setError,
+            setToast,
+            fallback: "Data gagal disimpan. Coba lagi.",
+            ...(codeField ? { conflictField: { field: codeField, message: DUPLICATE_CODE_MESSAGE } } : {}),
+        });
+    };
+
+    const run = async (send: () => Promise<{ sent: boolean }>) => {
         try {
-            const outcome = await write.attempt(values, send);
-            if (!outcome.uncertain) onClose();
+            const result = await send();
+            if (result.sent) onClose();
         } catch (error) {
-            reportSettingsWriteError(error, {
-                setFieldError: form.setError,
-                setToast,
-                fallback: "Data gagal disimpan. Coba lagi.",
-                ...(codeField ? { conflictField: { field: codeField, message: DUPLICATE_CODE_MESSAGE } } : {}),
-            });
+            reportError(error);
         }
+    };
+
+    const submitForm = form.handleSubmit((values) => run(() => write.submit(toCommand(values))));
+    // An uncertain form resends the stored attempt: the fields are read-only and the stored values stay as they are.
+    const onSubmit = (event: FormEvent) => {
+        if (!uncertain) return submitForm(event);
+        event.preventDefault();
+        return run(write.resend);
     };
 
     return (
@@ -65,10 +88,11 @@ export function MasterDataPanelFrame<TValues extends FieldValues>({
                 <SheetTitle className="text-base font-bold text-foreground">{title}</SheetTitle>
                 <SheetDescription>{description}</SheetDescription>
             </SheetHeader>
-            <Form methods={form} noValidate onSubmit={form.handleSubmit(submit)} className="flex min-h-0 flex-1 flex-col">
+            <Form methods={form} noValidate onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
                 <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-                    {write.isUncertain && <UncertainOutcomeNotice onCheck={() => invalidateKeys(qc, MASTER_DATA_DEPENDENTS)} />}
-                    <fieldset disabled={write.isUncertain} className="flex flex-col gap-4">
+                    {uncertain && <UncertainOutcomeNotice onCheck={() => void write.periksaData()} />}
+                    {write.lockedByOther && <LockedByOtherNotice />}
+                    <fieldset disabled={uncertain || write.lockedByOther} className="flex flex-col gap-4">
                         {children}
                     </fieldset>
                 </div>
@@ -76,14 +100,15 @@ export function MasterDataPanelFrame<TValues extends FieldValues>({
                     <Button type="button" variant="outline" onClick={() => requestClose.current()} disabled={busy}>
                         Batal
                     </Button>
-                    <Button type="submit" className="font-bold" disabled={busy}>
-                        {busy ? "Menyimpan..." : write.isUncertain ? "Kirim Ulang" : submitLabel}
+                    <Button type="submit" className="font-bold" disabled={busy || write.lockedByOther}>
+                        {busy ? "Menyimpan..." : uncertain ? "Kirim Ulang" : submitLabel}
                     </Button>
                 </SheetFooter>
             </Form>
             <DiscardDialog state={guard.discard} />
             <DiscardDialog state={guard.leave} />
-            <CloseUncertainDialog open={confirmClose} onOpenChange={setConfirmClose} onClose={onClose} />
+            <CloseUncertainDialog open={guard.hold.open} onOpenChange={guard.hold.onOpenChange} onClose={guard.hold.onConfirm} />
+            <CloseUncertainDialog open={guard.leaveHold.open} onOpenChange={guard.leaveHold.onOpenChange} onClose={guard.leaveHold.onConfirm} />
         </>
     );
 }
