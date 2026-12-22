@@ -194,6 +194,9 @@ func TestRegisterPushSubscriptionRefusesABadRequest(t *testing.T) { // AC56
 		"IPv6 loopback":           func(r *contract.RequestPushSubscription) { r.Endpoint = "https://[::1]/x" },
 		"IPv6 unique-local":       func(r *contract.RequestPushSubscription) { r.Endpoint = "https://[fd00::1]/x" },
 		"IPv4-mapped loopback":    func(r *contract.RequestPushSubscription) { r.Endpoint = "https://[::ffff:127.0.0.1]/x" },
+		"NAT64 with loopback":     func(r *contract.RequestPushSubscription) { r.Endpoint = "https://[64:ff9b::7f00:1]/x" }, // S21
+		"6to4 with metadata":      func(r *contract.RequestPushSubscription) { r.Endpoint = "https://[2002:a9fe:a9fe::1]/x" },
+		"benchmark 198.18/15":     func(r *contract.RequestPushSubscription) { r.Endpoint = "https://198.18.0.1/x" },
 		"localhost":               func(r *contract.RequestPushSubscription) { r.Endpoint = "https://localhost/x" },
 		"a name under localhost":  func(r *contract.RequestPushSubscription) { r.Endpoint = "https://api.localhost/x" },
 		"user info in the URL":    func(r *contract.RequestPushSubscription) { r.Endpoint = "https://user:pw@push.example.test/x" },

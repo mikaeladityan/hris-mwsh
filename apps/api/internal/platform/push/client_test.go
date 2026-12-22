@@ -35,6 +35,24 @@ func TestControlPublicOnlyRefusesNonPublicAddresses(t *testing.T) {
 		"shared address 100.64/10 end": "100.127.255.254:443",
 		"IPv4-mapped loopback":         "[::ffff:127.0.0.1]:443",
 		"IPv4-mapped private":          "[::ffff:10.0.0.1]:443",
+
+		// S21 (T17 finding 1): special-use ranges that Go does not classify as private.
+		"benchmark 198.18/15 start":        "198.18.0.1:443",
+		"benchmark 198.18/15 end":          "198.19.255.255:443",
+		"IETF protocol 192.0.0/24":         "192.0.0.8:443",
+		"reserved 240/4 start":             "240.0.0.1:443",
+		"reserved 240/4 end":               "255.255.255.254:443",
+		"limited broadcast":                "255.255.255.255:443",
+		"IPv6 documentation 2001:db8::/32": "[2001:db8::1]:443",
+		"IPv6 documentation end":           "[2001:db8:ffff::1]:443",
+		"IPv4-compatible ::/96":            "[::7f00:1]:443",
+		"IPv4-compatible public-looking":   "[::5db8:d822]:443",
+		"NAT64 with loopback":              "[64:ff9b::7f00:1]:443",
+		"NAT64 with RFC 1918":              "[64:ff9b::a00:1]:443",
+		"NAT64 with metadata address":      "[64:ff9b::a9fe:a9fe]:443",
+		"6to4 with loopback":               "[2002:7f00:1::1]:443",
+		"6to4 with RFC 1918":               "[2002:c0a8:101::1]:443",
+		"6to4 with metadata address":       "[2002:a9fe:a9fe::1]:443",
 	}
 	for name, address := range blocked {
 		err := push.ControlPublicOnly("tcp", address, nil)
@@ -56,6 +74,18 @@ func TestControlPublicOnlyAllowsPublicAddresses(t *testing.T) {
 		"just above 192.168/16":            "192.169.0.1:443",
 		"IPv4-mapped public":               "[::ffff:93.184.216.34]:443",
 		"public IPv6 next to unique-local": "[fe00::1]:443",
+
+		"just below 198.18/15":         "198.17.255.255:443",
+		"just above 198.18/15":         "198.20.0.0:443",
+		"just below 192.0.0/24":        "191.255.255.255:443",
+		"just above 192.0.0/24":        "192.0.1.1:443",
+		"last public IPv4 below 240/4": "223.255.255.254:443",
+		"just below 2001:db8::/32":     "[2001:db7:ffff::1]:443",
+		"just above 2001:db8::/32":     "[2001:db9::1]:443",
+		"NAT64 with a public IPv4":     "[64:ff9b::5db8:d822]:443",
+		"6to4 with a public IPv4":      "[2002:5db8:d822::1]:443",
+		"public IPv6 next to NAT64":    "[64:ff9c::1]:443",
+		"public IPv6 next to 6to4":     "[2003::1]:443",
 	}
 	for name, address := range allowed {
 		if err := push.ControlPublicOnly("tcp", address, nil); err != nil {
