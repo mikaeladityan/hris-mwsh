@@ -126,7 +126,8 @@ Path checks before the commit: no path appears in two tracks. `apps/api/internal
 - Code reviewer: codex:gpt-6-luna, effort medium (cli row, read-only). Fallback: agy gemini (cli, read-only, no-shell spec)
 - Review cap: until APPROVED. Execution scope: up to the fe track and O7 integration; O7b QA deferred by the user. Finish: push, draft PR, and a CI check. GitHub tracking: no. Team mode: solo. Positions: SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael
 - QA report: deferred by the user (2026-12-22); planned file docs/qa/2026-12-22-company-access-scope.md
-- Contract SHA: PENDING; Fork SHA: PENDING; Base commit: `e3ad584` (`origin/staging` at the branch start)
+- Verification: CI only (user decision 2026-12-23, temporary deviation)
+- Contract SHA: `81300d0` (T6, 2026-12-23); Fork SHA: `81300d0`; Base commit: `e3ad584` (`origin/staging` at the branch start)
 - Environment per track:
   - contract (feature worktree ~/orca/workspaces/hris-mwsh/company-access-scope): dev hris_cas_contract, test template hris_cas_contract_test, Redis server 127.0.0.1:6384 (test REDIS_DB 1, range 1–14; dev index 0), API port 3310
   - be (feature/company-access-scope-be): dev hris_cas_be, test template hris_cas_be_test, Redis 127.0.0.1:6384 (test REDIS_DB 1, dev index 0) after the contract track settles, API port 3320
