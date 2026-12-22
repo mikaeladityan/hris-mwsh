@@ -130,6 +130,8 @@ PUBLISHED, REJECTED, CANCELLED, FAILED, and EXPIRED are final. A final batch cha
 | APPROVED → PUBLISHING → PUBLISHED or FAILED | publish worker | conditional updates (D12) |
 | STAGED or SUBMITTED → EXPIRED | cleanup job | not updated for `employee.import.retention_days` |
 
+Check order for `submit` and `cancel`: 401, 403 permission, 404 company scope, 403 not the uploader, then the guard of the rows above (409 or 422). An account outside the company scope never learns that the batch exists (BR30, AC83).
+
 ### Upload and staging sequence (BR24–BR28, BR34)
 
 ```mermaid

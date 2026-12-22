@@ -49,7 +49,7 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 
 Base path `/api/app/employee/import` and one action under `employees`. Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` (or `RequireAnyPerm`) → guards → `Validate`. The approve and reject routes also run `ForbidActAs` (an act-as token never decides a batch, as the approve routes of `settings`, BR37 there). Every batch endpoint answers 404 for a batch that the actor may not read (BR25, BR30).
 
-Readers (design review r1, finding d2-F1): a holder of `employee:import` or of `employee:import:approve` reads every batch whose resolved companies are all in its company access list. A batch with a row that names a company outside the list is invisible to that actor (404). Only the account that uploaded a batch may continue, submit, or cancel it: another account gets 403 `FORBIDDEN` on `submit` and `cancel`. The detail response carries `uploaded_by_me` (boolean) for the screen.
+Readers (design review r1, finding d2-F1): a holder of `employee:import` or of `employee:import:approve` reads every batch whose resolved companies are all in its company access list. A batch with a row that names a company outside the list is invisible to that actor (404). Only the account that uploaded a batch may continue, submit, or cancel it: another account that holds `employee:import` gets 403 `FORBIDDEN` on `submit` and `cancel`. The check order of `submit` and `cancel` is fixed: 401 (no session), 403 (permission), 404 (batch outside the company scope), 403 `FORBIDDEN` (the actor is not the uploader), then the state check (409, 422). A batch outside the company scope stays 404 for every account. The wizard continue route is a screen only: it reads the batch with the detail call and uses `uploaded_by_me` and the state (`ui.md`). The detail response carries `uploaded_by_me` (boolean) for the screen.
 
 | Method | Path | Purpose | Permission | Success | Errors |
 |---|---|---|---|---|---|
@@ -126,7 +126,7 @@ Notification link: the message of the password deadline (BR38) links to `/employ
 | 400 | `IMPORT_FILE_INVALID` | Not a text CSV, no data row, or a line with the wrong number of cells (AC47, AC51) | planned |
 | 413 | `IMPORT_FILE_TOO_LARGE` | The file is over 2 MiB (BR24, AC47) | planned |
 | 413 | `IMPORT_ROW_LIMIT` | More data rows than `employee.import.max_rows` (BR24, AC46) | planned |
-| 403 | `FORBIDDEN` | `submit` or `cancel` of a batch that another account uploaded (AC83) | planned |
+| 403 | `FORBIDDEN` | `submit` or `cancel` of a batch in the actor's company scope that another account uploaded. The check runs after the permission and scope checks and before the state check (AC83) | planned |
 | 409 | `IMPORT_CONTENT_CHANGED` | The `content_hash` of the body differs from the staged rows (BR31, AC65) | planned |
 | 409 | `CONFLICT` | The batch state does not allow the call (AC58, AC74); the account is not locked or the employee is not ACTIVE (AC79) | planned |
 | 422 | `IMPORT_NOT_SUBMITTABLE` | A submit with error rows, or with no creatable row (BR31, AC64, AC73) | planned |
