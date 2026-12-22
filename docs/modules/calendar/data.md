@@ -254,3 +254,19 @@ Order for the final approval and for the expiry (BR39): the calendar lock, then 
 | `calendar.sync.enabled` | parameter, boolean, global | kill switch (BR29) |
 | `calendar.sync.years_ahead` | parameter, integer 0 to 2, seed 1 | years to fetch after the current year |
 | `calendar.change_approval` | workflow process | see [README](README.md) |
+| `calendar.import.max_rows` | parameter, integer 1 to 2,000, seed 500, global, not sensitive | data rows in one import file (BR45). Planned, delta 2026-12-23 |
+| `calendar.import.max_items` | parameter, integer 1 to 100, seed 100, global, not sensitive | ADD items in one request of an import (BR45). The ceiling 100 is the check `seq BETWEEN 1 AND 100` of `calendar_change_items` and BR22 |
+| `calendar.import.max_file_kib` | parameter, integer 16 to 2,048, seed 256, global, not sensitive | file size of an import in KiB (BR45) |
+
+## Entry import (delta 2026-12-23): no new table
+
+The import writes no table of its own. Inspected tables and the reason:
+
+| Need | Existing table | Reason it fits |
+|---|---|---|
+| The result of an import | `calendar_changes`, `calendar_change_items`, `calendar_change_steps` | An import makes manual requests with ADD items (BR40). The activity log line has `via = import` (BR52) |
+| Idempotency of the execute (L455) | `calendar_requests` (`account_id`, `idempotency_key`, `request_hash`, `change_id`) | One row for each request. The key is a UUID v5 of the `import_id` and the calendar id. The first attempt is stored by this row and by the request it points to (BR48) |
+| The preview | the platform preview cache (Redis, owner, TTL; P3), not Postgres | The preview holds parsed rows, never entries. It has no value after the TTL. No migration |
+| The run state | none | The import is not a job (BR49). If Q-IMP1 moves it to a job, the platform run record is needed |
+
+Checks that the design read: `calendar_change_items.seq` has the check 1 to 100 (the reason for the ceiling of `calendar.import.max_items`); `calendar_requests.idempotency_key` is `VARCHAR(64)` and holds the 36 characters of a UUID; no `CHECK` ties the request `origin` to an import, so an import request is a plain `MANUAL` request. The contract lock needs no migration change. Lock namespaces: none new (the idempotency lock `7_308_002` and the calendar lock `7_308_001` serve the import through the submit function).

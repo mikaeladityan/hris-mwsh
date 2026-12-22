@@ -136,6 +136,43 @@ The worker never writes an entry. Approval applies the items (F2).
 
 The route checks size and type, then runs the checks of BR30 on all lines. It saves nothing on a bad file (422 with line numbers). A good file runs one transaction that is the same as the worker path of F4: the run of kind `CSV` set `SUCCEEDED`, the source days, the covered years (the years of the file), and per calendar that follows the source the supersede, the diff, and one new SYNC request. Nothing applies before approval (F2). The answer is 201 with the run id, the status, and the number of requests created. If the transaction fails, nothing is stored and the answer is 500. A run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` first. The upload makes no outbound call.
 
+## F8. Entry import (delta 2026-12-23)
+
+Preview and execute are two calls, both in the request (BR49).
+
+```mermaid
+sequenceDiagram
+  actor HR
+  participant BFF
+  participant API
+  participant Cache as Preview cache
+  participant DB
+  HR->>BFF: upload file and reason
+  BFF->>API: POST /entry-import/preview (multipart)
+  API->>API: platform reader: size, rows, header, formula check
+  API->>DB: batched checks: companies, calendars, locations, day types, employee types, live entries, workflows, holders
+  API->>Cache: parsed rows with the actor id and a TTL
+  API-->>HR: 201 import_id, counts, groups, first page of rows
+  HR->>BFF: Ajukan (import_id, reason)
+  BFF->>API: POST /entry-import/execute
+  API->>Cache: read the preview of the actor
+  API->>DB: one InTx: keys, validate again, create one request per calendar
+  API-->>HR: 201 requests[]
+```
+
+Rules:
+
+1. The batched checks use one query for each kind of data with `= ANY($1)` (D09). The count is fixed and does not grow with the rows. No query runs in a loop over rows.
+2. The reader runs the size and row caps before any row check (BR45). The caps come from the Settings reader at each call.
+3. Per row: resolve the company (in the access list, BR41), then the target calendar (BR41), then the date, the effect and times (BR28), the day type, the employee types, the begun-date check with the time zone of each active location of the company (BR8), then the duplicates in the file and the live entries (BR10).
+4. A group is the set of valid rows of one target calendar. The group errors are `ITEM_LIMIT` (BR45) and `NO_APPROVAL_FLOW` (BR46).
+5. The execute does not trust the cache. It runs the same validation function again on the cached rows against the current state (BR47). A failure answers 409 `IMPORT_STALE` and rolls back.
+6. The execute creates the requests with the submit function of F1, one call for each group, inside one `db.InTx` (BR42). The request key is a UUID v5 of the `import_id` and the calendar id (BR48). The notification jobs go in through `InsertTx` in the same transaction (J02).
+7. A repeat of the execute with the same `import_id` finds the keys and returns the stored requests. The cache entry stays until its TTL, so a lost answer can be repeated.
+8. Time budget: the plan test runs the maximum caps (2,000 rows, 20 calendars of 100 rows) and fails over 5 seconds. A failure moves the execute to a River job (Q-IMP1): the route then answers 202, the worker runs steps 5 to 7 with `import_id` and the actor in the job args (J04), and a status endpoint reports `queued`, `active`, `completed`, `failed`, and `progress` 0 to 100.
+
+The source CSV (F5) reads its file with the same platform reader (BR51). Its steps after the read do not change.
+
 ## F6. Link a location
 
 ```mermaid

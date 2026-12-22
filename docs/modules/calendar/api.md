@@ -34,7 +34,15 @@ Every item is `planned`. The wire contract is the OpenAPI spec in `packages/cont
 | 15 | `GET /source/runs` | `calendar:read` | 200 (last 20, no paging) | 401, 403 | AC40, AC51 |
 | 16 | `POST /source/runs` | `calendar:manage` | 202 | 401, 403, 409 `SYNC_RUNNING`, 409 `SYNC_DISABLED`, 429 | AC45, AC51 |
 | 17 | `GET /source/days?year` | `calendar:read` | 200 | 401, 403, 422 | AC34 |
-| 18 | `POST /source/csv` | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422, 500 | AC49, AC64 |
+| 18 | `POST /source/csv` | `calendar:manage` | 201 | 401, 403, 409 `SYNC_RUNNING`, 413, 415, 422, 500 | AC49, AC64, AC84 |
+| 19 | `GET /source/csv/template` | `calendar:manage` | 200 `text/csv` | 401, 403 | AC84 |
+| 20 | `GET /entry-import/config` | `calendar:manage` | 200 | 401, 403 | AC77, AC83 |
+| 21 | `GET /entry-import/template` | `calendar:manage` | 200 `text/csv` | 401, 403 | AC83 |
+| 22 | `POST /entry-import/preview` | `calendar:manage` | 201 | 400, 401, 403, 413, 415, 429 | AC70–AC77 |
+| 23 | `GET /entry-import/preview/{import_id}?state&page&take` | `calendar:manage` | 200 list | 401, 403, 404, 422 | AC70–AC76, AC80 |
+| 24 | `POST /entry-import/execute` | `calendar:manage` | 201 | 400, 401, 403, 404, 409, 422, 429 | AC69, AC76, AC78, AC79, AC80, AC81, AC85 |
+
+Endpoints 19 to 24 are the delta 2026-12-23 (additive, H06). Endpoint 18 does not change. The entry import has no status endpoint, because it runs in the request (BR49; Q-IMP1). If Q-IMP1 moves to a job, `GET /entry-import/status/{import_id}` and the 202 answer of the execute are added.
 
 Reference data for the forms comes from the existing lookups, which need no key: `/api/app/settings/lookups/companies`, `/locations`, and `/reference-lists/day_type` and `/employee_type`.
 
@@ -131,6 +139,58 @@ Query: `year` (2000 to 2100). Row: `source_date`, `day_kind` (`NATIONAL_HOLIDAY`
 
 Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. The service runs the checks of BR30 on the whole file first. A bad file answers 422 with `errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path (flow F4): the run of kind `CSV` and its status SUCCEEDED, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference (BR34, BR37). It applies no entry: only the approval does (flow F2). The answer is 201 with `run_id`, `status` (`SUCCEEDED`), `rows_fetched`, `requests_created`, `skipped_overrides`, and `skipped_past`. If the transaction fails, nothing is stored, not even the run row, and the answer is 500 `INTERNAL_ERROR`. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. The year coverage of a CSV is the set of years of its dates.
 
+### 19. `GET /source/csv/template`
+
+Answer: `text/csv`, UTF-8 BOM, CRLF. Header `DATE,KIND,NAME` and one example row `#2027-03-11,NATIONAL_HOLIDAY,Contoh Libur Nasional` (the reader skips the row). `Content-Disposition` names the file `template-sumber-hari-libur.csv`. No activity log line. The header list is one list in the API and the web keeps no copy (BR50, BR51). The reader of endpoint 18 matches headers without case, so a file with `date,kind,name` is still valid.
+
+### 20. `GET /entry-import/config`
+
+Answer: `template_version` (1), `columns[]` (`name`, `required`, `description` code for the screen), `max_rows`, `max_items`, `max_file_kib` (the Settings values of BR45 at the call), `list_separator` (`|`). The screen shows the limits and the columns from this answer.
+
+Columns, in order. "R" is required.
+
+| Column | R | Value |
+|---|---|---|
+| `COMPANY_CODE` | R | `companies.code` of a company in the access list (BR41) |
+| `CALENDAR_NAME` | | Name of an active calendar of the company; case ignored |
+| `LOCATION_CODE` | | `locations.code` of the company (BR41) |
+| `DATE` | R | `YYYY-MM-DD` |
+| `EFFECT` | R | `OFF`, `WORK`, or `HALF` |
+| `DAY_TYPE_CODE` | R | `code` of an active item of the list `day_type` |
+| `NAME` | R | 1 to 100 characters |
+| `WORK_FROM`, `WORK_UNTIL` | | `HH:MM`, only for `HALF` (BR28) |
+| `EMPLOYEE_TYPE_CODES` | | Codes of the list `employee_type`, separated by `\|`; empty means every type |
+
+### 21. `GET /entry-import/template`
+
+Answer: `text/csv`, UTF-8 BOM, CRLF, the header row of endpoint 20, and one example row whose first cell starts with `#`, for example `#MDL,Kalender Kantor,,2027-05-14,OFF,HOLIDAY_COMPANY,Hari Ulang Tahun Perusahaan,,,TETAP|KONTRAK`. File name `template-hari-kalender.csv`. No activity line.
+
+### 22. `POST /entry-import/preview`
+
+Multipart with one part `file`. The route has a body limit of `max_file_kib` plus the multipart overhead, and is rate limited (S06, S15). The service reads the file with the platform reader (P1): the size cap and the row cap come from Settings (BR45), the check of the header, and the formula check (BR53). It then validates every row (BR41, BR43) with the batched checks of flow F8. The parsed rows go to the preview cache with the actor id (BR47). The answer is 201:
+
+- `import_id` (uuid), `expires_at`, `template_version`;
+- counts: `row_count`, `valid_count`, `error_count`, `warning_count`;
+- `groups[]` (one per target calendar): `calendar` (`id`, `name`), `company` (`id`, `code`), `item_count`, `flow` (`steps[]` with `step_order`, `approver_permission`, `time_limit_hours`; `warnings[]` `NO_ACTIVE_HOLDER`), `errors[]` (`ITEM_LIMIT`, `NO_APPROVAL_FLOW`);
+- `rows` (the first page of endpoint 23).
+
+A row with an error does not stop the preview. The 413 and the 400 stop it before any row check.
+
+### 23. `GET /entry-import/preview/{import_id}`
+
+Query: `state` (`all`, `error`, `warning`, `ready`; default `all`), `page`, `take` (default 50, max 500). Owner only: another account, or an expired id, answers 404 (BR47). Row: `row_number`, `company_code`, `calendar` (`id`, `name`) or null, `entry_date`, `effect`, `day_type` (`code`, `name`), `name`, `work_from`, `work_until`, `employee_types[]`, `issues[]` (`severity` `ERROR` or `WARNING`, `column`, `code`, `params`). The code is the enum `EntryImportIssueCode` (the table of `ui.md` → Import messages). The answer has the counts of endpoint 22.
+
+### 24. `POST /entry-import/execute`
+
+Body: `import_id`, `reason` (1 to 500). The service:
+
+1. reads the preview of the actor (404 when missing, foreign, or expired);
+2. refuses with 422 `IMPORT_HAS_ERRORS` when the preview has an error row or a group error (BR44);
+3. in one `db.InTx`: takes the idempotency lock of each calendar key in ascending calendar id, returns the stored requests when every key exists with the same `request_hash` (BR48), validates every row again against the current state (BR47), resolves the effective workflow of each company, and creates each request with the submit function of endpoint 9, which takes its own calendar lock; the order is ascending calendar id (items, steps, idempotency row, activity log, notification job; BR42, BR46, BR52);
+4. answers 201 with `import_id` and `requests[]` (`change_id`, `calendar`, `item_count`).
+
+A row that fails the second check answers 409 `IMPORT_STALE` with `rows[]` (`row_number`, `code`) and stores nothing. A company with no workflow step answers 422 `NO_APPROVAL_FLOW` with the company code and stores nothing (AC78). The same `import_id` with another `reason` answers 409 `IDEMPOTENCY_KEY_REUSED` (the hash of the first request differs). Each request key is a UUID v5 of the `import_id` and the calendar id. The route is rate limited (S15). The handler makes no outbound call.
+
 ## Error codes
 
 | HTTP | Code | When |
@@ -150,6 +210,13 @@ Content type `text/csv`, up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDA
 | 409 | `IDEMPOTENCY_KEY_REUSED` | The key was used with another body. |
 | 422 | `NO_APPROVAL_FLOW` | The effective workflow has no step. |
 | 413, 415 | – | The CSV is too large or not `text/csv`. |
+| 400 | `IMPORT_FILE_INVALID` | The file is not text CSV, or a line has the wrong number of cells (the platform code). |
+| 400 | `IMPORT_HEADER_INVALID` | A required header is missing, duplicated, or unknown; the header name is in `details` (the platform code). |
+| 400 | `IMPORT_NO_DATA` | The file has no data row, for example the template as downloaded (BR50). |
+| 413 | `IMPORT_FILE_TOO_LARGE` | The file is over `calendar.import.max_file_kib` (BR45). |
+| 413 | `IMPORT_ROW_LIMIT` | More data rows than `calendar.import.max_rows` (BR45). |
+| 409 | `IMPORT_STALE` | A row no longer passes at the execute; `rows[]` names them (BR47). |
+| 422 | `IMPORT_HAS_ERRORS` | The preview has an error row or a group error (BR44). |
 | 429 | `RATE_LIMITED` | The route limit (S15). |
 
 ## Out of the API
