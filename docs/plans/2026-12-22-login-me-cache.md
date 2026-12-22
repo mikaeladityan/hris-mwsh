@@ -50,6 +50,8 @@ Modules: [auth](../modules/auth/README.md)
 | review-CODE | r1 | codex:gpt-6.3-astra high | ba1bee8 → 37b7564 | `codex exec -s read-only` | REVISE, ba1bee8, 3 open high/medium | 4 findings, all accepted: `docs/reviews/2026-12-22-login-me-cache-code-branch-r1.md` |
 | verify | T1 | claude:opus-5.6 | 37b7564 | `bun run --cwd apps/web test src/test/auth`; `typecheck`; `verify-greps.ts` | 0 | 149 passed; typecheck clean; no hit |
 | review-CODE | r2 | codex:gpt-6.3-astra high | 37b7564 | `codex exec -s read-only` | REVISE, 37b7564, 1 open high/medium | 3 findings, all accepted: `docs/reviews/2026-12-22-login-me-cache-code-branch-r2.md` |
+| review-CODE | r3 | codex:gpt-6.3-astra high | 004d6dd | `codex exec -s read-only` | APPROVED, 004d6dd, 0 open high/medium | `docs/reviews/2026-12-22-login-me-cache-code-branch-r3.md` |
+| verify | T1 | claude:opus-5.6 | 004d6dd | `bun run --cwd apps/web gate`; `test:ui` | 0 | logic 1251 passed; UI 755 passed |
 
 ## Record
 
@@ -57,9 +59,9 @@ Bug: a sign-in shows "Gagal Memuat Halaman" with `Missing queryFn` for about 3 s
 Root cause: `useFormAuth` refetched the hydrated `/me` entry, which has no `queryFn` — evidence: `apps/web/src/features/auth/use.auth.ts` `onSuccess`, the failing test, and 3 browser runs.
 Fix: `removeQueries` instead of `invalidateQueries` for `AUTH_ME_KEY` (47b1204)
 Test: `use.auth.login-cache.test.tsx` — 2 tests failed before, pass after
-Verification: `test src/test/auth` 149 passed; `typecheck` exit 0; browser 3 of 3 clean. The web gate and `test:ui` ran on ba1bee8 (ledger). The full gate on the final commit waits for `branch-finish`.
+Verification: `test src/test/auth` 149 passed; `typecheck` exit 0; browser 3 of 3 clean. The web gate and `test:ui` ran on 004d6dd (ledger). The full gate on the final commit waits for `branch-finish`.
 Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.md`; scan: `security-quality: PASS (15 changed files, 1 security scope(s))`
-Review: r1 REVISE, fixed; r2 REVISE, fixed; r3 PENDING
+Review: r1 REVISE, fixed; r3 APPROVED (`docs/reviews/2026-12-22-login-me-cache-code-branch-r3.md`)
 Related risks: 4 modules also call `invalidateQueries` with `type: "all"`: `rbac/rbac-keys.ts`, `user/use.user.ts`, `user/act-as-grant/use.act-as-grant.ts`, and `me/notification/` (`use.push.ts`, `use.notification.ts`). A hydrated entry with no observer can fail there in the same way. No symptom was reproduced, so this job does not change them.
 QA report: n/a — Bug tier, not finished with `branch-finish` yet
 Lessons: L589
