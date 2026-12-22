@@ -9,6 +9,9 @@ const (
 	SettingsRead         = "settings:read"
 	SettingsManage       = "settings:manage"
 	SettingsApprove      = "settings:approve"
+	EmployeeRead         = "employee:read"
+	EmployeeManage       = "employee:manage"
+	EmployeeStatusChange = "employee:status:change"
 	MasterDataManage     = "master-data:manage"
 	CompanyAccessAll     = "company:access:all"
 	SystemDivisionManage = "system:division:manage"
@@ -29,6 +32,9 @@ var Keys = []string{
 	SettingsRead,
 	SettingsManage,
 	SettingsApprove,
+	EmployeeRead,
+	EmployeeManage,
+	EmployeeStatusChange,
 	MasterDataManage,
 	CompanyAccessAll,
 	SystemDivisionManage,
@@ -59,6 +65,9 @@ var Catalog = []Entry{
 	{SettingsRead, "settings", "Lihat parameter, workflow, template, dan riwayat perubahan pengaturan", "view", nil},
 	{SettingsManage, "settings", "Ajukan, koreksi, dan batalkan versi nilai, workflow, dan template pengaturan", "manage", []string{SettingsRead}},
 	{SettingsApprove, "settings", "Setujui atau tolak perubahan pengaturan", "full", []string{SettingsRead}},
+	{EmployeeRead, "employee", "Lihat daftar, detail, penempatan, dan kontrak karyawan", "view", nil},
+	{EmployeeManage, "employee", "Tambah karyawan, ubah data pribadi, kelola penempatan dan kontrak", "manage", []string{EmployeeRead}},
+	{EmployeeStatusChange, "employee", "Ubah status kepegawaian karyawan", "manage", []string{EmployeeRead}},
 	{MasterDataManage, "masterData", "Kelola data master: perusahaan, lokasi, dan daftar referensi", "full", nil},
 	{CompanyAccessAll, "company", "Akses semua perusahaan", "full", nil},
 	{SystemDivisionManage, "system", "Kelola divisi", "full", nil},

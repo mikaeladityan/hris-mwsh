@@ -165,7 +165,11 @@
     operationId: meChangePassword
     tags: [me]
     summary: Change the password of the token account
-    description: A wrong current password answers 401 (`Current password is incorrect`).
+    description: >-
+      A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password`
+      and revokes the other sessions. The new password must differ from the default password (employee BR23).
+      This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers
+      while the flag is true.
     x-permission: "-"
     x-guards: [forbid-act-as]
     requestBody:
@@ -230,6 +234,8 @@
         $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
       "429":
         $ref: "../components/responses.yaml#/TooManyRequests"
       "500":
@@ -362,6 +368,8 @@
         $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
       "413":
         $ref: "../components/responses.yaml#/PayloadTooLarge"
       "429":
@@ -438,6 +446,8 @@
         $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
       "429":
         $ref: "../components/responses.yaml#/TooManyRequests"
       "500":
@@ -659,6 +669,8 @@
         $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
       "422":
         $ref: "../components/responses.yaml#/ValidationFailed"
       "429":
@@ -691,6 +703,8 @@
         $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
       "429":
         $ref: "../components/responses.yaml#/TooManyRequests"
       "500":
@@ -948,6 +962,8 @@
         $ref: "../components/responses.yaml#/BadRequest"
       "401":
         $ref: "../components/responses.yaml#/Unauthorized"
+      "403":
+        $ref: "../components/responses.yaml#/Forbidden"
       "429":
         $ref: "../components/responses.yaml#/TooManyRequests"
       "500":

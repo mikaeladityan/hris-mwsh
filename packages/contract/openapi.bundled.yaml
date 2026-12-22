@@ -26,6 +26,10 @@ tags:
     description: Parameters, versions, pending changes, workflows, templates, master data, and lookups.
   - name: user
     description: User management and act-as grants.
+  - name: employee
+    description: Employee records, account creation, and the employment state.
+  - name: organization
+    description: Assignments, contracts, contract types, and the division and position lookups.
 paths:
   /api/auth/login:
     post:
@@ -613,7 +617,7 @@ paths:
       tags:
         - me
       summary: Change the password of the token account
-      description: A wrong current password answers 401 (`Current password is incorrect`).
+      description: A wrong current password answers 401 (`Current password is incorrect`). It clears `must_change_password` and revokes the other sessions. The new password must differ from the default password (employee BR23). This route is exempt from the 403 `PASSWORD_CHANGE_REQUIRED` that every other `/api/app/*` route answers while the flag is true.
       x-permission: '-'
       x-guards:
         - forbid-act-as
@@ -681,6 +685,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -819,6 +825,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '429':
@@ -896,6 +904,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1127,6 +1137,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -1160,6 +1172,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1418,6 +1432,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1755,7 +1771,7 @@ paths:
       tags:
         - user
       summary: Change the Role of a user
-      description: It revokes the refresh tokens of the user.
+      description: It revokes the refresh tokens of the user. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
       x-permission: user:update
       parameters:
         - $ref: '#/components/parameters/IdPath'
@@ -1807,7 +1823,7 @@ paths:
       tags:
         - user
       summary: Change the status of a user
-      description: A suspend revokes the refresh tokens of the user.
+      description: A suspend revokes the refresh tokens of the user. An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
       x-permission: user:update
       parameters:
         - $ref: '#/components/parameters/IdPath'
@@ -1839,6 +1855,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -1907,7 +1925,7 @@ paths:
       tags:
         - user
       summary: Delete a suspended user for good
-      description: The user must be SUSPENDED first (409 otherwise).
+      description: The user must be SUSPENDED first (409 otherwise). An account that an employee owns answers 409 `ACCOUNT_MANAGED_BY_EMPLOYEE` (employee BR13).
       x-permission: user:delete
       parameters:
         - $ref: '#/components/parameters/IdPath'
@@ -5109,6 +5127,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -5166,6 +5186,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -5225,8 +5247,1033 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees:
+    get:
+      operationId: employeeList
+      tags:
+        - employee
+      summary: List the employees in scope
+      description: '`page × take` stays at or below 10,000. The default order is `employee_number`, then `id`. `search` matches the full name (trigram) or the number (prefix).'
+      x-permission: employee:read
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/EmployeeStatus'
+        - name: division_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: location_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum:
+              - employee_number
+              - full_name
+              - join_date
+              - status
+            x-enum-varnames:
+              - SortByEmployeeNumber
+              - SortByFullName
+              - SortByJoinDate
+              - SortByStatus
+            default: employee_number
+        - name: sortOrder
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+            x-enum-varnames:
+              - SortOrderAsc
+              - SortOrderDesc
+            default: asc
+      responses:
+        '200':
+          description: A page of employees.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: employeeCreate
+      tags:
+        - employee
+      summary: Create an employee
+      description: One transaction writes the employee, the account (default password, `must_change_password` true), the company access row, and the first primary assignment (BR8, BR10). The reply is 201, also for a replay of the same `idempotency_key` with the same payload. The same key with another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. A company outside the access list answers 404. A missing required field answers 422 with the names in `details`. A sequence that passed the width of `employee.number.format` answers 422 `EMPLOYEE_NUMBER_EXHAUSTED`. The response never holds the default password.
+      x-permission: employee:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestEmployeeCreate'
+      responses:
+        '201':
+          description: The new employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployee'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees/{id}:
+    get:
+      operationId: employeeGet
+      tags:
+        - employee
+      summary: Get an employee
+      description: The detail holds the account summary (email, status) and the effective primary assignment of today.
+      x-permission: employee:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployee'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    patch:
+      operationId: employeeUpdate
+      tags:
+        - employee
+      summary: Edit the personal data of an employee
+      description: Personal data only (BR21). A final employee (INACTIVE or CANCELLED) answers 409. The number, the company, the join date, and the status never change here.
+      x-permission: employee:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestEmployeeUpdate'
+      responses:
+        '200':
+          description: The updated employee.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployee'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees/{id}/status:
+    post:
+      operationId: employeeChangeStatus
+      tags:
+        - employee
+      summary: Change the employment state
+      description: One transaction changes the employment state and the account state (BR5, BR6, BR12). An invalid transition, an inactive reason, or a state that another request changed answers 409 or 422. A change of the own employee answers 403. During act-as it answers 403 `ACT_AS_BLOCKED`.
+      x-permission: employee:status:change
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestEmployeeStatusChange'
+      responses:
+        '200':
+          description: The employee with its new state.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployee'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/employees/{id}/status-history:
+    get:
+      operationId: employeeListStatusHistory
+      tags:
+        - employee
+      summary: List the status history of an employee
+      description: The full history, newest first. It is not paged.
+      x-permission: employee:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The history.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeStatusHistory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/employee/form-config:
+    get:
+      operationId: employeeGetFormConfig
+      tags:
+        - employee
+      summary: Get the required fields of the create form
+      description: The always-required fields plus the Settings list `employee.required_fields` (BR9).
+      x-permission: employee:manage
+      responses:
+        '200':
+          description: The field names.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseEmployeeFormConfig'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/employees/{id}/assignments:
+    get:
+      operationId: organizationListAssignments
+      tags:
+        - organization
+      summary: List the assignments of an employee
+      description: 'Without `as_of`: the full history (live, closed, and cancelled rows), newest start first. With `as_of`: only the live and closed rows whose period holds that date; cancelled rows are left out.'
+      x-permission: employee:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: as_of
+          in: query
+          schema:
+            $ref: '#/components/schemas/OrganizationDate'
+      responses:
+        '200':
+          description: The assignments.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAssignmentList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: organizationCreateAssignment
+      tags:
+        - organization
+      summary: Add an assignment to an employee
+      description: 'It closes the previous live row of the same type (BR8). A replay of the same `idempotency_key` and payload answers the first result; another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409 `ASSIGNMENT_OVERLAP`, 409 `EMPLOYEE_FINAL`; 422 `NO_JABATAN_FOR_PAIR`, `PRIORITY_NOT_SET`, `MANAGER_CYCLE`, `INACTIVE_REFERENCE`, `BACKDATE_LIMIT`, `END_DATE_RULE`. A Jabatan that the actor cannot assign, or the own account, answers 403.'
+      x-permission: employee:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAssignmentCreate'
+      responses:
+        '201':
+          description: The new assignment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/assignments/{id}/cancel:
+    post:
+      operationId: organizationCancelAssignment
+      tags:
+        - organization
+      summary: Cancel an assignment
+      description: A row that is already cancelled answers 409.
+      x-permission: employee:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestAssignmentCancel'
+      responses:
+        '200':
+          description: The cancelled assignment.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/employees/{id}/contracts:
+    get:
+      operationId: organizationListContracts
+      tags:
+        - organization
+      summary: List the contracts of an employee
+      description: All rows, live and cancelled, newest start first.
+      x-permission: employee:read
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The contracts.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseContractList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: organizationCreateContract
+      tags:
+        - organization
+      summary: Add a contract to an employee
+      description: 'A replay of the same `idempotency_key` and payload answers the first result; another payload answers 409 `IDEMPOTENCY_KEY_REUSED`. Rule errors: 409 `CONTRACT_OVERLAP`, 409 `EMPLOYEE_FINAL`; 422 `FIXED_TERM_LIMIT`, `END_DATE_RULE`, `INACTIVE_REFERENCE`.'
+      x-permission: employee:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestContractCreate'
+      responses:
+        '201':
+          description: The new contract.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseContract'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/contracts/{id}/cancel:
+    post:
+      operationId: organizationCancelContract
+      tags:
+        - organization
+      summary: Cancel a contract
+      description: A row that is already cancelled answers 409.
+      x-permission: employee:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestContractCancel'
+      responses:
+        '200':
+          description: The cancelled contract.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseContract'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/contracts/expiring:
+    get:
+      operationId: organizationListExpiringContracts
+      tags:
+        - organization
+      summary: List the contracts that end soon
+      description: Live contracts whose last day is within `within_days` of today, in the company scope of the actor. The default window is the Settings value `organization.contract.expiry_window_days`.
+      x-permission: employee:read
+      parameters:
+        - name: within_days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          description: A page of expiring contracts, ordered by last day.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseExpiringContractList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/lookups/contract-types:
+    get:
+      operationId: organizationLookupContractTypes
+      tags:
+        - organization
+      summary: Look up the contract types
+      description: It needs an active session and no permission key (as the Settings lookups). It returns all types, active and inactive, with the fields `id`, `name`, `category`, `default_months`, and `active` only.
+      x-permission: '-'
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of contract types.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseContractTypeList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/contract-types:
+    post:
+      operationId: organizationCreateContractType
+      tags:
+        - organization
+      summary: Create a contract type
+      description: A duplicate name (case-insensitive) answers 409. Reads use the lookup route.
+      x-permission: master-data:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestContractTypeCreate'
+      responses:
+        '201':
+          description: The new contract type.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseContractType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/contract-types/{id}:
+    patch:
+      operationId: organizationUpdateContractType
+      tags:
+        - organization
+      summary: Edit a contract type
+      description: A category change of a type that a contract uses answers 409 `CONTRACT_TYPE_IN_USE`. A duplicate name answers 409.
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestContractTypeUpdate'
+      responses:
+        '200':
+          description: The updated contract type.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseContractType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: organizationDeleteContractType
+      tags:
+        - organization
+      summary: Delete a contract type
+      description: A type that a contract uses answers 409 `CONTRACT_TYPE_IN_USE`.
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The contract type is gone.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/MessageResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/lookups/divisions:
+    get:
+      operationId: organizationLookupDivisions
+      tags:
+        - organization
+      summary: Look up the divisions
+      description: It needs an active session and no permission key. It returns `id`, `name`, and `active` only.
+      x-permission: '-'
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of divisions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseOrganizationLookupList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/organization/lookups/positions:
+    get:
+      operationId: organizationLookupPositions
+      tags:
+        - organization
+      summary: Look up the positions
+      description: It needs an active session and no permission key. It returns `id`, `name`, and `active` only; no rank, no permission data.
+      x-permission: '-'
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of positions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseOrganizationLookupList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -5335,6 +6382,9 @@ components:
           type: boolean
         profile:
           $ref: '#/components/schemas/AuthProfile'
+        must_change_password:
+          type: boolean
+          description: True while the account must change its default password (employee BR23).
     AuthSession:
       type: object
       description: Data of a login or a refresh. The refresh token is also set in the refresh cookie.
@@ -5427,6 +6477,9 @@ components:
               type: boolean
             profile:
               $ref: '#/components/schemas/AuthProfile'
+            must_change_password:
+              type: boolean
+              description: True while the account must change its default password (employee BR23).
             created_at:
               type: string
             features:
@@ -5612,6 +6665,9 @@ components:
                   $ref: '#/components/schemas/MasterRef'
             created_at:
               type: string
+            must_change_password:
+              type: boolean
+              description: True while the account must change its default password (employee BR23).
         profile:
           type: object
           required:
@@ -6109,6 +7165,16 @@ components:
               type:
                 - string
                 - 'null'
+        employee_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+          description: The employee that owns the account. It is absent or null for other accounts.
+        employee_number:
+          type:
+            - string
+            - 'null'
+          description: The employee number of the owning employee. It is absent or null for other accounts.
         created_at:
           type: string
           format: date-time
@@ -6607,7 +7673,7 @@ components:
       properties:
         permissions:
           type: array
-          maxItems: 16
+          maxItems: 19
           items:
             type: string
             maxLength: 255
@@ -7077,6 +8143,12 @@ components:
             - integer
             - 'null'
           minimum: 0
+        employee_count:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          description: The number of employees in the scope. It is null for a level that has no employee count.
         affected_versions:
           type: array
           items:
@@ -7998,6 +9070,800 @@ components:
                 $ref: '#/components/schemas/ResponseSettingsLookupItem'
             query:
               $ref: '#/components/schemas/QueryEcho'
+    EmployeeStatus:
+      type: string
+      enum:
+        - DRAFT
+        - PRE_ONBOARDING
+        - ACTIVE
+        - SUSPENDED
+        - OFFBOARDING
+        - INACTIVE
+        - CANCELLED
+    EmployeeCompanyRef:
+      type: object
+      required:
+        - id
+        - code
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          type: string
+        name:
+          type: string
+    EmployeeDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
+    EmployeeNamedRef:
+      type: object
+      description: The id and the name of a division, position, location, or reference list item.
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+    ResponseEmployeeListItem:
+      type: object
+      required:
+        - id
+        - employee_number
+        - full_name
+        - preferred_name
+        - company
+        - status
+        - join_date
+        - division
+        - position
+        - location
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        full_name:
+          type: string
+        preferred_name:
+          type:
+            - string
+            - 'null'
+        company:
+          $ref: '#/components/schemas/EmployeeCompanyRef'
+        status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        join_date:
+          $ref: '#/components/schemas/EmployeeDate'
+        division:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeNamedRef'
+            - type: 'null'
+        position:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeNamedRef'
+            - type: 'null'
+        location:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeNamedRef'
+            - type: 'null'
+    ResponseEmployeeList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseEmployeeListItem'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    Gender:
+      type: string
+      enum:
+        - MALE
+        - FEMALE
+    RequestEmployeeCreate:
+      type: object
+      description: It creates the employee, the profile, the account, the company access row, and the first primary assignment in one transaction. A key that is not listed here answers 422. A required field that the Settings list `employee.required_fields` adds answers 422 with the field names in `details`.
+      required:
+        - company_id
+        - full_name
+        - join_date
+        - email
+        - division_id
+        - position_id
+        - location_id
+        - employee_type_id
+        - work_arrangement_id
+        - idempotency_key
+      additionalProperties: false
+      properties:
+        company_id:
+          $ref: '#/components/schemas/Guid'
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        preferred_name:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        birth_date:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeDate'
+            - type: 'null'
+        gender:
+          oneOf:
+            - $ref: '#/components/schemas/Gender'
+            - type: 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+          maxLength: 20
+        personal_email:
+          type:
+            - string
+            - 'null'
+          format: email
+          maxLength: 100
+        join_date:
+          $ref: '#/components/schemas/EmployeeDate'
+        email:
+          type: string
+          format: email
+          maxLength: 100
+          description: The login email of the new account.
+        division_id:
+          $ref: '#/components/schemas/Guid'
+        position_id:
+          $ref: '#/components/schemas/Guid'
+        location_id:
+          $ref: '#/components/schemas/Guid'
+        employee_type_id:
+          $ref: '#/components/schemas/Guid'
+        work_arrangement_id:
+          $ref: '#/components/schemas/Guid'
+        manager_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    EmployeeAccountSummary:
+      type: object
+      description: The account of the employee. It is null for a CANCELLED employee.
+      required:
+        - id
+        - email
+        - status
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        email:
+          type: string
+          format: email
+        status:
+          $ref: '#/components/schemas/Status'
+    EmployeeManagerRef:
+      type: object
+      required:
+        - id
+        - employee_number
+        - full_name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        full_name:
+          type: string
+    EmployeePrimaryAssignment:
+      type: object
+      description: The effective primary assignment of the employee on the date of the read (organization BR4).
+      required:
+        - id
+        - start_date
+        - end_date
+        - division
+        - position
+        - location
+        - employee_type
+        - work_arrangement
+        - manager
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        start_date:
+          $ref: '#/components/schemas/EmployeeDate'
+        end_date:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeDate'
+            - type: 'null'
+        division:
+          $ref: '#/components/schemas/EmployeeNamedRef'
+        position:
+          $ref: '#/components/schemas/EmployeeNamedRef'
+        location:
+          $ref: '#/components/schemas/EmployeeNamedRef'
+        employee_type:
+          $ref: '#/components/schemas/EmployeeNamedRef'
+        work_arrangement:
+          $ref: '#/components/schemas/EmployeeNamedRef'
+        manager:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeManagerRef'
+            - type: 'null'
+    ResponseEmployee:
+      type: object
+      required:
+        - id
+        - employee_number
+        - company
+        - status
+        - full_name
+        - preferred_name
+        - birth_date
+        - gender
+        - phone
+        - personal_email
+        - join_date
+        - account
+        - primary_assignment
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        company:
+          $ref: '#/components/schemas/EmployeeCompanyRef'
+        status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        full_name:
+          type: string
+        preferred_name:
+          type:
+            - string
+            - 'null'
+        birth_date:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeDate'
+            - type: 'null'
+        gender:
+          oneOf:
+            - $ref: '#/components/schemas/Gender'
+            - type: 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+        personal_email:
+          type:
+            - string
+            - 'null'
+        join_date:
+          $ref: '#/components/schemas/EmployeeDate'
+        account:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeAccountSummary'
+            - type: 'null'
+        primary_assignment:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeePrimaryAssignment'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    RequestEmployeeUpdate:
+      type: object
+      description: It edits personal data only (BR21). A body has at least one key. A missing key keeps the value; `null` clears an optional field.
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        preferred_name:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        birth_date:
+          oneOf:
+            - $ref: '#/components/schemas/EmployeeDate'
+            - type: 'null'
+        gender:
+          oneOf:
+            - $ref: '#/components/schemas/Gender'
+            - type: 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+          maxLength: 20
+        personal_email:
+          type:
+            - string
+            - 'null'
+          format: email
+          maxLength: 100
+    RequestEmployeeStatusChange:
+      type: object
+      required:
+        - to_status
+        - reason_id
+      additionalProperties: false
+      properties:
+        to_status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        reason_id:
+          $ref: '#/components/schemas/Guid'
+        note:
+          type:
+            - string
+            - 'null'
+          maxLength: 500
+    ResponseEmployeeStatusHistoryItem:
+      type: object
+      required:
+        - id
+        - from_status
+        - to_status
+        - reason
+        - note
+        - actor_name
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        from_status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        to_status:
+          $ref: '#/components/schemas/EmployeeStatus'
+        reason:
+          $ref: '#/components/schemas/EmployeeNamedRef'
+        note:
+          type:
+            - string
+            - 'null'
+        actor_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ResponseEmployeeStatusHistory:
+      type: object
+      description: The full status history, newest first.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseEmployeeStatusHistoryItem'
+    ResponseEmployeeFormConfig:
+      type: object
+      description: The names of the fields that the create form requires (BR9).
+      required:
+        - required_fields
+      properties:
+        required_fields:
+          type: array
+          items:
+            type: string
+    OrganizationDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
+    OrganizationNamedRef:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+    OrganizationManagerRef:
+      type: object
+      required:
+        - id
+        - employee_number
+        - full_name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        full_name:
+          type: string
+    OrganizationCancelInfo:
+      type: object
+      required:
+        - cancelled_at
+        - reason
+      properties:
+        cancelled_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+    ResponseAssignment:
+      type: object
+      required:
+        - id
+        - employee_id
+        - assignment_type
+        - priority
+        - start_date
+        - end_date
+        - division
+        - position
+        - location
+        - employee_type
+        - work_arrangement
+        - manager
+        - decided_by_name
+        - cancelled
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        assignment_type:
+          $ref: '#/components/schemas/OrganizationNamedRef'
+        priority:
+          type: integer
+          minimum: 1
+          description: The priority that the row stored at the write (BR2).
+        start_date:
+          $ref: '#/components/schemas/OrganizationDate'
+        end_date:
+          oneOf:
+            - $ref: '#/components/schemas/OrganizationDate'
+            - type: 'null'
+        division:
+          $ref: '#/components/schemas/OrganizationNamedRef'
+        position:
+          $ref: '#/components/schemas/OrganizationNamedRef'
+        location:
+          $ref: '#/components/schemas/OrganizationNamedRef'
+        employee_type:
+          $ref: '#/components/schemas/OrganizationNamedRef'
+        work_arrangement:
+          $ref: '#/components/schemas/OrganizationNamedRef'
+        manager:
+          oneOf:
+            - $ref: '#/components/schemas/OrganizationManagerRef'
+            - type: 'null'
+        decided_by_name:
+          type: string
+        cancelled:
+          oneOf:
+            - $ref: '#/components/schemas/OrganizationCancelInfo'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+    ResponseAssignmentList:
+      type: object
+      description: The history of an employee, newest start first. With `as_of`, only the rows whose period holds that date.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseAssignment'
+    RequestAssignmentCreate:
+      type: object
+      description: It adds an assignment row and closes the live row of the same type (BR8). The priority is read from Settings, never from the body.
+      required:
+        - assignment_type_id
+        - start_date
+        - division_id
+        - position_id
+        - location_id
+        - employee_type_id
+        - work_arrangement_id
+        - idempotency_key
+      additionalProperties: false
+      properties:
+        assignment_type_id:
+          $ref: '#/components/schemas/Guid'
+        start_date:
+          $ref: '#/components/schemas/OrganizationDate'
+        end_date:
+          oneOf:
+            - $ref: '#/components/schemas/OrganizationDate'
+            - type: 'null'
+        division_id:
+          $ref: '#/components/schemas/Guid'
+        position_id:
+          $ref: '#/components/schemas/Guid'
+        location_id:
+          $ref: '#/components/schemas/Guid'
+        employee_type_id:
+          $ref: '#/components/schemas/Guid'
+        work_arrangement_id:
+          $ref: '#/components/schemas/Guid'
+        manager_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    OrganizationReason:
+      type: string
+      minLength: 1
+      maxLength: 500
+      description: The reason of a cancel. It is required (BR10).
+    RequestAssignmentCancel:
+      type: object
+      required:
+        - reason
+      additionalProperties: false
+      properties:
+        reason:
+          $ref: '#/components/schemas/OrganizationReason'
+    ContractCategory:
+      type: string
+      enum:
+        - PERMANENT
+        - FIXED_TERM
+        - OTHER
+    ResponseContract:
+      type: object
+      required:
+        - id
+        - employee_id
+        - contract_type
+        - category
+        - contract_number
+        - start_date
+        - last_day
+        - cancelled
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        contract_type:
+          $ref: '#/components/schemas/OrganizationNamedRef'
+        category:
+          $ref: '#/components/schemas/ContractCategory'
+        contract_number:
+          type: string
+        start_date:
+          $ref: '#/components/schemas/OrganizationDate'
+        last_day:
+          oneOf:
+            - $ref: '#/components/schemas/OrganizationDate'
+            - type: 'null'
+        cancelled:
+          oneOf:
+            - $ref: '#/components/schemas/OrganizationCancelInfo'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+    ResponseContractList:
+      type: object
+      description: All contract rows of an employee, newest start first.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseContract'
+    RequestContractCreate:
+      type: object
+      description: It adds a contract row. A FIXED_TERM type needs `last_day`, or `default_months` of the type fills it (BR18). A live contract with no end is closed the day before `start_date` (BR20).
+      required:
+        - contract_type_id
+        - contract_number
+        - start_date
+        - idempotency_key
+      additionalProperties: false
+      properties:
+        contract_type_id:
+          $ref: '#/components/schemas/Guid'
+        contract_number:
+          type: string
+          minLength: 1
+          maxLength: 100
+        start_date:
+          $ref: '#/components/schemas/OrganizationDate'
+        last_day:
+          oneOf:
+            - $ref: '#/components/schemas/OrganizationDate'
+            - type: 'null'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    RequestContractCancel:
+      type: object
+      required:
+        - reason
+      additionalProperties: false
+      properties:
+        reason:
+          $ref: '#/components/schemas/OrganizationReason'
+    ResponseExpiringContract:
+      type: object
+      required:
+        - id
+        - employee_id
+        - employee_number
+        - full_name
+        - company
+        - contract_type
+        - contract_number
+        - last_day
+        - days_left
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        employee_id:
+          $ref: '#/components/schemas/Guid'
+        employee_number:
+          type: string
+        full_name:
+          type: string
+        company:
+          type: object
+          required:
+            - id
+            - code
+            - name
+          properties:
+            id:
+              $ref: '#/components/schemas/Guid'
+            code:
+              type: string
+            name:
+              type: string
+        contract_type:
+          $ref: '#/components/schemas/OrganizationNamedRef'
+        contract_number:
+          type: string
+        last_day:
+          $ref: '#/components/schemas/OrganizationDate'
+        days_left:
+          type: integer
+          description: Days from today to `last_day`. It is zero on the last day.
+    ResponseExpiringContractList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseExpiringContract'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    ResponseContractType:
+      type: object
+      required:
+        - id
+        - name
+        - category
+        - default_months
+        - active
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+        category:
+          $ref: '#/components/schemas/ContractCategory'
+        default_months:
+          type:
+            - integer
+            - 'null'
+        active:
+          type: boolean
+    ResponseContractTypeList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseContractType'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestContractTypeCreate:
+      type: object
+      required:
+        - name
+        - category
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          $ref: '#/components/schemas/ContractCategory'
+        default_months:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 1200
+    RequestContractTypeUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        category:
+          $ref: '#/components/schemas/ContractCategory'
+        default_months:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          maximum: 1200
+        active:
+          type: boolean
+    ResponseOrganizationLookupItem:
+      type: object
+      description: Only these three fields leave the lookup routes. A position lookup holds no rank and no permission data.
+      required:
+        - id
+        - name
+        - active
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+        active:
+          type: boolean
+    ResponseOrganizationLookupList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseOrganizationLookupItem'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
   responses:
     BadRequest:
       description: A guard refused the request before the handler ran. A malformed JSON body answers `HTTP_EXCEPTION`. A query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters) answers `INVALID_INPUT`.
@@ -8048,7 +9914,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorBody'
     Forbidden:
-      description: The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`).
+      description: The account lacks the permission key (`FORBIDDEN`), the account is not active, or a guard refused the request (`ACT_AS_BLOCKED`, `ACT_AS_NOT_ELIGIBLE`, `DIVISION_HIDDEN_FORBIDDEN`). Every `/api/app` route also answers `PASSWORD_CHANGE_REQUIRED` while the account must change its default password, except the routes of the allowlist (employee BR23).
       content:
         application/json:
           schema:

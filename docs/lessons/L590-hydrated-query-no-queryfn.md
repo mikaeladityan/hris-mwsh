@@ -1,4 +1,4 @@
-# L589 — A hydrated query has no queryFn, so a refetch of it fails
+# L590 — A hydrated query has no queryFn, so a refetch of it fails
 
 Date: 2026-12-22 · Area: frontend · Source: browser · Status: active
 Keywords: invalidateQueries, removeQueries, hydrate, queryFn, login

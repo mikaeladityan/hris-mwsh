@@ -50,7 +50,14 @@ describe("dropPushSubscription (logout step of the browser, BR40, AC60)", () => 
     it("stops waiting for a slow unsubscribe after 2 seconds and still answers the hash, so the logout goes on (BR40)", async () => {
         vi.useFakeTimers();
         try {
-            const unsubscribe = vi.fn(() => new Promise<boolean>(() => undefined));
+            let markUnsubscribeCalled: () => void = () => undefined;
+            const unsubscribeCalled = new Promise<void>((resolve) => {
+                markUnsubscribeCalled = resolve;
+            });
+            const unsubscribe = vi.fn(() => {
+                markUnsubscribeCalled();
+                return new Promise<boolean>(() => undefined);
+            });
             stubBrowser({ endpoint: ENDPOINT, unsubscribe });
             const storage = memoryStorage({ "hris:push:account": "acc-1" });
 
@@ -60,6 +67,9 @@ describe("dropPushSubscription (logout step of the browser, BR40, AC60)", () => 
                 result = hash;
                 done = true;
             });
+            // The hash uses the real crypto.subtle (real async work). Wait for the unsubscribe call so the
+            // hash exists before the fake time runs; else the 2-second limit can fire first (machine speed).
+            await unsubscribeCalled;
             await vi.advanceTimersByTimeAsync(1_999);
             expect(done).toBe(false);
             await vi.advanceTimersByTimeAsync(1);

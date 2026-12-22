@@ -194,6 +194,14 @@ func (s *Service) DeletePosition(ctx context.Context, id string) (positionDTO, e
 		if row.RoleCount > 0 {
 			return conflict(fmt.Sprintf("Posisi dipakai oleh %d jabatan", row.RoleCount))
 		}
+		// An assignment row of an employee keeps the Position (the RESTRICT foreign key is the backstop, D13).
+		assignments, err := q.CountAssignmentsInPosition(ctx, id)
+		if err != nil {
+			return err
+		}
+		if assignments > 0 {
+			return conflict(fmt.Sprintf("Posisi dipakai oleh %d penugasan karyawan", assignments))
+		}
 		deleted, err := q.DeletePosition(ctx, id)
 		if err != nil {
 			return err
@@ -214,7 +222,7 @@ func (s *Service) DeletePosition(ctx context.Context, id string) (positionDTO, e
 		return nil
 	})
 	if isReferencedViolation(err) {
-		return positionDTO{}, conflict("Posisi dipakai oleh jabatan")
+		return positionDTO{}, conflict("Posisi dipakai oleh jabatan atau penugasan karyawan")
 	}
 	if err != nil {
 		return positionDTO{}, wrap("delete position", err)

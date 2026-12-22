@@ -64,4 +64,4 @@ Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.
 Review: r1 REVISE, fixed; r3 APPROVED (`docs/reviews/2026-12-22-login-me-cache-code-branch-r3.md`)
 Related risks: 4 modules also call `invalidateQueries` with `type: "all"`: `rbac/rbac-keys.ts`, `user/use.user.ts`, `user/act-as-grant/use.act-as-grant.ts`, and `me/notification/` (`use.push.ts`, `use.notification.ts`). A hydrated entry with no observer can fail there in the same way. No symptom was reproduced, so this job does not change them.
 QA report: n/a — Bug tier, not finished with `branch-finish` yet
-Lessons: L589
+Lessons: L590 (L589 before the merge of staging)

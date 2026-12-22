@@ -31,6 +31,8 @@ type User struct {
 type Account struct {
 	ID     string
 	Status string
+	// MustChangePassword is the flag of employee BR23: true until the first-login password change.
+	MustChangePassword bool
 }
 
 type userKey struct{}

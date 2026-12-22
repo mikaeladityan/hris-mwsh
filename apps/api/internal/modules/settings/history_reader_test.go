@@ -235,6 +235,12 @@ func TestTheHistoryRowOfAnApprovedWorkflowVersionNamesTheMakerTheCheckerAndThePe
 
 // ---- AC20: the reader during a pending change ---------------------------------------------------------------
 
+// rateReaderKey is the typed key of the fixture parameter rateKey (e.rate() registers the same name). The key
+// archtest reads a literal and a catalog entry (BR35), so the fixture declares both here.
+var rateReaderKey = platformsettings.NewKey("test.rate")
+
+var _ = platformsettings.Parameter{Key: rateReaderKey, OwnerModule: "test"}
+
 func TestTheReaderReturnsTheOldValueAndTheOldVersionWhileAChangeIsPending(t *testing.T) { // AC20
 	e := newEnvAt(t, clockAt(2027, 3, 1, 10, 0))
 	e.defaultWorkflow()
@@ -245,7 +251,7 @@ func TestTheReaderReturnsTheOldValueAndTheOldVersionWhileAChangeIsPending(t *tes
 
 	c := e.submitted(e.maker(), key, e.versionBody("global", nil, 5.5, "2027-04-01", "Naikkan"))
 
-	got, err := reader.Resolve(context.Background(), e.pool, platformsettings.NewKey(key), platformsettings.Subject{}, newDay)
+	got, err := reader.Resolve(context.Background(), e.pool, rateReaderKey, platformsettings.Subject{}, newDay)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +266,7 @@ func TestTheReaderReturnsTheOldValueAndTheOldVersionWhileAChangeIsPending(t *tes
 	// After the approval the same read gives the new version.
 	wantStatus(t, e.approve(e.approver(), c.Id, checkerPassword), http.StatusOK)
 	newID := queryString(t, e.pool, `SELECT id FROM settings_parameter_versions WHERE parameter_key = $1 AND effective_from = '2027-04-01'`, key)
-	got, err = reader.Resolve(context.Background(), e.pool, platformsettings.NewKey(key), platformsettings.Subject{}, newDay)
+	got, err = reader.Resolve(context.Background(), e.pool, rateReaderKey, platformsettings.Subject{}, newDay)
 	if err != nil {
 		t.Fatal(err)
 	}

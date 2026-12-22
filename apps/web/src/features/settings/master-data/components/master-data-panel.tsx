@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import type { ResponseSettingsCompanyDTO, ResponseSettingsLocationDTO, ResponseSettingsReferenceItemDTO } from "@/lib/contract-types";
+import type { ReferenceMasterDataList } from "@/features/settings/settings-access";
 import { MASTER_DATA_CONFIG } from "../master-data.labels";
 import { useMasterDataSlot, type MasterDataSlot } from "../use.master-data";
 import { CompanyForm } from "./company-form";
@@ -11,7 +12,7 @@ import { ReferenceItemForm } from "./reference-item-form";
 export type PanelTarget =
     | { list: "companies"; row?: ResponseSettingsCompanyDTO }
     | { list: "locations"; row?: ResponseSettingsLocationDTO }
-    | { list: "location-types" | "employee-types"; row?: ResponseSettingsReferenceItemDTO };
+    | { list: ReferenceMasterDataList; row?: ResponseSettingsReferenceItemDTO };
 
 interface Props {
     /** `null` closes the panel. */

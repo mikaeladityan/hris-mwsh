@@ -231,6 +231,10 @@ ResponseSettingsImpact:
     account_count:
       type: [integer, "null"]
       minimum: 0
+    employee_count:
+      type: [integer, "null"]
+      minimum: 0
+      description: The number of employees in the scope. It is null for a level that has no employee count.
     affected_versions:
       type: array
       items:

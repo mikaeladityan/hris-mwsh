@@ -19,6 +19,23 @@ permissions:
     level: full
     depends_on:
       - "settings:read"
+  - key: "employee:read"
+    group: employee
+    description: "Lihat daftar, detail, penempatan, dan kontrak karyawan"
+    level: view
+    depends_on: []
+  - key: "employee:manage"
+    group: employee
+    description: "Tambah karyawan, ubah data pribadi, kelola penempatan dan kontrak"
+    level: manage
+    depends_on:
+      - "employee:read"
+  - key: "employee:status:change"
+    group: employee
+    description: "Ubah status kepegawaian karyawan"
+    level: manage
+    depends_on:
+      - "employee:read"
   - key: "master-data:manage"
     group: masterData
     description: "Kelola data master: perusahaan, lokasi, dan daftar referensi"

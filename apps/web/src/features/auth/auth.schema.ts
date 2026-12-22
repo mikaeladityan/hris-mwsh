@@ -30,6 +30,8 @@ export interface AuthUser {
   profile: AuthProfile;
   /** Set only from a `/api/auth/me` answer. Login and refresh carry none, so it is absent (flag `false`) until /me answers. */
   features?: AuthFeatures;
+  /** True while the account must change its default password (employee BR23). The API decides; the tab only guides. */
+  must_change_password?: boolean;
 }
 
 /** The sign-in answer for the browser: the user only. The tokens stay on the BFF (ADR 0033 §2, BR2). */

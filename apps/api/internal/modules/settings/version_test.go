@@ -954,9 +954,8 @@ func TestScopeTargetsFollowTheLevelAndTheCompanyScope(t *testing.T) {
 	if got := names("employee_type"); len(got) != 1 || got[0] != "Contract" {
 		t.Fatalf("employee types = %v", got)
 	}
-	for _, level := range []string{"global", "employee"} {
-		wantError(t, e.do(http.MethodGet, "/api/app/settings/scope-targets?level="+level, scoped.Token, nil), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
-	}
+	// The global level has no target. The employee level has one since hr-core (E-AC29).
+	wantError(t, e.do(http.MethodGet, "/api/app/settings/scope-targets?level=global", scoped.Token, nil), http.StatusUnprocessableEntity, "VALIDATION_ERROR")
 }
 
 // ---- Route chain (S01, T02) ---------------------------------------------------------------------------------------------

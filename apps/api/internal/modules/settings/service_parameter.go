@@ -241,12 +241,12 @@ func (s *Service) ListHistory(ctx context.Context, in historyListQuery) (contrac
 	return contract.ResponseSettingsHistoryList{Items: items, Page: int(in.Page), Take: int(in.Take), Total: int(total), Query: in.Echo}, nil
 }
 
-// ListScopeTargets lists the targets of one scope level (BR26). The `global` level has no target and the
-// `employee` level has no source yet; both answer 422.
+// ListScopeTargets lists the targets of one scope level (BR26). The `global` level has no target and
+// answers 422. An employee follows the company scope of the actor, as a location does.
 func (s *Service) ListScopeTargets(ctx context.Context, in scopeTargetQuery) (contract.ResponseSettingsScopeTargetList, error) {
 	switch store.SettingsScopeLevel(in.Level) {
 	case store.SettingsScopeLevelCompany, store.SettingsScopeLevelLocation, store.SettingsScopeLevelDivision,
-		store.SettingsScopeLevelPosition, store.SettingsScopeLevelEmployeeType:
+		store.SettingsScopeLevelPosition, store.SettingsScopeLevelEmployeeType, store.SettingsScopeLevelEmployee:
 	default:
 		return contract.ResponseSettingsScopeTargetList{}, invalid("invalid_value", "Tingkat cakupan ini tidak memiliki target", "level")
 	}
@@ -342,6 +342,12 @@ func (s *Service) impactOf(ctx context.Context, q *store.Queries, scope companyS
 		}
 		count := int(n)
 		out.AccountCount = &count
+	case store.SettingsScopeLevelCompany, store.SettingsScopeLevelLocation, store.SettingsScopeLevelEmployeeType:
+		count, err := s.countEmployees(ctx, q, level, target.id)
+		if err != nil {
+			return contract.ResponseSettingsImpact{}, err
+		}
+		out.EmployeeCount = &count
 	}
 
 	if versionID != nil {
@@ -365,6 +371,33 @@ func (s *Service) impactOf(ctx context.Context, q *store.Queries, scope companyS
 		out.AffectedVersions = append(out.AffectedVersions, affected(v.ID, v.Value, v.EffectiveFrom, v.EffectiveTo, "ended"))
 	}
 	return out, nil
+}
+
+// countEmployees counts the employees in a company, at a location, or of an employee type. A location and
+// an employee type read the effective assignment on the business date (organization BR26). A CANCELLED
+// employee is not counted (employee BR1). The preview shows the number of today, not of the start date:
+// the placement of a later date is not known yet.
+func (s *Service) countEmployees(ctx context.Context, q *store.Queries, level store.SettingsScopeLevel, id string) (int, error) {
+	var n int32
+	var err error
+	switch level {
+	case store.SettingsScopeLevelCompany:
+		n, err = q.CountEmployeesInCompany(ctx, id)
+	default:
+		var today time.Time
+		if today, err = s.businessToday(ctx, q); err != nil {
+			return 0, err
+		}
+		if level == store.SettingsScopeLevelLocation {
+			n, err = q.CountEmployeesAtLocation(ctx, store.CountEmployeesAtLocationParams{LocationID: id, BusinessDate: dateArg(today)})
+		} else {
+			n, err = q.CountEmployeesOfType(ctx, store.CountEmployeesOfTypeParams{EmployeeTypeID: id, BusinessDate: dateArg(today)})
+		}
+	}
+	if err != nil {
+		return 0, fmt.Errorf("count employees at %s: %w", level, err)
+	}
+	return int(n), nil
 }
 
 func affected(id string, value []byte, from, to pgtype.Date, change string) impactVersion {

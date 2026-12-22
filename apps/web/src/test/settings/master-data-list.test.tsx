@@ -186,12 +186,27 @@ describe("Master data list: one list per $list", () => {
         expect(hooks.useReferenceItemList.mock.calls.at(-1)?.[0]).toBe("location_type");
     });
 
+    // The kind names of the API use underscores; the `$list` values use hyphens (E-AC11, E-AC9, O-AC1).
+    it.each([
+        ["work-arrangements", "work_arrangement", "Mode Kerja"],
+        ["assignment-types", "assignment_type", "Tipe Penempatan"],
+        ["status-change-reasons", "status_change_reason", "Alasan Perubahan Status"],
+    ] as const)("reads the kind %s through %s and writes it in the add panel", (list, kind, object) => {
+        renderList(list, ADMIN);
+
+        expect(screen.getByText("PKWT")).toBeTruthy();
+        expect(hooks.useReferenceItemList.mock.calls.at(-1)?.[0]).toBe(kind);
+        expect(hooks.useCompanyList).not.toHaveBeenCalled();
+        fireEvent.click(screen.getAllByRole("button", { name: "+ Tambah" })[0]!);
+        expect(screen.getByRole("dialog", { name: `Tambah ${object}` })).toBeTruthy();
+    });
+
     it("switches the list from the Daftar select", () => {
         renderList("companies", ADMIN);
 
         fireEvent.click(screen.getByRole("combobox", { name: "Daftar" }));
         expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-            "Perusahaan", "Lokasi", "Tipe Lokasi", "Tipe Karyawan",
+            "Perusahaan", "Lokasi", "Tipe Lokasi", "Tipe Karyawan", "Mode Kerja", "Tipe Penempatan", "Alasan Perubahan Status",
         ]);
         fireEvent.click(screen.getByRole("option", { name: "Lokasi" }));
 

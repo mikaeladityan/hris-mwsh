@@ -1,0 +1,221 @@
+-- Queries of the employee module (docs/modules/employee/data.md). Every query runs in the transaction of
+-- the caller. Lock order of a create (D14, employee/flow.md): 1 request lock, 5 RBAC_GRANT, 6 counter row.
+
+-- ── idempotency of the create (S11, BR8) ─────────────────────────────────────────────────────────────
+
+-- name: LockActorAccount :exec
+-- A key share lock on the account of the actor before the request row. The insert into
+-- employee_create_requests needs the same lock for its foreign key, so the order is the same on every path (D14).
+SELECT id FROM accounts WHERE id = @id::text FOR KEY SHARE;
+
+-- name: TakeRequestLock :exec
+-- Serializes two requests with the same actor and key until the transaction ends. The first key is the
+-- namespace of the registry (backend-database), the second the hash of "<actor id>:<key>".
+SELECT pg_advisory_xact_lock(@namespace::int, hashtext(@request_key::text));
+
+-- name: GetCreateRequest :one
+SELECT request_hash, employee_id
+FROM employee_create_requests
+WHERE actor_account_id = @actor_account_id AND idempotency_key = @idempotency_key;
+
+-- name: InsertCreateRequest :exec
+INSERT INTO employee_create_requests (actor_account_id, idempotency_key, request_hash, employee_id)
+VALUES (@actor_account_id, @idempotency_key, @request_hash, @employee_id);
+
+-- ── reads for the create ─────────────────────────────────────────────────────────────────────────────
+
+-- name: GetCompanyForCreate :one
+SELECT id, code, legal_name, active FROM companies WHERE id = @id;
+
+-- name: GetLocationForCreate :one
+SELECT company_id, time_zone, active FROM locations WHERE id = @id;
+
+-- name: GetReferenceItemByCode :one
+SELECT id, active FROM reference_list_items WHERE kind = @kind AND code = @code;
+
+-- ── the number (BR3) ─────────────────────────────────────────────────────────────────────────────────
+
+-- name: NextEmployeeNumber :one
+-- One atomic statement (D03): no read before the write. The row stays locked until COMMIT (lock step 6).
+INSERT INTO employee_number_counters (company_id, last_value)
+VALUES (@company_id, 1)
+ON CONFLICT (company_id) DO UPDATE SET last_value = employee_number_counters.last_value + 1
+RETURNING last_value;
+
+-- ── the records of a create ──────────────────────────────────────────────────────────────────────────
+
+-- name: InsertUserProfile :exec
+INSERT INTO users (id, account_id, first_name, last_name, phone, updated_at)
+VALUES (gen_random_uuid()::text, @account_id, @first_name, sqlc.narg(last_name)::text, sqlc.narg(phone)::text, now());
+
+-- name: InsertAccountCompany :exec
+INSERT INTO account_companies (account_id, company_id) VALUES (@account_id, @company_id);
+
+-- name: InsertEmployee :one
+INSERT INTO employees (
+    employee_number, company_id, account_id, status, full_name, preferred_name,
+    birth_date, gender, phone, personal_email, join_date, updated_at)
+VALUES (
+    @employee_number, @company_id, @account_id, @status::employee_status, @full_name, sqlc.narg(preferred_name)::text,
+    sqlc.narg(birth_date)::date, sqlc.narg(gender)::gender, sqlc.narg(phone)::text, sqlc.narg(personal_email)::text,
+    @join_date, now())
+RETURNING id;
+
+-- name: InsertStatusHistory :exec
+-- One history row (BR5, BR6): the first row of an employee comes from DRAFT. The actor name is stored (data.md).
+INSERT INTO employee_status_history (employee_id, from_status, to_status, reason_id, note, actor_account_id, actor_name)
+VALUES (@employee_id, @from_status::employee_status, @to_status::employee_status, @reason_id, sqlc.narg(note)::text,
+        sqlc.narg(actor_account_id)::text, @actor_name);
+
+-- ── the result of a create ───────────────────────────────────────────────────────────────────────────
+
+-- name: GetEmployeeView :one
+SELECT e.id, e.employee_number, e.status, e.full_name, e.preferred_name, e.birth_date, e.gender,
+       e.phone, e.personal_email, e.join_date, e.created_at, e.updated_at,
+       c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
+       COALESCE(a.id, '')::text AS account_id, COALESCE(a.email, '')::text AS account_email,
+       COALESCE(a.status::text, '')::text AS account_status
+FROM employees e
+JOIN companies c ON c.id = e.company_id
+LEFT JOIN accounts a ON a.id = e.account_id
+WHERE e.id = @id;
+
+-- name: GetPrimaryAssignment :one
+-- The first primary row of the employee (a null on_date), or the one in force on on_date, with the names of
+-- its references. The detail asks for today; the create asks for the first row.
+SELECT a.id, lower(a.period)::date AS starts_on, upper(a.period)::date AS ends_on,
+       d.id AS division_id, d.name AS division_name,
+       p.id AS position_id, p.name AS position_name,
+       l.id AS location_id, l.name AS location_name,
+       et.id AS employee_type_id, et.name AS employee_type_name,
+       wa.id AS work_arrangement_id, wa.name AS work_arrangement_name,
+       COALESCE(m.id, '')::text AS manager_id, COALESCE(m.employee_number, '')::text AS manager_number,
+       COALESCE(m.full_name, '')::text AS manager_name
+FROM employee_assignments a
+JOIN reference_list_items t ON t.kind = a.assignment_type_kind AND t.id = a.assignment_type_id
+JOIN divisions d ON d.id = a.division_id
+JOIN positions p ON p.id = a.position_id
+JOIN locations l ON l.id = a.location_id
+JOIN reference_list_items et ON et.kind = a.employee_type_kind AND et.id = a.employee_type_id
+JOIN reference_list_items wa ON wa.kind = a.work_arrangement_kind AND wa.id = a.work_arrangement_id
+LEFT JOIN employees m ON m.id = a.manager_id
+WHERE a.employee_id = @employee_id AND a.cancelled_at IS NULL AND t.code = @type_code
+  AND (sqlc.narg(on_date)::date IS NULL OR a.period @> sqlc.narg(on_date)::date)
+ORDER BY lower(a.period) ASC
+LIMIT 1;
+
+-- ── the list (BR14, BR22, D10) ───────────────────────────────────────────────────────────────────────
+-- Both queries take the company scope of the actor (ADR 0035): scope_all or the company_ids of the access list.
+-- The division, position, and location come from the primary assignment in force on today (organization BR4).
+-- A search is a substring match of the name (ILIKE, the trigram index) or a prefix match of the number; the
+-- caller escapes LIKE wildcards. The sort keys are fixed CASE branches (D05); id breaks every tie (D10).
+
+-- name: ListEmployees :many
+SELECT e.id, e.employee_number, e.full_name, e.preferred_name, e.status, e.join_date,
+       c.id AS company_id, c.code AS company_code, c.legal_name AS company_name,
+       COALESCE(d.id, '')::text AS division_id, COALESCE(d.name, '')::text AS division_name,
+       COALESCE(p.id, '')::text AS position_id, COALESCE(p.name, '')::text AS position_name,
+       COALESCE(l.id, '')::text AS location_id, COALESCE(l.name, '')::text AS location_name
+FROM employees e
+JOIN companies c ON c.id = e.company_id
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = @type_code AND x.period @> @today::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+LEFT JOIN divisions d ON d.id = pa.division_id
+LEFT JOIN positions p ON p.id = pa.position_id
+LEFT JOIN locations l ON l.id = pa.location_id
+WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
+  AND (sqlc.narg(company_id)::text IS NULL OR e.company_id = sqlc.narg(company_id)::text)
+  AND (sqlc.narg(status)::text IS NULL OR e.status::text = sqlc.narg(status)::text)
+  AND (sqlc.narg(division_id)::text IS NULL OR pa.division_id = sqlc.narg(division_id)::text)
+  AND (sqlc.narg(location_id)::text IS NULL OR pa.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(name_pattern)::text IS NULL
+       OR e.full_name ILIKE sqlc.narg(name_pattern)::text
+       OR e.employee_number ILIKE sqlc.narg(number_pattern)::text)
+ORDER BY
+  CASE WHEN @sort_by::text = 'employee_number' AND @sort_order::text = 'asc' THEN e.employee_number END ASC,
+  CASE WHEN @sort_by::text = 'employee_number' AND @sort_order::text = 'desc' THEN e.employee_number END DESC,
+  CASE WHEN @sort_by::text = 'full_name' AND @sort_order::text = 'asc' THEN e.full_name END ASC,
+  CASE WHEN @sort_by::text = 'full_name' AND @sort_order::text = 'desc' THEN e.full_name END DESC,
+  CASE WHEN @sort_by::text = 'join_date' AND @sort_order::text = 'asc' THEN e.join_date END ASC,
+  CASE WHEN @sort_by::text = 'join_date' AND @sort_order::text = 'desc' THEN e.join_date END DESC,
+  CASE WHEN @sort_by::text = 'status' AND @sort_order::text = 'asc' THEN e.status::text END ASC,
+  CASE WHEN @sort_by::text = 'status' AND @sort_order::text = 'desc' THEN e.status::text END DESC,
+  e.id ASC
+LIMIT @row_limit OFFSET @row_offset;
+
+-- name: CountEmployees :one
+SELECT count(*)
+FROM employees e
+LEFT JOIN employee_assignments pa ON pa.id = (
+    SELECT x.id FROM employee_assignments x
+    JOIN reference_list_items t ON t.kind = x.assignment_type_kind AND t.id = x.assignment_type_id
+    WHERE x.employee_id = e.id AND x.cancelled_at IS NULL AND t.code = @type_code AND x.period @> @today::date
+    ORDER BY lower(x.period) DESC LIMIT 1)
+WHERE (@scope_all::boolean OR e.company_id = ANY(@company_ids::text[]))
+  AND (sqlc.narg(company_id)::text IS NULL OR e.company_id = sqlc.narg(company_id)::text)
+  AND (sqlc.narg(status)::text IS NULL OR e.status::text = sqlc.narg(status)::text)
+  AND (sqlc.narg(division_id)::text IS NULL OR pa.division_id = sqlc.narg(division_id)::text)
+  AND (sqlc.narg(location_id)::text IS NULL OR pa.location_id = sqlc.narg(location_id)::text)
+  AND (sqlc.narg(name_pattern)::text IS NULL
+       OR e.full_name ILIKE sqlc.narg(name_pattern)::text
+       OR e.employee_number ILIKE sqlc.narg(number_pattern)::text);
+
+-- ── the edit of personal data (BR21) ─────────────────────────────────────────────────────────────────
+
+-- name: LockEmployee :one
+-- Lock step 3 (D14). The company never changes (BR4), so the scope check can read it from the locked row.
+SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = @id FOR UPDATE;
+
+-- name: UpdateEmployeePersonal :exec
+-- One statement for the six personal fields: a set_* flag keeps the stored value when it is false.
+UPDATE employees SET
+    full_name = CASE WHEN @set_full_name::boolean THEN @full_name::text ELSE full_name END,
+    preferred_name = CASE WHEN @set_preferred_name::boolean THEN sqlc.narg(preferred_name)::text ELSE preferred_name END,
+    birth_date = CASE WHEN @set_birth_date::boolean THEN sqlc.narg(birth_date)::date ELSE birth_date END,
+    gender = CASE WHEN @set_gender::boolean THEN sqlc.narg(gender)::gender ELSE gender END,
+    phone = CASE WHEN @set_phone::boolean THEN sqlc.narg(phone)::text ELSE phone END,
+    personal_email = CASE WHEN @set_personal_email::boolean THEN sqlc.narg(personal_email)::text ELSE personal_email END,
+    updated_at = now()
+WHERE id = @id;
+
+-- name: UpdateProfileName :exec
+-- Keeps the profile name of the login account in step with the full name (create splits it the same way).
+UPDATE users SET first_name = @first_name, last_name = sqlc.narg(last_name)::text, updated_at = now()
+WHERE account_id = @account_id;
+
+-- ── the state change (BR5, BR6, BR12, D12) ───────────────────────────────────────────────────────────
+
+-- name: GetEmployeeState :one
+-- A read without a lock. The state change reads the state here, checks the transition, then takes the row
+-- lock and compares: another request that moved the employee in between answers 409 (E-AC8).
+SELECT id, employee_number, company_id, account_id, status FROM employees WHERE id = @id;
+
+-- name: GetReasonForMove :one
+SELECT id, active FROM reference_list_items WHERE kind = 'status_change_reason' AND id = @id;
+
+-- name: UpdateEmployeeStatus :execrows
+-- The conditional update (D12): it matches only while the state is still the one that the caller checked.
+-- A CANCELLED employee has no account any more, so the same statement clears the link (BR12).
+UPDATE employees SET
+    status = @to_status::employee_status,
+    account_id = CASE WHEN @clear_account::boolean THEN NULL ELSE account_id END,
+    updated_at = now()
+WHERE id = @id AND status = @from_status::employee_status;
+
+-- name: ListDueStarts :many
+-- The employees that the daily start job looks at (flow.md → Jobs): PRE_ONBOARDING with a join date that came.
+-- Keyset order by id, so a row that stays (a failed required-field check) is not read again in the same run.
+SELECT id FROM employees
+WHERE status = 'PRE_ONBOARDING' AND join_date <= @today::date AND id > @after_id::text
+ORDER BY id
+LIMIT @row_limit;
+
+-- name: ListStatusHistory :many
+SELECT h.id, h.from_status, h.to_status, h.reason_id, r.name AS reason_name, h.note, h.actor_name, h.created_at
+FROM employee_status_history h
+JOIN reference_list_items r ON r.kind = h.reason_kind AND r.id = h.reason_id
+WHERE h.employee_id = @employee_id
+ORDER BY h.created_at DESC, h.id DESC;
