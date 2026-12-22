@@ -134,6 +134,6 @@ The change adds an access list inside one deployment. A company is a level of th
 
 Remediation: 🟡 1 fixed in 9998f00 (key-only branches and one read by id). 🟡 2 accepted at T15 and left to the O7 gate and the CODE review (fix: log in the `AssignRole` transaction with the account companies). 🟡 3 goes to ARC (add the second key to `x-permission`). 🟢 1 to 🟢 4 accepted as is.
 
-Re-review: CI only. No test, gate, or `check:security` scan ran in this session (user decision 2026-12-23). The scan, `bun scripts/check-parity.ts --strict`, and the Go tests run in CI on this commit. The checks that ran here: `go build ./...`, `go vet` of the changed packages, `gofmt -l`, and `go tool sqlc generate` and `go tool sqlc diff` (exit 0). O7 reads the CI output.
+Re-review: CI on the PR head (orchestrator records the run). No test, gate, or `check:security` scan ran in the build sessions (user decision 2026-12-23). The checks that ran there: `go build ./...`, `go vet` of the changed packages, `gofmt -l`, and `go tool sqlc generate` and `go tool sqlc diff` (exit 0). Finding 3 is closed by `b77a016` (`x-permission-also`).
 
 Status: PASS

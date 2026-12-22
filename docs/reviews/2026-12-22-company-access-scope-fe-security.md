@@ -108,6 +108,6 @@ Findings: 3 nits (F1 to F3), all accepted without a fix. No finding is open. No 
 
 Remediation: none needed.
 
-Re-review: pending CI. The orchestrator fills this line at O7 with the output of `bun run check:security -- --base <merge-base> --head HEAD`.
+Re-review: CI on the PR head (orchestrator records the run).
 
 Status: PASS
