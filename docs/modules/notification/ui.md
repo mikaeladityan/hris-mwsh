@@ -56,7 +56,7 @@ Notifikasi @title
 
 ## Web Push device control (planned)
 
-Added by the Web Push job (`docs/plans/` plan not written yet). The control sits in the footer of the popover
+Added by the Web Push job (plan: [2026-12-22-web-push](../../plans/2026-12-22-web-push.md)). The control sits in the footer of the popover
 `Notifikasi`. It is not a page and not a dialog. Requirements: BR36, BR45, BR46. Client code: `apps/web/src/features/me/notification/`
 (the control, the browser Push helpers) and a plain service worker file `apps/web/public/sw.js`.
 

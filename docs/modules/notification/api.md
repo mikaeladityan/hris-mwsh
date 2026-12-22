@@ -73,7 +73,7 @@ with the own access token of the session (never the act-as token), and ignores a
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-22 | Four additive paths under `/api/app/me/push`; error codes `PUSH_DEVICE_LIMIT` and `PUSH_KEY_MISMATCH`. `NotificationType` and the notification list response do not change | no | not written yet |
+| 2026-12-22 | Four additive paths under `/api/app/me/push`; error codes `PUSH_DEVICE_LIMIT` and `PUSH_KEY_MISMATCH`. `NotificationType` and the notification list response do not change | no | [2026-12-22-web-push](../../plans/2026-12-22-web-push.md) |
 
 ## List query
 
