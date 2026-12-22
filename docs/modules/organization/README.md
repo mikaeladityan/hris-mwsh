@@ -274,9 +274,37 @@ Ready: 2026-12-22, user (second Ready after design batch 1 and 2). 26 rules, 44 
 
 SA hand-off: the module has screens; `ui.md` is written in the same design commit. Open items for `ARC` are in `flow.md` and `data.md`.
 
+## Delta: contract type import
+
+Status: `planned` ([`2026-12-23-master-data-import`](../../plans/2026-12-23-master-data-import.md)). Tier Full. The shared rules (file, queue, loader, template, limits, activity lines, the shared platform) are `settings` [BR41–BR58](../settings/README.md). This delta adds only what is special to contract types. The open questions MQ1–MQ5 are in the `settings` README.
+
+Problem and impact: HR sets up contract types by hand, one panel per type. A deployment that comes from a legacy system has a long list of types. Outcome: the administrator imports the list of types from one CSV file with the pipeline of `settings`. Non-goals: import of contracts (employee contracts are rows of an employee; employee import and the contract form own them), delete or deactivate by import.
+
+Codebase findings: contract types are global and not company-scoped (BR16). `name` is unique, case-insensitive (`contract_types_name_lower_key`, `00007_organization.sql:31`). The category is frozen by a composite FK once a contract uses the type (`:23`, BR16, AC22). The type has no code, so the name is the key. Reads use the lookup `GET /lookups/contract-types` (`api.md:18`).
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR27 | The import of contract types matches a row by `name`, case-insensitive and trimmed (the key of BR16). Modes of `settings` BR45 apply: `skip` (default) and `update`. A new row creates an active type. | settings BR45; BR16 | service | planned |
+| BR28 | The columns are `name` (required), `category` (required), and `default_months` (optional). The cell `category` accepts the three values that the screen shows ("Tetap/PKWTT", "Berbatas waktu/PKWT", "Lainnya"), written as `Tetap`, `Berbatas waktu`, `Lainnya`, or the codes `PERMANENT`, `FIXED_TERM`, `OTHER`, without regard to case. Another text is a row error. `default_months` is an integer from 1 to 1200 (the CHECK of the table). | BR16; Contract type panel | service | planned |
+| BR29 | In mode `update`, the import changes `category` and `default_months` of an existing type. A change of `category` of a type that a contract uses is a row error with the text of the manual 409, never a partial change (BR16, AC22). An empty `default_months` keeps the stored value, so the import cannot clear it (settings BR46). | BR16; AB12 | service + DB FK | planned |
+| BR30 | The import needs `master-data:manage`, writes one activity line at enqueue and one at finish (settings BR55), and never changes `active` or deletes a type (settings BR47). Contract types stay global: no company scope applies. A contract type has no reference column. | settings BR53 | `RequirePerm` | planned |
+
+Acceptance criteria:
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC45 | BR27 | Given type "Kontrak" exists, when a file has "kontrak" and "Magang", mode `skip`, then "Magang" is created, "kontrak" is skipped, and no second "Kontrak" exists. | `/master-data/import/contract-types` | service test |
+| AC46 | BR28 | Given the cell category `Berbatas waktu`, then the row gets `FIXED_TERM`. Given `Honorer`, then the row has an error. Given `default_months` 0 or 1201, then the row has an error. | `/master-data/import/contract-types` | service test |
+| AC47 | BR29 | Given type "Kontrak" (FIXED_TERM) that a contract uses, when mode `update` sends category `Tetap`, then the preview rejects that row with the text of the manual 409 (a contract that appears after the preview makes it `failed` in the job), and `default_months` of the same row does not change. Given an unused type, then the category changes. | `/master-data/import/contract-types` | service test |
+| AC48 | BR30 | Given an account without `master-data:manage`, then each route answers 403 (401 without a session). Given an import, then no row of `employee_contracts` changes. | – | route test |
+
+QA scope: black box AC45–AC48 and the shared cases of `settings` AC62–AC82 for this list; white box BR27–BR30.
+
+Abuse cases: AB13 | Category switch by import | An administrator changes the category of a used type to escape the cap of BR19 | Row refused (BR29) | AC47 | planned. The shared abuse cases are `settings` AB13–AB20.
+
 ## Open questions
 
-None.
+None for this module. The shared questions MQ1–MQ5 are in the [`settings` README](../settings/README.md) → Open questions.
 
 ## Open items (known gaps, status `not implemented`)
 

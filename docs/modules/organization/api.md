@@ -48,6 +48,29 @@ No new key. This module uses `employee:read`, `employee:manage` (owned by `emplo
 
 `platform/placement` holds the assignment insert core and the Jabatan resolve. The caller passes `store.DBTX`. `employee` calls it for the first primary assignment (A02, A08).
 
+## Import of contract types — planned
+
+Status: `planned` ([plan](../../plans/2026-12-23-master-data-import.md)). Rules: `README.md` BR27–BR30 and `settings` BR41–BR58. Shape, error codes, and shared schemas: [`settings/api.md`](../settings/api.md) → Import (Data Master). All routes chain Authenticate → RequireActive → RequirePerm → Validate (S01).
+
+| Method | Path | Permission | Consumer | Notes | AC |
+|---|---|---|---|---|---|
+| GET | `/contract-types/import/template` | `master-data:manage` | Button "Unduh Templat" | CSV, BOM, CRLF; header `name`, `category`, `default_months`; one `#CONTOH` row | AC48 |
+| POST | `/contract-types/import/preview` | `master-data:manage` | Upload step | Multipart `file`; 201 with the shared preview reply; key = `name` (BR27) | AC45, AC46 |
+| POST | `/contract-types/import/execute` | `master-data:manage` | "Mulai Impor" | Body `import_id`, `mode`; 202; 409 while a run of contract types is `queued` or `active` | AC45, AC47 |
+| GET | `/contract-types/import/status/{import_id}` | `master-data:manage` | Loader and result | Uploader only, else 404 | AC48 |
+
+The static segment `import` does not clash with `/contract-types/{id}`: the import paths have more segments and the `PATCH` and `DELETE` of `{id}` use other methods and depth.
+
+Import columns:
+
+| Column | Required | Rule |
+|---|---|---|
+| `name` | yes | Key; 1–100 characters; unique without regard to case |
+| `category` | yes | `Tetap`, `Berbatas waktu`, `Lainnya`, or `PERMANENT`, `FIXED_TERM`, `OTHER` (BR28) |
+| `default_months` | no | Integer 1–1200 |
+
+Update columns (mode `update`): `category` (only for an unused type, BR29) and `default_months`.
+
 ## Contract changes
 
 | Item | Change | Status |
@@ -55,3 +78,4 @@ No new key. This module uses `employee:read`, `employee:manage` (owned by `emplo
 | `paths/organization.yaml` | New file with the paths above | implemented |
 | `components/organization.yaml` | `Assignment`, `Contract`, `ContractType`, `ExpiringContract`, lookups | implemented |
 | `permissions.yaml` | No change | – |
+| `paths/organization.yaml` | Four import paths under `/contract-types/import/` (additive) | planned ([plan](../../plans/2026-12-23-master-data-import.md)) |
