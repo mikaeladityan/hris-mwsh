@@ -765,6 +765,10 @@ func (s *Service) decide(ctx context.Context, id string, approve bool, in decide
 					return conflict("Perubahan sudah diputuskan")
 				}
 				expired = true
+				// S02: the expiry changes state, so it writes the activity log in the same transaction.
+				if err := s.logActivity(ctx, tx, activity.Update, `Perubahan "`+row.TargetKey+`" kedaluwarsa saat diputuskan (`+row.ID+`)`); err != nil {
+					return err
+				}
 				return s.notifyMaker(ctx, tx, q, row, "Sistem", decisionExpired, today)
 			}
 		}

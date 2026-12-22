@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -230,6 +231,24 @@ func TestApprovalAfterTheStartDateExpiresTheChange(t *testing.T) { // AC25
 	}
 	if n := e.notificationsOf(maker.ID); n != 1 {
 		t.Fatalf("maker has %d notifications, want 1 for the expiry", n)
+	}
+}
+
+// S02: the expiry on a decision writes one activity row that names the change id.
+func TestExpiryOnDecideWritesOneActivityRow(t *testing.T) {
+	clock := newMovingClock(time.Date(2027, 1, 15, 10, 0, 0, 0, jakarta))
+	e := newEnvAt(t, clock.now)
+	e.defaultWorkflow()
+	key := e.rate()
+	c := e.submitted(e.maker(), key, e.versionBody("global", nil, 5.5, "2027-02-01", "Naikkan"))
+	before := len(e.activityLog())
+
+	clock.set(time.Date(2027, 2, 2, 10, 0, 0, 0, jakarta))
+	wantError(t, e.approve(e.approver(), c.Id, checkerPassword), http.StatusConflict, "CHANGE_EXPIRED")
+
+	log := e.activityLog()
+	if len(log) != before+1 || !strings.Contains(log[len(log)-1], c.Id) {
+		t.Fatalf("activity log = %v, want one new row with change id %s", log, c.Id)
 	}
 }
 
