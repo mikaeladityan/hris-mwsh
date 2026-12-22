@@ -366,7 +366,7 @@ Docker setup. Go tools (`sqlc`, `goose`, `golangci-lint`, `govulncheck`, `oapi-c
 | Service | Local value |
 | --- | --- |
 | Postgres | Development database in `apps/api/.env` → `DATABASE_URL`. Test template `hris_test` in `apps/api/.env.test` (the name must contain `_test`). `dbtest` clones it per test package |
-| Redis | `REDIS_*` in `apps/api/.env` (index 0). `.env.test` sets `REDIS_DB` 1 or 2; a test package uses index `REDIS_DB` + its slot |
+| Redis | `REDIS_*` in `apps/api/.env` (index 0). `.env.test` sets `REDIS_DB` 1, 2, or 32 (the test Redis runs with `--databases 64`); a test package uses index `REDIS_DB` + its slot |
 | BFF | `apps/web/.env`: `BFF_SECRET` equal to the API value, and `REDIS_URL` for the session store (ADR 0033) |
 
 ```bash

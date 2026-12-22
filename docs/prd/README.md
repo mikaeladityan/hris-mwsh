@@ -54,6 +54,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Platform | Roles, divisions, positions, accounts, permissions | `rbac` | implemented | - | [`docs/modules/rbac/`](../modules/rbac/README.md); [plan](../plans/2026-12-21-division-name-unique.md) approved 2026-12-21 (mode 1) (legacy: `apps/api/docs/application/rbac/`) |
 | Platform | User management | `user` | implemented | - | — (legacy: `apps/api/docs/application/user/`) |
 | Platform | Own profile, address, signature | `me` | implemented | - | — (legacy: `apps/api/docs/application/me/`) |
+| Platform | Store the profile photo as lossy WebP and the signature as lossless WebP | `me` | implemented | - | [`2026-12-22-image-webp`](../plans/2026-12-22-image-webp.md) ([`docs/modules/me/`](../modules/me/README.md)) |
 | Platform | Activity log | `activity-log` | implemented | - | — (legacy: `apps/api/docs/application/activity-log/`) |
 | Platform | Activity log bounded list count and stable order (#441) | `activity-log` | qa | QA | [`2026-11-25-activity-log-bounded-count`](../plans/2026-11-25-activity-log-bounded-count.md) |
 | Platform | Act-as: a granted account works as a lower-ranked account in the chosen Divisions, with the target's permissions | `act-as` | implemented | - | [`2026-11-17-act-as`](../plans/2026-11-17-act-as.md) ([`docs/modules/act-as/`](../modules/act-as/README.md)) |
@@ -61,56 +62,79 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Platform | Mutation outcome states: uncertain write, safe replay, refresh failure after success | `web` | implemented | - | ADR 0015 |
 | Platform | Settings module: versioned business parameters with scoped values (company, location, division, position, employee type, employee), master data, approval flows, templates, and maker–checker; no hardcoded business values. Input: issue #11 (closed draft). | `settings` | implemented | - | [`docs/modules/settings/`](../modules/settings/README.md); [plan](../plans/2026-12-22-settings.md) approved 2026-12-22 (mode 1) on `feature/settings`; contract lock `d6d69ec` |
 | Platform | Settings category view: parameters grouped per category with readable names; each feature module declares the category of its parameters; the flat list stays as "Semua Parameter". Build with the first feature module that registers real parameters. Input: `docs/modules/settings/README.md` → Clarifications U1 | `settings` | idea | SA | — |
+| Platform | Settings revision per built module: review each current parameter, remove ambiguity, and move it to the Settings category of its module. New module parameters go in the module's own category. Input: user decision 2026-12-23 (many current parameters are ambiguous). | `settings` | idea | SA | — |
+| Platform | Unique random initial password and the initial-password lock for accounts made by the form, not only by import: one-time encrypted download, and every API except change-password is refused while the initial password is held. Closes a residual risk of today's form accounts. Input: user decision 2026-12-23 (employee import design). | `auth`, `user` | idea | SA | — |
+| Platform | Refactor of existing screen text to the UI copywriting rules DS-W06 to DS-W11. Input: branch `docs/ui-copywriting`; user decision 2026-12-23. | `web` | idea | SA | — |
+| Platform | Chore: advisory word-list check for UI text, after the copywriting rules and the refactor. Input: user decision 2026-12-23. | `web` | idea | SA | — |
 | Platform | Company access scope in `user`, `rbac`, and `activity-log`: filter accounts, Jabatan, and log rows by the company access list before employee or salary data arrives. Input: `docs/modules/settings/README.md` → Clarifications Q24 | `user`, `rbac`, `activity-log` | idea | SA | — |
 | Platform | Sensitive data protection: one data class per field, field encryption at rest, masking with an audited reveal, access audit, log redaction, export control, and private file access audit. Input: issue #63 (closed draft), file access audit from #10. | `data-protection` | idea | SA | — |
 | Platform | Web Push as a supplement to in-app notifications. Input: issue #10 (closed draft). | `notification` | implemented | - | [`2026-12-22-web-push`](../plans/2026-12-22-web-push.md) ([`docs/modules/notification/`](../modules/notification/README.md)); approved 2026-12-22 (mode 1) |
-| Platform | Quiet hours for Web Push: a deployment time zone and quiet-hour parameters in Settings, and the delivery rule (suppress or defer). Input: `docs/modules/notification/README.md` → Clarifications Q3 | `notification`, `settings` | idea | SA | — |
+| Platform | Quiet hours for Web Push: a deployment time zone and quiet-hour parameters in Settings, and the delivery rule (suppress or defer). Input: `docs/modules/notification/README.md` → Clarifications Q3. Legacy input: the legacy HRIS had no device push (legacy decision ID-12; PRD §15.2), so it gives no quiet-hour rule to combine. | `notification`, `settings` | idea | SA | — |
 | HR core | Employee record separate from Account: employee number, employment states, minimum data before activation. Input: issue #12 (closed draft). | `employee` | implemented | - | [`docs/modules/employee/`](../modules/employee/README.md); [plan](../plans/2026-12-22-hr-core.md) approved 2026-12-22 (mode 1) on `feature/hr-core`; records done 2026-12-22 (solo mode, QA deferred by the user) |
+| HR core | Employee exit date column (`employees.resign_date`), shared by employee import and schedule; it lies inside the employment period. Input: legacy HRIS PRD §3.3; user decision 2026-12-23. | `employee` | idea | SA | — |
 | HR core | Work locations, contracts, employee types, and versioned assignments; divisions and positions already exist. Input: issue #13 (closed draft). | `organization` | implemented | - | [`docs/modules/organization/`](../modules/organization/README.md); [plan](../plans/2026-12-22-hr-core.md) approved 2026-12-22 (mode 1) on `feature/hr-core`; records done 2026-12-22 (solo mode, QA deferred by the user) |
 | HR core | Simplified RBAC: reference data through `/lookups/*` without a permission key, data scope, data classes, delegation; remove `master:user:read` and the manage-key read of divisions and positions. Input: issue #14 (closed draft). | `rbac` | idea | SA | — |
-| HR core | MFA, step-up authentication, and MFA recovery approved by two people. Input: issue #15 (closed draft). | `auth` | idea | SA | — |
-| HR core | Account activation without a company email: in-person verification and a one-time code. Input: issue #16 (closed draft). | `auth` | idea | SA | — |
-| HR core | Break-glass access: time-bound grant with a reason, notification, and a review by another person. Input: issue #17 (closed draft). | `rbac` | idea | SA | — |
 | HR core | Employee import from CSV with a template download: staging, validation, duplicate match, review, approval, and auto-disable of accounts that keep the default password. Input: issue #18 (closed draft). | `employee` | planned | ARC | [`docs/modules/employee/`](../modules/employee/README.md) → Import delta; discovery Ready 2026-12-22; design APPROVED (`eca9894`); plan [`2026-12-22-employee-import`](../plans/2026-12-22-employee-import.md) |
-| Attendance | Privacy notice versions and employee acknowledgement before normal attendance. Input: issue #19 (closed draft). | `privacy-notice` | idea | SA | — |
-| Attendance | Work locations with versioned geofences and GPS accuracy limits. Input: issue #20 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Work schedules per location, division, position, and employee: fixed, flexible, and shift patterns. Input: issue #21 (closed draft). | `schedule` | idea | SA | — |
-| Attendance | One primary attendance device per employee. Input: issue #22 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Online Clock In/Out with a live selfie, GPS, server time, idempotent submit, and an evidence checksum. Input: issue #23 (closed draft), checksum from #10. | `attendance` | idea | SA | — |
-| Attendance | Daily attendance status: late, missing Clock In, missing Clock Out, rebuildable projection. Input: issue #24 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Anomaly review queue for managers and HR. Input: issue #25 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Attendance exceptions and corrections with maker–checker. Input: issue #26 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Attendance appeal with an independent reviewer. Input: issue #27 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Case-bound access to selfie and raw GPS evidence. Input: issue #28 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Data holds and a retention dry-run for selfie and GPS. Input: issue #29 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Daily reconciliation with the legacy attendance system and pilot monitoring. Input: issue #30 (closed draft). | `attendance` | idea | SA | — |
+| HR core | Account activation by invite link (valid 7 days, HR copies and sends it; email sent when the employee has one; the link stays valid when the email fails); login by employee number or email. Replaces the one-time code idea. Input: legacy HRIS PRD §4.1 first bullet (7-day link that HR copies and sends; email also sent when the employee has one) and §18.3 per employee (the invite email is sent when the employee has one; a failed email does not void the link); legacy decisions LIF-02, ID-05. | `auth` | idea | SA | — |
+| HR core | One-time migration from Talenta: a script that reads a CSV export and creates the employee records; no import screen. Input: legacy HRIS PRD §16; legacy decision ID-03. | `employee` | idea | SA | — |
+| HR core | Bulk account creation by invite link: select employees (up to 200 per run), skip the ones that cannot get a link, download the link list as XLSX. Input: legacy HRIS PRD §18.3. | `employee`, `user` | idea | SA | — |
+| HR core | Server-side name tidy-up before save (spacing, capital letters, fixed exceptions) and a one-time dry-run script for stored data. Input: legacy HRIS PRD §17. | `employee`, `organization` | idea | SA | — |
+| Attendance | Privacy notice versions and employee acknowledgement before normal attendance. Input: issue #19 (closed draft); legacy decision PRV-01 (the legacy used a plain mandatory-read announcement instead). | `privacy-notice` | idea | SA | — |
+| Attendance | Work locations with versioned geofences and GPS accuracy limits. Input: issue #20 (closed draft); the geofence stays per work location (user decision 2026-12-23). Legacy input to combine: HRIS PRD §6.1 (mode "Lokasi" with zones, or mode "Fleksibel" with no zone check; a used version is locked) and §6.2 (per-employee exception for a date range, with a reason, for example a temporary flexible mode). | `attendance` | idea | SA | — |
+| Attendance | Work schedules per location, division, position, and employee: fixed, flexible, and shift patterns. Input: issue #21 (closed draft); legacy HRIS PRD §5.1–5.4. | `schedule` | idea | SA | — |
+| Attendance | Online Clock In/Out with a live selfie, GPS, server time, idempotent submit, and an evidence checksum. Input: issue #23 (closed draft), checksum from #10; legacy HRIS PRD §7.1, §7.2, §7.5. | `attendance` | idea | SA | — |
+| Attendance | Break tracking: Start Break and End Break buttons, one general allowance (45 minutes), a flag above the allowance, no deduction. Input: legacy HRIS PRD §7.4; legacy decision ATT-02, ATT-12. | `attendance` | idea | SA | — |
+| Attendance | Daily attendance status: late, missing Clock In, missing Clock Out, rebuildable projection. Input: issue #24 (closed draft); legacy HRIS PRD §7.3. | `attendance` | idea | SA | — |
+| Attendance | Anomaly review queue for managers and HR. Input: issue #25 (closed draft); legacy HRIS PRD §7.6. | `attendance` | idea | SA | — |
+| Attendance | Attendance history per month with filters (employee, department, work type, city) for the employee, the manager in scope, HR, and Admin. Input: legacy HRIS PRD §7.7 (first paragraph: employee, manager in scope, HR, and Admin access; ▶ Keputusan 2026-11-03 and 2026-11-05: the filters employee, department, work type, city, and month). | `attendance` | idea | SA | — |
+| Attendance | Attendance exceptions and corrections: the manager (Atasan) decides an employee request; HR corrects attendance directly with a mandatory reason, and the correction goes to the activity log (user decision 2026-12-23). Input: issue #26 (closed draft); legacy HRIS PRD §8.1–8.3 (reason of 10–1,000 characters; an HR cannot correct their own attendance); legacy decisions CAS-05, CAS-06, CAS-07. | `attendance` | idea | SA | — |
+| Attendance | Daily reconciliation with the legacy attendance system and pilot monitoring. Input: issue #30 (closed draft); legacy HRIS PRD §16, §11.5 (data pull for the parallel-run comparison). | `attendance` | idea | SA | — |
 | Attendance | Schedule and attendance rules for production employees. Input: issue #31 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Store shift schedules with conflict checks. Input: issue #32 (closed draft). | `schedule` | idea | SA | — |
-| Attendance | Holiday calendar, collective leave, substitute workdays, and mall calendar. Input: issue #33 (closed draft). | `calendar` | idea | SA | — |
+| Attendance | Store shift schedules with conflict checks. Input: issue #32 (closed draft); legacy HRIS PRD §5.3. | `schedule` | idea | SA | — |
+| Attendance | Holiday calendar, collective leave, substitute workdays, and mall calendar. Input: issue #33 (closed draft); legacy HRIS PRD §5.5. | `calendar` | idea | SA | — |
 | Attendance | WIB, WITA, and WIT time zones and cross-midnight shifts. Input: issue #34 (closed draft). | `attendance` | idea | SA | — |
-| Attendance | Offline attendance packages with mandatory review. Input: issue #54 (closed draft). | `attendance` | idea | SA | — |
-| Time off | Leave balance ledger for annual and compensatory leave. Input: issue #35 (closed draft). | `leave` | idea | SA | — |
-| Time off | Leave, permission, and sick leave requests with documents. Input: issue #37 (closed draft). | `leave` | idea | SA | — |
-| Time off | Late arrival and early leave permission requests. Input: issue #38 (closed draft). | `leave` | idea | SA | — |
-| Time off | Overtime orders and verified overtime. Input: issue #39 (closed draft). | `overtime` | idea | SA | — |
-| Time off | Store holiday work and compensatory leave. Input: issue #36 (closed draft). | `overtime` | idea | SA | — |
-| Time off | Business travel orders and attendance during travel. Input: issue #40 (closed draft). | `travel` | idea | SA | — |
-| Payroll | Payroll period, blocker reconciliation, and snapshot freeze. Input: issue #41 (closed draft). | `payroll` | idea | SA | — |
-| Payroll | Payroll export to XLSX and PDF. Input: issue #42 (closed draft). | `payroll` | idea | SA | — |
-| Payroll | Payroll adjustment after payment. Input: issue #43 (closed draft). | `payroll` | idea | SA | — |
+| Attendance | Selfie and GPS retention: a daily job deletes them 6 months after the work date, unless an open request refers to them. Time, classification, and correction records stay. Input: legacy HRIS PRD §15.3; legacy decisions PRV-03, PRV-06. | `attendance` | idea | SA | — |
+| Attendance | Attendance data pull for any date range (up to 366 days, optional department) in XLSX and PDF, for HR and Admin only; it never contains selfie, GPS, or original time. Input: legacy HRIS PRD §11.5. | `attendance` | idea | SA | — |
+| Time off | Leave balance ledger for annual and compensatory leave. Input: issue #35 (closed draft); legacy HRIS PRD §9.2, §9.3. | `leave` | idea | SA | — |
+| Time off | Leave balance adjustment upload: XLSX or CSV with employee number and days, one reason for all rows, a preview, and one adjustment per row. Annual leave only. Input: legacy HRIS PRD §18.4. | `leave` | idea | SA | — |
+| Time off | Leave, permission, and sick leave requests with documents. Input: issue #37 (closed draft); legacy HRIS PRD §9.1, §9.4. | `leave` | idea | SA | — |
+| Time off | Late arrival and early leave permission requests. Input: issue #38 (closed draft); legacy HRIS PRD §8.1, §8.2. | `leave` | idea | SA | — |
+| Time off | Overtime orders and verified overtime. Input: issue #39 (closed draft); legacy HRIS PRD §10. | `overtime` | idea | SA | — |
+| Time off | Store holiday work and compensatory leave. Input: issue #36 (closed draft); legacy HRIS PRD §9.3, §10; legacy decision ATT-03. | `overtime` | idea | SA | — |
+| Time off | Business travel orders and attendance during travel. Input: issue #40 (closed draft). Combine with the legacy simplification (legacy decision HR-10; PRD §6.2, §8.1, §9.1): HR sets a temporary location exception, and the employee uses the leave type "tugas luar". Letters and costs stay outside HRIS. | `travel` | idea | SA | — |
+| Payroll | Payroll period, blocker reconciliation, and snapshot freeze. Input: issue #41 (closed draft); legacy HRIS PRD §11.1, §11.2 (attendance period and lock). | `payroll` | idea | SA | — |
+| Payroll | Payroll export to XLSX and PDF. Input: issue #42 (closed draft); legacy HRIS PRD §11.3, §11.5 (attendance recap and data pull). | `payroll` | idea | SA | — |
+| Payroll | Payroll adjustment after payment. Input: issue #43 (closed draft); legacy HRIS PRD §11.4 (correction shown in the next period recap). | `payroll` | idea | SA | — |
 | Payroll | Versioned employee salary data in the highly restricted data class. Input: issue #55 (closed draft). | `payroll` | idea | SA | — |
 | Payroll | Payroll components and formulas from Settings. Input: issue #56 (closed draft). | `payroll` | idea | SA | — |
-| Payroll | Work-hour and attendance summary for payroll. Input: issue #57 (closed draft). | `payroll` | idea | SA | — |
+| Payroll | Work-hour and attendance summary for payroll. Input: issue #57 (closed draft); legacy HRIS PRD §11.3. | `payroll` | idea | SA | — |
 | Payroll | Payroll calculation run per period. Input: issue #58 (closed draft). | `payroll` | idea | SA | — |
 | Payroll | Pay conditions for overtime, lateness, absence, and holiday work. Input: issue #59 (closed draft). | `payroll` | idea | SA | — |
 | Payroll | PPh 21 income tax and BPJS social security. Input: issue #60 (closed draft). | `payroll` | idea | SA | — |
 | Payroll | Employee payslip. Input: issue #61 (closed draft). | `payroll` | idea | SA | — |
 | Payroll | Payment export and payroll reports. Input: issue #62 (closed draft). | `payroll` | idea | SA | — |
-| Employee lifecycle | Cross-functional onboarding. Input: issue #49 (closed draft). | `lifecycle` | idea | SA | — |
-| Employee lifecycle | Offboarding and immediate termination. Input: issue #51 (closed draft). | `lifecycle` | idea | SA | — |
-| Employee lifecycle | Light asset register. Input: issue #50 (closed draft). | `asset` | idea | SA | — |
-| Employee lifecycle | Announcements with read acknowledgement. Input: issue #52 (closed draft). | `announcement` | idea | SA | — |
-| Employee lifecycle | Light disciplinary case management. Input: issue #53 (closed draft). | `discipline` | idea | SA | — |
+| Employee lifecycle | Cross-functional onboarding. Input: issue #49 (closed draft). Combine with the legacy simplification (legacy decision LIF-01; PRD §3.3): HR creates the employee, then creates the account by invite link; the system tracks no staged task per role. | `lifecycle` | idea | SA | — |
+| Employee lifecycle | Offboarding and immediate termination. Input: issue #51 (closed draft); legacy HRIS PRD §3.3; legacy decision LIF-03. | `lifecycle` | idea | SA | — |
+| Employee lifecycle | Light asset register. Input: issue #50 (closed draft); legacy HRIS PRD §13. | `asset` | idea | SA | — |
+| Employee lifecycle | Announcements with read acknowledgement. Input: issue #52 (closed draft); legacy HRIS PRD §14. | `announcement` | idea | SA | — |
+| Employee lifecycle | Light disciplinary case management. Input: issue #53 (closed draft). Combine with the legacy position (legacy decisions DIS-01, DIS-02): no written sanction policy exists yet, so the legacy handled discipline outside HRIS. Discovery must decide the scope first. | `discipline` | idea | SA | — |
+
+### Removed rows
+
+A gap review against the legacy HRIS removed these idea rows (user decision 2026-12-23). Each line
+names the legacy decision and the replacement rule. The closed draft issue number is the old row.
+
+- #15 MFA, step-up, and MFA recovery: legacy decisions ID-08, ID-09, ID-10. Replacement: password login with a lockout after repeated failures; HR or Admin resets a password and the action goes to the audit log.
+- #16 Activation without a company email by a one-time code: legacy decisions LIF-02, ID-05. Replacement: the new row "Account activation by invite link"; login by employee number or email.
+- #17 Break-glass access: legacy decision ID-11. Replacement: HR and Admin see attendance evidence by role, and each selfie opening goes to the audit log.
+- #22 One primary attendance device: legacy decision ATT-16. Replacement: selfie, GPS, and server time are enough. Fake-location detection stays an open decision (legacy OD-02).
+- #27 Attendance appeal with an independent reviewer: legacy decisions CAS-08, CAS-09, CAS-10. Replacement: the employee may submit again once with more information, and HR decides finally.
+- #28 Case-bound access to selfie and raw GPS: legacy decision CAS-11. Replacement: HR, Admin, and the manager who reviews a request see selfie and GPS directly; each opening goes to the audit log.
+- #29 Data holds and retention dry-run: legacy decisions PRV-03, PRV-04, PRV-05. Replacement: the new row "Selfie and GPS retention" with one fixed rule.
+- #54 Offline attendance packages: legacy decision ATT-17. Replacement: a network failure goes through a manual attendance request.
+
+The decision record of the legacy alignment, one table per module, is
+[`legacy-alignment.md`](legacy-alignment.md).
 
 Add a row before the design session starts. Rename nothing after a module folder exists: the
 module name is the key.

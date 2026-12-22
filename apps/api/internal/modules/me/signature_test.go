@@ -65,8 +65,8 @@ func TestUploadSignatureStoresTheObjectAndCreatesOneActiveRow(t *testing.T) {
 	wantStatus(t, rec, 201)
 	data := objectOf(t, rec)
 	key, body, contentType := e.store.lastPut()
-	if !strings.HasPrefix(key, "signatures/a1/") || !strings.HasSuffix(key, ".png") || contentType != "image/png" || !bytes.HasPrefix(body, []byte("\x89PNG")) {
-		t.Fatalf("stored object: key=%q type=%q", key, contentType)
+	if !strings.HasPrefix(key, "signatures/a1/") || !strings.HasSuffix(key, ".webp") || contentType != "image/webp" || !bytes.HasPrefix(body, []byte("RIFF")) || !bytes.Equal(body[8:12], []byte("WEBP")) {
+		t.Fatalf("stored object: key=%q type=%q, want a .webp key, image/webp, and WebP bytes", key, contentType)
 	}
 	if data["url"] != "https://cdn.example.com/"+key+"?ttl=3600" || data["id"] == "" || data["created_at"] == "" {
 		t.Fatalf("data = %v", data)

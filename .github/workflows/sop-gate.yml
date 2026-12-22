@@ -249,7 +249,8 @@ jobs:
       DATABASE_URL: postgresql://hris@localhost:5432/hris_test
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
-      # Base Redis index; a test package takes REDIS_DB + its slot (dbtest.go, slots 0 to 12), so the base stays below 3.
+      # Base Redis index; a test package takes REDIS_DB + its slot (dbtest.go, slots 0 to 30). The Redis
+      # below runs with 64 databases, so the base stays below 33.
       REDIS_DB: "1"
       PASETO_LOCAL_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
     services:
@@ -266,17 +267,24 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      # A service container cannot pass a server command, so this step starts Redis with 64 databases
+      # (the default is 16; dbtest uses indexes up to REDIS_DB + 30).
+      - name: Start Redis with 64 databases
+        run: |
+          docker run -d --name redis-test -p 6379:6379 redis:7.4.12@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669 redis-server --databases 64
+          for i in $(seq 1 30); do
+            if [ "$(docker exec redis-test redis-cli ping 2>/dev/null)" = "PONG" ]; then
+              echo "Redis answered after ${i} tries"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Redis did not answer within 30 seconds" >&2
+          docker logs redis-test >&2
+          exit 1
 
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:

@@ -158,7 +158,7 @@ export function CompanyAccessDialog({ account, open, onClose, slot }: Props) {
                             </Button>
                         </div>
                     ) : empty ? (
-                        <p className="text-xs text-muted-foreground">Belum ada perusahaan. Tambahkan perusahaan di Pengaturan › Data Master.</p>
+                        <p className="text-xs text-muted-foreground">Belum ada perusahaan. Tambahkan perusahaan di Data Master › Perusahaan & Lokasi.</p>
                     ) : data ? (
                         <>
                             {data.has_all_companies && (
