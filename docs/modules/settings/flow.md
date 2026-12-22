@@ -140,8 +140,8 @@ changes through a pending change. Without this seed no sensitive change could be
 
 | Name | Job kind (`apps/api/internal/platform/jobs/jobs.go`) | Trigger | Unique rule / idempotency | Retry |
 |---|---|---|---|---|
-| Step escalation | `settings.step_escalation` | `InsertTx` at each step start, `ScheduledAt` = `due_at` | unique args `(change_id, step_order)`; the worker exits when the step is no longer `waiting` or `escalated_at` is set (J03) | River default |
-| Expire pending changes | `settings.expire_changes` (periodic, fixed `ID`) | every hour | conditional `UPDATE … WHERE status = 'pending' AND effective_from <= max_local_today` | River default |
+| Step escalation | `settings_step_escalation` | `InsertTx` at each step start, `ScheduledAt` = `due_at` | unique args `(change_id, step_order)`; the worker exits when the step is no longer `waiting` or `escalated_at` is set (J03) | River default |
+| Expire pending changes | `settings_expire_changes` (periodic, fixed `ID`) | every hour | conditional `UPDATE … WHERE status = 'pending' AND effective_from <= max_local_today` | River default |
 
 | Caller | Callee | Call | Reason |
 |---|---|---|---|
