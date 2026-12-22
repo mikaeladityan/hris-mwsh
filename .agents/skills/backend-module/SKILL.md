@@ -24,6 +24,9 @@ Copy the pattern, rename, and cut what the feature does not need.
 - Package: `apps/api/internal/modules/<module>/`, lowercase, one word (`activitylog`, `rbac`).
 - Files: `routes.go`, `handler*.go`, `service*.go`, `errors.go`, `queries.sql`, `store/` (generated), `*_test.go`.
   `apps/api/internal/modules/activitylog/` still names its files `route.go`, `controller.go`, and `schema.go`; new modules use the first set.
+- Start flat. Add a sub-package `modules/<module>/<sub>/` only above the threshold of rule A01
+  (ADR 0038). It imports only the module `core/` and `store/`, never the module root or a sibling.
+  Archtest rules `subpackage-imports-core-and-store-only` and `subpackage-is-private-to-module` check it.
 - Table: snake_case plural (`employees`). URL: `/api/app/<module>` (kebab-case).
 - Permission keys: `<module>:<action>` or `<module>:<feature>:<action>` in `packages/contract/permissions.yaml` (`backend-auth`).
 - Write one sentence: what the module owns, and which features it reads. A module never imports

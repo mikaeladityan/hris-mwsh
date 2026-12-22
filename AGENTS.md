@@ -241,6 +241,9 @@ are `golangci-lint` (`apps/api/.golangci.yml`, depguard), the archtest rules in
 
 - One feature = one folder in `apps/api/internal/modules/<module>/`: `routes.go`, handlers,
   services, `queries.sql`, `store/` (sqlc output), tests. No repository layer (A01, A05).
+- A module is one flat package by default. A sub-package `modules/<module>/<sub>/` needs a job, cache,
+  or state machine of its own, or a module above about 25 source files or 4,000 source lines. It
+  imports only the module `core/` and `store/`; nothing outside the module imports it (ADR 0038, A01).
 - Layer direction: routes → handler → service → store. `platform/` never imports `modules/`.
   A module never imports another module. Nothing imports `cmd/` (A02–A04, A08).
 - The wire contract is `packages/contract/openapi/`. Change the spec first, then run the
