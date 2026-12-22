@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './app/__root'
 import { Route as applicationRouteRouteImport } from './app/(application)/route'
+import { Route as employeeRouteRouteImport } from './app/(employee)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as applicationSystemSettingsRouteRouteImport } from './app/(application)/system-settings/route'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
@@ -43,6 +44,10 @@ import { Route as applicationSystemSettingsParametersKeyVersionsVersionIdEditRou
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const employeeRouteRoute = employeeRouteRouteImport.update({
+  id: '/(employee)',
   getParentRoute: () => rootRouteImport,
 } as any)
 const applicationIndexRoute = applicationIndexRouteImport.update({
@@ -287,6 +292,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/(application)': typeof applicationRouteRouteWithChildren
+  '/(employee)': typeof employeeRouteRoute
   '/(application)/system-settings': typeof applicationSystemSettingsRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
   '/(application)/': typeof applicationIndexRoute
@@ -385,6 +391,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/(application)'
+    | '/(employee)'
     | '/(application)/system-settings'
     | '/(auth)/login'
     | '/(application)/'
@@ -419,6 +426,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
+  employeeRouteRoute: typeof employeeRouteRoute
   authLoginRoute: typeof authLoginRoute
   ApiFilesAvatarRoute: typeof ApiFilesAvatarRoute
   ApiFilesSignatureRoute: typeof ApiFilesSignatureRoute
@@ -431,6 +439,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: ''
       preLoaderRoute: typeof applicationRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/(employee)': {
+      id: '/(employee)'
+      path: ''
+      fullPath: ''
+      preLoaderRoute: typeof employeeRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(application)/': {
@@ -738,6 +753,7 @@ const applicationRouteRouteWithChildren =
 
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
+  employeeRouteRoute: employeeRouteRoute,
   authLoginRoute: authLoginRoute,
   ApiFilesAvatarRoute: ApiFilesAvatarRoute,
   ApiFilesSignatureRoute: ApiFilesSignatureRoute,
