@@ -184,6 +184,19 @@ export type ResponseCalendarSourceRunListDTO = Schema<"ResponseCalendarSourceRun
 export type ResponseCalendarSourceDayListDTO = Schema<"ResponseCalendarSourceDayList">;
 export type QueryCalendarSourceDayDTO = OperationQuery<"/api/app/calendar/source/days", "get">;
 export type ResponseCalendarSourceCsvDTO = Schema<"ResponseCalendarSourceCsv">;
+export type CalendarImportColumnDTO = Schema<"CalendarImportColumn">;
+export type RequestCalendarImportExecuteDTO = Schema<"RequestCalendarImportExecute">;
+export type ResponseCalendarEntryImportConfigDTO = Schema<"ResponseCalendarEntryImportConfig">;
+export type ResponseCalendarSourceImportConfigDTO = Schema<"ResponseCalendarSourceImportConfig">;
+export type EntryImportGroupDTO = Schema<"EntryImportGroup">;
+export type EntryImportPreviewDTO = Schema<"EntryImportPreview">;
+export type EntryImportRequestDTO = Schema<"EntryImportRequest">;
+export type EntryImportResultDTO = Schema<"EntryImportResult">;
+export type EntryImportIssueCodeDTO = Schema<"EntryImportIssueCode">;
+export type SourceImportYearDTO = Schema<"SourceImportYear">;
+export type SourceImportPreviewDTO = Schema<"SourceImportPreview">;
+export type SourceImportResultDTO = Schema<"SourceImportResult">;
+export type SourceImportIssueCodeDTO = Schema<"SourceImportIssueCode">;
 
 // ── Privacy notice (HR and reviewers) ──
 export type ResponsePrivacyNoticeVersionListItemDTO = Schema<"ResponsePrivacyNoticeVersionListItem">;

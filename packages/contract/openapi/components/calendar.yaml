@@ -781,3 +781,254 @@ ResponseCalendarSourceCsv:
     skipped_past:
       type: integer
       minimum: 0
+
+# ----- CSV import (delta 2026-12-23, docs/modules/calendar/api.md endpoints 19 to 28) -----
+# Built on the shared schemas of `import.yaml` with `allOf`. The old `RequestCalendarSourceCsv` and
+# `ResponseCalendarSourceCsv` stay until the contract task T65 removes them with `POST /source/csv`.
+CalendarImportColumn:
+  type: object
+  description: One column of the import file. The screen reads the columns from the config and keeps no copy.
+  required: [name, required]
+  properties:
+    name:
+      type: string
+    required:
+      type: boolean
+    description:
+      type: string
+      description: A description code for the screen. Optional.
+
+ResponseCalendarEntryImportConfig:
+  type: object
+  required: [template_version, columns, max_rows, max_items, max_file_kib, list_separator]
+  properties:
+    template_version:
+      type: integer
+      minimum: 1
+    columns:
+      type: array
+      items:
+        $ref: "#/CalendarImportColumn"
+    max_rows:
+      type: integer
+      minimum: 1
+      description: The Settings value `calendar.import.max_rows` at the call.
+    max_items:
+      type: integer
+      minimum: 1
+      description: The Settings value `calendar.import.max_items` at the call. Rows of one calendar above it are `ITEM_LIMIT`.
+    max_file_kib:
+      type: integer
+      minimum: 1
+      description: The Settings value `calendar.import.max_file_kib` at the call.
+    list_separator:
+      type: string
+      description: The separator inside the cell `EMPLOYEE_TYPE_CODES`.
+
+ResponseCalendarSourceImportConfig:
+  type: object
+  required: [template_version, columns, max_file_kib, max_days_per_year, max_rows]
+  properties:
+    template_version:
+      type: integer
+      minimum: 1
+    columns:
+      type: array
+      items:
+        $ref: "#/CalendarImportColumn"
+    max_file_kib:
+      type: integer
+      minimum: 1
+      description: Fixed at 64 by BR30. It is not a Settings parameter.
+    max_days_per_year:
+      type: integer
+      minimum: 1
+      description: Fixed at 100 by BR30.
+    max_rows:
+      type: integer
+      minimum: 1
+      description: The largest file that fits the byte cap.
+
+# The row issue `code` of the entry import. `FORMULA_CHARACTER` is a platform code and is not listed here.
+EntryImportIssueCode:
+  type: string
+  enum:
+    - REQUIRED_MISSING
+    - COMPANY_NOT_FOUND
+    - CALENDAR_NOT_FOUND
+    - LOCATION_NOT_FOUND
+    - TARGET_MISMATCH
+    - NO_CALENDAR
+    - DATE_INVALID
+    - DATE_BEGUN
+    - EFFECT_INVALID
+    - DAY_TYPE_INVALID
+    - EMPLOYEE_TYPE_INVALID
+    - NAME_INVALID
+    - TIME_INVALID
+    - TIME_REQUIRED
+    - TIME_NOT_ALLOWED
+    - TIME_ORDER
+    - DUPLICATE_IN_FILE
+    - ENTRY_EXISTS
+    - ITEM_LIMIT
+    - NO_APPROVAL_FLOW
+    - LOCATION_SHARED_CALENDAR
+
+# The row issue `code` of the source import. `FORMULA_CHARACTER` is a platform code and is not listed here.
+SourceImportIssueCode:
+  type: string
+  enum:
+    - REQUIRED_MISSING
+    - DATE_INVALID
+    - YEAR_OUT_OF_RANGE
+    - KIND_INVALID
+    - NAME_INVALID
+    - DUPLICATE_DATE
+    - YEAR_TOO_MANY_DAYS
+
+RequestCalendarEntryImportPreview:
+  type: object
+  description: A multipart body. The file is CSV and the `reason` is the text of the change requests (BR46).
+  required: [file, reason]
+  properties:
+    file:
+      type: string
+      format: binary
+    reason:
+      $ref: "#/CalendarReason"
+
+RequestCalendarSourceImportPreview:
+  type: object
+  description: A multipart body with the CSV file and no other part.
+  required: [file]
+  properties:
+    file:
+      type: string
+      format: binary
+
+RequestCalendarImportExecute:
+  type: object
+  required: [import_id]
+  additionalProperties: false
+  properties:
+    import_id:
+      $ref: "./common.yaml#/Guid"
+
+EntryImportGroup:
+  type: object
+  description: The valid rows of one target calendar. The execute makes one change request for each group (BR42).
+  required: [calendar, company, item_count, flow]
+  properties:
+    calendar:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        name:
+          type: string
+    company:
+      type: object
+      required: [id, code]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        code:
+          type: string
+    item_count:
+      type: integer
+      minimum: 1
+      description: The number of valid rows of this calendar.
+    flow:
+      $ref: "#/CalendarApprovalFlow"
+
+EntryImportPreview:
+  allOf:
+    - $ref: "./import.yaml#/ImportPreview"
+    - type: object
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: "#/EntryImportGroup"
+
+SourceImportYear:
+  type: object
+  required: [year, day_count]
+  properties:
+    year:
+      type: integer
+      minimum: 2000
+      maximum: 2100
+    day_count:
+      type: integer
+      minimum: 0
+
+SourceImportPreview:
+  allOf:
+    - $ref: "./import.yaml#/ImportPreview"
+    - type: object
+      required: [years, day_count]
+      properties:
+        years:
+          type: array
+          items:
+            $ref: "#/SourceImportYear"
+        day_count:
+          type: integer
+          minimum: 0
+          description: The number of valid days in the file.
+
+EntryImportRequest:
+  type: object
+  description: One change request that the job made.
+  required: [change_id, calendar, item_count]
+  properties:
+    change_id:
+      $ref: "./common.yaml#/Guid"
+    calendar:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          $ref: "./common.yaml#/Guid"
+        name:
+          type: string
+    item_count:
+      type: integer
+      minimum: 1
+
+# The `result` of a finished run of the import type `entries`. `ImportRunStatus.result` carries it.
+# `created` counts rows that became items, `updated` is 0, `skipped` counts rows the re-check refused (BR47).
+EntryImportResult:
+  allOf:
+    - $ref: "./import.yaml#/ImportRunResult"
+    - type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items:
+            $ref: "#/EntryImportRequest"
+
+# The `result` of a finished run of the import type `source`. `created` is the number of days stored;
+# `updated`, `skipped`, and `failed` are 0.
+SourceImportResult:
+  allOf:
+    - $ref: "./import.yaml#/ImportRunResult"
+    - type: object
+      required: [run_id, requests_created, skipped_overrides, skipped_past]
+      properties:
+        run_id:
+          $ref: "./common.yaml#/Guid"
+        requests_created:
+          type: integer
+          minimum: 0
+        skipped_overrides:
+          type: integer
+          minimum: 0
+        skipped_past:
+          type: integer
+          minimum: 0
