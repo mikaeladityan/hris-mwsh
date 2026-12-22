@@ -235,6 +235,28 @@ func TestAccountListShowsCompanyAccess(t *testing.T) {
 	}
 }
 
+// H05: an account that holds company:access:all lists `all: true, count: 0`, even with stored links.
+func TestAccountListCountsNoCompanyWhenAllIsTrue(t *testing.T) {
+	s := newCompanySetup(t)
+	allID := s.target(s.e.fixture("allco3", fixtureOptions{perms: []string{platformrbac.CompanyAccessAll}}).RoleID)
+	mustExec(t, s.e.pool, `INSERT INTO account_companies (account_id, company_id) VALUES ($1, $2), ($1, $3)`, allID, s.x, s.y)
+
+	rec := s.e.do("GET", accountBase+"?take=100", s.assign, nil)
+	wantStatus(t, rec, 200)
+	var list contract.ResponseRbacAccountList
+	strictData(t, rec, &list)
+	for _, item := range list.Items {
+		if item.Id != allID {
+			continue
+		}
+		if item.CompanyAccess == nil || !item.CompanyAccess.All || item.CompanyAccess.Count != 0 {
+			t.Fatalf("all-key access with stored links = %+v", item.CompanyAccess)
+		}
+		return
+	}
+	t.Fatal("the all-key account is missing from the list")
+}
+
 // scopedActor creates an account that holds system:account:assign and activity_log:read (so it holds
 // every key of the plain target) and no all-companies key. Its company list is the given ids.
 func (s *companySetup) scopedActor(companyIDs ...string) (token, id string) {

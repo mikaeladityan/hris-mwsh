@@ -115,8 +115,13 @@ type companyAccessDTO struct {
 }
 
 func toAccountDTO(row store.ListRbacAccountsRow) accountDTO {
+	// The stored list is not in force when the account holds the all-companies key: the count is 0 (H05).
+	count := int(row.CompanyCount)
+	if row.CompanyAll {
+		count = 0
+	}
 	return accountDTO{
-		CompanyAccess: companyAccessDTO{All: row.CompanyAll, Count: int(row.CompanyCount)},
+		CompanyAccess: companyAccessDTO{All: row.CompanyAll, Count: count},
 		ID:            row.ID, Email: row.Email, FirstName: textOrEmpty(row.UserFirstName), LastName: db.PtrFromText(row.UserLastName),
 		Role: accountRoleDTO{
 			ID: row.RoleID, Slug: row.RoleSlug,
