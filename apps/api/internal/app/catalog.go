@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	settingsmod "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings"
 	settingsstore "github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/settings/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
@@ -28,6 +29,9 @@ func NewCatalog() (*platformsettings.Registry, error) {
 	reg := platformsettings.NewRegistry()
 	if err := settingsmod.RegisterCatalog(reg); err != nil {
 		return nil, fmt.Errorf("catalog: settings module: %w", err)
+	}
+	if err := me.RegisterCatalog(reg); err != nil {
+		return nil, fmt.Errorf("catalog: me module: %w", err)
 	}
 	return reg, nil
 }

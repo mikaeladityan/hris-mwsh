@@ -3,12 +3,16 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db/dbtest"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
@@ -381,16 +385,120 @@ func TestCatalogSyncSeedsTheFirstVersionOnce(t *testing.T) {
 	}
 }
 
-// BR2 and BR36 (AC43): production code declares no business parameter, only the process and the
-// templates that the Settings module needs itself.
-func TestProductionCatalogHasNoBusinessParameter(t *testing.T) {
+// BR2 and BR36 (AC43): production code declares no business parameter of the Settings module. The only
+// parameters are the three Web Push keys of module me (BR35), all owned by "notification". The invariants of
+// issue #11 stay in code and have no entry.
+func TestProductionCatalogHoldsOnlyThePushParameters(t *testing.T) { // AC43, BR35
 	reg, err := NewCatalog()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if got := reg.Parameters(); len(got) != 0 {
-		t.Fatalf("production catalog holds %d parameters, want none", len(got))
+	var keys []string
+	for _, p := range reg.Parameters() {
+		keys = append(keys, p.Key.String())
+		if p.OwnerModule != "notification" {
+			t.Errorf("%s: owner module = %q, want notification", p.Key, p.OwnerModule)
+		}
+	}
+	want := []string{"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types"}
+	if !slices.Equal(keys, want) {
+		t.Fatalf("production catalog keys = %v, want %v", keys, want)
+	}
+}
+
+// A9, AC77: the production sync seeds the first value of the list of types and of the TTL, and none for the
+// sensitive content mode. A second run writes nothing.
+func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC77
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg, err := NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SyncCatalog(context.Background(), pool, reg, catalogToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if got.SeededParameterVersions != 2 {
+		t.Fatalf("seeded parameter versions = %d, want 2 (types and TTL)", got.SeededParameterVersions)
+	}
+	for key, want := range map[string]string{
+		"notification.push_types":        `{"types": ["GENERAL"]}`,
+		"notification.push_ttl_seconds":  `86400`,
+		"notification.push_content_mode": "",
+	} {
+		var value *string
+		err := pool.QueryRow(context.Background(),
+			`SELECT value::text FROM settings_parameter_versions WHERE parameter_key = $1 AND scope_level = 'global'`, key).Scan(&value)
+		if want == "" {
+			if err == nil {
+				t.Fatalf("%s has a version, want none (sensitive)", key)
+			}
+			continue
+		}
+		if err != nil || value == nil || *value != want {
+			t.Fatalf("%s first value = %v (%v), want %s", key, value, err, want)
+		}
+	}
+	if second, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil || second.Changed() {
+		t.Fatalf("second run = %+v, %v; want no change", second, err)
+	}
+}
+
+// AC52, BR35: a maker who proposes a value of a push parameter for the scope of one company is refused,
+// through the real route and the real catalog. The global scope level is the only one that the keys allow.
+func TestAMakerCannotProposeACompanyScopeValueOfAPushParameter(t *testing.T) { // AC52
+	pool := dbtest.Pool(t)
+	resetCatalogTables(t, pool)
+	reg, err := NewCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SyncCatalog(context.Background(), pool, reg, catalogToday); err != nil {
+		t.Fatal(err)
+	}
+	dbtest.ResetAccessData(t, pool)
+	dbtest.SeedBase(t, pool, []string{"settings:manage"})
+	dbtest.SeedRefreshToken(t, pool, "rt-maker", "acc", "famaker", time.Hour, false)
+	tokens, err := auth.NewTokens(testKeyHex, 15*time.Minute, 30*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := tokens.EncryptAccess(
+		auth.AccessClaims{Sub: "acc", Role: "r", Perms: []string{"settings:manage"}, Email: "acc@example.test", Fid: "famaker"},
+		auth.IssueOptions{IssuedAt: time.Now().Add(-time.Minute)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := testHandler(t, nil)
+
+	for _, c := range []struct{ key, value string }{
+		{"notification.push_types", `{"types":["GENERAL"]}`},
+		{"notification.push_ttl_seconds", `3600`},
+		{"notification.push_content_mode", `"full"`},
+	} {
+		body := `{"scope_level":"company","scope_id":"11111111-1111-4111-8111-111111111111","value":` + c.value +
+			`,"effective_from":"2027-06-01","reason":"Uji cakupan perusahaan","idempotency_key":"22222222-2222-4222-8222-222222222222"}`
+		req := httptest.NewRequest(http.MethodPost, "/api/app/settings/parameters/"+c.key+"/versions", strings.NewReader(body))
+		req.Header.Set("X-BFF-Secret", testSecret)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: status = %d, want 422: %s", c.key, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "scope_level") {
+			t.Fatalf("%s: the error does not name scope_level: %s", c.key, rec.Body.String())
+		}
+	}
+	if n := countRows(t, pool, `SELECT count(*) FROM settings_parameter_versions WHERE scope_level = 'company'`); n != 0 {
+		t.Fatalf("company versions = %d, want none", n)
 	}
 }
 
