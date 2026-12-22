@@ -43,5 +43,10 @@ test("discoverSpecTags reads the tag names of a parsed spec", () => {
 
 test("discoverGoModules lists the folders of internal/modules and ignores files", () => {
   const found = discoverGoModules(join(import.meta.dir, "..", "..", "apps/api/internal/modules"));
-  expect(found).toEqual(["activitylog", "auth", "employee", "master", "me", "organization", "rbac", "settings", "user"]);
+  // Presence, not an exact list: a new module must not break this test.
+  for (const known of ["activitylog", "auth", "calendar", "employee", "master", "me", "organization", "privacynotice", "rbac", "settings", "user"]) {
+    expect(found).toContain(known);
+  }
+  expect(found).toEqual([...found].sort());
+  expect(found.every((name) => !name.includes("."))).toBe(true);
 });

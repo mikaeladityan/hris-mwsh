@@ -497,6 +497,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/me/privacy-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the privacy notice status of the token account
+         * @description `applicable` is false for an account with no employee. The route answers 200 with `applicable: false`, and 401 only for no session, so the shell banner can always call it. The data comes from `platform/privacynotice` `Status` on the business date.
+         */
+        get: operations["meGetPrivacyNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/me/privacy-notice/acknowledgements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge the current privacy notice version
+         * @description The body has no employee id; an unknown field answers 422 (BR12). The service finds the employee of the token account, refuses an act-as session with 403 `ACT_AS_BLOCKED`, and answers 404 without an employee. Order of the checks: (1) a row exists for this employee, this `version_id`, and this `content_hash` answers 200 with that row, even when a newer version exists; (2) a `version_id` or hash that is not the current version answers 409 `VERSION_NOT_CURRENT` and the body names the current version; (3) an insert with `ON CONFLICT DO NOTHING` answers 201 for a new row, or 200 with the existing row if a parallel request won (D14).
+         */
+        post: operations["meAcknowledgePrivacyNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/users": {
         parameters: {
             query?: never;
@@ -1882,6 +1922,408 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/calendar/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the calendars
+         * @description Filters: `search` (name), `company_id`, `active`. A company out of the account scope is left out. The list takes `page` and `take`.
+         */
+        get: operations["calendarListCalendars"];
+        put?: never;
+        /**
+         * Create a calendar
+         * @description A second default calendar of a company answers 409 `DEFAULT_EXISTS` (database: partial unique index). A name that exists in the company answers 409 `NAME_TAKEN`.
+         */
+        post: operations["calendarCreateCalendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/calendars/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a calendar with its approval flow
+         * @description The flow and its `NO_ACTIVE_HOLDER` warnings come from `platform/approval` (ADR 0038).
+         */
+        get: operations["calendarGetCalendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update a calendar
+         * @description `company_id` cannot change. Deactivating a calendar that is default or linked to a location answers 409 `CALENDAR_IN_USE` (BR19); the check runs under the calendar lock.
+         */
+        patch: operations["calendarUpdateCalendar"];
+        trace?: never;
+    };
+    "/api/app/calendar/calendars/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the entries of a calendar in a date range
+         * @description `from` and `to` are required and span at most 366 days (422 otherwise). A cancelled entry shows only with `include_cancelled`. The row has no source value, proposer, decider, or time (BR26).
+         */
+        get: operations["calendarListEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/calendars/{id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the location assignments of a calendar */
+        get: operations["calendarListAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/location-assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link a location to a calendar from a date
+         * @description The location and the calendar need the same company. `start_date` must be after the most advanced local date of the company (BR20): a past date answers 422. A new assignment closes the open one of the location at `start_date` in the same transaction. An overlap answers 409 `ASSIGNMENT_OVERLAP`.
+         */
+        post: operations["calendarCreateLocationAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the change requests
+         * @description `scope`: `waiting_me` lists the pending requests whose current step key the account holds, inside the company scope, excluding its own requests (BR11); `mine`; `decided`. The data adds `counts` for the three tabs.
+         */
+        get: operations["calendarListChanges"];
+        put?: never;
+        /**
+         * Submit a change request
+         * @description One to 100 items (BR38 has the required and forbidden fields per action). The same `idempotency_key` with the same body answers 201 with the first request; another body answers 409 `IDEMPOTENCY_KEY_REUSED` (S11). A flow with no step answers 422 `NO_APPROVAL_FLOW`. The service freezes the effective workflow version and copies its steps.
+         */
+        post: operations["calendarCreateChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/changes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a change request
+         * @description The detail holds the items with the current entry and its source value, the steps, and `can_decide` (true for the holder of the current step who is not the maker).
+         */
+        get: operations["calendarGetChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/changes/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the current step of a request
+         * @description No body. One conditional update decides the current step (D12). The last step applies every item under the calendar lock and checks BR8 and BR10 again. A failed check answers 409 `CONFLICT`; a date that has begun answers 409 `CHANGE_EXPIRED`; a replaced request answers 409 `CHANGE_SUPERSEDED`; a step that is not the current one answers 409 `STEP_NOT_CURRENT`; a request that is not pending answers 409 `NOT_PENDING`. The maker never decides its own request (BR7); a SYNC request has no maker (BR36).
+         */
+        post: operations["calendarApproveChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/changes/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a request
+         * @description The decision of any step rejects the request. The calendar lock is not taken.
+         */
+        post: operations["calendarRejectChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/changes/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a request
+         * @description No body. Only the maker, only while `PENDING`. A request that is not pending answers 409 `NOT_PENDING`. A request with the origin SYNC has no maker and answers 409 `NOT_CANCELLABLE` (BR36).
+         */
+        post: operations["calendarCancelChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/source/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the status of the holiday source
+         * @description `enabled` is the Settings parameter `calendar.sync.enabled`. `configured` is true when the source host is set. `source_host` is the host name only.
+         */
+        get: operations["calendarGetSourceStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/source/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the last 20 source runs */
+        get: operations["calendarListSourceRuns"];
+        put?: never;
+        /**
+         * Start a source run now
+         * @description No body and no idempotency key: the unique index of one active run is the guard. The service inserts the run (`QUEUED`) and the River job in one transaction. The handler makes no outbound call (BR24). A run that is queued or running answers 409 `SYNC_RUNNING`; the kill switch off answers 409 `SYNC_DISABLED`. The route is rate limited (S15).
+         */
+        post: operations["calendarStartSourceRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/source/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the source days of a year
+         * @description The rows come from the latest `SUCCEEDED` run that covers the year.
+         */
+        get: operations["calendarListSourceDays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/calendar/source/csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a holiday CSV
+         * @description Content type `text/csv`, up to 64 KiB. The service checks the whole file first (BR30). A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). A good file runs in one transaction, the same as the worker path: the run, the source days, the covered years, the supersede of pending SYNC requests, and one new SYNC request per calendar that follows the source and has a difference. It applies no entry. A worker run that is `QUEUED` or `RUNNING` answers 409 `SYNC_RUNNING` before any write. A failed transaction stores nothing and answers 500.
+         */
+        post: operations["calendarUploadSourceCsv"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/privacy-notice/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the privacy notice versions
+         * @description `scope`: `all` or `waiting_me` (the versions whose current step key the account holds). `search` matches the title. The data adds `counts.waiting_me`.
+         */
+        get: operations["privacyNoticeListVersions"];
+        put?: never;
+        /**
+         * Create a draft version
+         * @description The version has the status `DRAFT` and `version_no` null. The body must not contain a NUL byte.
+         */
+        post: operations["privacyNoticeCreateVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/privacy-notice/versions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a version
+         * @description The detail holds the body, the author, the steps of the current round, the history of every round, the approval flow preview for a draft, the acknowledgement counts for a published version, and `can_decide`.
+         */
+        get: operations["privacyNoticeGetVersion"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a draft that was never submitted
+         * @description Only a draft with `version_no` null and no step history. A version that is not a draft answers 409 `NOT_DRAFT`; a submitted one answers 409 `ALREADY_SUBMITTED`. This is the only delete of the module and it removes no evidence (D11).
+         */
+        delete: operations["privacyNoticeDeleteVersion"];
+        options?: never;
+        head?: never;
+        /**
+         * Update a draft version
+         * @description A status other than `DRAFT` answers 409 `NOT_DRAFT`. The update is a conditional `UPDATE ... WHERE status = 'DRAFT'` (D12).
+         */
+        patch: operations["privacyNoticeUpdateVersion"];
+        trace?: never;
+    };
+    "/api/app/privacy-notice/versions/{id}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a draft for review
+         * @description In one transaction the service checks the idempotency key (409 `IDEMPOTENCY_KEY_REUSED` for another body), checks the draft (at least one category and one company), resolves the workflow version of `privacy_notice.publication` and checks every step for an active holder (422 `WORKFLOW_STEP_NO_APPROVER` with `step_order`), assigns `version_no` at the first submit (BR1), computes `material` (BR6) and `content_hash`, sets `IN_REVIEW`, copies the steps for the round, and inserts the notification job. A version that is not a draft answers 409 `NOT_DRAFT`.
+         */
+        post: operations["privacyNoticeSubmitVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/privacy-notice/versions/{id}/steps/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the current step of a version
+         * @description No body. Any one of the three review keys opens the route; the service checks that the account holds the key of the current step (or its escalation key after `due_at`). The author answers 403 `SELF_APPROVAL`. A step that is not current, or a version that is not in review, answers 409 `STEP_NOT_CURRENT`. At the last step the same transaction sets `PUBLISHED` and inserts the publish job (BR7, BR16).
+         */
+        post: operations["privacyNoticeApproveStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/privacy-notice/versions/{id}/steps/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject the current step of a version
+         * @description The version returns to `DRAFT`. The decision row stores the step, the actor, the reason, and the time. The next submit starts a new round at step 1 (AC3). The same keys and checks as the approve route apply.
+         */
+        post: operations["privacyNoticeRejectStep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2196,6 +2638,39 @@ export interface components {
             url: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description The SHA-256 of the title and the body, 64 lower-case hexadecimal characters. */
+        PrivacyNoticeContentHash: string;
+        PrivacyNoticeCurrentVersion: {
+            id: components["schemas"]["Guid"];
+            version_no: number;
+            title: string;
+            body: string;
+            /** Format: date-time */
+            published_at: string;
+            content_hash: components["schemas"]["PrivacyNoticeContentHash"];
+        };
+        /** @description `applicable` is false for an account with no employee. The button is allowed only when `required` is true and `compliant` is false (BR15). */
+        ResponseMePrivacyNotice: {
+            applicable: boolean;
+            required: boolean;
+            compliant: boolean;
+            required_version_id: components["schemas"]["Guid"] | null;
+            version: components["schemas"]["PrivacyNoticeCurrentVersion"] | null;
+            /** Format: date-time */
+            acknowledged_at: string | null;
+        };
+        /** @description The body has no employee id. An unknown field answers 422 (BR12). */
+        RequestMePrivacyNoticeAcknowledgement: {
+            version_id: components["schemas"]["Guid"];
+            content_hash: components["schemas"]["PrivacyNoticeContentHash"];
+        };
+        ResponseMePrivacyNoticeAcknowledgement: {
+            id: components["schemas"]["Guid"];
+            version_id: components["schemas"]["Guid"];
+            content_hash: components["schemas"]["PrivacyNoticeContentHash"];
+            /** Format: date-time */
+            acknowledged_at: string;
         };
         ResponseUser: {
             id: components["schemas"]["Guid"];
@@ -3151,6 +3626,424 @@ export interface components {
         ResponseOrganizationLookupList: components["schemas"]["PagedMeta"] & {
             items: components["schemas"]["ResponseOrganizationLookupItem"][];
             query: components["schemas"]["QueryEcho"];
+        };
+        CalendarNamedRef: {
+            id: components["schemas"]["Guid"];
+            name: string;
+        };
+        ResponseCalendarListItem: {
+            id: components["schemas"]["Guid"];
+            company: components["schemas"]["CalendarNamedRef"];
+            name: string;
+            is_default: boolean;
+            follows_source: boolean;
+            active: boolean;
+            location_count: number;
+        };
+        ResponseCalendarList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseCalendarListItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        RequestCalendarCreate: {
+            company_id: components["schemas"]["Guid"];
+            name: string;
+            is_default?: boolean;
+            follows_source?: boolean;
+        };
+        CalendarApprovalStep: {
+            step_order: number;
+            approver_permission: string;
+            escalation_permission: string | null;
+            time_limit_hours: number | null;
+        };
+        CalendarApprovalWarning: {
+            /** @enum {string} */
+            code: "NO_ACTIVE_HOLDER";
+            step_order: number;
+        };
+        /** @description The effective workflow of `calendar.change`, read from `platform/approval` (ADR 0038). */
+        CalendarApprovalFlow: {
+            workflow_version_id: components["schemas"]["Guid"] | null;
+            steps: components["schemas"]["CalendarApprovalStep"][];
+            warnings: components["schemas"]["CalendarApprovalWarning"][];
+        };
+        ResponseCalendar: components["schemas"]["ResponseCalendarListItem"] & {
+            /** Format: date-time */
+            last_sync_at: string | null;
+            approval_flow: components["schemas"]["CalendarApprovalFlow"];
+        };
+        /** @description Any field. `company_id` cannot change. */
+        RequestCalendarUpdate: {
+            name?: string;
+            is_default?: boolean;
+            follows_source?: boolean;
+            active?: boolean;
+        };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        CalendarDate: string;
+        /** @enum {string} */
+        CalendarEffect: "OFF" | "WORK" | "HALF";
+        /** @description A local time, `HH:MM`. */
+        CalendarTime: string;
+        /** @description An item of the reference list `day_type`. */
+        CalendarDayTypeRef: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            name: string;
+        };
+        /** @enum {string} */
+        CalendarEntryStatus: "LIVE" | "CANCELLED";
+        /** @enum {string} */
+        CalendarEntryOrigin: "SOURCE" | "MANUAL";
+        /** @description An effective entry. It has no source value, proposer, decider, or time: the request detail holds them (BR26). An empty `employee_types` list means all employee types. */
+        ResponseCalendarEntry: {
+            id: components["schemas"]["Guid"];
+            entry_date: components["schemas"]["CalendarDate"];
+            effect: components["schemas"]["CalendarEffect"];
+            work_from: components["schemas"]["CalendarTime"] | null;
+            work_until: components["schemas"]["CalendarTime"] | null;
+            day_type: components["schemas"]["CalendarDayTypeRef"];
+            name: string;
+            employee_types: components["schemas"]["CalendarNamedRef"][];
+            status: components["schemas"]["CalendarEntryStatus"];
+            origin: components["schemas"]["CalendarEntryOrigin"];
+            moved_from_entry_id: components["schemas"]["Guid"] | null;
+            replaces_entry_id: components["schemas"]["Guid"] | null;
+            created_by_change_id: components["schemas"]["Guid"];
+            cancelled_by_change_id: components["schemas"]["Guid"] | null;
+        };
+        ResponseCalendarEntryList: {
+            items: components["schemas"]["ResponseCalendarEntry"][];
+        };
+        CalendarAssignmentLocation: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            time_zone: string;
+        };
+        /** @enum {string} */
+        CalendarAssignmentStatus: "ACTIVE" | "UPCOMING" | "CLOSED";
+        /** @description `end_date` is the first day that the link no longer applies; null means open. */
+        ResponseCalendarAssignment: {
+            id: components["schemas"]["Guid"];
+            calendar_id: components["schemas"]["Guid"];
+            location: components["schemas"]["CalendarAssignmentLocation"];
+            start_date: components["schemas"]["CalendarDate"];
+            end_date: components["schemas"]["CalendarDate"] | null;
+            status: components["schemas"]["CalendarAssignmentStatus"];
+        };
+        ResponseCalendarAssignmentList: {
+            items: components["schemas"]["ResponseCalendarAssignment"][];
+        };
+        /** @description The location and the calendar need the same company. `start_date` must be after the most advanced local date of the company (BR20). */
+        RequestLocationAssignmentCreate: {
+            calendar_id: components["schemas"]["Guid"];
+            location_id: components["schemas"]["Guid"];
+            start_date: components["schemas"]["CalendarDate"];
+        };
+        /** @enum {string} */
+        CalendarChangeScope: "waiting_me" | "mine" | "decided";
+        /** @enum {string} */
+        CalendarChangeOrigin: "MANUAL" | "SYNC";
+        /** @enum {string} */
+        CalendarChangeStatus: "PENDING" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "SUPERSEDED";
+        ResponseCalendarChangeListItem: {
+            id: components["schemas"]["Guid"];
+            calendar: components["schemas"]["CalendarNamedRef"];
+            maker: components["schemas"]["CalendarNamedRef"] | null;
+            origin: components["schemas"]["CalendarChangeOrigin"];
+            /** Format: date-time */
+            submitted_at: string;
+            item_count: number;
+            current_step: number | null;
+            status: components["schemas"]["CalendarChangeStatus"];
+        };
+        CalendarChangeCounts: {
+            waiting_me: number;
+            mine: number;
+            decided: number;
+        };
+        ResponseCalendarChangeList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseCalendarChangeListItem"][];
+            counts: components["schemas"]["CalendarChangeCounts"];
+            query: components["schemas"]["QueryEcho"];
+        };
+        CalendarReason: string;
+        /** @enum {string} */
+        CalendarChangeAction: "ADD" | "MOVE" | "REMOVE" | "CHANGE";
+        CalendarEntryName: string;
+        /** @description The required and forbidden fields per action are in BR38 and `api.md` endpoint 9. The server answers 422 for a forbidden or a missing field. `work_from` and `work_until` follow BR28. */
+        RequestCalendarChangeItem: {
+            action: components["schemas"]["CalendarChangeAction"];
+            entry_id?: components["schemas"]["Guid"];
+            entry_date?: components["schemas"]["CalendarDate"];
+            effect?: components["schemas"]["CalendarEffect"];
+            day_type_id?: components["schemas"]["Guid"];
+            name?: components["schemas"]["CalendarEntryName"];
+            work_from?: components["schemas"]["CalendarTime"];
+            work_until?: components["schemas"]["CalendarTime"];
+            employee_type_ids?: components["schemas"]["Guid"][];
+        };
+        RequestCalendarChangeCreate: {
+            calendar_id: components["schemas"]["Guid"];
+            reason: components["schemas"]["CalendarReason"];
+            idempotency_key: components["schemas"]["Guid"];
+            items: components["schemas"]["RequestCalendarChangeItem"][];
+        };
+        CalendarChangeSourceRun: {
+            id: components["schemas"]["Guid"];
+            /** Format: date-time */
+            finished_at: string | null;
+        };
+        /** @enum {string} */
+        CalendarSourceDayKind: "NATIONAL_HOLIDAY" | "COLLECTIVE_LEAVE";
+        /** @description The value that the holiday source gave for the entry (BR26). */
+        CalendarSourceValue: {
+            date: components["schemas"]["CalendarDate"];
+            name: string;
+            day_kind: components["schemas"]["CalendarSourceDayKind"];
+        };
+        /** @description The current state of the entry that an item touches. */
+        CalendarChangeItemEntry: {
+            id: components["schemas"]["Guid"];
+            entry_date: components["schemas"]["CalendarDate"];
+            effect: components["schemas"]["CalendarEffect"];
+            work_from: components["schemas"]["CalendarTime"] | null;
+            work_until: components["schemas"]["CalendarTime"] | null;
+            day_type: components["schemas"]["CalendarDayTypeRef"];
+            name: string;
+            status: components["schemas"]["CalendarEntryStatus"];
+            origin: components["schemas"]["CalendarEntryOrigin"];
+            source: components["schemas"]["CalendarSourceValue"] | null;
+        };
+        ResponseCalendarChangeItem: {
+            seq: number;
+            action: components["schemas"]["CalendarChangeAction"];
+            entry_id: components["schemas"]["Guid"] | null;
+            entry_date: components["schemas"]["CalendarDate"] | null;
+            effect: components["schemas"]["CalendarEffect"] | null;
+            work_from: components["schemas"]["CalendarTime"] | null;
+            work_until: components["schemas"]["CalendarTime"] | null;
+            day_type: components["schemas"]["CalendarDayTypeRef"] | null;
+            name: string | null;
+            employee_type_ids: components["schemas"]["Guid"][];
+            /** @description The outcome of the item after a decision, as a short text. The null value means no decision yet. The set of values is not locked; the backend track defines it [Guessing]. */
+            result: string | null;
+            entry: components["schemas"]["CalendarChangeItemEntry"] | null;
+        };
+        /** @enum {string} */
+        CalendarStepStatus: "WAITING" | "APPROVED" | "REJECTED" | "SKIPPED" | "EXPIRED";
+        ResponseCalendarChangeStep: {
+            step_order: number;
+            approver_permission: string;
+            status: components["schemas"]["CalendarStepStatus"];
+            /** Format: date-time */
+            due_at: string | null;
+            decided_by: components["schemas"]["CalendarNamedRef"] | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            reason: string | null;
+        };
+        ResponseCalendarChange: components["schemas"]["ResponseCalendarChangeListItem"] & {
+            reason: string;
+            proposer: components["schemas"]["CalendarNamedRef"] | null;
+            decider: components["schemas"]["CalendarNamedRef"] | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            source_run: components["schemas"]["CalendarChangeSourceRun"] | null;
+            items: components["schemas"]["ResponseCalendarChangeItem"][];
+            steps: components["schemas"]["ResponseCalendarChangeStep"][];
+            can_decide: boolean;
+        };
+        /** @description The reason may be empty (0 to 500). */
+        RequestCalendarChangeReject: {
+            reason?: string;
+        };
+        CalendarSourceFailure: {
+            /** Format: date-time */
+            at: string;
+            error_code: string;
+            message: string;
+        };
+        ResponseCalendarSourceStatus: {
+            enabled: boolean;
+            configured: boolean;
+            source_host: string | null;
+            /** Format: date-time */
+            last_success_at: string | null;
+            last_failure: components["schemas"]["CalendarSourceFailure"] | null;
+            /** Format: date-time */
+            next_run_at: string | null;
+        };
+        /** @enum {string} */
+        CalendarSourceKind: "API" | "CSV";
+        /** @enum {string} */
+        CalendarSourceTrigger: "SCHEDULE" | "MANUAL" | "UPLOAD";
+        /** @enum {string} */
+        CalendarRunStatus: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "SKIPPED";
+        ResponseCalendarSourceRun: {
+            id: components["schemas"]["Guid"];
+            kind: components["schemas"]["CalendarSourceKind"];
+            trigger: components["schemas"]["CalendarSourceTrigger"];
+            status: components["schemas"]["CalendarRunStatus"];
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            rows_fetched: number;
+            requests_created: number;
+            skipped_overrides: number;
+            skipped_past: number;
+            error_code: string | null;
+        };
+        /** @description The last 20 runs. There is no paging. */
+        ResponseCalendarSourceRunList: {
+            items: components["schemas"]["ResponseCalendarSourceRun"][];
+        };
+        ResponseCalendarSourceDay: {
+            source_date: components["schemas"]["CalendarDate"];
+            day_kind: components["schemas"]["CalendarSourceDayKind"];
+            name: string;
+            /** Format: date-time */
+            run_finished_at: string;
+        };
+        ResponseCalendarSourceDayList: {
+            items: components["schemas"]["ResponseCalendarSourceDay"][];
+        };
+        /** @description A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`. A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31). */
+        RequestCalendarSourceCsv: string;
+        ResponseCalendarSourceCsv: {
+            run_id: components["schemas"]["Guid"];
+            /** @enum {string} */
+            status: "SUCCEEDED";
+            rows_fetched: number;
+            requests_created: number;
+            skipped_overrides: number;
+            skipped_past: number;
+        };
+        /** @enum {string} */
+        PrivacyNoticeScope: "all" | "waiting_me";
+        /** @enum {string} */
+        PrivacyNoticeStatus: "DRAFT" | "IN_REVIEW" | "PUBLISHED";
+        PrivacyNoticeNamedRef: {
+            id: components["schemas"]["Guid"];
+            name: string;
+        };
+        ResponsePrivacyNoticeVersionListItem: {
+            id: components["schemas"]["Guid"];
+            /** @description Null for a draft that was never submitted. */
+            version_no: number | null;
+            title: string;
+            status: components["schemas"]["PrivacyNoticeStatus"];
+            /** @description Null until the first submit. */
+            material: boolean | null;
+            companies: components["schemas"]["PrivacyNoticeNamedRef"][];
+            current_step: number | null;
+            /** Format: date-time */
+            published_at: string | null;
+            ack_count: number;
+            /** @description Set for a published version only. */
+            audience_count: number | null;
+        };
+        PrivacyNoticeCounts: {
+            waiting_me: number;
+        };
+        ResponsePrivacyNoticeVersionList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponsePrivacyNoticeVersionListItem"][];
+            counts: components["schemas"]["PrivacyNoticeCounts"];
+            query: components["schemas"]["QueryEcho"];
+        };
+        PrivacyNoticeTitle: string;
+        /** @description Plain text. The service refuses a NUL byte (BR20); the spec has no pattern because Go RE2 has no `\u` escape. */
+        PrivacyNoticeBody: string;
+        RequestPrivacyNoticeVersionCreate: {
+            title: components["schemas"]["PrivacyNoticeTitle"];
+            body: components["schemas"]["PrivacyNoticeBody"];
+            company_ids: components["schemas"]["Guid"][];
+            /** @description An empty list means all employee types. */
+            employee_type_ids: components["schemas"]["Guid"][];
+            /** @description At least one category is needed at submit (api.md endpoint 6), not at save. */
+            category_ids: components["schemas"]["Guid"][];
+        };
+        /** @enum {string} */
+        PrivacyNoticeStepStatus: "WAITING" | "APPROVED" | "REJECTED" | "SKIPPED";
+        /** @description A step of the current round. */
+        ResponsePrivacyNoticeStep: {
+            round: number;
+            step_order: number;
+            approver_permission: string;
+            status: components["schemas"]["PrivacyNoticeStepStatus"];
+            /** Format: date-time */
+            due_at: string | null;
+            decided_by: components["schemas"]["PrivacyNoticeNamedRef"] | null;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        /** @enum {string} */
+        PrivacyNoticeDecisionKind: "APPROVED" | "REJECTED";
+        /** @description A decision of any round (BR22). */
+        ResponsePrivacyNoticeHistory: {
+            round: number;
+            step_order: number;
+            actor: components["schemas"]["PrivacyNoticeNamedRef"] | null;
+            decision: components["schemas"]["PrivacyNoticeDecisionKind"];
+            reason: string | null;
+            /** Format: date-time */
+            decided_at: string;
+        };
+        PrivacyNoticeApprovalStep: {
+            step_order: number;
+            approver_permission: string;
+            escalation_permission: string | null;
+            time_limit_hours: number | null;
+        };
+        PrivacyNoticeApprovalWarning: {
+            /** @enum {string} */
+            code: "NO_ACTIVE_HOLDER";
+            step_order: number;
+        };
+        /** @description The preview of the effective `privacy_notice.publication` workflow for a draft (ADR 0038). */
+        PrivacyNoticeApprovalFlow: {
+            steps: components["schemas"]["PrivacyNoticeApprovalStep"][];
+            warnings: components["schemas"]["PrivacyNoticeApprovalWarning"][];
+        };
+        PrivacyNoticeAckSummary: {
+            ack_count: number;
+            audience_count: number;
+            not_acknowledged_count: number;
+        };
+        ResponsePrivacyNoticeVersion: components["schemas"]["ResponsePrivacyNoticeVersionListItem"] & {
+            body: string;
+            author: components["schemas"]["PrivacyNoticeNamedRef"] | null;
+            /** Format: date-time */
+            submitted_at: string | null;
+            content_hash: components["schemas"]["PrivacyNoticeContentHash"] | null;
+            /** @description An empty list means all employee types. */
+            employee_types: components["schemas"]["PrivacyNoticeNamedRef"][];
+            categories: components["schemas"]["PrivacyNoticeNamedRef"][];
+            steps: components["schemas"]["ResponsePrivacyNoticeStep"][];
+            history: components["schemas"]["ResponsePrivacyNoticeHistory"][];
+            /** @description The preview for a draft; null for a version that is not a draft. */
+            approval_flow: components["schemas"]["PrivacyNoticeApprovalFlow"] | null;
+            /** @description Set for a published version only. */
+            ack: components["schemas"]["PrivacyNoticeAckSummary"] | null;
+            can_decide: boolean;
+        };
+        /** @description Any field of the create body. Only a draft can change (409 `NOT_DRAFT`). */
+        RequestPrivacyNoticeVersionUpdate: {
+            title?: components["schemas"]["PrivacyNoticeTitle"];
+            body?: components["schemas"]["PrivacyNoticeBody"];
+            company_ids?: components["schemas"]["Guid"][];
+            employee_type_ids?: components["schemas"]["Guid"][];
+            category_ids?: components["schemas"]["Guid"][];
+        };
+        RequestPrivacyNoticeSubmit: {
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        RequestPrivacyNoticeReject: {
+            reason: string;
         };
     };
     responses: {
@@ -4359,6 +5252,81 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meGetPrivacyNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status and the current version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMePrivacyNotice"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    meAcknowledgePrivacyNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestMePrivacyNoticeAcknowledgement"];
+            };
+        };
+        responses: {
+            /** @description The acknowledgement already exists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMePrivacyNoticeAcknowledgement"];
+                    };
+                };
+            };
+            /** @description The new acknowledgement. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseMePrivacyNoticeAcknowledgement"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             504: components["responses"]["GatewayTimeout"];
@@ -7609,6 +8577,905 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarListCalendars: {
+        parameters: {
+            query?: {
+                search?: string;
+                company_id?: components["schemas"]["Guid"];
+                active?: boolean;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendars. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarCreateCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCalendarCreate"];
+            };
+        };
+        responses: {
+            /** @description The new calendar. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendar"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarGetCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendar"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarUpdateCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCalendarUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated calendar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendar"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarListEntries: {
+        parameters: {
+            query: {
+                from: components["schemas"]["CalendarDate"];
+                to: components["schemas"]["CalendarDate"];
+                include_cancelled?: boolean;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarEntryList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarListAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The assignments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarAssignmentList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarCreateLocationAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestLocationAssignmentCreate"];
+            };
+        };
+        responses: {
+            /** @description The new assignment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarAssignment"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarListChanges: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["CalendarChangeScope"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarChangeList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarCreateChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCalendarChangeCreate"];
+            };
+        };
+        responses: {
+            /** @description The new request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarGetChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarApproveChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarRejectChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestCalendarChangeReject"];
+            };
+        };
+        responses: {
+            /** @description The rejected request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarCancelChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cancelled request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarGetSourceStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarSourceStatus"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarListSourceRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs, newest first. There is no paging. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarSourceRunList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarStartSourceRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queued run. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarSourceRun"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarListSourceDays: {
+        parameters: {
+            query: {
+                year: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source days. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarSourceDayList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    calendarUploadSourceCsv: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/csv": components["schemas"]["RequestCalendarSourceCsv"];
+            };
+        };
+        responses: {
+            /** @description The run and its counts. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseCalendarSourceCsv"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    privacyNoticeListVersions: {
+        parameters: {
+            query?: {
+                scope?: components["schemas"]["PrivacyNoticeScope"];
+                search?: string;
+                status?: components["schemas"]["PrivacyNoticeStatus"];
+                company_id?: components["schemas"]["Guid"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePrivacyNoticeVersionList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    privacyNoticeCreateVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPrivacyNoticeVersionCreate"];
+            };
+        };
+        responses: {
+            /** @description The new draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePrivacyNoticeVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    privacyNoticeGetVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePrivacyNoticeVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    privacyNoticeDeleteVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    privacyNoticeUpdateVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPrivacyNoticeVersionUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePrivacyNoticeVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    privacyNoticeSubmitVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPrivacyNoticeSubmit"];
+            };
+        };
+        responses: {
+            /** @description The version in review. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePrivacyNoticeVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    privacyNoticeApproveStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePrivacyNoticeVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    privacyNoticeRejectStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPrivacyNoticeReject"];
+            };
+        };
+        responses: {
+            /** @description The version after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponsePrivacyNoticeVersion"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

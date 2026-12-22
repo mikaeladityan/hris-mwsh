@@ -229,3 +229,161 @@ DELETE FROM templates WHERE key = $1;
 -- name: InsertSeedTemplateVersion :exec
 INSERT INTO template_versions (template_key, title, body, effective_from, updated_at)
 VALUES (sqlc.arg(template_key), sqlc.arg(title), sqlc.arg(body), sqlc.arg(effective_from), now());
+
+-- Approval steps (ADR 0038, platform/approval) -----------------------------------------------------
+
+-- name: ResolveApprovalWorkflowVersion :one
+-- The version of the company that is effective on the date, else the all-companies version (Settings BR22).
+SELECT id, company_id
+FROM workflow_versions
+WHERE process_key = @process_key AND cancelled_at IS NULL
+  AND effective_from <= @on_date::date AND (effective_to IS NULL OR effective_to > @on_date::date)
+  AND (company_id IS NULL OR company_id = sqlc.narg(company_id)::text)
+ORDER BY (company_id IS NULL) ASC
+LIMIT 1;
+
+-- name: ListApprovalWorkflowSteps :many
+SELECT step_order, approver_permission, escalation_permission, time_limit_hours
+FROM workflow_steps
+WHERE version_id = @version_id
+ORDER BY step_order ASC;
+
+-- name: ListApprovalKeyHolders :many
+-- The active accounts that hold the key (a system position holds every key) and have every company of
+-- the set in scope. `company:access:all` and a system position cover every company. An empty set is a
+-- scope not bound to one company: only `company:access:all` or a system position qualify.
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND (sqlc.narg(exclude_id)::text IS NULL OR a.id <> sqlc.narg(exclude_id)::text)
+  AND (p.is_system OR sqlc.arg(permission)::text = ANY(r.permissions))
+  AND (p.is_system OR sqlc.arg(all_key)::text = ANY(r.permissions)
+       OR (cardinality(sqlc.arg(company_ids)::text[]) > 0
+           AND NOT EXISTS (SELECT 1 FROM unnest(sqlc.arg(company_ids)::text[]) AS c(id)
+                           WHERE NOT EXISTS (SELECT 1 FROM account_companies ac
+                                             WHERE ac.account_id = a.id AND ac.company_id = c.id))))
+ORDER BY a.id ASC;
+
+-- Calendar reader (ADR 0038, docs/modules/calendar BR12 to BR14, BR24) --------------------------------------
+
+-- name: ResolveCalendarDays :many
+-- One row per date of [from_date, to_date]. The calendar of a date is the assignment of the location whose period
+-- holds the date, else the default calendar of the company of the location (BR12). The query returns both ids and
+-- the caller picks the assignment first: both are null when neither exists. An unknown location returns no row.
+-- The entry is the LIVE entry of the chosen calendar and date whose scope is `*` or the employee type; a specific
+-- scope wins over `*`. Empty `employee_type_id` matches `*` only. The entry columns are null when no entry
+-- matches: a normal work day (BR13). It reads only the database (BR24).
+WITH loc AS (
+    SELECT id, company_id FROM locations WHERE id = @location_id::text
+),
+days AS (
+    SELECT g.d::date AS day FROM generate_series(@from_date::date, @to_date::date, interval '1 day') AS g(d)
+),
+matched AS (
+    SELECT DISTINCT ON (e.calendar_id, e.entry_date)
+           e.calendar_id, e.entry_date, e.id, e.effect, e.work_from, e.work_until, e.name, e.day_type_id
+    FROM calendar_entries e
+    JOIN calendar_entry_scopes s ON s.entry_id = e.id AND s.live
+    WHERE e.status = 'LIVE'
+      AND e.entry_date BETWEEN @from_date::date AND @to_date::date
+      AND s.scope_key IN ('*', @employee_type_id::text)
+    ORDER BY e.calendar_id, e.entry_date, (s.scope_key = '*') ASC, e.id ASC
+)
+SELECT days.day::date AS day,
+       a.calendar_id AS assigned_calendar_id, dc.id AS default_calendar_id,
+       m.id AS entry_id, m.effect AS effect, m.work_from, m.work_until, m.name AS entry_name,
+       m.day_type_id, i.code AS day_type_code, i.name AS day_type_name
+FROM days
+CROSS JOIN loc
+LEFT JOIN calendar_location_assignments a ON a.location_id = loc.id AND a.period @> days.day
+LEFT JOIN calendars dc ON dc.company_id = loc.company_id AND dc.is_default
+LEFT JOIN matched m ON m.calendar_id = COALESCE(a.calendar_id, dc.id) AND m.entry_date = days.day
+LEFT JOIN reference_list_items i ON i.id = m.day_type_id
+ORDER BY days.day ASC;
+
+-- Privacy notice reader (docs/modules/privacy-notice BR9 to BR11, BR15) -------------------------------------
+
+-- name: GetPrivacyNoticeStatusRow :one
+-- One statement, so the three facts come from one snapshot. `req` is the required version of BR9: the latest
+-- published material version (a tie goes to the higher number) that is already published on the business date by
+-- the local date of `zone`, and whose audience holds the company and, when it lists employee types, the type. The
+-- row is absent when nothing is required. `acknowledged` is BR10: an acknowledgement of any version published at or
+-- after the required one. `has_any_ack` is the grace condition of BR11: the employee has some acknowledgement.
+-- It reads stored rows only.
+WITH req AS (
+    SELECT v.id, v.version_no, v.published_at,
+           (v.published_at AT TIME ZONE @zone::text)::date AS published_on
+    FROM privacy_notice_versions v
+    WHERE v.status = 'PUBLISHED'
+      AND v.material IS TRUE
+      AND (v.published_at AT TIME ZONE @zone::text)::date <= @business_date::date
+      AND EXISTS (
+          SELECT 1 FROM privacy_notice_version_companies c
+          WHERE c.version_id = v.id AND c.company_id = @company_id::text)
+      AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+           OR EXISTS (
+               SELECT 1 FROM privacy_notice_version_employee_types t
+               WHERE t.version_id = v.id AND t.employee_type_id = @employee_type_id::text))
+    ORDER BY v.published_at DESC, v.version_no DESC
+    LIMIT 1
+)
+SELECT req.id AS version_id, req.published_on,
+       EXISTS (
+           SELECT 1 FROM privacy_notice_acknowledgements a
+           JOIN privacy_notice_versions av ON av.id = a.version_id
+           WHERE a.employee_id = @employee_id::text
+             AND (av.published_at, av.version_no) >= (req.published_at, req.version_no)
+       ) AS acknowledged,
+       EXISTS (
+           SELECT 1 FROM privacy_notice_acknowledgements a WHERE a.employee_id = @employee_id::text
+       ) AS has_any_ack
+FROM req;
+
+-- name: TakePrivacyNoticePublishLockShared :exec
+-- BR13: the acknowledgement takes the publish lock shared (namespace 7_308_005 of the registry; second key 0) before it
+-- reads the current version. A publication holds it exclusive until it commits, so an acknowledgement never inserts
+-- a row for a version that a publication in flight has just replaced.
+SELECT pg_advisory_xact_lock_shared(@namespace::int, 0);
+
+-- name: GetPrivacyNoticeEmployeeOfAccount :one
+-- The employee of the token account (privacy-notice BR12). A cancelled employee has no account (the check
+-- `employees_account_required_check`), so the filter only keeps the live row.
+SELECT id, employee_number
+FROM employees
+WHERE account_id = @account_id::text AND status <> 'CANCELLED'
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
+-- name: GetCurrentPrivacyNoticeVersion :one
+-- BR13: the current version of an employee is the latest published version of its audience, material or minor,
+-- published on or before the business date by the local date of `zone`. The audience rule is the one of
+-- GetPrivacyNoticeStatusRow: the company and, when the version lists employee types, the type.
+SELECT v.id, COALESCE(v.version_no, 0)::int AS version_no, v.title, v.body, v.published_at,
+       COALESCE(v.content_hash, '')::text AS content_hash
+FROM privacy_notice_versions v
+WHERE v.status = 'PUBLISHED'
+  AND (v.published_at AT TIME ZONE @zone::text)::date <= @business_date::date
+  AND EXISTS (
+      SELECT 1 FROM privacy_notice_version_companies c
+      WHERE c.version_id = v.id AND c.company_id = @company_id::text)
+  AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+       OR EXISTS (
+           SELECT 1 FROM privacy_notice_version_employee_types t
+           WHERE t.version_id = v.id AND t.employee_type_id = @employee_type_id::text))
+ORDER BY v.published_at DESC, v.version_no DESC
+LIMIT 1;
+
+-- name: GetPrivacyNoticeAckOfVersion :one
+SELECT id, version_id, content_hash, acknowledged_at
+FROM privacy_notice_acknowledgements
+WHERE employee_id = @employee_id::text AND version_id = @version_id::text;
+
+-- name: InsertPrivacyNoticeAck :one
+-- BR14, D14: the unique key (employee, version) turns a parallel insert into no row, never an error. The hash
+-- trigger refuses a hash that is not the one of the published version.
+INSERT INTO privacy_notice_acknowledgements (employee_id, version_id, content_hash, account_id)
+VALUES (@employee_id::text, @version_id::text, @content_hash::text, @account_id::text)
+ON CONFLICT (employee_id, version_id) DO NOTHING
+RETURNING id, version_id, content_hash, acknowledged_at;

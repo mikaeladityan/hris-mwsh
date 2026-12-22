@@ -142,6 +142,185 @@ func (q *Queries) GetAccountStatus(ctx context.Context, id string) (GetAccountSt
 	return i, err
 }
 
+const getCurrentPrivacyNoticeVersion = `-- name: GetCurrentPrivacyNoticeVersion :one
+SELECT v.id, COALESCE(v.version_no, 0)::int AS version_no, v.title, v.body, v.published_at,
+       COALESCE(v.content_hash, '')::text AS content_hash
+FROM privacy_notice_versions v
+WHERE v.status = 'PUBLISHED'
+  AND (v.published_at AT TIME ZONE $1::text)::date <= $2::date
+  AND EXISTS (
+      SELECT 1 FROM privacy_notice_version_companies c
+      WHERE c.version_id = v.id AND c.company_id = $3::text)
+  AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+       OR EXISTS (
+           SELECT 1 FROM privacy_notice_version_employee_types t
+           WHERE t.version_id = v.id AND t.employee_type_id = $4::text))
+ORDER BY v.published_at DESC, v.version_no DESC
+LIMIT 1
+`
+
+type GetCurrentPrivacyNoticeVersionParams struct {
+	Zone           string
+	BusinessDate   pgtype.Date
+	CompanyID      string
+	EmployeeTypeID string
+}
+
+type GetCurrentPrivacyNoticeVersionRow struct {
+	ID          string
+	VersionNo   int32
+	Title       string
+	Body        string
+	PublishedAt pgtype.Timestamptz
+	ContentHash string
+}
+
+// BR13: the current version of an employee is the latest published version of its audience, material or minor,
+// published on or before the business date by the local date of `zone`. The audience rule is the one of
+// GetPrivacyNoticeStatusRow: the company and, when the version lists employee types, the type.
+func (q *Queries) GetCurrentPrivacyNoticeVersion(ctx context.Context, arg GetCurrentPrivacyNoticeVersionParams) (GetCurrentPrivacyNoticeVersionRow, error) {
+	row := q.db.QueryRow(ctx, getCurrentPrivacyNoticeVersion,
+		arg.Zone,
+		arg.BusinessDate,
+		arg.CompanyID,
+		arg.EmployeeTypeID,
+	)
+	var i GetCurrentPrivacyNoticeVersionRow
+	err := row.Scan(
+		&i.ID,
+		&i.VersionNo,
+		&i.Title,
+		&i.Body,
+		&i.PublishedAt,
+		&i.ContentHash,
+	)
+	return i, err
+}
+
+const getPrivacyNoticeAckOfVersion = `-- name: GetPrivacyNoticeAckOfVersion :one
+SELECT id, version_id, content_hash, acknowledged_at
+FROM privacy_notice_acknowledgements
+WHERE employee_id = $1::text AND version_id = $2::text
+`
+
+type GetPrivacyNoticeAckOfVersionParams struct {
+	EmployeeID string
+	VersionID  string
+}
+
+type GetPrivacyNoticeAckOfVersionRow struct {
+	ID             string
+	VersionID      string
+	ContentHash    string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetPrivacyNoticeAckOfVersion(ctx context.Context, arg GetPrivacyNoticeAckOfVersionParams) (GetPrivacyNoticeAckOfVersionRow, error) {
+	row := q.db.QueryRow(ctx, getPrivacyNoticeAckOfVersion, arg.EmployeeID, arg.VersionID)
+	var i GetPrivacyNoticeAckOfVersionRow
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.ContentHash,
+		&i.AcknowledgedAt,
+	)
+	return i, err
+}
+
+const getPrivacyNoticeEmployeeOfAccount = `-- name: GetPrivacyNoticeEmployeeOfAccount :one
+SELECT id, employee_number
+FROM employees
+WHERE account_id = $1::text AND status <> 'CANCELLED'
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type GetPrivacyNoticeEmployeeOfAccountRow struct {
+	ID             string
+	EmployeeNumber string
+}
+
+// The employee of the token account (privacy-notice BR12). A cancelled employee has no account (the check
+// `employees_account_required_check`), so the filter only keeps the live row.
+func (q *Queries) GetPrivacyNoticeEmployeeOfAccount(ctx context.Context, accountID string) (GetPrivacyNoticeEmployeeOfAccountRow, error) {
+	row := q.db.QueryRow(ctx, getPrivacyNoticeEmployeeOfAccount, accountID)
+	var i GetPrivacyNoticeEmployeeOfAccountRow
+	err := row.Scan(&i.ID, &i.EmployeeNumber)
+	return i, err
+}
+
+const getPrivacyNoticeStatusRow = `-- name: GetPrivacyNoticeStatusRow :one
+
+WITH req AS (
+    SELECT v.id, v.version_no, v.published_at,
+           (v.published_at AT TIME ZONE $2::text)::date AS published_on
+    FROM privacy_notice_versions v
+    WHERE v.status = 'PUBLISHED'
+      AND v.material IS TRUE
+      AND (v.published_at AT TIME ZONE $2::text)::date <= $3::date
+      AND EXISTS (
+          SELECT 1 FROM privacy_notice_version_companies c
+          WHERE c.version_id = v.id AND c.company_id = $4::text)
+      AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+           OR EXISTS (
+               SELECT 1 FROM privacy_notice_version_employee_types t
+               WHERE t.version_id = v.id AND t.employee_type_id = $5::text))
+    ORDER BY v.published_at DESC, v.version_no DESC
+    LIMIT 1
+)
+SELECT req.id AS version_id, req.published_on,
+       EXISTS (
+           SELECT 1 FROM privacy_notice_acknowledgements a
+           JOIN privacy_notice_versions av ON av.id = a.version_id
+           WHERE a.employee_id = $1::text
+             AND (av.published_at, av.version_no) >= (req.published_at, req.version_no)
+       ) AS acknowledged,
+       EXISTS (
+           SELECT 1 FROM privacy_notice_acknowledgements a WHERE a.employee_id = $1::text
+       ) AS has_any_ack
+FROM req
+`
+
+type GetPrivacyNoticeStatusRowParams struct {
+	EmployeeID     string
+	Zone           string
+	BusinessDate   pgtype.Date
+	CompanyID      string
+	EmployeeTypeID string
+}
+
+type GetPrivacyNoticeStatusRowRow struct {
+	VersionID    string
+	PublishedOn  pgtype.Date
+	Acknowledged bool
+	HasAnyAck    bool
+}
+
+// Privacy notice reader (docs/modules/privacy-notice BR9 to BR11, BR15) -------------------------------------
+// One statement, so the three facts come from one snapshot. `req` is the required version of BR9: the latest
+// published material version (a tie goes to the higher number) that is already published on the business date by
+// the local date of `zone`, and whose audience holds the company and, when it lists employee types, the type. The
+// row is absent when nothing is required. `acknowledged` is BR10: an acknowledgement of any version published at or
+// after the required one. `has_any_ack` is the grace condition of BR11: the employee has some acknowledgement.
+// It reads stored rows only.
+func (q *Queries) GetPrivacyNoticeStatusRow(ctx context.Context, arg GetPrivacyNoticeStatusRowParams) (GetPrivacyNoticeStatusRowRow, error) {
+	row := q.db.QueryRow(ctx, getPrivacyNoticeStatusRow,
+		arg.EmployeeID,
+		arg.Zone,
+		arg.BusinessDate,
+		arg.CompanyID,
+		arg.EmployeeTypeID,
+	)
+	var i GetPrivacyNoticeStatusRowRow
+	err := row.Scan(
+		&i.VersionID,
+		&i.PublishedOn,
+		&i.Acknowledged,
+		&i.HasAnyAck,
+	)
+	return i, err
+}
+
 const insertActivity = `-- name: InsertActivity :exec
 INSERT INTO logging_activities (email, activity, description)
 VALUES ($1, $2::"LogActivities", $3)
@@ -231,6 +410,46 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 	return items, nil
 }
 
+const insertPrivacyNoticeAck = `-- name: InsertPrivacyNoticeAck :one
+INSERT INTO privacy_notice_acknowledgements (employee_id, version_id, content_hash, account_id)
+VALUES ($1::text, $2::text, $3::text, $4::text)
+ON CONFLICT (employee_id, version_id) DO NOTHING
+RETURNING id, version_id, content_hash, acknowledged_at
+`
+
+type InsertPrivacyNoticeAckParams struct {
+	EmployeeID  string
+	VersionID   string
+	ContentHash string
+	AccountID   string
+}
+
+type InsertPrivacyNoticeAckRow struct {
+	ID             string
+	VersionID      string
+	ContentHash    string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+// BR14, D14: the unique key (employee, version) turns a parallel insert into no row, never an error. The hash
+// trigger refuses a hash that is not the one of the published version.
+func (q *Queries) InsertPrivacyNoticeAck(ctx context.Context, arg InsertPrivacyNoticeAckParams) (InsertPrivacyNoticeAckRow, error) {
+	row := q.db.QueryRow(ctx, insertPrivacyNoticeAck,
+		arg.EmployeeID,
+		arg.VersionID,
+		arg.ContentHash,
+		arg.AccountID,
+	)
+	var i InsertPrivacyNoticeAckRow
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.ContentHash,
+		&i.AcknowledgedAt,
+	)
+	return i, err
+}
+
 const insertSeedTemplateVersion = `-- name: InsertSeedTemplateVersion :exec
 INSERT INTO template_versions (template_key, title, body, effective_from, updated_at)
 VALUES ($1, $2, $3, $4, now())
@@ -313,6 +532,96 @@ func (q *Queries) ListActAsGrantDivisionIDs(ctx context.Context, accountID strin
 			return nil, err
 		}
 		items = append(items, division_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listApprovalKeyHolders = `-- name: ListApprovalKeyHolders :many
+SELECT a.id
+FROM accounts a
+JOIN roles r ON r.id = a.role_id
+JOIN positions p ON p.id = r.position_id
+WHERE a.status = 'ACTIVE'
+  AND ($1::text IS NULL OR a.id <> $1::text)
+  AND (p.is_system OR $2::text = ANY(r.permissions))
+  AND (p.is_system OR $3::text = ANY(r.permissions)
+       OR (cardinality($4::text[]) > 0
+           AND NOT EXISTS (SELECT 1 FROM unnest($4::text[]) AS c(id)
+                           WHERE NOT EXISTS (SELECT 1 FROM account_companies ac
+                                             WHERE ac.account_id = a.id AND ac.company_id = c.id))))
+ORDER BY a.id ASC
+`
+
+type ListApprovalKeyHoldersParams struct {
+	ExcludeID  pgtype.Text
+	Permission string
+	AllKey     string
+	CompanyIds []string
+}
+
+// The active accounts that hold the key (a system position holds every key) and have every company of
+// the set in scope. `company:access:all` and a system position cover every company. An empty set is a
+// scope not bound to one company: only `company:access:all` or a system position qualify.
+func (q *Queries) ListApprovalKeyHolders(ctx context.Context, arg ListApprovalKeyHoldersParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listApprovalKeyHolders,
+		arg.ExcludeID,
+		arg.Permission,
+		arg.AllKey,
+		arg.CompanyIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listApprovalWorkflowSteps = `-- name: ListApprovalWorkflowSteps :many
+SELECT step_order, approver_permission, escalation_permission, time_limit_hours
+FROM workflow_steps
+WHERE version_id = $1
+ORDER BY step_order ASC
+`
+
+type ListApprovalWorkflowStepsRow struct {
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	TimeLimitHours       int32
+}
+
+func (q *Queries) ListApprovalWorkflowSteps(ctx context.Context, versionID string) ([]ListApprovalWorkflowStepsRow, error) {
+	rows, err := q.db.Query(ctx, listApprovalWorkflowSteps, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListApprovalWorkflowStepsRow{}
+	for rows.Next() {
+		var i ListApprovalWorkflowStepsRow
+		if err := rows.Scan(
+			&i.StepOrder,
+			&i.ApproverPermission,
+			&i.EscalationPermission,
+			&i.TimeLimitHours,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -701,6 +1010,145 @@ func (q *Queries) ReadSettingsRevision(ctx context.Context) (ReadSettingsRevisio
 	var i ReadSettingsRevisionRow
 	err := row.Scan(&i.Revision, &i.Writer)
 	return i, err
+}
+
+const resolveApprovalWorkflowVersion = `-- name: ResolveApprovalWorkflowVersion :one
+
+SELECT id, company_id
+FROM workflow_versions
+WHERE process_key = $1 AND cancelled_at IS NULL
+  AND effective_from <= $2::date AND (effective_to IS NULL OR effective_to > $2::date)
+  AND (company_id IS NULL OR company_id = $3::text)
+ORDER BY (company_id IS NULL) ASC
+LIMIT 1
+`
+
+type ResolveApprovalWorkflowVersionParams struct {
+	ProcessKey string
+	OnDate     pgtype.Date
+	CompanyID  pgtype.Text
+}
+
+type ResolveApprovalWorkflowVersionRow struct {
+	ID        string
+	CompanyID pgtype.Text
+}
+
+// Approval steps (ADR 0038, platform/approval) -----------------------------------------------------
+// The version of the company that is effective on the date, else the all-companies version (Settings BR22).
+func (q *Queries) ResolveApprovalWorkflowVersion(ctx context.Context, arg ResolveApprovalWorkflowVersionParams) (ResolveApprovalWorkflowVersionRow, error) {
+	row := q.db.QueryRow(ctx, resolveApprovalWorkflowVersion, arg.ProcessKey, arg.OnDate, arg.CompanyID)
+	var i ResolveApprovalWorkflowVersionRow
+	err := row.Scan(&i.ID, &i.CompanyID)
+	return i, err
+}
+
+const resolveCalendarDays = `-- name: ResolveCalendarDays :many
+
+WITH loc AS (
+    SELECT id, company_id FROM locations WHERE id = $1::text
+),
+days AS (
+    SELECT g.d::date AS day FROM generate_series($2::date, $3::date, interval '1 day') AS g(d)
+),
+matched AS (
+    SELECT DISTINCT ON (e.calendar_id, e.entry_date)
+           e.calendar_id, e.entry_date, e.id, e.effect, e.work_from, e.work_until, e.name, e.day_type_id
+    FROM calendar_entries e
+    JOIN calendar_entry_scopes s ON s.entry_id = e.id AND s.live
+    WHERE e.status = 'LIVE'
+      AND e.entry_date BETWEEN $2::date AND $3::date
+      AND s.scope_key IN ('*', $4::text)
+    ORDER BY e.calendar_id, e.entry_date, (s.scope_key = '*') ASC, e.id ASC
+)
+SELECT days.day::date AS day,
+       a.calendar_id AS assigned_calendar_id, dc.id AS default_calendar_id,
+       m.id AS entry_id, m.effect AS effect, m.work_from, m.work_until, m.name AS entry_name,
+       m.day_type_id, i.code AS day_type_code, i.name AS day_type_name
+FROM days
+CROSS JOIN loc
+LEFT JOIN calendar_location_assignments a ON a.location_id = loc.id AND a.period @> days.day
+LEFT JOIN calendars dc ON dc.company_id = loc.company_id AND dc.is_default
+LEFT JOIN matched m ON m.calendar_id = COALESCE(a.calendar_id, dc.id) AND m.entry_date = days.day
+LEFT JOIN reference_list_items i ON i.id = m.day_type_id
+ORDER BY days.day ASC
+`
+
+type ResolveCalendarDaysParams struct {
+	LocationID     string
+	FromDate       pgtype.Date
+	ToDate         pgtype.Date
+	EmployeeTypeID string
+}
+
+type ResolveCalendarDaysRow struct {
+	Day                pgtype.Date
+	AssignedCalendarID pgtype.Text
+	DefaultCalendarID  pgtype.Text
+	EntryID            pgtype.Text
+	Effect             NullCalendarEffect
+	WorkFrom           pgtype.Time
+	WorkUntil          pgtype.Time
+	EntryName          pgtype.Text
+	DayTypeID          pgtype.Text
+	DayTypeCode        pgtype.Text
+	DayTypeName        pgtype.Text
+}
+
+// Calendar reader (ADR 0038, docs/modules/calendar BR12 to BR14, BR24) --------------------------------------
+// One row per date of [from_date, to_date]. The calendar of a date is the assignment of the location whose period
+// holds the date, else the default calendar of the company of the location (BR12). The query returns both ids and
+// the caller picks the assignment first: both are null when neither exists. An unknown location returns no row.
+// The entry is the LIVE entry of the chosen calendar and date whose scope is `*` or the employee type; a specific
+// scope wins over `*`. Empty `employee_type_id` matches `*` only. The entry columns are null when no entry
+// matches: a normal work day (BR13). It reads only the database (BR24).
+func (q *Queries) ResolveCalendarDays(ctx context.Context, arg ResolveCalendarDaysParams) ([]ResolveCalendarDaysRow, error) {
+	rows, err := q.db.Query(ctx, resolveCalendarDays,
+		arg.LocationID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.EmployeeTypeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResolveCalendarDaysRow{}
+	for rows.Next() {
+		var i ResolveCalendarDaysRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.AssignedCalendarID,
+			&i.DefaultCalendarID,
+			&i.EntryID,
+			&i.Effect,
+			&i.WorkFrom,
+			&i.WorkUntil,
+			&i.EntryName,
+			&i.DayTypeID,
+			&i.DayTypeCode,
+			&i.DayTypeName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const takePrivacyNoticePublishLockShared = `-- name: TakePrivacyNoticePublishLockShared :exec
+SELECT pg_advisory_xact_lock_shared($1::int, 0)
+`
+
+// BR13: the acknowledgement takes the publish lock shared (namespace 7_308_005 of the registry; second key 0) before it
+// reads the current version. A publication holds it exclusive until it commits, so an acknowledgement never inserts
+// a row for a version that a publication in flight has just replaced.
+func (q *Queries) TakePrivacyNoticePublishLockShared(ctx context.Context, namespace int32) error {
+	_, err := q.db.Exec(ctx, takePrivacyNoticePublishLockShared, namespace)
+	return err
 }
 
 const targetInCompanyScope = `-- name: TargetInCompanyScope :one

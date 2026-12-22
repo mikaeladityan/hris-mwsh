@@ -398,15 +398,17 @@ func TestProductionCatalogHoldsOnlyThePushAndHRCoreParameters(t *testing.T) { //
 	var keys []string
 	for _, p := range reg.Parameters() {
 		keys = append(keys, p.Key.String())
-		if !slices.Contains([]string{"notification", "employee", "organization"}, p.OwnerModule) {
-			t.Errorf("%s: owner module = %q, want notification, employee, or organization", p.Key, p.OwnerModule)
+		if !slices.Contains([]string{"notification", "employee", "organization", "calendar", "privacy-notice"}, p.OwnerModule) {
+			t.Errorf("%s: owner module = %q, want notification, employee, organization, calendar, or privacy-notice", p.Key, p.OwnerModule)
 		}
 	}
 	want := []string{
+		"calendar.source_day_types", "calendar.sync.enabled", "calendar.sync.years_ahead",
 		"employee.number.format", "employee.required_fields",
 		"notification.push_content_mode", "notification.push_ttl_seconds", "notification.push_types",
 		"organization.assignment.backdate_max_days", "organization.assignment.priority",
 		"organization.contract.expiry_window_days", "organization.contract.fixed_term_max_years",
+		"privacy_notice.ack_grace_days", "privacy_notice.material_categories",
 	}
 	if !slices.Equal(keys, want) {
 		t.Fatalf("production catalog keys = %v, want %v", keys, want)
@@ -428,9 +430,9 @@ func TestProductionCatalogSyncSeedsThePushFirstValues(t *testing.T) { // A9, AC7
 		t.Fatal(err)
 	}
 
-	// Two push values (types and TTL) and six hr-core values (plan N8).
-	if got.SeededParameterVersions != 8 {
-		t.Fatalf("seeded parameter versions = %d, want 8 (types, TTL, and the six hr-core keys)", got.SeededParameterVersions)
+	// Two push values (types and TTL), six hr-core values (plan N8), and five calendar and privacy-notice values (T9, and the source day type map of calendar BR23).
+	if got.SeededParameterVersions != 13 {
+		t.Fatalf("seeded parameter versions = %d, want 13 (types, TTL, the six hr-core keys, and the five calendar and privacy-notice keys)", got.SeededParameterVersions)
 	}
 	for key, want := range map[string]string{
 		"notification.push_types":        `{"types": ["GENERAL"]}`,
@@ -523,8 +525,11 @@ func TestProductionCatalogSeedsTheChangeApprovalWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got.SeededWorkflowVersions != 1 {
-		t.Fatalf("result = %+v, want one workflow version", got)
+	// Each module with an approval flow seeds its own first version; a new module must not break this test.
+	for _, process := range []string{"settings.change_approval", "calendar.change_approval", "privacy_notice.publication"} {
+		if n := countRows(t, pool, `SELECT count(*) FROM workflow_versions WHERE process_key = $1 AND company_id IS NULL AND effective_from = $2`, process, catalogToday); n != 1 {
+			t.Fatalf("seeded versions of %s = %d, want 1 (result %+v)", process, n, got)
+		}
 	}
 	var approver, escalation string
 	var hours int

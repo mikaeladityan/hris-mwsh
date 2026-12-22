@@ -1,0 +1,783 @@
+# Schemas of the Calendar module (docs/modules/calendar/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names; parity compares them (D06).
+# Dates are `YYYY-MM-DD` and times are `HH:MM`, local to the calendar business time zone. Instants are RFC 3339 UTC.
+# A list puts `items`, `total`, `page`, `take`, and `query` inside `data` (the repo list shape, ADR 0026).
+# The lock is additive: a new response field is optional.
+
+# ----- Enums -----
+CalendarEffect:
+  type: string
+  enum: [OFF, WORK, HALF]
+
+CalendarEntryStatus:
+  type: string
+  enum: [LIVE, CANCELLED]
+
+CalendarEntryOrigin:
+  type: string
+  enum: [SOURCE, MANUAL]
+
+CalendarChangeStatus:
+  type: string
+  enum: [PENDING, APPROVED, REJECTED, EXPIRED, CANCELLED, SUPERSEDED]
+
+CalendarChangeOrigin:
+  type: string
+  enum: [MANUAL, SYNC]
+
+CalendarChangeAction:
+  type: string
+  enum: [ADD, MOVE, REMOVE, CHANGE]
+
+CalendarStepStatus:
+  type: string
+  enum: [WAITING, APPROVED, REJECTED, SKIPPED, EXPIRED]
+
+CalendarSourceTrigger:
+  type: string
+  enum: [SCHEDULE, MANUAL, UPLOAD]
+
+CalendarSourceKind:
+  type: string
+  enum: [API, CSV]
+
+CalendarRunStatus:
+  type: string
+  enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, SKIPPED]
+
+CalendarSourceDayKind:
+  type: string
+  enum: [NATIONAL_HOLIDAY, COLLECTIVE_LEAVE]
+
+# Not a database enum: the three tabs of the request list.
+CalendarChangeScope:
+  type: string
+  enum: [waiting_me, mine, decided]
+
+# Not a database enum: the status of an assignment is computed from its period and the business date.
+CalendarAssignmentStatus:
+  type: string
+  enum: [ACTIVE, UPCOMING, CLOSED]
+
+# ----- Small shared shapes -----
+CalendarDate:
+  type: string
+  format: date
+  description: A calendar date, `YYYY-MM-DD`.
+
+CalendarTime:
+  type: string
+  pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+  description: A local time, `HH:MM`.
+
+CalendarIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+CalendarNamedRef:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+
+CalendarDayTypeRef:
+  type: object
+  description: An item of the reference list `day_type`.
+  required: [id, code, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    name:
+      type: string
+
+CalendarEntryName:
+  type: string
+  minLength: 1
+  maxLength: 100
+
+CalendarReason:
+  type: string
+  minLength: 1
+  maxLength: 500
+
+CalendarApprovalStep:
+  type: object
+  required: [step_order, approver_permission, escalation_permission, time_limit_hours]
+  properties:
+    step_order:
+      type: integer
+      minimum: 1
+    approver_permission:
+      type: string
+    escalation_permission:
+      type: [string, "null"]
+    time_limit_hours:
+      type: [integer, "null"]
+      minimum: 1
+
+CalendarApprovalWarning:
+  type: object
+  required: [code, step_order]
+  properties:
+    code:
+      type: string
+      enum: [NO_ACTIVE_HOLDER]
+    step_order:
+      type: integer
+      minimum: 1
+
+CalendarApprovalFlow:
+  type: object
+  description: The effective workflow of `calendar.change`, read from `platform/approval` (ADR 0038).
+  required: [workflow_version_id, steps, warnings]
+  properties:
+    workflow_version_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    steps:
+      type: array
+      items:
+        $ref: "#/CalendarApprovalStep"
+    warnings:
+      type: array
+      items:
+        $ref: "#/CalendarApprovalWarning"
+
+# ----- Calendar -----
+RequestCalendarCreate:
+  type: object
+  required: [company_id, name]
+  additionalProperties: false
+  properties:
+    company_id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    is_default:
+      type: boolean
+    follows_source:
+      type: boolean
+
+RequestCalendarUpdate:
+  type: object
+  description: Any field. `company_id` cannot change.
+  minProperties: 1
+  additionalProperties: false
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    is_default:
+      type: boolean
+    follows_source:
+      type: boolean
+    active:
+      type: boolean
+
+ResponseCalendarListItem:
+  type: object
+  required: [id, company, name, is_default, follows_source, active, location_count]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    company:
+      $ref: "#/CalendarNamedRef"
+    name:
+      type: string
+    is_default:
+      type: boolean
+    follows_source:
+      type: boolean
+    active:
+      type: boolean
+    location_count:
+      type: integer
+      minimum: 0
+
+ResponseCalendarList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseCalendarListItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseCalendar:
+  allOf:
+    - $ref: "#/ResponseCalendarListItem"
+    - type: object
+      required: [last_sync_at, approval_flow]
+      properties:
+        last_sync_at:
+          type: [string, "null"]
+          format: date-time
+        approval_flow:
+          $ref: "#/CalendarApprovalFlow"
+
+# ----- Entries -----
+ResponseCalendarEntry:
+  type: object
+  description: >-
+    An effective entry. It has no source value, proposer, decider, or time: the request detail holds them (BR26).
+    An empty `employee_types` list means all employee types.
+  required:
+    - id
+    - entry_date
+    - effect
+    - work_from
+    - work_until
+    - day_type
+    - name
+    - employee_types
+    - status
+    - origin
+    - moved_from_entry_id
+    - replaces_entry_id
+    - created_by_change_id
+    - cancelled_by_change_id
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    entry_date:
+      $ref: "#/CalendarDate"
+    effect:
+      $ref: "#/CalendarEffect"
+    work_from:
+      oneOf:
+        - $ref: "#/CalendarTime"
+        - type: "null"
+    work_until:
+      oneOf:
+        - $ref: "#/CalendarTime"
+        - type: "null"
+    day_type:
+      $ref: "#/CalendarDayTypeRef"
+    name:
+      type: string
+    employee_types:
+      type: array
+      items:
+        $ref: "#/CalendarNamedRef"
+    status:
+      $ref: "#/CalendarEntryStatus"
+    origin:
+      $ref: "#/CalendarEntryOrigin"
+    moved_from_entry_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    replaces_entry_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    created_by_change_id:
+      $ref: "./common.yaml#/Guid"
+    cancelled_by_change_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+
+ResponseCalendarEntryList:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseCalendarEntry"
+
+# ----- Location assignments -----
+RequestLocationAssignmentCreate:
+  type: object
+  description: >-
+    The location and the calendar need the same company. `start_date` must be after the most advanced local date of
+    the company (BR20).
+  required: [calendar_id, location_id, start_date]
+  additionalProperties: false
+  properties:
+    calendar_id:
+      $ref: "./common.yaml#/Guid"
+    location_id:
+      $ref: "./common.yaml#/Guid"
+    start_date:
+      $ref: "#/CalendarDate"
+
+CalendarAssignmentLocation:
+  type: object
+  required: [id, name, time_zone]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    time_zone:
+      type: string
+
+ResponseCalendarAssignment:
+  type: object
+  description: "`end_date` is the first day that the link no longer applies; null means open."
+  required: [id, calendar_id, location, start_date, end_date, status]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    calendar_id:
+      $ref: "./common.yaml#/Guid"
+    location:
+      $ref: "#/CalendarAssignmentLocation"
+    start_date:
+      $ref: "#/CalendarDate"
+    end_date:
+      oneOf:
+        - $ref: "#/CalendarDate"
+        - type: "null"
+    status:
+      $ref: "#/CalendarAssignmentStatus"
+
+ResponseCalendarAssignmentList:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseCalendarAssignment"
+
+# ----- Change requests -----
+RequestCalendarChangeItem:
+  type: object
+  description: >-
+    The required and forbidden fields per action are in BR38 and `api.md` endpoint 9. The server answers 422 for a
+    forbidden or a missing field. `work_from` and `work_until` follow BR28.
+  required: [action]
+  additionalProperties: false
+  properties:
+    action:
+      $ref: "#/CalendarChangeAction"
+    entry_id:
+      $ref: "./common.yaml#/Guid"
+    entry_date:
+      $ref: "#/CalendarDate"
+    effect:
+      $ref: "#/CalendarEffect"
+    day_type_id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      $ref: "#/CalendarEntryName"
+    work_from:
+      $ref: "#/CalendarTime"
+    work_until:
+      $ref: "#/CalendarTime"
+    employee_type_ids:
+      type: array
+      maxItems: 50
+      items:
+        $ref: "./common.yaml#/Guid"
+
+RequestCalendarChangeCreate:
+  type: object
+  required: [calendar_id, reason, idempotency_key, items]
+  additionalProperties: false
+  properties:
+    calendar_id:
+      $ref: "./common.yaml#/Guid"
+    reason:
+      $ref: "#/CalendarReason"
+    idempotency_key:
+      $ref: "#/CalendarIdempotencyKey"
+    items:
+      type: array
+      minItems: 1
+      maxItems: 100
+      items:
+        $ref: "#/RequestCalendarChangeItem"
+
+RequestCalendarChangeReject:
+  type: object
+  description: The reason may be empty (0 to 500).
+  additionalProperties: false
+  properties:
+    reason:
+      type: string
+      maxLength: 500
+
+ResponseCalendarChangeListItem:
+  type: object
+  required: [id, calendar, maker, origin, submitted_at, item_count, current_step, status]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    calendar:
+      $ref: "#/CalendarNamedRef"
+    maker:
+      oneOf:
+        - $ref: "#/CalendarNamedRef"
+        - type: "null"
+    origin:
+      $ref: "#/CalendarChangeOrigin"
+    submitted_at:
+      type: string
+      format: date-time
+    item_count:
+      type: integer
+      minimum: 0
+    current_step:
+      type: [integer, "null"]
+      minimum: 1
+    status:
+      $ref: "#/CalendarChangeStatus"
+
+CalendarChangeCounts:
+  type: object
+  required: [waiting_me, mine, decided]
+  properties:
+    waiting_me:
+      type: integer
+      minimum: 0
+    mine:
+      type: integer
+      minimum: 0
+    decided:
+      type: integer
+      minimum: 0
+
+ResponseCalendarChangeList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, counts, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseCalendarChangeListItem"
+        counts:
+          $ref: "#/CalendarChangeCounts"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+CalendarSourceValue:
+  type: object
+  description: The value that the holiday source gave for the entry (BR26).
+  required: [date, name, day_kind]
+  properties:
+    date:
+      $ref: "#/CalendarDate"
+    name:
+      type: string
+    day_kind:
+      $ref: "#/CalendarSourceDayKind"
+
+CalendarChangeItemEntry:
+  type: object
+  description: The current state of the entry that an item touches.
+  required: [id, entry_date, effect, work_from, work_until, day_type, name, status, origin, source]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    entry_date:
+      $ref: "#/CalendarDate"
+    effect:
+      $ref: "#/CalendarEffect"
+    work_from:
+      oneOf:
+        - $ref: "#/CalendarTime"
+        - type: "null"
+    work_until:
+      oneOf:
+        - $ref: "#/CalendarTime"
+        - type: "null"
+    day_type:
+      $ref: "#/CalendarDayTypeRef"
+    name:
+      type: string
+    status:
+      $ref: "#/CalendarEntryStatus"
+    origin:
+      $ref: "#/CalendarEntryOrigin"
+    source:
+      oneOf:
+        - $ref: "#/CalendarSourceValue"
+        - type: "null"
+
+ResponseCalendarChangeItem:
+  type: object
+  required:
+    - seq
+    - action
+    - entry_id
+    - entry_date
+    - effect
+    - work_from
+    - work_until
+    - day_type
+    - name
+    - employee_type_ids
+    - result
+    - entry
+  properties:
+    seq:
+      type: integer
+      minimum: 1
+      maximum: 100
+    action:
+      $ref: "#/CalendarChangeAction"
+    entry_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    entry_date:
+      oneOf:
+        - $ref: "#/CalendarDate"
+        - type: "null"
+    effect:
+      oneOf:
+        - $ref: "#/CalendarEffect"
+        - type: "null"
+    work_from:
+      oneOf:
+        - $ref: "#/CalendarTime"
+        - type: "null"
+    work_until:
+      oneOf:
+        - $ref: "#/CalendarTime"
+        - type: "null"
+    day_type:
+      oneOf:
+        - $ref: "#/CalendarDayTypeRef"
+        - type: "null"
+    name:
+      type: [string, "null"]
+    employee_type_ids:
+      type: array
+      items:
+        $ref: "./common.yaml#/Guid"
+    result:
+      type: [string, "null"]
+      description: >-
+        The outcome of the item after a decision, as a short text. The null value means no decision yet.
+        The set of values is not locked; the backend track defines it [Guessing].
+    entry:
+      oneOf:
+        - $ref: "#/CalendarChangeItemEntry"
+        - type: "null"
+
+ResponseCalendarChangeStep:
+  type: object
+  required: [step_order, approver_permission, status, due_at, decided_by, decided_at, reason]
+  properties:
+    step_order:
+      type: integer
+      minimum: 1
+    approver_permission:
+      type: string
+    status:
+      $ref: "#/CalendarStepStatus"
+    due_at:
+      type: [string, "null"]
+      format: date-time
+    decided_by:
+      oneOf:
+        - $ref: "#/CalendarNamedRef"
+        - type: "null"
+    decided_at:
+      type: [string, "null"]
+      format: date-time
+    reason:
+      type: [string, "null"]
+
+CalendarChangeSourceRun:
+  type: object
+  required: [id, finished_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    finished_at:
+      type: [string, "null"]
+      format: date-time
+
+ResponseCalendarChange:
+  allOf:
+    - $ref: "#/ResponseCalendarChangeListItem"
+    - type: object
+      required: [reason, proposer, decider, decided_at, source_run, items, steps, can_decide]
+      properties:
+        reason:
+          type: string
+        proposer:
+          oneOf:
+            - $ref: "#/CalendarNamedRef"
+            - type: "null"
+        decider:
+          oneOf:
+            - $ref: "#/CalendarNamedRef"
+            - type: "null"
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        source_run:
+          oneOf:
+            - $ref: "#/CalendarChangeSourceRun"
+            - type: "null"
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseCalendarChangeItem"
+        steps:
+          type: array
+          items:
+            $ref: "#/ResponseCalendarChangeStep"
+        can_decide:
+          type: boolean
+
+# ----- Holiday source -----
+CalendarSourceFailure:
+  type: object
+  required: [at, error_code, message]
+  properties:
+    at:
+      type: string
+      format: date-time
+    error_code:
+      type: string
+    message:
+      type: string
+
+ResponseCalendarSourceStatus:
+  type: object
+  required: [enabled, configured, source_host, last_success_at, last_failure, next_run_at]
+  properties:
+    enabled:
+      type: boolean
+    configured:
+      type: boolean
+    source_host:
+      type: [string, "null"]
+    last_success_at:
+      type: [string, "null"]
+      format: date-time
+    last_failure:
+      oneOf:
+        - $ref: "#/CalendarSourceFailure"
+        - type: "null"
+    next_run_at:
+      type: [string, "null"]
+      format: date-time
+
+ResponseCalendarSourceRun:
+  type: object
+  required:
+    - id
+    - kind
+    - trigger
+    - status
+    - started_at
+    - finished_at
+    - rows_fetched
+    - requests_created
+    - skipped_overrides
+    - skipped_past
+    - error_code
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      $ref: "#/CalendarSourceKind"
+    trigger:
+      $ref: "#/CalendarSourceTrigger"
+    status:
+      $ref: "#/CalendarRunStatus"
+    started_at:
+      type: string
+      format: date-time
+    finished_at:
+      type: [string, "null"]
+      format: date-time
+    rows_fetched:
+      type: integer
+      minimum: 0
+    requests_created:
+      type: integer
+      minimum: 0
+    skipped_overrides:
+      type: integer
+      minimum: 0
+    skipped_past:
+      type: integer
+      minimum: 0
+    error_code:
+      type: [string, "null"]
+
+ResponseCalendarSourceRunList:
+  type: object
+  description: The last 20 runs. There is no paging.
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseCalendarSourceRun"
+
+ResponseCalendarSourceDay:
+  type: object
+  required: [source_date, day_kind, name, run_finished_at]
+  properties:
+    source_date:
+      $ref: "#/CalendarDate"
+    day_kind:
+      $ref: "#/CalendarSourceDayKind"
+    name:
+      type: string
+    run_finished_at:
+      type: string
+      format: date-time
+
+ResponseCalendarSourceDayList:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/ResponseCalendarSourceDay"
+
+RequestCalendarSourceCsv:
+  type: string
+  maxLength: 65536
+  description: >-
+    A CSV text of up to 64 KiB. Columns: `date`, `kind` (`NATIONAL_HOLIDAY` or `COLLECTIVE_LEAVE`), `name`.
+    A bad file answers 422 with `details.errors[]` (`line`, `code`) and stores nothing (BR31).
+
+ResponseCalendarSourceCsv:
+  type: object
+  required: [run_id, status, rows_fetched, requests_created, skipped_overrides, skipped_past]
+  properties:
+    run_id:
+      $ref: "./common.yaml#/Guid"
+    status:
+      type: string
+      enum: [SUCCEEDED]
+    rows_fetched:
+      type: integer
+      minimum: 0
+    requests_created:
+      type: integer
+      minimum: 0
+    skipped_overrides:
+      type: integer
+      minimum: 0
+    skipped_past:
+      type: integer
+      minimum: 0
