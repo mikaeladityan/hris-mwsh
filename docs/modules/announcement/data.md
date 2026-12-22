@@ -91,12 +91,12 @@ tests list the new tables, because every FK is RESTRICT (L137, L290).
 | `UpdateVersionDraft` | edit | `UPDATE … WHERE status = 'DRAFT'`; 0 rows → 409 `NOT_DRAFT` (D12) | planned |
 | `TransitionVersion` | publish, schedule, cancel, expire, archive, the jobs | `UPDATE … WHERE id = … AND status = <from>`; 0 rows → 409 `INVALID_TRANSITION` (D12); returns the new row | planned |
 | `SupersedeCurrent` | publish of a correction | `UPDATE … SET status = 'SUPERSEDED' WHERE announcement_id = … AND status = 'PUBLISHED'`, run before the new version turns PUBLISHED, in the same transaction | planned |
-| `ResolveAudienceEmployeeIDs` (platform/placement) | publish, audience count | One statement: ACTIVE employees on the date whose company is in the audience and whose effective assignment (the `GetEffectivePlacement` predicate, `apps/api/internal/platform/placement/queries.sql:84`) matches the filters; division filter with a recursive CTE over `parent_id`; `LIMIT` = the safety limit + 1 | planned |
+| `ResolveAudienceEmployeeIDs` (platform/placement) | publish, audience count | One statement: ACTIVE employees on the date whose company is in the audience and whose effective assignment (the `GetEffectivePlacement` predicate, `apps/api/internal/platform/placement/queries.sql:84`) matches the filters; division filter with a recursive CTE over `parent_id`; `LIMIT` = the Settings value `announcement.max_recipients` + 1 [changed 2026-12-23: was a code constant] | planned |
 | `ClaimRecipientSnapshot` | publish (first publish only) | `UPDATE announcements SET recipients_fixed_at = now(), recipients_fixed_date = @date WHERE id = @id AND recipients_fixed_at IS NULL`; 1 row → this request owns the snapshot; 0 rows → the snapshot exists, the service neither resolves nor inserts (a correction, BR10). It runs under the announcement row lock, so two first publishes cannot both claim (design review a4-F2, AC49) | planned |
 | `InsertRecipients` | publish, only after a successful claim | `INSERT … SELECT unnest(@ids)` with no `ON CONFLICT` clause: the claim guarantees an empty set, so a unique violation means a bug and fails the transaction loudly instead of hiding a mismatch. The service checks that the inserted count equals the resolved count and answers 422 `NO_RECIPIENTS` before the insert when the count is zero (the rollback undoes the claim) (BR8) | planned |
 | `ListRecipientsForVersion` | recipient table | Join of recipients, employees, and the acknowledgement of the version; filter `pending` (`NOT EXISTS` an acknowledgement for the version) or `acknowledged`; order by `employee_number` (unique index `employees_employee_number_key`) with the recipient id as tie-break; paged (D10). Indexes: `UNIQUE (announcement_id, employee_id)` of the recipients and `(version_id, recipient_id)` of the acknowledgements | planned |
 | `CountVersionAcks` | detail, list | `count(*) FILTER` in one statement for a list of version ids; served by `(version_id, recipient_id)`; the recipient count by `UNIQUE (announcement_id, employee_id)` | planned |
-| `ListOwnAnnouncements` (platform/announcementread) | `GET /me/announcements` | Own recipient rows joined to the visible version (PUBLISHED or EXPIRED) with the own acknowledgement; order `(pending DESC, published_at DESC, id DESC)`; keyset predicate on that key for the cursor; `take` ≤ 20; served by `(employee_id, announcement_id)` | planned |
+| `ListOwnAnnouncements` (platform/announcementread) | `GET /me/announcements`; with `filter=pending` also the landing-page card (BR29) [changed 2026-12-23] | Own recipient rows joined to the visible version (PUBLISHED or EXPIRED) with the own acknowledgement; order `(pending DESC, published_at DESC, id DESC)`; keyset predicate on that key for the cursor; `take` ≤ 20; served by `(employee_id, announcement_id)` | planned |
 | `GetOwnAnnouncement`, `LockVersionForShare` | `GET /me/announcements/{id}`, acknowledge | `FOR SHARE` of the version row inside the acknowledge transaction (BR15; L356 pattern) | planned |
 | `InsertAcknowledgement` | acknowledge | The service reads the employee by the token account, then the own recipient row by `(announcement_id, employee_id)`, takes the version `FOR SHARE`, and inserts with `employee_id` and `account_id` from those rows. `INSERT … ON CONFLICT (recipient_id, version_id) DO NOTHING RETURNING` is intended here: a repeat is a valid answer (AC28). Before the insert, the service looks for an existing row of this recipient for the requested `version_id`: a row with the same hash is returned with 200, also when the version is no longer current (BR16). Only without such a row does an old version answer 409 (BR15). On no row the service re-reads the existing row and compares its `content_hash` and `account_id` with the request; a difference is an error, never a silent success (L393) | planned |
 | `ListDueReminders` | reminder job | Pending recipients of PUBLISHED versions with a due date, joined to the offsets; anti-join on `announcement_reminders`; row limit per run | planned |
@@ -116,16 +116,48 @@ tests list the new tables, because every FK is RESTRICT (L137, L290).
 
 ## Settings parameters
 
-The module registers three catalog entries (owner module `announcement`). The delta is in `docs/modules/settings/README.md` → Delta of the announcement job.
+The module registers six catalog entries (owner module `announcement`; they form the announcement category of Settings, as the category view of `docs/modules/settings/README.md` shows parameters per feature module) [changed 2026-12-23: three entries added, user decision Q3]. The delta is in `docs/modules/settings/README.md` → Delta of the announcement job. No other Settings row changes and no generic parameter is added; the user plans a later revision of the Settings module per built module.
 
 | Key | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
 |---|---|---|---|---|---|---|
 | `announcement.ack_required_default` | boolean | `true` or `false` | global | no | `true` [Menebak] | planned |
 | `announcement.default_display_days` | integer, unit days | 1 to 365 | global | no | 14 [Menebak] | planned |
 | `announcement.reminder_offsets` | object | `{"days": [integer 0 to 30], unique, up to 5 items}` | global | no | `{"days":[1]}` [Menebak] | planned |
+| `announcement.max_recipients` | integer, unit employees | 1 to 20,000 (the ceiling is the protection limit of S22; the EXPLAIN check runs at it) | global | no | 5,000 [Menebak] | planned |
+| `announcement.max_listed_employees` | integer, unit employees | 1 to 1,000 (the spec `maxItems` of the employee list is 1,000) | global | no | 500 [Menebak] | planned |
+| `announcement.reminder_hour` | integer, hour of day in `Asia/Jakarta` | 0 to 23 | global | no | 8 [Menebak] | planned |
 
-The three keys are non-sensitive, so the catalog sync writes the first value once (the `FirstValue` rule of `docs/modules/settings/README.md` → Web Push decision A12).
+The six keys are non-sensitive, so the catalog sync writes the first value once (the `FirstValue` rule of `docs/modules/settings/README.md` → Web Push decision A12).
 A reader fails closed on `ErrNoValue`: a publish without a version of `default_display_days` answers 422 and names the key (never a code default, Settings BR7).
+
+## Text format (BR28) [new 2026-12-23]
+
+The column `announcement_versions.body` holds Markdown text in a closed subset. The database checks only the length (`char_length(body) BETWEEN 1 AND 20000`); it does not parse Markdown. Two code places enforce the subset and must agree: the check of the server (`apps/api/internal/modules/announcement/markdown.go`, validation only, at every draft save and at the publish) and the renderer of the web app (`apps/web/src/lib/markdown-lite`, a pure parser plus a React component, no `dangerouslySetInnerHTML`, no new dependency; FS03, simplicity first).
+
+Grammar:
+- Block: paragraph (a blank line separates paragraphs; a single newline becomes a line break); bullet list (consecutive lines that start with "- "; one level).
+- Inline: bold `**text**` (not nested, not inside a link text); link `[text](target)` where `text` holds no `[` or `]` and `target` holds no space and no `)`.
+- Everything else is literal text. The renderer builds React elements only for the five forms above: paragraph, line break, list with items, bold, anchor.
+- A valid target: starts with `https://`, has a non-empty host, is at most 2,048 characters [Kemungkinan Besar: the usual URL limit of browsers and sitemaps], and has no control character. The server answers 422 for any `[text](target)` whose target is not valid, and for image syntax `![text](target)`. The renderer makes an anchor only for a valid target and shows the raw text of any other `[text](target)`; so an old row can never produce an unsafe anchor.
+- The anchor has `rel="noopener noreferrer nofollow"` and `target="_blank"`.
+
+Test vectors (the server test and the renderer test both use the same list; each side copies it):
+
+| # | Input body | Server | Renderer |
+|---|---|---|---|
+| V1 | `Halo **tim**` | accepted | one paragraph, bold "tim" |
+| V2 | `- satu` newline `- dua` | accepted | one list, two items |
+| V3 | `[situs](https://x.id/p?q=1)` | accepted | one anchor with the `rel` and `target` above |
+| V4 | `[a](http://x.id)` | 422 | literal text, no anchor |
+| V5 | `[a](javascript:alert(1))` | 422 | literal text, no anchor |
+| V6 | `[a](data:text/html,x)` | 422 | literal text, no anchor |
+| V7 | `![i](https://x.id/i.png)` | 422 | literal text, no element |
+| V8 | `<b>x</b>` and `<img src=x onerror=alert(1)>` | accepted | literal text, no element |
+| V9 | `# judul` and `*miring*` | accepted | literal text |
+| V10 | a link target of 2,049 characters | 422 | literal text, no anchor |
+| V11 | `[a](https://x.id/a b)` | accepted (not a link: the target holds a space) | literal text, no anchor |
+
+The `title` is plain text and never parsed. The `content_hash` covers the raw Markdown text (BR1).
 
 ## Normalization
 
@@ -166,7 +198,7 @@ The plan carries each item as a task with a Verification, and the review gate re
 
 | Check | Rule | Detail |
 |---|---|---|
-| `EXPLAIN (ANALYZE, BUFFERS)` of `ListRecipientsForVersion` at `take = 500`, filters `pending` and `acknowledged`, and of `CountVersionAcks` | ADR 0026; S22 | Run on a version that has the safety limit of recipients (5,000 [Menebak]) and about half acknowledged. Attach the output. No sequential scan of `announcement_recipients` beyond the version's rows, and the sort by `employee_number` does not spill to disk. A plan that fails adds an index before the route is done |
+| `EXPLAIN (ANALYZE, BUFFERS)` of `ListRecipientsForVersion` at `take = 500`, filters `pending` and `acknowledged`, and of `CountVersionAcks` | ADR 0026; S22 | Run on a version that has the ceiling of recipients (20,000, the schema ceiling of `announcement.max_recipients`) and about half acknowledged [changed 2026-12-23]. Attach the output. No sequential scan of `announcement_recipients` beyond the version's rows, and the sort by `employee_number` does not spill to disk. A plan that fails adds an index before the route is done |
 | `EXPLAIN` of `ListOwnAnnouncements` with a cursor | S22 | Uses `(employee_id, announcement_id)`; no sort of the whole feed of an employee |
 | Parallel test of the first publish | D14, T07 | AC49: one claim wins |
 | DB tests of the guard trigger, the hash check, and the account FK | D13 | AC51 |

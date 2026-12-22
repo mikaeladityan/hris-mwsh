@@ -412,13 +412,18 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 
 ## Delta: announcement parameters and templates
 
-Status: `planned`. Source: [`announcement`](../announcement/README.md) BR12, BR22, BR23 and [`announcement/data.md`](../announcement/data.md) → Settings parameters. Data only: no Settings code, table, endpoint, or screen changes. The announcement job registers these entries in the code catalog (BR2, BR35). The plan path is not yet written.
+Status: `planned`. Source: [`announcement`](../announcement/README.md) BR8, BR12, BR22, BR23, BR27 and [`announcement/data.md`](../announcement/data.md) → Settings parameters. Data only: no Settings code, table, endpoint, or screen changes. The announcement job registers these entries in the code catalog (BR2, BR35). The plan path is not yet written.
 
 | Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
 |---|---|---|---|---|---|---|---|
 | `announcement.ack_required_default` | `announcement` | boolean | `true` or `false` | global | no | `true` [Menebak] | planned |
 | `announcement.default_display_days` | `announcement` | integer, unit days | 1 to 365 | global | no | 14 [Menebak] | planned |
 | `announcement.reminder_offsets` | `announcement` | object | `{"days": [integer 0 to 30], unique, up to 5 items}` | global | no | `{"days":[1]}` [Menebak] | planned |
+| `announcement.max_recipients` | `announcement` | integer, unit employees | 1 to 20,000 | global | no | 5,000 [Menebak] | planned |
+| `announcement.max_listed_employees` | `announcement` | integer, unit employees | 1 to 1,000 | global | no | 500 [Menebak] | planned |
+| `announcement.reminder_hour` | `announcement` | integer, hour of day in `Asia/Jakarta` | 0 to 23 | global | no | 8 [Menebak] | planned |
+
+The last three rows were added on 2026-12-23 (legacy review, user decision Q3). The six parameters of the owner module `announcement` form its category in the planned category view (the category name is "Pengumuman"; the view itself is built by the Settings module, not by this delta). The delta adds no generic parameter outside that category and changes no other row. The user plans a later revision of the Settings module per built module.
 
 Three templates of kind "notification text" (Settings BR24: only the placeholders that the kind allows). Each first version is written by the catalog sync (`Template.FirstTitle`, `FirstBody`).
 

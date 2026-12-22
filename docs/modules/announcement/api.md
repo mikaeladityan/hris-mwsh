@@ -18,7 +18,7 @@ Act-as (design decision DD5, see Clarifications): the routes of `announcement:ma
 follow the keys of the target. The acknowledge route has the same guard (BR17).
 
 Empty values: an optional text or date field that HR clears is `null`; a missing key leaves it unchanged. `due_date` and `display_ends_at` clear with `null`.
-A request key that the validator does not know answers 422 (the validator rejects unknown keys); so a body with an employee id on the acknowledge route answers 422 (AC30).
+The `body` of #2, #5, and the publish routes is Markdown text in the closed subset of BR28 (`data.md` → Text format). The server checks it at every draft save and again at the publish; a link that is not `https://`, a link over 2,048 characters, or an image answers 422 `VALIDATION_ERROR` on the field `body` [changed 2026-12-23]. The responses return the raw Markdown; the web app renders it. A request key that the validator does not know answers 422 (the validator rejects unknown keys); so a body with an employee id on the acknowledge route answers 422 (AC30).
 
 ## Endpoints (HR, base `/api/app/announcement`)
 
@@ -52,7 +52,7 @@ a row (BR2).
 
 | # | Method | Path | Purpose (consumer) | Permission | Success | Errors |
 |---|---|---|---|---|---|---|
-| 17 | GET | `/` | Own announcements: versions PUBLISHED or EXPIRED of the own recipient rows, pending acknowledgement first, then `published_at` descending, then id descending; `cursor`, `take` (own list, infinite scroll; see "Own list query") | none: self-service (S01); own rows (BR20) | 200 | 401, 422 |
+| 17 | GET | `/` | Own announcements: versions PUBLISHED or EXPIRED of the own recipient rows, pending acknowledgement first, then `published_at` descending, then id descending; `cursor`, `take`, and the optional `filter=pending` (own list, infinite scroll, and the landing-page card; see "Own list query") [changed 2026-12-23: filter added] | none: self-service (S01); own rows (BR20) | 200 | 401, 422 |
 | 18 | GET | `/{id}` | One own announcement with its current version and the own acknowledgement (own page) | same | 200 | 401, 404 |
 | 19 | POST | `/{id}/acknowledgements` | Acknowledge the exact version; body `version_id`, `content_hash` (button Saya Sudah Membaca) | same; `forbid-act-as`; `RateLimit` per account (S15) | 201 first, 200 repeat of the same recipient, version, and hash (also when a newer version exists) | 401, 403 `ACT_AS_BLOCKED`, 404, 409 `VERSION_NOT_CURRENT` (only when this recipient has no row for that version), 422 |
 
@@ -79,6 +79,9 @@ publish time. `ack_count` is `null` for a version that does not require acknowle
 |---|---|---|
 | `cursor` | An opaque string from the previous answer (`next_cursor`). It encodes the order key of the last row: the pending flag, `published_at`, and the id. A client never builds it. A missing value starts at the first row | none |
 | `take` | 1–20 | 10 |
+| `filter` | `pending` (optional, additive, H06): only versions that are PUBLISHED, require acknowledgement, and have no acknowledgement of the own recipient row; an unknown value answers 422 [changed 2026-12-23, BR29] | none |
+
+The landing-page card of the employee shell calls this route with `filter=pending` and `take=5`, and shows "Lihat semua" always. It needs no new endpoint. With `filter=pending` every row has the pending flag, so the order is `published_at` descending, then id descending, and the same cursor shape applies.
 
 The answer holds `items[]` and `next_cursor` (`null` at the end). The order key is `(pending DESC, published_at DESC, id DESC)`, and the next fetch is a keyset predicate on that key
 inside the own recipient rows (S05). The route has no `page` and no window check: a keyset has no offset (design review a2-F1; this list is the one exception to the paged list shape of D10,
@@ -96,7 +99,7 @@ older cursor (`ui.md` → List loading mode; AC50).
 Row: employee number, full name, employee state, `acknowledged_at` (`null` when pending), and `overdue` (the due date has passed and the row is pending). Sorted
 by employee number (a stable tie-break). The route never returns the body of the announcement or a hash.
 
-`take` up to 500 follows ADR 0026. The plan must run `EXPLAIN (ANALYZE, BUFFERS)` for this query and for the count query at `take = 500` on a version with the recipient safety limit of rows,
+`take` up to 500 follows ADR 0026. The plan must run `EXPLAIN (ANALYZE, BUFFERS)` for this query and for the count query at `take = 500` on a version with the ceiling of `announcement.max_recipients` (20,000 rows) [changed 2026-12-23],
 and attach the output, before the route is called done (data.md → Required plan checks). The indexes that serve it are named there.
 
 ## Error cases
@@ -114,9 +117,9 @@ and attach the output, before the route is called done (data.md → Required pla
 | 409 | `INVALID_TRANSITION` | a transition outside the table of BR2, or a lost race for the same transition (BR14) | planned |
 | 409 | `IDEMPOTENCY_CONFLICT` | the same key with a different request body (S11, L393) | planned |
 | 409 | `VERSION_NOT_CURRENT` | an acknowledgement of an old version, an expired version, or a wrong hash, when this recipient has no row for that exact version; the body names the current version (BR15). A recipient that already acknowledged that version gets 200 and the existing row (BR16) | planned |
-| 422 | `VALIDATION_ERROR` | a limit of BR1 or BR26, an unknown or mixed audience field (BR6), `publish_at` not in the future, an unknown key | planned |
+| 422 | `VALIDATION_ERROR` | a limit of BR1 or BR26, a body that breaks the Markdown rules of BR28 (a link that is not `https://`, a link over 2,048 characters, an image; field `body`) [changed 2026-12-23], an unknown or mixed audience field (BR6), an unknown `filter` of #17, `publish_at` not in the future, an unknown key | planned |
 | 422 | `NO_RECIPIENTS` | the audience matches no ACTIVE employee at the publish (BR8) | planned |
-| 422 | `AUDIENCE_TOO_LARGE` | the audience matches more than the safety limit of recipients, or a list of employees is over the cap (BR8, BR27, S22) | planned |
+| 422 | `AUDIENCE_TOO_LARGE` | the audience matches more than `announcement.max_recipients`, or a list of employees is over `announcement.max_listed_employees` (BR8, BR27, S22; Settings values with a ceiling in the schema) [changed 2026-12-23] | planned |
 | 429 | `RATE_LIMITED` | the acknowledge route passes the account limit (S15; a QA black box case, the middleware is off under `NODE_ENV=test`, L190) | planned |
 
 The acknowledge route answers `VERSION_NOT_CURRENT` and not 404 for an old version of an announcement that the employee received, so the screen can show the stale notice (AC25).
@@ -126,4 +129,5 @@ A version of a company that the employee never received answers 404 (AC32).
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
+| 2026-12-23 (legacy review) | `GET /me/announcements` gains the optional query `filter` (`pending`); the body description names the Markdown subset and the 422 rule; two Settings parameters and one reminder hour (no contract field) | no | not yet written |
 | 2026-12-23 | New path file `announcement.yaml`; three additive paths in `me.yaml`; new enums `AnnouncementVersionStatus`, `AnnouncementAudienceMode`; new permission keys `announcement:read`, `announcement:manage`, `announcement:publish` | no | not yet written |

@@ -69,7 +69,7 @@ Order in the publish transaction, after the replay check and the state check (de
 - Mode `filters`: ACTIVE employees whose company is in the audience companies (or any company when `all_companies`), whose effective assignment on the date matches every filled dimension (AND between dimensions, OR inside one; a division filter includes the child divisions).
 - Mode `employees`: the listed employees that are ACTIVE on the date.
 - An employee with no effective assignment on the date matches a filter on a dimension only if the dimension is empty (the assignment columns are empty strings in `GetEffectivePlacement`).
-- More rows than the safety limit answers 422 `AUDIENCE_TOO_LARGE`; zero rows answers 422 `NO_RECIPIENTS`. The safety limit is a protection of the system (S22), not a business value. It lives in code as one named constant (proposal 5,000 [Menebak]; `ARC` fixes it in the plan after the volume check). The recipients are inserted with one `INSERT … SELECT unnest` statement (D09).
+- More rows than `announcement.max_recipients` answers 422 `AUDIENCE_TOO_LARGE`; zero rows answers 422 `NO_RECIPIENTS` [changed 2026-12-23]. The limit is a protection of the system (S22). It is a Settings parameter of the announcement category, read through `Reader.Resolve` in the same transaction; its schema ceiling (20,000) is the hard limit in code. The first value is 5,000 [Menebak]. A reader with no value fails closed (422 that names the key, AC55). The recipients are inserted with one `INSERT … SELECT unnest` statement (D09).
 
 A correction does not resolve again and never changes the recipient list: it keeps the snapshot of the first publish, even when employees matched the audience later (BR10, AC48).
 
@@ -78,6 +78,10 @@ A correction does not resolve again and never changes the recipient list: it kee
 The current version of an announcement is its latest PUBLISHED version. A SCHEDULED or DRAFT correction is never current. Until the correction publishes, the own list and page show the PUBLISHED version,
 and the acknowledge route accepts that version (AC47). At the publish, `SupersedeCurrent` and the transition DRAFT or SCHEDULED → PUBLISHED run in one transaction, so there is no moment without a current
 version and no moment with two. A late acknowledgement of the old version by a recipient with no row for it then answers 409 `VERSION_NOT_CURRENT`, and the body names the new version. A recipient that already acknowledged the old version gets 200 and the existing row.
+
+### Text check in the publish (BR28) [new 2026-12-23]
+
+Inside the publish transaction, after the state check and before the claim, the service runs the Markdown check of `data.md` → Text format on the draft body. A body that fails answers 422 `VALIDATION_ERROR` on the field `body` and changes nothing. The same check runs at every draft save. A body cannot change after the publish (BR3), so the check at the publish is a second barrier for rows written by an older code path.
 
 ### Settings reads in the publish
 
@@ -108,7 +112,7 @@ The employee is read from the token account (`employees.account_id`). A missing 
 | Publish due | `KindAnnouncementPublishDue` (`announcement_publish_due`) | Periodic, every minute, fixed `ID` (J09). Takes the SCHEDULED versions with `publish_at <= now` through the partial index and runs the publish of each in its own transaction | The conditional `UPDATE … WHERE status = 'SCHEDULED'`; a version that is no longer SCHEDULED is skipped (AC18, AC19) | River default; one version failing does not stop the others | planned |
 | Expire due | `KindAnnouncementExpireDue` (`announcement_expire_due`) | Periodic, every 5 minutes, fixed `ID` (J09). PUBLISHED versions with `display_ends_at <= now` become EXPIRED | The conditional `UPDATE … WHERE status = 'PUBLISHED'` | River default | planned |
 | Notify | `KindAnnouncementNotify` (`announcement_notify`) | `InsertTx` in the publish transaction. Args: announcement id, version id, `after` (the last recipient id of the previous chunk). Ids only (J04) | River unique args `(version_id, after)`. A chunk writes its notifications, inserts the next chunk job, and completes itself in one transaction, so a retry never repeats a committed chunk (J03; the exact River call, `JobCompleteTx`, is confirmed in the plan [Kemungkinan Besar]) | 3 attempts, default back-off; a failure leaves the publish and the acknowledgements as they are (BR21) | planned |
-| Remind | `KindAnnouncementRemind` (`announcement_remind`) | Periodic, daily, fixed `ID`, at a business hour set in the plan (`Asia/Jakarta`, J09). For each PUBLISHED version with a due date, the recipients that have not acknowledged, whose employee is ACTIVE, on each offset of `announcement.reminder_offsets` before the due date | `InsertReminder … ON CONFLICT DO NOTHING RETURNING`: a returned row means "send" (AC40); a row limit per run, the rest next run | River default | planned |
+| Remind | `KindAnnouncementRemind` (`announcement_remind`) | Periodic, every hour at minute 0, fixed `ID` (J09) [changed 2026-12-23: was daily at a fixed hour]. A run does nothing before the hour `announcement.reminder_hour` (`Asia/Jakarta`) of the offset day; at or after it, the run sends for each PUBLISHED version with a due date, to the recipients that have not acknowledged, whose employee is ACTIVE, on each offset of `announcement.reminder_offsets` before the due date. A run that missed the hour sends later the same day (AC56) | `InsertReminder … ON CONFLICT DO NOTHING RETURNING`: a returned row means "send" (AC40); a row limit per run, the rest next run | River default | planned |
 
 Cross-module calls (the calling module documents them; this module has no import of another module, A02):
 

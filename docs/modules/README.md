@@ -20,7 +20,7 @@ them in full.
 | `act-as` | implemented | A granted account works as a lower-ranked account in the chosen Divisions | [`act-as/`](act-as/README.md) |
 | `employee` | implemented | Employee record, number, state machine, account creation (`hr-core`; backoffice shell, [ADR 0037](../architecture/0037-two-shells-one-web-app.md)) | [`employee/`](employee/README.md) |
 | `organization` | implemented | Assignments, contracts, contract types, reporting line, division and position lookups (`hr-core`) | [`organization/`](organization/README.md) |
-| `announcement` | ready (design written, plan not yet) | Announcements with a recipient snapshot, immutable versions, and acknowledgement of the exact version; HR screens (backoffice shell) and `/me/announcements` (mobile-only employee shell; route group from the ADR 0037 amendment of the schedule pipeline) | [`announcement/`](announcement/README.md) |
+| `announcement` | ready (design written, plan not yet) | Announcements with a recipient snapshot, immutable versions, limited Markdown text, and acknowledgement of the exact version; HR screens (backoffice shell) and `/me/announcements` plus a home card (mobile-only employee shell, route group `(employee)` of ADR 0039 from the schedule pipeline) | [`announcement/`](announcement/README.md) |
 | `master` | implemented | Read-only user lookup for pickers (`GET /api/app/master/users`) | legacy: `apps/api/docs/application/master/` |
 
 Cross-module docs in this folder:
