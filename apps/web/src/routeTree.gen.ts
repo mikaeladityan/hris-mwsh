@@ -26,6 +26,7 @@ import { Route as ApiFilesAvatarRouteImport } from './app/api/files/avatar'
 import { Route as ApiFilesSignatureRouteImport } from './app/api/files/signature'
 import { Route as applicationCalendarChangesIndexRouteImport } from './app/(application)/calendar/changes/index'
 import { Route as applicationCalendarChangesIdRouteImport } from './app/(application)/calendar/changes/$id'
+import { Route as applicationCalendarChangesNewRouteImport } from './app/(application)/calendar/changes/new'
 import { Route as applicationEmployeeIdIndexRouteImport } from './app/(application)/employee/$id/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
 import { Route as applicationMeChangePasswordIndexRouteImport } from './app/(application)/me/change-password/index'
@@ -135,6 +136,12 @@ const applicationCalendarChangesIdRoute =
   applicationCalendarChangesIdRouteImport.update({
     id: '/calendar/changes/$id',
     path: '/calendar/changes/$id',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationCalendarChangesNewRoute =
+  applicationCalendarChangesNewRouteImport.update({
+    id: '/calendar/changes/new',
+    path: '/calendar/changes/new',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationEmployeeIdIndexRoute =
@@ -264,6 +271,7 @@ export interface FileRoutesByFullPath {
   '/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/user/': typeof applicationUserIndexRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
@@ -299,6 +307,7 @@ export interface FileRoutesByTo {
   '/system-settings': typeof applicationSystemSettingsIndexRoute
   '/user': typeof applicationUserIndexRoute
   '/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
@@ -337,6 +346,7 @@ export interface FileRoutesById {
   '/(application)/system-settings/': typeof applicationSystemSettingsIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/calendar/changes/$id': typeof applicationCalendarChangesIdRoute
+  '/(application)/calendar/changes/new': typeof applicationCalendarChangesNewRoute
   '/(application)/organization/contracts/expiring': typeof applicationOrganizationContractsExpiringRoute
   '/(application)/system-settings/approvals/$changeId': typeof applicationSystemSettingsApprovalsChangeIdRoute
   '/(application)/system-settings/master-data/$list': typeof applicationSystemSettingsMasterDataListRoute
@@ -375,6 +385,7 @@ export interface FileRouteTypes {
     | '/system-settings/'
     | '/user/'
     | '/calendar/changes/$id'
+    | '/calendar/changes/new'
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
     | '/system-settings/master-data/$list'
@@ -410,6 +421,7 @@ export interface FileRouteTypes {
     | '/system-settings'
     | '/user'
     | '/calendar/changes/$id'
+    | '/calendar/changes/new'
     | '/organization/contracts/expiring'
     | '/system-settings/approvals/$changeId'
     | '/system-settings/master-data/$list'
@@ -447,6 +459,7 @@ export interface FileRouteTypes {
     | '/(application)/system-settings/'
     | '/(application)/user/'
     | '/(application)/calendar/changes/$id'
+    | '/(application)/calendar/changes/new'
     | '/(application)/organization/contracts/expiring'
     | '/(application)/system-settings/approvals/$changeId'
     | '/(application)/system-settings/master-data/$list'
@@ -594,6 +607,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar/changes/$id'
       fullPath: '/calendar/changes/$id'
       preLoaderRoute: typeof applicationCalendarChangesIdRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/calendar/changes/new': {
+      id: '/(application)/calendar/changes/new'
+      path: '/calendar/changes/new'
+      fullPath: '/calendar/changes/new'
+      preLoaderRoute: typeof applicationCalendarChangesNewRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/employee/$id/': {
@@ -790,6 +810,7 @@ interface applicationRouteRouteChildren {
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationCalendarChangesIdRoute: typeof applicationCalendarChangesIdRoute
+  applicationCalendarChangesNewRoute: typeof applicationCalendarChangesNewRoute
   applicationOrganizationContractsExpiringRoute: typeof applicationOrganizationContractsExpiringRoute
   applicationCalendarChangesIndexRoute: typeof applicationCalendarChangesIndexRoute
   applicationEmployeeIdIndexRoute: typeof applicationEmployeeIdIndexRoute
@@ -811,6 +832,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationCalendarChangesIdRoute: applicationCalendarChangesIdRoute,
+  applicationCalendarChangesNewRoute: applicationCalendarChangesNewRoute,
   applicationOrganizationContractsExpiringRoute:
     applicationOrganizationContractsExpiringRoute,
   applicationCalendarChangesIndexRoute: applicationCalendarChangesIndexRoute,
