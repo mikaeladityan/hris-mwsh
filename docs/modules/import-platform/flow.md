@@ -19,7 +19,7 @@ sequenceDiagram
     B->>F: POST /api/files/<module>-import (file)
     F->>A: POST .../preview (file only)
     A->>R: ReadUpload (limits, BOM, separator, header, rows)
-    R-->>A: Table, or a FileError (400 / 413)
+    R-->>A: Table and the allowed text fields, or a FileError (400 / 413)
     A->>A: per row: CheckRow, then the module rules; batched DB checks (= ANY)
     A->>R: Store.Create (previewed, payload, preview)
     R->>DB: INSERT import_runs
@@ -50,7 +50,7 @@ Steps and rules:
 2. The preview stores the valid rows in `import_runs.payload`. Rows with an `ERROR` issue are not stored. Execute is refused when `valid_rows` is 0 (400).
 3. Execute is one transaction. The conditional update, the job insert, and the activity line commit together or not at all (J02, S02). A second execute of the same `import_id`: the state is already `queued`, so `Enqueue` returns `ErrNotPreviewed`, the module returns 409. The unique job is the second guard (J03, BR11).
 4. The worker reads the run with the actor email of the job args and decodes the payload. A refusal is a `JobCancel` (BR14).
-5. `RunChunks` writes chunk by chunk. A crash or a retry restarts at `chunks_done` (BR13).
+5. `RunChunks` writes span by span (a fixed-size span, or one span per group that the module builds from the payload). A crash or a retry restarts at `chunks_done` (BR13).
 6. After `completed`, the web invalidates the module list keys once per `import_id`. It does the same after `failed`, because earlier chunks are written.
 
 ## 2. State machine of a run

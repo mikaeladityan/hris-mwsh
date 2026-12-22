@@ -12,7 +12,7 @@ Imports the standard library and `platform/httpx` only. No module import (A08).
 |---|---|---|
 | `Limits{MaxBytes int64, MaxRows int}` and `Limits.Check() error` | The values come from the module Settings. `Check` fails when a value is zero, negative, or above the ceilings `CeilingBytes` (10 MiB) and `CeilingRows` (5,000). A module calls it at start-up or when it loads the parameters | BR2, BR17 |
 | `Spec{Required, Optional, SignedColumns []string; AllowUnknown bool}` | Canonical header names of one import (UPPERCASE or the module style; the match ignores case and outer spaces). `SignedColumns` names the number and phone columns where a leading `+` or `-` is allowed (BR7) | BR4, BR7 |
-| `ReadUpload(r *http.Request, spec Spec, lim Limits) (*Table, error)` | Reads the multipart field `file` (exactly one), checks size and text type, then calls `Read` | BR2, S06, S19 |
+| `ReadUpload(r *http.Request, spec Spec, lim Limits, opt UploadOptions) (*Table, map[string]string, error)` | Reads the multipart field `file` (exactly one), checks size and text type, then calls `Read`. `UploadOptions{Fields []string, MaxFieldBytes int}` names the text fields that may travel with the file (for example `reason`; default `MaxFieldBytes` 2,048; none by default). It returns the trimmed values of those fields. Any other field, a repeated field, or a value over the limit gives 400 `IMPORT_FILE_INVALID` | BR2, BR24, S06, S19 |
 | `Read(src io.Reader, spec Spec, lim Limits) (*Table, error)` | Strip BOM, read the separator, check the header, skip blank and `#` rows, check cell counts, count rows against the cap. Wraps `src` in a limit reader of `MaxBytes+1` | BR2–BR6 |
 | `Table{Headers []string, Rows []Row, Separator rune}` and `Table.Col(name string) int` | `Headers` hold the canonical names in file order. `Col` returns the index or -1 | BR4 |
 | `Row{Number int, Cells []string}` | `Number` is the source line (BR6). `Cells` hold the trimmed values: `Read` trims all Unicode white space at both ends of every cell before it stores the cell. `CheckRow` and `CheckFormula` then see the trimmed value (BR7) | BR6 |
@@ -22,7 +22,7 @@ Imports the standard library and `platform/httpx` only. No module import (A08).
 | `Issues` with `NewIssues(keep int)`, `Add(Issue)`, `Items() []Issue`, `Total() int`, `ErrorRows() int`, `WarningRows() int`, `Truncated() bool` | Keeps the first `keep` (default 200) issues. The counters are exact. `ErrorRows` counts distinct rows | BR8 |
 | `WriteTemplate(w io.Writer, headers []string, noteRows [][]string) error` | BOM (the `\uFEFF` escape, L187), CRLF, header row, then each note row. Fails when the first cell of a note row does not start with `#` | BR9 |
 | `ServeTemplate(w http.ResponseWriter, filename string, headers []string, noteRows [][]string) error` | Sets `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment`, `Cache-Control: no-store`, then calls `WriteTemplate` | BR9 |
-| `*FileError` with `Code`, `Detail`, `Line` and `FileError.AppError() *httpx.AppError` | Maps to the codes below | BR2–BR5 |
+| `*FileError` with `Code`, `Detail`, `Line`, `FileError.AppError() *httpx.AppError`, and `FileError.Issue() Issue` | `AppError` maps to the codes below (400 and 413). `Issue` gives `{Row: Line, Code}` so a module with its own 422 body maps the error itself (BR27) | BR2–BR5, BR27 |
 
 File-level errors (the whole request fails; no row list):
 
@@ -44,12 +44,13 @@ Uses `pgx` and sqlc (`platform/importrun/queries.sql`, entry in `apps/api/sqlc.y
 | Symbol | Purpose | Rule |
 |---|---|---|
 | `Store` with `NewStore(pool)` | All queries take a `store.DBTX`, so a module service can pass a transaction | D03 |
-| `Store.Create(ctx, q, CreateParams) (Run, error)` | Insert a `previewed` run: `Module`, `ImportType`, `OwnerEmail`, `TotalRows`, `ChunkSize`, `Preview`, `Payload` (raw JSON of the valid rows), `PayloadHash`. Sets `expires_at` to now + 30 minutes | BR10, BR15, BR16 |
+| `Store.Create(ctx, q, CreateParams) (Run, error)` | Insert a `previewed` run: `Module`, `ImportType`, `OwnerEmail`, `TotalRows`, `ChunkTotal` (the number of spans of BR13), `Preview`, `Payload` (raw JSON of the valid rows), `PayloadHash`. Sets `expires_at` to now + 30 minutes | BR10, BR15, BR16 |
 | `Store.Get(ctx, q, Scope{Module, ImportType, OwnerEmail}, id) (Run, error)` | Returns `ErrNotFound` for a missing id, another owner, another module, or another type | BR10 |
 | `Store.Enqueue(ctx, tx, scope, id, mode) (Run, error)` | Conditional `previewed → queued`. Returns `ErrNotPreviewed` when the run is in another state, `ErrExpired` when `expires_at` passed, `ErrNoValidRows` when `total_rows` is 0 (BR21, 400). The module calls it in the same transaction as `Jobs.InsertTx` and `audit.LogTx` | BR11 |
 | `Store.Start(ctx, id)` | `queued → active`; `active` stays | BR12 |
-| `RunChunks(ctx, pool, store, run, write ChunkWriter) error` | Loops from `run.ChunksDone` to the last chunk. Per chunk: `db.InTx` → `write(ctx, tx, from, to)` → `AdvanceTx(tx, id, chunksDone+1, progress)`. Stops with the context error and leaves the run `active` for the retry | BR13 |
-| `ChunkWriter` = `func(ctx, tx pgx.Tx, from, to int) error` | The module writes rows `[from, to)` of its payload, one statement per chunk | D09 |
+| `RunChunks(ctx, pool, store, run, spans []Span, write ChunkWriter) error` | Loops from `run.ChunksDone` to the last span. Per span: `db.InTx` → `write(ctx, tx, span)` → `AdvanceTx(tx, id, chunksDone+1, progress)`. Progress is `chunksDone * 100 / ChunkTotal`. The module builds `spans` from the stored payload in a fixed order, so a retry rebuilds the same spans. Stops with the context error and leaves the run `active` for the retry | BR13, BR24 |
+| `Span{From, To int}` and `FixedSpans(total, size int) []Span` | A span is a half-open range `[From, To)` of the payload rows. `FixedSpans` is the default (one span per `size` rows). A module that must write one unit per group (calendar: one request per calendar) builds its own spans, one per group, from the payload sorted by group | BR24 |
+| `ChunkWriter` = `func(ctx, tx pgx.Tx, span Span) error` | The module writes the rows of the span, one statement per span | D09 |
 | `Store.Complete(ctx, id, result json.RawMessage)` | `active → completed`, progress 100, payload null | BR15 |
 | `HandleWorkError(ctx, store, runID, job attempt info, err) error` | Maps a work error. A `river.JobCancel` error or `INVALID_PAYLOAD` → `Fail` now, return the cancel. Another error on a non-final attempt → return it (River retries). Final attempt → `Fail(INTERNAL)`, return the error | BR14 |
 | `ToStatus(Run) contract.ImportRunStatus` | Builds the shared status body. Returns `ErrNotFound` for `previewed` | BR12 |
@@ -60,7 +61,7 @@ A module keeps: its job args (`ImportID`, `ActorEmail`; `river:"unique"` on `Imp
 1. Refuse empty `ImportID` or `ActorEmail` with `river.JobCancel`.
 2. `Store.Get` with the actor email; `Start`.
 3. Decode `run.Payload` into the module row type. A bad payload is `INVALID_PAYLOAD`.
-4. `RunChunks` with the module writer.
+4. `RunChunks` with the module spans (`FixedSpans`, or one span per group) and the module writer.
 5. `Complete` with the module result. Insert one sheet resync job when the module mirrors to Sheets.
 6. Return `HandleWorkError` for any error.
 
@@ -73,7 +74,7 @@ File: `packages/contract/openapi/components/import.yaml` (planned, `contract` ta
 | Schema | Fields |
 |---|---|
 | `ImportIssueSeverity` | enum `ERROR`, `WARNING` |
-| `ImportRowIssue` | `row_number` (integer ≥ 2), `column` (string, nullable), `code` (string), `severity` |
+| `ImportRowIssue` | `row_number` (integer ≥ 2), `column` (string, nullable), `code` (string), `severity`, `params` (object, string to string, optional; at most 4 entries, each value at most 64 bytes; values are limits, counts, or names of columns, never cell text) |
 | `ImportRunState` | enum `queued`, `active`, `completed`, `failed` |
 | `ImportSampleRow` | `row_number`, `cells` (object, string to string) |
 | `ImportPreview` | `import_id` (uuid), `total_rows`, `valid_rows`, `error_rows`, `warning_rows`, `issues` (`ImportRowIssue`, at most 200), `issues_total`, `headers` (string array), `sample_rows` (at most 10), `expires_at` (date-time). A module may extend it with `allOf` |
@@ -81,7 +82,7 @@ File: `packages/contract/openapi/components/import.yaml` (planned, `contract` ta
 | `ImportRunResult` | `created`, `updated`, `skipped`, `failed` (integers, 0 or more), `issues` (`ImportRowIssue`, at most 200), `issues_total`. A module may extend it with `allOf` |
 | `ImportRunStatus` | `import_id`, `state`, `progress` (0 to 100), `total_rows`, `failed_code` (string, nullable; values `INVALID_PAYLOAD`, `INTERNAL`), `result` (`ImportRunResult`, nullable) |
 
-Compatibility: all schemas are new. The employee import keeps its own `EmployeeImport*` schemas. It may switch `issues` to `ImportRowIssue` later. Its issue has the same three fields.
+Compatibility: all schemas are new. The employee import keeps its own `EmployeeImport*` schemas. It may switch `issues` to `ImportRowIssue` later. Its issue has the same three fields; `params` is optional.
 
 Each module owns these paths (the skill's four routes, plus the template route):
 
@@ -124,9 +125,9 @@ BFF helpers (new, FE track):
 
 | File | Purpose |
 |---|---|
-| `apps/web/src/lib/import-file-route.server.ts` | `handleCsvUpload(deps, request, rule)`: CSRF, session, declared length, one `file`, size, `.csv` name or `text/csv`, forward only the file. `handleCsvDownload(deps, request, rule)`: GET a raw body and stream it with the API headers (`Content-Disposition`, `Content-Type`). Both reuse `isCsrfAllowed`, `callAsSession`, and the `respond` and `refuse` helpers of `features/me/file-route.server.ts` (an additive export) |
+| `apps/web/src/lib/import-file-route.server.ts` | `handleCsvUpload(deps, request, rule)`: CSRF, session, declared length, one `file`, size, `.csv` name or `text/csv`, forward the file and only the text fields that the route rule `fields` lists (each at most 2,048 bytes; any other field is refused with 400). `handleCsvDownload(deps, request, rule)`: GET a raw body and stream it with the API headers (`Content-Disposition`, `Content-Type`). Both reuse `isCsrfAllowed`, `callAsSession`, and the `respond` and `refuse` helpers of `features/me/file-route.server.ts` (an additive export) |
 | `apps/web/src/lib/session-call.server.ts` | One new raw-body call that the download helper uses. The file has none today |
-| `apps/web/src/lib/import-upload.ts` | `uploadCsv<TData>(path, file)`: the browser side, like `postFile` of `features/me/file-upload.ts`, but generic over the success data |
+| `apps/web/src/lib/import-upload.ts` | `uploadCsv<TData>(path, file, fields?)`: the browser side, like `postFile` of `features/me/file-upload.ts`, but generic over the success data. `fields` is an optional map of text fields that travel with the file (BR25) |
 | `apps/web/src/app/api/files/<module>-import*.ts` | One thin route file per module upload and download (module tracks write them) |
 
 The `me` file route stays as it is. Its `FILE_RULES` are image-only, so the CSV route is a sibling that shares the helpers (surgical change, Coding guidelines 6).
