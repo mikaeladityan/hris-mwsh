@@ -428,6 +428,9 @@ New parameter keys (global scope level only, no approval flow):
 |---|---|---|---|---|---|---|
 | `calendar.sync.enabled` | `calendar` | boolean | true or false | no | true | planned |
 | `calendar.sync.years_ahead` | `calendar` | integer, unit years | 0 to 2 | no | 1 | planned |
+| `calendar.import.max_rows` | `calendar` | integer, unit rows | 1 to 2,000 | no | 500 | planned (delta 2026-12-23, calendar BR45) |
+| `calendar.import.max_items` | `calendar` | integer, unit items | 1 to 100 | no | 100 | planned (delta 2026-12-23, calendar BR45) |
+| `calendar.import.max_file_kib` | `calendar` | integer, unit KiB | 16 to 2,048 | no | 256 | planned (delta 2026-12-23, calendar BR45) |
 | `privacy_notice.material_categories` | `privacy-notice` | object | `{"codes": [string], unique}`; each code is an active item of `privacy_change_category` | no | the first five seed categories [Guessing] | planned |
 | `privacy_notice.ack_grace_days` | `privacy-notice` | integer, unit days | 0 to 90 | no | 0 | planned |
 
