@@ -410,6 +410,26 @@ The `hr-core` job registers these six parameters (`apps/api/internal/platform/hr
 | `organization.assignment.backdate_max_days` | `organization` | integer, unit days | 0 to 3650 | global | no | 90 | implemented |
 | `organization.contract.fixed_term_max_years` | `organization` | integer, unit years | 1 to 50 | global | no | 5 | implemented |
 
+## Delta: announcement parameters and templates
+
+Status: `planned`. Source: [`announcement`](../announcement/README.md) BR12, BR22, BR23 and [`announcement/data.md`](../announcement/data.md) → Settings parameters. Data only: no Settings code, table, endpoint, or screen changes. The announcement job registers these entries in the code catalog (BR2, BR35). The plan path is not yet written.
+
+| Key | Owner module | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
+|---|---|---|---|---|---|---|---|
+| `announcement.ack_required_default` | `announcement` | boolean | `true` or `false` | global | no | `true` [Menebak] | planned |
+| `announcement.default_display_days` | `announcement` | integer, unit days | 1 to 365 | global | no | 14 [Menebak] | planned |
+| `announcement.reminder_offsets` | `announcement` | object | `{"days": [integer 0 to 30], unique, up to 5 items}` | global | no | `{"days":[1]}` [Menebak] | planned |
+
+Three templates of kind "notification text" (Settings BR24: only the placeholders that the kind allows). Each first version is written by the catalog sync (`Template.FirstTitle`, `FirstBody`).
+
+| Template key | Used by | Placeholders | Status |
+|---|---|---|---|
+| `announcement.published_notice` | the publish notice to each recipient | title, due date | planned |
+| `announcement.reminder_notice` | the daily reminder | title, due date | planned |
+| `announcement.schedule_cancelled_notice` | a scheduled publish that found no recipient (announcement `flow.md`) | title | planned |
+
+The three parameters are not sensitive, so the catalog sync writes their first value once (decision A12 of the Web Push job). A reader fails closed on `ErrNoValue`. The key prefix `announcement.` is the module name, as the other entries.
+
 ## Open questions
 
 - None.

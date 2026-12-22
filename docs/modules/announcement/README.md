@@ -1,9 +1,10 @@
 # Announcement
 
-Status: planned (discovery only; no plan yet)
-Owner modules: backend `apps/api/internal/modules/announcement/`, contract `packages/contract/openapi/paths/announcement.yaml`, form schemas `packages/shared/src/announcement/`, frontend `apps/web/src/features/announcement/`
-Base path: `/api/app/announcement`
+Status: planned (discovery Ready 2026-12-23; design written 2026-12-23; no plan yet)
+Owner modules: backend `apps/api/internal/modules/announcement/` (HR routes) and `apps/api/internal/platform/announcementread/` (employee side, called by `apps/api/internal/modules/me/`), contract `packages/contract/openapi/paths/announcement.yaml` and `paths/me.yaml`, form schemas `packages/shared/src/announcement/`, frontend `apps/web/src/features/announcement/`
+Base path: `/api/app/announcement` (HR) and `/api/app/me/announcements` (employee)
 Plans: none yet
+Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md). Settings delta: [`settings`](../settings/README.md) → Delta: announcement parameters and templates.
 Design scope: `product` (`docs/prd/README.md` → Design session scope), one module.
 
 ## Purpose
@@ -128,7 +129,7 @@ contract, a backend, and a frontend track.
 
 ## Actors and permissions
 
-Keys follow `docs/modules/rbac/README.md` levels (L243). The names are a proposal (A7); `feature-design` confirms them.
+Keys follow `docs/modules/rbac/README.md` levels (L243). The names are a user decision (A7, 2026-12-23). `permissions.yaml` gets them in the contract task of the plan.
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
@@ -268,17 +269,35 @@ Required: the module touches permissions, scoped data, and an audit proof.
 | S11 | An idempotency key on publish, schedule, expire, and archive | BR14 |
 | D12–D14 | Atomic conditional update for each transition; unique key on (recipient, version) | BR2, BR16 |
 
+## SOP decisions
+
+Only the rules where the design makes a choice.
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D10 | HR list and recipient list are paged (25, take up to 500, window of ADR 0013); the own list is infinite scroll with a server `take` of 10 per fetch | User decision Q1–Q3 (2026-12-23) |
+| D11 | Hard delete only for a DRAFT; every later status is kept; recipients, acknowledgements, and reminders are never deleted | BR13, BR16; final retention is the PRD row `data-protection` (A8) |
+| D12 | Each transition is one conditional `UPDATE … WHERE status = <from>`; a database trigger allows only the pairs of BR2 | BR2, BR14 |
+| D13 | Constraints: two partial unique indexes (one PUBLISHED, one open version), composite FKs on the acknowledgement, append-only triggers, a guard trigger on a published text, a deferred company rule | data.md → Data rules |
+| D14 | Lock order: advisory lock of the request key (`7_310_001`), the `announcements` row `FOR UPDATE`, then the version; the acknowledge takes the version `FOR SHARE` | flow.md → Lock order |
+| S01, S05 | The three employee routes are in `modules/me`, with no `RequirePerm`; own recipient row only | `privacy-notice` pattern (ADR 0038 on branch `feature/calendar-privacy`); `ARC` decision DD1 |
+| S11 | An idempotency key on publish, schedule, expire, and archive; the table `announcement_requests` | BR14 |
+| S13 | A published text never changes; a correction is a new version | BR3, BR4 |
+| J02 | The notification work is inserted in the publish transaction (`InsertTx`) | BR21; ADR 0034 |
+| J09 | Periodic jobs with a fixed `ID`; the business time zone is `Asia/Jakarta` | flow.md → Jobs |
+| H06 | Additive contract only: one new path file and three new paths in `me.yaml` | api.md → Contract changes |
+
 ## Coverage
 
 | # | Category | Status | Source |
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | `Problem and impact`; issue #52 |
-| C2 | Actors, permissions, scope | Partial | `Actors and permissions`; ADR 0035; key names are a proposal (A7) |
+| C2 | Actors, permissions, scope | Clear | `Actors and permissions`; ADR 0035; keys decided in A7 (user, 2026-12-23) |
 | C3 | Scope and non-goals | Clear | `Scope`; Q1–Q5 |
 | C4 | Rules and examples | Clear | BR1–BR27, AC1–AC46 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR2, BR13, BR16; retention is A8 |
-| C6 | States and transitions | Partial | BR2 (the SCHEDULED state and "expire now" are A2) |
-| C7 | UX flow and list mode | Partial | Screens go to `ui.md` in `feature-design`; the list mode per screen is asked in design (`AGENTS.md` → Open decisions) |
+| C6 | States and transitions | Clear | BR2; A2 (user, 2026-12-23); `flow.md` → Status lifecycle |
+| C7 | UX flow and list mode | Clear | `ui.md`; list modes decided on 2026-12-23 (Q1–Q3 of design batch 1) |
 | C8 | Edge, failure, abuse cases | Clear | AB1–AB11 |
 | C9 | Integrations and background work | Clear | BR11, BR12, BR21, BR22 (River, `platform/notify`); no external system |
 | C10 | Non-functional, privacy, compliance | Partial | The acknowledgement is proof of reading, not legal consent. The text is internal. Limits are [Menebak] (BR26, BR27). Retention is A8 |
@@ -310,6 +329,24 @@ ASSUMPTION rows (for the Ready stop; the user confirms or changes each one):
 - A8 → versions, recipients, and acknowledgements are kept with no deletion job. Final retention is the data-protection row. [Menebak, same as `privacy-notice` Decision A4] → no cleanup job.
 - A9 → the notification type stays `GENERAL`; the Web Push content mode and types stay in the Settings parameters of `notification`. [Pasti: no enum value is added by this module] → BR21.
 
+### Design session 2026-12-23 (design batch 1, answered by the user through the coordinator)
+
+- Design Q1 (list mode of `/announcement`) → A: paged, 25 per page, status filter in the URL. (user) → `ui.md`.
+- Design Q2 (list mode of the recipient list) → A: paged, 25 per page, the pending filter in the URL. (user) → `ui.md`, `api.md` #13.
+- Design Q3 (list mode of `/me/announcements`) → A: infinite scroll, not paged, pending acknowledgements first; natural on a phone; the server keeps a page size limit per fetch (10) and the list window. (user) → `ui.md`.
+- Design Q4 (shape of create and edit) → A: full pages `/announcement/new` and `/announcement/$id/edit`. (user) → `ui.md`.
+- Accepted without a question (user, 2026-12-23): entry through the account menu item "Pengumuman" and the notification link; sidebar group "Karyawan" item "Pengumuman" for `announcement:read`; "Terbitkan" as a header action with a confirm dialog; no ADR; the advisory lock named without a number, in the reserved range `7_310_xxx` (the plan registers it).
+
+Design decisions of `ARC` (solo mode, no rule or example changed; each one adds a detail that the rules left open; the user can reopen any of them):
+
+- DD1: the three employee routes are in `modules/me` with their logic in `platform/announcementread`, as `privacy-notice` does (ADR 0038 on branch `feature/calendar-privacy`). This answers the open item "place of the self-service routes" for this module. No archtest exception and no new ADR.
+- DD2: the audience is stored in one table per dimension with real foreign keys, and a stored `all_companies` flag; the recipients and acknowledgements have composite foreign keys that prove "the same announcement" and "the exact hash" (`data.md`). The safety limit of recipients (proposal 5,000 [Menebak]) and the cap of listed employees (BR27, proposal 500 [Menebak]) are code constants for protection (S22), not business values.
+- DD3: the three notification texts are Settings templates, not code (`flow.md` → Notification text; `settings` delta).
+- DD4: a scheduled publish that finds no recipient moves back to DRAFT and tells the person who scheduled it (a job has no request to answer with 422). BR8 and AC15 still hold for the publish request.
+- DD5: the routes that change data, and the acknowledge route, carry the guard `forbid-act-as`, as the Settings approval routes do (Settings BR37), so an act-as session never writes an announcement in the name of the target. BR17 already refuses the acknowledgement in act-as.
+- DD6: two read endpoints serve the forms and add no rule: `GET /audience-count` (a number of matching employees, no names) and `GET /form-config` (the Settings defaults). A new version-level column `ended_at` records when a version stopped to accept acknowledgements (BR12).
+- DD7: `settings_versions` stores the Settings versions that the publish read (the display days only when the default was used). The reminder job reads `announcement.reminder_offsets` on each run, because the reader has no read by version id; a later Settings change applies to the reminders that follow (BR22, BR23).
+
 Dependencies on the parallel pipelines (not designed here):
 - `feature/calendar-privacy` (`privacy-notice`): the same open item "place of the self-service routes" (S01 names `modules/me`). `ARC` decides once for both modules. This module does not use their shared approval-step package. No shared table.
 - `feature/company-access-scope` (user, rbac, activity-log): company filtering of the activity log lines of this module lands there. This module uses `rbac.CompanyScope` as it is.
@@ -330,4 +367,4 @@ SA hand-off (2026-12-23, solo mode):
 
 ## Open questions
 
-- The place of the self-service routes (`me` or a new archtest exception) — owner: ARC (feature-design), blocks: plan.
+- None open for the design. The place of the self-service routes is decided (DD1). The plan fixes the migration number, the lock registry row for `7_310_001`, the safety limit of recipients, and the exact River call of the notify chunk (`flow.md` → Jobs).

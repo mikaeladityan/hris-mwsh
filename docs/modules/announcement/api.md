@@ -1,0 +1,113 @@
+# Announcement — API
+
+After the contract lock, the source of truth is the OpenAPI path files `packages/contract/openapi/paths/announcement.yaml` (HR routes) and
+`packages/contract/openapi/paths/me.yaml` (the three self-service routes, additive, H06 holds), and the route files
+`apps/api/internal/modules/announcement/routes.go` and `apps/api/internal/modules/me/routes.go`. This file lists endpoints, permissions, and error
+cases. It does not copy schema fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`.
+The browser never calls these endpoints. The web server calls them with the BFF credential (ADR 0033). Every item is `planned`.
+
+Route chain (S01): `Authenticate` → `RequireActive` → `RequirePerm` → guards → `Validate`. The routes of the self-service group have no `RequirePerm`: they
+are in `modules/me`, the only place S01 allows it. The three self-service routes call the package `platform/announcementread`; the `me` handler only
+calls it (A02, A08; the pattern of `privacy-notice`, ADR 0038 on branch `feature/calendar-privacy`, design Q4). Every mutating route writes the activity log (S02, BR25).
+
+Company scope (ADR 0035): an announcement whose audience has a company outside the access list of the actor answers 404, and a list leaves it out
+(BR24). A company or an employee id in a body that is outside the list answers 404 `NOT_FOUND`, the same as an unknown id (BR27, AB8).
+
+Act-as (design decision DD5, see Clarifications): the routes of `announcement:manage` and `announcement:publish` that change data carry the guard
+`forbid-act-as`, as the Settings approval routes do (Settings BR37), so an act-as session never writes an announcement in the name of the target. The reads
+follow the keys of the target. The acknowledge route has the same guard (BR17).
+
+Empty values: an optional text or date field that HR clears is `null`; a missing key leaves it unchanged. `due_date` and `display_ends_at` clear with `null`.
+A request key that the validator does not know answers 422 (the validator rejects unknown keys); so a body with an employee id on the acknowledge route answers 422 (AC30).
+
+## Endpoints (HR, base `/api/app/announcement`)
+
+| # | Method | Path | Purpose (consumer) | Permission | Success | Errors |
+|---|---|---|---|---|---|---|
+| 1 | GET | `/announcements` | List, `status`, `company_id`, `page`, `take`, `sortBy`, `sortOrder` (HR list) | `announcement:read` | 200 | 401, 403, 422 |
+| 2 | POST | `/announcements` | Create an announcement with its audience and its first version as a DRAFT (create form) | `announcement:manage`; `forbid-act-as` | 201 | 401, 403, 404, 422 |
+| 3 | GET | `/announcements/{id}` | Detail: the announcement, its audience, the current version, and the version history (detail page) | `announcement:read` | 200 | 401, 403, 404 |
+| 4 | GET | `/announcements/{id}/versions/{number}` | One version with its counts (`recipient_count`, `ack_count`, `pending_count`) (detail page, version select) | `announcement:read` | 200 | 401, 403, 404 |
+| 5 | PATCH | `/announcements/{id}/versions/{number}` | Edit a DRAFT version; the audience changes only before the first publish (edit form) | `announcement:manage`; `forbid-act-as` | 200 | 401, 403, 404, 409 `NOT_DRAFT`, 409 `AUDIENCE_LOCKED`, 422 |
+| 6 | DELETE | `/announcements/{id}/versions/{number}` | Delete a DRAFT version; the first version removes the announcement too (detail action) | `announcement:manage`; `forbid-act-as` | 204 | 401, 403, 404, 409 `NOT_DRAFT` |
+| 7 | POST | `/announcements/{id}/versions` | Create a correction as a new DRAFT of a published announcement (detail action Buat Koreksi) | `announcement:manage`; `forbid-act-as` | 201 | 401, 403, 404, 409 `NO_PUBLISHED_VERSION`, 409 `DRAFT_EXISTS` |
+| 8 | POST | `/announcements/{id}/versions/{number}/publish` | Publish now; body `idempotency_key` (publish dialog) | `announcement:publish`; `forbid-act-as` | 200 | 401, 403, 404, 409 `INVALID_TRANSITION`, 409 `IDEMPOTENCY_CONFLICT`, 422 `NO_RECIPIENTS`, 422 `AUDIENCE_TOO_LARGE` |
+| 9 | POST | `/announcements/{id}/versions/{number}/schedule` | Schedule the publish; body `idempotency_key`, `publish_at` (publish dialog) | `announcement:publish`; `forbid-act-as` | 200 | 401, 403, 404, 409 `INVALID_TRANSITION`, 409 `IDEMPOTENCY_CONFLICT`, 422 |
+| 10 | POST | `/announcements/{id}/versions/{number}/cancel-schedule` | Move a SCHEDULED version back to DRAFT (detail action) | `announcement:publish`; `forbid-act-as` | 200 | 401, 403, 404, 409 `INVALID_TRANSITION` |
+| 11 | POST | `/announcements/{id}/versions/{number}/expire` | End a PUBLISHED version now; body `idempotency_key` (expire dialog) | `announcement:publish`; `forbid-act-as` | 200 | 401, 403, 404, 409 `INVALID_TRANSITION`, 409 `IDEMPOTENCY_CONFLICT` |
+| 12 | POST | `/announcements/{id}/versions/{number}/archive` | Archive an EXPIRED version; body `idempotency_key` (archive dialog) | `announcement:publish`; `forbid-act-as` | 200 | 401, 403, 404, 409 `INVALID_TRANSITION`, 409 `IDEMPOTENCY_CONFLICT` |
+| 13 | GET | `/announcements/{id}/versions/{number}/recipients` | Recipients of the announcement with their status for this version: `status` (`pending`, `acknowledged`), `page`, `take` (recipient table) | `announcement:read` | 200 | 401, 403, 404, 422 |
+| 14 | GET | `/audience-count` | Number of ACTIVE employees that match an audience today, or the recipient count of an announcement (create form, publish dialog) | `announcement:manage` | 200 | 401, 403, 404, 422 `AUDIENCE_TOO_LARGE` |
+| 15 | GET | `/employee-lookup` | Search employees in the company scope for the picker: `search`, `take` (create form, mode "Karyawan tertentu") | `announcement:manage` | 200 | 401, 403, 422 |
+| 16 | GET | `/form-config` | The Settings defaults for the form: `ack_required_default` and `default_display_days`; the form shows them, and the request sends explicit values (create form) | `announcement:manage` | 200 | 401, 403 |
+
+Success codes: reads and transitions answer 200; create answers 201; a delete answers 204 (the handlers use `httpx.WriteSuccess`, H05). No endpoint answers 202: the
+publish writes the recipients in its own transaction, and only the notification fan-out and the reminders run as jobs (flow.md). The spec operation of each route
+names the same codes (L106).
+
+A `number` that does not exist for the announcement answers 404. A transition that the state table does not allow answers 409 `INVALID_TRANSITION` and never changes
+a row (BR2).
+
+## Endpoints (self-service, base `/api/app/me/announcements`, module `me`)
+
+| # | Method | Path | Purpose (consumer) | Permission | Success | Errors |
+|---|---|---|---|---|---|---|
+| 17 | GET | `/` | Own announcements: versions PUBLISHED or EXPIRED of the own recipient rows, pending acknowledgement first, then newest; `page`, `take` (own list, infinite scroll) | none: self-service (S01); own rows (BR20) | 200 | 401, 422 |
+| 18 | GET | `/{id}` | One own announcement with its current version and the own acknowledgement (own page) | same | 200 | 401, 404 |
+| 19 | POST | `/{id}/acknowledgements` | Acknowledge the exact version; body `version_id`, `content_hash` (button Saya Sudah Membaca) | same; `forbid-act-as`; `RateLimit` per account (S15) | 201 first, 200 repeat | 401, 403 `ACT_AS_BLOCKED`, 404, 409 `VERSION_NOT_CURRENT`, 422 |
+
+The account is the token account. In act-as the two GET routes return the rows of the target, as the other `me` reads do. The POST route is refused. No route
+takes an employee id or an account id (BR17). An account without an employee, an employee who is not a recipient, a draft or archived announcement, and an unknown id
+all answer 404 (AC32).
+
+## List query (#1)
+
+| Param | Values | Default |
+|---|---|---|
+| `status` | `DRAFT`, `SCHEDULED`, `PUBLISHED`, `EXPIRED`, `ARCHIVED` (status of the shown version; SUPERSEDED is never the shown one) | all |
+| `company_id` | one company inside the scope | all |
+| `page`, `take` | page ≥ 1; take 1–500 (ADR 0026), window `page × take` ≤ 10,000 (ADR 0013) | 1, 25 |
+| `sortBy` | `updated_at`, `title`, `published_at` (D05) | `updated_at` |
+| `sortOrder` | `asc`, `desc` | `desc` |
+
+The tie-break is the announcement id. The response row holds the title, the shown version number and status, the audience summary, the counts, and the
+publish time. `ack_count` is `null` for a version that does not require acknowledgement (A5).
+
+## Recipient list query (#13)
+
+| Param | Values | Default |
+|---|---|---|
+| `status` | `pending`, `acknowledged` | both |
+| `page`, `take` | page ≥ 1; take 1–500, default 25 | 1, 25 |
+
+Row: employee number, full name, employee state, `acknowledged_at` (`null` when pending), and `overdue` (the due date has passed and the row is pending). Sorted
+by employee number (a stable tie-break). The route never returns the body of the announcement or a hash.
+
+## Error cases
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 401 | `UNAUTHORIZED` | no token (every route) | planned |
+| 403 | `FORBIDDEN` | the key is missing (HR routes) | planned |
+| 403 | `ACT_AS_BLOCKED` | an act-as session calls a guarded route (BR17, DD5) | planned |
+| 404 | `NOT_FOUND` | unknown id, out-of-scope company or employee, own-row miss, a version number that does not exist (BR7, BR17, BR24, BR27) | planned |
+| 409 | `NOT_DRAFT` | an edit or delete of a version that is not DRAFT (BR3) | planned |
+| 409 | `AUDIENCE_LOCKED` | an audience change after the recipients are fixed (BR10) | planned |
+| 409 | `DRAFT_EXISTS` | a correction while a DRAFT or SCHEDULED version exists (BR4) | planned |
+| 409 | `NO_PUBLISHED_VERSION` | a correction for an announcement that has no published version | planned |
+| 409 | `INVALID_TRANSITION` | a transition outside the table of BR2, or a lost race for the same transition (BR14) | planned |
+| 409 | `IDEMPOTENCY_CONFLICT` | the same key with a different request body (S11, L393) | planned |
+| 409 | `VERSION_NOT_CURRENT` | an acknowledgement of an old version, an expired version, or a wrong hash; the body names the current version (BR15) | planned |
+| 422 | `VALIDATION_ERROR` | a limit of BR1 or BR26, an unknown or mixed audience field (BR6), `publish_at` not in the future, an unknown key | planned |
+| 422 | `NO_RECIPIENTS` | the audience matches no ACTIVE employee at the publish (BR8) | planned |
+| 422 | `AUDIENCE_TOO_LARGE` | the audience matches more than the safety limit of recipients, or a list of employees is over the cap (BR8, BR27, S22) | planned |
+| 429 | `RATE_LIMITED` | the acknowledge route passes the account limit (S15; a QA black box case, the middleware is off under `NODE_ENV=test`, L190) | planned |
+
+The acknowledge route answers `VERSION_NOT_CURRENT` and not 404 for an old version of an announcement that the employee received, so the screen can show the stale notice (AC25).
+A version of a company that the employee never received answers 404 (AC32).
+
+## Contract changes
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-12-23 | New path file `announcement.yaml`; three additive paths in `me.yaml`; new enums `AnnouncementVersionStatus`, `AnnouncementAudienceMode`; new permission keys `announcement:read`, `announcement:manage`, `announcement:publish` | no | not yet written |
