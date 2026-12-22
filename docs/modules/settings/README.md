@@ -200,8 +200,8 @@ Out of scope: see `Problem and impact` → Non-goals.
 | BR35 | Every parameter key that a feature module reads exists in the catalog seed. | Q15 | archtest | implemented |
 | BR36 | The catalog has no entry for an invariant of issue #11: evidence immutability, server time, separation of duties, mandatory audit, server-side authorization, the paid payroll snapshot, data holds, idempotency. | Issue #11 | code review | implemented |
 | BR37 | During act-as, a write that starts or decides an approval (a sensitive change, a workflow or template version, approve, reject) is refused. Other Settings writes run as the target; the history row also names the real actor. | Act-as BR7, BR12; D7 | service | implemented |
-| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens three submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status". The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
-| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. | Q30; Q31 | web navigation | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR38 | "Data Master" is its own sidebar entry in the group Administrasi. It opens five submenus: "Perusahaan & Lokasi", "Penempatan", "Kontrak & Status", "Kalender & Jadwal", "Privasi" (the last two: user decision 2026-12-23, calendar and privacy-notice). The entry shows only with `master-data:manage`. | Q31; Q32 | web navigation (UX only; the API `RequirePerm` decides) | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
+| BR39 | Each master data list is one tab of exactly one submenu. Perusahaan & Lokasi: Perusahaan, Tipe Lokasi, Lokasi. Penempatan: Tipe Penempatan, Tipe Karyawan, Mode Kerja. Kontrak & Status: Jenis Kontrak, Alasan Perubahan Status. Kalender & Jadwal: Jenis Hari (the schedule reference lists join it later). Privasi: Kategori Perubahan Privasi. | Q30; Q31; user 2026-12-23 | web navigation | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 | BR40 | "Pengaturan" holds only Parameter, Persetujuan, Workflow, and Template. It opens only with `settings:read`. | Q30 | web navigation (UX only) | implemented (`docs/plans/2026-12-23-data-master-menu.md`) |
 
 ## Acceptance criteria
@@ -259,7 +259,7 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC49 | BR37 | Given an act-as session, when the actor submits a value of `test.max_items` (not sensitive), then the version is saved and its history row names the target as maker and the real actor; a value of `test.rate` (sensitive) answers 403 `ACT_AS_BLOCKED`. | - | service test |
 | AC50 | BR37 | Given an act-as session as a checker, when the actor approves or rejects a pending change, then the reply is 403 `ACT_AS_BLOCKED` and the change stays pending. | - | service test |
 | AC51 | BR34, BR6 | Given a cached value for division C through its parent D, when C moves under division E that has its own version, then the next read for C returns the version of E. | - | reader test |
-| AC52 | BR38, BR40 | Given an account with only `master-data:manage`, when the sidebar shows, then Data Master holds the three submenus and Pengaturan is absent. | sidebar | component test |
+| AC52 | BR38, BR40 | Given an account with only `master-data:manage`, when the sidebar shows, then Data Master holds the five submenus and Pengaturan is absent. | sidebar | component test |
 | AC53 | BR38 | Given an account with only `settings:read`, when it opens `/master-data/companies`, then the page redirects to `/`, and the sidebar has no Data Master. | `/master-data/$list` | route test |
 | AC54 | BR39 | Given a master data administrator, when it opens the submenu "Perusahaan & Lokasi", then the tabs are Perusahaan, Tipe Lokasi, Lokasi in this order, and Perusahaan is selected. | `/master-data/companies` | component test |
 | AC55 | BR39 | Given a master data administrator, when it opens the submenu "Kontrak & Status", then the tabs are Jenis Kontrak and Alasan Perubahan Status. | `/master-data/contract-types` | component test |
@@ -269,8 +269,10 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC59 | BR39 | Given a master data administrator, when it types "mode kerja" in "Cari menu", then the result is the submenu Penempatan. | sidebar search | component test |
 | AC60 | BR39 | Given a master data administrator, when it opens the submenu "Penempatan", then the tabs are Tipe Penempatan, Tipe Karyawan, Mode Kerja in this order, and Tipe Penempatan is selected. | `/master-data/assignment-types` | component test |
 | AC61 | BR39 | Given Lokasi with the search "Jakarta", a company filter, and the status Nonaktif, when the administrator opens the tab Perusahaan before or after the search reaches the URL, then the search is empty, the status is Aktif, and the URL holds no `search` and no `company_id`, also 500 ms later. | `/master-data/companies` | component test |
+| AC62 | BR38, BR39 | Given a master data administrator, when it opens the submenu "Kalender & Jadwal", then the only tab is Jenis Hari, it is selected, and only that submenu is active. | `/master-data/day-types` | component test |
+| AC63 | BR38, BR39 | Given a master data administrator, when it opens the submenu "Privasi", then the only tab is Kategori Perubahan Privasi, it is selected, and only that submenu is active. | `/master-data/privacy-change-categories` | component test |
 
-QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Master menu job adds AC52–AC61 and BR38–BR40.
+QA scope: report needed: black box AC1–AC51, white box BR1–BR37. The Data Master menu job adds AC52–AC63 and BR38–BR40.
 
 ## Abuse cases
 
@@ -485,7 +487,7 @@ Findings (the code before this change, `e3ad584`):
 - Practice: side navigation groups related items and has at most three levels (SAP Fiori for Web 1.154, Side Navigation → Anatomy, https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/side-navigation/usage; read in the local copy of the `sap-fiori` skill). DS-L06 sets the same limit.
 - Practice: use tabs when views hold different object types (SAP Fiori for Web 1.154, List Report, https://www.sap.com/design-system/fiori-design-web/v1-154/page-types/floorplans/list-report-floorplan-sap-fiori-element/usage). A select hides its options until it opens (same edition, Select → When to Use, https://www.sap.com/design-system/fiori-design-web/v1-154/ui-elements/select/usage).
 
-Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-goals above). C4 Clear (BR38–BR40, AC52–AC61). C5, C6, C9 N/A (no data or job change). C7 Clear (Q31, Q32; list mode stays as Q18). C8 Clear (AC53, AC57). C10 N/A (no new data). C11 Clear (affected modules above). C12 Clear (list names stay). C13 Clear (AC52–AC61).
+Coverage: C1 Clear (Q30). C2 Clear (BR38, BR40; no key changes). C3 Clear (non-goals above). C4 Clear (BR38–BR40, AC52–AC63). C5, C6, C9 N/A (no data or job change). C7 Clear (Q31, Q32; list mode stays as Q18). C8 Clear (AC53, AC57). C10 N/A (no new data). C11 Clear (affected modules above). C12 Clear (list names stay). C13 Clear (AC52–AC63).
 
 Ready: 2026-12-23, user.
 

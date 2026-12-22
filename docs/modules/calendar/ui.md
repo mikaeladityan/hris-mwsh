@@ -14,7 +14,7 @@ All screens are backoffice screens (ADR 0037). QA report (black box per AC): `do
 | Ajukan perubahan `/calendar/changes/new` | HR lists the days to add, move, change, or remove, and gives a reason; yearly and on a swap | Object page (create mode) with line items | Page: line items (DS-F04) | Ajukan (footer) | DS-F03, DS-F04 |
 | Detail perubahan `/calendar/changes/$id` | A checker reads the items and the steps, then decides; per request | Object page (display) with a decision footer | – | Setujui / Tolak pair | DS-F03, DS-B03 |
 | Sumber Hari Libur `/calendar/source` | HR reads the sync status, presses "Sinkronkan", or uploads the SKB CSV; yearly and after a failure | Object page (display) with tabs Status and Data Sumber | CSV upload: side panel (1 field) | Sinkronkan | DS-F03, DS-F04 |
-| Day types (Data Master) | A master data administrator keeps the list `day_type`; yearly | The existing list report `/system-settings/master-data/$list` with a new `$list` value (Settings delta) | The existing side panel | + Tambah | DS-F02, DS-F04 |
+| Day types (Data Master) | A master data administrator keeps the list `day_type`; yearly | The list report `/master-data/day-types` in the Data Master submenu "Kalender & Jadwal" (Settings delta; tab and object name "Jenis Hari"). The privacy change categories list sits in the fifth submenu "Privasi" at `/master-data/privacy-change-categories` (user decision 2026-12-23) | The existing side panel | + Tambah | DS-F02, DS-F04 |
 
 Recommendations and reasons:
 
