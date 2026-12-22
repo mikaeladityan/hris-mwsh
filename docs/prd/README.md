@@ -98,6 +98,7 @@ module creates `docs/modules/<module>/` and moves the row link there.
 | Time off | Leave balance ledger for annual and compensatory leave. Input: issue #35 (closed draft); legacy HRIS PRD §9.2, §9.3. | `leave` | idea | SA | — |
 | Time off | Leave balance adjustment upload: XLSX or CSV with employee number and days, one reason for all rows, a preview, and one adjustment per row. Annual leave only. Input: legacy HRIS PRD §18.4. | `leave` | idea | SA | — |
 | Time off | Leave, permission, and sick leave requests with documents. Input: issue #37 (closed draft); legacy HRIS PRD §9.1, §9.4. | `leave` | idea | SA | — |
+| Time off | Permohonan: one module for employee requests of many kinds (leave, day off, absence, a one-day change of hours for a fixed or flexible employee, and others), with one approval flow. A one-day change of hours is out of `schedule` (it only holds the weekly grid). Input: user decision 2026-12-23 (schedule UX-Q7). | `permohonan` | idea | SA | — |
 | Time off | Late arrival and early leave permission requests. Input: issue #38 (closed draft); legacy HRIS PRD §8.1, §8.2. | `leave` | idea | SA | — |
 | Time off | Overtime orders and verified overtime. Input: issue #39 (closed draft); legacy HRIS PRD §10. | `overtime` | idea | SA | — |
 | Time off | Store holiday work and compensatory leave. Input: issue #36 (closed draft); legacy HRIS PRD §9.3, §10; legacy decision ATT-03. | `overtime` | idea | SA | — |
