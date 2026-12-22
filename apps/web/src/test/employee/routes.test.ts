@@ -154,9 +154,9 @@ const sourceOf = (file: string): string => {
 describe("shells link to each other and stay thin (FA01)", () => {
     // `employees/index.tsx` (T38), `employees/new.tsx` (T39), `employees/$id/index.tsx` (T40), and
     // `change-password/index.tsx` (T37) hold their real components now: their links are tested in the component tests.
-    // The thin check below still covers them. The link to `assignments/new` comes back with the Penempatan tab (T42).
+    // `employees/$id/assignments/new.tsx` (T42) too: the link to the Penempatan tab is tested in `assignment.test.tsx`.
+    // The thin check below still covers them.
     it.each([
-        ["employees/$id/assignments/new.tsx", ["/employees/$id"]],
         ["contracts/expiring.tsx", ["/employees"]],
         ["system-settings/master-data/contract-types.tsx", ["/system-settings"]],
     ])("%s links to %j", (file, targets) => {

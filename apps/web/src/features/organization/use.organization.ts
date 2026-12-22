@@ -185,7 +185,10 @@ export function useActionOrganization() {
             setNotif({ title: "Batalkan Penempatan", message: "Penempatan dibatalkan" });
             refreshEmployeeViews();
         },
-        onError: (err) => setErr({ message: err.message }),
+        // A 400 or 422 answer shows on the reason field of the dialog; a toast too would say the same twice (DS-M).
+        onError: (err) => {
+            if (err.status !== 400 && err.status !== 422) setErr({ message: err.message });
+        },
     });
 
     const cancelContract = useMutation<ResponseContractDTO, ApiClientError, { id: string; body: RequestContractCancelDTO }>({

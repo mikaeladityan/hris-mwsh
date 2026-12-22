@@ -16,13 +16,21 @@ import { formatCalendarDate } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { EmployeeDetailTabs } from "@hris/shared/employee/employee-detail-query.schema";
 import { EMPLOYEE_ACCOUNT_STATUS_LABELS, EMPLOYEE_GENDER_LABELS, EMPLOYEE_STATUS_LABELS, EMPLOYEE_STATUS_STYLES } from "../employee.labels";
+import { AssignmentTab } from "@/features/organization/components/assignment-tab";
 import { useEmployeeDetail } from "../use.employee";
 import { EmployeeEditPanel } from "./employee-edit-panel";
 import { StatusDialog } from "./status-dialog";
 import { StatusHistory } from "./status-history";
 
 type Tab = (typeof EmployeeDetailTabs)[number];
-type Props = { id: string; tab?: Tab; onTabChange: (tab: Tab) => void };
+type Props = {
+    id: string;
+    tab?: Tab;
+    onTabChange: (tab: Tab) => void;
+    /** The `Per tanggal` filter of the Penempatan tab (URL `as_of`). */
+    asOf?: string;
+    onAsOfChange?: (asOf: string | undefined) => void;
+};
 
 const EMPTY = "—";
 // INACTIVE and CANCELLED are final: the record is read-only (BR7, E-AC10).
@@ -44,10 +52,10 @@ const Group = ({ title, children }: { title: string; children: React.ReactNode }
 );
 
 /**
- * `/employees/$id`: object page, display mode (employee/ui.md; DS-F03). Tabs Ringkasan and Riwayat Status. The tabs
- * Penempatan and Kontrak mount here when their components exist (organization T42, T43); until then the URL falls back.
+ * `/employees/$id`: object page, display mode (employee/ui.md; DS-F03). Tabs Ringkasan, Penempatan, and Riwayat Status.
+ * The tab Kontrak mounts here when its component exists (organization T43); until then its URL value falls back.
  */
-export function EmployeeDetail({ id, tab, onTabChange }: Props) {
+export function EmployeeDetail({ id, tab, onTabChange, asOf, onAsOfChange }: Props) {
     const detail = useEmployeeDetail(id);
     const [editOpen, setEditOpen] = useState(false);
     const [statusOpen, setStatusOpen] = useState(false);
@@ -69,7 +77,7 @@ export function EmployeeDetail({ id, tab, onTabChange }: Props) {
         );
     }
 
-    const active: Tab = tab === "riwayat" ? "riwayat" : "ringkasan";
+    const active: Tab = tab === "riwayat" || tab === "penempatan" ? tab : "ringkasan";
     const isFinal = FINAL_STATUSES.includes(employee.status);
     const isOwnEmployee = employee.account !== null && employee.account.id === me?.id;
     const title = `${employee.employee_number} · ${employee.full_name}`;
@@ -113,6 +121,7 @@ export function EmployeeDetail({ id, tab, onTabChange }: Props) {
             <Tabs value={active} onValueChange={(next) => onTabChange(next as Tab)}>
                 <TabsList>
                     <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
+                    <TabsTrigger value="penempatan">Penempatan</TabsTrigger>
                     <TabsTrigger value="riwayat">Riwayat Status</TabsTrigger>
                 </TabsList>
                 <Card className="mt-4 rounded-md border-border shadow-none">
@@ -130,6 +139,9 @@ export function EmployeeDetail({ id, tab, onTabChange }: Props) {
                                 <Fact label="Email" value={employee.account?.email ?? EMPTY} />
                                 <Fact label="Status Akun" value={employee.account ? EMPLOYEE_ACCOUNT_STATUS_LABELS[employee.account.status] : EMPTY} />
                             </Group>
+                        </TabsContent>
+                        <TabsContent value="penempatan">
+                            <AssignmentTab employeeId={employee.id} asOf={asOf} onAsOfChange={(next) => onAsOfChange?.(next)} />
                         </TabsContent>
                         <TabsContent value="riwayat">
                             <StatusHistory id={employee.id} />

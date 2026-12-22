@@ -32,6 +32,12 @@ vi.mock("@/features/employee/use.employee", () => ({
     useEmployeeStatusHistory: () => ({ ...mocks.history, refetch: mocks.refetchHistory }),
 }));
 
+// The tab has its own tests (`test/organization/assignment.test.tsx`); here only the mount and its props count.
+vi.mock("@/features/organization/components/assignment-tab", () => ({
+    AssignmentTab: ({ employeeId, asOf }: { employeeId: string; asOf?: string }) =>
+        createElement("div", { "data-testid": "assignment-tab" }, `${employeeId}|${asOf ?? ""}`),
+}));
+
 import { EmployeeDetail } from "@/features/employee/components/employee-detail";
 
 globalThis.ResizeObserver ??= class {
@@ -92,7 +98,7 @@ class Boundary extends Component<{ children: ReactNode }, { caught: unknown }> {
     }
 }
 
-function renderPage(options: { permissions?: string[]; tab?: "ringkasan" | "penempatan" | "kontrak" | "riwayat" } = {}) {
+function renderPage(options: { permissions?: string[]; tab?: "ringkasan" | "penempatan" | "kontrak" | "riwayat"; asOf?: string } = {}) {
     const onTabChange = vi.fn();
     const store = createStore();
     store.set(currentUserAtom, {
@@ -108,7 +114,7 @@ function renderPage(options: { permissions?: string[]; tab?: "ringkasan" | "pene
         <QueryClientProvider client={queryClient}>
             <JotaiProvider store={store}>
                 <Boundary>
-                    <EmployeeDetail id="emp-1" tab={options.tab} onTabChange={onTabChange} />
+                    <EmployeeDetail id="emp-1" tab={options.tab} asOf={options.asOf} onTabChange={onTabChange} />
                 </Boundary>
             </JotaiProvider>
         </QueryClientProvider>,
@@ -148,8 +154,20 @@ describe("header and Ringkasan (E-AC1, E-AC24)", () => {
     });
 
     it("falls back to Ringkasan for a tab that has no panel yet", () => {
-        renderPage({ tab: "penempatan" });
+        renderPage({ tab: "kontrak" });
         expect(screen.getByRole("region", { name: "Data Pribadi" })).toBeTruthy();
+    });
+
+    it("mounts the Penempatan tab with the as_of filter of the URL (T42)", () => {
+        renderPage({ tab: "penempatan", asOf: "2026-03-01" });
+        expect(screen.getByTestId("assignment-tab").textContent).toBe("emp-1|2026-03-01");
+        expect(screen.queryByRole("region", { name: "Data Pribadi" })).toBeNull();
+    });
+
+    it("asks the page to switch to the Penempatan tab", () => {
+        const { onTabChange } = renderPage();
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Penempatan" }), { button: 0 });
+        expect(onTabChange).toHaveBeenCalledWith("penempatan");
     });
 });
 
