@@ -173,6 +173,8 @@ Notes on rules (decided 2026-12-23 by the orchestrator under the plan task T9; n
 
 - BR1, BR19 (FLEXIBLE answer): for a FLEXIBLE working day the reader returns the core hours as the planned window (`local_start` is `core_start`, `local_end` is `core_end`) and `planned_minutes` is `min_work_minutes`. The internal Go answer also carries the pattern kind `FLEXIBLE` and the start range (`earliest_start`, `latest_start`) for the later `attendance` module. A FIXED day returns its start, end, and length; the break is never subtracted from `planned_minutes`.
 - BR6 (more than one entry): more than one usable roster entry (APPROVED or LOCKED, BR33) for one employee and one date answers SCHEDULE_AMBIGUOUS. The service prevents it (BR12); the reader never picks one.
+- BR11 (roster pattern version): a roster create binds the roster to one SHIFT version. The version is the one that is live on `period_start` of the most specific live SHIFT assignment (LOCATION, else COMPANY) that covers `period_start`. No such assignment answers 422 `VALIDATION_ERROR` on `location_id`. When the live version changes inside the roster period, the roster keeps the version of `period_start`. (Decided 2026-12-23 by the orchestrator under plan task T14.)
+- BR11 (copy previous): the copy takes the current revision of the roster that ends the day before `period_start`, else its highest revision. It moves each entry by the day offset, skips a shift code that the new version lacks and an employee whose state is not ACTIVE, and the service answer lists them. The wire answer is the roster only: a spec gap for the contract owner.
 
 ## Acceptance criteria
 

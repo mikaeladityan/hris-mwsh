@@ -54,7 +54,7 @@ func newEnv(t testing.TB) *env {
 	e.location = e.str(`INSERT INTO locations (company_id, code, name, location_type_id, time_zone, updated_at)
 		VALUES ($1, 'LA', 'LA', $2, 'Asia/Jakarta', now()) RETURNING id`, e.company, locType)
 	e.svc = schedule.NewService(pool, slog.Default(), func() time.Time { return clock }, "Asia/Jakarta")
-	e.ctx = auth.WithUser(context.Background(), auth.User{ID: "acc", Email: "acc@example.test", Perms: []string{rbac.CompanyAccessAll}})
+	e.ctx = auth.WithUser(context.Background(), auth.User{ID: "acc", Email: "acc@example.test", Perms: []string{rbac.CompanyAccessAll, rbac.ScheduleManage}})
 	return e
 }
 

@@ -281,3 +281,164 @@ WHERE id = sqlc.arg(id)::text;
 UPDATE schedule_assignments
 SET cancelled_at = now(), cancel_reason = sqlc.arg(reason)::text, cancelled_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
 WHERE id = sqlc.arg(id)::text;
+
+-- ── rosters: create and read (BR11, BR12, BR24, BR33) ─────────────────────────
+
+-- name: TakeChainLock :exec
+-- Advisory lock namespace 7_309_003: see the lock namespace registry (backend-database). One roster chain: location and
+-- period start. It comes after the company lock (lock step 3).
+SELECT pg_advisory_xact_lock(7309003::int, hashtext(sqlc.arg(location_id)::text || ':' || sqlc.arg(period_start)::date::text));
+
+-- name: GetLocation :one
+SELECT l.id, l.company_id, l.code, l.name, l.time_zone, l.active, c.legal_name AS company_name
+FROM locations l JOIN companies c ON c.id = l.company_id
+WHERE l.id = sqlc.arg(id)::text;
+
+-- name: ActorPlacementLocation :one
+-- The location of the effective placement on the date of the employee that owns the account (BR24). No row means the
+-- account has no employee or no placement.
+SELECT ea.location_id
+FROM employees e
+JOIN employee_assignments ea ON ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.period @> sqlc.arg(on_date)::date
+WHERE e.account_id = sqlc.arg(account_id)::text AND ea.location_id IS NOT NULL
+ORDER BY ea.priority, ea.id
+LIMIT 1;
+
+-- name: ShiftVersionForLocation :one
+-- BR11 note: the most specific live SHIFT assignment (LOCATION, else COMPANY) that covers the date, and its version
+-- that is live on the date.
+SELECT v.id
+FROM schedule_assignments a
+JOIN schedule_patterns p ON p.id = a.pattern_id AND p.active AND p.pattern_type = 'SHIFT'
+JOIN schedule_pattern_versions v ON v.pattern_id = p.id AND v.cancelled_at IS NULL AND v.period @> sqlc.arg(on_date)::date
+WHERE a.cancelled_at IS NULL AND a.period @> sqlc.arg(on_date)::date AND a.company_id = sqlc.arg(company_id)::text
+  AND ((a.target_level = 'LOCATION' AND a.location_id = sqlc.arg(location_id)::text) OR a.target_level = 'COMPANY')
+ORDER BY (a.target_level = 'LOCATION') DESC
+LIMIT 1;
+
+-- name: RosterChainCount :one
+SELECT count(*) FROM schedule_rosters WHERE location_id = sqlc.arg(location_id)::text AND period_start = sqlc.arg(period_start)::date;
+
+-- name: InsertRoster :one
+INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, created_by_account_id,
+                              updated_by_account_id, updated_at)
+VALUES (sqlc.arg(location_id)::text, sqlc.arg(period_start)::date, sqlc.arg(period_end)::date, sqlc.arg(pattern_version_id)::text,
+        sqlc.arg(account_id)::text, sqlc.arg(account_id)::text, now())
+RETURNING id;
+
+-- name: GetRoster :one
+SELECT r.id, r.location_id, r.period_start, r.period_end, r.revision_no, r.revision_kind::text AS revision_kind,
+       r.status::text AS status, r.is_current, r.row_version, r.pattern_version_id, r.correction_reason, r.return_reason,
+       r.updated_at, COALESCE(NULLIF(ue.full_name, ''), ua.email, '')::text AS updated_by_name,
+       l.company_id, l.code AS location_code, l.name AS location_name, l.time_zone, c.legal_name AS company_name
+FROM schedule_rosters r
+JOIN locations l ON l.id = r.location_id
+JOIN companies c ON c.id = l.company_id
+LEFT JOIN accounts ua ON ua.id = r.updated_by_account_id
+LEFT JOIN employees ue ON ue.account_id = r.updated_by_account_id
+WHERE r.id = sqlc.arg(id)::text;
+
+-- name: LockRoster :one
+SELECT r.id, r.location_id, r.period_start, r.period_end, r.status::text AS status, r.row_version, r.pattern_version_id, l.company_id
+FROM schedule_rosters r JOIN locations l ON l.id = r.location_id
+WHERE r.id = sqlc.arg(id)::text FOR UPDATE OF r;
+
+-- name: ListRosterEntries :many
+SELECT e.employee_id, e.work_date, e.is_day_off, e.shift_id, s.code AS shift_code
+FROM schedule_roster_entries e LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+WHERE e.roster_id = sqlc.arg(roster_id)::text
+ORDER BY e.work_date, e.employee_id;
+
+-- name: ListBoardEmployees :many
+-- The employees of the board: placed at the location during the period, plus the ones that hold an entry.
+SELECT e.id, e.employee_number, e.full_name
+FROM employees e
+WHERE e.company_id = sqlc.arg(company_id)::text
+  AND (EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = sqlc.arg(roster_id)::text AND x.employee_id = e.id)
+       OR (e.status = 'ACTIVE' AND EXISTS (
+            SELECT 1 FROM employee_assignments ea
+            WHERE ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.location_id = sqlc.arg(location_id)::text
+              AND ea.period && daterange(sqlc.arg(period_start)::date, sqlc.arg(period_end)::date + 1))))
+ORDER BY e.full_name, e.id;
+
+-- name: ListRosterCandidates :many
+-- ACTIVE employees of the company that are not on the board (BR12).
+SELECT e.id, e.employee_number, e.full_name, count(*) OVER () AS total
+FROM employees e
+WHERE e.company_id = sqlc.arg(company_id)::text AND e.status = 'ACTIVE'
+  AND NOT EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = sqlc.arg(roster_id)::text AND x.employee_id = e.id)
+  AND NOT EXISTS (
+        SELECT 1 FROM employee_assignments ea
+        WHERE ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.location_id = sqlc.arg(location_id)::text
+          AND ea.period && daterange(sqlc.arg(period_start)::date, sqlc.arg(period_end)::date + 1))
+  AND (sqlc.arg(search)::text = '' OR strpos(lower(e.full_name), lower(sqlc.arg(search)::text)) > 0
+       OR strpos(lower(e.employee_number), lower(sqlc.arg(search)::text)) > 0)
+ORDER BY e.full_name, e.id
+LIMIT sqlc.arg(take)::int OFFSET sqlc.arg(skip)::int;
+
+-- name: ListRosterRevisions :many
+SELECT r.id, r.revision_no, r.revision_kind::text AS revision_kind, r.status::text AS status, r.is_current, r.correction_reason,
+       r.locked_at, COALESCE(NULLIF(le.full_name, ''), la.email, '')::text AS locked_by_name
+FROM schedule_rosters r
+LEFT JOIN accounts la ON la.id = r.locked_by_account_id
+LEFT JOIN employees le ON le.account_id = r.locked_by_account_id
+WHERE r.location_id = sqlc.arg(location_id)::text AND r.period_start = sqlc.arg(period_start)::date
+ORDER BY r.revision_no DESC;
+
+-- name: ListRosterWarnReasons :many
+SELECT rule_code::text AS rule_code, reason FROM schedule_roster_warn_reasons WHERE roster_id = sqlc.arg(roster_id)::text ORDER BY rule_code;
+
+-- name: PreviousRoster :one
+-- The roster that ends the day before the period start: the current revision, else the highest one (BR11, BR33).
+SELECT id, period_start, pattern_version_id
+FROM schedule_rosters
+WHERE location_id = sqlc.arg(location_id)::text AND period_end = sqlc.arg(period_start)::date - 1
+ORDER BY is_current DESC, revision_no DESC
+LIMIT 1;
+
+-- name: CopyEntriesFromPrevious :one
+-- Copies the entries of the previous roster into the roster, shifted by the day offset, for ACTIVE employees only and
+-- for shift codes that the new version holds. It answers the number of rows written.
+WITH moved AS (
+  INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
+  SELECT sqlc.arg(roster_id)::text, x.employee_id, x.work_date + sqlc.arg(day_offset)::int, ns.id, sqlc.arg(pattern_version_id)::text,
+         x.is_day_off, now()
+  FROM schedule_roster_entries x
+  JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
+  LEFT JOIN schedule_shifts os ON os.id = x.shift_id
+  LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::text AND ns.code = os.code
+  WHERE x.roster_id = sqlc.arg(previous_roster_id)::text
+    AND x.work_date + sqlc.arg(day_offset)::int BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date
+    AND (x.is_day_off OR ns.id IS NOT NULL)
+  RETURNING 1)
+SELECT count(*) FROM moved;
+
+-- name: CountCopySkipped :one
+-- Entries of the previous roster that the copy skips: a shift code that the new version lacks, or an employee that is
+-- not ACTIVE. missing_shift counts the first, inactive counts the second.
+SELECT count(*) FILTER (WHERE e.status = 'ACTIVE' AND NOT x.is_day_off AND ns.id IS NULL) AS missing_shift,
+       count(*) FILTER (WHERE e.status <> 'ACTIVE') AS inactive
+FROM schedule_roster_entries x
+JOIN employees e ON e.id = x.employee_id
+LEFT JOIN schedule_shifts os ON os.id = x.shift_id
+LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::text AND ns.code = os.code
+WHERE x.roster_id = sqlc.arg(previous_roster_id)::text
+  AND x.work_date + sqlc.arg(day_offset)::int BETWEEN sqlc.arg(period_start)::date AND sqlc.arg(period_end)::date;
+
+-- name: ListCopySkippedCodes :many
+SELECT DISTINCT os.code
+FROM schedule_roster_entries x
+JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
+JOIN schedule_shifts os ON os.id = x.shift_id
+LEFT JOIN schedule_shifts ns ON ns.version_id = sqlc.arg(pattern_version_id)::text AND ns.code = os.code
+WHERE x.roster_id = sqlc.arg(previous_roster_id)::text AND ns.id IS NULL
+ORDER BY os.code;
+
+-- name: DeleteRosterEntries :exec
+DELETE FROM schedule_roster_entries WHERE roster_id = sqlc.arg(roster_id)::text;
+
+-- name: TouchRoster :one
+-- Bumps the row version and the actor of a DRAFT write; answers the new row version.
+UPDATE schedule_rosters SET row_version = row_version + 1, updated_by_account_id = sqlc.arg(account_id)::text, updated_at = now()
+WHERE id = sqlc.arg(id)::text
+RETURNING row_version;

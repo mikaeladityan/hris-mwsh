@@ -22,6 +22,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 // Service is the data-access and business layer of the module (ADR 0031 §4). A function with two or more writes
@@ -34,6 +35,9 @@ type Service struct {
 	now func() time.Time
 	// zone is the zone of "today" for a company with no active location.
 	zone *time.Location
+	// settings resolves the roster period parameters (BR11). Each Service owns a reader; the reader checks the
+	// Settings revision on every read, so the cache is never stale.
+	settings *platformsettings.Reader
 }
 
 // defaultBusinessZone is the zone of platform/config when the variable is not set.
@@ -52,7 +56,8 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zone
 	if err != nil {
 		zone = time.UTC
 	}
-	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone}
+	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone,
+		settings: platformsettings.NewReader()}
 }
 
 func (s *Service) scopeOf(ctx context.Context, user auth.User) (rbac.Scope, error) {

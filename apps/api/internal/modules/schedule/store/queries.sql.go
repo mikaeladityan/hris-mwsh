@@ -11,6 +11,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const actorPlacementLocation = `-- name: ActorPlacementLocation :one
+SELECT ea.location_id
+FROM employees e
+JOIN employee_assignments ea ON ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.period @> $1::date
+WHERE e.account_id = $2::text AND ea.location_id IS NOT NULL
+ORDER BY ea.priority, ea.id
+LIMIT 1
+`
+
+type ActorPlacementLocationParams struct {
+	OnDate    pgtype.Date
+	AccountID string
+}
+
+// The location of the effective placement on the date of the employee that owns the account (BR24). No row means the
+// account has no employee or no placement.
+func (q *Queries) ActorPlacementLocation(ctx context.Context, arg ActorPlacementLocationParams) (string, error) {
+	row := q.db.QueryRow(ctx, actorPlacementLocation, arg.OnDate, arg.AccountID)
+	var location_id string
+	err := row.Scan(&location_id)
+	return location_id, err
+}
+
 const cancelAssignment = `-- name: CancelAssignment :exec
 UPDATE schedule_assignments
 SET cancelled_at = now(), cancel_reason = $1::text, cancelled_by_account_id = $2::text, updated_at = now()
@@ -66,6 +89,47 @@ func (q *Queries) CloseOpenAssignment(ctx context.Context, arg CloseOpenAssignme
 	return err
 }
 
+const copyEntriesFromPrevious = `-- name: CopyEntriesFromPrevious :one
+WITH moved AS (
+  INSERT INTO schedule_roster_entries (roster_id, employee_id, work_date, shift_id, pattern_version_id, is_day_off, updated_at)
+  SELECT $1::text, x.employee_id, x.work_date + $2::int, ns.id, $3::text,
+         x.is_day_off, now()
+  FROM schedule_roster_entries x
+  JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
+  LEFT JOIN schedule_shifts os ON os.id = x.shift_id
+  LEFT JOIN schedule_shifts ns ON ns.version_id = $3::text AND ns.code = os.code
+  WHERE x.roster_id = $4::text
+    AND x.work_date + $2::int BETWEEN $5::date AND $6::date
+    AND (x.is_day_off OR ns.id IS NOT NULL)
+  RETURNING 1)
+SELECT count(*) FROM moved
+`
+
+type CopyEntriesFromPreviousParams struct {
+	RosterID         string
+	DayOffset        int32
+	PatternVersionID string
+	PreviousRosterID string
+	PeriodStart      pgtype.Date
+	PeriodEnd        pgtype.Date
+}
+
+// Copies the entries of the previous roster into the roster, shifted by the day offset, for ACTIVE employees only and
+// for shift codes that the new version holds. It answers the number of rows written.
+func (q *Queries) CopyEntriesFromPrevious(ctx context.Context, arg CopyEntriesFromPreviousParams) (int64, error) {
+	row := q.db.QueryRow(ctx, copyEntriesFromPrevious,
+		arg.RosterID,
+		arg.DayOffset,
+		arg.PatternVersionID,
+		arg.PreviousRosterID,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+	)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countAssignments = `-- name: CountAssignments :one
 SELECT count(*) FROM (
   SELECT (CASE WHEN a.cancelled_at IS NOT NULL THEN 'CANCELLED'
@@ -107,12 +171,60 @@ func (q *Queries) CountAssignments(ctx context.Context, arg CountAssignmentsPara
 	return count, err
 }
 
+const countCopySkipped = `-- name: CountCopySkipped :one
+SELECT count(*) FILTER (WHERE e.status = 'ACTIVE' AND NOT x.is_day_off AND ns.id IS NULL) AS missing_shift,
+       count(*) FILTER (WHERE e.status <> 'ACTIVE') AS inactive
+FROM schedule_roster_entries x
+JOIN employees e ON e.id = x.employee_id
+LEFT JOIN schedule_shifts os ON os.id = x.shift_id
+LEFT JOIN schedule_shifts ns ON ns.version_id = $1::text AND ns.code = os.code
+WHERE x.roster_id = $2::text
+  AND x.work_date + $3::int BETWEEN $4::date AND $5::date
+`
+
+type CountCopySkippedParams struct {
+	PatternVersionID string
+	PreviousRosterID string
+	DayOffset        int32
+	PeriodStart      pgtype.Date
+	PeriodEnd        pgtype.Date
+}
+
+type CountCopySkippedRow struct {
+	MissingShift int64
+	Inactive     int64
+}
+
+// Entries of the previous roster that the copy skips: a shift code that the new version lacks, or an employee that is
+// not ACTIVE. missing_shift counts the first, inactive counts the second.
+func (q *Queries) CountCopySkipped(ctx context.Context, arg CountCopySkippedParams) (CountCopySkippedRow, error) {
+	row := q.db.QueryRow(ctx, countCopySkipped,
+		arg.PatternVersionID,
+		arg.PreviousRosterID,
+		arg.DayOffset,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+	)
+	var i CountCopySkippedRow
+	err := row.Scan(&i.MissingShift, &i.Inactive)
+	return i, err
+}
+
 const deleteDays = `-- name: DeleteDays :exec
 DELETE FROM schedule_pattern_days WHERE version_id = $1::text
 `
 
 func (q *Queries) DeleteDays(ctx context.Context, versionID string) error {
 	_, err := q.db.Exec(ctx, deleteDays, versionID)
+	return err
+}
+
+const deleteRosterEntries = `-- name: DeleteRosterEntries :exec
+DELETE FROM schedule_roster_entries WHERE roster_id = $1::text
+`
+
+func (q *Queries) DeleteRosterEntries(ctx context.Context, rosterID string) error {
+	_, err := q.db.Exec(ctx, deleteRosterEntries, rosterID)
 	return err
 }
 
@@ -138,6 +250,37 @@ type EndAssignmentParams struct {
 func (q *Queries) EndAssignment(ctx context.Context, arg EndAssignmentParams) error {
 	_, err := q.db.Exec(ctx, endAssignment, arg.ValidUntil, arg.ID)
 	return err
+}
+
+const getLocation = `-- name: GetLocation :one
+SELECT l.id, l.company_id, l.code, l.name, l.time_zone, l.active, c.legal_name AS company_name
+FROM locations l JOIN companies c ON c.id = l.company_id
+WHERE l.id = $1::text
+`
+
+type GetLocationRow struct {
+	ID          string
+	CompanyID   string
+	Code        string
+	Name        string
+	TimeZone    string
+	Active      bool
+	CompanyName string
+}
+
+func (q *Queries) GetLocation(ctx context.Context, id string) (GetLocationRow, error) {
+	row := q.db.QueryRow(ctx, getLocation, id)
+	var i GetLocationRow
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Code,
+		&i.Name,
+		&i.TimeZone,
+		&i.Active,
+		&i.CompanyName,
+	)
+	return i, err
 }
 
 const getPattern = `-- name: GetPattern :one
@@ -198,6 +341,68 @@ func (q *Queries) GetRequest(ctx context.Context, arg GetRequestParams) (GetRequ
 	row := q.db.QueryRow(ctx, getRequest, arg.ActorAccountID, arg.IdempotencyKey)
 	var i GetRequestRow
 	err := row.Scan(&i.RequestHash, &i.ResultType, &i.ResultID)
+	return i, err
+}
+
+const getRoster = `-- name: GetRoster :one
+SELECT r.id, r.location_id, r.period_start, r.period_end, r.revision_no, r.revision_kind::text AS revision_kind,
+       r.status::text AS status, r.is_current, r.row_version, r.pattern_version_id, r.correction_reason, r.return_reason,
+       r.updated_at, COALESCE(NULLIF(ue.full_name, ''), ua.email, '')::text AS updated_by_name,
+       l.company_id, l.code AS location_code, l.name AS location_name, l.time_zone, c.legal_name AS company_name
+FROM schedule_rosters r
+JOIN locations l ON l.id = r.location_id
+JOIN companies c ON c.id = l.company_id
+LEFT JOIN accounts ua ON ua.id = r.updated_by_account_id
+LEFT JOIN employees ue ON ue.account_id = r.updated_by_account_id
+WHERE r.id = $1::text
+`
+
+type GetRosterRow struct {
+	ID               string
+	LocationID       string
+	PeriodStart      pgtype.Date
+	PeriodEnd        pgtype.Date
+	RevisionNo       int32
+	RevisionKind     string
+	Status           string
+	IsCurrent        bool
+	RowVersion       int32
+	PatternVersionID string
+	CorrectionReason pgtype.Text
+	ReturnReason     pgtype.Text
+	UpdatedAt        pgtype.Timestamptz
+	UpdatedByName    string
+	CompanyID        string
+	LocationCode     string
+	LocationName     string
+	TimeZone         string
+	CompanyName      string
+}
+
+func (q *Queries) GetRoster(ctx context.Context, id string) (GetRosterRow, error) {
+	row := q.db.QueryRow(ctx, getRoster, id)
+	var i GetRosterRow
+	err := row.Scan(
+		&i.ID,
+		&i.LocationID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.RevisionNo,
+		&i.RevisionKind,
+		&i.Status,
+		&i.IsCurrent,
+		&i.RowVersion,
+		&i.PatternVersionID,
+		&i.CorrectionReason,
+		&i.ReturnReason,
+		&i.UpdatedAt,
+		&i.UpdatedByName,
+		&i.CompanyID,
+		&i.LocationCode,
+		&i.LocationName,
+		&i.TimeZone,
+		&i.CompanyName,
+	)
 	return i, err
 }
 
@@ -333,6 +538,35 @@ func (q *Queries) InsertRequest(ctx context.Context, arg InsertRequestParams) er
 		arg.ResultID,
 	)
 	return err
+}
+
+const insertRoster = `-- name: InsertRoster :one
+INSERT INTO schedule_rosters (location_id, period_start, period_end, pattern_version_id, created_by_account_id,
+                              updated_by_account_id, updated_at)
+VALUES ($1::text, $2::date, $3::date, $4::text,
+        $5::text, $5::text, now())
+RETURNING id
+`
+
+type InsertRosterParams struct {
+	LocationID       string
+	PeriodStart      pgtype.Date
+	PeriodEnd        pgtype.Date
+	PatternVersionID string
+	AccountID        string
+}
+
+func (q *Queries) InsertRoster(ctx context.Context, arg InsertRosterParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertRoster,
+		arg.LocationID,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+		arg.PatternVersionID,
+		arg.AccountID,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertShift = `-- name: InsertShift :exec
@@ -534,6 +768,94 @@ func (q *Queries) ListAssignments(ctx context.Context, arg ListAssignmentsParams
 	return items, nil
 }
 
+const listBoardEmployees = `-- name: ListBoardEmployees :many
+SELECT e.id, e.employee_number, e.full_name
+FROM employees e
+WHERE e.company_id = $1::text
+  AND (EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = $2::text AND x.employee_id = e.id)
+       OR (e.status = 'ACTIVE' AND EXISTS (
+            SELECT 1 FROM employee_assignments ea
+            WHERE ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.location_id = $3::text
+              AND ea.period && daterange($4::date, $5::date + 1))))
+ORDER BY e.full_name, e.id
+`
+
+type ListBoardEmployeesParams struct {
+	CompanyID   string
+	RosterID    string
+	LocationID  string
+	PeriodStart pgtype.Date
+	PeriodEnd   pgtype.Date
+}
+
+type ListBoardEmployeesRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+}
+
+// The employees of the board: placed at the location during the period, plus the ones that hold an entry.
+func (q *Queries) ListBoardEmployees(ctx context.Context, arg ListBoardEmployeesParams) ([]ListBoardEmployeesRow, error) {
+	rows, err := q.db.Query(ctx, listBoardEmployees,
+		arg.CompanyID,
+		arg.RosterID,
+		arg.LocationID,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBoardEmployeesRow{}
+	for rows.Next() {
+		var i ListBoardEmployeesRow
+		if err := rows.Scan(&i.ID, &i.EmployeeNumber, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCopySkippedCodes = `-- name: ListCopySkippedCodes :many
+SELECT DISTINCT os.code
+FROM schedule_roster_entries x
+JOIN employees e ON e.id = x.employee_id AND e.status = 'ACTIVE'
+JOIN schedule_shifts os ON os.id = x.shift_id
+LEFT JOIN schedule_shifts ns ON ns.version_id = $1::text AND ns.code = os.code
+WHERE x.roster_id = $2::text AND ns.id IS NULL
+ORDER BY os.code
+`
+
+type ListCopySkippedCodesParams struct {
+	PatternVersionID string
+	PreviousRosterID string
+}
+
+func (q *Queries) ListCopySkippedCodes(ctx context.Context, arg ListCopySkippedCodesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listCopySkippedCodes, arg.PatternVersionID, arg.PreviousRosterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		items = append(items, code)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDays = `-- name: ListDays :many
 SELECT weekday::int AS weekday, is_day_off,
        COALESCE(to_char(start_time, 'HH24:MI'), '')::text AS start_time,
@@ -720,6 +1042,199 @@ func (q *Queries) ListPatterns(ctx context.Context, arg ListPatternsParams) ([]L
 	return items, nil
 }
 
+const listRosterCandidates = `-- name: ListRosterCandidates :many
+SELECT e.id, e.employee_number, e.full_name, count(*) OVER () AS total
+FROM employees e
+WHERE e.company_id = $1::text AND e.status = 'ACTIVE'
+  AND NOT EXISTS (SELECT 1 FROM schedule_roster_entries x WHERE x.roster_id = $2::text AND x.employee_id = e.id)
+  AND NOT EXISTS (
+        SELECT 1 FROM employee_assignments ea
+        WHERE ea.employee_id = e.id AND ea.cancelled_at IS NULL AND ea.location_id = $3::text
+          AND ea.period && daterange($4::date, $5::date + 1))
+  AND ($6::text = '' OR strpos(lower(e.full_name), lower($6::text)) > 0
+       OR strpos(lower(e.employee_number), lower($6::text)) > 0)
+ORDER BY e.full_name, e.id
+LIMIT $8::int OFFSET $7::int
+`
+
+type ListRosterCandidatesParams struct {
+	CompanyID   string
+	RosterID    string
+	LocationID  string
+	PeriodStart pgtype.Date
+	PeriodEnd   pgtype.Date
+	Search      string
+	Skip        int32
+	Take        int32
+}
+
+type ListRosterCandidatesRow struct {
+	ID             string
+	EmployeeNumber string
+	FullName       string
+	Total          int64
+}
+
+// ACTIVE employees of the company that are not on the board (BR12).
+func (q *Queries) ListRosterCandidates(ctx context.Context, arg ListRosterCandidatesParams) ([]ListRosterCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listRosterCandidates,
+		arg.CompanyID,
+		arg.RosterID,
+		arg.LocationID,
+		arg.PeriodStart,
+		arg.PeriodEnd,
+		arg.Search,
+		arg.Skip,
+		arg.Take,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRosterCandidatesRow{}
+	for rows.Next() {
+		var i ListRosterCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmployeeNumber,
+			&i.FullName,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRosterEntries = `-- name: ListRosterEntries :many
+SELECT e.employee_id, e.work_date, e.is_day_off, e.shift_id, s.code AS shift_code
+FROM schedule_roster_entries e LEFT JOIN schedule_shifts s ON s.id = e.shift_id
+WHERE e.roster_id = $1::text
+ORDER BY e.work_date, e.employee_id
+`
+
+type ListRosterEntriesRow struct {
+	EmployeeID string
+	WorkDate   pgtype.Date
+	IsDayOff   bool
+	ShiftID    pgtype.Text
+	ShiftCode  pgtype.Text
+}
+
+func (q *Queries) ListRosterEntries(ctx context.Context, rosterID string) ([]ListRosterEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listRosterEntries, rosterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRosterEntriesRow{}
+	for rows.Next() {
+		var i ListRosterEntriesRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.IsDayOff,
+			&i.ShiftID,
+			&i.ShiftCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRosterRevisions = `-- name: ListRosterRevisions :many
+SELECT r.id, r.revision_no, r.revision_kind::text AS revision_kind, r.status::text AS status, r.is_current, r.correction_reason,
+       r.locked_at, COALESCE(NULLIF(le.full_name, ''), la.email, '')::text AS locked_by_name
+FROM schedule_rosters r
+LEFT JOIN accounts la ON la.id = r.locked_by_account_id
+LEFT JOIN employees le ON le.account_id = r.locked_by_account_id
+WHERE r.location_id = $1::text AND r.period_start = $2::date
+ORDER BY r.revision_no DESC
+`
+
+type ListRosterRevisionsParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+type ListRosterRevisionsRow struct {
+	ID               string
+	RevisionNo       int32
+	RevisionKind     string
+	Status           string
+	IsCurrent        bool
+	CorrectionReason pgtype.Text
+	LockedAt         pgtype.Timestamptz
+	LockedByName     string
+}
+
+func (q *Queries) ListRosterRevisions(ctx context.Context, arg ListRosterRevisionsParams) ([]ListRosterRevisionsRow, error) {
+	rows, err := q.db.Query(ctx, listRosterRevisions, arg.LocationID, arg.PeriodStart)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRosterRevisionsRow{}
+	for rows.Next() {
+		var i ListRosterRevisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RevisionNo,
+			&i.RevisionKind,
+			&i.Status,
+			&i.IsCurrent,
+			&i.CorrectionReason,
+			&i.LockedAt,
+			&i.LockedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRosterWarnReasons = `-- name: ListRosterWarnReasons :many
+SELECT rule_code::text AS rule_code, reason FROM schedule_roster_warn_reasons WHERE roster_id = $1::text ORDER BY rule_code
+`
+
+type ListRosterWarnReasonsRow struct {
+	RuleCode string
+	Reason   string
+}
+
+func (q *Queries) ListRosterWarnReasons(ctx context.Context, rosterID string) ([]ListRosterWarnReasonsRow, error) {
+	rows, err := q.db.Query(ctx, listRosterWarnReasons, rosterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRosterWarnReasonsRow{}
+	for rows.Next() {
+		var i ListRosterWarnReasonsRow
+		if err := rows.Scan(&i.RuleCode, &i.Reason); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listShifts = `-- name: ListShifts :many
 SELECT s.id, s.code, s.name,
        to_char(s.start_time, 'HH24:MI')::text AS start_time,
@@ -853,6 +1368,39 @@ func (q *Queries) LockAssignment(ctx context.Context, id string) (LockAssignment
 	return i, err
 }
 
+const lockRoster = `-- name: LockRoster :one
+SELECT r.id, r.location_id, r.period_start, r.period_end, r.status::text AS status, r.row_version, r.pattern_version_id, l.company_id
+FROM schedule_rosters r JOIN locations l ON l.id = r.location_id
+WHERE r.id = $1::text FOR UPDATE OF r
+`
+
+type LockRosterRow struct {
+	ID               string
+	LocationID       string
+	PeriodStart      pgtype.Date
+	PeriodEnd        pgtype.Date
+	Status           string
+	RowVersion       int32
+	PatternVersionID string
+	CompanyID        string
+}
+
+func (q *Queries) LockRoster(ctx context.Context, id string) (LockRosterRow, error) {
+	row := q.db.QueryRow(ctx, lockRoster, id)
+	var i LockRosterRow
+	err := row.Scan(
+		&i.ID,
+		&i.LocationID,
+		&i.PeriodStart,
+		&i.PeriodEnd,
+		&i.Status,
+		&i.RowVersion,
+		&i.PatternVersionID,
+		&i.CompanyID,
+	)
+	return i, err
+}
+
 const lockVersion = `-- name: LockVersion :one
 SELECT v.id, v.pattern_id, v.pattern_type::text AS pattern_type, p.company_id, lower(v.period)::date AS valid_from,
        upper(v.period)::date AS valid_to, v.cancelled_at, v.row_version,
@@ -961,6 +1509,49 @@ func (q *Queries) LookupEmployees(ctx context.Context, arg LookupEmployeesParams
 	return items, nil
 }
 
+const previousRoster = `-- name: PreviousRoster :one
+SELECT id, period_start, pattern_version_id
+FROM schedule_rosters
+WHERE location_id = $1::text AND period_end = $2::date - 1
+ORDER BY is_current DESC, revision_no DESC
+LIMIT 1
+`
+
+type PreviousRosterParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+type PreviousRosterRow struct {
+	ID               string
+	PeriodStart      pgtype.Date
+	PatternVersionID string
+}
+
+// The roster that ends the day before the period start: the current revision, else the highest one (BR11, BR33).
+func (q *Queries) PreviousRoster(ctx context.Context, arg PreviousRosterParams) (PreviousRosterRow, error) {
+	row := q.db.QueryRow(ctx, previousRoster, arg.LocationID, arg.PeriodStart)
+	var i PreviousRosterRow
+	err := row.Scan(&i.ID, &i.PeriodStart, &i.PatternVersionID)
+	return i, err
+}
+
+const rosterChainCount = `-- name: RosterChainCount :one
+SELECT count(*) FROM schedule_rosters WHERE location_id = $1::text AND period_start = $2::date
+`
+
+type RosterChainCountParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+func (q *Queries) RosterChainCount(ctx context.Context, arg RosterChainCountParams) (int64, error) {
+	row := q.db.QueryRow(ctx, rosterChainCount, arg.LocationID, arg.PeriodStart)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const setVersionEnd = `-- name: SetVersionEnd :exec
 UPDATE schedule_pattern_versions
 SET period = daterange(lower(period), $1::date), updated_at = now()
@@ -975,6 +1566,50 @@ type SetVersionEndParams struct {
 // Moves the end of a live version. A null end opens it again.
 func (q *Queries) SetVersionEnd(ctx context.Context, arg SetVersionEndParams) error {
 	_, err := q.db.Exec(ctx, setVersionEnd, arg.ValidTo, arg.ID)
+	return err
+}
+
+const shiftVersionForLocation = `-- name: ShiftVersionForLocation :one
+SELECT v.id
+FROM schedule_assignments a
+JOIN schedule_patterns p ON p.id = a.pattern_id AND p.active AND p.pattern_type = 'SHIFT'
+JOIN schedule_pattern_versions v ON v.pattern_id = p.id AND v.cancelled_at IS NULL AND v.period @> $1::date
+WHERE a.cancelled_at IS NULL AND a.period @> $1::date AND a.company_id = $2::text
+  AND ((a.target_level = 'LOCATION' AND a.location_id = $3::text) OR a.target_level = 'COMPANY')
+ORDER BY (a.target_level = 'LOCATION') DESC
+LIMIT 1
+`
+
+type ShiftVersionForLocationParams struct {
+	OnDate     pgtype.Date
+	CompanyID  string
+	LocationID string
+}
+
+// BR11 note: the most specific live SHIFT assignment (LOCATION, else COMPANY) that covers the date, and its version
+// that is live on the date.
+func (q *Queries) ShiftVersionForLocation(ctx context.Context, arg ShiftVersionForLocationParams) (string, error) {
+	row := q.db.QueryRow(ctx, shiftVersionForLocation, arg.OnDate, arg.CompanyID, arg.LocationID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
+const takeChainLock = `-- name: TakeChainLock :exec
+
+SELECT pg_advisory_xact_lock(7309003::int, hashtext($1::text || ':' || $2::date::text))
+`
+
+type TakeChainLockParams struct {
+	LocationID  string
+	PeriodStart pgtype.Date
+}
+
+// ── rosters: create and read (BR11, BR12, BR24, BR33) ─────────────────────────
+// Advisory lock namespace 7_309_003: see the lock namespace registry (backend-database). One roster chain: location and
+// period start. It comes after the company lock (lock step 3).
+func (q *Queries) TakeChainLock(ctx context.Context, arg TakeChainLockParams) error {
+	_, err := q.db.Exec(ctx, takeChainLock, arg.LocationID, arg.PeriodStart)
 	return err
 }
 
@@ -1027,6 +1662,25 @@ func (q *Queries) TargetInCompany(ctx context.Context, arg TargetInCompanyParams
 	var ok bool
 	err := row.Scan(&ok)
 	return ok, err
+}
+
+const touchRoster = `-- name: TouchRoster :one
+UPDATE schedule_rosters SET row_version = row_version + 1, updated_by_account_id = $1::text, updated_at = now()
+WHERE id = $2::text
+RETURNING row_version
+`
+
+type TouchRosterParams struct {
+	AccountID string
+	ID        string
+}
+
+// Bumps the row version and the actor of a DRAFT write; answers the new row version.
+func (q *Queries) TouchRoster(ctx context.Context, arg TouchRosterParams) (int32, error) {
+	row := q.db.QueryRow(ctx, touchRoster, arg.AccountID, arg.ID)
+	var row_version int32
+	err := row.Scan(&row_version)
+	return row_version, err
 }
 
 const updatePattern = `-- name: UpdatePattern :one

@@ -1,0 +1,192 @@
+package schedule
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/schedule/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/plannedwork"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
+)
+
+const (
+	codeRosterExists     = "ROSTER_EXISTS"
+	codeInvalidState     = "INVALID_STATE"
+	resultTypeRoster     = "roster"
+	statusDraft          = "DRAFT"
+	isoWeekdaySunday     = 7
+	hoursPerDay          = 24
+	rosterNotFoundMsg    = "Roster tidak ditemukan"
+	locationNotFoundMsg  = "Lokasi tidak ditemukan"
+	defaultRosterPeriod  = 0
+	rosterPeriodMaxLimit = 31
+)
+
+func notFoundRoster() *httpx.AppError { return httpx.NotFound(rosterNotFoundMsg, "") }
+
+// authorizeLocation applies the access rules of BR21 and BR24 to one location. The company access list always
+// applies (404 outside). A holder of schedule:manage or schedule:roster:lock stops there. A holder of only
+// schedule:roster:manage writes the location of its own effective placement; an actor without an employee or a
+// placement gets 404.
+func (s *Service) authorizeLocation(ctx context.Context, q *store.Queries, user auth.User, scope rbac.Scope, companyID, locationID string) error {
+	if !scope.Allows(companyID) {
+		return notFoundRoster()
+	}
+	if rbac.HasPerm(user, rbac.ScheduleManage) || rbac.HasPerm(user, rbac.ScheduleRosterLock) {
+		return nil
+	}
+	own, err := q.ActorPlacementLocation(ctx, store.ActorPlacementLocationParams{
+		AccountID: user.ID, OnDate: pgDate(dayOf(s.now().In(s.zone))),
+	})
+	if isNoRows(err) || (err == nil && own != locationID) {
+		return notFoundRoster()
+	}
+	if err != nil {
+		return fmt.Errorf("read placement of the actor: %w", err)
+	}
+	return nil
+}
+
+// rosterPeriod resolves the period length and the start weekday from Settings at the location, on the period start
+// (BR11, AC31). A roster keeps the length that it was created with, because the end date is stored.
+func (s *Service) rosterPeriod(ctx context.Context, d store.DBTX, companyID, locationID string, start time.Time) (days int, err error) {
+	subject := platformsettings.Subject{CompanyID: companyID, LocationID: locationID}
+	read := func(key platformsettings.Key) (int, error) {
+		res, err := s.settings.Resolve(ctx, d, key, subject, start)
+		if err != nil {
+			return 0, fmt.Errorf("resolve %s: %w", key, err)
+		}
+		var n int
+		if err := json.Unmarshal(res.Value, &n); err != nil {
+			return 0, fmt.Errorf("decode %s: %w", key, err)
+		}
+		return n, nil
+	}
+	weekday, err := read(plannedwork.KeyRosterStartWeekday)
+	if err != nil {
+		return defaultRosterPeriod, err
+	}
+	if isoWeekday(start) != weekday {
+		return defaultRosterPeriod, invalid("period_start", "Hari pertama periode harus sesuai hari mulai roster di pengaturan")
+	}
+	days, err = read(plannedwork.KeyRosterPeriodDays)
+	if err != nil {
+		return defaultRosterPeriod, err
+	}
+	if days < 1 || days > rosterPeriodMaxLimit {
+		return defaultRosterPeriod, fmt.Errorf("roster period days %d out of range", days)
+	}
+	return days, nil
+}
+
+// isoWeekday is Monday 1 to Sunday 7.
+func isoWeekday(t time.Time) int {
+	if w := int(t.Weekday()); w != 0 {
+		return w
+	}
+	return isoWeekdaySunday
+}
+
+// CreateRoster adds revision 1 of a location and a period start as a DRAFT (BR11). It binds the roster to the SHIFT
+// version of the most specific live SHIFT assignment (LOCATION, else COMPANY) on the period start; the roster keeps
+// that version when the live version changes inside the period. A chain that exists answers 409 ROSTER_EXISTS.
+// With copy_previous it copies the previous period under the company lock and the chain lock. It answers the id.
+func (s *Service) CreateRoster(ctx context.Context, in contract.RequestScheduleRosterCreate) (string, error) {
+	user, err := requestUser(ctx)
+	if err != nil {
+		return "", err
+	}
+	scope, err := s.scopeOf(ctx, user)
+	if err != nil {
+		return "", err
+	}
+	q := store.New(s.pool)
+	loc, err := q.GetLocation(ctx, in.LocationId)
+	if isNoRows(err) {
+		return "", httpx.NotFound(locationNotFoundMsg, "")
+	}
+	if err != nil {
+		return "", fmt.Errorf("read location: %w", err)
+	}
+	if err := s.authorizeLocation(ctx, q, user, scope, loc.CompanyID, loc.ID); err != nil {
+		return "", httpx.NotFound(locationNotFoundMsg, "")
+	}
+	start := dayOf(in.PeriodStart.Time)
+	copyPrevious := in.CopyPrevious != nil && *in.CopyPrevious
+	req, err := newRequest(user.ID, in.IdempotencyKey, "roster.create", struct {
+		Location, Start string
+		Copy            bool
+	}{loc.ID, start.Format(time.DateOnly), copyPrevious})
+	if err != nil {
+		return "", err
+	}
+
+	var id string
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if id, err = req.begin(ctx, q, resultTypeRoster); err != nil || id != "" {
+			return err
+		}
+		days, err := s.rosterPeriod(ctx, tx, loc.CompanyID, loc.ID, start)
+		if err != nil {
+			return err
+		}
+		if copyPrevious {
+			// Lock step 2: the company lock, before the entries of the previous period are read.
+			if err := q.TakeCompanyEntriesLock(ctx, loc.CompanyID); err != nil {
+				return fmt.Errorf("take company lock: %w", err)
+			}
+		}
+		// Lock step 3: the chain lock.
+		if err := q.TakeChainLock(ctx, store.TakeChainLockParams{LocationID: loc.ID, PeriodStart: pgDate(start)}); err != nil {
+			return fmt.Errorf("take chain lock: %w", err)
+		}
+		n, err := q.RosterChainCount(ctx, store.RosterChainCountParams{LocationID: loc.ID, PeriodStart: pgDate(start)})
+		if err != nil {
+			return fmt.Errorf("count chain: %w", err)
+		}
+		if n > 0 {
+			return httpx.Conflict("Roster lokasi dan periode ini sudah ada", codeRosterExists, nil)
+		}
+		versionID, err := q.ShiftVersionForLocation(ctx, store.ShiftVersionForLocationParams{
+			OnDate: pgDate(start), CompanyID: loc.CompanyID, LocationID: loc.ID,
+		})
+		if isNoRows(err) {
+			return invalid("location_id", "Lokasi belum punya pola shift yang berlaku pada tanggal mulai periode")
+		}
+		if err != nil {
+			return fmt.Errorf("find shift version: %w", err)
+		}
+		end := start.AddDate(0, 0, days-1)
+		id, err = q.InsertRoster(ctx, store.InsertRosterParams{
+			LocationID: loc.ID, PeriodStart: pgDate(start), PeriodEnd: pgDate(end), PatternVersionID: versionID, AccountID: user.ID,
+		})
+		if db.ErrorCode(err) == pgUniqueViolation {
+			return httpx.Conflict("Roster lokasi dan periode ini sudah ada", codeRosterExists, nil)
+		}
+		if err != nil {
+			return fmt.Errorf("insert roster: %w", err)
+		}
+		if copyPrevious {
+			if _, err := copyPreviousInto(ctx, q, id, loc.ID, start, end, versionID); err != nil {
+				return err
+			}
+		}
+		if err := req.finish(ctx, q, resultTypeRoster, id); err != nil {
+			return fmt.Errorf("store request: %w", err)
+		}
+		return s.activity.LogTx(ctx, tx, activity.Create,
+			fmt.Sprintf("Roster %s periode %s dibuat", loc.Code, start.Format(time.DateOnly)))
+	})
+	return id, err
+}
