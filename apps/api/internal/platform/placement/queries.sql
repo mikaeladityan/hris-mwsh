@@ -79,6 +79,22 @@ WITH RECURSIVE chain(manager_id, span, depth) AS (
 )
 SELECT EXISTS (SELECT 1 FROM chain WHERE manager_id = sqlc.arg(employee_id)::text)::boolean AS cycle;
 
+-- ── Jabatan (BR12, T14) ───────────────────────────────────────────────────────
+
+-- name: GetJabatanOfPair :one
+-- A Jabatan (role) is the unique pair of a division and a position (roles_division_id_position_id_key).
+SELECT id FROM roles WHERE division_id = sqlc.arg(division_id)::text AND position_id = sqlc.arg(position_id)::text;
+
+-- name: GetEmployeeAccountID :one
+SELECT account_id FROM employees WHERE id = sqlc.arg(id)::text;
+
+-- name: GetAccountRoleID :one
+SELECT role_id FROM accounts WHERE id = sqlc.arg(id)::text;
+
+-- name: SetAccountRole :execrows
+-- Timestamps of accounts hold the UTC wall clock, as in the user module.
+UPDATE accounts SET role_id = sqlc.arg(role_id)::text, updated_at = (now() AT TIME ZONE 'UTC') WHERE id = sqlc.arg(id)::text;
+
 -- ── writes ────────────────────────────────────────────────────────────────────
 
 -- name: CloseLiveAssignment :execrows

@@ -81,6 +81,17 @@ func (q *Queries) FindOpenAssignmentOfType(ctx context.Context, arg FindOpenAssi
 	return i, err
 }
 
+const getAccountRoleID = `-- name: GetAccountRoleID :one
+SELECT role_id FROM accounts WHERE id = $1::text
+`
+
+func (q *Queries) GetAccountRoleID(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, getAccountRoleID, id)
+	var role_id string
+	err := row.Scan(&role_id)
+	return role_id, err
+}
+
 const getDivision = `-- name: GetDivision :one
 SELECT id, (deleted_at IS NULL)::boolean AS active
 FROM divisions
@@ -99,6 +110,17 @@ func (q *Queries) GetDivision(ctx context.Context, id string) (GetDivisionRow, e
 	return i, err
 }
 
+const getEmployeeAccountID = `-- name: GetEmployeeAccountID :one
+SELECT account_id FROM employees WHERE id = $1::text
+`
+
+func (q *Queries) GetEmployeeAccountID(ctx context.Context, id string) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, getEmployeeAccountID, id)
+	var account_id pgtype.Text
+	err := row.Scan(&account_id)
+	return account_id, err
+}
+
 const getEmployeeCompany = `-- name: GetEmployeeCompany :one
 SELECT company_id FROM employees WHERE id = $1::text
 `
@@ -109,6 +131,25 @@ func (q *Queries) GetEmployeeCompany(ctx context.Context, id string) (string, er
 	var company_id string
 	err := row.Scan(&company_id)
 	return company_id, err
+}
+
+const getJabatanOfPair = `-- name: GetJabatanOfPair :one
+
+SELECT id FROM roles WHERE division_id = $1::text AND position_id = $2::text
+`
+
+type GetJabatanOfPairParams struct {
+	DivisionID string
+	PositionID string
+}
+
+// ── Jabatan (BR12, T14) ───────────────────────────────────────────────────────
+// A Jabatan (role) is the unique pair of a division and a position (roles_division_id_position_id_key).
+func (q *Queries) GetJabatanOfPair(ctx context.Context, arg GetJabatanOfPairParams) (string, error) {
+	row := q.db.QueryRow(ctx, getJabatanOfPair, arg.DivisionID, arg.PositionID)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const getLocation = `-- name: GetLocation :one
@@ -316,4 +357,22 @@ func (q *Queries) ManagerChainCycle(ctx context.Context, arg ManagerChainCyclePa
 	var cycle bool
 	err := row.Scan(&cycle)
 	return cycle, err
+}
+
+const setAccountRole = `-- name: SetAccountRole :execrows
+UPDATE accounts SET role_id = $1::text, updated_at = (now() AT TIME ZONE 'UTC') WHERE id = $2::text
+`
+
+type SetAccountRoleParams struct {
+	RoleID string
+	ID     string
+}
+
+// Timestamps of accounts hold the UTC wall clock, as in the user module.
+func (q *Queries) SetAccountRole(ctx context.Context, arg SetAccountRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAccountRole, arg.RoleID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -48,6 +48,7 @@ const (
 	CodeInactiveReference = "INACTIVE_REFERENCE"
 	CodeBackdateLimit     = "BACKDATE_LIMIT"
 	CodeEndDateRule       = "END_DATE_RULE"
+	CodeNoJabatanForPair  = "NO_JABATAN_FOR_PAIR"
 )
 
 const pgExclusionViolation = "23P01"
@@ -104,6 +105,9 @@ type Added struct {
 	// TypeCode is the code of the assignment type item. Compare it with PrimaryTypeCode.
 	TypeCode string
 	Priority int32
+	// Effective is true when the row applies today (business date in the location time zone): it started and
+	// has not ended. ApplyJabatan acts only on an effective primary row (BR12).
+	Effective bool
 	// ClosedID is the id of the previous live row of the same type that Add closed, or empty.
 	ClosedID string
 }
@@ -218,7 +222,8 @@ func (w *Writer) Add(ctx context.Context, d DBTX, in AddInput) (Added, error) {
 		}
 		return Added{}, fmt.Errorf("placement: insert row: %w", err)
 	}
-	return Added{ID: id, TypeCode: refs.typeCode, Priority: priority, ClosedID: closedID}, nil
+	effective := !starts.After(refs.today) && (in.EndsOn == nil || refs.today.Before(dateOf(*in.EndsOn)))
+	return Added{ID: id, TypeCode: refs.typeCode, Priority: priority, Effective: effective, ClosedID: closedID}, nil
 }
 
 type checkedRefs struct {
