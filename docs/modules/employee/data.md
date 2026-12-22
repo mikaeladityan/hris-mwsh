@@ -40,7 +40,7 @@ erDiagram
 | `employee_status_history` | Append-only status history (BR6) | FK `employee_id` RESTRICT; composite FK (`reason_kind`, `reason_id`) to `reference_list_items` with `CHECK (reason_kind = 'status_change_reason')`; trigger refuses UPDATE and DELETE (as `settings_history`); `actor_account_id` has no FK, with the actor name stored | `(employee_id, created_at DESC)` | same file | planned |
 | `employee_create_requests` | Idempotency of the create (S11, BR8) | `UNIQUE (actor_account_id, idempotency_key)`; `request_hash`; FK `employee_id` RESTRICT | the unique key | same file | planned |
 | `accounts` (existing, `user`) | Adds the flag `must_change_password boolean NOT NULL DEFAULT false` (BR10, BR23) | – | – | `apps/api/migrations/<NNNNN>_accounts_must_change_password.sql` | planned |
-| `employee_number_seq` | A Postgres sequence for the number (BR3) | – | – | same file as `employees` | planned |
+| `employee_number_counters` | One counter per company for the number sequence (BR3) | PK `company_id` (FK to `companies`, RESTRICT); `last_value integer NOT NULL CHECK (last_value >= 0)` | the PK | same file as `employees` | planned |
 
 An account created by the User menu keeps the flag false. A password reset of the User menu does not set it.
 
@@ -57,7 +57,9 @@ An account created by the User menu keeps the flag false. A password reset of th
 | `InsertStatusHistory` | state change, start job | – | planned |
 | `ListStatusHistory` | tab Riwayat Status | One query, no loop (D09) | planned |
 | `ListEmployeesToStart` | start job | `WHERE status = 'PRE_ONBOARDING' AND join_date <= @today` | planned |
-| `NextEmployeeNumber` | create | `SELECT nextval('employee_number_seq')`; the service formats it with the prefix and width of the parameter | planned |
+| `NextEmployeeNumber` | create | One atomic statement: `INSERT INTO employee_number_counters (company_id, last_value) VALUES (@company_id, 1) ON CONFLICT (company_id) DO UPDATE SET last_value = employee_number_counters.last_value + 1 RETURNING last_value` (D03: no read-then-write). The service formats the result as company code + join date `YYYYMMDD` + the value zero-padded to the width. A value above `10^width - 1` rolls the transaction back and answers 422 `EMPLOYEE_NUMBER_EXHAUSTED`, so the counter does not move | planned |
+
+Parameter `employee.number.format` (Settings catalog): a JSON object `{"width": <integer 1..9>}` with seed `{"width": 4}`. It holds no company code, no prefix, and no date, so nothing in it names a company. The `ValueSchema` rejects any other key. The company code comes from the `code` column of the Settings table `companies`. `employees.employee_number` stays `UNIQUE`. The number stores the company code of the create moment, so a later code change does not change it (BR3, AC45).
 
 ## Enums
 

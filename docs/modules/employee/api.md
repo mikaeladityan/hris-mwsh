@@ -15,6 +15,7 @@ A company in a create body that is outside the list answers 404 `NOT_FOUND`.
 
 Empty values: an optional text field that HR clears is `null`; a missing key leaves it unchanged. An optional date is `null`.
 The employee number is never in a request body (BR3); a request that holds it answers 422 (the validator rejects unknown keys).
+The response holds the generated number, for example `MDL202612220042` (company code, join date, 4-digit sequence; BR3). The create and edit bodies hold the optional `personal_email` (BR20); the seed of `employee.required_fields` makes it required for the create (BR9).
 
 ## Endpoints
 
@@ -73,6 +74,7 @@ employee picker for "Atasan" reuses `GET /employees` with `take` ≤ 20; this lo
 | 404 | `NOT_FOUND` | Employee or company outside the scope, or unknown | planned |
 | 409 | `CONFLICT` | Email taken; state changed by another request; final employee edited; same `idempotency_key` with another payload | planned |
 | 409 | `ACCOUNT_MANAGED_BY_EMPLOYEE` | A User menu write on an employee account | planned |
+| 422 | `EMPLOYEE_NUMBER_EXHAUSTED` | The sequence of the company passed the width of `employee.number.format` (BR3, AC44). Nothing is saved. HR widens the width in Settings and retries | planned |
 | 422 | `VALIDATION_ERROR` | Missing required field (names in `details`), unknown key, invalid transition, inactive reason, company mismatch, no Jabatan for the pair | planned |
 
 Idempotency (S11): the create stores `(actor account id, idempotency_key, request hash, employee id)` with a unique key

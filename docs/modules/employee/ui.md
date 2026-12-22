@@ -90,7 +90,7 @@ Floorplan: object page, create mode. Title "Karyawan Baru". Three groups.
 
 ```wireframe
 ‹ Karyawan | Karyawan Baru @primary
-Data Pribadi: Nama Lengkap | Nama Panggilan | Tanggal Lahir | Jenis Kelamin | Telepon | Tanggal Bergabung
+Data Pribadi: Nama Lengkap | Nama Panggilan | Tanggal Lahir | Jenis Kelamin | Telepon | Email Pribadi | Tanggal Bergabung
 Penempatan: Perusahaan | Divisi | Posisi | Lokasi | Tipe Karyawan | Mode Kerja | Atasan
 Akun Login: Email
 Batal @muted | Simpan @primary
@@ -119,7 +119,7 @@ the same `idempotency_key` makes the retry safe (BR8): the API replays the first
 Floorplan: object page, display mode. Header: number, name, status badge, company. Tabs: Ringkasan, Penempatan, Kontrak, Riwayat Status.
 
 ```wireframe
-‹ Daftar Karyawan | EMP-0042 · Budi · Aktif @primary | Ubah Data @muted | Ubah Status @primary
+‹ Daftar Karyawan | MDL202612220042 · Budi · Aktif @primary | Ubah Data @muted | Ubah Status @primary
 Perusahaan | Bergabung | Status Akun
 Ringkasan | Penempatan | Kontrak | Riwayat Status
 Data Pribadi: Nama | Panggilan | Lahir | Jenis Kelamin | Telepon @table
@@ -138,7 +138,7 @@ A final employee shows no Ubah Data and no Ubah Status. A 404 shows the standard
 
 ### Edit data panel
 
-Floorplan: side panel, one group, 5 fields.
+Floorplan: side panel, one group, 6 fields.
 
 ```wireframe
 Ubah Data Karyawan @primary
@@ -149,7 +149,7 @@ Batal @muted | Simpan @primary
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Fields | `full_name`, `preferred_name`, `birth_date`, `gender`, `phone` | `PATCH /api/app/employee/employees/:id` | `employee:manage` | AC33, AC3 |
+| Fields | `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `personal_email` | `PATCH /api/app/employee/employees/:id` | `employee:manage` | AC33, AC3 |
 
 ### Change state dialog
 
@@ -222,8 +222,8 @@ A role that holds several keys sees the union. The HR operator also needs the ke
 
 | Form | Fields (form schema in `packages/shared/src/employee/`) | Server errors mapped | Status |
 |---|---|---|---|
-| create | `company_id`, `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `join_date`, `email`, `division_id`, `position_id`, `location_id`, `employee_type_id`, `work_arrangement_id`, `manager_id`, `idempotency_key` | 409 `CONFLICT` email → `email`; 422 → fields; 403 → form message; 404 company → `company_id` | planned |
-| edit data | `full_name`, `preferred_name`, `birth_date`, `gender`, `phone` | 422 → fields; 409 final state → message | planned |
+| create | `company_id`, `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `personal_email`, `join_date`, `email`, `division_id`, `position_id`, `location_id`, `employee_type_id`, `work_arrangement_id`, `manager_id`, `idempotency_key` | 409 `CONFLICT` email → `email`; 422 → fields; 403 → form message; 404 company → `company_id` | planned |
+| edit data | `full_name`, `preferred_name`, `birth_date`, `gender`, `phone`, `personal_email` | 422 → fields; 409 final state → message | planned |
 | change state | `to_status`, `reason_id`, `note` | 422 → fields; 409 → message and reload | planned |
 | change password | `current_password`, `new_password` | 422 → fields | planned |
 

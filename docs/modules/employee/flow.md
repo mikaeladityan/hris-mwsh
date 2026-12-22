@@ -53,10 +53,12 @@ sequenceDiagram
         API-->>HR: 409 IDEMPOTENCY_KEY_REUSED
     else no row
         API->>DB: check company scope
-        API->>DB: INSERT employee (new row, no contention)
-        API->>DB: 4. RBAC_GRANT lock, assignable Jabatan check (organization BR13)
-        API->>DB: nextval(employee_number_seq)
+        API->>DB: 5. RBAC_GRANT lock, assignable Jabatan check (organization BR13)
+        API->>DB: read company code (companies.code, plain read)
+        API->>DB: 6. counter upsert (employee_number_counters of the company; row lock until COMMIT)
+        API->>DB: format number: code + join date YYYYMMDD + sequence padded to the width (422 EMPLOYEE_NUMBER_EXHAUSTED on overflow, rollback)
         API->>DB: accountadmin.Create (hash default password, flag true; new account, no contention)
+        API->>DB: INSERT employee with the number (new row, no contention; step 3 is this insert)
         API->>DB: INSERT profile, company access row, status history
         API->>DB: placement.CreatePrimary (first assignment)
         API->>DB: INSERT employee_create_requests (key, hash, employee id)
@@ -78,6 +80,9 @@ Every transaction of `employee` and `organization` that takes more than one lock
 | 3 | Employee row (`FOR UPDATE`) | state change, add assignment, add contract, start job, Jabatan job |
 | 4 | Account session lock of the employee account | state change (suspend), Jabatan change |
 | 5 | `RBAC_GRANT` | create, Jabatan change |
+| 6 | Number counter row of the company (`employee_number_counters`, locked by the upsert) | create only |
+
+Step 6 is the last step and only the create transaction takes it. The counter row is held until COMMIT. A second create of the same company waits on it after it took steps 1 and 5 in ascending order. The holder of the counter row needs no lock of steps 1 to 5 any more, so it always finishes and releases the row. No transaction takes a lower step after step 6, so no wait cycle can form. Creates of two companies use two counter rows and do not wait on each other for the number.
 
 The User menu takes only steps 4 and 5 in that same relative order, so it cannot deadlock with these transactions. The create transaction skips step 4 on purpose: the account is new in the same transaction, so it has no session and no other transaction can hold its session lock. The create path takes step 1, then step 5 (`RBAC_GRANT`, before `accountadmin.Create`). The new employee row is also uncontended, so step 3 is the insert itself. Every other transaction keeps the full order, steps 1 to 5 in ascending order, for the steps it needs.
 
