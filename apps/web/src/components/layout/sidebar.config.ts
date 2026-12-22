@@ -77,7 +77,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/system-settings",
         keywords: ["pengaturan", "system"],
         icon: SlidersHorizontal,
-        perm: PERMISSIONS.system.settingsManage,
+        perm: PERMISSIONS.settings.read,
       },
       {
         title: "Log Aktivitas",

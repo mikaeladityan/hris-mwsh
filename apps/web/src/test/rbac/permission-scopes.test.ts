@@ -15,8 +15,13 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("system:account:assign")).id).toBe("system-management");
     });
 
-    test("system settings has its own scope, apart from organization management (BR16)", () => {
-        expect(classifyPermission(permission("system:settings:manage"))).toMatchObject({ id: "system-settings", label: "System — Pengaturan" });
+    test("Settings keys have their own scopes, apart from organization management (BR16, ADR 0035)", () => {
+        for (const key of ["settings:read", "settings:manage", "settings:approve"]) {
+            expect(classifyPermission(permission(key))).toMatchObject({ id: "settings", label: "Pengaturan" });
+        }
+        expect(classifyPermission(permission("master-data:manage"))).toMatchObject({ id: "master-data", module: "masterData" });
+        expect(classifyPermission(permission("company:access:all"))).toMatchObject({ id: "company-access", module: "company" });
+        expect(classifyPermission(permission("master:user:read")).id).toBe("master-user");
         expect(classifyPermission(permission("system:division:manage")).id).toBe("system-management");
     });
 
@@ -44,8 +49,8 @@ describe("permission scope hierarchy", () => {
     });
 
     test("search by scope label keeps every item of that scope", () => {
-        const results = searchPermissionScopes(getPermissionScopes([permission("system:settings:manage"), permission("user:read")]), "pengaturan");
-        expect(results.map((scope) => scope.id)).toEqual(["system-settings"]);
+        const results = searchPermissionScopes(getPermissionScopes([permission("settings:read"), permission("user:read")]), "pengaturan");
+        expect(results.map((scope) => scope.id)).toEqual(["settings"]);
         expect(results[0]?.items).toHaveLength(1);
     });
 

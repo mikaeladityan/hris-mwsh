@@ -200,8 +200,8 @@ RequestRolePermission:
   properties:
     permissions:
       type: array
-      # 12 = the number of keys in packages/contract/permissions.yaml. Raise it when the catalog grows.
-      maxItems: 12
+      # 16 = the number of keys in packages/contract/permissions.yaml. Raise it when the catalog grows.
+      maxItems: 16
       items:
         type: string
         maxLength: 255
@@ -309,6 +309,18 @@ ResponseRbacAccount:
   type: object
   required: [id, email, first_name, last_name, role]
   properties:
+    company_access:
+      type: object
+      description: >-
+        Company access of the account (ADR 0035). `all` is true when the Role holds `company:access:all`.
+        `count` is the size of the stored company list. The field is optional so an older client still parses the list.
+      required: [all, count]
+      properties:
+        all:
+          type: boolean
+        count:
+          type: integer
+          minimum: 0
     id:
       $ref: "./common.yaml#/Guid"
     email:
@@ -342,3 +354,47 @@ ResponseRbacAccountList:
             $ref: "#/ResponseRbacAccount"
         query:
           $ref: "./common.yaml#/QueryEcho"
+
+ResponseRbacAccountCompanies:
+  type: object
+  description: >-
+    The company access list of one account (ADR 0035). `companies` lists every active company, because an
+    account administrator assigns access across companies. `has_all_companies` is true when the Role holds
+    `company:access:all`; the stored list still applies when that key goes away.
+  required: [company_ids, has_all_companies, companies]
+  properties:
+    company_ids:
+      type: array
+      maxItems: 100
+      items:
+        $ref: "./common.yaml#/Guid"
+    has_all_companies:
+      type: boolean
+    companies:
+      type: array
+      items:
+        type: object
+        required: [id, code, legal_name, active]
+        properties:
+          id:
+            $ref: "./common.yaml#/Guid"
+          code:
+            type: string
+          legal_name:
+            type: string
+          active:
+            type: boolean
+
+RequestRbacAccountCompanies:
+  type: object
+  required: [company_ids, idempotency_key]
+  properties:
+    company_ids:
+      type: array
+      minItems: 0
+      maxItems: 100
+      uniqueItems: true
+      items:
+        $ref: "./common.yaml#/Guid"
+    idempotency_key:
+      $ref: "./common.yaml#/Guid"

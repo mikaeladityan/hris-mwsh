@@ -870,6 +870,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/app/rbac/accounts/{id}/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the company access list of an account
+         * @description It returns the stored company ids, whether the Role holds `company:access:all`, and every active company (ADR 0035). An unknown account answers 404.
+         */
+        get: operations["rbacGetAccountCompanies"];
+        /**
+         * Replace the company access list of an account
+         * @description The list is replaced as a whole (0 to 100 ids). An unknown company id answers 422. The change applies on the next request of the account. A replay with the same `idempotency_key` returns the first result; the same key with another body answers 409 `IDEMPOTENCY_KEY_REUSED` (S11).
+         */
+        put: operations["rbacReplaceAccountCompanies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/app/rbac/accounts/{id}/role": {
         parameters: {
             query?: never;
@@ -888,6 +912,590 @@ export interface paths {
          * @description It revokes the refresh tokens of the account. Assigning the own Role, a protected Role, or keys the caller does not hold answers 403. A hidden Division answers 409 `ROLE_DIVISION_HIDDEN`.
          */
         patch: operations["rbacAssignAccountRole"];
+        trace?: never;
+    };
+    "/api/app/settings/parameters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the parameter catalog
+         * @description The catalog is written only by the catalog sync (BR2). No route writes it; a write method answers 405.
+         */
+        get: operations["settingsListParameters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/parameters/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a catalog entry
+         * @description It returns the `value_schema`, the limits, and `earliest_effective_from` (BR9).
+         */
+        get: operations["settingsGetParameter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/parameters/{key}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the versions of a parameter
+         * @description Versions at a scope that is not bound to one company are readable by every holder of `settings:read`. Company-bound versions outside the access list are left out. Order: `effective_from DESC, id`.
+         */
+        get: operations["settingsListParameterVersions"];
+        put?: never;
+        /**
+         * Create a version of a parameter
+         * @description An entry that is not sensitive answers 201 with the version. A sensitive entry answers 202 with a pending change (BR14). A scope not bound to one company needs `company:access:all` (BR27). A start date that has begun answers 422 (BR9). During act-as, a sensitive write answers 403 `ACT_AS_BLOCKED` (BR37).
+         */
+        post: operations["settingsCreateParameterVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/parameters/{key}/versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct a future version
+         * @description Only a version whose start date has not begun changes (BR11, BR12); another answers 409. The scope fields must equal the stored scope. A sensitive entry answers 202 with a pending change.
+         */
+        put: operations["settingsUpdateParameterVersion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/parameters/{key}/versions/{versionId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a future version
+         * @description The previous version gets its earlier end date back (BR12). A version that has begun answers 409. A sensitive entry answers 202 with a pending change.
+         */
+        post: operations["settingsCancelParameterVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/parameters/{key}/impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview the impact of a version
+         * @description It lists the versions that the change ends or replaces and, for a division or position scope, the number of accounts in that scope (BR33). `version_id` names the version that a correct changes.
+         */
+        get: operations["settingsGetParameterImpact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the change history
+         * @description No route changes or deletes a history row (BR20). The order is `created_at DESC, id`.
+         */
+        get: operations["settingsListHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List pending and decided changes
+         * @description `status` is `pending` or `decided` (approved, rejected, expired). `assigned_to_me` needs `settings:approve` and `made_by_me` needs `settings:manage`; the service refuses a filter without its key with 403. Order: `submitted_at DESC, id`.
+         */
+        get: operations["settingsListChanges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/changes/{changeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a pending change
+         * @description It returns the steps, the impact snapshot of the submit, and `can_decide`.
+         */
+        get: operations["settingsGetChange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/changes/{changeId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the current step of a change
+         * @description The checker enters the password again (BR16): a wrong password answers 401 `UNAUTHORIZED` and the session stays. The maker answers 403 (BR15). A second decision answers 409 (BR17). A change whose start date began answers 409 `CHANGE_EXPIRED` and becomes expired (BR18). The route has its own rate limiter (429).
+         */
+        post: operations["settingsApproveChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/changes/{changeId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a change
+         * @description The maker answers 403 (BR15). A second decision answers 409 (BR17). The `note` is optional.
+         */
+        post: operations["settingsRejectChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the workflow processes */
+        get: operations["settingsListWorkflows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/workflows/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a workflow process
+         * @description It returns the permission keys and conditions that the process allows, and `earliest_effective_from`.
+         */
+        get: operations["settingsGetWorkflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/workflows/{key}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the versions of a workflow
+         * @description It lists the all-companies versions and the versions of the companies in the access list.
+         */
+        get: operations["settingsListWorkflowVersions"];
+        put?: never;
+        /**
+         * Submit a workflow version
+         * @description The result is always a pending change (Q28, BR22). `company_id` null means all companies and needs `company:access:all`. During act-as it answers 403 `ACT_AS_BLOCKED`.
+         */
+        post: operations["settingsCreateWorkflowVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/workflows/{key}/versions/{versionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read one workflow version with its steps */
+        get: operations["settingsGetWorkflowVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the templates */
+        get: operations["settingsListTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/templates/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a template
+         * @description It returns the placeholders that the kind allows (BR24).
+         */
+        get: operations["settingsGetTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/templates/{key}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the versions of a template */
+        get: operations["settingsListTemplateVersions"];
+        put?: never;
+        /**
+         * Submit a template version
+         * @description The result is always a pending change (Q28). An unknown placeholder answers 422 (BR24). During act-as it answers 403 `ACT_AS_BLOCKED`.
+         */
+        post: operations["settingsCreateTemplateVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the companies in scope
+         * @description Order by `code`. A company outside the access list is left out (ADR 0035).
+         */
+        get: operations["settingsListCompanies"];
+        put?: never;
+        /**
+         * Create a company
+         * @description The key `master-data:manage` opens the route; the service also needs `company:access:all` (BR27) and answers 403 without it. A duplicate code answers 409.
+         */
+        post: operations["settingsCreateCompany"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/companies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an unused company
+         * @description The service also needs `company:access:all`. A company that a version, a location, or an access list uses answers 409 (BR31); deactivate it instead.
+         */
+        delete: operations["settingsDeleteCompany"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a company
+         * @description Only `legal_name` and `active` change. The `code` never changes.
+         */
+        patch: operations["settingsUpdateCompany"];
+        trace?: never;
+    };
+    "/api/app/settings/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the locations in scope
+         * @description Order by `code`. A location of a company outside the access list is left out.
+         */
+        get: operations["settingsListLocations"];
+        put?: never;
+        /**
+         * Create a location
+         * @description A company outside the access list answers 404. A duplicate code in the company answers 409. A missing or unknown time zone answers 422 (BR29).
+         */
+        post: operations["settingsCreateLocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/locations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an unused location
+         * @description A location that a version uses answers 409 (BR31); deactivate it instead.
+         */
+        delete: operations["settingsDeleteLocation"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit a location
+         * @description Only `name`, `location_type_id`, `time_zone`, and `active` change. The `code` never changes.
+         */
+        patch: operations["settingsUpdateLocation"];
+        trace?: never;
+    };
+    "/api/app/settings/reference-lists/{kind}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the items of a reference list
+         * @description Order by `code`. An unknown `kind` answers 404.
+         */
+        get: operations["settingsListReferenceItems"];
+        put?: never;
+        /**
+         * Create an item of a reference list
+         * @description A duplicate code in the list kind answers 409 (BR30).
+         */
+        post: operations["settingsCreateReferenceItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/reference-lists/{kind}/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an unused item of a reference list
+         * @description An item that a location or a version uses answers 409 (BR31); deactivate it instead.
+         */
+        delete: operations["settingsDeleteReferenceItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit an item of a reference list
+         * @description Only `name`, `sort_order`, and `active` change. The `code` never changes.
+         */
+        patch: operations["settingsUpdateReferenceItem"];
+        trace?: never;
+    };
+    "/api/app/settings/scope-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the targets of one scope level
+         * @description Companies and locations in the access list; divisions that are not deleted; positions; employee types. The `global` level has no target, and `employee` is not listed yet; both answer 422.
+         */
+        get: operations["settingsListScopeTargets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/lookups/companies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the active companies in scope
+         * @description It needs an active session and no permission key (ADR 0036 decision 8; the S01 exception for this path prefix). It returns `id`, `code`, `name`, and `active` of active companies only (BR32).
+         */
+        get: operations["settingsLookupCompanies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/lookups/locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the active locations in scope
+         * @description It needs an active session and no permission key (ADR 0036 decision 8). `company_id` narrows the list.
+         */
+        get: operations["settingsLookupLocations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/app/settings/lookups/reference-lists/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the active items of a reference list
+         * @description It needs an active session and no permission key (ADR 0036 decision 8). An unknown `kind` answers 404.
+         */
+        get: operations["settingsLookupReferenceItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1382,6 +1990,11 @@ export interface components {
             retired?: boolean;
         };
         ResponseRbacAccount: {
+            /** @description Company access of the account (ADR 0035). `all` is true when the Role holds `company:access:all`. `count` is the size of the stored company list. The field is optional so an older client still parses the list. */
+            company_access?: {
+                all: boolean;
+                count: number;
+            };
             id: components["schemas"]["Guid"];
             email: string;
             first_name: string;
@@ -1397,8 +2010,437 @@ export interface components {
             items: components["schemas"]["ResponseRbacAccount"][];
             query: components["schemas"]["QueryEcho"];
         };
+        /** @description The company access list of one account (ADR 0035). `companies` lists every active company, because an account administrator assigns access across companies. `has_all_companies` is true when the Role holds `company:access:all`; the stored list still applies when that key goes away. */
+        ResponseRbacAccountCompanies: {
+            company_ids: components["schemas"]["Guid"][];
+            has_all_companies: boolean;
+            companies: {
+                id: components["schemas"]["Guid"];
+                code: string;
+                legal_name: string;
+                active: boolean;
+            }[];
+        };
+        RequestRbacAccountCompanies: {
+            company_ids: components["schemas"]["Guid"][];
+            idempotency_key: components["schemas"]["Guid"];
+        };
         RequestRbacAccountRole: {
             role_id: components["schemas"]["Guid"];
+        };
+        /** @enum {string} */
+        SettingsValueType: "integer" | "decimal" | "boolean" | "text" | "enum" | "object";
+        /** @description The limits of the catalog entry (`minimum`, `maximum`, `allowed_values`), as the schema defines them. */
+        SettingsLimits: {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        SettingsScopeLevel: "global" | "company" | "location" | "division" | "position" | "employee_type" | "employee";
+        ResponseSettingsParameter: {
+            key: string;
+            name: string;
+            description: string | null;
+            owner_module: string;
+            value_type: components["schemas"]["SettingsValueType"];
+            unit: string | null;
+            limits: components["schemas"]["SettingsLimits"];
+            sensitive: boolean;
+            scope_levels: components["schemas"]["SettingsScopeLevel"][];
+        };
+        ResponseSettingsParameterList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsParameter"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /**
+         * Format: date
+         * @description A calendar date, `YYYY-MM-DD`.
+         */
+        SettingsDate: string;
+        ResponseSettingsParameterDetail: components["schemas"]["ResponseSettingsParameter"] & {
+            /** @description A JSON Schema document (BR3). */
+            value_schema: {
+                [key: string]: unknown;
+            };
+            earliest_effective_from: components["schemas"]["SettingsDate"];
+        };
+        /**
+         * @description Derived from `cancelled_at` and the dates; it is not stored.
+         * @enum {string}
+         */
+        SettingsVersionStatus: "scheduled" | "effective" | "ended" | "cancelled";
+        /** @description The scope of a version or a change. `id` is null for the `global` level. `company_name` names the company of a `company` or `location` scope. */
+        SettingsScope: {
+            level: components["schemas"]["SettingsScopeLevel"];
+            id: components["schemas"]["Guid"] | null;
+            name: string;
+            company_name: string | null;
+        };
+        /** @description A value that follows the `value_schema` of its catalog entry. Any JSON type. */
+        SettingsValue: unknown;
+        SettingsActorRef: {
+            id: components["schemas"]["Guid"];
+            name: string;
+        };
+        ResponseSettingsVersion: {
+            id: components["schemas"]["Guid"];
+            parameter_key: string;
+            scope: components["schemas"]["SettingsScope"];
+            value: components["schemas"]["SettingsValue"];
+            effective_from: components["schemas"]["SettingsDate"];
+            effective_to: components["schemas"]["SettingsDate"] | null;
+            status: components["schemas"]["SettingsVersionStatus"];
+            created_by: components["schemas"]["SettingsActorRef"] | null;
+            pending_change_id: components["schemas"]["Guid"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        ResponseSettingsVersionList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsVersion"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description The reason of a change (BR19). It is required. */
+        SettingsReason: string;
+        RequestSettingsVersion: {
+            scope_level: components["schemas"]["SettingsScopeLevel"];
+            scope_id: components["schemas"]["Guid"] | null;
+            value: components["schemas"]["SettingsValue"];
+            effective_from: components["schemas"]["SettingsDate"];
+            reason: components["schemas"]["SettingsReason"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @enum {string} */
+        SettingsTargetType: "parameter" | "workflow" | "template";
+        /** @enum {string} */
+        SettingsChangeAction: "create" | "correct" | "cancel";
+        /** @enum {string} */
+        SettingsChangeStatus: "pending" | "approved" | "rejected" | "expired";
+        ResponseSettingsChange: {
+            id: components["schemas"]["Guid"];
+            target_type: components["schemas"]["SettingsTargetType"];
+            target_key: string;
+            target_name: string;
+            action: components["schemas"]["SettingsChangeAction"];
+            status: components["schemas"]["SettingsChangeStatus"];
+            scope: components["schemas"]["SettingsScope"];
+            effective_from: components["schemas"]["SettingsDate"];
+            maker: components["schemas"]["SettingsActorRef"];
+            /** Format: date-time */
+            submitted_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+            current_step: number;
+            step_count: number;
+            /** Format: date-time */
+            step_due_at: string | null;
+        };
+        RequestSettingsVersionCancel: {
+            reason: components["schemas"]["SettingsReason"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        /** @description The impact preview (BR33). `account_count` is null for a scope level whose count needs the Employee record module. */
+        ResponseSettingsImpact: {
+            account_count: number | null;
+            affected_versions: {
+                version_id: components["schemas"]["Guid"];
+                effective_from: components["schemas"]["SettingsDate"];
+                effective_to: components["schemas"]["SettingsDate"] | null;
+                value: components["schemas"]["SettingsValue"];
+                /** @enum {string} */
+                change: "ended" | "replaced";
+            }[];
+        };
+        /** @description A snapshot of the actor at the time of the change. */
+        SettingsHistoryActor: {
+            id: string;
+            name: string;
+            email: string;
+        };
+        ResponseSettingsHistory: {
+            id: components["schemas"]["Guid"];
+            change_id: components["schemas"]["Guid"] | null;
+            target_type: components["schemas"]["SettingsTargetType"];
+            target_key: string;
+            version_id: components["schemas"]["Guid"] | null;
+            action: components["schemas"]["SettingsChangeAction"];
+            scope: components["schemas"]["SettingsScope"];
+            old_value: unknown;
+            new_value: unknown;
+            effective_from: components["schemas"]["SettingsDate"] | null;
+            effective_to: components["schemas"]["SettingsDate"] | null;
+            reason: string;
+            maker: components["schemas"]["SettingsHistoryActor"];
+            checker: components["schemas"]["SettingsHistoryActor"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        ResponseSettingsHistoryList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsHistory"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        ResponseSettingsChangeList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsChange"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @enum {string} */
+        SettingsStepStatus: "waiting" | "approved" | "rejected" | "skipped";
+        ResponseSettingsChangeStep: {
+            order: number;
+            approver_permission: string;
+            escalation_permission: string;
+            condition: string | null;
+            time_limit_hours: number;
+            status: components["schemas"]["SettingsStepStatus"];
+            decided_by: components["schemas"]["SettingsActorRef"] | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            /** Format: date-time */
+            due_at: string | null;
+            note: string | null;
+        };
+        ResponseSettingsChangeDetail: components["schemas"]["ResponseSettingsChange"] & {
+            reason: string;
+            /** @description The value, steps, or text before the change; null when none. */
+            old_value: unknown;
+            /** @description The proposed value, steps, or text. */
+            new_value: unknown;
+            impact: components["schemas"]["ResponseSettingsImpact"];
+            steps: components["schemas"]["ResponseSettingsChangeStep"][];
+            /** @description True when the caller may decide the current step. The API stays the authority. */
+            can_decide: boolean;
+        };
+        SettingsNote: string;
+        RequestSettingsChangeApprove: {
+            password: string;
+            note?: components["schemas"]["SettingsNote"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        RequestSettingsChangeReject: {
+            note?: components["schemas"]["SettingsNote"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        ResponseSettingsWorkflow: {
+            key: string;
+            name: string;
+            current_version: {
+                id: components["schemas"]["Guid"];
+                effective_from: components["schemas"]["SettingsDate"];
+                step_count: number;
+            } | null;
+            has_pending_change: boolean;
+        };
+        ResponseSettingsWorkflowList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsWorkflow"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        ResponseSettingsWorkflowDetail: components["schemas"]["ResponseSettingsWorkflow"] & {
+            approver_permissions: string[];
+            conditions: string[];
+            earliest_effective_from: components["schemas"]["SettingsDate"];
+        };
+        SettingsCompanyRef: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            name: string;
+        };
+        /** @description `company` is null for a version that applies to all companies. */
+        ResponseSettingsWorkflowVersion: {
+            id: components["schemas"]["Guid"];
+            process_key: string;
+            company: components["schemas"]["SettingsCompanyRef"] | null;
+            effective_from: components["schemas"]["SettingsDate"];
+            effective_to: components["schemas"]["SettingsDate"] | null;
+            status: components["schemas"]["SettingsVersionStatus"];
+            created_by: components["schemas"]["SettingsActorRef"] | null;
+            pending_change_id: components["schemas"]["Guid"] | null;
+        };
+        ResponseSettingsWorkflowVersionList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsWorkflowVersion"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        RequestSettingsWorkflowStep: {
+            approver_permission: string;
+            condition: string | null;
+            time_limit_hours: number;
+            escalation_permission: string;
+        };
+        /** @description The order of `steps` is the step order, from 1. `company_id` null means all companies (it needs `company:access:all`). */
+        RequestSettingsWorkflowVersion: {
+            company_id: components["schemas"]["Guid"] | null;
+            effective_from: components["schemas"]["SettingsDate"];
+            reason: components["schemas"]["SettingsReason"];
+            steps: components["schemas"]["RequestSettingsWorkflowStep"][];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        ResponseSettingsWorkflowStep: {
+            order: number;
+            approver_permission: string;
+            condition: string | null;
+            time_limit_hours: number;
+            escalation_permission: string;
+        };
+        ResponseSettingsWorkflowVersionDetail: components["schemas"]["ResponseSettingsWorkflowVersion"] & {
+            steps: components["schemas"]["ResponseSettingsWorkflowStep"][];
+        };
+        /** @enum {string} */
+        TemplateKind: "notification";
+        ResponseSettingsTemplate: {
+            key: string;
+            name: string;
+            kind: components["schemas"]["TemplateKind"];
+            current_version: {
+                id: components["schemas"]["Guid"];
+                effective_from: components["schemas"]["SettingsDate"];
+            } | null;
+            has_pending_change: boolean;
+        };
+        ResponseSettingsTemplateList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsTemplate"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        ResponseSettingsTemplateDetail: components["schemas"]["ResponseSettingsTemplate"] & {
+            allowed_placeholders: string[];
+            earliest_effective_from: components["schemas"]["SettingsDate"];
+        };
+        /** @description The title and the body are plain text. A client never renders them as HTML (AB10). */
+        ResponseSettingsTemplateVersion: {
+            id: components["schemas"]["Guid"];
+            template_key: string;
+            title: string;
+            body: string;
+            effective_from: components["schemas"]["SettingsDate"];
+            effective_to: components["schemas"]["SettingsDate"] | null;
+            status: components["schemas"]["SettingsVersionStatus"];
+            created_by: components["schemas"]["SettingsActorRef"] | null;
+            pending_change_id: components["schemas"]["Guid"] | null;
+        };
+        ResponseSettingsTemplateVersionList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsTemplateVersion"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        RequestSettingsTemplateVersion: {
+            title: string;
+            body: string;
+            effective_from: components["schemas"]["SettingsDate"];
+            reason: components["schemas"]["SettingsReason"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        ResponseSettingsCompany: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            legal_name: string;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            updated_by: string | null;
+        };
+        ResponseSettingsCompanyList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsCompany"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description Upper case letters, digits, `_` and `-`, 1 to 20 characters. It cannot change after create. */
+        SettingsCode: string;
+        RequestSettingsCompanyCreate: {
+            code: components["schemas"]["SettingsCode"];
+            legal_name: string;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        RequestSettingsCompanyUpdate: {
+            legal_name?: string;
+            active?: boolean;
+        };
+        SettingsListItemRef: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            name: string;
+        };
+        ResponseSettingsLocation: {
+            id: components["schemas"]["Guid"];
+            company: components["schemas"]["SettingsCompanyRef"];
+            code: string;
+            name: string;
+            location_type: components["schemas"]["SettingsListItemRef"];
+            /** @description An IANA time zone name. */
+            time_zone: string;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            updated_by: string | null;
+        };
+        ResponseSettingsLocationList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsLocation"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description An IANA time zone name, such as `Asia/Jakarta`. */
+        SettingsTimeZone: string;
+        RequestSettingsLocationCreate: {
+            company_id: components["schemas"]["Guid"];
+            code: components["schemas"]["SettingsCode"];
+            name: string;
+            location_type_id: components["schemas"]["Guid"];
+            time_zone: components["schemas"]["SettingsTimeZone"];
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        RequestSettingsLocationUpdate: {
+            name?: string;
+            location_type_id?: components["schemas"]["Guid"];
+            time_zone?: components["schemas"]["SettingsTimeZone"];
+            active?: boolean;
+        };
+        ResponseSettingsReferenceItem: {
+            id: components["schemas"]["Guid"];
+            kind: string;
+            code: string;
+            name: string;
+            sort_order: number;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            updated_by: string | null;
+        };
+        ResponseSettingsReferenceItemList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsReferenceItem"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        RequestSettingsReferenceItemCreate: {
+            code: components["schemas"]["SettingsCode"];
+            name: string;
+            sort_order: number;
+            idempotency_key: components["schemas"]["Guid"];
+        };
+        RequestSettingsReferenceItemUpdate: {
+            name?: string;
+            sort_order?: number;
+            active?: boolean;
+        };
+        ResponseSettingsScopeTarget: {
+            id: components["schemas"]["Guid"];
+            name: string;
+            company_name: string | null;
+        };
+        ResponseSettingsScopeTargetList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsScopeTarget"][];
+            query: components["schemas"]["QueryEcho"];
+        };
+        /** @description Only these four fields leave the lookup routes (ADR 0036 decision 8). */
+        ResponseSettingsLookupItem: {
+            id: components["schemas"]["Guid"];
+            code: string;
+            name: string;
+            active: boolean;
+        };
+        ResponseSettingsLookupList: components["schemas"]["PagedMeta"] & {
+            items: components["schemas"]["ResponseSettingsLookupItem"][];
+            query: components["schemas"]["QueryEcho"];
         };
     };
     responses: {
@@ -3553,6 +4595,77 @@ export interface operations {
             504: components["responses"]["GatewayTimeout"];
         };
     };
+    rbacGetAccountCompanies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company access of the account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacAccountCompanies"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    rbacReplaceAccountCompanies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestRbacAccountCompanies"];
+            };
+        };
+        responses: {
+            /** @description The stored company access of the account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseRbacAccountCompanies"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
     rbacAssignAccountRole: {
         parameters: {
             query?: never;
@@ -3586,6 +4699,1342 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListParameters: {
+        parameters: {
+            query?: {
+                search?: string;
+                owner_module?: string;
+                sensitive?: boolean;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of catalog entries, ordered by `key`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsParameterList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsGetParameter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalog entry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsParameterDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListParameterVersions: {
+        parameters: {
+            query?: {
+                scope_level?: components["schemas"]["SettingsScopeLevel"];
+                scope_id?: components["schemas"]["Guid"];
+                status?: components["schemas"]["SettingsVersionStatus"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsVersionList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsCreateParameterVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsVersion"];
+            };
+        };
+        responses: {
+            /** @description The new version (the entry is not sensitive). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsVersion"];
+                    };
+                };
+            };
+            /** @description A pending change (the entry is sensitive). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsUpdateParameterVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                versionId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsVersion"];
+            };
+        };
+        responses: {
+            /** @description The corrected version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsVersion"];
+                    };
+                };
+            };
+            /** @description A pending change (the entry is sensitive). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsCancelParameterVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                versionId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsVersionCancel"];
+            };
+        };
+        responses: {
+            /** @description The cancelled version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsVersion"];
+                    };
+                };
+            };
+            /** @description A pending change (the entry is sensitive). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsGetParameterImpact: {
+        parameters: {
+            query: {
+                scope_level: components["schemas"]["SettingsScopeLevel"];
+                scope_id?: components["schemas"]["Guid"];
+                effective_from: components["schemas"]["SettingsDate"];
+                version_id?: components["schemas"]["Guid"];
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The impact preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsImpact"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListHistory: {
+        parameters: {
+            query?: {
+                target_type?: components["schemas"]["SettingsTargetType"];
+                target_key?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of history rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsHistoryList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListChanges: {
+        parameters: {
+            query?: {
+                status?: "pending" | "decided";
+                assigned_to_me?: boolean;
+                made_by_me?: boolean;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChangeList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsGetChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChangeDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsApproveChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsChangeApprove"];
+            };
+        };
+        responses: {
+            /** @description The change after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChangeDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsRejectChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                changeId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsChangeReject"];
+            };
+        };
+        responses: {
+            /** @description The change after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChangeDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListWorkflows: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of workflow processes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsWorkflowList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsGetWorkflow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The process. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsWorkflowDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListWorkflowVersions: {
+        parameters: {
+            query?: {
+                company_id?: components["schemas"]["Guid"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of workflow versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsWorkflowVersionList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsCreateWorkflowVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsWorkflowVersion"];
+            };
+        };
+        responses: {
+            /** @description The pending change. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsGetWorkflowVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                versionId: components["schemas"]["Guid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsWorkflowVersionDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListTemplates: {
+        parameters: {
+            query?: {
+                search?: string;
+                kind?: components["schemas"]["TemplateKind"];
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of templates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsTemplateList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsGetTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsTemplateDetail"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListTemplateVersions: {
+        parameters: {
+            query?: {
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of template versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsTemplateVersionList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsCreateTemplateVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsTemplateVersion"];
+            };
+        };
+        responses: {
+            /** @description The pending change. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsChange"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListCompanies: {
+        parameters: {
+            query?: {
+                search?: string;
+                active?: boolean;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of companies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsCompanyList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsCreateCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsCompanyCreate"];
+            };
+        };
+        responses: {
+            /** @description The new company. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsCompany"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsDeleteCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The company is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsUpdateCompany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsCompanyUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated company. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsCompany"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListLocations: {
+        parameters: {
+            query?: {
+                search?: string;
+                company_id?: components["schemas"]["Guid"];
+                active?: boolean;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of locations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsLocationList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsCreateLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsLocationCreate"];
+            };
+        };
+        responses: {
+            /** @description The new location. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsLocation"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsDeleteLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The location is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsUpdateLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsLocationUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated location. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsLocation"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListReferenceItems: {
+        parameters: {
+            query?: {
+                search?: string;
+                active?: boolean;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsReferenceItemList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsCreateReferenceItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsReferenceItemCreate"];
+            };
+        };
+        responses: {
+            /** @description The new item. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsReferenceItem"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsDeleteReferenceItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsUpdateReferenceItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: string;
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestSettingsReferenceItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsReferenceItem"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsListScopeTargets: {
+        parameters: {
+            query: {
+                level: components["schemas"]["SettingsScopeLevel"];
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of targets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsScopeTargetList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsLookupCompanies: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of active companies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsLookupList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsLookupLocations: {
+        parameters: {
+            query?: {
+                company_id?: components["schemas"]["Guid"];
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of active locations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsLookupList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            504: components["responses"]["GatewayTimeout"];
+        };
+    };
+    settingsLookupReferenceItems: {
+        parameters: {
+            query?: {
+                search?: string;
+                page?: number;
+                take?: number;
+            };
+            header?: never;
+            path: {
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of active items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessEnvelope"] & {
+                        data: components["schemas"]["ResponseSettingsLookupList"];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];

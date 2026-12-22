@@ -6,7 +6,11 @@ package rbac
 
 // Permission keys.
 const (
-	SystemSettingsManage = "system:settings:manage"
+	SettingsRead         = "settings:read"
+	SettingsManage       = "settings:manage"
+	SettingsApprove      = "settings:approve"
+	MasterDataManage     = "master-data:manage"
+	CompanyAccessAll     = "company:access:all"
 	SystemDivisionManage = "system:division:manage"
 	SystemPositionManage = "system:position:manage"
 	SystemRoleManage     = "system:role:manage"
@@ -22,7 +26,11 @@ const (
 
 // Keys lists every permission key in catalog order.
 var Keys = []string{
-	SystemSettingsManage,
+	SettingsRead,
+	SettingsManage,
+	SettingsApprove,
+	MasterDataManage,
+	CompanyAccessAll,
 	SystemDivisionManage,
 	SystemPositionManage,
 	SystemRoleManage,
@@ -48,7 +56,11 @@ type Entry struct {
 
 // Catalog lists every permission with its group, label, level, and prerequisites, in catalog order.
 var Catalog = []Entry{
-	{SystemSettingsManage, "system", "Kelola pengaturan sistem", "full", nil},
+	{SettingsRead, "settings", "Lihat parameter, workflow, template, dan riwayat perubahan pengaturan", "view", nil},
+	{SettingsManage, "settings", "Ajukan, koreksi, dan batalkan versi nilai, workflow, dan template pengaturan", "manage", []string{SettingsRead}},
+	{SettingsApprove, "settings", "Setujui atau tolak perubahan pengaturan", "full", []string{SettingsRead}},
+	{MasterDataManage, "masterData", "Kelola data master: perusahaan, lokasi, dan daftar referensi", "full", nil},
+	{CompanyAccessAll, "company", "Akses semua perusahaan", "full", nil},
 	{SystemDivisionManage, "system", "Kelola divisi", "full", nil},
 	{SystemPositionManage, "system", "Kelola posisi & urutan rank", "full", nil},
 	{SystemRoleManage, "system", "Kelola jabatan & hak akses", "full", nil},

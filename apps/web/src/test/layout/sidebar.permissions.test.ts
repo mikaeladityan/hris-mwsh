@@ -55,7 +55,7 @@ describe("SIDEBAR_GROUPS permission gating", () => {
         ["Manajemen User", [PERMISSIONS.user.read]],
         ["Struktur Organisasi", [PERMISSIONS.system.roleManage]],
         ["Struktur Organisasi", [PERMISSIONS.system.divisionManage]],
-        ["Pengaturan System", [PERMISSIONS.system.settingsManage]],
+        ["Pengaturan System", [PERMISSIONS.settings.read]],
         ["Log Aktivitas", [PERMISSIONS.activityLog.read]],
     ])("shows %s for its read key", (title, perms) => {
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms)));

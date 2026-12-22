@@ -18,8 +18,16 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "activity-log", module: "activityLog", family: "management", label: "Activity Log", breadcrumb: ["Activity Log", "Management"], prefixes: ["activity_log:"] },
     { id: "user", module: "user", family: "management", label: "User", breadcrumb: ["User", "Management"], prefixes: ["user:"] },
     {
-        id: "system-settings", module: "system", label: "System — Pengaturan", breadcrumb: ["System", "Pengaturan"], exact: ["system:settings:manage"],
-        description: "Mengubah pengaturan yang berlaku untuk seluruh sistem.",
+        id: "settings", module: "settings", label: "Pengaturan", breadcrumb: ["Pengaturan", "Parameter"], prefixes: ["settings:"],
+        description: "Melihat, mengajukan, dan menyetujui perubahan parameter, workflow, dan template.",
+    },
+    {
+        id: "master-data", module: "masterData", label: "Pengaturan — Data Master", breadcrumb: ["Pengaturan", "Data Master"], prefixes: ["master-data:"],
+        description: "Mengelola perusahaan, lokasi, dan daftar referensi.",
+    },
+    {
+        id: "company-access", module: "company", label: "Pengaturan — Akses Perusahaan", breadcrumb: ["Pengaturan", "Akses Perusahaan"], exact: ["company:access:all"],
+        description: "Mengakses data semua perusahaan, termasuk perusahaan yang ditambahkan kemudian.",
     },
     { id: "system-management", module: "system", family: "management", label: "System — Management", breadcrumb: ["System", "Management"], prefixes: ["system:"] },
 ];

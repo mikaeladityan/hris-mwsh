@@ -141,6 +141,314 @@ func (ns NullSTATUS) Value() (driver.Value, error) {
 	return string(ns.STATUS), nil
 }
 
+type SettingsChangeAction string
+
+const (
+	SettingsChangeActionCreate  SettingsChangeAction = "create"
+	SettingsChangeActionCorrect SettingsChangeAction = "correct"
+	SettingsChangeActionCancel  SettingsChangeAction = "cancel"
+)
+
+func (e *SettingsChangeAction) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SettingsChangeAction(s)
+	case string:
+		*e = SettingsChangeAction(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SettingsChangeAction: %T", src)
+	}
+	return nil
+}
+
+type NullSettingsChangeAction struct {
+	SettingsChangeAction SettingsChangeAction
+	Valid                bool // Valid is true if SettingsChangeAction is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSettingsChangeAction) Scan(value interface{}) error {
+	if value == nil {
+		ns.SettingsChangeAction, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SettingsChangeAction.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSettingsChangeAction) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SettingsChangeAction), nil
+}
+
+type SettingsChangeStatus string
+
+const (
+	SettingsChangeStatusPending  SettingsChangeStatus = "pending"
+	SettingsChangeStatusApproved SettingsChangeStatus = "approved"
+	SettingsChangeStatusRejected SettingsChangeStatus = "rejected"
+	SettingsChangeStatusExpired  SettingsChangeStatus = "expired"
+)
+
+func (e *SettingsChangeStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SettingsChangeStatus(s)
+	case string:
+		*e = SettingsChangeStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SettingsChangeStatus: %T", src)
+	}
+	return nil
+}
+
+type NullSettingsChangeStatus struct {
+	SettingsChangeStatus SettingsChangeStatus
+	Valid                bool // Valid is true if SettingsChangeStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSettingsChangeStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.SettingsChangeStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SettingsChangeStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSettingsChangeStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SettingsChangeStatus), nil
+}
+
+type SettingsScopeLevel string
+
+const (
+	SettingsScopeLevelGlobal       SettingsScopeLevel = "global"
+	SettingsScopeLevelCompany      SettingsScopeLevel = "company"
+	SettingsScopeLevelLocation     SettingsScopeLevel = "location"
+	SettingsScopeLevelDivision     SettingsScopeLevel = "division"
+	SettingsScopeLevelPosition     SettingsScopeLevel = "position"
+	SettingsScopeLevelEmployeeType SettingsScopeLevel = "employee_type"
+	SettingsScopeLevelEmployee     SettingsScopeLevel = "employee"
+)
+
+func (e *SettingsScopeLevel) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SettingsScopeLevel(s)
+	case string:
+		*e = SettingsScopeLevel(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SettingsScopeLevel: %T", src)
+	}
+	return nil
+}
+
+type NullSettingsScopeLevel struct {
+	SettingsScopeLevel SettingsScopeLevel
+	Valid              bool // Valid is true if SettingsScopeLevel is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSettingsScopeLevel) Scan(value interface{}) error {
+	if value == nil {
+		ns.SettingsScopeLevel, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SettingsScopeLevel.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSettingsScopeLevel) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SettingsScopeLevel), nil
+}
+
+type SettingsStepStatus string
+
+const (
+	SettingsStepStatusWaiting  SettingsStepStatus = "waiting"
+	SettingsStepStatusApproved SettingsStepStatus = "approved"
+	SettingsStepStatusRejected SettingsStepStatus = "rejected"
+	SettingsStepStatusSkipped  SettingsStepStatus = "skipped"
+)
+
+func (e *SettingsStepStatus) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SettingsStepStatus(s)
+	case string:
+		*e = SettingsStepStatus(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SettingsStepStatus: %T", src)
+	}
+	return nil
+}
+
+type NullSettingsStepStatus struct {
+	SettingsStepStatus SettingsStepStatus
+	Valid              bool // Valid is true if SettingsStepStatus is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSettingsStepStatus) Scan(value interface{}) error {
+	if value == nil {
+		ns.SettingsStepStatus, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SettingsStepStatus.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSettingsStepStatus) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SettingsStepStatus), nil
+}
+
+type SettingsTargetType string
+
+const (
+	SettingsTargetTypeParameter SettingsTargetType = "parameter"
+	SettingsTargetTypeWorkflow  SettingsTargetType = "workflow"
+	SettingsTargetTypeTemplate  SettingsTargetType = "template"
+)
+
+func (e *SettingsTargetType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SettingsTargetType(s)
+	case string:
+		*e = SettingsTargetType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SettingsTargetType: %T", src)
+	}
+	return nil
+}
+
+type NullSettingsTargetType struct {
+	SettingsTargetType SettingsTargetType
+	Valid              bool // Valid is true if SettingsTargetType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSettingsTargetType) Scan(value interface{}) error {
+	if value == nil {
+		ns.SettingsTargetType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SettingsTargetType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSettingsTargetType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SettingsTargetType), nil
+}
+
+type SettingsValueType string
+
+const (
+	SettingsValueTypeInteger SettingsValueType = "integer"
+	SettingsValueTypeDecimal SettingsValueType = "decimal"
+	SettingsValueTypeBoolean SettingsValueType = "boolean"
+	SettingsValueTypeText    SettingsValueType = "text"
+	SettingsValueTypeEnum    SettingsValueType = "enum"
+	SettingsValueTypeObject  SettingsValueType = "object"
+)
+
+func (e *SettingsValueType) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = SettingsValueType(s)
+	case string:
+		*e = SettingsValueType(s)
+	default:
+		return fmt.Errorf("unsupported scan type for SettingsValueType: %T", src)
+	}
+	return nil
+}
+
+type NullSettingsValueType struct {
+	SettingsValueType SettingsValueType
+	Valid             bool // Valid is true if SettingsValueType is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullSettingsValueType) Scan(value interface{}) error {
+	if value == nil {
+		ns.SettingsValueType, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.SettingsValueType.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullSettingsValueType) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.SettingsValueType), nil
+}
+
+type TemplateKind string
+
+const (
+	TemplateKindNotification TemplateKind = "notification"
+)
+
+func (e *TemplateKind) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = TemplateKind(s)
+	case string:
+		*e = TemplateKind(s)
+	default:
+		return fmt.Errorf("unsupported scan type for TemplateKind: %T", src)
+	}
+	return nil
+}
+
+type NullTemplateKind struct {
+	TemplateKind TemplateKind
+	Valid        bool // Valid is true if TemplateKind is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullTemplateKind) Scan(value interface{}) error {
+	if value == nil {
+		ns.TemplateKind, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.TemplateKind.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullTemplateKind) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.TemplateKind), nil
+}
+
 type Account struct {
 	ID                string
 	Email             string
@@ -150,6 +458,12 @@ type Account struct {
 	CreatedAt         pgtype.Timestamp
 	UpdatedAt         pgtype.Timestamp
 	SessionsRevokedAt pgtype.Timestamptz
+}
+
+type AccountCompany struct {
+	AccountID string
+	CompanyID string
+	CreatedAt pgtype.Timestamptz
 }
 
 type ActAsGrantDivision struct {
@@ -172,6 +486,16 @@ type Address struct {
 	UpdatedAt  pgtype.Timestamp
 }
 
+type Company struct {
+	ID        string
+	Code      string
+	LegalName string
+	Active    bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	UpdatedBy pgtype.Text
+}
+
 type Division struct {
 	ID        string
 	Name      string
@@ -180,6 +504,20 @@ type Division struct {
 	CreatedAt pgtype.Timestamp
 	UpdatedAt pgtype.Timestamp
 	DeletedAt pgtype.Timestamp
+}
+
+type Location struct {
+	ID               string
+	CompanyID        string
+	Code             string
+	Name             string
+	LocationTypeKind string
+	LocationTypeID   string
+	TimeZone         string
+	Active           bool
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	UpdatedBy        pgtype.Text
 }
 
 type LoggingActivity struct {
@@ -213,6 +551,23 @@ type Position struct {
 	UpdatedAt       pgtype.Timestamp
 }
 
+type ReferenceListItem struct {
+	ID        string
+	Kind      string
+	Code      string
+	Name      string
+	SortOrder int32
+	Active    bool
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+	UpdatedBy pgtype.Text
+}
+
+type ReferenceListKind struct {
+	Kind      string
+	CreatedAt pgtype.Timestamptz
+}
+
 type RefreshToken struct {
 	ID           string
 	Jti          string
@@ -236,6 +591,124 @@ type Role struct {
 	UpdatedAt   pgtype.Timestamp
 }
 
+type SettingsChange struct {
+	ID                string
+	TargetType        SettingsTargetType
+	TargetKey         string
+	TargetVersionID   pgtype.Text
+	Action            SettingsChangeAction
+	Status            SettingsChangeStatus
+	ScopeLevel        SettingsScopeLevel
+	CompanyID         pgtype.Text
+	LocationID        pgtype.Text
+	DivisionID        pgtype.Text
+	PositionID        pgtype.Text
+	EmployeeTypeKind  string
+	EmployeeTypeID    pgtype.Text
+	ScopeKey          pgtype.Text
+	EffectiveFrom     pgtype.Date
+	WorkflowVersionID string
+	CurrentStep       int32
+	Payload           []byte
+	Impact            []byte
+	Reason            string
+	MakerID           string
+	SubmittedAt       pgtype.Timestamptz
+	DecidedAt         pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+}
+
+type SettingsChangeStep struct {
+	ChangeID             string
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	Condition            pgtype.Text
+	TimeLimitHours       int32
+	Status               SettingsStepStatus
+	MakerID              string
+	DecidedBy            pgtype.Text
+	DecidedAt            pgtype.Timestamptz
+	Note                 pgtype.Text
+	DueAt                pgtype.Timestamptz
+	EscalatedAt          pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
+type SettingsHistory struct {
+	ID            string
+	ChangeID      pgtype.Text
+	TargetType    SettingsTargetType
+	TargetKey     string
+	VersionID     pgtype.Text
+	Action        SettingsChangeAction
+	ScopeLevel    SettingsScopeLevel
+	ScopeKey      string
+	ScopeLabel    string
+	OldValue      []byte
+	NewValue      []byte
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	Reason        string
+	MakerID       string
+	MakerEmail    string
+	CheckerID     pgtype.Text
+	CheckerEmail  pgtype.Text
+	ActorEmail    pgtype.Text
+	CreatedAt     pgtype.Timestamptz
+}
+
+type SettingsParameter struct {
+	Key         string
+	OwnerModule string
+	Name        string
+	Description pgtype.Text
+	ValueType   SettingsValueType
+	Unit        pgtype.Text
+	ValueSchema []byte
+	Limits      []byte
+	Sensitive   bool
+	ScopeLevels []SettingsScopeLevel
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type SettingsParameterVersion struct {
+	ID               string
+	ParameterKey     string
+	ScopeLevel       SettingsScopeLevel
+	CompanyID        pgtype.Text
+	LocationID       pgtype.Text
+	DivisionID       pgtype.Text
+	PositionID       pgtype.Text
+	EmployeeTypeKind string
+	EmployeeTypeID   pgtype.Text
+	ScopeKey         pgtype.Text
+	Value            []byte
+	EffectiveFrom    pgtype.Date
+	EffectiveTo      pgtype.Date
+	CancelledAt      pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type SettingsRequest struct {
+	AccountID      string
+	IdempotencyKey string
+	RequestHash    []byte
+	ResultType     string
+	ResultID       string
+	CreatedAt      pgtype.Timestamptz
+}
+
+type SettingsRevision struct {
+	ID        int16
+	Revision  int64
+	UpdatedAt pgtype.Timestamptz
+}
+
 type SuspiciousActivity struct {
 	ID        string
 	Ip        string
@@ -243,6 +716,27 @@ type SuspiciousActivity struct {
 	Reason    string
 	Severity  pgtype.Text
 	CreatedAt pgtype.Timestamp
+}
+
+type Template struct {
+	Key                 string
+	Name                string
+	Kind                TemplateKind
+	AllowedPlaceholders []string
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+}
+
+type TemplateVersion struct {
+	ID            string
+	TemplateKey   string
+	Title         string
+	Body          string
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	CancelledAt   pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
 }
 
 type User struct {
@@ -264,4 +758,34 @@ type UserSignature struct {
 	FileKey       string
 	CreatedAt     pgtype.Timestamp
 	DeactivatedAt pgtype.Timestamp
+}
+
+type WorkflowProcess struct {
+	Key                 string
+	Name                string
+	ApproverPermissions []string
+	Conditions          []string
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+}
+
+type WorkflowStep struct {
+	VersionID            string
+	StepOrder            int32
+	ApproverPermission   string
+	EscalationPermission string
+	Condition            pgtype.Text
+	TimeLimitHours       int32
+}
+
+type WorkflowVersion struct {
+	ID            string
+	ProcessKey    string
+	CompanyID     pgtype.Text
+	CompanyKey    pgtype.Text
+	EffectiveFrom pgtype.Date
+	EffectiveTo   pgtype.Date
+	CancelledAt   pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
 }

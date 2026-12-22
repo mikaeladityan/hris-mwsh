@@ -19,7 +19,7 @@ const context = (account: AuthUser) => {
 
 describe("Pengaturan System route guard (BR16, S05)", () => {
     it("lets the settings manager in", () => {
-        expect(() => SystemSettingsRoute.options.beforeLoad?.(context(user([PERMISSIONS.system.settingsManage])))).not.toThrow();
+        expect(() => SystemSettingsRoute.options.beforeLoad?.(context(user([PERMISSIONS.settings.read])))).not.toThrow();
     });
 
     it.each([

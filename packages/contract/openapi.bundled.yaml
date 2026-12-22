@@ -22,6 +22,8 @@ tags:
     description: Self-service of the token account.
   - name: rbac
     description: Divisions, Positions, Roles, permission keys, and Role assignment.
+  - name: settings
+    description: Parameters, versions, pending changes, workflows, templates, master data, and lookups.
   - name: user
     description: User management and act-as grants.
 paths:
@@ -2843,6 +2845,97 @@ paths:
           $ref: '#/components/responses/InternalError'
         '504':
           $ref: '#/components/responses/GatewayTimeout'
+  /api/app/rbac/accounts/{id}/companies:
+    get:
+      operationId: rbacGetAccountCompanies
+      tags:
+        - rbac
+      summary: Read the company access list of an account
+      description: It returns the stored company ids, whether the Role holds `company:access:all`, and every active company (ADR 0035). An unknown account answers 404.
+      x-permission: system:account:assign
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: The company access of the account.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRbacAccountCompanies'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    put:
+      operationId: rbacReplaceAccountCompanies
+      tags:
+        - rbac
+      summary: Replace the company access list of an account
+      description: The list is replaced as a whole (0 to 100 ids). An unknown company id answers 422. The change applies on the next request of the account. A replay with the same `idempotency_key` returns the first result; the same key with another body answers 409 `IDEMPOTENCY_KEY_REUSED` (S11).
+      x-permission: system:account:assign
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestRbacAccountCompanies'
+      responses:
+        '200':
+          description: The stored company access of the account.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseRbacAccountCompanies'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
   /api/app/rbac/accounts/{id}/role:
     patch:
       operationId: rbacAssignAccountRole
@@ -2887,6 +2980,2064 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/parameters:
+    get:
+      operationId: settingsListParameters
+      tags:
+        - settings
+      summary: List the parameter catalog
+      description: The catalog is written only by the catalog sync (BR2). No route writes it; a write method answers 405.
+      x-permission: settings:read
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: owner_module
+          in: query
+          schema:
+            type: string
+            maxLength: 50
+        - name: sensitive
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of catalog entries, ordered by `key`.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsParameterList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/parameters/{key}:
+    get:
+      operationId: settingsGetParameter
+      tags:
+        - settings
+      summary: Read a catalog entry
+      description: It returns the `value_schema`, the limits, and `earliest_effective_from` (BR9).
+      x-permission: settings:read
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+      responses:
+        '200':
+          description: The catalog entry.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsParameterDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/parameters/{key}/versions:
+    get:
+      operationId: settingsListParameterVersions
+      tags:
+        - settings
+      summary: List the versions of a parameter
+      description: 'Versions at a scope that is not bound to one company are readable by every holder of `settings:read`. Company-bound versions outside the access list are left out. Order: `effective_from DESC, id`.'
+      x-permission: settings:read
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+        - name: scope_level
+          in: query
+          schema:
+            $ref: '#/components/schemas/SettingsScopeLevel'
+        - name: scope_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/SettingsVersionStatus'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of versions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: settingsCreateParameterVersion
+      tags:
+        - settings
+      summary: Create a version of a parameter
+      description: An entry that is not sensitive answers 201 with the version. A sensitive entry answers 202 with a pending change (BR14). A scope not bound to one company needs `company:access:all` (BR27). A start date that has begun answers 422 (BR9). During act-as, a sensitive write answers 403 `ACT_AS_BLOCKED` (BR37).
+      x-permission: settings:manage
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsVersion'
+      responses:
+        '201':
+          description: The new version (the entry is not sensitive).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsVersion'
+        '202':
+          description: A pending change (the entry is sensitive).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/parameters/{key}/versions/{versionId}:
+    put:
+      operationId: settingsUpdateParameterVersion
+      tags:
+        - settings
+      summary: Correct a future version
+      description: Only a version whose start date has not begun changes (BR11, BR12); another answers 409. The scope fields must equal the stored scope. A sensitive entry answers 202 with a pending change.
+      x-permission: settings:manage
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsVersion'
+      responses:
+        '200':
+          description: The corrected version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsVersion'
+        '202':
+          description: A pending change (the entry is sensitive).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/parameters/{key}/versions/{versionId}/cancel:
+    post:
+      operationId: settingsCancelParameterVersion
+      tags:
+        - settings
+      summary: Cancel a future version
+      description: The previous version gets its earlier end date back (BR12). A version that has begun answers 409. A sensitive entry answers 202 with a pending change.
+      x-permission: settings:manage
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsVersionCancel'
+      responses:
+        '200':
+          description: The cancelled version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsVersion'
+        '202':
+          description: A pending change (the entry is sensitive).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/parameters/{key}/impact:
+    get:
+      operationId: settingsGetParameterImpact
+      tags:
+        - settings
+      summary: Preview the impact of a version
+      description: It lists the versions that the change ends or replaces and, for a division or position scope, the number of accounts in that scope (BR33). `version_id` names the version that a correct changes.
+      x-permission: settings:manage
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+        - name: scope_level
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/SettingsScopeLevel'
+        - name: scope_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: effective_from
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/SettingsDate'
+        - name: version_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The impact preview.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsImpact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/history:
+    get:
+      operationId: settingsListHistory
+      tags:
+        - settings
+      summary: List the change history
+      description: No route changes or deletes a history row (BR20). The order is `created_at DESC, id`.
+      x-permission: settings:read
+      parameters:
+        - name: target_type
+          in: query
+          schema:
+            $ref: '#/components/schemas/SettingsTargetType'
+        - name: target_key
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of history rows.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsHistoryList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/changes:
+    get:
+      operationId: settingsListChanges
+      tags:
+        - settings
+      summary: List pending and decided changes
+      description: '`status` is `pending` or `decided` (approved, rejected, expired). `assigned_to_me` needs `settings:approve` and `made_by_me` needs `settings:manage`; the service refuses a filter without its key with 403. Order: `submitted_at DESC, id`.'
+      x-permission: settings:read
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - decided
+        - name: assigned_to_me
+          in: query
+          schema:
+            type: boolean
+        - name: made_by_me
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of changes.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChangeList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/changes/{changeId}:
+    get:
+      operationId: settingsGetChange
+      tags:
+        - settings
+      summary: Read a pending change
+      description: It returns the steps, the impact snapshot of the submit, and `can_decide`.
+      x-permission: settings:read
+      parameters:
+        - name: changeId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The change.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChangeDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/changes/{changeId}/approve:
+    post:
+      operationId: settingsApproveChange
+      tags:
+        - settings
+      summary: Approve the current step of a change
+      description: 'The checker enters the password again (BR16): a wrong password answers 401 `UNAUTHORIZED` and the session stays. The maker answers 403 (BR15). A second decision answers 409 (BR17). A change whose start date began answers 409 `CHANGE_EXPIRED` and becomes expired (BR18). The route has its own rate limiter (429).'
+      x-permission: settings:approve
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - name: changeId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsChangeApprove'
+      responses:
+        '200':
+          description: The change after the decision.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChangeDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/changes/{changeId}/reject:
+    post:
+      operationId: settingsRejectChange
+      tags:
+        - settings
+      summary: Reject a change
+      description: The maker answers 403 (BR15). A second decision answers 409 (BR17). The `note` is optional.
+      x-permission: settings:approve
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - name: changeId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsChangeReject'
+      responses:
+        '200':
+          description: The change after the decision.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChangeDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/workflows:
+    get:
+      operationId: settingsListWorkflows
+      tags:
+        - settings
+      summary: List the workflow processes
+      x-permission: settings:read
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of workflow processes.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsWorkflowList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/workflows/{key}:
+    get:
+      operationId: settingsGetWorkflow
+      tags:
+        - settings
+      summary: Read a workflow process
+      description: It returns the permission keys and conditions that the process allows, and `earliest_effective_from`.
+      x-permission: settings:read
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+      responses:
+        '200':
+          description: The process.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsWorkflowDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/workflows/{key}/versions:
+    get:
+      operationId: settingsListWorkflowVersions
+      tags:
+        - settings
+      summary: List the versions of a workflow
+      description: It lists the all-companies versions and the versions of the companies in the access list.
+      x-permission: settings:read
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of workflow versions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsWorkflowVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: settingsCreateWorkflowVersion
+      tags:
+        - settings
+      summary: Submit a workflow version
+      description: The result is always a pending change (Q28, BR22). `company_id` null means all companies and needs `company:access:all`. During act-as it answers 403 `ACT_AS_BLOCKED`.
+      x-permission: settings:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsWorkflowVersion'
+      responses:
+        '202':
+          description: The pending change.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/workflows/{key}/versions/{versionId}:
+    get:
+      operationId: settingsGetWorkflowVersion
+      tags:
+        - settings
+      summary: Read one workflow version with its steps
+      x-permission: settings:read
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+        - name: versionId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Guid'
+      responses:
+        '200':
+          description: The version.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsWorkflowVersionDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/templates:
+    get:
+      operationId: settingsListTemplates
+      tags:
+        - settings
+      summary: List the templates
+      x-permission: settings:read
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: kind
+          in: query
+          schema:
+            $ref: '#/components/schemas/TemplateKind'
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of templates.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsTemplateList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/templates/{key}:
+    get:
+      operationId: settingsGetTemplate
+      tags:
+        - settings
+      summary: Read a template
+      description: It returns the placeholders that the kind allows (BR24).
+      x-permission: settings:read
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+      responses:
+        '200':
+          description: The template.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsTemplateDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/templates/{key}/versions:
+    get:
+      operationId: settingsListTemplateVersions
+      tags:
+        - settings
+      summary: List the versions of a template
+      x-permission: settings:read
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of template versions.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsTemplateVersionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: settingsCreateTemplateVersion
+      tags:
+        - settings
+      summary: Submit a template version
+      description: The result is always a pending change (Q28). An unknown placeholder answers 422 (BR24). During act-as it answers 403 `ACT_AS_BLOCKED`.
+      x-permission: settings:manage
+      x-guards:
+        - forbid-act-as
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 100
+            pattern: ^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsTemplateVersion'
+      responses:
+        '202':
+          description: The pending change.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsChange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/companies:
+    get:
+      operationId: settingsListCompanies
+      tags:
+        - settings
+      summary: List the companies in scope
+      description: Order by `code`. A company outside the access list is left out (ADR 0035).
+      x-permission: master-data:manage
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: active
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of companies.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsCompanyList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: settingsCreateCompany
+      tags:
+        - settings
+      summary: Create a company
+      description: The key `master-data:manage` opens the route; the service also needs `company:access:all` (BR27) and answers 403 without it. A duplicate code answers 409.
+      x-permission: master-data:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsCompanyCreate'
+      responses:
+        '201':
+          description: The new company.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsCompany'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/companies/{id}:
+    patch:
+      operationId: settingsUpdateCompany
+      tags:
+        - settings
+      summary: Edit a company
+      description: Only `legal_name` and `active` change. The `code` never changes.
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsCompanyUpdate'
+      responses:
+        '200':
+          description: The updated company.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsCompany'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: settingsDeleteCompany
+      tags:
+        - settings
+      summary: Delete an unused company
+      description: The service also needs `company:access:all`. A company that a version, a location, or an access list uses answers 409 (BR31); deactivate it instead.
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '204':
+          description: The company is gone.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/locations:
+    get:
+      operationId: settingsListLocations
+      tags:
+        - settings
+      summary: List the locations in scope
+      description: Order by `code`. A location of a company outside the access list is left out.
+      x-permission: master-data:manage
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: active
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of locations.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsLocationList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: settingsCreateLocation
+      tags:
+        - settings
+      summary: Create a location
+      description: A company outside the access list answers 404. A duplicate code in the company answers 409. A missing or unknown time zone answers 422 (BR29).
+      x-permission: master-data:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsLocationCreate'
+      responses:
+        '201':
+          description: The new location.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsLocation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/locations/{id}:
+    patch:
+      operationId: settingsUpdateLocation
+      tags:
+        - settings
+      summary: Edit a location
+      description: Only `name`, `location_type_id`, `time_zone`, and `active` change. The `code` never changes.
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsLocationUpdate'
+      responses:
+        '200':
+          description: The updated location.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsLocation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: settingsDeleteLocation
+      tags:
+        - settings
+      summary: Delete an unused location
+      description: A location that a version uses answers 409 (BR31); deactivate it instead.
+      x-permission: master-data:manage
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '204':
+          description: The location is gone.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/reference-lists/{kind}/items:
+    get:
+      operationId: settingsListReferenceItems
+      tags:
+        - settings
+      summary: List the items of a reference list
+      description: Order by `code`. An unknown `kind` answers 404.
+      x-permission: master-data:manage
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,49}$
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: active
+          in: query
+          schema:
+            type: boolean
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: A page of items.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsReferenceItemList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    post:
+      operationId: settingsCreateReferenceItem
+      tags:
+        - settings
+      summary: Create an item of a reference list
+      description: A duplicate code in the list kind answers 409 (BR30).
+      x-permission: master-data:manage
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,49}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsReferenceItemCreate'
+      responses:
+        '201':
+          description: The new item.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsReferenceItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/reference-lists/{kind}/items/{id}:
+    patch:
+      operationId: settingsUpdateReferenceItem
+      tags:
+        - settings
+      summary: Edit an item of a reference list
+      description: Only `name`, `sort_order`, and `active` change. The `code` never changes.
+      x-permission: master-data:manage
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,49}$
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestSettingsReferenceItemUpdate'
+      responses:
+        '200':
+          description: The updated item.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsReferenceItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+    delete:
+      operationId: settingsDeleteReferenceItem
+      tags:
+        - settings
+      summary: Delete an unused item of a reference list
+      description: An item that a location or a version uses answers 409 (BR31); deactivate it instead.
+      x-permission: master-data:manage
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,49}$
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '204':
+          description: The item is gone.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/scope-targets:
+    get:
+      operationId: settingsListScopeTargets
+      tags:
+        - settings
+      summary: List the targets of one scope level
+      description: Companies and locations in the access list; divisions that are not deleted; positions; employee types. The `global` level has no target, and `employee` is not listed yet; both answer 422.
+      x-permission: settings:read
+      parameters:
+        - name: level
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/SettingsScopeLevel'
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of targets.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsScopeTargetList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/lookups/companies:
+    get:
+      operationId: settingsLookupCompanies
+      tags:
+        - settings
+      summary: Look up the active companies in scope
+      description: It needs an active session and no permission key (ADR 0036 decision 8; the S01 exception for this path prefix). It returns `id`, `code`, `name`, and `active` of active companies only (BR32).
+      x-permission: '-'
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of active companies.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsLookupList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/lookups/locations:
+    get:
+      operationId: settingsLookupLocations
+      tags:
+        - settings
+      summary: Look up the active locations in scope
+      description: It needs an active session and no permission key (ADR 0036 decision 8). `company_id` narrows the list.
+      x-permission: '-'
+      parameters:
+        - name: company_id
+          in: query
+          schema:
+            $ref: '#/components/schemas/Guid'
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of active locations.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsLookupList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '504':
+          $ref: '#/components/responses/GatewayTimeout'
+  /api/app/settings/lookups/reference-lists/{kind}:
+    get:
+      operationId: settingsLookupReferenceItems
+      tags:
+        - settings
+      summary: Look up the active items of a reference list
+      description: It needs an active session and no permission key (ADR 0036 decision 8). An unknown `kind` answers 404.
+      x-permission: '-'
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[a-z][a-z0-9_]{1,49}$
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: take
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: A page of active items.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    required:
+                      - data
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ResponseSettingsLookupList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -4191,7 +6342,7 @@ components:
       properties:
         permissions:
           type: array
-          maxItems: 12
+          maxItems: 16
           items:
             type: string
             maxLength: 255
@@ -4236,6 +6387,18 @@ components:
         - last_name
         - role
       properties:
+        company_access:
+          type: object
+          description: Company access of the account (ADR 0035). `all` is true when the Role holds `company:access:all`. `count` is the size of the stored company list. The field is optional so an older client still parses the list.
+          required:
+            - all
+            - count
+          properties:
+            all:
+              type: boolean
+            count:
+              type: integer
+              minimum: 0
         id:
           $ref: '#/components/schemas/Guid'
         email:
@@ -4276,6 +6439,54 @@ components:
                 $ref: '#/components/schemas/ResponseRbacAccount'
             query:
               $ref: '#/components/schemas/QueryEcho'
+    ResponseRbacAccountCompanies:
+      type: object
+      description: The company access list of one account (ADR 0035). `companies` lists every active company, because an account administrator assigns access across companies. `has_all_companies` is true when the Role holds `company:access:all`; the stored list still applies when that key goes away.
+      required:
+        - company_ids
+        - has_all_companies
+        - companies
+      properties:
+        company_ids:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Guid'
+        has_all_companies:
+          type: boolean
+        companies:
+          type: array
+          items:
+            type: object
+            required:
+              - id
+              - code
+              - legal_name
+              - active
+            properties:
+              id:
+                $ref: '#/components/schemas/Guid'
+              code:
+                type: string
+              legal_name:
+                type: string
+              active:
+                type: boolean
+    RequestRbacAccountCompanies:
+      type: object
+      required:
+        - company_ids
+        - idempotency_key
+      properties:
+        company_ids:
+          type: array
+          minItems: 0
+          maxItems: 100
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Guid'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
     RequestRbacAccountRole:
       type: object
       required:
@@ -4283,6 +6494,1245 @@ components:
       properties:
         role_id:
           $ref: '#/components/schemas/Guid'
+    SettingsValueType:
+      type: string
+      enum:
+        - integer
+        - decimal
+        - boolean
+        - text
+        - enum
+        - object
+    SettingsLimits:
+      type: object
+      description: The limits of the catalog entry (`minimum`, `maximum`, `allowed_values`), as the schema defines them.
+      additionalProperties: true
+    SettingsScopeLevel:
+      type: string
+      enum:
+        - global
+        - company
+        - location
+        - division
+        - position
+        - employee_type
+        - employee
+    ResponseSettingsParameter:
+      type: object
+      required:
+        - key
+        - name
+        - description
+        - owner_module
+        - value_type
+        - unit
+        - limits
+        - sensitive
+        - scope_levels
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        owner_module:
+          type: string
+        value_type:
+          $ref: '#/components/schemas/SettingsValueType'
+        unit:
+          type:
+            - string
+            - 'null'
+        limits:
+          $ref: '#/components/schemas/SettingsLimits'
+        sensitive:
+          type: boolean
+        scope_levels:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SettingsScopeLevel'
+    ResponseSettingsParameterList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsParameter'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    SettingsDate:
+      type: string
+      format: date
+      description: A calendar date, `YYYY-MM-DD`.
+    ResponseSettingsParameterDetail:
+      allOf:
+        - $ref: '#/components/schemas/ResponseSettingsParameter'
+        - type: object
+          required:
+            - value_schema
+            - earliest_effective_from
+          properties:
+            value_schema:
+              type: object
+              additionalProperties: true
+              description: A JSON Schema document (BR3).
+            earliest_effective_from:
+              $ref: '#/components/schemas/SettingsDate'
+    SettingsVersionStatus:
+      type: string
+      description: Derived from `cancelled_at` and the dates; it is not stored.
+      enum:
+        - scheduled
+        - effective
+        - ended
+        - cancelled
+    SettingsScope:
+      type: object
+      description: The scope of a version or a change. `id` is null for the `global` level. `company_name` names the company of a `company` or `location` scope.
+      required:
+        - level
+        - id
+        - name
+        - company_name
+      properties:
+        level:
+          $ref: '#/components/schemas/SettingsScopeLevel'
+        id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        name:
+          type: string
+        company_name:
+          type:
+            - string
+            - 'null'
+    SettingsValue:
+      description: A value that follows the `value_schema` of its catalog entry. Any JSON type.
+    SettingsActorRef:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+    ResponseSettingsVersion:
+      type: object
+      required:
+        - id
+        - parameter_key
+        - scope
+        - value
+        - effective_from
+        - effective_to
+        - status
+        - created_by
+        - pending_change_id
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        parameter_key:
+          type: string
+        scope:
+          $ref: '#/components/schemas/SettingsScope'
+        value:
+          $ref: '#/components/schemas/SettingsValue'
+        effective_from:
+          $ref: '#/components/schemas/SettingsDate'
+        effective_to:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsDate'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/SettingsVersionStatus'
+        created_by:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsActorRef'
+            - type: 'null'
+        pending_change_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ResponseSettingsVersionList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsVersion'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    SettingsReason:
+      type: string
+      minLength: 1
+      maxLength: 500
+      description: The reason of a change (BR19). It is required.
+    RequestSettingsVersion:
+      type: object
+      required:
+        - scope_level
+        - scope_id
+        - value
+        - effective_from
+        - reason
+        - idempotency_key
+      properties:
+        scope_level:
+          $ref: '#/components/schemas/SettingsScopeLevel'
+        scope_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        value:
+          $ref: '#/components/schemas/SettingsValue'
+        effective_from:
+          $ref: '#/components/schemas/SettingsDate'
+        reason:
+          $ref: '#/components/schemas/SettingsReason'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    SettingsTargetType:
+      type: string
+      enum:
+        - parameter
+        - workflow
+        - template
+    SettingsChangeAction:
+      type: string
+      enum:
+        - create
+        - correct
+        - cancel
+    SettingsChangeStatus:
+      type: string
+      enum:
+        - pending
+        - approved
+        - rejected
+        - expired
+    ResponseSettingsChange:
+      type: object
+      required:
+        - id
+        - target_type
+        - target_key
+        - target_name
+        - action
+        - status
+        - scope
+        - effective_from
+        - maker
+        - submitted_at
+        - decided_at
+        - current_step
+        - step_count
+        - step_due_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        target_type:
+          $ref: '#/components/schemas/SettingsTargetType'
+        target_key:
+          type: string
+        target_name:
+          type: string
+        action:
+          $ref: '#/components/schemas/SettingsChangeAction'
+        status:
+          $ref: '#/components/schemas/SettingsChangeStatus'
+        scope:
+          $ref: '#/components/schemas/SettingsScope'
+        effective_from:
+          $ref: '#/components/schemas/SettingsDate'
+        maker:
+          $ref: '#/components/schemas/SettingsActorRef'
+        submitted_at:
+          type: string
+          format: date-time
+        decided_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        current_step:
+          type: integer
+          minimum: 1
+        step_count:
+          type: integer
+          minimum: 1
+        step_due_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    RequestSettingsVersionCancel:
+      type: object
+      required:
+        - reason
+        - idempotency_key
+      properties:
+        reason:
+          $ref: '#/components/schemas/SettingsReason'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    ResponseSettingsImpact:
+      type: object
+      description: The impact preview (BR33). `account_count` is null for a scope level whose count needs the Employee record module.
+      required:
+        - account_count
+        - affected_versions
+      properties:
+        account_count:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+        affected_versions:
+          type: array
+          items:
+            type: object
+            required:
+              - version_id
+              - effective_from
+              - effective_to
+              - value
+              - change
+            properties:
+              version_id:
+                $ref: '#/components/schemas/Guid'
+              effective_from:
+                $ref: '#/components/schemas/SettingsDate'
+              effective_to:
+                oneOf:
+                  - $ref: '#/components/schemas/SettingsDate'
+                  - type: 'null'
+              value:
+                $ref: '#/components/schemas/SettingsValue'
+              change:
+                type: string
+                enum:
+                  - ended
+                  - replaced
+    SettingsHistoryActor:
+      type: object
+      description: A snapshot of the actor at the time of the change.
+      required:
+        - id
+        - name
+        - email
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+    ResponseSettingsHistory:
+      type: object
+      required:
+        - id
+        - change_id
+        - target_type
+        - target_key
+        - version_id
+        - action
+        - scope
+        - old_value
+        - new_value
+        - effective_from
+        - effective_to
+        - reason
+        - maker
+        - checker
+        - created_at
+        - decided_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        change_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        target_type:
+          $ref: '#/components/schemas/SettingsTargetType'
+        target_key:
+          type: string
+        version_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        action:
+          $ref: '#/components/schemas/SettingsChangeAction'
+        scope:
+          $ref: '#/components/schemas/SettingsScope'
+        old_value: {}
+        new_value: {}
+        effective_from:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsDate'
+            - type: 'null'
+        effective_to:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsDate'
+            - type: 'null'
+        reason:
+          type: string
+        maker:
+          $ref: '#/components/schemas/SettingsHistoryActor'
+        checker:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsHistoryActor'
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    ResponseSettingsHistoryList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsHistory'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    ResponseSettingsChangeList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsChange'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    SettingsStepStatus:
+      type: string
+      enum:
+        - waiting
+        - approved
+        - rejected
+        - skipped
+    ResponseSettingsChangeStep:
+      type: object
+      required:
+        - order
+        - approver_permission
+        - escalation_permission
+        - condition
+        - time_limit_hours
+        - status
+        - decided_by
+        - decided_at
+        - due_at
+        - note
+      properties:
+        order:
+          type: integer
+          minimum: 1
+          maximum: 10
+        approver_permission:
+          type: string
+        escalation_permission:
+          type: string
+        condition:
+          type:
+            - string
+            - 'null'
+        time_limit_hours:
+          type: integer
+          minimum: 1
+          maximum: 720
+        status:
+          $ref: '#/components/schemas/SettingsStepStatus'
+        decided_by:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsActorRef'
+            - type: 'null'
+        decided_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        due_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        note:
+          type:
+            - string
+            - 'null'
+    ResponseSettingsChangeDetail:
+      allOf:
+        - $ref: '#/components/schemas/ResponseSettingsChange'
+        - type: object
+          required:
+            - reason
+            - old_value
+            - new_value
+            - impact
+            - steps
+            - can_decide
+          properties:
+            reason:
+              type: string
+            old_value:
+              description: The value, steps, or text before the change; null when none.
+            new_value:
+              description: The proposed value, steps, or text.
+            impact:
+              $ref: '#/components/schemas/ResponseSettingsImpact'
+            steps:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsChangeStep'
+            can_decide:
+              type: boolean
+              description: True when the caller may decide the current step. The API stays the authority.
+    SettingsNote:
+      type: string
+      minLength: 1
+      maxLength: 500
+    RequestSettingsChangeApprove:
+      type: object
+      required:
+        - password
+        - idempotency_key
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+        note:
+          $ref: '#/components/schemas/SettingsNote'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    RequestSettingsChangeReject:
+      type: object
+      required:
+        - idempotency_key
+      properties:
+        note:
+          $ref: '#/components/schemas/SettingsNote'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    ResponseSettingsWorkflow:
+      type: object
+      required:
+        - key
+        - name
+        - current_version
+        - has_pending_change
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        current_version:
+          oneOf:
+            - type: object
+              required:
+                - id
+                - effective_from
+                - step_count
+              properties:
+                id:
+                  $ref: '#/components/schemas/Guid'
+                effective_from:
+                  $ref: '#/components/schemas/SettingsDate'
+                step_count:
+                  type: integer
+                  minimum: 1
+            - type: 'null'
+        has_pending_change:
+          type: boolean
+    ResponseSettingsWorkflowList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsWorkflow'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    ResponseSettingsWorkflowDetail:
+      allOf:
+        - $ref: '#/components/schemas/ResponseSettingsWorkflow'
+        - type: object
+          required:
+            - approver_permissions
+            - conditions
+            - earliest_effective_from
+          properties:
+            approver_permissions:
+              type: array
+              items:
+                type: string
+            conditions:
+              type: array
+              items:
+                type: string
+            earliest_effective_from:
+              $ref: '#/components/schemas/SettingsDate'
+    SettingsCompanyRef:
+      type: object
+      required:
+        - id
+        - code
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          type: string
+        name:
+          type: string
+    ResponseSettingsWorkflowVersion:
+      type: object
+      description: '`company` is null for a version that applies to all companies.'
+      required:
+        - id
+        - process_key
+        - company
+        - effective_from
+        - effective_to
+        - status
+        - created_by
+        - pending_change_id
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        process_key:
+          type: string
+        company:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsCompanyRef'
+            - type: 'null'
+        effective_from:
+          $ref: '#/components/schemas/SettingsDate'
+        effective_to:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsDate'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/SettingsVersionStatus'
+        created_by:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsActorRef'
+            - type: 'null'
+        pending_change_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+    ResponseSettingsWorkflowVersionList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsWorkflowVersion'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestSettingsWorkflowStep:
+      type: object
+      required:
+        - approver_permission
+        - condition
+        - time_limit_hours
+        - escalation_permission
+      properties:
+        approver_permission:
+          type: string
+          minLength: 1
+          maxLength: 100
+        condition:
+          type:
+            - string
+            - 'null'
+          maxLength: 100
+        time_limit_hours:
+          type: integer
+          minimum: 1
+          maximum: 720
+        escalation_permission:
+          type: string
+          minLength: 1
+          maxLength: 100
+    RequestSettingsWorkflowVersion:
+      type: object
+      description: The order of `steps` is the step order, from 1. `company_id` null means all companies (it needs `company:access:all`).
+      required:
+        - company_id
+        - effective_from
+        - reason
+        - steps
+        - idempotency_key
+      properties:
+        company_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+        effective_from:
+          $ref: '#/components/schemas/SettingsDate'
+        reason:
+          $ref: '#/components/schemas/SettingsReason'
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/RequestSettingsWorkflowStep'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    ResponseSettingsWorkflowStep:
+      type: object
+      required:
+        - order
+        - approver_permission
+        - condition
+        - time_limit_hours
+        - escalation_permission
+      properties:
+        order:
+          type: integer
+          minimum: 1
+          maximum: 10
+        approver_permission:
+          type: string
+        condition:
+          type:
+            - string
+            - 'null'
+        time_limit_hours:
+          type: integer
+          minimum: 1
+          maximum: 720
+        escalation_permission:
+          type: string
+    ResponseSettingsWorkflowVersionDetail:
+      allOf:
+        - $ref: '#/components/schemas/ResponseSettingsWorkflowVersion'
+        - type: object
+          required:
+            - steps
+          properties:
+            steps:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/components/schemas/ResponseSettingsWorkflowStep'
+    TemplateKind:
+      type: string
+      enum:
+        - notification
+    ResponseSettingsTemplate:
+      type: object
+      required:
+        - key
+        - name
+        - kind
+        - current_version
+        - has_pending_change
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: '#/components/schemas/TemplateKind'
+        current_version:
+          oneOf:
+            - type: object
+              required:
+                - id
+                - effective_from
+              properties:
+                id:
+                  $ref: '#/components/schemas/Guid'
+                effective_from:
+                  $ref: '#/components/schemas/SettingsDate'
+            - type: 'null'
+        has_pending_change:
+          type: boolean
+    ResponseSettingsTemplateList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsTemplate'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    ResponseSettingsTemplateDetail:
+      allOf:
+        - $ref: '#/components/schemas/ResponseSettingsTemplate'
+        - type: object
+          required:
+            - allowed_placeholders
+            - earliest_effective_from
+          properties:
+            allowed_placeholders:
+              type: array
+              items:
+                type: string
+            earliest_effective_from:
+              $ref: '#/components/schemas/SettingsDate'
+    ResponseSettingsTemplateVersion:
+      type: object
+      description: The title and the body are plain text. A client never renders them as HTML (AB10).
+      required:
+        - id
+        - template_key
+        - title
+        - body
+        - effective_from
+        - effective_to
+        - status
+        - created_by
+        - pending_change_id
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        template_key:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        effective_from:
+          $ref: '#/components/schemas/SettingsDate'
+        effective_to:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsDate'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/SettingsVersionStatus'
+        created_by:
+          oneOf:
+            - $ref: '#/components/schemas/SettingsActorRef'
+            - type: 'null'
+        pending_change_id:
+          oneOf:
+            - $ref: '#/components/schemas/Guid'
+            - type: 'null'
+    ResponseSettingsTemplateVersionList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsTemplateVersion'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestSettingsTemplateVersion:
+      type: object
+      required:
+        - title
+        - body
+        - effective_from
+        - reason
+        - idempotency_key
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        effective_from:
+          $ref: '#/components/schemas/SettingsDate'
+        reason:
+          $ref: '#/components/schemas/SettingsReason'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    ResponseSettingsCompany:
+      type: object
+      required:
+        - id
+        - code
+        - legal_name
+        - active
+        - created_at
+        - updated_at
+        - updated_by
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          type: string
+        legal_name:
+          type: string
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        updated_by:
+          type:
+            - string
+            - 'null'
+    ResponseSettingsCompanyList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsCompany'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    SettingsCode:
+      type: string
+      description: Upper case letters, digits, `_` and `-`, 1 to 20 characters. It cannot change after create.
+      pattern: ^[A-Z0-9_-]{1,20}$
+    RequestSettingsCompanyCreate:
+      type: object
+      required:
+        - code
+        - legal_name
+        - idempotency_key
+      properties:
+        code:
+          $ref: '#/components/schemas/SettingsCode'
+        legal_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    RequestSettingsCompanyUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        legal_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        active:
+          type: boolean
+    SettingsListItemRef:
+      type: object
+      required:
+        - id
+        - code
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          type: string
+        name:
+          type: string
+    ResponseSettingsLocation:
+      type: object
+      required:
+        - id
+        - company
+        - code
+        - name
+        - location_type
+        - time_zone
+        - active
+        - created_at
+        - updated_at
+        - updated_by
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        company:
+          $ref: '#/components/schemas/SettingsCompanyRef'
+        code:
+          type: string
+        name:
+          type: string
+        location_type:
+          $ref: '#/components/schemas/SettingsListItemRef'
+        time_zone:
+          type: string
+          description: An IANA time zone name.
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        updated_by:
+          type:
+            - string
+            - 'null'
+    ResponseSettingsLocationList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsLocation'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    SettingsTimeZone:
+      type: string
+      maxLength: 64
+      description: An IANA time zone name, such as `Asia/Jakarta`.
+      pattern: ^[A-Za-z_]+(/[A-Za-z0-9_+-]+)+$
+    RequestSettingsLocationCreate:
+      type: object
+      required:
+        - company_id
+        - code
+        - name
+        - location_type_id
+        - time_zone
+        - idempotency_key
+      properties:
+        company_id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          $ref: '#/components/schemas/SettingsCode'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        location_type_id:
+          $ref: '#/components/schemas/Guid'
+        time_zone:
+          $ref: '#/components/schemas/SettingsTimeZone'
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    RequestSettingsLocationUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        location_type_id:
+          $ref: '#/components/schemas/Guid'
+        time_zone:
+          $ref: '#/components/schemas/SettingsTimeZone'
+        active:
+          type: boolean
+    ResponseSettingsReferenceItem:
+      type: object
+      required:
+        - id
+        - kind
+        - code
+        - name
+        - sort_order
+        - active
+        - created_at
+        - updated_at
+        - updated_by
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        kind:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        sort_order:
+          type: integer
+          minimum: 0
+          maximum: 9999
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        updated_by:
+          type:
+            - string
+            - 'null'
+    ResponseSettingsReferenceItemList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsReferenceItem'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    RequestSettingsReferenceItemCreate:
+      type: object
+      required:
+        - code
+        - name
+        - sort_order
+        - idempotency_key
+      properties:
+        code:
+          $ref: '#/components/schemas/SettingsCode'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sort_order:
+          type: integer
+          minimum: 0
+          maximum: 9999
+        idempotency_key:
+          $ref: '#/components/schemas/Guid'
+    RequestSettingsReferenceItemUpdate:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sort_order:
+          type: integer
+          minimum: 0
+          maximum: 9999
+        active:
+          type: boolean
+    ResponseSettingsScopeTarget:
+      type: object
+      required:
+        - id
+        - name
+        - company_name
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        name:
+          type: string
+        company_name:
+          type:
+            - string
+            - 'null'
+    ResponseSettingsScopeTargetList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsScopeTarget'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
+    ResponseSettingsLookupItem:
+      type: object
+      description: Only these four fields leave the lookup routes (ADR 0036 decision 8).
+      required:
+        - id
+        - code
+        - name
+        - active
+      properties:
+        id:
+          $ref: '#/components/schemas/Guid'
+        code:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+    ResponseSettingsLookupList:
+      allOf:
+        - $ref: '#/components/schemas/PagedMeta'
+        - type: object
+          required:
+            - items
+            - query
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ResponseSettingsLookupItem'
+            query:
+              $ref: '#/components/schemas/QueryEcho'
   responses:
     BadRequest:
       description: A guard refused the request before the handler ran. A malformed JSON body answers `HTTP_EXCEPTION`. A query value that the sanitizer refuses (a NUL byte, or a value over 2000 characters) answers `INVALID_INPUT`.

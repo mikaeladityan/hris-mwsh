@@ -68,16 +68,16 @@ test("a custom selection shows Kustom and a key the actor cannot delegate shows 
 
 test("a scope shows its breadcrumb and description", () => {
     render(<PermissionScopePanel
-        scopes={getPermissionScopes([{ key: "system:settings:manage", description: "Kelola pengaturan sistem", module: "system" }])}
+        scopes={getPermissionScopes([{ key: "settings:read", description: "Lihat pengaturan", module: "settings" }])}
         selected={new Set()}
         onToggle={vi.fn()}
         onToggleScope={vi.fn()}
         onScopeLevel={vi.fn()}
         delegable={() => true}
     />);
-    const section = screen.getByRole("region", { name: "System — Pengaturan" });
-    expect(within(section).getByText("System / Pengaturan")).toBeDefined();
-    expect(within(section).getByText("Mengubah pengaturan yang berlaku untuk seluruh sistem.")).toBeDefined();
+    const section = screen.getByRole("region", { name: "Pengaturan" });
+    expect(within(section).getByText("Pengaturan / Parameter")).toBeDefined();
+    expect(within(section).getByText("Melihat, mengajukan, dan menyetujui perubahan parameter, workflow, dan template.")).toBeDefined();
 });
 
 // API-shaped fixtures with level, depends_on, and retired (GET /rbac/permissions).

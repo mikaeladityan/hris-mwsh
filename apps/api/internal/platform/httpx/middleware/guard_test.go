@@ -269,7 +269,7 @@ func (f *fixture) startActAs(t *testing.T, actor, target string) *rbac.ActAsSess
 func (f *fixture) actAsToken(t *testing.T, actor, target, sid string, opts auth.IssueOptions) string {
 	t.Helper()
 	tok, err := f.tokens.EncryptAccess(auth.AccessClaims{
-		Sub: target, Role: "forged", Perms: []string{rbac.SystemSettingsManage}, IsSystem: true, Email: target + "@example.test",
+		Sub: target, Role: "forged", Perms: []string{rbac.SettingsRead}, IsSystem: true, Email: target + "@example.test",
 		Fid: "fam-" + actor, Act: &auth.ActClaim{Sub: actor, Email: actor + "@example.test", SID: sid},
 	}, opts)
 	if err != nil {

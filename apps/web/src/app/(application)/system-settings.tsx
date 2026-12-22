@@ -4,7 +4,7 @@ import { ComingSoon } from "@/components/ui/coming-soon";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/system-settings")({
-    beforeLoad: ({ context }) => requirePermission(context.store, [PERMISSIONS.system.settingsManage]),
+    beforeLoad: ({ context }) => requirePermission(context.store, [PERMISSIONS.settings.read]),
     component: SystemSettingsPage,
 });
 

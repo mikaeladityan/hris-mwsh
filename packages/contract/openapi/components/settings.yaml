@@ -1,0 +1,1028 @@
+# Schemas of the Settings module (docs/modules/settings/api.md, data.md). The wire contract of ADR 0032.
+# Enums that also exist in the database use the database names (data.md → Enums); parity compares them.
+# Dates are `YYYY-MM-DD` strings. An open end date is `null`. A global scope has `id: null`.
+
+# ----- Enums -----
+SettingsScopeLevel:
+  type: string
+  enum: [global, company, location, division, position, employee_type, employee]
+
+SettingsValueType:
+  type: string
+  enum: [integer, decimal, boolean, text, enum, object]
+
+SettingsTargetType:
+  type: string
+  enum: [parameter, workflow, template]
+
+SettingsChangeAction:
+  type: string
+  enum: [create, correct, cancel]
+
+SettingsChangeStatus:
+  type: string
+  enum: [pending, approved, rejected, expired]
+
+SettingsStepStatus:
+  type: string
+  enum: [waiting, approved, rejected, skipped]
+
+TemplateKind:
+  type: string
+  enum: [notification]
+
+# ----- Small shared shapes -----
+SettingsDate:
+  type: string
+  format: date
+  description: A calendar date, `YYYY-MM-DD`.
+
+SettingsIdempotencyKey:
+  $ref: "./common.yaml#/Guid"
+
+SettingsReason:
+  type: string
+  minLength: 1
+  maxLength: 500
+  description: The reason of a change (BR19). It is required.
+
+SettingsNote:
+  type: string
+  minLength: 1
+  maxLength: 500
+
+SettingsActorRef:
+  type: object
+  required: [id, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+
+SettingsScope:
+  type: object
+  description: >-
+    The scope of a version or a change. `id` is null for the `global` level. `company_name` names the company of a
+    `company` or `location` scope.
+  required: [level, id, name, company_name]
+  properties:
+    level:
+      $ref: "#/SettingsScopeLevel"
+    id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    name:
+      type: string
+    company_name:
+      type: [string, "null"]
+
+SettingsVersionStatus:
+  type: string
+  description: Derived from `cancelled_at` and the dates; it is not stored.
+  enum: [scheduled, effective, ended, cancelled]
+
+SettingsValue:
+  description: A value that follows the `value_schema` of its catalog entry. Any JSON type.
+
+SettingsLimits:
+  type: object
+  description: The limits of the catalog entry (`minimum`, `maximum`, `allowed_values`), as the schema defines them.
+  additionalProperties: true
+
+# ----- Catalog and versions -----
+ResponseSettingsParameter:
+  type: object
+  required: [key, name, description, owner_module, value_type, unit, limits, sensitive, scope_levels]
+  properties:
+    key:
+      type: string
+    name:
+      type: string
+    description:
+      type: [string, "null"]
+    owner_module:
+      type: string
+    value_type:
+      $ref: "#/SettingsValueType"
+    unit:
+      type: [string, "null"]
+    limits:
+      $ref: "#/SettingsLimits"
+    sensitive:
+      type: boolean
+    scope_levels:
+      type: array
+      minItems: 1
+      items:
+        $ref: "#/SettingsScopeLevel"
+
+ResponseSettingsParameterDetail:
+  allOf:
+    - $ref: "#/ResponseSettingsParameter"
+    - type: object
+      required: [value_schema, earliest_effective_from]
+      properties:
+        value_schema:
+          type: object
+          additionalProperties: true
+          description: A JSON Schema document (BR3).
+        earliest_effective_from:
+          $ref: "#/SettingsDate"
+
+ResponseSettingsParameterList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsParameter"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseSettingsVersion:
+  type: object
+  required: [id, parameter_key, scope, value, effective_from, effective_to, status, created_by, pending_change_id, created_at, updated_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    parameter_key:
+      type: string
+    scope:
+      $ref: "#/SettingsScope"
+    value:
+      $ref: "#/SettingsValue"
+    effective_from:
+      $ref: "#/SettingsDate"
+    effective_to:
+      oneOf:
+        - $ref: "#/SettingsDate"
+        - type: "null"
+    status:
+      $ref: "#/SettingsVersionStatus"
+    created_by:
+      oneOf:
+        - $ref: "#/SettingsActorRef"
+        - type: "null"
+    pending_change_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+ResponseSettingsVersionList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsVersion"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# One body for create and correct (ui.md → Forms). On a correct, `scope_level` and `scope_id` must equal the
+# stored scope of the version; another scope answers 422.
+RequestSettingsVersion:
+  type: object
+  required: [scope_level, scope_id, value, effective_from, reason, idempotency_key]
+  properties:
+    scope_level:
+      $ref: "#/SettingsScopeLevel"
+    scope_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    value:
+      $ref: "#/SettingsValue"
+    effective_from:
+      $ref: "#/SettingsDate"
+    reason:
+      $ref: "#/SettingsReason"
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+RequestSettingsVersionCancel:
+  type: object
+  required: [reason, idempotency_key]
+  properties:
+    reason:
+      $ref: "#/SettingsReason"
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+ResponseSettingsImpact:
+  type: object
+  description: >-
+    The impact preview (BR33). `account_count` is null for a scope level whose count needs the Employee record module.
+  required: [account_count, affected_versions]
+  properties:
+    account_count:
+      type: [integer, "null"]
+      minimum: 0
+    affected_versions:
+      type: array
+      items:
+        type: object
+        required: [version_id, effective_from, effective_to, value, change]
+        properties:
+          version_id:
+            $ref: "./common.yaml#/Guid"
+          effective_from:
+            $ref: "#/SettingsDate"
+          effective_to:
+            oneOf:
+              - $ref: "#/SettingsDate"
+              - type: "null"
+          value:
+            $ref: "#/SettingsValue"
+          change:
+            type: string
+            enum: [ended, replaced]
+
+ResponseSettingsHistory:
+  type: object
+  required: [id, change_id, target_type, target_key, version_id, action, scope, old_value, new_value, effective_from, effective_to, reason, maker, checker, created_at, decided_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    change_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    target_type:
+      $ref: "#/SettingsTargetType"
+    target_key:
+      type: string
+    version_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    action:
+      $ref: "#/SettingsChangeAction"
+    scope:
+      $ref: "#/SettingsScope"
+    old_value: {}
+    new_value: {}
+    effective_from:
+      oneOf:
+        - $ref: "#/SettingsDate"
+        - type: "null"
+    effective_to:
+      oneOf:
+        - $ref: "#/SettingsDate"
+        - type: "null"
+    reason:
+      type: string
+    maker:
+      $ref: "#/SettingsHistoryActor"
+    checker:
+      oneOf:
+        - $ref: "#/SettingsHistoryActor"
+        - type: "null"
+    created_at:
+      type: string
+      format: date-time
+    decided_at:
+      type: [string, "null"]
+      format: date-time
+
+SettingsHistoryActor:
+  type: object
+  description: A snapshot of the actor at the time of the change.
+  required: [id, name, email]
+  properties:
+    id:
+      type: string
+    name:
+      type: string
+    email:
+      type: string
+
+ResponseSettingsHistoryList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsHistory"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+# ----- Pending changes -----
+ResponseSettingsChangeStep:
+  type: object
+  required: [order, approver_permission, escalation_permission, condition, time_limit_hours, status, decided_by, decided_at, due_at, note]
+  properties:
+    order:
+      type: integer
+      minimum: 1
+      maximum: 10
+    approver_permission:
+      type: string
+    escalation_permission:
+      type: string
+    condition:
+      type: [string, "null"]
+    time_limit_hours:
+      type: integer
+      minimum: 1
+      maximum: 720
+    status:
+      $ref: "#/SettingsStepStatus"
+    decided_by:
+      oneOf:
+        - $ref: "#/SettingsActorRef"
+        - type: "null"
+    decided_at:
+      type: [string, "null"]
+      format: date-time
+    due_at:
+      type: [string, "null"]
+      format: date-time
+    note:
+      type: [string, "null"]
+
+ResponseSettingsChange:
+  type: object
+  required: [id, target_type, target_key, target_name, action, status, scope, effective_from, maker, submitted_at, decided_at, current_step, step_count, step_due_at]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    target_type:
+      $ref: "#/SettingsTargetType"
+    target_key:
+      type: string
+    target_name:
+      type: string
+    action:
+      $ref: "#/SettingsChangeAction"
+    status:
+      $ref: "#/SettingsChangeStatus"
+    scope:
+      $ref: "#/SettingsScope"
+    effective_from:
+      $ref: "#/SettingsDate"
+    maker:
+      $ref: "#/SettingsActorRef"
+    submitted_at:
+      type: string
+      format: date-time
+    decided_at:
+      type: [string, "null"]
+      format: date-time
+    current_step:
+      type: integer
+      minimum: 1
+    step_count:
+      type: integer
+      minimum: 1
+    step_due_at:
+      type: [string, "null"]
+      format: date-time
+
+ResponseSettingsChangeDetail:
+  allOf:
+    - $ref: "#/ResponseSettingsChange"
+    - type: object
+      required: [reason, old_value, new_value, impact, steps, can_decide]
+      properties:
+        reason:
+          type: string
+        old_value:
+          description: The value, steps, or text before the change; null when none.
+        new_value:
+          description: The proposed value, steps, or text.
+        impact:
+          $ref: "#/ResponseSettingsImpact"
+        steps:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsChangeStep"
+        can_decide:
+          type: boolean
+          description: True when the caller may decide the current step. The API stays the authority.
+
+ResponseSettingsChangeList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsChange"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestSettingsChangeApprove:
+  type: object
+  required: [password, idempotency_key]
+  properties:
+    password:
+      type: string
+      minLength: 1
+      maxLength: 128
+      writeOnly: true
+    note:
+      $ref: "#/SettingsNote"
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+RequestSettingsChangeReject:
+  type: object
+  required: [idempotency_key]
+  properties:
+    note:
+      $ref: "#/SettingsNote"
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+# ----- Workflows -----
+ResponseSettingsWorkflowStep:
+  type: object
+  required: [order, approver_permission, condition, time_limit_hours, escalation_permission]
+  properties:
+    order:
+      type: integer
+      minimum: 1
+      maximum: 10
+    approver_permission:
+      type: string
+    condition:
+      type: [string, "null"]
+    time_limit_hours:
+      type: integer
+      minimum: 1
+      maximum: 720
+    escalation_permission:
+      type: string
+
+ResponseSettingsWorkflow:
+  type: object
+  required: [key, name, current_version, has_pending_change]
+  properties:
+    key:
+      type: string
+    name:
+      type: string
+    current_version:
+      oneOf:
+        - type: object
+          required: [id, effective_from, step_count]
+          properties:
+            id:
+              $ref: "./common.yaml#/Guid"
+            effective_from:
+              $ref: "#/SettingsDate"
+            step_count:
+              type: integer
+              minimum: 1
+        - type: "null"
+    has_pending_change:
+      type: boolean
+
+ResponseSettingsWorkflowDetail:
+  allOf:
+    - $ref: "#/ResponseSettingsWorkflow"
+    - type: object
+      required: [approver_permissions, conditions, earliest_effective_from]
+      properties:
+        approver_permissions:
+          type: array
+          items:
+            type: string
+        conditions:
+          type: array
+          items:
+            type: string
+        earliest_effective_from:
+          $ref: "#/SettingsDate"
+
+ResponseSettingsWorkflowList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsWorkflow"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseSettingsWorkflowVersion:
+  type: object
+  description: "`company` is null for a version that applies to all companies."
+  required: [id, process_key, company, effective_from, effective_to, status, created_by, pending_change_id]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    process_key:
+      type: string
+    company:
+      oneOf:
+        - $ref: "#/SettingsCompanyRef"
+        - type: "null"
+    effective_from:
+      $ref: "#/SettingsDate"
+    effective_to:
+      oneOf:
+        - $ref: "#/SettingsDate"
+        - type: "null"
+    status:
+      $ref: "#/SettingsVersionStatus"
+    created_by:
+      oneOf:
+        - $ref: "#/SettingsActorRef"
+        - type: "null"
+    pending_change_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+
+ResponseSettingsWorkflowVersionDetail:
+  allOf:
+    - $ref: "#/ResponseSettingsWorkflowVersion"
+    - type: object
+      required: [steps]
+      properties:
+        steps:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/ResponseSettingsWorkflowStep"
+
+ResponseSettingsWorkflowVersionList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsWorkflowVersion"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestSettingsWorkflowStep:
+  type: object
+  required: [approver_permission, condition, time_limit_hours, escalation_permission]
+  properties:
+    approver_permission:
+      type: string
+      minLength: 1
+      maxLength: 100
+    condition:
+      type: [string, "null"]
+      maxLength: 100
+    time_limit_hours:
+      type: integer
+      minimum: 1
+      maximum: 720
+    escalation_permission:
+      type: string
+      minLength: 1
+      maxLength: 100
+
+RequestSettingsWorkflowVersion:
+  type: object
+  description: "The order of `steps` is the step order, from 1. `company_id` null means all companies (it needs `company:access:all`)."
+  required: [company_id, effective_from, reason, steps, idempotency_key]
+  properties:
+    company_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+    effective_from:
+      $ref: "#/SettingsDate"
+    reason:
+      $ref: "#/SettingsReason"
+    steps:
+      type: array
+      minItems: 1
+      maxItems: 10
+      items:
+        $ref: "#/RequestSettingsWorkflowStep"
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+# ----- Templates -----
+ResponseSettingsTemplate:
+  type: object
+  required: [key, name, kind, current_version, has_pending_change]
+  properties:
+    key:
+      type: string
+    name:
+      type: string
+    kind:
+      $ref: "#/TemplateKind"
+    current_version:
+      oneOf:
+        - type: object
+          required: [id, effective_from]
+          properties:
+            id:
+              $ref: "./common.yaml#/Guid"
+            effective_from:
+              $ref: "#/SettingsDate"
+        - type: "null"
+    has_pending_change:
+      type: boolean
+
+ResponseSettingsTemplateDetail:
+  allOf:
+    - $ref: "#/ResponseSettingsTemplate"
+    - type: object
+      required: [allowed_placeholders, earliest_effective_from]
+      properties:
+        allowed_placeholders:
+          type: array
+          items:
+            type: string
+        earliest_effective_from:
+          $ref: "#/SettingsDate"
+
+ResponseSettingsTemplateList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsTemplate"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseSettingsTemplateVersion:
+  type: object
+  description: The title and the body are plain text. A client never renders them as HTML (AB10).
+  required: [id, template_key, title, body, effective_from, effective_to, status, created_by, pending_change_id]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    template_key:
+      type: string
+    title:
+      type: string
+    body:
+      type: string
+    effective_from:
+      $ref: "#/SettingsDate"
+    effective_to:
+      oneOf:
+        - $ref: "#/SettingsDate"
+        - type: "null"
+    status:
+      $ref: "#/SettingsVersionStatus"
+    created_by:
+      oneOf:
+        - $ref: "#/SettingsActorRef"
+        - type: "null"
+    pending_change_id:
+      oneOf:
+        - $ref: "./common.yaml#/Guid"
+        - type: "null"
+
+ResponseSettingsTemplateVersionList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsTemplateVersion"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestSettingsTemplateVersion:
+  type: object
+  required: [title, body, effective_from, reason, idempotency_key]
+  properties:
+    title:
+      type: string
+      minLength: 1
+      maxLength: 200
+    body:
+      type: string
+      minLength: 1
+      maxLength: 2000
+    effective_from:
+      $ref: "#/SettingsDate"
+    reason:
+      $ref: "#/SettingsReason"
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+# ----- Master data -----
+SettingsCompanyRef:
+  type: object
+  required: [id, code, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    name:
+      type: string
+
+SettingsCode:
+  type: string
+  description: Upper case letters, digits, `_` and `-`, 1 to 20 characters. It cannot change after create.
+  pattern: "^[A-Z0-9_-]{1,20}$"
+
+ResponseSettingsCompany:
+  type: object
+  required: [id, code, legal_name, active, created_at, updated_at, updated_by]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    legal_name:
+      type: string
+    active:
+      type: boolean
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+    updated_by:
+      type: [string, "null"]
+
+ResponseSettingsCompanyList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsCompany"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestSettingsCompanyCreate:
+  type: object
+  required: [code, legal_name, idempotency_key]
+  properties:
+    code:
+      $ref: "#/SettingsCode"
+    legal_name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+RequestSettingsCompanyUpdate:
+  type: object
+  minProperties: 1
+  properties:
+    legal_name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    active:
+      type: boolean
+
+SettingsListItemRef:
+  type: object
+  required: [id, code, name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    name:
+      type: string
+
+ResponseSettingsLocation:
+  type: object
+  required: [id, company, code, name, location_type, time_zone, active, created_at, updated_at, updated_by]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    company:
+      $ref: "#/SettingsCompanyRef"
+    code:
+      type: string
+    name:
+      type: string
+    location_type:
+      $ref: "#/SettingsListItemRef"
+    time_zone:
+      type: string
+      description: An IANA time zone name.
+    active:
+      type: boolean
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+    updated_by:
+      type: [string, "null"]
+
+ResponseSettingsLocationList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsLocation"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+SettingsTimeZone:
+  type: string
+  maxLength: 64
+  description: An IANA time zone name, such as `Asia/Jakarta`.
+  pattern: "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)+$"
+
+RequestSettingsLocationCreate:
+  type: object
+  required: [company_id, code, name, location_type_id, time_zone, idempotency_key]
+  properties:
+    company_id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      $ref: "#/SettingsCode"
+    name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    location_type_id:
+      $ref: "./common.yaml#/Guid"
+    time_zone:
+      $ref: "#/SettingsTimeZone"
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+RequestSettingsLocationUpdate:
+  type: object
+  minProperties: 1
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    location_type_id:
+      $ref: "./common.yaml#/Guid"
+    time_zone:
+      $ref: "#/SettingsTimeZone"
+    active:
+      type: boolean
+
+ResponseSettingsReferenceItem:
+  type: object
+  required: [id, kind, code, name, sort_order, active, created_at, updated_at, updated_by]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    kind:
+      type: string
+    code:
+      type: string
+    name:
+      type: string
+    sort_order:
+      type: integer
+      minimum: 0
+      maximum: 9999
+    active:
+      type: boolean
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+    updated_by:
+      type: [string, "null"]
+
+ResponseSettingsReferenceItemList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsReferenceItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+RequestSettingsReferenceItemCreate:
+  type: object
+  required: [code, name, sort_order, idempotency_key]
+  properties:
+    code:
+      $ref: "#/SettingsCode"
+    name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    sort_order:
+      type: integer
+      minimum: 0
+      maximum: 9999
+    idempotency_key:
+      $ref: "#/SettingsIdempotencyKey"
+
+RequestSettingsReferenceItemUpdate:
+  type: object
+  minProperties: 1
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 200
+    sort_order:
+      type: integer
+      minimum: 0
+      maximum: 9999
+    active:
+      type: boolean
+
+# ----- Scope targets and lookups -----
+ResponseSettingsScopeTarget:
+  type: object
+  required: [id, name, company_name]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    name:
+      type: string
+    company_name:
+      type: [string, "null"]
+
+ResponseSettingsScopeTargetList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsScopeTarget"
+        query:
+          $ref: "./common.yaml#/QueryEcho"
+
+ResponseSettingsLookupItem:
+  type: object
+  description: Only these four fields leave the lookup routes (ADR 0036 decision 8).
+  required: [id, code, name, active]
+  properties:
+    id:
+      $ref: "./common.yaml#/Guid"
+    code:
+      type: string
+    name:
+      type: string
+    active:
+      type: boolean
+
+ResponseSettingsLookupList:
+  allOf:
+    - $ref: "./common.yaml#/PagedMeta"
+    - type: object
+      required: [items, query]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/ResponseSettingsLookupItem"
+        query:
+          $ref: "./common.yaml#/QueryEcho"

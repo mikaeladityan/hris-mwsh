@@ -174,6 +174,24 @@ func (e ResponsePermissionItemLevel) Valid() bool {
 	}
 }
 
+// Defines values for ResponseSettingsImpactAffectedVersionsChange.
+const (
+	ResponseSettingsImpactAffectedVersionsChangeEnded    ResponseSettingsImpactAffectedVersionsChange = "ended"
+	ResponseSettingsImpactAffectedVersionsChangeReplaced ResponseSettingsImpactAffectedVersionsChange = "replaced"
+)
+
+// Valid indicates whether the value is a known member of the ResponseSettingsImpactAffectedVersionsChange enum.
+func (e ResponseSettingsImpactAffectedVersionsChange) Valid() bool {
+	switch e {
+	case ResponseSettingsImpactAffectedVersionsChangeEnded:
+		return true
+	case ResponseSettingsImpactAffectedVersionsChangeReplaced:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ResponseSuccessFlagSuccess.
 const (
 	ResponseSuccessFlagSuccessTrue ResponseSuccessFlagSuccess = true
@@ -183,6 +201,183 @@ const (
 func (e ResponseSuccessFlagSuccess) Valid() bool {
 	switch e {
 	case ResponseSuccessFlagSuccessTrue:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsChangeAction.
+const (
+	Cancel  SettingsChangeAction = "cancel"
+	Correct SettingsChangeAction = "correct"
+	Create  SettingsChangeAction = "create"
+)
+
+// Valid indicates whether the value is a known member of the SettingsChangeAction enum.
+func (e SettingsChangeAction) Valid() bool {
+	switch e {
+	case Cancel:
+		return true
+	case Correct:
+		return true
+	case Create:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsChangeStatus.
+const (
+	SettingsChangeStatusApproved SettingsChangeStatus = "approved"
+	SettingsChangeStatusExpired  SettingsChangeStatus = "expired"
+	SettingsChangeStatusPending  SettingsChangeStatus = "pending"
+	SettingsChangeStatusRejected SettingsChangeStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the SettingsChangeStatus enum.
+func (e SettingsChangeStatus) Valid() bool {
+	switch e {
+	case SettingsChangeStatusApproved:
+		return true
+	case SettingsChangeStatusExpired:
+		return true
+	case SettingsChangeStatusPending:
+		return true
+	case SettingsChangeStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsScopeLevel.
+const (
+	Company      SettingsScopeLevel = "company"
+	Division     SettingsScopeLevel = "division"
+	Employee     SettingsScopeLevel = "employee"
+	EmployeeType SettingsScopeLevel = "employee_type"
+	Global       SettingsScopeLevel = "global"
+	Location     SettingsScopeLevel = "location"
+	Position     SettingsScopeLevel = "position"
+)
+
+// Valid indicates whether the value is a known member of the SettingsScopeLevel enum.
+func (e SettingsScopeLevel) Valid() bool {
+	switch e {
+	case Company:
+		return true
+	case Division:
+		return true
+	case Employee:
+		return true
+	case EmployeeType:
+		return true
+	case Global:
+		return true
+	case Location:
+		return true
+	case Position:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsStepStatus.
+const (
+	SettingsStepStatusApproved SettingsStepStatus = "approved"
+	SettingsStepStatusRejected SettingsStepStatus = "rejected"
+	SettingsStepStatusSkipped  SettingsStepStatus = "skipped"
+	SettingsStepStatusWaiting  SettingsStepStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the SettingsStepStatus enum.
+func (e SettingsStepStatus) Valid() bool {
+	switch e {
+	case SettingsStepStatusApproved:
+		return true
+	case SettingsStepStatusRejected:
+		return true
+	case SettingsStepStatusSkipped:
+		return true
+	case SettingsStepStatusWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsTargetType.
+const (
+	Parameter SettingsTargetType = "parameter"
+	Template  SettingsTargetType = "template"
+	Workflow  SettingsTargetType = "workflow"
+)
+
+// Valid indicates whether the value is a known member of the SettingsTargetType enum.
+func (e SettingsTargetType) Valid() bool {
+	switch e {
+	case Parameter:
+		return true
+	case Template:
+		return true
+	case Workflow:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsValueType.
+const (
+	Boolean SettingsValueType = "boolean"
+	Decimal SettingsValueType = "decimal"
+	Enum    SettingsValueType = "enum"
+	Integer SettingsValueType = "integer"
+	Object  SettingsValueType = "object"
+	Text    SettingsValueType = "text"
+)
+
+// Valid indicates whether the value is a known member of the SettingsValueType enum.
+func (e SettingsValueType) Valid() bool {
+	switch e {
+	case Boolean:
+		return true
+	case Decimal:
+		return true
+	case Enum:
+		return true
+	case Integer:
+		return true
+	case Object:
+		return true
+	case Text:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsVersionStatus.
+const (
+	SettingsVersionStatusCancelled SettingsVersionStatus = "cancelled"
+	SettingsVersionStatusEffective SettingsVersionStatus = "effective"
+	SettingsVersionStatusEnded     SettingsVersionStatus = "ended"
+	SettingsVersionStatusScheduled SettingsVersionStatus = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the SettingsVersionStatus enum.
+func (e SettingsVersionStatus) Valid() bool {
+	switch e {
+	case SettingsVersionStatusCancelled:
+		return true
+	case SettingsVersionStatusEffective:
+		return true
+	case SettingsVersionStatusEnded:
+		return true
+	case SettingsVersionStatusScheduled:
 		return true
 	default:
 		return false
@@ -219,6 +414,21 @@ const (
 func (e SuccessEnvelopeStatus) Valid() bool {
 	switch e {
 	case SuccessEnvelopeStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TemplateKind.
+const (
+	Notification TemplateKind = "notification"
+)
+
+// Valid indicates whether the value is a known member of the TemplateKind enum.
+func (e TemplateKind) Valid() bool {
+	switch e {
+	case Notification:
 		return true
 	default:
 		return false
@@ -615,6 +825,36 @@ func (e RbacListAccounts200JSONResponseBodyStatus) Valid() bool {
 	}
 }
 
+// Defines values for RbacGetAccountCompanies200JSONResponseBodyStatus.
+const (
+	RbacGetAccountCompanies200JSONResponseBodyStatusSuccess RbacGetAccountCompanies200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the RbacGetAccountCompanies200JSONResponseBodyStatus enum.
+func (e RbacGetAccountCompanies200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case RbacGetAccountCompanies200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RbacReplaceAccountCompanies200JSONResponseBodyStatus.
+const (
+	RbacReplaceAccountCompanies200JSONResponseBodyStatusSuccess RbacReplaceAccountCompanies200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the RbacReplaceAccountCompanies200JSONResponseBodyStatus enum.
+func (e RbacReplaceAccountCompanies200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case RbacReplaceAccountCompanies200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RbacAssignAccountRole200JSONResponseBodyStatus.
 const (
 	RbacAssignAccountRole200JSONResponseBodyStatusSuccess RbacAssignAccountRole200JSONResponseBodyStatus = "success"
@@ -894,6 +1134,579 @@ const (
 func (e RbacUpdateRolePermissions200JSONResponseBodyStatus) Valid() bool {
 	switch e {
 	case RbacUpdateRolePermissions200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListChangesParamsStatus.
+const (
+	SettingsListChangesParamsStatusDecided SettingsListChangesParamsStatus = "decided"
+	SettingsListChangesParamsStatusPending SettingsListChangesParamsStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListChangesParamsStatus enum.
+func (e SettingsListChangesParamsStatus) Valid() bool {
+	switch e {
+	case SettingsListChangesParamsStatusDecided:
+		return true
+	case SettingsListChangesParamsStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListChanges200JSONResponseBodyStatus.
+const (
+	SettingsListChanges200JSONResponseBodyStatusSuccess SettingsListChanges200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListChanges200JSONResponseBodyStatus enum.
+func (e SettingsListChanges200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListChanges200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsGetChange200JSONResponseBodyStatus.
+const (
+	SettingsGetChange200JSONResponseBodyStatusSuccess SettingsGetChange200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsGetChange200JSONResponseBodyStatus enum.
+func (e SettingsGetChange200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsGetChange200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsApproveChange200JSONResponseBodyStatus.
+const (
+	SettingsApproveChange200JSONResponseBodyStatusSuccess SettingsApproveChange200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsApproveChange200JSONResponseBodyStatus enum.
+func (e SettingsApproveChange200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsApproveChange200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsRejectChange200JSONResponseBodyStatus.
+const (
+	SettingsRejectChange200JSONResponseBodyStatusSuccess SettingsRejectChange200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsRejectChange200JSONResponseBodyStatus enum.
+func (e SettingsRejectChange200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsRejectChange200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListCompanies200JSONResponseBodyStatus.
+const (
+	SettingsListCompanies200JSONResponseBodyStatusSuccess SettingsListCompanies200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListCompanies200JSONResponseBodyStatus enum.
+func (e SettingsListCompanies200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListCompanies200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCreateCompany201JSONResponseBodyStatus.
+const (
+	SettingsCreateCompany201JSONResponseBodyStatusSuccess SettingsCreateCompany201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCreateCompany201JSONResponseBodyStatus enum.
+func (e SettingsCreateCompany201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCreateCompany201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsUpdateCompany200JSONResponseBodyStatus.
+const (
+	SettingsUpdateCompany200JSONResponseBodyStatusSuccess SettingsUpdateCompany200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateCompany200JSONResponseBodyStatus enum.
+func (e SettingsUpdateCompany200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsUpdateCompany200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListHistory200JSONResponseBodyStatus.
+const (
+	SettingsListHistory200JSONResponseBodyStatusSuccess SettingsListHistory200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListHistory200JSONResponseBodyStatus enum.
+func (e SettingsListHistory200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListHistory200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListLocations200JSONResponseBodyStatus.
+const (
+	SettingsListLocations200JSONResponseBodyStatusSuccess SettingsListLocations200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListLocations200JSONResponseBodyStatus enum.
+func (e SettingsListLocations200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListLocations200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCreateLocation201JSONResponseBodyStatus.
+const (
+	SettingsCreateLocation201JSONResponseBodyStatusSuccess SettingsCreateLocation201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCreateLocation201JSONResponseBodyStatus enum.
+func (e SettingsCreateLocation201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCreateLocation201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsUpdateLocation200JSONResponseBodyStatus.
+const (
+	SettingsUpdateLocation200JSONResponseBodyStatusSuccess SettingsUpdateLocation200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateLocation200JSONResponseBodyStatus enum.
+func (e SettingsUpdateLocation200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsUpdateLocation200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsLookupCompanies200JSONResponseBodyStatus.
+const (
+	SettingsLookupCompanies200JSONResponseBodyStatusSuccess SettingsLookupCompanies200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsLookupCompanies200JSONResponseBodyStatus enum.
+func (e SettingsLookupCompanies200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsLookupCompanies200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsLookupLocations200JSONResponseBodyStatus.
+const (
+	SettingsLookupLocations200JSONResponseBodyStatusSuccess SettingsLookupLocations200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsLookupLocations200JSONResponseBodyStatus enum.
+func (e SettingsLookupLocations200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsLookupLocations200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsLookupReferenceItems200JSONResponseBodyStatus.
+const (
+	SettingsLookupReferenceItems200JSONResponseBodyStatusSuccess SettingsLookupReferenceItems200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsLookupReferenceItems200JSONResponseBodyStatus enum.
+func (e SettingsLookupReferenceItems200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsLookupReferenceItems200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListParameters200JSONResponseBodyStatus.
+const (
+	SettingsListParameters200JSONResponseBodyStatusSuccess SettingsListParameters200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListParameters200JSONResponseBodyStatus enum.
+func (e SettingsListParameters200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListParameters200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsGetParameter200JSONResponseBodyStatus.
+const (
+	SettingsGetParameter200JSONResponseBodyStatusSuccess SettingsGetParameter200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsGetParameter200JSONResponseBodyStatus enum.
+func (e SettingsGetParameter200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsGetParameter200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsGetParameterImpact200JSONResponseBodyStatus.
+const (
+	SettingsGetParameterImpact200JSONResponseBodyStatusSuccess SettingsGetParameterImpact200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsGetParameterImpact200JSONResponseBodyStatus enum.
+func (e SettingsGetParameterImpact200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsGetParameterImpact200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListParameterVersions200JSONResponseBodyStatus.
+const (
+	SettingsListParameterVersions200JSONResponseBodyStatusSuccess SettingsListParameterVersions200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListParameterVersions200JSONResponseBodyStatus enum.
+func (e SettingsListParameterVersions200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListParameterVersions200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCreateParameterVersion201JSONResponseBodyStatus.
+const (
+	SettingsCreateParameterVersion201JSONResponseBodyStatusSuccess SettingsCreateParameterVersion201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCreateParameterVersion201JSONResponseBodyStatus enum.
+func (e SettingsCreateParameterVersion201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCreateParameterVersion201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCreateParameterVersion202JSONResponseBodyStatus.
+const (
+	SettingsCreateParameterVersion202JSONResponseBodyStatusSuccess SettingsCreateParameterVersion202JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCreateParameterVersion202JSONResponseBodyStatus enum.
+func (e SettingsCreateParameterVersion202JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCreateParameterVersion202JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsUpdateParameterVersion200JSONResponseBodyStatus.
+const (
+	SettingsUpdateParameterVersion200JSONResponseBodyStatusSuccess SettingsUpdateParameterVersion200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateParameterVersion200JSONResponseBodyStatus enum.
+func (e SettingsUpdateParameterVersion200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsUpdateParameterVersion200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsUpdateParameterVersion202JSONResponseBodyStatus.
+const (
+	SettingsUpdateParameterVersion202JSONResponseBodyStatusSuccess SettingsUpdateParameterVersion202JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateParameterVersion202JSONResponseBodyStatus enum.
+func (e SettingsUpdateParameterVersion202JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsUpdateParameterVersion202JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCancelParameterVersion200JSONResponseBodyStatus.
+const (
+	SettingsCancelParameterVersion200JSONResponseBodyStatusSuccess SettingsCancelParameterVersion200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCancelParameterVersion200JSONResponseBodyStatus enum.
+func (e SettingsCancelParameterVersion200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCancelParameterVersion200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCancelParameterVersion202JSONResponseBodyStatus.
+const (
+	SettingsCancelParameterVersion202JSONResponseBodyStatusSuccess SettingsCancelParameterVersion202JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCancelParameterVersion202JSONResponseBodyStatus enum.
+func (e SettingsCancelParameterVersion202JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCancelParameterVersion202JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListReferenceItems200JSONResponseBodyStatus.
+const (
+	SettingsListReferenceItems200JSONResponseBodyStatusSuccess SettingsListReferenceItems200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListReferenceItems200JSONResponseBodyStatus enum.
+func (e SettingsListReferenceItems200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListReferenceItems200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCreateReferenceItem201JSONResponseBodyStatus.
+const (
+	SettingsCreateReferenceItem201JSONResponseBodyStatusSuccess SettingsCreateReferenceItem201JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCreateReferenceItem201JSONResponseBodyStatus enum.
+func (e SettingsCreateReferenceItem201JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCreateReferenceItem201JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsUpdateReferenceItem200JSONResponseBodyStatus.
+const (
+	SettingsUpdateReferenceItem200JSONResponseBodyStatusSuccess SettingsUpdateReferenceItem200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsUpdateReferenceItem200JSONResponseBodyStatus enum.
+func (e SettingsUpdateReferenceItem200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsUpdateReferenceItem200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListScopeTargets200JSONResponseBodyStatus.
+const (
+	SettingsListScopeTargets200JSONResponseBodyStatusSuccess SettingsListScopeTargets200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListScopeTargets200JSONResponseBodyStatus enum.
+func (e SettingsListScopeTargets200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListScopeTargets200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListTemplates200JSONResponseBodyStatus.
+const (
+	SettingsListTemplates200JSONResponseBodyStatusSuccess SettingsListTemplates200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListTemplates200JSONResponseBodyStatus enum.
+func (e SettingsListTemplates200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListTemplates200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsGetTemplate200JSONResponseBodyStatus.
+const (
+	SettingsGetTemplate200JSONResponseBodyStatusSuccess SettingsGetTemplate200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsGetTemplate200JSONResponseBodyStatus enum.
+func (e SettingsGetTemplate200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsGetTemplate200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListTemplateVersions200JSONResponseBodyStatus.
+const (
+	SettingsListTemplateVersions200JSONResponseBodyStatusSuccess SettingsListTemplateVersions200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListTemplateVersions200JSONResponseBodyStatus enum.
+func (e SettingsListTemplateVersions200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListTemplateVersions200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCreateTemplateVersion202JSONResponseBodyStatus.
+const (
+	SettingsCreateTemplateVersion202JSONResponseBodyStatusSuccess SettingsCreateTemplateVersion202JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCreateTemplateVersion202JSONResponseBodyStatus enum.
+func (e SettingsCreateTemplateVersion202JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCreateTemplateVersion202JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListWorkflows200JSONResponseBodyStatus.
+const (
+	SettingsListWorkflows200JSONResponseBodyStatusSuccess SettingsListWorkflows200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListWorkflows200JSONResponseBodyStatus enum.
+func (e SettingsListWorkflows200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListWorkflows200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsGetWorkflow200JSONResponseBodyStatus.
+const (
+	SettingsGetWorkflow200JSONResponseBodyStatusSuccess SettingsGetWorkflow200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsGetWorkflow200JSONResponseBodyStatus enum.
+func (e SettingsGetWorkflow200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsGetWorkflow200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsListWorkflowVersions200JSONResponseBodyStatus.
+const (
+	SettingsListWorkflowVersions200JSONResponseBodyStatusSuccess SettingsListWorkflowVersions200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsListWorkflowVersions200JSONResponseBodyStatus enum.
+func (e SettingsListWorkflowVersions200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsListWorkflowVersions200JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsCreateWorkflowVersion202JSONResponseBodyStatus.
+const (
+	SettingsCreateWorkflowVersion202JSONResponseBodyStatusSuccess SettingsCreateWorkflowVersion202JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsCreateWorkflowVersion202JSONResponseBodyStatus enum.
+func (e SettingsCreateWorkflowVersion202JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsCreateWorkflowVersion202JSONResponseBodyStatusSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SettingsGetWorkflowVersion200JSONResponseBodyStatus.
+const (
+	SettingsGetWorkflowVersion200JSONResponseBodyStatusSuccess SettingsGetWorkflowVersion200JSONResponseBodyStatus = "success"
+)
+
+// Valid indicates whether the value is a known member of the SettingsGetWorkflowVersion200JSONResponseBodyStatus enum.
+func (e SettingsGetWorkflowVersion200JSONResponseBodyStatus) Valid() bool {
+	switch e {
+	case SettingsGetWorkflowVersion200JSONResponseBodyStatusSuccess:
 		return true
 	default:
 		return false
@@ -1363,6 +2176,14 @@ type RequestPositionUpdate struct {
 	Name *EntityName `json:"name,omitempty"`
 }
 
+// RequestRbacAccountCompanies defines model for RequestRbacAccountCompanies.
+type RequestRbacAccountCompanies struct {
+	CompanyIds []Guid `json:"company_ids"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+}
+
 // RequestRbacAccountRole defines model for RequestRbacAccountRole.
 type RequestRbacAccountRole struct {
 	// RoleId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
@@ -1386,6 +2207,150 @@ type RequestRole struct {
 // RequestRolePermission defines model for RequestRolePermission.
 type RequestRolePermission struct {
 	Permissions []string `json:"permissions"`
+}
+
+// RequestSettingsChangeApprove defines model for RequestSettingsChangeApprove.
+type RequestSettingsChangeApprove struct {
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid          `json:"idempotency_key"`
+	Note           *SettingsNote `json:"note,omitempty"`
+	Password       *string       `json:"password,omitempty"`
+}
+
+// RequestSettingsChangeReject defines model for RequestSettingsChangeReject.
+type RequestSettingsChangeReject struct {
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid          `json:"idempotency_key"`
+	Note           *SettingsNote `json:"note,omitempty"`
+}
+
+// RequestSettingsCompanyCreate defines model for RequestSettingsCompanyCreate.
+type RequestSettingsCompanyCreate struct {
+	// Code Upper case letters, digits, `_` and `-`, 1 to 20 characters. It cannot change after create.
+	Code SettingsCode `json:"code"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid   `json:"idempotency_key"`
+	LegalName      string `json:"legal_name"`
+}
+
+// RequestSettingsCompanyUpdate defines model for RequestSettingsCompanyUpdate.
+type RequestSettingsCompanyUpdate struct {
+	Active    *bool   `json:"active,omitempty"`
+	LegalName *string `json:"legal_name,omitempty"`
+}
+
+// RequestSettingsLocationCreate defines model for RequestSettingsLocationCreate.
+type RequestSettingsLocationCreate struct {
+	// Code Upper case letters, digits, `_` and `-`, 1 to 20 characters. It cannot change after create.
+	Code SettingsCode `json:"code"`
+
+	// CompanyId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	CompanyId Guid `json:"company_id"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// LocationTypeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	LocationTypeId Guid   `json:"location_type_id"`
+	Name           string `json:"name"`
+
+	// TimeZone An IANA time zone name, such as `Asia/Jakarta`.
+	TimeZone SettingsTimeZone `json:"time_zone"`
+}
+
+// RequestSettingsLocationUpdate defines model for RequestSettingsLocationUpdate.
+type RequestSettingsLocationUpdate struct {
+	Active *bool `json:"active,omitempty"`
+
+	// LocationTypeId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	LocationTypeId *Guid   `json:"location_type_id,omitempty"`
+	Name           *string `json:"name,omitempty"`
+
+	// TimeZone An IANA time zone name, such as `Asia/Jakarta`.
+	TimeZone *SettingsTimeZone `json:"time_zone,omitempty"`
+}
+
+// RequestSettingsReferenceItemCreate defines model for RequestSettingsReferenceItemCreate.
+type RequestSettingsReferenceItemCreate struct {
+	// Code Upper case letters, digits, `_` and `-`, 1 to 20 characters. It cannot change after create.
+	Code SettingsCode `json:"code"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid   `json:"idempotency_key"`
+	Name           string `json:"name"`
+	SortOrder      int    `json:"sort_order"`
+}
+
+// RequestSettingsReferenceItemUpdate defines model for RequestSettingsReferenceItemUpdate.
+type RequestSettingsReferenceItemUpdate struct {
+	Active    *bool   `json:"active,omitempty"`
+	Name      *string `json:"name,omitempty"`
+	SortOrder *int    `json:"sort_order,omitempty"`
+}
+
+// RequestSettingsTemplateVersion defines model for RequestSettingsTemplateVersion.
+type RequestSettingsTemplateVersion struct {
+	Body string `json:"body"`
+
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate `json:"effective_from"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// Reason The reason of a change (BR19). It is required.
+	Reason SettingsReason `json:"reason"`
+	Title  string         `json:"title"`
+}
+
+// RequestSettingsVersion defines model for RequestSettingsVersion.
+type RequestSettingsVersion struct {
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate `json:"effective_from"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// Reason The reason of a change (BR19). It is required.
+	Reason     SettingsReason     `json:"reason"`
+	ScopeId    *Guid              `json:"scope_id"`
+	ScopeLevel SettingsScopeLevel `json:"scope_level"`
+
+	// Value A value that follows the `value_schema` of its catalog entry. Any JSON type.
+	Value SettingsValue `json:"value"`
+}
+
+// RequestSettingsVersionCancel defines model for RequestSettingsVersionCancel.
+type RequestSettingsVersionCancel struct {
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// Reason The reason of a change (BR19). It is required.
+	Reason SettingsReason `json:"reason"`
+}
+
+// RequestSettingsWorkflowStep defines model for RequestSettingsWorkflowStep.
+type RequestSettingsWorkflowStep struct {
+	ApproverPermission   string  `json:"approver_permission"`
+	Condition            *string `json:"condition"`
+	EscalationPermission string  `json:"escalation_permission"`
+	TimeLimitHours       int     `json:"time_limit_hours"`
+}
+
+// RequestSettingsWorkflowVersion The order of `steps` is the step order, from 1. `company_id` null means all companies (it needs `company:access:all`).
+type RequestSettingsWorkflowVersion struct {
+	CompanyId *Guid `json:"company_id"`
+
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate `json:"effective_from"`
+
+	// IdempotencyKey A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	IdempotencyKey Guid `json:"idempotency_key"`
+
+	// Reason The reason of a change (BR19). It is required.
+	Reason SettingsReason                `json:"reason"`
+	Steps  []RequestSettingsWorkflowStep `json:"steps"`
 }
 
 // RequestUserCreate defines model for RequestUserCreate.
@@ -1722,6 +2687,11 @@ type ResponsePosition struct {
 
 // ResponseRbacAccount defines model for ResponseRbacAccount.
 type ResponseRbacAccount struct {
+	// CompanyAccess Company access of the account (ADR 0035). `all` is true when the Role holds `company:access:all`. `count` is the size of the stored company list. The field is optional so an older client still parses the list.
+	CompanyAccess *struct {
+		All   bool `json:"all"`
+		Count int  `json:"count"`
+	} `json:"company_access,omitempty"`
 	Email     string `json:"email"`
 	FirstName string `json:"first_name"`
 
@@ -1735,6 +2705,20 @@ type ResponseRbacAccount struct {
 		Name     string `json:"name"`
 		Slug     string `json:"slug"`
 	} `json:"role"`
+}
+
+// ResponseRbacAccountCompanies The company access list of one account (ADR 0035). `companies` lists every active company, because an account administrator assigns access across companies. `has_all_companies` is true when the Role holds `company:access:all`; the stored list still applies when that key goes away.
+type ResponseRbacAccountCompanies struct {
+	Companies []struct {
+		Active bool   `json:"active"`
+		Code   string `json:"code"`
+
+		// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+		Id        Guid   `json:"id"`
+		LegalName string `json:"legal_name"`
+	} `json:"companies"`
+	CompanyIds      []Guid `json:"company_ids"`
+	HasAllCompanies bool   `json:"has_all_companies"`
 }
 
 // ResponseRbacAccountList defines model for ResponseRbacAccountList.
@@ -1794,6 +2778,532 @@ type ResponseRoleOption struct {
 	IsSystem bool   `json:"is_system"`
 	Name     string `json:"name"`
 	Slug     string `json:"slug"`
+}
+
+// ResponseSettingsChange defines model for ResponseSettingsChange.
+type ResponseSettingsChange struct {
+	Action      SettingsChangeAction `json:"action"`
+	CurrentStep int                  `json:"current_step"`
+	DecidedAt   *jsontime.Time       `json:"decided_at"`
+
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate `json:"effective_from"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id    Guid             `json:"id"`
+	Maker SettingsActorRef `json:"maker"`
+
+	// Scope The scope of a version or a change. `id` is null for the `global` level. `company_name` names the company of a `company` or `location` scope.
+	Scope       SettingsScope        `json:"scope"`
+	Status      SettingsChangeStatus `json:"status"`
+	StepCount   int                  `json:"step_count"`
+	StepDueAt   *jsontime.Time       `json:"step_due_at"`
+	SubmittedAt jsontime.Time        `json:"submitted_at"`
+	TargetKey   string               `json:"target_key"`
+	TargetName  string               `json:"target_name"`
+	TargetType  SettingsTargetType   `json:"target_type"`
+}
+
+// ResponseSettingsChangeDetail defines model for ResponseSettingsChangeDetail.
+type ResponseSettingsChangeDetail struct {
+	Action SettingsChangeAction `json:"action"`
+
+	// CanDecide True when the caller may decide the current step. The API stays the authority.
+	CanDecide   bool           `json:"can_decide"`
+	CurrentStep int            `json:"current_step"`
+	DecidedAt   *jsontime.Time `json:"decided_at"`
+
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate `json:"effective_from"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id Guid `json:"id"`
+
+	// Impact The impact preview (BR33). `account_count` is null for a scope level whose count needs the Employee record module.
+	Impact ResponseSettingsImpact `json:"impact"`
+	Maker  SettingsActorRef       `json:"maker"`
+
+	// NewValue The proposed value, steps, or text.
+	NewValue any `json:"new_value"`
+
+	// OldValue The value, steps, or text before the change; null when none.
+	OldValue any    `json:"old_value"`
+	Reason   string `json:"reason"`
+
+	// Scope The scope of a version or a change. `id` is null for the `global` level. `company_name` names the company of a `company` or `location` scope.
+	Scope       SettingsScope                `json:"scope"`
+	Status      SettingsChangeStatus         `json:"status"`
+	StepCount   int                          `json:"step_count"`
+	StepDueAt   *jsontime.Time               `json:"step_due_at"`
+	Steps       []ResponseSettingsChangeStep `json:"steps"`
+	SubmittedAt jsontime.Time                `json:"submitted_at"`
+	TargetKey   string                       `json:"target_key"`
+	TargetName  string                       `json:"target_name"`
+	TargetType  SettingsTargetType           `json:"target_type"`
+}
+
+// ResponseSettingsChangeList defines model for ResponseSettingsChangeList.
+type ResponseSettingsChangeList struct {
+	Items []ResponseSettingsChange `json:"items"`
+	Page  int                      `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsChangeStep defines model for ResponseSettingsChangeStep.
+type ResponseSettingsChangeStep struct {
+	ApproverPermission   string             `json:"approver_permission"`
+	Condition            *string            `json:"condition"`
+	DecidedAt            *jsontime.Time     `json:"decided_at"`
+	DecidedBy            *SettingsActorRef  `json:"decided_by"`
+	DueAt                *jsontime.Time     `json:"due_at"`
+	EscalationPermission string             `json:"escalation_permission"`
+	Note                 *string            `json:"note"`
+	Order                int                `json:"order"`
+	Status               SettingsStepStatus `json:"status"`
+	TimeLimitHours       int                `json:"time_limit_hours"`
+}
+
+// ResponseSettingsCompany defines model for ResponseSettingsCompany.
+type ResponseSettingsCompany struct {
+	Active    bool          `json:"active"`
+	Code      string        `json:"code"`
+	CreatedAt jsontime.Time `json:"created_at"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id        Guid          `json:"id"`
+	LegalName string        `json:"legal_name"`
+	UpdatedAt jsontime.Time `json:"updated_at"`
+	UpdatedBy *string       `json:"updated_by"`
+}
+
+// ResponseSettingsCompanyList defines model for ResponseSettingsCompanyList.
+type ResponseSettingsCompanyList struct {
+	Items []ResponseSettingsCompany `json:"items"`
+	Page  int                       `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsHistory defines model for ResponseSettingsHistory.
+type ResponseSettingsHistory struct {
+	Action        SettingsChangeAction  `json:"action"`
+	ChangeId      *Guid                 `json:"change_id"`
+	Checker       *SettingsHistoryActor `json:"checker"`
+	CreatedAt     jsontime.Time         `json:"created_at"`
+	DecidedAt     *jsontime.Time        `json:"decided_at"`
+	EffectiveFrom *SettingsDate         `json:"effective_from"`
+	EffectiveTo   *SettingsDate         `json:"effective_to"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id Guid `json:"id"`
+
+	// Maker A snapshot of the actor at the time of the change.
+	Maker    SettingsHistoryActor `json:"maker"`
+	NewValue any                  `json:"new_value"`
+	OldValue any                  `json:"old_value"`
+	Reason   string               `json:"reason"`
+
+	// Scope The scope of a version or a change. `id` is null for the `global` level. `company_name` names the company of a `company` or `location` scope.
+	Scope      SettingsScope      `json:"scope"`
+	TargetKey  string             `json:"target_key"`
+	TargetType SettingsTargetType `json:"target_type"`
+	VersionId  *Guid              `json:"version_id"`
+}
+
+// ResponseSettingsHistoryList defines model for ResponseSettingsHistoryList.
+type ResponseSettingsHistoryList struct {
+	Items []ResponseSettingsHistory `json:"items"`
+	Page  int                       `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsImpact The impact preview (BR33). `account_count` is null for a scope level whose count needs the Employee record module.
+type ResponseSettingsImpact struct {
+	AccountCount     *int `json:"account_count"`
+	AffectedVersions []struct {
+		Change ResponseSettingsImpactAffectedVersionsChange `json:"change"`
+
+		// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+		EffectiveFrom SettingsDate  `json:"effective_from"`
+		EffectiveTo   *SettingsDate `json:"effective_to"`
+
+		// Value A value that follows the `value_schema` of its catalog entry. Any JSON type.
+		Value SettingsValue `json:"value"`
+
+		// VersionId A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+		VersionId Guid `json:"version_id"`
+	} `json:"affected_versions"`
+}
+
+// ResponseSettingsImpactAffectedVersionsChange defines model for ResponseSettingsImpact.AffectedVersions.Change.
+type ResponseSettingsImpactAffectedVersionsChange string
+
+// ResponseSettingsLocation defines model for ResponseSettingsLocation.
+type ResponseSettingsLocation struct {
+	Active    bool               `json:"active"`
+	Code      string             `json:"code"`
+	Company   SettingsCompanyRef `json:"company"`
+	CreatedAt jsontime.Time      `json:"created_at"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id           Guid                `json:"id"`
+	LocationType SettingsListItemRef `json:"location_type"`
+	Name         string              `json:"name"`
+
+	// TimeZone An IANA time zone name.
+	TimeZone  string        `json:"time_zone"`
+	UpdatedAt jsontime.Time `json:"updated_at"`
+	UpdatedBy *string       `json:"updated_by"`
+}
+
+// ResponseSettingsLocationList defines model for ResponseSettingsLocationList.
+type ResponseSettingsLocationList struct {
+	Items []ResponseSettingsLocation `json:"items"`
+	Page  int                        `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsLookupItem Only these four fields leave the lookup routes (ADR 0036 decision 8).
+type ResponseSettingsLookupItem struct {
+	Active bool   `json:"active"`
+	Code   string `json:"code"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// ResponseSettingsLookupList defines model for ResponseSettingsLookupList.
+type ResponseSettingsLookupList struct {
+	Items []ResponseSettingsLookupItem `json:"items"`
+	Page  int                          `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsParameter defines model for ResponseSettingsParameter.
+type ResponseSettingsParameter struct {
+	Description *string `json:"description"`
+	Key         string  `json:"key"`
+
+	// Limits The limits of the catalog entry (`minimum`, `maximum`, `allowed_values`), as the schema defines them.
+	Limits      SettingsLimits       `json:"limits"`
+	Name        string               `json:"name"`
+	OwnerModule string               `json:"owner_module"`
+	ScopeLevels []SettingsScopeLevel `json:"scope_levels"`
+	Sensitive   bool                 `json:"sensitive"`
+	Unit        *string              `json:"unit"`
+	ValueType   SettingsValueType    `json:"value_type"`
+}
+
+// ResponseSettingsParameterDetail defines model for ResponseSettingsParameterDetail.
+type ResponseSettingsParameterDetail struct {
+	Description *string `json:"description"`
+
+	// EarliestEffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EarliestEffectiveFrom SettingsDate `json:"earliest_effective_from"`
+	Key                   string       `json:"key"`
+
+	// Limits The limits of the catalog entry (`minimum`, `maximum`, `allowed_values`), as the schema defines them.
+	Limits      SettingsLimits       `json:"limits"`
+	Name        string               `json:"name"`
+	OwnerModule string               `json:"owner_module"`
+	ScopeLevels []SettingsScopeLevel `json:"scope_levels"`
+	Sensitive   bool                 `json:"sensitive"`
+	Unit        *string              `json:"unit"`
+
+	// ValueSchema A JSON Schema document (BR3).
+	ValueSchema map[string]any    `json:"value_schema"`
+	ValueType   SettingsValueType `json:"value_type"`
+}
+
+// ResponseSettingsParameterList defines model for ResponseSettingsParameterList.
+type ResponseSettingsParameterList struct {
+	Items []ResponseSettingsParameter `json:"items"`
+	Page  int                         `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsReferenceItem defines model for ResponseSettingsReferenceItem.
+type ResponseSettingsReferenceItem struct {
+	Active    bool          `json:"active"`
+	Code      string        `json:"code"`
+	CreatedAt jsontime.Time `json:"created_at"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id        Guid          `json:"id"`
+	Kind      string        `json:"kind"`
+	Name      string        `json:"name"`
+	SortOrder int           `json:"sort_order"`
+	UpdatedAt jsontime.Time `json:"updated_at"`
+	UpdatedBy *string       `json:"updated_by"`
+}
+
+// ResponseSettingsReferenceItemList defines model for ResponseSettingsReferenceItemList.
+type ResponseSettingsReferenceItemList struct {
+	Items []ResponseSettingsReferenceItem `json:"items"`
+	Page  int                             `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsScopeTarget defines model for ResponseSettingsScopeTarget.
+type ResponseSettingsScopeTarget struct {
+	CompanyName *string `json:"company_name"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// ResponseSettingsScopeTargetList defines model for ResponseSettingsScopeTargetList.
+type ResponseSettingsScopeTargetList struct {
+	Items []ResponseSettingsScopeTarget `json:"items"`
+	Page  int                           `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsTemplate defines model for ResponseSettingsTemplate.
+type ResponseSettingsTemplate struct {
+	CurrentVersion *struct {
+		// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+		EffectiveFrom SettingsDate `json:"effective_from"`
+
+		// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+		Id Guid `json:"id"`
+	} `json:"current_version"`
+	HasPendingChange bool         `json:"has_pending_change"`
+	Key              string       `json:"key"`
+	Kind             TemplateKind `json:"kind"`
+	Name             string       `json:"name"`
+}
+
+// ResponseSettingsTemplateDetail defines model for ResponseSettingsTemplateDetail.
+type ResponseSettingsTemplateDetail struct {
+	AllowedPlaceholders []string `json:"allowed_placeholders"`
+	CurrentVersion      *struct {
+		// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+		EffectiveFrom SettingsDate `json:"effective_from"`
+
+		// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+		Id Guid `json:"id"`
+	} `json:"current_version"`
+
+	// EarliestEffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EarliestEffectiveFrom SettingsDate `json:"earliest_effective_from"`
+	HasPendingChange      bool         `json:"has_pending_change"`
+	Key                   string       `json:"key"`
+	Kind                  TemplateKind `json:"kind"`
+	Name                  string       `json:"name"`
+}
+
+// ResponseSettingsTemplateList defines model for ResponseSettingsTemplateList.
+type ResponseSettingsTemplateList struct {
+	Items []ResponseSettingsTemplate `json:"items"`
+	Page  int                        `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsTemplateVersion The title and the body are plain text. A client never renders them as HTML (AB10).
+type ResponseSettingsTemplateVersion struct {
+	Body      string            `json:"body"`
+	CreatedBy *SettingsActorRef `json:"created_by"`
+
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate  `json:"effective_from"`
+	EffectiveTo   *SettingsDate `json:"effective_to"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id              Guid  `json:"id"`
+	PendingChangeId *Guid `json:"pending_change_id"`
+
+	// Status Derived from `cancelled_at` and the dates; it is not stored.
+	Status      SettingsVersionStatus `json:"status"`
+	TemplateKey string                `json:"template_key"`
+	Title       string                `json:"title"`
+}
+
+// ResponseSettingsTemplateVersionList defines model for ResponseSettingsTemplateVersionList.
+type ResponseSettingsTemplateVersionList struct {
+	Items []ResponseSettingsTemplateVersion `json:"items"`
+	Page  int                               `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsVersion defines model for ResponseSettingsVersion.
+type ResponseSettingsVersion struct {
+	CreatedAt jsontime.Time     `json:"created_at"`
+	CreatedBy *SettingsActorRef `json:"created_by"`
+
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate  `json:"effective_from"`
+	EffectiveTo   *SettingsDate `json:"effective_to"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id              Guid   `json:"id"`
+	ParameterKey    string `json:"parameter_key"`
+	PendingChangeId *Guid  `json:"pending_change_id"`
+
+	// Scope The scope of a version or a change. `id` is null for the `global` level. `company_name` names the company of a `company` or `location` scope.
+	Scope SettingsScope `json:"scope"`
+
+	// Status Derived from `cancelled_at` and the dates; it is not stored.
+	Status    SettingsVersionStatus `json:"status"`
+	UpdatedAt jsontime.Time         `json:"updated_at"`
+
+	// Value A value that follows the `value_schema` of its catalog entry. Any JSON type.
+	Value SettingsValue `json:"value"`
+}
+
+// ResponseSettingsVersionList defines model for ResponseSettingsVersionList.
+type ResponseSettingsVersionList struct {
+	Items []ResponseSettingsVersion `json:"items"`
+	Page  int                       `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsWorkflow defines model for ResponseSettingsWorkflow.
+type ResponseSettingsWorkflow struct {
+	CurrentVersion *struct {
+		// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+		EffectiveFrom SettingsDate `json:"effective_from"`
+
+		// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+		Id        Guid `json:"id"`
+		StepCount int  `json:"step_count"`
+	} `json:"current_version"`
+	HasPendingChange bool   `json:"has_pending_change"`
+	Key              string `json:"key"`
+	Name             string `json:"name"`
+}
+
+// ResponseSettingsWorkflowDetail defines model for ResponseSettingsWorkflowDetail.
+type ResponseSettingsWorkflowDetail struct {
+	ApproverPermissions []string `json:"approver_permissions"`
+	Conditions          []string `json:"conditions"`
+	CurrentVersion      *struct {
+		// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+		EffectiveFrom SettingsDate `json:"effective_from"`
+
+		// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+		Id        Guid `json:"id"`
+		StepCount int  `json:"step_count"`
+	} `json:"current_version"`
+
+	// EarliestEffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EarliestEffectiveFrom SettingsDate `json:"earliest_effective_from"`
+	HasPendingChange      bool         `json:"has_pending_change"`
+	Key                   string       `json:"key"`
+	Name                  string       `json:"name"`
+}
+
+// ResponseSettingsWorkflowList defines model for ResponseSettingsWorkflowList.
+type ResponseSettingsWorkflowList struct {
+	Items []ResponseSettingsWorkflow `json:"items"`
+	Page  int                        `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
+}
+
+// ResponseSettingsWorkflowStep defines model for ResponseSettingsWorkflowStep.
+type ResponseSettingsWorkflowStep struct {
+	ApproverPermission   string  `json:"approver_permission"`
+	Condition            *string `json:"condition"`
+	EscalationPermission string  `json:"escalation_permission"`
+	Order                int     `json:"order"`
+	TimeLimitHours       int     `json:"time_limit_hours"`
+}
+
+// ResponseSettingsWorkflowVersion `company` is null for a version that applies to all companies.
+type ResponseSettingsWorkflowVersion struct {
+	Company   *SettingsCompanyRef `json:"company"`
+	CreatedBy *SettingsActorRef   `json:"created_by"`
+
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate  `json:"effective_from"`
+	EffectiveTo   *SettingsDate `json:"effective_to"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id              Guid   `json:"id"`
+	PendingChangeId *Guid  `json:"pending_change_id"`
+	ProcessKey      string `json:"process_key"`
+
+	// Status Derived from `cancelled_at` and the dates; it is not stored.
+	Status SettingsVersionStatus `json:"status"`
+}
+
+// ResponseSettingsWorkflowVersionDetail defines model for ResponseSettingsWorkflowVersionDetail.
+type ResponseSettingsWorkflowVersionDetail struct {
+	Company   *SettingsCompanyRef `json:"company"`
+	CreatedBy *SettingsActorRef   `json:"created_by"`
+
+	// EffectiveFrom A calendar date, `YYYY-MM-DD`.
+	EffectiveFrom SettingsDate  `json:"effective_from"`
+	EffectiveTo   *SettingsDate `json:"effective_to"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id              Guid   `json:"id"`
+	PendingChangeId *Guid  `json:"pending_change_id"`
+	ProcessKey      string `json:"process_key"`
+
+	// Status Derived from `cancelled_at` and the dates; it is not stored.
+	Status SettingsVersionStatus          `json:"status"`
+	Steps  []ResponseSettingsWorkflowStep `json:"steps"`
+}
+
+// ResponseSettingsWorkflowVersionList defines model for ResponseSettingsWorkflowVersionList.
+type ResponseSettingsWorkflowVersionList struct {
+	Items []ResponseSettingsWorkflowVersion `json:"items"`
+	Page  int                               `json:"page"`
+
+	// Query The validated query of the request, echoed back so the web restores filter state.
+	Query QueryEcho `json:"query"`
+	Take  int       `json:"take"`
+	Total int       `json:"total"`
 }
 
 // ResponseSignature defines model for ResponseSignature.
@@ -1880,6 +3390,88 @@ type ResponseUserListItem struct {
 	UpdatedAt jsontime.Time `json:"updated_at"`
 }
 
+// SettingsActorRef defines model for SettingsActorRef.
+type SettingsActorRef struct {
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// SettingsChangeAction defines model for SettingsChangeAction.
+type SettingsChangeAction string
+
+// SettingsChangeStatus defines model for SettingsChangeStatus.
+type SettingsChangeStatus string
+
+// SettingsCode Upper case letters, digits, `_` and `-`, 1 to 20 characters. It cannot change after create.
+type SettingsCode = string
+
+// SettingsCompanyRef defines model for SettingsCompanyRef.
+type SettingsCompanyRef struct {
+	Code string `json:"code"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// SettingsDate A calendar date, `YYYY-MM-DD`.
+type SettingsDate = openapi_types.Date
+
+// SettingsHistoryActor A snapshot of the actor at the time of the change.
+type SettingsHistoryActor struct {
+	Email string `json:"email"`
+	Id    string `json:"id"`
+	Name  string `json:"name"`
+}
+
+// SettingsLimits The limits of the catalog entry (`minimum`, `maximum`, `allowed_values`), as the schema defines them.
+type SettingsLimits map[string]any
+
+// SettingsListItemRef defines model for SettingsListItemRef.
+type SettingsListItemRef struct {
+	Code string `json:"code"`
+
+	// Id A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
+	Id   Guid   `json:"id"`
+	Name string `json:"name"`
+}
+
+// SettingsNote defines model for SettingsNote.
+type SettingsNote = string
+
+// SettingsReason The reason of a change (BR19). It is required.
+type SettingsReason = string
+
+// SettingsScope The scope of a version or a change. `id` is null for the `global` level. `company_name` names the company of a `company` or `location` scope.
+type SettingsScope struct {
+	CompanyName *string            `json:"company_name"`
+	Id          *Guid              `json:"id"`
+	Level       SettingsScopeLevel `json:"level"`
+	Name        string             `json:"name"`
+}
+
+// SettingsScopeLevel defines model for SettingsScopeLevel.
+type SettingsScopeLevel string
+
+// SettingsStepStatus defines model for SettingsStepStatus.
+type SettingsStepStatus string
+
+// SettingsTargetType defines model for SettingsTargetType.
+type SettingsTargetType string
+
+// SettingsTimeZone An IANA time zone name, such as `Asia/Jakarta`.
+type SettingsTimeZone = string
+
+// SettingsValue A value that follows the `value_schema` of its catalog entry. Any JSON type.
+type SettingsValue = any
+
+// SettingsValueType defines model for SettingsValueType.
+type SettingsValueType string
+
+// SettingsVersionStatus Derived from `cancelled_at` and the dates; it is not stored.
+type SettingsVersionStatus string
+
 // Status defines model for Status.
 type Status string
 
@@ -1891,6 +3483,9 @@ type SuccessEnvelope struct {
 
 // SuccessEnvelopeStatus defines model for SuccessEnvelope.Status.
 type SuccessEnvelopeStatus string
+
+// TemplateKind defines model for TemplateKind.
+type TemplateKind string
 
 // IdPath A GUID in the 8-4-4-4-12 hexadecimal form (the `z.guid()` rule).
 type IdPath = Guid
@@ -2055,6 +3650,12 @@ type RbacListAccountsParams struct {
 // RbacListAccounts200JSONResponseBodyStatus defines model for RbacListAccounts200JSONResponseBody.Status.
 type RbacListAccounts200JSONResponseBodyStatus string
 
+// RbacGetAccountCompanies200JSONResponseBodyStatus defines model for RbacGetAccountCompanies200JSONResponseBody.Status.
+type RbacGetAccountCompanies200JSONResponseBodyStatus string
+
+// RbacReplaceAccountCompanies200JSONResponseBodyStatus defines model for RbacReplaceAccountCompanies200JSONResponseBody.Status.
+type RbacReplaceAccountCompanies200JSONResponseBodyStatus string
+
 // RbacAssignAccountRole200JSONResponseBodyStatus defines model for RbacAssignAccountRole200JSONResponseBody.Status.
 type RbacAssignAccountRole200JSONResponseBodyStatus string
 
@@ -2141,6 +3742,246 @@ type RbacGetRole200JSONResponseBodyStatus string
 // RbacUpdateRolePermissions200JSONResponseBodyStatus defines model for RbacUpdateRolePermissions200JSONResponseBody.Status.
 type RbacUpdateRolePermissions200JSONResponseBodyStatus string
 
+// SettingsListChangesParams defines parameters for SettingsListChanges.
+type SettingsListChangesParams struct {
+	Status       *SettingsListChangesParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+	AssignedToMe *bool                            `form:"assigned_to_me,omitempty" json:"assigned_to_me,omitempty"`
+	MadeByMe     *bool                            `form:"made_by_me,omitempty" json:"made_by_me,omitempty"`
+	Page         *int                             `form:"page,omitempty" json:"page,omitempty"`
+	Take         *int                             `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListChangesParamsStatus defines parameters for SettingsListChanges.
+type SettingsListChangesParamsStatus string
+
+// SettingsListChanges200JSONResponseBodyStatus defines model for SettingsListChanges200JSONResponseBody.Status.
+type SettingsListChanges200JSONResponseBodyStatus string
+
+// SettingsGetChange200JSONResponseBodyStatus defines model for SettingsGetChange200JSONResponseBody.Status.
+type SettingsGetChange200JSONResponseBodyStatus string
+
+// SettingsApproveChange200JSONResponseBodyStatus defines model for SettingsApproveChange200JSONResponseBody.Status.
+type SettingsApproveChange200JSONResponseBodyStatus string
+
+// SettingsRejectChange200JSONResponseBodyStatus defines model for SettingsRejectChange200JSONResponseBody.Status.
+type SettingsRejectChange200JSONResponseBodyStatus string
+
+// SettingsListCompaniesParams defines parameters for SettingsListCompanies.
+type SettingsListCompaniesParams struct {
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+	Active *bool   `form:"active,omitempty" json:"active,omitempty"`
+	Page   *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListCompanies200JSONResponseBodyStatus defines model for SettingsListCompanies200JSONResponseBody.Status.
+type SettingsListCompanies200JSONResponseBodyStatus string
+
+// SettingsCreateCompany201JSONResponseBodyStatus defines model for SettingsCreateCompany201JSONResponseBody.Status.
+type SettingsCreateCompany201JSONResponseBodyStatus string
+
+// SettingsUpdateCompany200JSONResponseBodyStatus defines model for SettingsUpdateCompany200JSONResponseBody.Status.
+type SettingsUpdateCompany200JSONResponseBodyStatus string
+
+// SettingsListHistoryParams defines parameters for SettingsListHistory.
+type SettingsListHistoryParams struct {
+	TargetType *SettingsTargetType `form:"target_type,omitempty" json:"target_type,omitempty"`
+	TargetKey  *string             `form:"target_key,omitempty" json:"target_key,omitempty"`
+	Page       *int                `form:"page,omitempty" json:"page,omitempty"`
+	Take       *int                `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListHistory200JSONResponseBodyStatus defines model for SettingsListHistory200JSONResponseBody.Status.
+type SettingsListHistory200JSONResponseBodyStatus string
+
+// SettingsListLocationsParams defines parameters for SettingsListLocations.
+type SettingsListLocationsParams struct {
+	Search    *string `form:"search,omitempty" json:"search,omitempty"`
+	CompanyId *Guid   `form:"company_id,omitempty" json:"company_id,omitempty"`
+	Active    *bool   `form:"active,omitempty" json:"active,omitempty"`
+	Page      *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take      *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListLocations200JSONResponseBodyStatus defines model for SettingsListLocations200JSONResponseBody.Status.
+type SettingsListLocations200JSONResponseBodyStatus string
+
+// SettingsCreateLocation201JSONResponseBodyStatus defines model for SettingsCreateLocation201JSONResponseBody.Status.
+type SettingsCreateLocation201JSONResponseBodyStatus string
+
+// SettingsUpdateLocation200JSONResponseBodyStatus defines model for SettingsUpdateLocation200JSONResponseBody.Status.
+type SettingsUpdateLocation200JSONResponseBodyStatus string
+
+// SettingsLookupCompaniesParams defines parameters for SettingsLookupCompanies.
+type SettingsLookupCompaniesParams struct {
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+	Page   *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsLookupCompanies200JSONResponseBodyStatus defines model for SettingsLookupCompanies200JSONResponseBody.Status.
+type SettingsLookupCompanies200JSONResponseBodyStatus string
+
+// SettingsLookupLocationsParams defines parameters for SettingsLookupLocations.
+type SettingsLookupLocationsParams struct {
+	CompanyId *Guid   `form:"company_id,omitempty" json:"company_id,omitempty"`
+	Search    *string `form:"search,omitempty" json:"search,omitempty"`
+	Page      *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take      *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsLookupLocations200JSONResponseBodyStatus defines model for SettingsLookupLocations200JSONResponseBody.Status.
+type SettingsLookupLocations200JSONResponseBodyStatus string
+
+// SettingsLookupReferenceItemsParams defines parameters for SettingsLookupReferenceItems.
+type SettingsLookupReferenceItemsParams struct {
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+	Page   *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsLookupReferenceItems200JSONResponseBodyStatus defines model for SettingsLookupReferenceItems200JSONResponseBody.Status.
+type SettingsLookupReferenceItems200JSONResponseBodyStatus string
+
+// SettingsListParametersParams defines parameters for SettingsListParameters.
+type SettingsListParametersParams struct {
+	Search      *string `form:"search,omitempty" json:"search,omitempty"`
+	OwnerModule *string `form:"owner_module,omitempty" json:"owner_module,omitempty"`
+	Sensitive   *bool   `form:"sensitive,omitempty" json:"sensitive,omitempty"`
+	Page        *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take        *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListParameters200JSONResponseBodyStatus defines model for SettingsListParameters200JSONResponseBody.Status.
+type SettingsListParameters200JSONResponseBodyStatus string
+
+// SettingsGetParameter200JSONResponseBodyStatus defines model for SettingsGetParameter200JSONResponseBody.Status.
+type SettingsGetParameter200JSONResponseBodyStatus string
+
+// SettingsGetParameterImpactParams defines parameters for SettingsGetParameterImpact.
+type SettingsGetParameterImpactParams struct {
+	ScopeLevel    SettingsScopeLevel `form:"scope_level" json:"scope_level"`
+	ScopeId       *Guid              `form:"scope_id,omitempty" json:"scope_id,omitempty"`
+	EffectiveFrom SettingsDate       `form:"effective_from" json:"effective_from"`
+	VersionId     *Guid              `form:"version_id,omitempty" json:"version_id,omitempty"`
+}
+
+// SettingsGetParameterImpact200JSONResponseBodyStatus defines model for SettingsGetParameterImpact200JSONResponseBody.Status.
+type SettingsGetParameterImpact200JSONResponseBodyStatus string
+
+// SettingsListParameterVersionsParams defines parameters for SettingsListParameterVersions.
+type SettingsListParameterVersionsParams struct {
+	ScopeLevel *SettingsScopeLevel    `form:"scope_level,omitempty" json:"scope_level,omitempty"`
+	ScopeId    *Guid                  `form:"scope_id,omitempty" json:"scope_id,omitempty"`
+	Status     *SettingsVersionStatus `form:"status,omitempty" json:"status,omitempty"`
+	Page       *int                   `form:"page,omitempty" json:"page,omitempty"`
+	Take       *int                   `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListParameterVersions200JSONResponseBodyStatus defines model for SettingsListParameterVersions200JSONResponseBody.Status.
+type SettingsListParameterVersions200JSONResponseBodyStatus string
+
+// SettingsCreateParameterVersion201JSONResponseBodyStatus defines model for SettingsCreateParameterVersion201JSONResponseBody.Status.
+type SettingsCreateParameterVersion201JSONResponseBodyStatus string
+
+// SettingsCreateParameterVersion202JSONResponseBodyStatus defines model for SettingsCreateParameterVersion202JSONResponseBody.Status.
+type SettingsCreateParameterVersion202JSONResponseBodyStatus string
+
+// SettingsUpdateParameterVersion200JSONResponseBodyStatus defines model for SettingsUpdateParameterVersion200JSONResponseBody.Status.
+type SettingsUpdateParameterVersion200JSONResponseBodyStatus string
+
+// SettingsUpdateParameterVersion202JSONResponseBodyStatus defines model for SettingsUpdateParameterVersion202JSONResponseBody.Status.
+type SettingsUpdateParameterVersion202JSONResponseBodyStatus string
+
+// SettingsCancelParameterVersion200JSONResponseBodyStatus defines model for SettingsCancelParameterVersion200JSONResponseBody.Status.
+type SettingsCancelParameterVersion200JSONResponseBodyStatus string
+
+// SettingsCancelParameterVersion202JSONResponseBodyStatus defines model for SettingsCancelParameterVersion202JSONResponseBody.Status.
+type SettingsCancelParameterVersion202JSONResponseBodyStatus string
+
+// SettingsListReferenceItemsParams defines parameters for SettingsListReferenceItems.
+type SettingsListReferenceItemsParams struct {
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+	Active *bool   `form:"active,omitempty" json:"active,omitempty"`
+	Page   *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListReferenceItems200JSONResponseBodyStatus defines model for SettingsListReferenceItems200JSONResponseBody.Status.
+type SettingsListReferenceItems200JSONResponseBodyStatus string
+
+// SettingsCreateReferenceItem201JSONResponseBodyStatus defines model for SettingsCreateReferenceItem201JSONResponseBody.Status.
+type SettingsCreateReferenceItem201JSONResponseBodyStatus string
+
+// SettingsUpdateReferenceItem200JSONResponseBodyStatus defines model for SettingsUpdateReferenceItem200JSONResponseBody.Status.
+type SettingsUpdateReferenceItem200JSONResponseBodyStatus string
+
+// SettingsListScopeTargetsParams defines parameters for SettingsListScopeTargets.
+type SettingsListScopeTargetsParams struct {
+	Level  SettingsScopeLevel `form:"level" json:"level"`
+	Search *string            `form:"search,omitempty" json:"search,omitempty"`
+	Page   *int               `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int               `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListScopeTargets200JSONResponseBodyStatus defines model for SettingsListScopeTargets200JSONResponseBody.Status.
+type SettingsListScopeTargets200JSONResponseBodyStatus string
+
+// SettingsListTemplatesParams defines parameters for SettingsListTemplates.
+type SettingsListTemplatesParams struct {
+	Search *string       `form:"search,omitempty" json:"search,omitempty"`
+	Kind   *TemplateKind `form:"kind,omitempty" json:"kind,omitempty"`
+	Page   *int          `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int          `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListTemplates200JSONResponseBodyStatus defines model for SettingsListTemplates200JSONResponseBody.Status.
+type SettingsListTemplates200JSONResponseBodyStatus string
+
+// SettingsGetTemplate200JSONResponseBodyStatus defines model for SettingsGetTemplate200JSONResponseBody.Status.
+type SettingsGetTemplate200JSONResponseBodyStatus string
+
+// SettingsListTemplateVersionsParams defines parameters for SettingsListTemplateVersions.
+type SettingsListTemplateVersionsParams struct {
+	Page *int `form:"page,omitempty" json:"page,omitempty"`
+	Take *int `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListTemplateVersions200JSONResponseBodyStatus defines model for SettingsListTemplateVersions200JSONResponseBody.Status.
+type SettingsListTemplateVersions200JSONResponseBodyStatus string
+
+// SettingsCreateTemplateVersion202JSONResponseBodyStatus defines model for SettingsCreateTemplateVersion202JSONResponseBody.Status.
+type SettingsCreateTemplateVersion202JSONResponseBodyStatus string
+
+// SettingsListWorkflowsParams defines parameters for SettingsListWorkflows.
+type SettingsListWorkflowsParams struct {
+	Search *string `form:"search,omitempty" json:"search,omitempty"`
+	Page   *int    `form:"page,omitempty" json:"page,omitempty"`
+	Take   *int    `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListWorkflows200JSONResponseBodyStatus defines model for SettingsListWorkflows200JSONResponseBody.Status.
+type SettingsListWorkflows200JSONResponseBodyStatus string
+
+// SettingsGetWorkflow200JSONResponseBodyStatus defines model for SettingsGetWorkflow200JSONResponseBody.Status.
+type SettingsGetWorkflow200JSONResponseBodyStatus string
+
+// SettingsListWorkflowVersionsParams defines parameters for SettingsListWorkflowVersions.
+type SettingsListWorkflowVersionsParams struct {
+	CompanyId *Guid `form:"company_id,omitempty" json:"company_id,omitempty"`
+	Page      *int  `form:"page,omitempty" json:"page,omitempty"`
+	Take      *int  `form:"take,omitempty" json:"take,omitempty"`
+}
+
+// SettingsListWorkflowVersions200JSONResponseBodyStatus defines model for SettingsListWorkflowVersions200JSONResponseBody.Status.
+type SettingsListWorkflowVersions200JSONResponseBodyStatus string
+
+// SettingsCreateWorkflowVersion202JSONResponseBodyStatus defines model for SettingsCreateWorkflowVersion202JSONResponseBody.Status.
+type SettingsCreateWorkflowVersion202JSONResponseBodyStatus string
+
+// SettingsGetWorkflowVersion200JSONResponseBodyStatus defines model for SettingsGetWorkflowVersion200JSONResponseBody.Status.
+type SettingsGetWorkflowVersion200JSONResponseBodyStatus string
+
 // UserListParams defines parameters for UserList.
 type UserListParams struct {
 	Search *string `form:"search,omitempty" json:"search,omitempty"`
@@ -2225,6 +4066,9 @@ type MeUploadPhotoMultipartRequestBody = RequestFileUpload
 // MeUploadSignatureMultipartRequestBody defines body for MeUploadSignature for multipart/form-data ContentType.
 type MeUploadSignatureMultipartRequestBody = RequestFileUpload
 
+// RbacReplaceAccountCompaniesJSONRequestBody defines body for RbacReplaceAccountCompanies for application/json ContentType.
+type RbacReplaceAccountCompaniesJSONRequestBody = RequestRbacAccountCompanies
+
 // RbacAssignAccountRoleJSONRequestBody defines body for RbacAssignAccountRole for application/json ContentType.
 type RbacAssignAccountRoleJSONRequestBody = RequestRbacAccountRole
 
@@ -2248,6 +4092,45 @@ type RbacCreateRoleJSONRequestBody = RequestRole
 
 // RbacUpdateRolePermissionsJSONRequestBody defines body for RbacUpdateRolePermissions for application/json ContentType.
 type RbacUpdateRolePermissionsJSONRequestBody = RequestRolePermission
+
+// SettingsApproveChangeJSONRequestBody defines body for SettingsApproveChange for application/json ContentType.
+type SettingsApproveChangeJSONRequestBody = RequestSettingsChangeApprove
+
+// SettingsRejectChangeJSONRequestBody defines body for SettingsRejectChange for application/json ContentType.
+type SettingsRejectChangeJSONRequestBody = RequestSettingsChangeReject
+
+// SettingsCreateCompanyJSONRequestBody defines body for SettingsCreateCompany for application/json ContentType.
+type SettingsCreateCompanyJSONRequestBody = RequestSettingsCompanyCreate
+
+// SettingsUpdateCompanyJSONRequestBody defines body for SettingsUpdateCompany for application/json ContentType.
+type SettingsUpdateCompanyJSONRequestBody = RequestSettingsCompanyUpdate
+
+// SettingsCreateLocationJSONRequestBody defines body for SettingsCreateLocation for application/json ContentType.
+type SettingsCreateLocationJSONRequestBody = RequestSettingsLocationCreate
+
+// SettingsUpdateLocationJSONRequestBody defines body for SettingsUpdateLocation for application/json ContentType.
+type SettingsUpdateLocationJSONRequestBody = RequestSettingsLocationUpdate
+
+// SettingsCreateParameterVersionJSONRequestBody defines body for SettingsCreateParameterVersion for application/json ContentType.
+type SettingsCreateParameterVersionJSONRequestBody = RequestSettingsVersion
+
+// SettingsUpdateParameterVersionJSONRequestBody defines body for SettingsUpdateParameterVersion for application/json ContentType.
+type SettingsUpdateParameterVersionJSONRequestBody = RequestSettingsVersion
+
+// SettingsCancelParameterVersionJSONRequestBody defines body for SettingsCancelParameterVersion for application/json ContentType.
+type SettingsCancelParameterVersionJSONRequestBody = RequestSettingsVersionCancel
+
+// SettingsCreateReferenceItemJSONRequestBody defines body for SettingsCreateReferenceItem for application/json ContentType.
+type SettingsCreateReferenceItemJSONRequestBody = RequestSettingsReferenceItemCreate
+
+// SettingsUpdateReferenceItemJSONRequestBody defines body for SettingsUpdateReferenceItem for application/json ContentType.
+type SettingsUpdateReferenceItemJSONRequestBody = RequestSettingsReferenceItemUpdate
+
+// SettingsCreateTemplateVersionJSONRequestBody defines body for SettingsCreateTemplateVersion for application/json ContentType.
+type SettingsCreateTemplateVersionJSONRequestBody = RequestSettingsTemplateVersion
+
+// SettingsCreateWorkflowVersionJSONRequestBody defines body for SettingsCreateWorkflowVersion for application/json ContentType.
+type SettingsCreateWorkflowVersionJSONRequestBody = RequestSettingsWorkflowVersion
 
 // UserCreateJSONRequestBody defines body for UserCreate for application/json ContentType.
 type UserCreateJSONRequestBody = RequestUserCreate
@@ -2356,6 +4239,12 @@ type ServerInterface interface {
 	// RbacListAccounts List accounts for Role assignment
 	// (GET /api/app/rbac/accounts)
 	RbacListAccounts(w http.ResponseWriter, r *http.Request, params RbacListAccountsParams)
+	// RbacGetAccountCompanies Read the company access list of an account
+	// (GET /api/app/rbac/accounts/{id}/companies)
+	RbacGetAccountCompanies(w http.ResponseWriter, r *http.Request, id IdPath)
+	// RbacReplaceAccountCompanies Replace the company access list of an account
+	// (PUT /api/app/rbac/accounts/{id}/companies)
+	RbacReplaceAccountCompanies(w http.ResponseWriter, r *http.Request, id IdPath)
 	// RbacAssignAccountRole Assign a Role to an account
 	// (PATCH /api/app/rbac/accounts/{id}/role)
 	RbacAssignAccountRole(w http.ResponseWriter, r *http.Request, id IdPath)
@@ -2413,6 +4302,117 @@ type ServerInterface interface {
 	// RbacUpdateRolePermissions Replace the permission keys of a Role
 	// (PUT /api/app/rbac/roles/{id}/permissions)
 	RbacUpdateRolePermissions(w http.ResponseWriter, r *http.Request, id IdPath)
+	// SettingsListChanges List pending and decided changes
+	// (GET /api/app/settings/changes)
+	SettingsListChanges(w http.ResponseWriter, r *http.Request, params SettingsListChangesParams)
+	// SettingsGetChange Read a pending change
+	// (GET /api/app/settings/changes/{changeId})
+	SettingsGetChange(w http.ResponseWriter, r *http.Request, changeId Guid)
+	// SettingsApproveChange Approve the current step of a change
+	// (POST /api/app/settings/changes/{changeId}/approve)
+	SettingsApproveChange(w http.ResponseWriter, r *http.Request, changeId Guid)
+	// SettingsRejectChange Reject a change
+	// (POST /api/app/settings/changes/{changeId}/reject)
+	SettingsRejectChange(w http.ResponseWriter, r *http.Request, changeId Guid)
+	// SettingsListCompanies List the companies in scope
+	// (GET /api/app/settings/companies)
+	SettingsListCompanies(w http.ResponseWriter, r *http.Request, params SettingsListCompaniesParams)
+	// SettingsCreateCompany Create a company
+	// (POST /api/app/settings/companies)
+	SettingsCreateCompany(w http.ResponseWriter, r *http.Request)
+	// SettingsDeleteCompany Delete an unused company
+	// (DELETE /api/app/settings/companies/{id})
+	SettingsDeleteCompany(w http.ResponseWriter, r *http.Request, id IdPath)
+	// SettingsUpdateCompany Edit a company
+	// (PATCH /api/app/settings/companies/{id})
+	SettingsUpdateCompany(w http.ResponseWriter, r *http.Request, id IdPath)
+	// SettingsListHistory List the change history
+	// (GET /api/app/settings/history)
+	SettingsListHistory(w http.ResponseWriter, r *http.Request, params SettingsListHistoryParams)
+	// SettingsListLocations List the locations in scope
+	// (GET /api/app/settings/locations)
+	SettingsListLocations(w http.ResponseWriter, r *http.Request, params SettingsListLocationsParams)
+	// SettingsCreateLocation Create a location
+	// (POST /api/app/settings/locations)
+	SettingsCreateLocation(w http.ResponseWriter, r *http.Request)
+	// SettingsDeleteLocation Delete an unused location
+	// (DELETE /api/app/settings/locations/{id})
+	SettingsDeleteLocation(w http.ResponseWriter, r *http.Request, id IdPath)
+	// SettingsUpdateLocation Edit a location
+	// (PATCH /api/app/settings/locations/{id})
+	SettingsUpdateLocation(w http.ResponseWriter, r *http.Request, id IdPath)
+	// SettingsLookupCompanies Look up the active companies in scope
+	// (GET /api/app/settings/lookups/companies)
+	SettingsLookupCompanies(w http.ResponseWriter, r *http.Request, params SettingsLookupCompaniesParams)
+	// SettingsLookupLocations Look up the active locations in scope
+	// (GET /api/app/settings/lookups/locations)
+	SettingsLookupLocations(w http.ResponseWriter, r *http.Request, params SettingsLookupLocationsParams)
+	// SettingsLookupReferenceItems Look up the active items of a reference list
+	// (GET /api/app/settings/lookups/reference-lists/{kind})
+	SettingsLookupReferenceItems(w http.ResponseWriter, r *http.Request, kind string, params SettingsLookupReferenceItemsParams)
+	// SettingsListParameters List the parameter catalog
+	// (GET /api/app/settings/parameters)
+	SettingsListParameters(w http.ResponseWriter, r *http.Request, params SettingsListParametersParams)
+	// SettingsGetParameter Read a catalog entry
+	// (GET /api/app/settings/parameters/{key})
+	SettingsGetParameter(w http.ResponseWriter, r *http.Request, key string)
+	// SettingsGetParameterImpact Preview the impact of a version
+	// (GET /api/app/settings/parameters/{key}/impact)
+	SettingsGetParameterImpact(w http.ResponseWriter, r *http.Request, key string, params SettingsGetParameterImpactParams)
+	// SettingsListParameterVersions List the versions of a parameter
+	// (GET /api/app/settings/parameters/{key}/versions)
+	SettingsListParameterVersions(w http.ResponseWriter, r *http.Request, key string, params SettingsListParameterVersionsParams)
+	// SettingsCreateParameterVersion Create a version of a parameter
+	// (POST /api/app/settings/parameters/{key}/versions)
+	SettingsCreateParameterVersion(w http.ResponseWriter, r *http.Request, key string)
+	// SettingsUpdateParameterVersion Correct a future version
+	// (PUT /api/app/settings/parameters/{key}/versions/{versionId})
+	SettingsUpdateParameterVersion(w http.ResponseWriter, r *http.Request, key string, versionId Guid)
+	// SettingsCancelParameterVersion Cancel a future version
+	// (POST /api/app/settings/parameters/{key}/versions/{versionId}/cancel)
+	SettingsCancelParameterVersion(w http.ResponseWriter, r *http.Request, key string, versionId Guid)
+	// SettingsListReferenceItems List the items of a reference list
+	// (GET /api/app/settings/reference-lists/{kind}/items)
+	SettingsListReferenceItems(w http.ResponseWriter, r *http.Request, kind string, params SettingsListReferenceItemsParams)
+	// SettingsCreateReferenceItem Create an item of a reference list
+	// (POST /api/app/settings/reference-lists/{kind}/items)
+	SettingsCreateReferenceItem(w http.ResponseWriter, r *http.Request, kind string)
+	// SettingsDeleteReferenceItem Delete an unused item of a reference list
+	// (DELETE /api/app/settings/reference-lists/{kind}/items/{id})
+	SettingsDeleteReferenceItem(w http.ResponseWriter, r *http.Request, kind string, id IdPath)
+	// SettingsUpdateReferenceItem Edit an item of a reference list
+	// (PATCH /api/app/settings/reference-lists/{kind}/items/{id})
+	SettingsUpdateReferenceItem(w http.ResponseWriter, r *http.Request, kind string, id IdPath)
+	// SettingsListScopeTargets List the targets of one scope level
+	// (GET /api/app/settings/scope-targets)
+	SettingsListScopeTargets(w http.ResponseWriter, r *http.Request, params SettingsListScopeTargetsParams)
+	// SettingsListTemplates List the templates
+	// (GET /api/app/settings/templates)
+	SettingsListTemplates(w http.ResponseWriter, r *http.Request, params SettingsListTemplatesParams)
+	// SettingsGetTemplate Read a template
+	// (GET /api/app/settings/templates/{key})
+	SettingsGetTemplate(w http.ResponseWriter, r *http.Request, key string)
+	// SettingsListTemplateVersions List the versions of a template
+	// (GET /api/app/settings/templates/{key}/versions)
+	SettingsListTemplateVersions(w http.ResponseWriter, r *http.Request, key string, params SettingsListTemplateVersionsParams)
+	// SettingsCreateTemplateVersion Submit a template version
+	// (POST /api/app/settings/templates/{key}/versions)
+	SettingsCreateTemplateVersion(w http.ResponseWriter, r *http.Request, key string)
+	// SettingsListWorkflows List the workflow processes
+	// (GET /api/app/settings/workflows)
+	SettingsListWorkflows(w http.ResponseWriter, r *http.Request, params SettingsListWorkflowsParams)
+	// SettingsGetWorkflow Read a workflow process
+	// (GET /api/app/settings/workflows/{key})
+	SettingsGetWorkflow(w http.ResponseWriter, r *http.Request, key string)
+	// SettingsListWorkflowVersions List the versions of a workflow
+	// (GET /api/app/settings/workflows/{key}/versions)
+	SettingsListWorkflowVersions(w http.ResponseWriter, r *http.Request, key string, params SettingsListWorkflowVersionsParams)
+	// SettingsCreateWorkflowVersion Submit a workflow version
+	// (POST /api/app/settings/workflows/{key}/versions)
+	SettingsCreateWorkflowVersion(w http.ResponseWriter, r *http.Request, key string)
+	// SettingsGetWorkflowVersion Read one workflow version with its steps
+	// (GET /api/app/settings/workflows/{key}/versions/{versionId})
+	SettingsGetWorkflowVersion(w http.ResponseWriter, r *http.Request, key string, versionId Guid)
 	// UserList List users
 	// (GET /api/app/users)
 	UserList(w http.ResponseWriter, r *http.Request, params UserListParams)
@@ -3173,6 +5173,58 @@ func (siw *ServerInterfaceWrapper) RbacListAccounts(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// RbacGetAccountCompanies operation middleware
+func (siw *ServerInterfaceWrapper) RbacGetAccountCompanies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RbacGetAccountCompanies(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RbacReplaceAccountCompanies operation middleware
+func (siw *ServerInterfaceWrapper) RbacReplaceAccountCompanies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RbacReplaceAccountCompanies(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RbacAssignAccountRole operation middleware
 func (siw *ServerInterfaceWrapper) RbacAssignAccountRole(w http.ResponseWriter, r *http.Request) {
 
@@ -3740,6 +5792,1753 @@ func (siw *ServerInterfaceWrapper) RbacUpdateRolePermissions(w http.ResponseWrit
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RbacUpdateRolePermissions(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListChanges operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListChanges(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListChangesParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "assigned_to_me" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "assigned_to_me", r.URL.Query(), &params.AssignedToMe, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "assigned_to_me"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "assigned_to_me", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "made_by_me" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "made_by_me", r.URL.Query(), &params.MadeByMe, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "made_by_me"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "made_by_me", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListChanges(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsGetChange operation middleware
+func (siw *ServerInterfaceWrapper) SettingsGetChange(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "changeId" -------------
+	var changeId Guid
+
+	err = runtime.BindStyledParameterWithOptions("simple", "changeId", r.PathValue("changeId"), &changeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "changeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsGetChange(w, r, changeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsApproveChange operation middleware
+func (siw *ServerInterfaceWrapper) SettingsApproveChange(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "changeId" -------------
+	var changeId Guid
+
+	err = runtime.BindStyledParameterWithOptions("simple", "changeId", r.PathValue("changeId"), &changeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "changeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsApproveChange(w, r, changeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsRejectChange operation middleware
+func (siw *ServerInterfaceWrapper) SettingsRejectChange(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "changeId" -------------
+	var changeId Guid
+
+	err = runtime.BindStyledParameterWithOptions("simple", "changeId", r.PathValue("changeId"), &changeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "changeId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsRejectChange(w, r, changeId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListCompanies operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListCompanies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListCompaniesParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListCompanies(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsCreateCompany operation middleware
+func (siw *ServerInterfaceWrapper) SettingsCreateCompany(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsCreateCompany(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsDeleteCompany operation middleware
+func (siw *ServerInterfaceWrapper) SettingsDeleteCompany(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsDeleteCompany(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsUpdateCompany operation middleware
+func (siw *ServerInterfaceWrapper) SettingsUpdateCompany(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsUpdateCompany(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListHistory operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListHistoryParams
+
+	// ------------- Optional query parameter "target_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target_type", r.URL.Query(), &params.TargetType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "target_key" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target_key", r.URL.Query(), &params.TargetKey, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_key"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_key", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListHistory(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListLocations operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListLocations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListLocationsParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "company_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "company_id", r.URL.Query(), &params.CompanyId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "company_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "company_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListLocations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsCreateLocation operation middleware
+func (siw *ServerInterfaceWrapper) SettingsCreateLocation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsCreateLocation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsDeleteLocation operation middleware
+func (siw *ServerInterfaceWrapper) SettingsDeleteLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsDeleteLocation(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsUpdateLocation operation middleware
+func (siw *ServerInterfaceWrapper) SettingsUpdateLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsUpdateLocation(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsLookupCompanies operation middleware
+func (siw *ServerInterfaceWrapper) SettingsLookupCompanies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsLookupCompaniesParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsLookupCompanies(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsLookupLocations operation middleware
+func (siw *ServerInterfaceWrapper) SettingsLookupLocations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsLookupLocationsParams
+
+	// ------------- Optional query parameter "company_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "company_id", r.URL.Query(), &params.CompanyId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "company_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "company_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsLookupLocations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsLookupReferenceItems operation middleware
+func (siw *ServerInterfaceWrapper) SettingsLookupReferenceItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsLookupReferenceItemsParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsLookupReferenceItems(w, r, kind, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListParameters operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListParameters(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListParametersParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "owner_module" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "owner_module", r.URL.Query(), &params.OwnerModule, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "owner_module"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner_module", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sensitive" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sensitive", r.URL.Query(), &params.Sensitive, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sensitive"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sensitive", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListParameters(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsGetParameter operation middleware
+func (siw *ServerInterfaceWrapper) SettingsGetParameter(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsGetParameter(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsGetParameterImpact operation middleware
+func (siw *ServerInterfaceWrapper) SettingsGetParameterImpact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsGetParameterImpactParams
+
+	// ------------- Required query parameter "scope_level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "scope_level", r.URL.Query(), &params.ScopeLevel, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope_level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope_level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scope_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope_id", r.URL.Query(), &params.ScopeId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "effective_from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "effective_from", r.URL.Query(), &params.EffectiveFrom, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "effective_from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "effective_from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "version_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "version_id", r.URL.Query(), &params.VersionId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsGetParameterImpact(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListParameterVersions operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListParameterVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListParameterVersionsParams
+
+	// ------------- Optional query parameter "scope_level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope_level", r.URL.Query(), &params.ScopeLevel, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope_level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope_level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "scope_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope_id", r.URL.Query(), &params.ScopeId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListParameterVersions(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsCreateParameterVersion operation middleware
+func (siw *ServerInterfaceWrapper) SettingsCreateParameterVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsCreateParameterVersion(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsUpdateParameterVersion operation middleware
+func (siw *ServerInterfaceWrapper) SettingsUpdateParameterVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "versionId" -------------
+	var versionId Guid
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionId", r.PathValue("versionId"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "versionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsUpdateParameterVersion(w, r, key, versionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsCancelParameterVersion operation middleware
+func (siw *ServerInterfaceWrapper) SettingsCancelParameterVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "versionId" -------------
+	var versionId Guid
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionId", r.PathValue("versionId"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "versionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsCancelParameterVersion(w, r, key, versionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListReferenceItems operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListReferenceItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListReferenceItemsParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListReferenceItems(w, r, kind, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsCreateReferenceItem operation middleware
+func (siw *ServerInterfaceWrapper) SettingsCreateReferenceItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsCreateReferenceItem(w, r, kind)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsDeleteReferenceItem operation middleware
+func (siw *ServerInterfaceWrapper) SettingsDeleteReferenceItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsDeleteReferenceItem(w, r, kind, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsUpdateReferenceItem operation middleware
+func (siw *ServerInterfaceWrapper) SettingsUpdateReferenceItem(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id IdPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsUpdateReferenceItem(w, r, kind, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListScopeTargets operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListScopeTargets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListScopeTargetsParams
+
+	// ------------- Required query parameter "level" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "level", r.URL.Query(), &params.Level, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "level"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "level", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListScopeTargets(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListTemplates operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListTemplates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListTemplatesParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListTemplates(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsGetTemplate operation middleware
+func (siw *ServerInterfaceWrapper) SettingsGetTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsGetTemplate(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListTemplateVersions operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListTemplateVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListTemplateVersionsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListTemplateVersions(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsCreateTemplateVersion operation middleware
+func (siw *ServerInterfaceWrapper) SettingsCreateTemplateVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsCreateTemplateVersion(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListWorkflows operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListWorkflows(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListWorkflowsParams
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListWorkflows(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsGetWorkflow operation middleware
+func (siw *ServerInterfaceWrapper) SettingsGetWorkflow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsGetWorkflow(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsListWorkflowVersions operation middleware
+func (siw *ServerInterfaceWrapper) SettingsListWorkflowVersions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SettingsListWorkflowVersionsParams
+
+	// ------------- Optional query parameter "company_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "company_id", r.URL.Query(), &params.CompanyId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "company_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "company_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "take" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "take", r.URL.Query(), &params.Take, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "take"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "take", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsListWorkflowVersions(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsCreateWorkflowVersion operation middleware
+func (siw *ServerInterfaceWrapper) SettingsCreateWorkflowVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsCreateWorkflowVersion(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SettingsGetWorkflowVersion operation middleware
+func (siw *ServerInterfaceWrapper) SettingsGetWorkflowVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "versionId" -------------
+	var versionId Guid
+
+	err = runtime.BindStyledParameterWithOptions("simple", "versionId", r.PathValue("versionId"), &versionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "versionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SettingsGetWorkflowVersion(w, r, key, versionId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4332,7 +8131,46 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/app/rbac/roles/{id}/permissions", wrapper.RbacUpdateRolePermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/rbac/permissions", wrapper.RbacListPermissions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/rbac/accounts", wrapper.RbacListAccounts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/rbac/accounts/{id}/companies", wrapper.RbacGetAccountCompanies)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/app/rbac/accounts/{id}/companies", wrapper.RbacReplaceAccountCompanies)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/rbac/accounts/{id}/role", wrapper.RbacAssignAccountRole)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/parameters", wrapper.SettingsListParameters)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/parameters/{key}", wrapper.SettingsGetParameter)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/parameters/{key}/versions", wrapper.SettingsListParameterVersions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/parameters/{key}/versions", wrapper.SettingsCreateParameterVersion)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/app/settings/parameters/{key}/versions/{versionId}", wrapper.SettingsUpdateParameterVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/parameters/{key}/versions/{versionId}/cancel", wrapper.SettingsCancelParameterVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/parameters/{key}/impact", wrapper.SettingsGetParameterImpact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/history", wrapper.SettingsListHistory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/changes", wrapper.SettingsListChanges)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/changes/{changeId}", wrapper.SettingsGetChange)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/changes/{changeId}/approve", wrapper.SettingsApproveChange)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/changes/{changeId}/reject", wrapper.SettingsRejectChange)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/workflows", wrapper.SettingsListWorkflows)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/workflows/{key}", wrapper.SettingsGetWorkflow)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/workflows/{key}/versions", wrapper.SettingsListWorkflowVersions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/workflows/{key}/versions", wrapper.SettingsCreateWorkflowVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/workflows/{key}/versions/{versionId}", wrapper.SettingsGetWorkflowVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/templates", wrapper.SettingsListTemplates)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/templates/{key}", wrapper.SettingsGetTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/templates/{key}/versions", wrapper.SettingsListTemplateVersions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/templates/{key}/versions", wrapper.SettingsCreateTemplateVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/companies", wrapper.SettingsListCompanies)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/companies", wrapper.SettingsCreateCompany)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/app/settings/companies/{id}", wrapper.SettingsDeleteCompany)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/settings/companies/{id}", wrapper.SettingsUpdateCompany)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/locations", wrapper.SettingsListLocations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/locations", wrapper.SettingsCreateLocation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/app/settings/locations/{id}", wrapper.SettingsDeleteLocation)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/settings/locations/{id}", wrapper.SettingsUpdateLocation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/reference-lists/{kind}/items", wrapper.SettingsListReferenceItems)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/app/settings/reference-lists/{kind}/items", wrapper.SettingsCreateReferenceItem)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/app/settings/reference-lists/{kind}/items/{id}", wrapper.SettingsDeleteReferenceItem)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/app/settings/reference-lists/{kind}/items/{id}", wrapper.SettingsUpdateReferenceItem)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/scope-targets", wrapper.SettingsListScopeTargets)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/lookups/companies", wrapper.SettingsLookupCompanies)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/lookups/locations", wrapper.SettingsLookupLocations)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/app/settings/lookups/reference-lists/{kind}", wrapper.SettingsLookupReferenceItems)
 
 	return m
 }
@@ -7911,6 +11749,327 @@ func (response RbacListAccounts504JSONResponse) VisitRbacListAccountsResponse(w 
 	return err
 }
 
+type RbacGetAccountCompaniesRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type RbacGetAccountCompaniesResponseObject interface {
+	VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error
+}
+
+type RbacGetAccountCompanies200JSONResponse struct {
+	// Data The company access list of one account (ADR 0035). `companies` lists every active company, because an account administrator assigns access across companies. `has_all_companies` is true when the Role holds `company:access:all`; the stored list still applies when that key goes away.
+	Data   ResponseRbacAccountCompanies                     `json:"data"`
+	Status RbacGetAccountCompanies200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response RbacGetAccountCompanies200JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacGetAccountCompanies400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RbacGetAccountCompanies400JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacGetAccountCompanies401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RbacGetAccountCompanies401JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacGetAccountCompanies403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RbacGetAccountCompanies403JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacGetAccountCompanies404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RbacGetAccountCompanies404JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacGetAccountCompanies422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response RbacGetAccountCompanies422JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacGetAccountCompanies429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response RbacGetAccountCompanies429JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacGetAccountCompanies500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response RbacGetAccountCompanies500JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacGetAccountCompanies504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response RbacGetAccountCompanies504JSONResponse) VisitRbacGetAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompaniesRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *RbacReplaceAccountCompaniesJSONRequestBody
+}
+
+type RbacReplaceAccountCompaniesResponseObject interface {
+	VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error
+}
+
+type RbacReplaceAccountCompanies200JSONResponse struct {
+	// Data The company access list of one account (ADR 0035). `companies` lists every active company, because an account administrator assigns access across companies. `has_all_companies` is true when the Role holds `company:access:all`; the stored list still applies when that key goes away.
+	Data   ResponseRbacAccountCompanies                         `json:"data"`
+	Status RbacReplaceAccountCompanies200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response RbacReplaceAccountCompanies200JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RbacReplaceAccountCompanies400JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response RbacReplaceAccountCompanies401JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response RbacReplaceAccountCompanies403JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RbacReplaceAccountCompanies404JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RbacReplaceAccountCompanies409JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response RbacReplaceAccountCompanies413JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response RbacReplaceAccountCompanies415JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response RbacReplaceAccountCompanies422JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response RbacReplaceAccountCompanies429JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response RbacReplaceAccountCompanies500JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RbacReplaceAccountCompanies504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response RbacReplaceAccountCompanies504JSONResponse) VisitRbacReplaceAccountCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RbacAssignAccountRoleRequestObject struct {
 	Id   IdPath `json:"id"`
 	Body *RbacAssignAccountRoleJSONRequestBody
@@ -10857,6 +15016,5428 @@ func (response RbacUpdateRolePermissions504JSONResponse) VisitRbacUpdateRolePerm
 	return err
 }
 
+type SettingsListChangesRequestObject struct {
+	Params SettingsListChangesParams
+}
+
+type SettingsListChangesResponseObject interface {
+	VisitSettingsListChangesResponse(w http.ResponseWriter) error
+}
+
+type SettingsListChanges200JSONResponse struct {
+	Data   ResponseSettingsChangeList                   `json:"data"`
+	Status SettingsListChanges200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListChanges200JSONResponse) VisitSettingsListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListChanges400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListChanges400JSONResponse) VisitSettingsListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListChanges401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListChanges401JSONResponse) VisitSettingsListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListChanges403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListChanges403JSONResponse) VisitSettingsListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListChanges422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListChanges422JSONResponse) VisitSettingsListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListChanges429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListChanges429JSONResponse) VisitSettingsListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListChanges500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListChanges500JSONResponse) VisitSettingsListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListChanges504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListChanges504JSONResponse) VisitSettingsListChangesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetChangeRequestObject struct {
+	ChangeId Guid `json:"changeId"`
+}
+
+type SettingsGetChangeResponseObject interface {
+	VisitSettingsGetChangeResponse(w http.ResponseWriter) error
+}
+
+type SettingsGetChange200JSONResponse struct {
+	Data   ResponseSettingsChangeDetail               `json:"data"`
+	Status SettingsGetChange200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsGetChange200JSONResponse) VisitSettingsGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetChange400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsGetChange400JSONResponse) VisitSettingsGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetChange401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsGetChange401JSONResponse) VisitSettingsGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetChange403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsGetChange403JSONResponse) VisitSettingsGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetChange404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsGetChange404JSONResponse) VisitSettingsGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetChange429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsGetChange429JSONResponse) VisitSettingsGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetChange500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsGetChange500JSONResponse) VisitSettingsGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetChange504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsGetChange504JSONResponse) VisitSettingsGetChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChangeRequestObject struct {
+	ChangeId Guid `json:"changeId"`
+	Body     *SettingsApproveChangeJSONRequestBody
+}
+
+type SettingsApproveChangeResponseObject interface {
+	VisitSettingsApproveChangeResponse(w http.ResponseWriter) error
+}
+
+type SettingsApproveChange200JSONResponse struct {
+	Data   ResponseSettingsChangeDetail                   `json:"data"`
+	Status SettingsApproveChange200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsApproveChange200JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsApproveChange400JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsApproveChange401JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsApproveChange403JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsApproveChange404JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsApproveChange409JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsApproveChange413JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsApproveChange415JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsApproveChange422JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsApproveChange429JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsApproveChange500JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsApproveChange504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsApproveChange504JSONResponse) VisitSettingsApproveChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChangeRequestObject struct {
+	ChangeId Guid `json:"changeId"`
+	Body     *SettingsRejectChangeJSONRequestBody
+}
+
+type SettingsRejectChangeResponseObject interface {
+	VisitSettingsRejectChangeResponse(w http.ResponseWriter) error
+}
+
+type SettingsRejectChange200JSONResponse struct {
+	Data   ResponseSettingsChangeDetail                  `json:"data"`
+	Status SettingsRejectChange200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsRejectChange200JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsRejectChange400JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsRejectChange401JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsRejectChange403JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsRejectChange404JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsRejectChange409JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsRejectChange413JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsRejectChange415JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsRejectChange422JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsRejectChange429JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsRejectChange500JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsRejectChange504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsRejectChange504JSONResponse) VisitSettingsRejectChangeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListCompaniesRequestObject struct {
+	Params SettingsListCompaniesParams
+}
+
+type SettingsListCompaniesResponseObject interface {
+	VisitSettingsListCompaniesResponse(w http.ResponseWriter) error
+}
+
+type SettingsListCompanies200JSONResponse struct {
+	Data   ResponseSettingsCompanyList                    `json:"data"`
+	Status SettingsListCompanies200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListCompanies200JSONResponse) VisitSettingsListCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListCompanies400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListCompanies400JSONResponse) VisitSettingsListCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListCompanies401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListCompanies401JSONResponse) VisitSettingsListCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListCompanies403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListCompanies403JSONResponse) VisitSettingsListCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListCompanies422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListCompanies422JSONResponse) VisitSettingsListCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListCompanies429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListCompanies429JSONResponse) VisitSettingsListCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListCompanies500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListCompanies500JSONResponse) VisitSettingsListCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListCompanies504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListCompanies504JSONResponse) VisitSettingsListCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompanyRequestObject struct {
+	Body *SettingsCreateCompanyJSONRequestBody
+}
+
+type SettingsCreateCompanyResponseObject interface {
+	VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error
+}
+
+type SettingsCreateCompany201JSONResponse struct {
+	Data   ResponseSettingsCompany                        `json:"data"`
+	Status SettingsCreateCompany201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCreateCompany201JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsCreateCompany400JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsCreateCompany401JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsCreateCompany403JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsCreateCompany409JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsCreateCompany413JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsCreateCompany415JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsCreateCompany422JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsCreateCompany429JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsCreateCompany500JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateCompany504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsCreateCompany504JSONResponse) VisitSettingsCreateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompanyRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type SettingsDeleteCompanyResponseObject interface {
+	VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error
+}
+
+type SettingsDeleteCompany204Response struct {
+}
+
+func (response SettingsDeleteCompany204Response) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SettingsDeleteCompany400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsDeleteCompany400JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompany401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsDeleteCompany401JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompany403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsDeleteCompany403JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompany404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsDeleteCompany404JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompany409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsDeleteCompany409JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompany413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsDeleteCompany413JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompany429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsDeleteCompany429JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompany500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsDeleteCompany500JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteCompany504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsDeleteCompany504JSONResponse) VisitSettingsDeleteCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompanyRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *SettingsUpdateCompanyJSONRequestBody
+}
+
+type SettingsUpdateCompanyResponseObject interface {
+	VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error
+}
+
+type SettingsUpdateCompany200JSONResponse struct {
+	Data   ResponseSettingsCompany                        `json:"data"`
+	Status SettingsUpdateCompany200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsUpdateCompany200JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsUpdateCompany400JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsUpdateCompany401JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsUpdateCompany403JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsUpdateCompany404JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsUpdateCompany413JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsUpdateCompany415JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsUpdateCompany422JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsUpdateCompany429JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsUpdateCompany500JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateCompany504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsUpdateCompany504JSONResponse) VisitSettingsUpdateCompanyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListHistoryRequestObject struct {
+	Params SettingsListHistoryParams
+}
+
+type SettingsListHistoryResponseObject interface {
+	VisitSettingsListHistoryResponse(w http.ResponseWriter) error
+}
+
+type SettingsListHistory200JSONResponse struct {
+	Data   ResponseSettingsHistoryList                  `json:"data"`
+	Status SettingsListHistory200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListHistory200JSONResponse) VisitSettingsListHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListHistory400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListHistory400JSONResponse) VisitSettingsListHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListHistory401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListHistory401JSONResponse) VisitSettingsListHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListHistory403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListHistory403JSONResponse) VisitSettingsListHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListHistory422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListHistory422JSONResponse) VisitSettingsListHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListHistory429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListHistory429JSONResponse) VisitSettingsListHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListHistory500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListHistory500JSONResponse) VisitSettingsListHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListHistory504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListHistory504JSONResponse) VisitSettingsListHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListLocationsRequestObject struct {
+	Params SettingsListLocationsParams
+}
+
+type SettingsListLocationsResponseObject interface {
+	VisitSettingsListLocationsResponse(w http.ResponseWriter) error
+}
+
+type SettingsListLocations200JSONResponse struct {
+	Data   ResponseSettingsLocationList                   `json:"data"`
+	Status SettingsListLocations200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListLocations200JSONResponse) VisitSettingsListLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListLocations400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListLocations400JSONResponse) VisitSettingsListLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListLocations401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListLocations401JSONResponse) VisitSettingsListLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListLocations403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListLocations403JSONResponse) VisitSettingsListLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListLocations422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListLocations422JSONResponse) VisitSettingsListLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListLocations429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListLocations429JSONResponse) VisitSettingsListLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListLocations500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListLocations500JSONResponse) VisitSettingsListLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListLocations504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListLocations504JSONResponse) VisitSettingsListLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocationRequestObject struct {
+	Body *SettingsCreateLocationJSONRequestBody
+}
+
+type SettingsCreateLocationResponseObject interface {
+	VisitSettingsCreateLocationResponse(w http.ResponseWriter) error
+}
+
+type SettingsCreateLocation201JSONResponse struct {
+	Data   ResponseSettingsLocation                        `json:"data"`
+	Status SettingsCreateLocation201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCreateLocation201JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsCreateLocation400JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsCreateLocation401JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsCreateLocation403JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsCreateLocation404JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsCreateLocation409JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsCreateLocation413JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsCreateLocation415JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsCreateLocation422JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsCreateLocation429JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsCreateLocation500JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateLocation504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsCreateLocation504JSONResponse) VisitSettingsCreateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocationRequestObject struct {
+	Id IdPath `json:"id"`
+}
+
+type SettingsDeleteLocationResponseObject interface {
+	VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error
+}
+
+type SettingsDeleteLocation204Response struct {
+}
+
+func (response SettingsDeleteLocation204Response) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SettingsDeleteLocation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsDeleteLocation400JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocation401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsDeleteLocation401JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsDeleteLocation403JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsDeleteLocation404JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocation409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsDeleteLocation409JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocation413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsDeleteLocation413JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocation429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsDeleteLocation429JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocation500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsDeleteLocation500JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteLocation504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsDeleteLocation504JSONResponse) VisitSettingsDeleteLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocationRequestObject struct {
+	Id   IdPath `json:"id"`
+	Body *SettingsUpdateLocationJSONRequestBody
+}
+
+type SettingsUpdateLocationResponseObject interface {
+	VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error
+}
+
+type SettingsUpdateLocation200JSONResponse struct {
+	Data   ResponseSettingsLocation                        `json:"data"`
+	Status SettingsUpdateLocation200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsUpdateLocation200JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsUpdateLocation400JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsUpdateLocation401JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsUpdateLocation403JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsUpdateLocation404JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsUpdateLocation413JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsUpdateLocation415JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsUpdateLocation422JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsUpdateLocation429JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsUpdateLocation500JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateLocation504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsUpdateLocation504JSONResponse) VisitSettingsUpdateLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupCompaniesRequestObject struct {
+	Params SettingsLookupCompaniesParams
+}
+
+type SettingsLookupCompaniesResponseObject interface {
+	VisitSettingsLookupCompaniesResponse(w http.ResponseWriter) error
+}
+
+type SettingsLookupCompanies200JSONResponse struct {
+	Data   ResponseSettingsLookupList                       `json:"data"`
+	Status SettingsLookupCompanies200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsLookupCompanies200JSONResponse) VisitSettingsLookupCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupCompanies400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsLookupCompanies400JSONResponse) VisitSettingsLookupCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupCompanies401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsLookupCompanies401JSONResponse) VisitSettingsLookupCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupCompanies422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsLookupCompanies422JSONResponse) VisitSettingsLookupCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupCompanies429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsLookupCompanies429JSONResponse) VisitSettingsLookupCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupCompanies500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsLookupCompanies500JSONResponse) VisitSettingsLookupCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupCompanies504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsLookupCompanies504JSONResponse) VisitSettingsLookupCompaniesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupLocationsRequestObject struct {
+	Params SettingsLookupLocationsParams
+}
+
+type SettingsLookupLocationsResponseObject interface {
+	VisitSettingsLookupLocationsResponse(w http.ResponseWriter) error
+}
+
+type SettingsLookupLocations200JSONResponse struct {
+	Data   ResponseSettingsLookupList                       `json:"data"`
+	Status SettingsLookupLocations200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsLookupLocations200JSONResponse) VisitSettingsLookupLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupLocations400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsLookupLocations400JSONResponse) VisitSettingsLookupLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupLocations401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsLookupLocations401JSONResponse) VisitSettingsLookupLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupLocations422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsLookupLocations422JSONResponse) VisitSettingsLookupLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupLocations429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsLookupLocations429JSONResponse) VisitSettingsLookupLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupLocations500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsLookupLocations500JSONResponse) VisitSettingsLookupLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupLocations504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsLookupLocations504JSONResponse) VisitSettingsLookupLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupReferenceItemsRequestObject struct {
+	Kind   string `json:"kind"`
+	Params SettingsLookupReferenceItemsParams
+}
+
+type SettingsLookupReferenceItemsResponseObject interface {
+	VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error
+}
+
+type SettingsLookupReferenceItems200JSONResponse struct {
+	Data   ResponseSettingsLookupList                            `json:"data"`
+	Status SettingsLookupReferenceItems200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsLookupReferenceItems200JSONResponse) VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupReferenceItems400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsLookupReferenceItems400JSONResponse) VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupReferenceItems401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsLookupReferenceItems401JSONResponse) VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupReferenceItems404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsLookupReferenceItems404JSONResponse) VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupReferenceItems422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsLookupReferenceItems422JSONResponse) VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupReferenceItems429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsLookupReferenceItems429JSONResponse) VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupReferenceItems500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsLookupReferenceItems500JSONResponse) VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsLookupReferenceItems504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsLookupReferenceItems504JSONResponse) VisitSettingsLookupReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParametersRequestObject struct {
+	Params SettingsListParametersParams
+}
+
+type SettingsListParametersResponseObject interface {
+	VisitSettingsListParametersResponse(w http.ResponseWriter) error
+}
+
+type SettingsListParameters200JSONResponse struct {
+	Data   ResponseSettingsParameterList                   `json:"data"`
+	Status SettingsListParameters200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListParameters200JSONResponse) VisitSettingsListParametersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameters400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListParameters400JSONResponse) VisitSettingsListParametersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameters401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListParameters401JSONResponse) VisitSettingsListParametersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameters403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListParameters403JSONResponse) VisitSettingsListParametersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameters422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListParameters422JSONResponse) VisitSettingsListParametersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameters429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListParameters429JSONResponse) VisitSettingsListParametersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameters500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListParameters500JSONResponse) VisitSettingsListParametersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameters504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListParameters504JSONResponse) VisitSettingsListParametersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterRequestObject struct {
+	Key string `json:"key"`
+}
+
+type SettingsGetParameterResponseObject interface {
+	VisitSettingsGetParameterResponse(w http.ResponseWriter) error
+}
+
+type SettingsGetParameter200JSONResponse struct {
+	Data   ResponseSettingsParameterDetail               `json:"data"`
+	Status SettingsGetParameter200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsGetParameter200JSONResponse) VisitSettingsGetParameterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameter400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsGetParameter400JSONResponse) VisitSettingsGetParameterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameter401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsGetParameter401JSONResponse) VisitSettingsGetParameterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameter403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsGetParameter403JSONResponse) VisitSettingsGetParameterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameter404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsGetParameter404JSONResponse) VisitSettingsGetParameterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameter429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsGetParameter429JSONResponse) VisitSettingsGetParameterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameter500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsGetParameter500JSONResponse) VisitSettingsGetParameterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameter504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsGetParameter504JSONResponse) VisitSettingsGetParameterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpactRequestObject struct {
+	Key    string `json:"key"`
+	Params SettingsGetParameterImpactParams
+}
+
+type SettingsGetParameterImpactResponseObject interface {
+	VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error
+}
+
+type SettingsGetParameterImpact200JSONResponse struct {
+	// Data The impact preview (BR33). `account_count` is null for a scope level whose count needs the Employee record module.
+	Data   ResponseSettingsImpact                              `json:"data"`
+	Status SettingsGetParameterImpact200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsGetParameterImpact200JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpact400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsGetParameterImpact400JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpact401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsGetParameterImpact401JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpact403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsGetParameterImpact403JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpact404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsGetParameterImpact404JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpact422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsGetParameterImpact422JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpact429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsGetParameterImpact429JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpact500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsGetParameterImpact500JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetParameterImpact504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsGetParameterImpact504JSONResponse) VisitSettingsGetParameterImpactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersionsRequestObject struct {
+	Key    string `json:"key"`
+	Params SettingsListParameterVersionsParams
+}
+
+type SettingsListParameterVersionsResponseObject interface {
+	VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error
+}
+
+type SettingsListParameterVersions200JSONResponse struct {
+	Data   ResponseSettingsVersionList                            `json:"data"`
+	Status SettingsListParameterVersions200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListParameterVersions200JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListParameterVersions400JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListParameterVersions401JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListParameterVersions403JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersions404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsListParameterVersions404JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersions422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListParameterVersions422JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersions429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListParameterVersions429JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersions500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListParameterVersions500JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListParameterVersions504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListParameterVersions504JSONResponse) VisitSettingsListParameterVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersionRequestObject struct {
+	Key  string `json:"key"`
+	Body *SettingsCreateParameterVersionJSONRequestBody
+}
+
+type SettingsCreateParameterVersionResponseObject interface {
+	VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error
+}
+
+type SettingsCreateParameterVersion201JSONResponse struct {
+	Data   ResponseSettingsVersion                                 `json:"data"`
+	Status SettingsCreateParameterVersion201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCreateParameterVersion201JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion202JSONResponse struct {
+	Data   ResponseSettingsChange                                  `json:"data"`
+	Status SettingsCreateParameterVersion202JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCreateParameterVersion202JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsCreateParameterVersion400JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsCreateParameterVersion401JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsCreateParameterVersion403JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsCreateParameterVersion404JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsCreateParameterVersion409JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsCreateParameterVersion413JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsCreateParameterVersion415JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsCreateParameterVersion422JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsCreateParameterVersion429JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsCreateParameterVersion500JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateParameterVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsCreateParameterVersion504JSONResponse) VisitSettingsCreateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersionRequestObject struct {
+	Key       string `json:"key"`
+	VersionId Guid   `json:"versionId"`
+	Body      *SettingsUpdateParameterVersionJSONRequestBody
+}
+
+type SettingsUpdateParameterVersionResponseObject interface {
+	VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error
+}
+
+type SettingsUpdateParameterVersion200JSONResponse struct {
+	Data   ResponseSettingsVersion                                 `json:"data"`
+	Status SettingsUpdateParameterVersion200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsUpdateParameterVersion200JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion202JSONResponse struct {
+	Data   ResponseSettingsChange                                  `json:"data"`
+	Status SettingsUpdateParameterVersion202JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsUpdateParameterVersion202JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsUpdateParameterVersion400JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsUpdateParameterVersion401JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsUpdateParameterVersion403JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsUpdateParameterVersion404JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsUpdateParameterVersion409JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsUpdateParameterVersion413JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsUpdateParameterVersion415JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsUpdateParameterVersion422JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsUpdateParameterVersion429JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsUpdateParameterVersion500JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateParameterVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsUpdateParameterVersion504JSONResponse) VisitSettingsUpdateParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersionRequestObject struct {
+	Key       string `json:"key"`
+	VersionId Guid   `json:"versionId"`
+	Body      *SettingsCancelParameterVersionJSONRequestBody
+}
+
+type SettingsCancelParameterVersionResponseObject interface {
+	VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error
+}
+
+type SettingsCancelParameterVersion200JSONResponse struct {
+	Data   ResponseSettingsVersion                                 `json:"data"`
+	Status SettingsCancelParameterVersion200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCancelParameterVersion200JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion202JSONResponse struct {
+	Data   ResponseSettingsChange                                  `json:"data"`
+	Status SettingsCancelParameterVersion202JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCancelParameterVersion202JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsCancelParameterVersion400JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsCancelParameterVersion401JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsCancelParameterVersion403JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsCancelParameterVersion404JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsCancelParameterVersion409JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsCancelParameterVersion413JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsCancelParameterVersion415JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsCancelParameterVersion422JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsCancelParameterVersion429JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsCancelParameterVersion500JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCancelParameterVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsCancelParameterVersion504JSONResponse) VisitSettingsCancelParameterVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItemsRequestObject struct {
+	Kind   string `json:"kind"`
+	Params SettingsListReferenceItemsParams
+}
+
+type SettingsListReferenceItemsResponseObject interface {
+	VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error
+}
+
+type SettingsListReferenceItems200JSONResponse struct {
+	Data   ResponseSettingsReferenceItemList                   `json:"data"`
+	Status SettingsListReferenceItems200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListReferenceItems200JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItems400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListReferenceItems400JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItems401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListReferenceItems401JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItems403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListReferenceItems403JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItems404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsListReferenceItems404JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItems422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListReferenceItems422JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItems429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListReferenceItems429JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItems500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListReferenceItems500JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListReferenceItems504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListReferenceItems504JSONResponse) VisitSettingsListReferenceItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItemRequestObject struct {
+	Kind string `json:"kind"`
+	Body *SettingsCreateReferenceItemJSONRequestBody
+}
+
+type SettingsCreateReferenceItemResponseObject interface {
+	VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error
+}
+
+type SettingsCreateReferenceItem201JSONResponse struct {
+	Data   ResponseSettingsReferenceItem                        `json:"data"`
+	Status SettingsCreateReferenceItem201JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCreateReferenceItem201JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsCreateReferenceItem400JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsCreateReferenceItem401JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsCreateReferenceItem403JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsCreateReferenceItem404JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsCreateReferenceItem409JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsCreateReferenceItem413JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsCreateReferenceItem415JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsCreateReferenceItem422JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsCreateReferenceItem429JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsCreateReferenceItem500JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateReferenceItem504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsCreateReferenceItem504JSONResponse) VisitSettingsCreateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItemRequestObject struct {
+	Kind string `json:"kind"`
+	Id   IdPath `json:"id"`
+}
+
+type SettingsDeleteReferenceItemResponseObject interface {
+	VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error
+}
+
+type SettingsDeleteReferenceItem204Response struct {
+}
+
+func (response SettingsDeleteReferenceItem204Response) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SettingsDeleteReferenceItem400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsDeleteReferenceItem400JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItem401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsDeleteReferenceItem401JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItem403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsDeleteReferenceItem403JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItem404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsDeleteReferenceItem404JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItem409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsDeleteReferenceItem409JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItem413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsDeleteReferenceItem413JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItem429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsDeleteReferenceItem429JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItem500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsDeleteReferenceItem500JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsDeleteReferenceItem504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsDeleteReferenceItem504JSONResponse) VisitSettingsDeleteReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItemRequestObject struct {
+	Kind string `json:"kind"`
+	Id   IdPath `json:"id"`
+	Body *SettingsUpdateReferenceItemJSONRequestBody
+}
+
+type SettingsUpdateReferenceItemResponseObject interface {
+	VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error
+}
+
+type SettingsUpdateReferenceItem200JSONResponse struct {
+	Data   ResponseSettingsReferenceItem                        `json:"data"`
+	Status SettingsUpdateReferenceItem200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsUpdateReferenceItem200JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsUpdateReferenceItem400JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsUpdateReferenceItem401JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsUpdateReferenceItem403JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsUpdateReferenceItem404JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsUpdateReferenceItem413JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsUpdateReferenceItem415JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsUpdateReferenceItem422JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsUpdateReferenceItem429JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsUpdateReferenceItem500JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsUpdateReferenceItem504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsUpdateReferenceItem504JSONResponse) VisitSettingsUpdateReferenceItemResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListScopeTargetsRequestObject struct {
+	Params SettingsListScopeTargetsParams
+}
+
+type SettingsListScopeTargetsResponseObject interface {
+	VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error
+}
+
+type SettingsListScopeTargets200JSONResponse struct {
+	Data   ResponseSettingsScopeTargetList                   `json:"data"`
+	Status SettingsListScopeTargets200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListScopeTargets200JSONResponse) VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListScopeTargets400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListScopeTargets400JSONResponse) VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListScopeTargets401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListScopeTargets401JSONResponse) VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListScopeTargets403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListScopeTargets403JSONResponse) VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListScopeTargets422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListScopeTargets422JSONResponse) VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListScopeTargets429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListScopeTargets429JSONResponse) VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListScopeTargets500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListScopeTargets500JSONResponse) VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListScopeTargets504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListScopeTargets504JSONResponse) VisitSettingsListScopeTargetsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplatesRequestObject struct {
+	Params SettingsListTemplatesParams
+}
+
+type SettingsListTemplatesResponseObject interface {
+	VisitSettingsListTemplatesResponse(w http.ResponseWriter) error
+}
+
+type SettingsListTemplates200JSONResponse struct {
+	Data   ResponseSettingsTemplateList                   `json:"data"`
+	Status SettingsListTemplates200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListTemplates200JSONResponse) VisitSettingsListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplates400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListTemplates400JSONResponse) VisitSettingsListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplates401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListTemplates401JSONResponse) VisitSettingsListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplates403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListTemplates403JSONResponse) VisitSettingsListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplates422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListTemplates422JSONResponse) VisitSettingsListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplates429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListTemplates429JSONResponse) VisitSettingsListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplates500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListTemplates500JSONResponse) VisitSettingsListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplates504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListTemplates504JSONResponse) VisitSettingsListTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetTemplateRequestObject struct {
+	Key string `json:"key"`
+}
+
+type SettingsGetTemplateResponseObject interface {
+	VisitSettingsGetTemplateResponse(w http.ResponseWriter) error
+}
+
+type SettingsGetTemplate200JSONResponse struct {
+	Data   ResponseSettingsTemplateDetail               `json:"data"`
+	Status SettingsGetTemplate200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsGetTemplate200JSONResponse) VisitSettingsGetTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetTemplate400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsGetTemplate400JSONResponse) VisitSettingsGetTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetTemplate401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsGetTemplate401JSONResponse) VisitSettingsGetTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetTemplate403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsGetTemplate403JSONResponse) VisitSettingsGetTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetTemplate404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsGetTemplate404JSONResponse) VisitSettingsGetTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetTemplate429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsGetTemplate429JSONResponse) VisitSettingsGetTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetTemplate500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsGetTemplate500JSONResponse) VisitSettingsGetTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetTemplate504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsGetTemplate504JSONResponse) VisitSettingsGetTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersionsRequestObject struct {
+	Key    string `json:"key"`
+	Params SettingsListTemplateVersionsParams
+}
+
+type SettingsListTemplateVersionsResponseObject interface {
+	VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error
+}
+
+type SettingsListTemplateVersions200JSONResponse struct {
+	Data   ResponseSettingsTemplateVersionList                   `json:"data"`
+	Status SettingsListTemplateVersions200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListTemplateVersions200JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListTemplateVersions400JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListTemplateVersions401JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListTemplateVersions403JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersions404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsListTemplateVersions404JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersions422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListTemplateVersions422JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersions429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListTemplateVersions429JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersions500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListTemplateVersions500JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListTemplateVersions504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListTemplateVersions504JSONResponse) VisitSettingsListTemplateVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersionRequestObject struct {
+	Key  string `json:"key"`
+	Body *SettingsCreateTemplateVersionJSONRequestBody
+}
+
+type SettingsCreateTemplateVersionResponseObject interface {
+	VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error
+}
+
+type SettingsCreateTemplateVersion202JSONResponse struct {
+	Data   ResponseSettingsChange                                 `json:"data"`
+	Status SettingsCreateTemplateVersion202JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCreateTemplateVersion202JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsCreateTemplateVersion400JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsCreateTemplateVersion401JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsCreateTemplateVersion403JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsCreateTemplateVersion404JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsCreateTemplateVersion409JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsCreateTemplateVersion413JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsCreateTemplateVersion415JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsCreateTemplateVersion422JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsCreateTemplateVersion429JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsCreateTemplateVersion500JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateTemplateVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsCreateTemplateVersion504JSONResponse) VisitSettingsCreateTemplateVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowsRequestObject struct {
+	Params SettingsListWorkflowsParams
+}
+
+type SettingsListWorkflowsResponseObject interface {
+	VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error
+}
+
+type SettingsListWorkflows200JSONResponse struct {
+	Data   ResponseSettingsWorkflowList                   `json:"data"`
+	Status SettingsListWorkflows200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListWorkflows200JSONResponse) VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflows400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListWorkflows400JSONResponse) VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflows401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListWorkflows401JSONResponse) VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflows403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListWorkflows403JSONResponse) VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflows422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListWorkflows422JSONResponse) VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflows429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListWorkflows429JSONResponse) VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflows500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListWorkflows500JSONResponse) VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflows504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListWorkflows504JSONResponse) VisitSettingsListWorkflowsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowRequestObject struct {
+	Key string `json:"key"`
+}
+
+type SettingsGetWorkflowResponseObject interface {
+	VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error
+}
+
+type SettingsGetWorkflow200JSONResponse struct {
+	Data   ResponseSettingsWorkflowDetail               `json:"data"`
+	Status SettingsGetWorkflow200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsGetWorkflow200JSONResponse) VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflow400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsGetWorkflow400JSONResponse) VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflow401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsGetWorkflow401JSONResponse) VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflow403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsGetWorkflow403JSONResponse) VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflow404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsGetWorkflow404JSONResponse) VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflow429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsGetWorkflow429JSONResponse) VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflow500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsGetWorkflow500JSONResponse) VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflow504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsGetWorkflow504JSONResponse) VisitSettingsGetWorkflowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersionsRequestObject struct {
+	Key    string `json:"key"`
+	Params SettingsListWorkflowVersionsParams
+}
+
+type SettingsListWorkflowVersionsResponseObject interface {
+	VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error
+}
+
+type SettingsListWorkflowVersions200JSONResponse struct {
+	Data   ResponseSettingsWorkflowVersionList                   `json:"data"`
+	Status SettingsListWorkflowVersions200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsListWorkflowVersions200JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsListWorkflowVersions400JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersions401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsListWorkflowVersions401JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersions403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsListWorkflowVersions403JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersions404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsListWorkflowVersions404JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersions422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsListWorkflowVersions422JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersions429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsListWorkflowVersions429JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersions500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsListWorkflowVersions500JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsListWorkflowVersions504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsListWorkflowVersions504JSONResponse) VisitSettingsListWorkflowVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersionRequestObject struct {
+	Key  string `json:"key"`
+	Body *SettingsCreateWorkflowVersionJSONRequestBody
+}
+
+type SettingsCreateWorkflowVersionResponseObject interface {
+	VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error
+}
+
+type SettingsCreateWorkflowVersion202JSONResponse struct {
+	Data   ResponseSettingsChange                                 `json:"data"`
+	Status SettingsCreateWorkflowVersion202JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsCreateWorkflowVersion202JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsCreateWorkflowVersion400JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsCreateWorkflowVersion401JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsCreateWorkflowVersion403JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsCreateWorkflowVersion404JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SettingsCreateWorkflowVersion409JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion413JSONResponse struct{ PayloadTooLargeJSONResponse }
+
+func (response SettingsCreateWorkflowVersion413JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.PayloadTooLargeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion415JSONResponse struct {
+	UnsupportedMediaTypeJSONResponse
+}
+
+func (response SettingsCreateWorkflowVersion415JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion422JSONResponse struct{ ValidationFailedJSONResponse }
+
+func (response SettingsCreateWorkflowVersion422JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ValidationFailedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsCreateWorkflowVersion429JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsCreateWorkflowVersion500JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsCreateWorkflowVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsCreateWorkflowVersion504JSONResponse) VisitSettingsCreateWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowVersionRequestObject struct {
+	Key       string `json:"key"`
+	VersionId Guid   `json:"versionId"`
+}
+
+type SettingsGetWorkflowVersionResponseObject interface {
+	VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error
+}
+
+type SettingsGetWorkflowVersion200JSONResponse struct {
+	Data   ResponseSettingsWorkflowVersionDetail               `json:"data"`
+	Status SettingsGetWorkflowVersion200JSONResponseBodyStatus `json:"status"`
+}
+
+func (response SettingsGetWorkflowVersion200JSONResponse) VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowVersion400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SettingsGetWorkflowVersion400JSONResponse) VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowVersion401JSONResponse struct{ UnauthorizedJSONResponse }
+
+func (response SettingsGetWorkflowVersion401JSONResponse) VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowVersion403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SettingsGetWorkflowVersion403JSONResponse) VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowVersion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SettingsGetWorkflowVersion404JSONResponse) VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowVersion429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response SettingsGetWorkflowVersion429JSONResponse) VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.TooManyRequestsJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowVersion500JSONResponse struct{ InternalErrorJSONResponse }
+
+func (response SettingsGetWorkflowVersion500JSONResponse) VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SettingsGetWorkflowVersion504JSONResponse struct{ GatewayTimeoutJSONResponse }
+
+func (response SettingsGetWorkflowVersion504JSONResponse) VisitSettingsGetWorkflowVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.GatewayTimeoutJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(504)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type UserListRequestObject struct {
 	Params UserListParams
 }
@@ -13396,6 +22977,12 @@ type StrictServerInterface interface {
 	// RbacListAccounts List accounts for Role assignment
 	// (GET /api/app/rbac/accounts)
 	RbacListAccounts(ctx context.Context, request RbacListAccountsRequestObject) (RbacListAccountsResponseObject, error)
+	// RbacGetAccountCompanies Read the company access list of an account
+	// (GET /api/app/rbac/accounts/{id}/companies)
+	RbacGetAccountCompanies(ctx context.Context, request RbacGetAccountCompaniesRequestObject) (RbacGetAccountCompaniesResponseObject, error)
+	// RbacReplaceAccountCompanies Replace the company access list of an account
+	// (PUT /api/app/rbac/accounts/{id}/companies)
+	RbacReplaceAccountCompanies(ctx context.Context, request RbacReplaceAccountCompaniesRequestObject) (RbacReplaceAccountCompaniesResponseObject, error)
 	// RbacAssignAccountRole Assign a Role to an account
 	// (PATCH /api/app/rbac/accounts/{id}/role)
 	RbacAssignAccountRole(ctx context.Context, request RbacAssignAccountRoleRequestObject) (RbacAssignAccountRoleResponseObject, error)
@@ -13453,6 +23040,117 @@ type StrictServerInterface interface {
 	// RbacUpdateRolePermissions Replace the permission keys of a Role
 	// (PUT /api/app/rbac/roles/{id}/permissions)
 	RbacUpdateRolePermissions(ctx context.Context, request RbacUpdateRolePermissionsRequestObject) (RbacUpdateRolePermissionsResponseObject, error)
+	// SettingsListChanges List pending and decided changes
+	// (GET /api/app/settings/changes)
+	SettingsListChanges(ctx context.Context, request SettingsListChangesRequestObject) (SettingsListChangesResponseObject, error)
+	// SettingsGetChange Read a pending change
+	// (GET /api/app/settings/changes/{changeId})
+	SettingsGetChange(ctx context.Context, request SettingsGetChangeRequestObject) (SettingsGetChangeResponseObject, error)
+	// SettingsApproveChange Approve the current step of a change
+	// (POST /api/app/settings/changes/{changeId}/approve)
+	SettingsApproveChange(ctx context.Context, request SettingsApproveChangeRequestObject) (SettingsApproveChangeResponseObject, error)
+	// SettingsRejectChange Reject a change
+	// (POST /api/app/settings/changes/{changeId}/reject)
+	SettingsRejectChange(ctx context.Context, request SettingsRejectChangeRequestObject) (SettingsRejectChangeResponseObject, error)
+	// SettingsListCompanies List the companies in scope
+	// (GET /api/app/settings/companies)
+	SettingsListCompanies(ctx context.Context, request SettingsListCompaniesRequestObject) (SettingsListCompaniesResponseObject, error)
+	// SettingsCreateCompany Create a company
+	// (POST /api/app/settings/companies)
+	SettingsCreateCompany(ctx context.Context, request SettingsCreateCompanyRequestObject) (SettingsCreateCompanyResponseObject, error)
+	// SettingsDeleteCompany Delete an unused company
+	// (DELETE /api/app/settings/companies/{id})
+	SettingsDeleteCompany(ctx context.Context, request SettingsDeleteCompanyRequestObject) (SettingsDeleteCompanyResponseObject, error)
+	// SettingsUpdateCompany Edit a company
+	// (PATCH /api/app/settings/companies/{id})
+	SettingsUpdateCompany(ctx context.Context, request SettingsUpdateCompanyRequestObject) (SettingsUpdateCompanyResponseObject, error)
+	// SettingsListHistory List the change history
+	// (GET /api/app/settings/history)
+	SettingsListHistory(ctx context.Context, request SettingsListHistoryRequestObject) (SettingsListHistoryResponseObject, error)
+	// SettingsListLocations List the locations in scope
+	// (GET /api/app/settings/locations)
+	SettingsListLocations(ctx context.Context, request SettingsListLocationsRequestObject) (SettingsListLocationsResponseObject, error)
+	// SettingsCreateLocation Create a location
+	// (POST /api/app/settings/locations)
+	SettingsCreateLocation(ctx context.Context, request SettingsCreateLocationRequestObject) (SettingsCreateLocationResponseObject, error)
+	// SettingsDeleteLocation Delete an unused location
+	// (DELETE /api/app/settings/locations/{id})
+	SettingsDeleteLocation(ctx context.Context, request SettingsDeleteLocationRequestObject) (SettingsDeleteLocationResponseObject, error)
+	// SettingsUpdateLocation Edit a location
+	// (PATCH /api/app/settings/locations/{id})
+	SettingsUpdateLocation(ctx context.Context, request SettingsUpdateLocationRequestObject) (SettingsUpdateLocationResponseObject, error)
+	// SettingsLookupCompanies Look up the active companies in scope
+	// (GET /api/app/settings/lookups/companies)
+	SettingsLookupCompanies(ctx context.Context, request SettingsLookupCompaniesRequestObject) (SettingsLookupCompaniesResponseObject, error)
+	// SettingsLookupLocations Look up the active locations in scope
+	// (GET /api/app/settings/lookups/locations)
+	SettingsLookupLocations(ctx context.Context, request SettingsLookupLocationsRequestObject) (SettingsLookupLocationsResponseObject, error)
+	// SettingsLookupReferenceItems Look up the active items of a reference list
+	// (GET /api/app/settings/lookups/reference-lists/{kind})
+	SettingsLookupReferenceItems(ctx context.Context, request SettingsLookupReferenceItemsRequestObject) (SettingsLookupReferenceItemsResponseObject, error)
+	// SettingsListParameters List the parameter catalog
+	// (GET /api/app/settings/parameters)
+	SettingsListParameters(ctx context.Context, request SettingsListParametersRequestObject) (SettingsListParametersResponseObject, error)
+	// SettingsGetParameter Read a catalog entry
+	// (GET /api/app/settings/parameters/{key})
+	SettingsGetParameter(ctx context.Context, request SettingsGetParameterRequestObject) (SettingsGetParameterResponseObject, error)
+	// SettingsGetParameterImpact Preview the impact of a version
+	// (GET /api/app/settings/parameters/{key}/impact)
+	SettingsGetParameterImpact(ctx context.Context, request SettingsGetParameterImpactRequestObject) (SettingsGetParameterImpactResponseObject, error)
+	// SettingsListParameterVersions List the versions of a parameter
+	// (GET /api/app/settings/parameters/{key}/versions)
+	SettingsListParameterVersions(ctx context.Context, request SettingsListParameterVersionsRequestObject) (SettingsListParameterVersionsResponseObject, error)
+	// SettingsCreateParameterVersion Create a version of a parameter
+	// (POST /api/app/settings/parameters/{key}/versions)
+	SettingsCreateParameterVersion(ctx context.Context, request SettingsCreateParameterVersionRequestObject) (SettingsCreateParameterVersionResponseObject, error)
+	// SettingsUpdateParameterVersion Correct a future version
+	// (PUT /api/app/settings/parameters/{key}/versions/{versionId})
+	SettingsUpdateParameterVersion(ctx context.Context, request SettingsUpdateParameterVersionRequestObject) (SettingsUpdateParameterVersionResponseObject, error)
+	// SettingsCancelParameterVersion Cancel a future version
+	// (POST /api/app/settings/parameters/{key}/versions/{versionId}/cancel)
+	SettingsCancelParameterVersion(ctx context.Context, request SettingsCancelParameterVersionRequestObject) (SettingsCancelParameterVersionResponseObject, error)
+	// SettingsListReferenceItems List the items of a reference list
+	// (GET /api/app/settings/reference-lists/{kind}/items)
+	SettingsListReferenceItems(ctx context.Context, request SettingsListReferenceItemsRequestObject) (SettingsListReferenceItemsResponseObject, error)
+	// SettingsCreateReferenceItem Create an item of a reference list
+	// (POST /api/app/settings/reference-lists/{kind}/items)
+	SettingsCreateReferenceItem(ctx context.Context, request SettingsCreateReferenceItemRequestObject) (SettingsCreateReferenceItemResponseObject, error)
+	// SettingsDeleteReferenceItem Delete an unused item of a reference list
+	// (DELETE /api/app/settings/reference-lists/{kind}/items/{id})
+	SettingsDeleteReferenceItem(ctx context.Context, request SettingsDeleteReferenceItemRequestObject) (SettingsDeleteReferenceItemResponseObject, error)
+	// SettingsUpdateReferenceItem Edit an item of a reference list
+	// (PATCH /api/app/settings/reference-lists/{kind}/items/{id})
+	SettingsUpdateReferenceItem(ctx context.Context, request SettingsUpdateReferenceItemRequestObject) (SettingsUpdateReferenceItemResponseObject, error)
+	// SettingsListScopeTargets List the targets of one scope level
+	// (GET /api/app/settings/scope-targets)
+	SettingsListScopeTargets(ctx context.Context, request SettingsListScopeTargetsRequestObject) (SettingsListScopeTargetsResponseObject, error)
+	// SettingsListTemplates List the templates
+	// (GET /api/app/settings/templates)
+	SettingsListTemplates(ctx context.Context, request SettingsListTemplatesRequestObject) (SettingsListTemplatesResponseObject, error)
+	// SettingsGetTemplate Read a template
+	// (GET /api/app/settings/templates/{key})
+	SettingsGetTemplate(ctx context.Context, request SettingsGetTemplateRequestObject) (SettingsGetTemplateResponseObject, error)
+	// SettingsListTemplateVersions List the versions of a template
+	// (GET /api/app/settings/templates/{key}/versions)
+	SettingsListTemplateVersions(ctx context.Context, request SettingsListTemplateVersionsRequestObject) (SettingsListTemplateVersionsResponseObject, error)
+	// SettingsCreateTemplateVersion Submit a template version
+	// (POST /api/app/settings/templates/{key}/versions)
+	SettingsCreateTemplateVersion(ctx context.Context, request SettingsCreateTemplateVersionRequestObject) (SettingsCreateTemplateVersionResponseObject, error)
+	// SettingsListWorkflows List the workflow processes
+	// (GET /api/app/settings/workflows)
+	SettingsListWorkflows(ctx context.Context, request SettingsListWorkflowsRequestObject) (SettingsListWorkflowsResponseObject, error)
+	// SettingsGetWorkflow Read a workflow process
+	// (GET /api/app/settings/workflows/{key})
+	SettingsGetWorkflow(ctx context.Context, request SettingsGetWorkflowRequestObject) (SettingsGetWorkflowResponseObject, error)
+	// SettingsListWorkflowVersions List the versions of a workflow
+	// (GET /api/app/settings/workflows/{key}/versions)
+	SettingsListWorkflowVersions(ctx context.Context, request SettingsListWorkflowVersionsRequestObject) (SettingsListWorkflowVersionsResponseObject, error)
+	// SettingsCreateWorkflowVersion Submit a workflow version
+	// (POST /api/app/settings/workflows/{key}/versions)
+	SettingsCreateWorkflowVersion(ctx context.Context, request SettingsCreateWorkflowVersionRequestObject) (SettingsCreateWorkflowVersionResponseObject, error)
+	// SettingsGetWorkflowVersion Read one workflow version with its steps
+	// (GET /api/app/settings/workflows/{key}/versions/{versionId})
+	SettingsGetWorkflowVersion(ctx context.Context, request SettingsGetWorkflowVersionRequestObject) (SettingsGetWorkflowVersionResponseObject, error)
 	// UserList List users
 	// (GET /api/app/users)
 	UserList(ctx context.Context, request UserListRequestObject) (UserListResponseObject, error)
@@ -14245,6 +23943,65 @@ func (sh *strictHandler) RbacListAccounts(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// RbacGetAccountCompanies operation middleware
+func (sh *strictHandler) RbacGetAccountCompanies(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request RbacGetAccountCompaniesRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RbacGetAccountCompanies(ctx, request.(RbacGetAccountCompaniesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RbacGetAccountCompanies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RbacGetAccountCompaniesResponseObject); ok {
+		if err := validResponse.VisitRbacGetAccountCompaniesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RbacReplaceAccountCompanies operation middleware
+func (sh *strictHandler) RbacReplaceAccountCompanies(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request RbacReplaceAccountCompaniesRequestObject
+
+	request.Id = id
+
+	var body RbacReplaceAccountCompaniesJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RbacReplaceAccountCompanies(ctx, request.(RbacReplaceAccountCompaniesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RbacReplaceAccountCompanies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RbacReplaceAccountCompaniesResponseObject); ok {
+		if err := validResponse.VisitRbacReplaceAccountCompaniesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RbacAssignAccountRole operation middleware
 func (sh *strictHandler) RbacAssignAccountRole(w http.ResponseWriter, r *http.Request, id IdPath) {
 	var request RbacAssignAccountRoleRequestObject
@@ -14784,6 +24541,1066 @@ func (sh *strictHandler) RbacUpdateRolePermissions(w http.ResponseWriter, r *htt
 	}
 }
 
+// SettingsListChanges operation middleware
+func (sh *strictHandler) SettingsListChanges(w http.ResponseWriter, r *http.Request, params SettingsListChangesParams) {
+	var request SettingsListChangesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListChanges(ctx, request.(SettingsListChangesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListChanges")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListChangesResponseObject); ok {
+		if err := validResponse.VisitSettingsListChangesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsGetChange operation middleware
+func (sh *strictHandler) SettingsGetChange(w http.ResponseWriter, r *http.Request, changeId Guid) {
+	var request SettingsGetChangeRequestObject
+
+	request.ChangeId = changeId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsGetChange(ctx, request.(SettingsGetChangeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsGetChange")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsGetChangeResponseObject); ok {
+		if err := validResponse.VisitSettingsGetChangeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsApproveChange operation middleware
+func (sh *strictHandler) SettingsApproveChange(w http.ResponseWriter, r *http.Request, changeId Guid) {
+	var request SettingsApproveChangeRequestObject
+
+	request.ChangeId = changeId
+
+	var body SettingsApproveChangeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsApproveChange(ctx, request.(SettingsApproveChangeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsApproveChange")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsApproveChangeResponseObject); ok {
+		if err := validResponse.VisitSettingsApproveChangeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsRejectChange operation middleware
+func (sh *strictHandler) SettingsRejectChange(w http.ResponseWriter, r *http.Request, changeId Guid) {
+	var request SettingsRejectChangeRequestObject
+
+	request.ChangeId = changeId
+
+	var body SettingsRejectChangeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsRejectChange(ctx, request.(SettingsRejectChangeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsRejectChange")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsRejectChangeResponseObject); ok {
+		if err := validResponse.VisitSettingsRejectChangeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListCompanies operation middleware
+func (sh *strictHandler) SettingsListCompanies(w http.ResponseWriter, r *http.Request, params SettingsListCompaniesParams) {
+	var request SettingsListCompaniesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListCompanies(ctx, request.(SettingsListCompaniesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListCompanies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListCompaniesResponseObject); ok {
+		if err := validResponse.VisitSettingsListCompaniesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsCreateCompany operation middleware
+func (sh *strictHandler) SettingsCreateCompany(w http.ResponseWriter, r *http.Request) {
+	var request SettingsCreateCompanyRequestObject
+
+	var body SettingsCreateCompanyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsCreateCompany(ctx, request.(SettingsCreateCompanyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsCreateCompany")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsCreateCompanyResponseObject); ok {
+		if err := validResponse.VisitSettingsCreateCompanyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsDeleteCompany operation middleware
+func (sh *strictHandler) SettingsDeleteCompany(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request SettingsDeleteCompanyRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsDeleteCompany(ctx, request.(SettingsDeleteCompanyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsDeleteCompany")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsDeleteCompanyResponseObject); ok {
+		if err := validResponse.VisitSettingsDeleteCompanyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsUpdateCompany operation middleware
+func (sh *strictHandler) SettingsUpdateCompany(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request SettingsUpdateCompanyRequestObject
+
+	request.Id = id
+
+	var body SettingsUpdateCompanyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsUpdateCompany(ctx, request.(SettingsUpdateCompanyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsUpdateCompany")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsUpdateCompanyResponseObject); ok {
+		if err := validResponse.VisitSettingsUpdateCompanyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListHistory operation middleware
+func (sh *strictHandler) SettingsListHistory(w http.ResponseWriter, r *http.Request, params SettingsListHistoryParams) {
+	var request SettingsListHistoryRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListHistory(ctx, request.(SettingsListHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListHistoryResponseObject); ok {
+		if err := validResponse.VisitSettingsListHistoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListLocations operation middleware
+func (sh *strictHandler) SettingsListLocations(w http.ResponseWriter, r *http.Request, params SettingsListLocationsParams) {
+	var request SettingsListLocationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListLocations(ctx, request.(SettingsListLocationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListLocations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListLocationsResponseObject); ok {
+		if err := validResponse.VisitSettingsListLocationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsCreateLocation operation middleware
+func (sh *strictHandler) SettingsCreateLocation(w http.ResponseWriter, r *http.Request) {
+	var request SettingsCreateLocationRequestObject
+
+	var body SettingsCreateLocationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsCreateLocation(ctx, request.(SettingsCreateLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsCreateLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsCreateLocationResponseObject); ok {
+		if err := validResponse.VisitSettingsCreateLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsDeleteLocation operation middleware
+func (sh *strictHandler) SettingsDeleteLocation(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request SettingsDeleteLocationRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsDeleteLocation(ctx, request.(SettingsDeleteLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsDeleteLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsDeleteLocationResponseObject); ok {
+		if err := validResponse.VisitSettingsDeleteLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsUpdateLocation operation middleware
+func (sh *strictHandler) SettingsUpdateLocation(w http.ResponseWriter, r *http.Request, id IdPath) {
+	var request SettingsUpdateLocationRequestObject
+
+	request.Id = id
+
+	var body SettingsUpdateLocationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsUpdateLocation(ctx, request.(SettingsUpdateLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsUpdateLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsUpdateLocationResponseObject); ok {
+		if err := validResponse.VisitSettingsUpdateLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsLookupCompanies operation middleware
+func (sh *strictHandler) SettingsLookupCompanies(w http.ResponseWriter, r *http.Request, params SettingsLookupCompaniesParams) {
+	var request SettingsLookupCompaniesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsLookupCompanies(ctx, request.(SettingsLookupCompaniesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsLookupCompanies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsLookupCompaniesResponseObject); ok {
+		if err := validResponse.VisitSettingsLookupCompaniesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsLookupLocations operation middleware
+func (sh *strictHandler) SettingsLookupLocations(w http.ResponseWriter, r *http.Request, params SettingsLookupLocationsParams) {
+	var request SettingsLookupLocationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsLookupLocations(ctx, request.(SettingsLookupLocationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsLookupLocations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsLookupLocationsResponseObject); ok {
+		if err := validResponse.VisitSettingsLookupLocationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsLookupReferenceItems operation middleware
+func (sh *strictHandler) SettingsLookupReferenceItems(w http.ResponseWriter, r *http.Request, kind string, params SettingsLookupReferenceItemsParams) {
+	var request SettingsLookupReferenceItemsRequestObject
+
+	request.Kind = kind
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsLookupReferenceItems(ctx, request.(SettingsLookupReferenceItemsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsLookupReferenceItems")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsLookupReferenceItemsResponseObject); ok {
+		if err := validResponse.VisitSettingsLookupReferenceItemsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListParameters operation middleware
+func (sh *strictHandler) SettingsListParameters(w http.ResponseWriter, r *http.Request, params SettingsListParametersParams) {
+	var request SettingsListParametersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListParameters(ctx, request.(SettingsListParametersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListParameters")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListParametersResponseObject); ok {
+		if err := validResponse.VisitSettingsListParametersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsGetParameter operation middleware
+func (sh *strictHandler) SettingsGetParameter(w http.ResponseWriter, r *http.Request, key string) {
+	var request SettingsGetParameterRequestObject
+
+	request.Key = key
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsGetParameter(ctx, request.(SettingsGetParameterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsGetParameter")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsGetParameterResponseObject); ok {
+		if err := validResponse.VisitSettingsGetParameterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsGetParameterImpact operation middleware
+func (sh *strictHandler) SettingsGetParameterImpact(w http.ResponseWriter, r *http.Request, key string, params SettingsGetParameterImpactParams) {
+	var request SettingsGetParameterImpactRequestObject
+
+	request.Key = key
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsGetParameterImpact(ctx, request.(SettingsGetParameterImpactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsGetParameterImpact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsGetParameterImpactResponseObject); ok {
+		if err := validResponse.VisitSettingsGetParameterImpactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListParameterVersions operation middleware
+func (sh *strictHandler) SettingsListParameterVersions(w http.ResponseWriter, r *http.Request, key string, params SettingsListParameterVersionsParams) {
+	var request SettingsListParameterVersionsRequestObject
+
+	request.Key = key
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListParameterVersions(ctx, request.(SettingsListParameterVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListParameterVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListParameterVersionsResponseObject); ok {
+		if err := validResponse.VisitSettingsListParameterVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsCreateParameterVersion operation middleware
+func (sh *strictHandler) SettingsCreateParameterVersion(w http.ResponseWriter, r *http.Request, key string) {
+	var request SettingsCreateParameterVersionRequestObject
+
+	request.Key = key
+
+	var body SettingsCreateParameterVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsCreateParameterVersion(ctx, request.(SettingsCreateParameterVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsCreateParameterVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsCreateParameterVersionResponseObject); ok {
+		if err := validResponse.VisitSettingsCreateParameterVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsUpdateParameterVersion operation middleware
+func (sh *strictHandler) SettingsUpdateParameterVersion(w http.ResponseWriter, r *http.Request, key string, versionId Guid) {
+	var request SettingsUpdateParameterVersionRequestObject
+
+	request.Key = key
+	request.VersionId = versionId
+
+	var body SettingsUpdateParameterVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsUpdateParameterVersion(ctx, request.(SettingsUpdateParameterVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsUpdateParameterVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsUpdateParameterVersionResponseObject); ok {
+		if err := validResponse.VisitSettingsUpdateParameterVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsCancelParameterVersion operation middleware
+func (sh *strictHandler) SettingsCancelParameterVersion(w http.ResponseWriter, r *http.Request, key string, versionId Guid) {
+	var request SettingsCancelParameterVersionRequestObject
+
+	request.Key = key
+	request.VersionId = versionId
+
+	var body SettingsCancelParameterVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsCancelParameterVersion(ctx, request.(SettingsCancelParameterVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsCancelParameterVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsCancelParameterVersionResponseObject); ok {
+		if err := validResponse.VisitSettingsCancelParameterVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListReferenceItems operation middleware
+func (sh *strictHandler) SettingsListReferenceItems(w http.ResponseWriter, r *http.Request, kind string, params SettingsListReferenceItemsParams) {
+	var request SettingsListReferenceItemsRequestObject
+
+	request.Kind = kind
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListReferenceItems(ctx, request.(SettingsListReferenceItemsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListReferenceItems")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListReferenceItemsResponseObject); ok {
+		if err := validResponse.VisitSettingsListReferenceItemsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsCreateReferenceItem operation middleware
+func (sh *strictHandler) SettingsCreateReferenceItem(w http.ResponseWriter, r *http.Request, kind string) {
+	var request SettingsCreateReferenceItemRequestObject
+
+	request.Kind = kind
+
+	var body SettingsCreateReferenceItemJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsCreateReferenceItem(ctx, request.(SettingsCreateReferenceItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsCreateReferenceItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsCreateReferenceItemResponseObject); ok {
+		if err := validResponse.VisitSettingsCreateReferenceItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsDeleteReferenceItem operation middleware
+func (sh *strictHandler) SettingsDeleteReferenceItem(w http.ResponseWriter, r *http.Request, kind string, id IdPath) {
+	var request SettingsDeleteReferenceItemRequestObject
+
+	request.Kind = kind
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsDeleteReferenceItem(ctx, request.(SettingsDeleteReferenceItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsDeleteReferenceItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsDeleteReferenceItemResponseObject); ok {
+		if err := validResponse.VisitSettingsDeleteReferenceItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsUpdateReferenceItem operation middleware
+func (sh *strictHandler) SettingsUpdateReferenceItem(w http.ResponseWriter, r *http.Request, kind string, id IdPath) {
+	var request SettingsUpdateReferenceItemRequestObject
+
+	request.Kind = kind
+	request.Id = id
+
+	var body SettingsUpdateReferenceItemJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsUpdateReferenceItem(ctx, request.(SettingsUpdateReferenceItemRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsUpdateReferenceItem")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsUpdateReferenceItemResponseObject); ok {
+		if err := validResponse.VisitSettingsUpdateReferenceItemResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListScopeTargets operation middleware
+func (sh *strictHandler) SettingsListScopeTargets(w http.ResponseWriter, r *http.Request, params SettingsListScopeTargetsParams) {
+	var request SettingsListScopeTargetsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListScopeTargets(ctx, request.(SettingsListScopeTargetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListScopeTargets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListScopeTargetsResponseObject); ok {
+		if err := validResponse.VisitSettingsListScopeTargetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListTemplates operation middleware
+func (sh *strictHandler) SettingsListTemplates(w http.ResponseWriter, r *http.Request, params SettingsListTemplatesParams) {
+	var request SettingsListTemplatesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListTemplates(ctx, request.(SettingsListTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListTemplatesResponseObject); ok {
+		if err := validResponse.VisitSettingsListTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsGetTemplate operation middleware
+func (sh *strictHandler) SettingsGetTemplate(w http.ResponseWriter, r *http.Request, key string) {
+	var request SettingsGetTemplateRequestObject
+
+	request.Key = key
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsGetTemplate(ctx, request.(SettingsGetTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsGetTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsGetTemplateResponseObject); ok {
+		if err := validResponse.VisitSettingsGetTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListTemplateVersions operation middleware
+func (sh *strictHandler) SettingsListTemplateVersions(w http.ResponseWriter, r *http.Request, key string, params SettingsListTemplateVersionsParams) {
+	var request SettingsListTemplateVersionsRequestObject
+
+	request.Key = key
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListTemplateVersions(ctx, request.(SettingsListTemplateVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListTemplateVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListTemplateVersionsResponseObject); ok {
+		if err := validResponse.VisitSettingsListTemplateVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsCreateTemplateVersion operation middleware
+func (sh *strictHandler) SettingsCreateTemplateVersion(w http.ResponseWriter, r *http.Request, key string) {
+	var request SettingsCreateTemplateVersionRequestObject
+
+	request.Key = key
+
+	var body SettingsCreateTemplateVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsCreateTemplateVersion(ctx, request.(SettingsCreateTemplateVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsCreateTemplateVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsCreateTemplateVersionResponseObject); ok {
+		if err := validResponse.VisitSettingsCreateTemplateVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListWorkflows operation middleware
+func (sh *strictHandler) SettingsListWorkflows(w http.ResponseWriter, r *http.Request, params SettingsListWorkflowsParams) {
+	var request SettingsListWorkflowsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListWorkflows(ctx, request.(SettingsListWorkflowsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListWorkflows")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListWorkflowsResponseObject); ok {
+		if err := validResponse.VisitSettingsListWorkflowsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsGetWorkflow operation middleware
+func (sh *strictHandler) SettingsGetWorkflow(w http.ResponseWriter, r *http.Request, key string) {
+	var request SettingsGetWorkflowRequestObject
+
+	request.Key = key
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsGetWorkflow(ctx, request.(SettingsGetWorkflowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsGetWorkflow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsGetWorkflowResponseObject); ok {
+		if err := validResponse.VisitSettingsGetWorkflowResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsListWorkflowVersions operation middleware
+func (sh *strictHandler) SettingsListWorkflowVersions(w http.ResponseWriter, r *http.Request, key string, params SettingsListWorkflowVersionsParams) {
+	var request SettingsListWorkflowVersionsRequestObject
+
+	request.Key = key
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsListWorkflowVersions(ctx, request.(SettingsListWorkflowVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsListWorkflowVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsListWorkflowVersionsResponseObject); ok {
+		if err := validResponse.VisitSettingsListWorkflowVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsCreateWorkflowVersion operation middleware
+func (sh *strictHandler) SettingsCreateWorkflowVersion(w http.ResponseWriter, r *http.Request, key string) {
+	var request SettingsCreateWorkflowVersionRequestObject
+
+	request.Key = key
+
+	var body SettingsCreateWorkflowVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsCreateWorkflowVersion(ctx, request.(SettingsCreateWorkflowVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsCreateWorkflowVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsCreateWorkflowVersionResponseObject); ok {
+		if err := validResponse.VisitSettingsCreateWorkflowVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SettingsGetWorkflowVersion operation middleware
+func (sh *strictHandler) SettingsGetWorkflowVersion(w http.ResponseWriter, r *http.Request, key string, versionId Guid) {
+	var request SettingsGetWorkflowVersionRequestObject
+
+	request.Key = key
+	request.VersionId = versionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SettingsGetWorkflowVersion(ctx, request.(SettingsGetWorkflowVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SettingsGetWorkflowVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SettingsGetWorkflowVersionResponseObject); ok {
+		if err := validResponse.VisitSettingsGetWorkflowVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // UserList operation middleware
 func (sh *strictHandler) UserList(w http.ResponseWriter, r *http.Request, params UserListParams) {
 	var request UserListRequestObject
@@ -15256,170 +26073,284 @@ func (sh *strictHandler) AuthRefresh(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7H1rc9s40u5fQem8H5wq+hIn2ZrxfFJsxaNd2/JK8rxndiZHhMm2hDFFcADQjjfl/34KN94ESpQtK76o",
-	"tmonFkmgcemnG92N7u+tgE4TGkMseOvgeyvBDE9BAFN/dcNzLCbyXyRuHbQS+YfXivEUWgctEra8FoO/",
-	"U8IgbB0IloLX4sEEplh+8T8MrloHrf+zm3ewq5/y3eOUhK37+3v5PU9ozEF19xmHx1jALb6TfwU0FhAL",
-	"+U+cJBEJsCA03v2L01j+1qynDmOUfabhne4uBB4wksiGWget4QQQvfwLAoG4oAyPAV1hEkGItvzBsNdv",
-	"H3dGnX6/1/ff7bTuPUlfH/5OgYv10NdG4xSzEDG4SjmESEwAMU0AuoQrykD9NMFxGAFDDMc7qI2mOLqi",
-	"bAoh+uegd4YuaXiHcMxvgXHk/zocno86//ewcz7s9s58+f7fKbA7dIOjVDaHhWqT45gI8l9gpnOOtjA6",
-	"uzhBl3cCPEQZwuYTegMM7e/t7aFgghkOBDD+Lu+we/Zb+6R7NOqenV8MfTWNhzS+ikgg1rfIdtIC0zNH",
-	"t0RM9EAFZRAiLrAAtOUf9s6+nHQPhz7CsZ7wKQ3TCFBAQ+B6G3yh7JKEIcTrGwAOAprGAkU4uOaKrATY",
-	"lHBOaIyu4Q5t+V96/c/do6POmf/OQ6LwDeEopgLhQJAbu3T1+2rLbx8OR+3B6PNJ7/BfnSPfQ/aXs95w",
-	"1DnpHnc/n3Tkz0fd37qDbu9s9Kvqd1SgQM2T4eUhmQJNf8Bqh4DDiMSA6JUaYvu8ixLM5YgL3KN3KrrF",
-	"HDHAoZzKCpN4aAqcS3TwzZCQGZMZaDcWwGIcKcrWBA0xSmP4lkAgIFSolbIC+1pICCno1Z/iBG353bNh",
-	"p3/WPhkNOv3fOv0SuJ1R8YWmcbjGdaK3OYHwjXAhNyfhiKZCrhkPaCJ5Uu67L72LsyND6Tm+iygOh5Se",
-	"YDaG9RGsoJQyNcNpImmQc08iUETfgH4SkSmRfHTe/v2k1z4aDXu90Um7f6x4pnsqhUr+kx7RkNJTHN8Z",
-	"4cLXJV0YFpZcNxRIOk/bZ7+P+p1/X3QGw4Gh9yLGqZhQRv4La9ovZxR9/vIFBQxCiAXBkYdiii4BMznr",
-	"9BpijWwxIvENjkgo/4JvidRN9HO05V+ctS+Gv/b63f905F5CCllTMUE0AaZI5ghHnKKUAyICXVGGLnFY",
-	"6JUrscDgigGfWLbjZk54miSUCQhPISR4eJfAuhbylhGRr9sEc4SRf6g73paE+Dk0SBTMuA4HASRCTc3g",
-	"4vy81x92jkannaNuezT8/dxuz9/khCqyvyj1aH0cp3QTLc6k8ulZ7lOcaHS1m4w6tOUrZaMtYduAm6dF",
-	"vR+CwCTiakT3Vk9VnNYORJsPJZKIrlpmodTPhMldIYhWTWGKSST/IdSytrhgJB7LySFhM23X6s0zTdwX",
-	"teg/tFqtuzOffPXsJ1pZlW21UzE5Z1SCzyyxV4RxMarpzmtFeObpH/ax14rTKGp9vfdayYQKOu+VCuGF",
-	"Xot92IbqRjEApcXIjsrrf4QFlmIAo4iOSawVF8N6mnfNH4a/iWFeDgKRGInCCwGl1wR2Wl5louT253wo",
-	"P3fOVOF5R2EJ7zoIHUBA45DL5k0LJBYwBtZSM6RIqO+j+MJDO0k5sEW7sDDXF/L16vKpNkpDblWor5mP",
-	"uiEsWPALQ3N5RUJyQ+x2mDeaU8wFsD5cte4tt9Qz5+zPfMTvuIBp4eklpRHgWD7OdWtFExEw5c52zA+Y",
-	"MXynPqSciGWpT3I2XrR+luPl0tEIHLskSsdW3bX6f59GsIMGeArmxIb1CUJzTRBhMkW+bM4vbK58jFxg",
-	"kfJF1A30W3PBzLRkaC/Mlpcve3nyiyuVT5RrYx2ZBn4jnFySyGB4eXJ8fQTyUUS44Eh+cBkBsp9ytBXC",
-	"FU4j8W4H+RN1wtPHQB9HkY9igBD5mpoDS/DBFMd4DD7a+rj3YcGRyGtBnE7ltGhCWl5L9yI5K4oK48pn",
-	"f3Zc7cDuMNvahISyLT6ht842OkqmnRnAnxWyUiMQjEw5ImIHdYUaKUdYoAiwVMpjQBEIAUxicEjGRMjB",
-	"TPG3E4jHYtI6eL+357WmJM7+dlGRyfoZIj4rvfoKwY20RIB8EVnDENry1Q+/6hONVNv0Dz4ieh/r94MI",
-	"c46kxPGQLw/r2XMusFzmKQ4m8jAon+3k+oB8K2HAIdb6Hi7qE7rpLRwjxeKSRv+7asEz+og9Gd7LhngK",
-	"yvQRqpY4nUJucZgVPrIZ+V/4hqdJJH/7o5UddZwLaWhuHXyXoGcPm6XvzSFOTbazDUNwjShSCmTXDZo8",
-	"Vehf2HlXOOLw1ZtB0AoI2A8tzTkRnp4EF0MrpWlmp7TR8UX3yIr3n7Y/qv+930cT+IZDCMgUR3Lyp2hL",
-	"vuD/d2ecknDrnY9YGoHiwQQLAUw29v/+2Nv+GW9ftbe/fP3+0/128c+Py/z5fv/+f1zQeULHkltvDBpZ",
-	"fj3sd9rDTstrXZwf6X8cdU466h+HJ532WctrnfSOu+a/vYuhcyFzGTIjRGs1Px6l48UaqFHb1MuupTnV",
-	"q9cHnkZitvf6HVbpx77o6qN3Xdc8vS7MpWBpgw1Ir519nOOxPKsJPLvPzpUtmEAUcq2CJvJdJTi06ql0",
-	"gsxGqE2oEEwoCiTXqyMH4GCivkBaSM4iQGKmaUpiMk2nRdwsKHcCXzd5iwoclV7bm32tMi/6G0/TYTpy",
-	"TxTnt5Q5+PFMS4oYpUkCbDvA3IoKT+ntt7M/KvnhqanDiCcQEBzlpmM9u/+hoZk0FEzAmDy5mdcrmkrx",
-	"ME4jrI74TOuTvCqT9n8qyaSfHDz0b7lunWCijjk4DJU6gqPzwippt8as0DRSAkKz+EbpMhDqqc0gDY04",
-	"uEacqme3cCnFmqAMuDQbSYGq7M47LcekG2OQOp0eMxyLehoVDns1mvSIhGUttslRdYq/dfX7VrTbPytK",
-	"r9dKY/J3CuaxnK3qLisR8nXBSM3hYCAwW3bAQh3hR0btHTU9l1d5YqaV+SQrdD+h40OFPLPnGXyn/jvF",
-	"3zRXfvjHJzOj2d8udp5a5cDIDBqFwIYTHDtkQRVWqVIHVc/zaA9DZsR5RS8x4mpJ/Y7wkVGf1bjtP81S",
-	"zR6yInwJ0QP6SSgXOBpZ7an0tftjp3GD0RsSB/AAArhgAKLy4f6nTws+rKySHn7WmqenvUDY4qW7SCQA",
-	"zYJyR6nRSnopjbX8ldJ4aaKZyqGVrmL1N6t9X796RwUTh1tvm2syzQ9zcmCYQYZ1NIbeVevgj0YQny2S",
-	"mqT7r04l8OviUSy5Ce1nC3bhj56JulF/IRFcKM+Py+qqLTLy+IGF3P4kxuyutQgJam0aps8Taf2cY5F2",
-	"H+hz3Usd61teTpe1x1Q5YZb5CnrfHM1qIdbZDrP25oz2FIraZgWbUqYW+cF0ea0Ybpt+/tOiYc2QU2l+",
-	"/iibGe+XRKsIL/ltjeE/rjawv8T3txMsOE6SBzcxhwHPCxbW8rwRPgoY5XxUNCHPCqJlkWVJWLT09Vjo",
-	"Mm8/Thf/9GhdfIEKbqlfEtTtZwtA/elWqG48/UsctLUm36cuZmM0goeeFOy3c+azrx0jbpQue68COpWn",
-	"QkanuYOTsvyHRa6sqp/podqJe54KZ7im29Za9x86vcUuy619nU/9eeZAmB1HnWenqtvNmk3zA/F+1e9T",
-	"IbzYxxxSpf/rkIHhs7XL9rKYWeAUaHmPEkTzW1emIGMVwTGCaSLukG5JuqqkTNipHZFTfhXk+7xtlyka",
-	"xp320J06o97kzZXmecFmqNd7lh9QdUs2UEkUCblSUrG7F31BGv8JR7YLtPVxfx/5p9KmgSPEsUjNSxPM",
-	"Uo5CQjjRHrB16ToPUC3kBPwQKSE7HmRe1nLXj/K+mo/dXWv3Wtm8OBMdsZQlzWsFCs/CERalg5BUJrYF",
-	"UV6FWafWY+yUVQe8bazcUlUHe4KAnVoGr1I4lnMN4ejybnHLhQWozFNxpKU2S2uwcOFrY2+U/dXEuvF0",
-	"CoiBSFmsHMS+Uli4jyZUukd0qIHYlkFnys9nw/GUP1T7R2TIrA7iUT9yCSOzaKDD9fhSu4dLQpfccdrE",
-	"uzDewhEWJj9Wg3cyy4NCiRa4aMrhOM5GZld5xs2jSC5Nllec7WxKmm6YTuyQUhCHELpU+go5+r3FXdUg",
-	"YoDjEbfugdnTA4ca1e8F7C6nK2LOun3N5ZyZxLrYvHzS8hlauALDbCQ4ihrY09wcU3uUqPVSK5HZDHvz",
-	"V71Kw7Oj++oe3wnhS4wx9xnPjiyTN41EmGuqHfJCeRcXtZX7MWeEkyLFNrNwUqw3y4VveSDDPFKKMQ8P",
-	"1QiKosixPxqG+9VBaikmLRtWudtlxGjJA/hPejk7d3/RS2dMTYUw/doyvdVhZAgRCHD46/v0liPzdAed",
-	"m7in2wnogJq/6KU0RCT6uTPUtG4sxUDBSnRXGkWn/1Zty1fAU9FRJmoJ+beYCBKP5eUIE5+nArgMEfIP",
-	"Heftik50TqDXUO+1M/kMACBjuxUAgAkFGQU4SVxbYMhS0Cs+1VegcIze78n7e0xujikWweQXqeQJHPny",
-	"XJ6oUED1SmEJ6qT7UoCzyAU9s8fKcLJEuG8z5+Qi92MzD+McH+LMozQJ6wfkAq6FfuMy0aXBl+av1Pdc",
-	"VknF5BRqj4ezDxYs0opDvK8Ai5QBr48WcS15mSe+6DbQVYTHHF3eqTjSHfRrvztQt2liqh6hOxC/ZJdo",
-	"6JQIffxRtg5nEM8m/vw5x5+XIs3tNCwQ/e4j+lwGqnf4P0w7iqDRNy6YerTtY6WO9tqA1CouNpmZWquM",
-	"6aVIeT0Qlua3yaL+aO0h21w/9uxgyRgygDMjLSt7fUKikGnryINGmDXtGGkNzjbbxPXsIoGCP4pgZVB2",
-	"ENwsEnvBJtbkefnUNtmwGVW19t5MrM8LJX7AnNe77mulZBN/8QJhWksPw/F1cfnt0Arr/+BVUm2Xby/N",
-	"jsa1Wkv0aLoyHRcuU5XXcd6e0HqA+ybeHI1r/vXS5jKm0UXUeRK95sppsyH/aOQuTP6Pxe45wUgP1fGz",
-	"zTPjmG56ZmNz4xCWUnAbIVLj1ppxaJk5i9cbbZ9O7n8yXXeBOSt58qvk8WNvm5fjylZzJ91SVmi7scY/",
-	"/z6q5a0zKsiVSY6wGv0/IvH17MGrG2/jJFGXEpGgiCYmIYaclty+FxeosQdb7WXYmXtsmH9pED/wMFKr",
-	"/AsiIphz4M2vRRx3zjr99sniSxGGH9VLtoPiPUQ1q5VjgR1Z0/X90QKltNfuF0Qp6ZbnC4ZigxexnI5D",
-	"tzRI1cNmimOFjtKn82Y6D+vqGl2vavNOIA75iMZ1kV3uQKiZEIKy92FhZNiY0TRp1NM13DVqMYIbiIq7",
-	"/IbArYqAivVmvUprbovrXGWNiGEg9BIs9NdKsqveEdPR3PWygF5epgrO1/Frfc6QrP3a48RDULW50vrj",
-	"TyXK6dnwkLZWA0t+6qnMUPkkVKD/YRbpQljv8z231KmwS+20B22hB58h8w4XakFNjmFmBhqu5I+WnsVN",
-	"9WPPYyuxzjwmFO8JYuYebEv5WutVeRQ1K3GxPIKxN4at1Qqixeftqr+nzE8PFEQ0gh+OWzUW5jUDVi9Z",
-	"AVc8H3GXD25AxrHyDq9b0UxZ1OQiz8wg5XeN45cGOjfPlwg7Yr5mM/40y7div5vXsdvo/JAZXUVqRsJH",
-	"DOSHgXCfiTYmsnkmslem6y5riF2VEJsx3pa3ZR644ApVaCy0noPvw9KgTDk/VniVSGk8JcWvHbMi461x",
-	"IEa4Jvxogrl5PhrbyzeVzErScJvGkbpQMQEU4CgClR0bI71xbYBN0XRru5gXB27ochDhnqg8yNTao847",
-	"Z0fds+OW12ofDru/dVpea3AxkL923InrjJTpxDcQ0cR1sdg8ybMAGhmiLsLuoI7MpZVlaUYxZipY0Q+x",
-	"wL7J8KsWTlU0yJN1oSQ1MVpJIaMXiTkJwXw9ew9F/qxz7OUwENBYckwhl90Ce7NlYdWY8zjNIUgZEXcD",
-	"uaV0zzqftYy0cqQkaw86wx66+bAT0QBHpcs2cgxqZ6ptphrJKZwIkej8yiS+ou77mFQlRowFw4FAnKYs",
-	"yLLmqyA4Ge+29bn/fs9D7aM+2tv7sP9OpYoMaEJAz/AlTPANocx+KPNOD1Q/6nOVgFplGk8iHAA/QFMQ",
-	"ExraTIp6xnSdBQ+B2RCeTe+of5Y3kgqVD1RyMEWYh37d+8e7nT/jzszukTzjf0d/mjX5s3Ug/61f+LPl",
-	"oT/VGsmfd3Z20L2/gzqFPJRZC1n+Sl/28k1ALEngB8j/tp2T5KvQQWeJBjMt+S7eGuy917Mo29/2Tf7J",
-	"JL2MSIAYTQVkySQx4hBdbXNgNyQA81BNqXHj+Gb3STO5bxvFmgmU/wfHd2qZDRnXcCfv6kOsadUNbtlW",
-	"2vGdakhm2/y2rapFcJs3Fb4JZipIcNua+vwA+ZSRMYl9tGWrhuAsK/nthHJAfs+8MQEcajyz2TflUFVO",
-	"8kjebw51oGU56bvK1i7/GWABRVx8J8PEVVmObX0XzYSTb2O+HeAE69Sp8keNnds0ju78ncwVdNCy27zl",
-	"tW6A6UN5a2/n/c6eBDA5UTghrYPWB/WTSiM5UTy7ixOyi5Nk114l2I7oWD0xl2eyBZdx861q4LlXKrnz",
-	"h6m0owWX1XtaHDALJq1ieZ0FBv57z91SpmI8tqHCxYlmud5LF0PuvSoKtVGoK7D8/vvvv2+fnm4fHfnv",
-	"TEr/7qCHBJkCF3iayEVzESQ/H8l0CSWKHKN5in4FXa7XIx2Rjd7vID9R+YNVP8iXORhVGg0s0JRyE3eP",
-	"tjQfkzikt+/qKDFpHHMysqD3997c7JF1ayyJcTeocrnYlHblhHau9r9WCj3t7+0tVUOgmU5W1TIcd8+0",
-	"ZF/2WoZi1Jn8FG7B/tVZoEFpH/RKXoLV1SI+7u3VEZLN1G6h3pT65P3iT0qVOdRHHxZ/lBc0kl/s7y/+",
-	"YqYihPrw58UfViud3HutT02molxiR331cfFXlQpESutKp1MszxYtuarIwphaGXURdsx1lEcO5nKVizK+",
-	"gH6jiI4PGGB9798tCnaDLDUk5cKl+/6dQqpkZX5Vagf14kgLbPV5miCWxgoWsMIKmXD8Z0TFBNgt4Tq1",
-	"ca2kOTSHAiOLbRbuldTwqEuFeV9mGJWNaAYG9l8SDGQX/B4BBUNzy45wpFY9fO5osNeAqbOCbvKD9w26",
-	"qFZwUt99ajIeR42dt4RZOi+D0nsNKsjNRK8QjcLHQFiQ2XHnYdjud3XD8r6Jclu8n+rWccvVJO3dzfqC",
-	"kvMN4S9cxShO1wrgxaSVfubQ0oAbsqp0b4nL+4BDW7pCgE5AX+D31fH4VAU276bc1Ht1MnUlYn6GmRfn",
-	"DnvaI+3m2LNKTKqs9kpOPWp/bY49z+jYo1bEGBZVuRQOEQSCsgK2aHBwoIp+cCDbcJx9plCPJHAM4jxz",
-	"Xr083sguyjxSRNur0bZ+iHHoPXsWWe9O3280D2azr1jymhWx9m19Vz2/+pHxCDj4Y1vfMBXBxMUCOrdu",
-	"kQue7Exe3K8NDuNviAGNq7zEiC+ECTfn6ycUjpo5H4IA2h8mfyn5odzwUJaXu+bVXGxW7nYJVZmcI+m0",
-	"UsSYFG6WNu0D+wURW7ovpij3emlX3ax98LSUZ+9lHp8z8h+BB/87ATEBVphJNMV3iOsUmGppvExSqxNV",
-	"YQGYyU+8Tsx4qadZPZfW0V/auw1EqpNndnkxg2kErqT1XYEgXsg9sqxkHEKonG+qaJF2m8c0e59ws/y1",
-	"vNSJQ5tS9cXyU57hcwU8hbPJU5O7Xj55qKR8YfzVicvslW3ABkqq0yGli/oVmsxlyQ5qxyiNr2N6G5ub",
-	"wwjH/BYYRx/3Ps4TMkwUWeMp/VCVKnKNdN/3L4o7H6v+WqaUUo0I7srf/OqMxxu9+cn9Uji2O6kehHI9",
-	"eSY86wFyf1enJ693rvduY72ftfjfyknUv45BSOT6gPz24XDUHow+n/QO/9U5kpFvZ7Na9IEZI2Umnk0F",
-	"zkrNYCxd9VyQKJLKejCx4WkqQlEF6iklRHKbob0WLPtqTK9EkVglVGEUw+0GrJ4MrF7auUJVJmik+jz+",
-	"dL6rtZ36U/ocrQltFRFG1njvnHSPu59POv67X1BjSKoFDGnSHxry1hxPuk7n26e3EHNYSku/Eu+b2bgb",
-	"/9sz8r8V8uPyquFJXsHA/ClUJ51uG+a4+tVt5nb23jNjoeXSqutRLEyEtKzrzk4O2oqp5DESj99t7H+N",
-	"Nnw2dQ/3qhklv7ptdSE9u+RPa2Cw++qVmBWy4TyKLZRirpvaONDesCFAM6LSaTNmXKkybjFk9zsJ78tm",
-	"/yooHKknOShUFGPXKPNXdrvhORaT1ovSI3vX8lAUiRUJOWvX2Byvx2+LizXnrJCLC/EwlWNK1oUKc42p",
-	"dhtlYRlzXQvaW78SBn9qdUGT+lricFakNGRROC9Dcdi4HJ5hqM6aNI3dQgGp2tC+AQhzsfctKR0rBgUz",
-	"0RtQ2IDC8qBwiq+LkIBEvqFWDA/FVOr1TgG5oZWBW6rSOpGThzhFOI+i0IXSM01nf38Hya/sgLP8HqoZ",
-	"H0EwoS5dSFpZzko0NfIErNF+/+n1X56ZyQa/EgN+aaut2dT41ozypbl+qJ1yHlTs6oT321ka3xpDvMq0",
-	"r5PuV9n6RbNFsY7AIzUFk/1sY3qvt8apU7TcwnrXlbf3Y3fyd5lR8X5XNlwfgNNGDBLAAskYDjRDBAom",
-	"OB6DFHFiQuKxjvMwwnBfV5ytssYpZtfFLSUDjBvdMbc5jOuvmFdKM7y+K+flGiGPtPkX2tqo6Rs1fRk1",
-	"nV0jXNpAsios04y8SjU9wZzfUhaWzu1VhLplNB6jIGUMYoHsJwXr43u05R9WHxOOSBxQxiAQ/jsXUB0q",
-	"bDu3JDz1XT/bzws3Mq7KiZEtlBYx4cYv+Zb9kmoPIFHcF2u42Zel7F7kpdTVkt4il8qBvxRH4xu5UWTc",
-	"f8VbsDYZ/GO9gM4zwmkaCZJgJnS2XZXOOaurj3xJgK+tYup5RKZExdz/A52Sz2jr4/sPyD9v/37Sax+N",
-	"hr3e6KTdP+747/QnZCrNKNk3nwrfdE/bx53KF3cJ8AP0z/POsYfOz4499L9weY62Pu7vz022J52Rctlz",
-	"Pq6T9FM72F2ZeGPb8tpSwv4LiUx/r8WjqOdtJVhy0T/ZiPoXLOp/QNoPzUurB7yKNsCLpWQWaQR53Zk3",
-	"qBVkM7UJQXo1qgQvbOhHqhH12aWeLdfQGJYoK5IPQ7ZomEaV9Lj/uirWqtSHjmkMCL4Rvu6rIi82OWOG",
-	"UY8OZ1+NOvzhAerw/nx1WDohmbyaEqFUy8jcKPYz8gfd47P28KLfGV2cq+4Oe2dfTrqHQ79eQy5z6HPS",
-	"kp9/sH4BFh4frp/t300K6o16vS71emVKQFG1Zpc42LXX6eal0dLZsUwNmAPzxQHmkipfF5zRAcj9z+1D",
-	"XSInpKooDU0gNtlsy7AmywarS3O2+zVfwFXFtElYampxwb3nlkv3/asMB6pWt15JNJDd55v7vM+qjIi5",
-	"yytT6spyuEiDyhRKmqAEKgecOfFoDsTpiOSs5KbbramyBt7Qa5OIhMEVAz7RSmoW2WRa3EFt1acMwJA/",
-	"y7hEOQpPliNjVEAgIDS/UKaBsXBrOaQ6gANNaDGUce+DVCAnakugI1OSuaxA9nsnndFR97fuoNs7G/3a",
-	"PTrqnPlukNUUGnbqm0KYz/DCR4HpFZWvxEBbKo+/0uSrr860s9FXnxM+a9xAWMOyoDrfSvWM/khktgXn",
-	"61MrWD3xKHvzucVnL1ncwHv61DIMYrE63VbOu8mW0bRBu1i/5Z++TE3UDmR1ami2jzd66DPSQ4voMh/a",
-	"/rDYZqHrYIpjAzb6QUI5Ea4HUvGc+bECkV9rk3VIINRZAiyxTxsYl/XySmyAhfE82gRo29qoYBsVbA1J",
-	"QVCB45spXlVwmqN57QoGMFf9OoYMDIby3Zec3ao4kDMawqrTXDFKC9LEQyAL8CtPFBEcBRMShQx0Vk6p",
-	"V/NN6ZqncTJmZhPBAPIFUHP+42X8HG606XmacOObuia/Kvn9amX3m6ryuIRMXIfG7s5sIdlVp9tYDcc+",
-	"ua7/urLtrAoxrN11o/VvtP41Juh5Wq1fucImmIXlmNqq2SrTo5QKxdPL7awJZFx2vOia0sFSA0WP03fl",
-	"dlL9ilmoQx7flG5zCpzjMawm9jeb7dca+rs2mHpr6QrzrSPd8GNKw6eDnII3od4HPzQV4/RmJrE60im3",
-	"hKf85eYXGcbpxhN9bdHhhngoqtT4RjSRc3MjLOcnaQcmw8CbhTF961iue7gBsY2u9bQI+CsJQeoxfEJv",
-	"n0bjyr9a7OM+L7z7ko2s+Ti6AqarNLF2boDdyTiq3KQXwQ1EphAxqGY5ET+yzMCrN7JmSb/yvZ2HtkFI",
-	"BGUowLJO6FWpQulzMbba9howZPZmo6ATEgdRGsJIU1KKljB7+5LSCHC80jCQry8aKswMr9oPk63ci8KB",
-	"txRyUeStZxNyMbuRVPSbvEuFAuWN5QhnpCMSRyQGlZnUn+3RV2WJ9GdIUFpzVFHPbZNPG9ORc9vriOko",
-	"jOfRMR22rc2trs0B4gEhGgUGbohmjUBrnvqyS1kITA4gSWvQq5L35SP6l7m1qu6ocoEjeaeVi/LtgvPe",
-	"oDuUFwt6/aNOfzQYtk86NbcL+qCIKIL5GvCrpwb+AtxUz0IXUisEYS5xNxC3gbglalSDPu0xHF/rvWRv",
-	"QTVX4eowbx66zRaqqjqndKO5Ola5QZX9nnII0eWdvcuw0BtlUsvliL7xRD3o8LXxRG08UUt6ohqrUbWI",
-	"Ul8yay5eOIFAu+JXAwRPrhS9ruCdVR3tbPDOiznebRxKryJ45/FANqMaMRW8vMhmbUOcG9irrT1thXkw",
-	"zCBW1+LLLLn/+kv2yG22uluRL+MuxFsyzz+TmxJebXmUBYe/MNUcA8UoxFwNQAkmbPFJUJv3TNaMp0x+",
-	"0TjjxfsXgQyrMMjLdjba2kZbW4f13nB4M02tiFw1Wlpz41XFIqWwS/2mAlyy/EgNbVaPz+/zFu1Var43",
-	"tqqNrWo5W9XDQcObe73zzTDxKjWGV6ktvLErnY0Yav3xgrlEr0bzPszvntcwloGspQrGNWrB/j7aIkKV",
-	"NL6Sicex4j6lItBUyGb4u3kWbNlaObj4WWYALFH5ahIArgDcrBH7VYLc5oTzpMiaRDgAZ7i2TIq7opNP",
-	"yoHVm6YvODBlK3zROZ65wCLljRsb6NefhTn606s3R2dbbCXmaLWdN+boZ2SO1gCT45T824FT8ucDVQ53",
-	"blC3NC8avU/qZ+3DYfe3TtlqDFNMovlmF7nntAXpaY3DhX5eiYlYjmgVJmK53BuDzUaBWoeJWCFOMwAK",
-	"LLNWNSR1lNymyfzbZ1aWSdWsl4gXfx00H8eqI5t1+pHNTc8nv+mpJ1ozgbrbaZTN5uJ4lhfmZrqTPHAM",
-	"4k2ZQVchFV+lRHxjZtAlJM083trVZaC2xwzHopEv0qrENI7u3OpuX1VGaQeizY9Vsxtf45IMqlZDHjp0",
-	"kZlwY84bvzWLnFx3U0VIMqjZEsoaV8v6eY03zavbkkfrUCE1keCeu6Cbk9/R1se9D4VS7R6iMRI0sXd9",
-	"ysZDNzocg3hj0GBFd2HYq8CHjQSPXniR26di7cy2lTZlbJ2RMQuC5CAQ004BnbBFlh6TcS+571ERDVC+",
-	"E9w+HI7ag9Fxv3027HRGg98Hw86pv7BQ2UyNsqL7c/aT/X03sgxWhyxPZqYrYcCrcF1uUG1jqXuZrs6n",
-	"1qxqTlyL8unaEzqaplygS0CDi8F55+yoc4SuCONCKmE/F5QwNxjmyXI3x6+H2Ec2oZ6bUM8lQz15yhOI",
-	"Qwj1BnKkyZ1npTFwUIcaCaNXpFKTdpbrzV1k8+7zVIEknZbCV6IDrcQoa8K3Nu7KjRK0nvvHUgeK8RQW",
-	"6D5LKzgMOIjtBHN+S7WqUx9k0T7vohhugKGIjnmWsFsblKQBlKYCdlCjetuac9wWaQ7i3BL0jGHRkvhK",
-	"cNG09iXC48fCo91OJvX3xiS+Qbyljn3cJKjK9tGqQY9WlLPyFn4kgOlSBc+4ML9CWbrR6DYa3Uaj+xEB",
-	"aLoeho3CWTW4maj2enhr28PvClBuYEPonyvOZUH7G6R7C0i3Aa71AJcGmcdDVyomuxEdk7j+5HmeXkYk",
-	"2EEDEA6kspWj7I8BpdcEVGYYBiJlsf5Gvculc1P1pm9yApOfpRw4YpCA4gosBEwToa9ioo/7jlsC7VRM",
-	"ThTNT4peuosXDlxyrgbAV1G0k+tm5HpMAIfmetoAxPahWnO3zaK8L5RxIsCMEZfU23EV+MiupN2vEyo3",
-	"OLZ6HIMgZapK3R9fSyHRdCxBRPG7vSMUZkfPArDJJXIA2/YsnNFULMazNkoYcIgF8nuMjEnsI72vM18i",
-	"jiJ6C2E1kOsXtXM/f/mCAgYhxILgCMmu5T8DVdFCvhDgKHIpbwa+JI1Pe/lbs9ZLQLDyr/Ra/j/E6bR1",
-	"8Ick96vnqPZTgjJ67QCylcAdUk6q566nbeBqbXBViDYtK0IStYIIMHPoQ04Uy+MkqMKfBtg2hcL9jsqp",
-	"sgBAoYlT6woUUuCqwidLYxvIQW5g2wa0BRMIrqUe6duzrO+GrFNovcSAK035I7HATJanyuPlC8Q9tejq",
-	"R+2jXS9OvLDjy2dKBRcMJ0gU8NUYOgwP6YleXugbdns2Uh/JuFXXcemK0WnBc+cCi8JRS17JrT5sIyYd",
-	"kvYElUd61hyVrB6wUTbWelxiVCgkfpJjU3FfPLej00Z7ec7ai9qVNdoL4TyVsVkmmQNwrh8+Rnsp0/K9",
-	"dQmYAZN8JkmTBmgO7Maard0xD7qDHaRr1SZY1qmNdciDFLrSGMasxUipMUqFSVnUOmjtKiO3Ib/agTLx",
-	"eHYmPKSPjlqqF2XUpZVcO4VC5ampYu4utH5DxJ1sL9MQpGoYpwn6i17ulMudy1e3Izp2tHaKucR4CT2I",
-	"QwSBoIwXPp+q544PBxBdbcuZJQE4RWyxEXA0YG8ScC8vSuTpW8teNe+RnjCdYE3lfJtCqQOVAmm2iwsV",
-	"t6tyH8kPVCPFMOPiQJVR8/7r/f8fAA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

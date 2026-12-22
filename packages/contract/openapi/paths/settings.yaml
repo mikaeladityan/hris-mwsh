@@ -1,0 +1,1271 @@
+# Paths of the Settings module (docs/modules/settings/api.md). Company scope: ADR 0035. Placement: ADR 0036.
+# A company-bound row outside the actor's scope answers 404 and is left out of lists.
+# Every POST and PUT of this module carries `idempotency_key` in its body (S11). The web server calls these
+# paths with the BFF credential; the browser never calls them (ADR 0033).
+
+/api/app/settings/parameters:
+  get:
+    operationId: settingsListParameters
+    tags: [settings]
+    summary: List the parameter catalog
+    description: The catalog is written only by the catalog sync (BR2). No route writes it; a write method answers 405.
+    x-permission: "settings:read"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: owner_module, in: query, schema: { type: string, maxLength: 50 } }
+      - { name: sensitive, in: query, schema: { type: boolean } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of catalog entries, ordered by `key`.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsParameterList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/parameters/{key}:
+  get:
+    operationId: settingsGetParameter
+    tags: [settings]
+    summary: Read a catalog entry
+    description: It returns the `value_schema`, the limits, and `earliest_effective_from` (BR9).
+    x-permission: "settings:read"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+    responses:
+      "200":
+        description: The catalog entry.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsParameterDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/parameters/{key}/versions:
+  get:
+    operationId: settingsListParameterVersions
+    tags: [settings]
+    summary: List the versions of a parameter
+    description: >-
+      Versions at a scope that is not bound to one company are readable by every holder of `settings:read`.
+      Company-bound versions outside the access list are left out. Order: `effective_from DESC, id`.
+    x-permission: "settings:read"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+      - { name: scope_level, in: query, schema: { $ref: "../components/settings.yaml#/SettingsScopeLevel" } }
+      - { name: scope_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: status, in: query, schema: { $ref: "../components/settings.yaml#/SettingsVersionStatus" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of versions.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsVersionList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: settingsCreateParameterVersion
+    tags: [settings]
+    summary: Create a version of a parameter
+    description: >-
+      An entry that is not sensitive answers 201 with the version. A sensitive entry answers 202 with a pending
+      change (BR14). A scope not bound to one company needs `company:access:all` (BR27). A start date that has
+      begun answers 422 (BR9). During act-as, a sensitive write answers 403 `ACT_AS_BLOCKED` (BR37).
+    x-permission: "settings:manage"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsVersion" }
+    responses:
+      "201":
+        description: The new version (the entry is not sensitive).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsVersion" }
+      "202":
+        description: A pending change (the entry is sensitive).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/parameters/{key}/versions/{versionId}:
+  put:
+    operationId: settingsUpdateParameterVersion
+    tags: [settings]
+    summary: Correct a future version
+    description: >-
+      Only a version whose start date has not begun changes (BR11, BR12); another answers 409. The scope fields must
+      equal the stored scope. A sensitive entry answers 202 with a pending change.
+    x-permission: "settings:manage"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+      - { name: versionId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsVersion" }
+    responses:
+      "200":
+        description: The corrected version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsVersion" }
+      "202":
+        description: A pending change (the entry is sensitive).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/parameters/{key}/versions/{versionId}/cancel:
+  post:
+    operationId: settingsCancelParameterVersion
+    tags: [settings]
+    summary: Cancel a future version
+    description: >-
+      The previous version gets its earlier end date back (BR12). A version that has begun answers 409. A sensitive
+      entry answers 202 with a pending change.
+    x-permission: "settings:manage"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+      - { name: versionId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsVersionCancel" }
+    responses:
+      "200":
+        description: The cancelled version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsVersion" }
+      "202":
+        description: A pending change (the entry is sensitive).
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/parameters/{key}/impact:
+  get:
+    operationId: settingsGetParameterImpact
+    tags: [settings]
+    summary: Preview the impact of a version
+    description: >-
+      It lists the versions that the change ends or replaces and, for a division or position scope, the number of
+      accounts in that scope (BR33). `version_id` names the version that a correct changes.
+    x-permission: "settings:manage"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+      - { name: scope_level, in: query, required: true, schema: { $ref: "../components/settings.yaml#/SettingsScopeLevel" } }
+      - { name: scope_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: effective_from, in: query, required: true, schema: { $ref: "../components/settings.yaml#/SettingsDate" } }
+      - { name: version_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The impact preview.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsImpact" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/history:
+  get:
+    operationId: settingsListHistory
+    tags: [settings]
+    summary: List the change history
+    description: No route changes or deletes a history row (BR20). The order is `created_at DESC, id`.
+    x-permission: "settings:read"
+    parameters:
+      - { name: target_type, in: query, schema: { $ref: "../components/settings.yaml#/SettingsTargetType" } }
+      - { name: target_key, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of history rows.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsHistoryList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/changes:
+  get:
+    operationId: settingsListChanges
+    tags: [settings]
+    summary: List pending and decided changes
+    description: >-
+      `status` is `pending` or `decided` (approved, rejected, expired). `assigned_to_me` needs `settings:approve`
+      and `made_by_me` needs `settings:manage`; the service refuses a filter without its key with 403.
+      Order: `submitted_at DESC, id`.
+    x-permission: "settings:read"
+    parameters:
+      - { name: status, in: query, schema: { type: string, enum: [pending, decided] } }
+      - { name: assigned_to_me, in: query, schema: { type: boolean } }
+      - { name: made_by_me, in: query, schema: { type: boolean } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of changes.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChangeList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/changes/{changeId}:
+  get:
+    operationId: settingsGetChange
+    tags: [settings]
+    summary: Read a pending change
+    description: It returns the steps, the impact snapshot of the submit, and `can_decide`.
+    x-permission: "settings:read"
+    parameters:
+      - { name: changeId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The change.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChangeDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/changes/{changeId}/approve:
+  post:
+    operationId: settingsApproveChange
+    tags: [settings]
+    summary: Approve the current step of a change
+    description: >-
+      The checker enters the password again (BR16): a wrong password answers 401 `UNAUTHORIZED` and the session
+      stays. The maker answers 403 (BR15). A second decision answers 409 (BR17). A change whose start date began
+      answers 409 `CHANGE_EXPIRED` and becomes expired (BR18). The route has its own rate limiter (429).
+    x-permission: "settings:approve"
+    x-guards: [forbid-act-as]
+    parameters:
+      - { name: changeId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsChangeApprove" }
+    responses:
+      "200":
+        description: The change after the decision.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChangeDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/changes/{changeId}/reject:
+  post:
+    operationId: settingsRejectChange
+    tags: [settings]
+    summary: Reject a change
+    description: The maker answers 403 (BR15). A second decision answers 409 (BR17). The `note` is optional.
+    x-permission: "settings:approve"
+    x-guards: [forbid-act-as]
+    parameters:
+      - { name: changeId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsChangeReject" }
+    responses:
+      "200":
+        description: The change after the decision.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChangeDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/workflows:
+  get:
+    operationId: settingsListWorkflows
+    tags: [settings]
+    summary: List the workflow processes
+    x-permission: "settings:read"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of workflow processes.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsWorkflowList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/workflows/{key}:
+  get:
+    operationId: settingsGetWorkflow
+    tags: [settings]
+    summary: Read a workflow process
+    description: It returns the permission keys and conditions that the process allows, and `earliest_effective_from`.
+    x-permission: "settings:read"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+    responses:
+      "200":
+        description: The process.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsWorkflowDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/workflows/{key}/versions:
+  get:
+    operationId: settingsListWorkflowVersions
+    tags: [settings]
+    summary: List the versions of a workflow
+    description: It lists the all-companies versions and the versions of the companies in the access list.
+    x-permission: "settings:read"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of workflow versions.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsWorkflowVersionList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: settingsCreateWorkflowVersion
+    tags: [settings]
+    summary: Submit a workflow version
+    description: >-
+      The result is always a pending change (Q28, BR22). `company_id` null means all companies and needs
+      `company:access:all`. During act-as it answers 403 `ACT_AS_BLOCKED`.
+    x-permission: "settings:manage"
+    x-guards: [forbid-act-as]
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsWorkflowVersion" }
+    responses:
+      "202":
+        description: The pending change.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/workflows/{key}/versions/{versionId}:
+  get:
+    operationId: settingsGetWorkflowVersion
+    tags: [settings]
+    summary: Read one workflow version with its steps
+    x-permission: "settings:read"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+      - { name: versionId, in: path, required: true, schema: { $ref: "../components/common.yaml#/Guid" } }
+    responses:
+      "200":
+        description: The version.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsWorkflowVersionDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/templates:
+  get:
+    operationId: settingsListTemplates
+    tags: [settings]
+    summary: List the templates
+    x-permission: "settings:read"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: kind, in: query, schema: { $ref: "../components/settings.yaml#/TemplateKind" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of templates.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsTemplateList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/templates/{key}:
+  get:
+    operationId: settingsGetTemplate
+    tags: [settings]
+    summary: Read a template
+    description: It returns the placeholders that the kind allows (BR24).
+    x-permission: "settings:read"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+    responses:
+      "200":
+        description: The template.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsTemplateDetail" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/templates/{key}/versions:
+  get:
+    operationId: settingsListTemplateVersions
+    tags: [settings]
+    summary: List the versions of a template
+    x-permission: "settings:read"
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of template versions.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsTemplateVersionList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: settingsCreateTemplateVersion
+    tags: [settings]
+    summary: Submit a template version
+    description: >-
+      The result is always a pending change (Q28). An unknown placeholder answers 422 (BR24). During act-as it
+      answers 403 `ACT_AS_BLOCKED`.
+    x-permission: "settings:manage"
+    x-guards: [forbid-act-as]
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string, maxLength: 100, pattern: "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)+$" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsTemplateVersion" }
+    responses:
+      "202":
+        description: The pending change.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsChange" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/companies:
+  get:
+    operationId: settingsListCompanies
+    tags: [settings]
+    summary: List the companies in scope
+    description: Order by `code`. A company outside the access list is left out (ADR 0035).
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: active, in: query, schema: { type: boolean } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of companies.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsCompanyList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: settingsCreateCompany
+    tags: [settings]
+    summary: Create a company
+    description: >-
+      The key `master-data:manage` opens the route; the service also needs `company:access:all` (BR27) and answers
+      403 without it. A duplicate code answers 409.
+    x-permission: "master-data:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsCompanyCreate" }
+    responses:
+      "201":
+        description: The new company.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsCompany" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/companies/{id}:
+  patch:
+    operationId: settingsUpdateCompany
+    tags: [settings]
+    summary: Edit a company
+    description: Only `legal_name` and `active` change. The `code` never changes.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsCompanyUpdate" }
+    responses:
+      "200":
+        description: The updated company.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsCompany" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  delete:
+    operationId: settingsDeleteCompany
+    tags: [settings]
+    summary: Delete an unused company
+    description: >-
+      The service also needs `company:access:all`. A company that a version, a location, or an access list uses
+      answers 409 (BR31); deactivate it instead.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "204":
+        description: The company is gone.
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/locations:
+  get:
+    operationId: settingsListLocations
+    tags: [settings]
+    summary: List the locations in scope
+    description: Order by `code`. A location of a company outside the access list is left out.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: active, in: query, schema: { type: boolean } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of locations.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsLocationList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: settingsCreateLocation
+    tags: [settings]
+    summary: Create a location
+    description: >-
+      A company outside the access list answers 404. A duplicate code in the company answers 409. A missing or
+      unknown time zone answers 422 (BR29).
+    x-permission: "master-data:manage"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsLocationCreate" }
+    responses:
+      "201":
+        description: The new location.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsLocation" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/locations/{id}:
+  patch:
+    operationId: settingsUpdateLocation
+    tags: [settings]
+    summary: Edit a location
+    description: Only `name`, `location_type_id`, `time_zone`, and `active` change. The `code` never changes.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsLocationUpdate" }
+    responses:
+      "200":
+        description: The updated location.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsLocation" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  delete:
+    operationId: settingsDeleteLocation
+    tags: [settings]
+    summary: Delete an unused location
+    description: A location that a version uses answers 409 (BR31); deactivate it instead.
+    x-permission: "master-data:manage"
+    parameters:
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "204":
+        description: The location is gone.
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/reference-lists/{kind}/items:
+  get:
+    operationId: settingsListReferenceItems
+    tags: [settings]
+    summary: List the items of a reference list
+    description: Order by `code`. An unknown `kind` answers 404.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$" } }
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: active, in: query, schema: { type: boolean } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+    responses:
+      "200":
+        description: A page of items.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsReferenceItemList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  post:
+    operationId: settingsCreateReferenceItem
+    tags: [settings]
+    summary: Create an item of a reference list
+    description: A duplicate code in the list kind answers 409 (BR30).
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$" } }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsReferenceItemCreate" }
+    responses:
+      "201":
+        description: The new item.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsReferenceItem" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/reference-lists/{kind}/items/{id}:
+  patch:
+    operationId: settingsUpdateReferenceItem
+    tags: [settings]
+    summary: Edit an item of a reference list
+    description: Only `name`, `sort_order`, and `active` change. The `code` never changes.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$" } }
+      - $ref: "../components/parameters.yaml#/IdPath"
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: "../components/settings.yaml#/RequestSettingsReferenceItemUpdate" }
+    responses:
+      "200":
+        description: The updated item.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsReferenceItem" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "415": { $ref: "../components/responses.yaml#/UnsupportedMediaType" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+  delete:
+    operationId: settingsDeleteReferenceItem
+    tags: [settings]
+    summary: Delete an unused item of a reference list
+    description: An item that a location or a version uses answers 409 (BR31); deactivate it instead.
+    x-permission: "master-data:manage"
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$" } }
+      - $ref: "../components/parameters.yaml#/IdPath"
+    responses:
+      "204":
+        description: The item is gone.
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "409": { $ref: "../components/responses.yaml#/Conflict" }
+      "413": { $ref: "../components/responses.yaml#/PayloadTooLarge" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/scope-targets:
+  get:
+    operationId: settingsListScopeTargets
+    tags: [settings]
+    summary: List the targets of one scope level
+    description: >-
+      Companies and locations in the access list; divisions that are not deleted; positions; employee types.
+      The `global` level has no target, and `employee` is not listed yet; both answer 422.
+    x-permission: "settings:read"
+    parameters:
+      - { name: level, in: query, required: true, schema: { $ref: "../components/settings.yaml#/SettingsScopeLevel" } }
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    responses:
+      "200":
+        description: A page of targets.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsScopeTargetList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "403": { $ref: "../components/responses.yaml#/Forbidden" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/lookups/companies:
+  get:
+    operationId: settingsLookupCompanies
+    tags: [settings]
+    summary: Look up the active companies in scope
+    description: >-
+      It needs an active session and no permission key (ADR 0036 decision 8; the S01 exception for this path
+      prefix). It returns `id`, `code`, `name`, and `active` of active companies only (BR32).
+    x-permission: "-"
+    parameters:
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    responses:
+      "200":
+        description: A page of active companies.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsLookupList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/lookups/locations:
+  get:
+    operationId: settingsLookupLocations
+    tags: [settings]
+    summary: Look up the active locations in scope
+    description: It needs an active session and no permission key (ADR 0036 decision 8). `company_id` narrows the list.
+    x-permission: "-"
+    parameters:
+      - { name: company_id, in: query, schema: { $ref: "../components/common.yaml#/Guid" } }
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    responses:
+      "200":
+        description: A page of active locations.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsLookupList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
+
+/api/app/settings/lookups/reference-lists/{kind}:
+  get:
+    operationId: settingsLookupReferenceItems
+    tags: [settings]
+    summary: Look up the active items of a reference list
+    description: It needs an active session and no permission key (ADR 0036 decision 8). An unknown `kind` answers 404.
+    x-permission: "-"
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9_]{1,49}$" } }
+      - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+      - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+      - { name: take, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    responses:
+      "200":
+        description: A page of active items.
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "../components/common.yaml#/SuccessEnvelope"
+                - type: object
+                  required: [data]
+                  properties:
+                    data: { $ref: "../components/settings.yaml#/ResponseSettingsLookupList" }
+      "400": { $ref: "../components/responses.yaml#/BadRequest" }
+      "401": { $ref: "../components/responses.yaml#/Unauthorized" }
+      "404": { $ref: "../components/responses.yaml#/NotFound" }
+      "422": { $ref: "../components/responses.yaml#/ValidationFailed" }
+      "429": { $ref: "../components/responses.yaml#/TooManyRequests" }
+      "500": { $ref: "../components/responses.yaml#/InternalError" }
+      "504": { $ref: "../components/responses.yaml#/GatewayTimeout" }
