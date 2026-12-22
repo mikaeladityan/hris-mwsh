@@ -12,11 +12,8 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 )
 
-// RequestLockNamespace is the first key of the idempotency lock (D14). Rbac holds 7_301_001 to 7_301_003 and
-// 7_302_001, and Settings and platform/placement share 7_303_001 (their second keys differ in meaning). This
-// module takes the next free namespace, so its lock cannot collide with another hash by accident. It is
-// exported for the held-lock test.
-const RequestLockNamespace int32 = 7_304_001
+// Advisory lock namespace 7_306_001: see the lock namespace registry (backend-database). Exported for the held-lock test.
+const RequestLockNamespace int32 = 7_306_001
 
 // Result types that `organization_requests` stores (the CHECK of the table lists them).
 const resultAssignment = "assignment"
