@@ -357,8 +357,7 @@ Dependencies on the parallel pipelines (not designed here):
 - `feature/company-access-scope` (user, rbac, activity-log): company filtering of the activity log lines of this module lands there. This module uses `rbac.CompanyScope` as it is.
 - `feature/image-webp` (`me`): a conflict risk only if the self-service routes are put in `modules/me`; `ARC` checks the files of that branch when it decides.
 - `feature/employee-import` (`employee`): an imported ACTIVE employee is a recipient only of announcements published after its import (BR9). No other dependency.
-- `feature/schedule`: none.
-- `feature/schedule`: builds the employee shell (layout, bottom navigation, landing rule, manifest; ADR 0037 amendment). The frontend track of `announcement` depends on that shell being on staging. The plan states the dependency. Backend and contract tracks do not depend on it.
+- `feature/schedule`: builds the minimal mobile-only employee shell (layout, bottom navigation, landing rule, manifest). ADR 0037 on staging still says that attendance builds the shell. The user decided on 2026-12-23 that the schedule pipeline builds it now. The ADR 0037 amendment is on `feature/schedule` and not yet on staging. The frontend track of `announcement` starts only after that amendment and the shell are on staging; until then, stop. The plan states this gate. Backend and contract tracks do not depend on it.
 - A later `attendance` job: adds the service worker and its per-session cache rules (#54). This module must not cache announcement answers in a service worker before that design exists.
 
 ## Ready

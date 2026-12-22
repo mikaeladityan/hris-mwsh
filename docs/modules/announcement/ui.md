@@ -1,7 +1,7 @@
 # Announcement — UI
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/announcement/`. Routes:
-`apps/web/src/app/(application)/announcement/` (HR) and `apps/web/src/app/(application)/me/announcements/` (employee).
+`apps/web/src/app/(application)/announcement/` (HR) and `apps/web/src/app/<employee-shell-route-group>/me/announcements/` (employee). `<employee-shell-route-group>` is the employee shell route group defined by the ADR 0037 amendment of the schedule pipeline. The amendment sets the final name; it is a placeholder here, not a path.
 The HR screens use the backoffice shell. The two employee screens use the employee shell and are mobile-only: one column, no desktop layout
 (user decision 2026-12-23; README Q5 and Clarifications). The `schedule` pipeline owns the shell (see Dependency below). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-announcement.md`. Every item is `planned`.
@@ -85,7 +85,7 @@ flowchart LR
 | `/announcement/new` | Create form | `announcement:manage` | Buat Draf (`announcement:manage`) | planned |
 | `/announcement/$id` | Detail | `announcement:read` | Ubah, Buat Koreksi, Hapus Draf (`announcement:manage`); Terbitkan, Batalkan Jadwal, Akhiri Sekarang, Arsipkan (`announcement:publish`) | planned |
 | `/announcement/$id/edit` | Edit form of the draft version | `announcement:manage` | Simpan (`announcement:manage`) | planned |
-| `/me/announcements` (module `me` route group, feature `announcement`) | Own list | any signed-in account | – | planned |
+| `/me/announcements` (employee shell route group, feature `announcement`) | Own list | any signed-in account | – | planned |
 | `/me/announcements/$id` | Own announcement | any signed-in account | Saya Sudah Membaca (own recipient row) | planned |
 
 `<Can>`, the sidebar, and the route guards are UX only; the API `RequirePerm` and the own-row check are the authority.
