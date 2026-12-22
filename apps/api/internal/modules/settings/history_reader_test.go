@@ -62,6 +62,39 @@ func wantNull(t *testing.T, name string, got *string) {
 	}
 }
 
+// historyStep is one workflow step inside the old or new value of a history row.
+type historyStep struct {
+	ApproverPermission   string  `json:"approver_permission"`
+	EscalationPermission string  `json:"escalation_permission"`
+	Condition            *string `json:"condition"`
+	TimeLimitHours       int     `json:"time_limit_hours"`
+}
+
+func wantSteps(t *testing.T, name string, got *string, want []historyStep) {
+	t.Helper()
+	if got == nil {
+		t.Fatalf("%s = NULL, want %d steps", name, len(want))
+	}
+	var steps []historyStep
+	if err := json.Unmarshal([]byte(*got), &steps); err != nil {
+		t.Fatalf("%s = %s: %v", name, *got, err)
+	}
+	if len(steps) != len(want) {
+		t.Fatalf("%s holds %d steps, want %d: %s", name, len(steps), len(want), *got)
+	}
+	for i := range want {
+		if steps[i].Condition != nil || want[i].Condition != nil {
+			if steps[i].Condition == nil || want[i].Condition == nil || *steps[i].Condition != *want[i].Condition {
+				t.Fatalf("%s step %d condition = %v, want %v", name, i, steps[i].Condition, want[i].Condition)
+			}
+		}
+		if steps[i].ApproverPermission != want[i].ApproverPermission || steps[i].EscalationPermission != want[i].EscalationPermission ||
+			steps[i].TimeLimitHours != want[i].TimeLimitHours {
+			t.Fatalf("%s step %d = %+v, want %+v", name, i, steps[i], want[i])
+		}
+	}
+}
+
 // ---- BR19: the content of a history row ---------------------------------------------------------------------
 
 func TestTheHistoryRowOfANonSensitiveSubmitHoldsEveryBR19Field(t *testing.T) { // BR19
@@ -92,6 +125,7 @@ func TestTheHistoryRowOfANonSensitiveSubmitHoldsEveryBR19Field(t *testing.T) { /
 	wantNull(t, "checker_id", r.CheckerID)
 	wantNull(t, "checker_email", r.CheckerEmail)
 	wantText(t, "version_id", r.VersionID, v.Id)
+	wantNull(t, "change_id", r.Chg)
 	if r.CreatedAt.IsZero() {
 		t.Fatal("created_at is not set")
 	}
@@ -103,12 +137,25 @@ func TestTheHistoryRowOfANonSensitiveSubmitHoldsEveryBR19Field(t *testing.T) { /
 		t.Fatalf("history after a correct = %+v", rows)
 	}
 	c := rows[1]
+	if c.TargetType != "parameter" || c.TargetKey != key {
+		t.Fatalf("correct target = %s %s", c.TargetType, c.TargetKey)
+	}
+	if c.ScopeLevel != "division" || c.ScopeKey != "division:"+division || c.ScopeLabel != v.Scope.Name {
+		t.Fatalf("correct scope = %s %s %q, want division division:%s %q", c.ScopeLevel, c.ScopeKey, c.ScopeLabel, division, v.Scope.Name)
+	}
 	wantText(t, "correct old_value", c.OldValue, "7")
 	wantText(t, "correct new_value", c.NewValue, "8")
 	wantText(t, "correct effective_from", c.From, "2027-04-15")
 	wantNull(t, "correct effective_to", c.To)
-	if c.Reason != "Koreksi" || c.MakerID != maker.ID || c.CreatedAt.IsZero() {
-		t.Fatalf("correct row = %+v", c)
+	if c.Reason != "Koreksi" || c.MakerID != maker.ID || c.MakerEmail != maker.Email {
+		t.Fatalf("correct reason, maker = %q %s %s", c.Reason, c.MakerID, c.MakerEmail)
+	}
+	wantNull(t, "correct checker_id", c.CheckerID)
+	wantNull(t, "correct checker_email", c.CheckerEmail)
+	wantText(t, "correct version_id", c.VersionID, v.Id)
+	wantNull(t, "correct change_id", c.Chg)
+	if c.CreatedAt.IsZero() {
+		t.Fatal("correct created_at is not set")
 	}
 }
 
@@ -162,9 +209,8 @@ func TestTheHistoryRowOfAnApprovedWorkflowVersionNamesTheMakerTheCheckerAndThePe
 	if r.ScopeLevel != "global" || r.ScopeKey != "global" {
 		t.Fatalf("scope = %s %s", r.ScopeLevel, r.ScopeKey)
 	}
-	if r.OldValue == nil || r.NewValue == nil {
-		t.Fatalf("old and new steps = %v, %v, want both", r.OldValue, r.NewValue)
-	}
+	wantSteps(t, "old_value", r.OldValue, []historyStep{{"settings:approve", "company:access:all", nil, 72}})
+	wantSteps(t, "new_value", r.NewValue, []historyStep{{"settings:approve", "company:access:all", nil, 24}})
 	wantText(t, "effective_from", r.From, "2027-04-01")
 	wantNull(t, "effective_to", r.To)
 	if r.Reason != "Ubah alur" || r.MakerID != maker.ID || r.MakerEmail != maker.Email || r.CreatedAt.IsZero() {
