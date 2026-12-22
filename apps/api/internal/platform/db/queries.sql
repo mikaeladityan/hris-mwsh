@@ -262,3 +262,41 @@ LEFT JOIN calendars dc ON dc.company_id = loc.company_id AND dc.is_default
 LEFT JOIN matched m ON m.calendar_id = COALESCE(a.calendar_id, dc.id) AND m.entry_date = days.day
 LEFT JOIN reference_list_items i ON i.id = m.day_type_id
 ORDER BY days.day ASC;
+
+-- Privacy notice reader (docs/modules/privacy-notice BR9 to BR11, BR15) -------------------------------------
+
+-- name: GetPrivacyNoticeStatusRow :one
+-- One statement, so the three facts come from one snapshot. `req` is the required version of BR9: the latest
+-- published material version (a tie goes to the higher number) that is already published on the business date by
+-- the local date of `zone`, and whose audience holds the company and, when it lists employee types, the type. The
+-- row is absent when nothing is required. `acknowledged` is BR10: an acknowledgement of any version published at or
+-- after the required one. `has_any_ack` is the grace condition of BR11: the employee has some acknowledgement.
+-- It reads stored rows only.
+WITH req AS (
+    SELECT v.id, v.version_no, v.published_at,
+           (v.published_at AT TIME ZONE @zone::text)::date AS published_on
+    FROM privacy_notice_versions v
+    WHERE v.status = 'PUBLISHED'
+      AND v.material IS TRUE
+      AND (v.published_at AT TIME ZONE @zone::text)::date <= @business_date::date
+      AND EXISTS (
+          SELECT 1 FROM privacy_notice_version_companies c
+          WHERE c.version_id = v.id AND c.company_id = @company_id::text)
+      AND (NOT EXISTS (SELECT 1 FROM privacy_notice_version_employee_types t WHERE t.version_id = v.id)
+           OR EXISTS (
+               SELECT 1 FROM privacy_notice_version_employee_types t
+               WHERE t.version_id = v.id AND t.employee_type_id = @employee_type_id::text))
+    ORDER BY v.published_at DESC, v.version_no DESC
+    LIMIT 1
+)
+SELECT req.id AS version_id, req.published_on,
+       EXISTS (
+           SELECT 1 FROM privacy_notice_acknowledgements a
+           JOIN privacy_notice_versions av ON av.id = a.version_id
+           WHERE a.employee_id = @employee_id::text
+             AND (av.published_at, av.version_no) >= (req.published_at, req.version_no)
+       ) AS acknowledged,
+       EXISTS (
+           SELECT 1 FROM privacy_notice_acknowledgements a WHERE a.employee_id = @employee_id::text
+       ) AS has_any_ack
+FROM req;
