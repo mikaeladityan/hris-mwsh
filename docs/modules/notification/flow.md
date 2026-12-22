@@ -103,7 +103,7 @@ sequenceDiagram
 
 `InsertAndPush` is a new function next to `Insert`. `Insert` stays for the in-app write only. The Settings change workflow switches to `InsertAndPush`
 (its only caller outside tests, `modules/settings/service_change.go`); `notify_test.go` keeps testing `Insert`. A writer without a River client inserts no job, as `insertEscalationJob` does.
-No job is inserted when the list `notification.push_types` is empty or lacks the type, when the VAPID keys are missing, or when a Settings read returns `ErrNoValue` (fail closed: push stays off until a value exists). The read uses `Reader.Resolve` with the caller's transaction (BR35).
+No job is inserted when the list `notification.push_types` is empty or lacks the type, when the VAPID keys are missing, or when the read of `notification.push_types` returns `ErrNoValue` (fail closed: push stays off until a value exists). The send worker uses the same rule for `notification.push_ttl_seconds`: no value cancels the job. For `notification.push_content_mode` the worker uses `generic` while the key has no version: a security invariant in code (privacy-safe), not a business value, and no first value exists for this sensitive key (AC77). The read uses `Reader.Resolve` with the caller's transaction (BR35).
 
 ### Jobs
 
@@ -182,7 +182,7 @@ sequenceDiagram
   W->>W: signOut: revoke family, delete Redis session, clear cookie
 ```
 
-Logout always ends the session: the BFF revokes the refresh family, deletes the Redis session, and clears the cookie, also when the push `DELETE` fails, the API is not reachable, or the browser sends no hash. The push removal is best effort and runs first, with a short timeout, inside a `try` that swallows every error (AC61, AC76).
+Logout always ends the session: the BFF revokes the refresh family, deletes the Redis session, and clears the cookie, also when the push `DELETE` fails, the API is not reachable, or the browser sends no hash. The push removal is best effort and runs first, before the session revoke. The BFF passes an `AbortSignal.timeout(2000)` to the call: after 2 seconds it aborts, the error is swallowed, and the revoke starts. The worst case adds 2 seconds to a logout. The aborted call may still reach the API; the browser already dropped its subscription, so the row dies at the next send (AC61, AC76).
 The browser drops its subscription first, so a failure on the server leaves a row whose endpoint returns 404 or 410 at the next send, and the worker deletes it.
 Session expiry without a logout leaves the row. Shell load step 4 removes the browser subscription when another account signs in on that browser. Until then the generic content mode keeps the lock screen free of HR text. This residual risk is accepted (A11).
 

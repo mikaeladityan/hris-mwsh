@@ -362,14 +362,15 @@ The Web Push job registers these three. Owner module `notification`; design: `do
 | Key | Value type | Schema (limits) | Scope levels | Sensitive | First value | Status |
 |---|---|---|---|---|---|---|
 | `notification.push_types` | object | `{"types": [enum NotificationType], unique}` | global | no | `{"types":["GENERAL"]}` | planned |
-| `notification.push_content_mode` | enum | `generic`, `full` | global | yes (BR14: needs approval) | `generic` | planned |
+| `notification.push_content_mode` | enum | `generic`, `full` | global | yes (BR14: needs approval) | none: the sender uses `generic` while the key has no version | planned |
 | `notification.push_ttl_seconds` | integer, unit seconds | 60 to 2,419,200 | global | no | 86,400 | planned |
 
 Decision (Web Push DECISION A12, `ARC` in solo mode, 2026-12-22): a catalog entry gets an optional field `FirstValue` on `platformsettings.Parameter`.
 The catalog sync writes it once, as a global version that applies from the sync day, when the key has no version. It follows `Process.FirstSteps` and `Template.FirstTitle`.
-The sync checks `FirstValue` against `ValueSchema`. The seeded version skips the approval of a sensitive key for this first write only; every later change goes through the approval (BR14).
-A key that has a version is never changed by the sync. The change is a Settings code change (status `planned`): it needs its own test and one line in the catalog sync flow (`flow.md`), written by the Web Push plan.
-The three parameters stay `planned` until that change is built. A reader of these keys fails closed on `ErrNoValue`: push stays off until a version exists.
+The sync checks `FirstValue` against `ValueSchema`. `FirstValue` is allowed only on a non-sensitive key: the sync refuses a catalog entry that has `Sensitive` and a `FirstValue`. BR14 stays unchanged and has no approval bypass.
+A sensitive key such as `notification.push_content_mode` gets no first value. Its reader supplies a privacy-safe fallback in code (`generic`) while the key has no version; an approved version replaces it.
+A key that has a version is never changed by the sync. The change is a Settings code change (status `planned`): it needs its own test, including the refusal on a sensitive key, and one line in the catalog sync flow (`flow.md`), written by the Web Push plan.
+The three parameters stay `planned` until that change is built. A reader of a non-sensitive key fails closed on `ErrNoValue`: push stays off until a version exists.
 
 ## Ready
 

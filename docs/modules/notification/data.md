@@ -83,7 +83,7 @@ Registered in the code catalog (BR2, BR35 of Settings). Global scope only. Detai
 | Key | Value | Default (first value) | Sensitive |
 |---|---|---|---|
 | `notification.push_types` | object `{"types": [NotificationType…]}`, unique items | `{"types":["GENERAL"]}` | no |
-| `notification.push_content_mode` | enum `generic`, `full` | `generic` | yes (approval) |
+| `notification.push_content_mode` | enum `generic`, `full` | none (a sensitive key takes no first value; the sender uses `generic` while it has no version) | yes (approval) |
 | `notification.push_ttl_seconds` | integer 60 to 2,419,200 | 86,400 | no |
 
 ## Environment (infrastructure, BR42)
