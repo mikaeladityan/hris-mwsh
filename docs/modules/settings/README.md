@@ -365,9 +365,11 @@ The Web Push job registers these three. Owner module `notification`; design: `do
 | `notification.push_content_mode` | enum | `generic`, `full` | global | yes (BR14: needs approval) | `generic` | planned |
 | `notification.push_ttl_seconds` | integer, unit seconds | 60 to 2,419,200 | global | no | 86,400 | planned |
 
-Open point for `ARC` (Web Push ASSUMPTION A12): a catalog entry has no first value today. Proposed: an optional `FirstValue` on `platformsettings.Parameter`.
-The catalog sync writes it once as a global version when the key has no version, like `Process.FirstSteps` and `Template.FirstTitle`. This is a Settings code change
-and needs its own test and a line in the catalog sync flow (`flow.md`). Without it, `ErrNoValue` keeps push off until an administrator creates the versions (the reader callers fail closed).
+Decision (Web Push DECISION A12, `ARC` in solo mode, 2026-12-22): a catalog entry gets an optional field `FirstValue` on `platformsettings.Parameter`.
+The catalog sync writes it once, as a global version that applies from the sync day, when the key has no version. It follows `Process.FirstSteps` and `Template.FirstTitle`.
+The sync checks `FirstValue` against `ValueSchema`. The seeded version skips the approval of a sensitive key for this first write only; every later change goes through the approval (BR14).
+A key that has a version is never changed by the sync. The change is a Settings code change (status `planned`): it needs its own test and one line in the catalog sync flow (`flow.md`), written by the Web Push plan.
+The three parameters stay `planned` until that change is built. A reader of these keys fails closed on `ErrNoValue`: push stays off until a version exists.
 
 ## Ready
 

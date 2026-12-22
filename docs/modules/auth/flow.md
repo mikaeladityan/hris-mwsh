@@ -109,6 +109,8 @@ family returns without any write.
 ## Logout and Web Push (planned)
 
 The web `logoutFn` takes an optional `push_endpoint_hash` and deletes the push subscription of that browser before it ends the session.
+The push delete is best effort. Logout always revokes the session, deletes the Redis session, and clears the session cookie, also when the push
+`DELETE` fails, the API cannot be reached, or the browser sends no hash (AC61, AC76 of `docs/modules/notification/README.md`).
 The auth API routes and the refresh family logic do not change. Design: `docs/modules/notification/flow.md` → Logout.
 
 ## Request log of credential endpoints (change 2026-11-24, implemented (`docs/plans/2026-11-24-auth-credential-hardening.md`))

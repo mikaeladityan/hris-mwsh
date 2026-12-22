@@ -127,7 +127,8 @@ The browser keeps a local marker `hris:push:account` with the account slug that 
 
 1. The browser has no subscription: nothing happens.
 2. The marker equals the signed-in account and the status check answers 200: nothing happens.
-3. The marker equals the signed-in account and the status check answers 404: the app registers the subscription again, silently (rotated endpoint, A10).
+3. The marker equals the signed-in account and `subscription.options.applicationServerKey` differs from the `public_key` of the config (VAPID key rotation): the app unsubscribes, subscribes with the new key, and registers it, silently (AC75). When the browser refuses a subscribe without a tap, the marker is cleared and the control shows the state `off`.
+3b. The marker equals the signed-in account, the key is the same, and the status check answers 404: the app registers the subscription again, silently (rotated endpoint, A10).
 4. The marker is empty or names another account: the app unsubscribes the browser subscription and clears the marker. This ends the push of the previous account on a shared browser (BR40, AB9).
 
 The service worker only posts a `resync` message to open windows on `pushsubscriptionchange`. The page then runs steps 1 to 4.

@@ -4,7 +4,7 @@ Status: implemented
 Owner modules: backend `apps/api/internal/modules/me/` (read and mark read) and `apps/api/internal/platform/notify/` (write helper); contract `packages/contract/openapi/paths/me.yaml`; frontend `apps/web/src/features/me/notification/`
 Base path: `/api/app/me/notifications`
 
-Web Push (planned, Full tier): subscription routes under `/api/app/me/push`, table `push_subscriptions`, two River jobs, parameters in the Settings catalog (owner module `notification`), `platform/push` (sender), and a service worker `apps/web/public/sw.js`.
+Web Push (designed, planned: Full tier): subscription routes under `/api/app/me/push`, table `push_subscriptions`, two River jobs, parameters in the Settings catalog (owner module `notification`), `platform/push` (sender), and a service worker `apps/web/public/sw.js`.
 
 Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
@@ -206,6 +206,9 @@ Web Push (delta below) adds a device notification, not a live bell.
 | AC71 | BR48 | Given any register, turn off, or logout removal, then one activity row exists with no endpoint or key text, and no response body or log line holds an endpoint or a key. | - | route test |
 | AC72 | BR40 | Given an account with subscriptions, when the account is deleted, then its subscriptions are gone. | - | service test |
 | AC73 | BR40 | Given a browser subscription made for P1 (marker names P1) and P1's session expired without logout, when P2 signs in on that browser and the app loads, then the browser drops its subscription and clears the marker. | Shell load | UI test, QA black box |
+| AC74 | BR38 | Given a send job for a notification of P1 is queued for endpoint E, when P2 registers E before the job runs, then the job finds that the row no longer belongs to the recipient of the notification, sends no request, and P2's device shows nothing of P1's notification. | - | worker test |
+| AC75 | BR42 | Given the VAPID key pair was replaced and the marker of this browser names the signed-in account, when the app loads, then the browser unsubscribes, subscribes with the new public key, and registers the new subscription. When the browser refuses a subscribe without a tap, the control shows the state `off`. | Shell load | UI test, QA black box |
+| AC76 | BR40 | Given the push removal call fails, or the browser sends no `push_endpoint_hash`, when the account logs out, then the BFF still revokes the session, deletes the Redis session, and clears the session cookie. | Logout | BFF logic test |
 
 ## Abuse cases
 
@@ -232,7 +235,7 @@ Web Push (delta below) adds a device notification, not a live bell.
 | S01 | Register and remove a subscription are `me` self-service routes without `RequirePerm`; both refuse act-as | Each account manages only its own devices (BR36, BR45) |
 | S02 | Register, turn off, and the logout removal write an activity row; the send does not | A send per notification and device would flood the log (BR48) |
 | S11 | Register is an upsert by endpoint, so a repeat is safe without an idempotency key | The endpoint is the natural key (BR38) |
-| D11 | A subscription row is hard-deleted on turn off, logout, 404 or 410, a key change, and an account delete | A subscription is device state with no history value (BR40, BR41, BR42) |
+| D11 | A subscription row is hard-deleted on turn off, logout, 404 or 410, a key change, the send-time SSRF check (BR37, AC57), and an account delete | A subscription is device state with no history value (BR40, BR41, BR42) |
 | D13, D14 | Unique `endpoint_hash` and CHECKs back the endpoint rules. The cap of 10 is a count under `pg_advisory_xact_lock` and has no constraint | A row constraint cannot count rows (`data.md`) |
 | J02, J03, J04, J05, J07 | Fan-out job in the writer's transaction (`InsertTx`); send job unique by args; ids only in args; River owns retry, the worker cancels at the deadline; kinds in `platform/jobs/jobs.go` | BR34, BR41 (`flow.md`) |
 | A06, A07, A08 | The `http.Client` and the sender are built in `cmd/worker` and `platform/push`; `push.Sender` is an interface because it wraps external IO | `platform/` imports no module |
@@ -287,7 +290,8 @@ Source of every answer: orchestrator on user delegation, 2026-12-22 (the user sa
 - Design check: the CSP gets an explicit `worker-src 'self'`. The nonce effect on `'self'` for a service worker has no text source; the plan adds a browser check.
 - Wording: the button labels in AC53 and AC68 now use the title case of DS-W ("Aktifkan Notifikasi Perangkat", "Matikan Notifikasi Perangkat"). The rule and the result of both rows are unchanged.
 - ASSUMPTION A11: `GET /me/push/config` answers `enabled: false` when the VAPID keys are missing or the Settings list of types is empty, so the control hides when push is off (consistent with BR35, BR42). The residual risk stays: after a session expiry without logout, a browser keeps its subscription until another account signs in there (shell load step 4) or the next send returns 404 or 410. The default content mode `generic` limits the exposure (AB9).
-- ASSUMPTION A12: the three Settings parameters need a first value. Settings has no first-value field for a parameter; without a version the reader returns `ErrNoValue` (Settings BR7). Proposed: a new optional field `FirstValue` in the parameter catalog entry, written once by the catalog sync as a global version, like `Process.FirstSteps` and `Template.FirstTitle`. Fallback if `ARC` rejects it: push stays off until an administrator creates the first versions. `ARC` decides in the plan (`docs/modules/settings/README.md` → Catalog entries of other modules).
+- DECISION A12 (ARC, solo mode, 2026-12-22; closes review finding w4-F2): the three Settings parameters need a first value. Settings has no first-value field for a parameter; without a version the reader returns `ErrNoValue` (Settings BR7). Decided: a new optional field `FirstValue` in the parameter catalog entry. The catalog sync writes it once, as a global version that applies from the sync day, when the key has no version. It follows the pattern of `Process.FirstSteps` and `Template.FirstTitle`. The sync validates `FirstValue` against the `ValueSchema`, and the seeded version skips the approval step of a sensitive key only for this first write. A key with a version is never touched again. If no version exists (for example a sync that failed), every reader fails closed: push stays off (`flow.md`). Details and status: `docs/modules/settings/README.md` → Catalog entries of other modules.
+- Key rotation (review finding w3-F1): old subscriptions stop at their next send and the server deletes them. The app registers a new subscription at its next open (AC75). Until a user opens the app, that device gets no push. A transition with two keys is not designed: it needs a second key pair in the environment and a per-row key choice, for a rare event. BR42 keeps its text.
 - ASSUMPTION A13: the value `notification.push_types` is an object `{"types": [...]}` and not a bare array, so the generic Settings editor for type `object` can show it. `ARC` checks the editor in the plan.
 - ASSUMPTION A14: a user whose 10 subscriptions are all dead cannot register an 11th until a send removes a dead one (404 or 410) or the user signs in on an old device. There is no device list screen. This follows BR39 and AC59; a prune job is not designed.
 
@@ -296,10 +300,10 @@ Source of every answer: orchestrator on user delegation, 2026-12-22 (the user sa
 Ready: 2026-12-22, user (answer "ya" at the Ready stop, through the orchestrator) — the Definition of Ready holds (`feature-discovery` step 7). Tier: Full. Next: `SA` writes the `ui.md` requirements (the bell popover control, install guidance), then the SA hand-off to `ARC`.
 
 Design self-check (solo mode, `feature-design` step 6, 2026-12-22): part A and part B pass. SA hand-off note, open items for `ARC` in the plan:
-- The first value of the three Settings parameters (A12) and the editor for `{"types": [...]}` (A13).
+- The editor for `{"types": [...]}` (A13).
 - The version, licence, and API options of `webpush-go`, and the migration number (parallel jobs).
 - A browser check of the service worker registration under the production CSP.
-- A Settings platform change: the optional `FirstValue` field of a catalog parameter (A12).
+- A Settings platform change: the optional `FirstValue` field of a catalog parameter, with its test (decided in A12).
 - SA executor: claude:sonnet (this session).
 
 ## Open questions

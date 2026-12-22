@@ -55,7 +55,7 @@ Decisions:
 | Natural key | `endpoint_hash` is stored and unique; the CHECK ties it to `endpoint`, so a bad client or bug cannot store two hashes | The path of the routes uses the hash; a btree on 2,048 characters is avoided |
 | Takeover (BR38) | `INSERT … ON CONFLICT (endpoint_hash) DO UPDATE SET account_id, p256dh, auth, vapid_key_id, updated_at` | One owner per endpoint; the repeat by the same account is the same statement (S11 by natural key) |
 | Device cap (BR39) | Service check under `pg_advisory_xact_lock(hashtext(account_id))` inside `db.InTx`: count the account's rows except this endpoint, refuse at 10 (D14) | A cap is not a row constraint; a parallel test (T07) proves it. D13 gap: no trigger, by choice |
-| Delete strategy (D11) | Hard delete: turn off, logout, 404 or 410, key mismatch, account cascade | Device state has no history value |
+| Delete strategy (D11) | Hard delete: turn off, logout, 404 or 410, key mismatch, the send-time SSRF check, account cascade | Device state has no history value |
 | Delivery result | Not stored (A6) | Volume; the log counter is enough |
 | Notification row | No new column. The job stores ids only (J04) | BR33: the row is the record |
 | `NotificationType` | Unchanged (`GENERAL`). A module that needs a push type adds its enum value in its own change | Q1 |
@@ -72,7 +72,7 @@ helpers of tests list the new table (L137, L290).
 | `GetPushSubscriptionByHash` | status check | `WHERE endpoint_hash AND account_id` (own row, S05) | planned |
 | `DeletePushSubscriptionByHash` | turn off, logout | Same predicate; 0 rows → 404 | planned |
 | `ListPushTargetsForNotifications` | fan-out job | One join of `notifications` and `push_subscriptions` for a list of notification ids (no N+1, D09) | planned |
-| `GetPushSendRow` | send job | One notification and one subscription by id | planned |
+| `GetPushSendRow` | send job | One notification and one subscription by id, joined with `subscription.account_id = notification.account_id`; no row cancels the job (owner check, BR38, AC74) | planned |
 | `DeletePushSubscriptionByID` | send job | On 404, 410, key mismatch, blocked address | planned |
 | `InsertNotification` (changed) | `platform/notify` | `:many`, `RETURNING id, account_id`; same statement and transaction | planned |
 

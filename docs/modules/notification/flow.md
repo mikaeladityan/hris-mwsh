@@ -130,6 +130,13 @@ The `TTL` header is the seconds left to the deadline, at least 1. `Urgency` is `
 
 No row of the result is stored (A6). The log carries counters: sent, deleted, retried, cancelled.
 
+### Owner check at send time (BR38; review finding w1-F1)
+
+An endpoint can move to another account (BR38) while a send job for the old owner waits in the queue. The send job therefore never trusts the subscription id of its args.
+The query `GetPushSendRow` reads the notification and the subscription in one statement and joins them with `subscription.account_id = notification.account_id`.
+No row means the subscription moved or was deleted: the worker cancels the job (`river.JobCancel`), sends no request, and logs one line (AC74).
+The registration upsert and the send read need no shared lock. A send that already left the server before the move is not recalled, and RFC 8030 gives no recall for an accepted message. The check closes the window from the queue to the request. The remaining window is the span of one HTTP call.
+
 ### Payload
 
 JSON, UTF-8: `{"v":1,"title":…,"body":…,"link":…}`. In mode `generic` the title is "Ada notifikasi baru di HRIS" and `body` is absent (AC51).
@@ -175,6 +182,7 @@ sequenceDiagram
   W->>W: signOut: revoke family, delete Redis session, clear cookie
 ```
 
+Logout always ends the session: the BFF revokes the refresh family, deletes the Redis session, and clears the cookie, also when the push `DELETE` fails, the API is not reachable, or the browser sends no hash. The push removal is best effort and runs first, with a short timeout, inside a `try` that swallows every error (AC61, AC76).
 The browser drops its subscription first, so a failure on the server leaves a row whose endpoint returns 404 or 410 at the next send, and the worker deletes it.
 Session expiry without a logout leaves the row. Shell load step 4 removes the browser subscription when another account signs in on that browser. Until then the generic content mode keeps the lock screen free of HR text. This residual risk is accepted (A11).
 
@@ -184,7 +192,15 @@ The service worker posts `resync` on `pushsubscriptionchange`; the page runs the
 
 ### Rollback and key rotation
 
-Rotation of the VAPID key: set the new pair, restart API and worker. Every old subscription fails the key check at its next send and is deleted (AC65); each user taps the enable button again. The old pair does not stay in use.
+Rotation of the VAPID key: set the new pair, restart API and worker. The design supports one key pair at a time. A transition with two pairs is not designed (the cost is a second pair in the environment and a key choice per row, for a rare event).
+
+| Moment | Result |
+|---|---|
+| After the restart, the next send for an old subscription | The key check fails. The worker sends nothing and deletes the row (AC65) |
+| The user opens the app (marker names the account) | The shell load compares `subscription.options.applicationServerKey` with the `public_key` of the config. They differ, so the app unsubscribes, subscribes with the new key, and registers it (AC75). A browser that refuses a subscribe without a tap leaves the control in the state `off`; the user taps once |
+| The user does not open the app | No push reaches that device until the user opens the app. This is the accepted cost of rotation |
+
+An operator rotates the key outside working hours and tells the users to open the app. The old pair does not stay in use.
 Turning push off in Settings (empty list) stops new jobs at once; jobs already queued still send until their deadline.
 
 ### Logging (S03, BR48)
