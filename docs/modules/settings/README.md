@@ -203,11 +203,11 @@ Out of scope: see `Problem and impact` → Non-goals.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given the seed adds parameter `test.max_items` (integer, min 1, max 10, not sensitive, levels global and division), when the catalog list loads, then the entry shows its type, limits, and levels. | `/system-settings` | QA black box |
+| AC1 | BR1 | Given the seed adds parameter `test.max_items` (integer, min 1, max 10, not sensitive, levels global and division), when the catalog list loads, then the entry shows its type, limits, and levels. | `/system-settings/parameters` | QA black box |
 | AC2 | BR2 | Given a holder of every settings key, when it sends `POST` to a catalog path, then the reply is 404 or 405 and the catalog is unchanged. | - | route test |
-| AC3 | BR3 | Given `test.max_items` with max 10, when a maker submits 11, then the reply is 422 `VALIDATION_ERROR` and no version exists. | `/system-settings` | service test |
-| AC4 | BR3 | Given `test.max_items`, when a maker submits the text "five", then the reply is 422 `VALIDATION_ERROR`. | - | service test |
-| AC5 | BR4 | Given `test.max_items` allows global and division, when a maker submits a value for a position scope, then the reply is 422. | - | service test |
+| AC3 | BR3 | Given `test.max_items` with max 10, when a maker submits 11, then the reply is 422 `VALIDATION_ERROR` and no version exists. | `/system-settings/parameters/$key/versions/new` | service test |
+| AC4 | BR3 | Given `test.max_items`, when a maker submits the text "five", then the reply is 422 `VALIDATION_ERROR`. | `/system-settings/parameters/$key/versions/new` | service test |
+| AC5 | BR4 | Given `test.max_items` allows global and division, when a maker submits a value for a position scope, then the reply is 422. | `/system-settings/parameters/$key/versions/new` | service test |
 | AC6 | BR5 | Given a global version 5 and a division version 7 for division D, both from 2027-01-01, when the reader resolves for an account in division D on 2027-01-02, then it returns 7. | - | reader test |
 | AC7 | BR5 | Given only a global version 5, when the reader resolves for an account in division D on 2027-01-02, then it returns 5. | - | reader test |
 | AC8 | BR5 | Given a division version 7 for D and a position version 9 for position P, when the reader resolves for an account in D with position P, then it returns 9. | - | reader test |
@@ -216,33 +216,33 @@ Out of scope: see `Problem and impact` → Non-goals.
 | AC11 | BR7 | Given a global version with id V1 from 2027-01-01, when the reader resolves on 2027-03-01, then it returns the value and V1. | - | reader test |
 | AC12 | BR7 | Given no version covers 2026-06-01 at any level, when the reader resolves on that date, then it returns an error. | - | reader test |
 | AC13 | BR8 | Given a global version `[2027-01-01, 2027-07-01)`, when a version `[2027-03-01, 2027-05-01)` is inserted at the same scope, then the database refuses it. | - | DB test |
-| AC14 | BR9 | Given an active location in Asia/Jayapura and the server time 2027-01-31 23:30 Asia/Jakarta, when a maker submits a version from 2027-02-01, then the reply is 422, because 2027-02-01 has begun in Asia/Jayapura. | - | service test (fixed clock) |
-| AC15 | BR9 | Given the same time and only Asia/Jakarta locations, when a maker submits a version from 2027-02-01, then the version is saved. | - | service test (fixed clock) |
-| AC16 | BR10 | Given an open-ended global version from 2027-01-01, when a version from 2027-04-01 is saved at the same scope, then the first version ends on 2027-04-01. | - | service test |
-| AC17 | BR11 | Given a version that started on 2027-01-01 and today 2027-02-01, when a maker edits or deletes it, then the reply is 409 `CONFLICT`. | `/system-settings` | service test |
-| AC18 | BR12 | Given a future version from 2027-04-01 that ended an earlier open-ended version, when the maker cancels it, then the earlier version is open-ended again. | `/system-settings` | service test |
-| AC19 | BR13 | Given `test.max_items` is not sensitive, when a maker submits 6 from tomorrow, then the version is scheduled at once and one change history row exists. | `/system-settings` | service test |
-| AC20 | BR14 | Given `test.rate` is sensitive, when a maker submits a value, then a pending change exists and the reader still returns the old value. | `/system-settings` | service test |
-| AC21 | BR15 | Given a pending change made by account A, when account A approves it, then the reply is 403 and the change stays pending. | `/system-settings` | service test |
-| AC22 | BR16 | Given a pending change made by A, when checker B approves with a wrong password, then the reply is 401 and the change stays pending. | `/system-settings` | service test |
-| AC23 | BR16 | Given a pending change made by A, when checker B approves with the right password, then the version is scheduled and the history row names A and B. | `/system-settings` | service test |
-| AC24 | BR17 | Given a pending change, when two checkers send approve and reject at the same time, then exactly one decision succeeds and the other gets 409. | - | concurrency test |
-| AC25 | BR18 | Given a pending change from 2027-02-01, when a checker approves it on 2027-02-02, then the reply is 409 and the change is expired. | - | service test (fixed clock) |
-| AC26 | BR19 | Given a maker submits without a reason, then the reply is 422. | `/system-settings` | service test |
+| AC14 | BR9 | Given an active location in Asia/Jayapura and the server time 2027-01-31 23:30 Asia/Jakarta, when a maker submits a version from 2027-02-01, then the reply is 422, because 2027-02-01 has begun in Asia/Jayapura. | `/system-settings/parameters/$key/versions/new` | service test (fixed clock) |
+| AC15 | BR9 | Given the same time and only Asia/Jakarta locations, when a maker submits a version from 2027-02-01, then the version is saved. | `/system-settings/parameters/$key/versions/new` | service test (fixed clock) |
+| AC16 | BR10 | Given an open-ended global version from 2027-01-01, when a version from 2027-04-01 is saved at the same scope, then the first version ends on 2027-04-01. | `/system-settings/parameters/$key` | service test |
+| AC17 | BR11 | Given a version that started on 2027-01-01 and today 2027-02-01, when a maker edits or deletes it, then the reply is 409 `CONFLICT`. | `/system-settings/parameters/$key` | service test |
+| AC18 | BR12 | Given a future version from 2027-04-01 that ended an earlier open-ended version, when the maker cancels it, then the earlier version is open-ended again. | `/system-settings/parameters/$key` (dialog "Batalkan versi") | service test |
+| AC19 | BR13 | Given `test.max_items` is not sensitive, when a maker submits 6 from tomorrow, then the version is scheduled at once and one change history row exists. | `/system-settings/parameters/$key/versions/new` | service test |
+| AC20 | BR14 | Given `test.rate` is sensitive, when a maker submits a value, then a pending change exists and the reader still returns the old value. | `/system-settings/parameters/$key/versions/new`, `/system-settings/approvals/$changeId` | service test |
+| AC21 | BR15 | Given a pending change made by account A, when account A approves it, then the reply is 403 and the change stays pending. | `/system-settings/approvals/$changeId` | service test |
+| AC22 | BR16 | Given a pending change made by A, when checker B approves with a wrong password, then the reply is 401 and the change stays pending. | `/system-settings/approvals/$changeId` (dialog "Setujui perubahan?") | service test |
+| AC23 | BR16 | Given a pending change made by A, when checker B approves with the right password, then the version is scheduled and the history row names A and B. | `/system-settings/approvals/$changeId` | service test |
+| AC24 | BR17 | Given a pending change, when two checkers send approve and reject at the same time, then exactly one decision succeeds and the other gets 409. | `/system-settings/approvals/$changeId` | concurrency test |
+| AC25 | BR18 | Given a pending change from 2027-02-01, when a checker approves it on 2027-02-02, then the reply is 409 and the change is expired. | `/system-settings/approvals/$changeId` | service test (fixed clock) |
+| AC26 | BR19 | Given a maker submits without a reason, then the reply is 422. | `/system-settings/parameters/$key/versions/new` | service test |
 | AC27 | BR20 | Given a change history row, when any actor sends `PATCH` or `DELETE` to its path, then the reply is 404 or 405. | - | route test |
-| AC28 | BR21, BR22 | Given workflow version W1 with two steps is effective on the submit date, and W2 with one step becomes effective later, when the change moves on, then it still needs both steps of W1. | - | service test |
+| AC28 | BR21, BR22 | Given workflow version W1 with two steps is effective on the submit date, and W2 with one step becomes effective later, when the change moves on, then it still needs both steps of W1. | `/system-settings/workflows/$key` | service test |
 | AC29 | BR23 | Given a step with a time limit of one day passed, when the escalation job runs, then the escalation target gets one notification. | - | job test |
-| AC30 | BR24 | Given the notification kind allows `{maker_name}`, when a maker saves a template with `{salary}`, then the reply is 422. | `/system-settings` | service test |
-| AC31 | BR25 | Given checkers B and C hold the approver rule of step 1, when A submits a sensitive change, then B and C each get one notification and A gets none. | - | service test |
-| AC32 | BR26 | Given actor A has company X only, when A reads or submits a value for a location of company Y, then the reply is 404. | - | service test |
-| AC33 | BR27 | Given actor A without the all-companies key, when A submits a global value, then the reply is 403. | `/system-settings` | service test |
+| AC30 | BR24 | Given the notification kind allows `{maker_name}`, when a maker saves a template with `{salary}`, then the reply is 422. | `/system-settings/templates/$key` | service test |
+| AC31 | BR25 | Given checkers B and C hold the approver rule of step 1, when A submits a sensitive change, then B and C each get one notification and A gets none. | `/system-settings/approvals` | service test |
+| AC32 | BR26 | Given actor A has company X only, when A reads or submits a value for a location of company Y, then the reply is 404. | `/system-settings/parameters/$key` | service test |
+| AC33 | BR27 | Given actor A without the all-companies key, when A submits a global value, then the reply is 403. | `/system-settings/parameters/$key/versions/new` | service test |
 | AC34 | BR28 | Given actor G holds the all-companies key, when company Z is created after the grant, then G can read the values of Z. | - | service test |
-| AC35 | BR29 | Given a maker creates a location without a time zone, then the reply is 422. | `/system-settings` | service test |
-| AC36 | BR30 | Given employee type code `PKWT` exists, when another item `PKWT` is created in the same list kind, then the reply is 409. | `/system-settings` | service test |
-| AC37 | BR31 | Given a location that a version uses, when an administrator deletes it, then the reply is 409, and deactivate succeeds. | `/system-settings` | service test |
-| AC38 | BR32 | Given account A has company X only, when A calls the companies lookup, then the reply lists X only. | - | route test |
-| AC39 | BR33 | Given 4 accounts have a Jabatan in division D, when a maker previews a value for D, then the preview shows 4 and the versions that it ends. | `/system-settings` | service test |
-| AC40 | BR33 | Given a value for a location scope, when a maker previews it, then the preview says the count needs the Employee record module. | `/system-settings` | UI test |
+| AC35 | BR29 | Given a maker creates a location without a time zone, then the reply is 422. | `/system-settings/master-data/locations` | service test |
+| AC36 | BR30 | Given employee type code `PKWT` exists, when another item `PKWT` is created in the same list kind, then the reply is 409. | `/system-settings/master-data/employee-types` | service test |
+| AC37 | BR31 | Given a location that a version uses, when an administrator deletes it, then the reply is 409, and deactivate succeeds. | `/system-settings/master-data/locations` | service test |
+| AC38 | BR32 | Given account A has company X only, when A calls the companies lookup, then the reply lists X only. | `/settings` (dialog "Akses Perusahaan") | route test |
+| AC39 | BR33 | Given 4 accounts have a Jabatan in division D, when a maker previews a value for D, then the preview shows 4 and the versions that it ends. | `/system-settings/parameters/$key/versions/new` | service test |
+| AC40 | BR33 | Given a value for a location scope, when a maker previews it, then the preview says the count needs the Employee record module. | `/system-settings/parameters/$key/versions/new` | UI test |
 | AC41 | BR34 | Given a cached value, when a new version from tomorrow commits, then a read for tomorrow returns the new value. | - | reader test |
 | AC42 | BR35 | Given a module reads key `test.unknown` that the catalog seed lacks, when the archtest runs, then it fails and names the key. | - | archtest |
 | AC43 | BR36 | Given the catalog seed, when QA reads it, then no entry controls an invariant of BR36. | - | QA white box |
@@ -276,7 +276,7 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
 | C4 | Rules and examples | Clear | BR1–BR36, AC1–AC43 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR8, BR11, BR20, BR31; Q8 |
 | C6 | States and transitions | Clear | Version: scheduled → effective → ended; future: corrected or cancelled. Pending change: pending → approved, rejected, or expired (BR12–BR18) |
-| C7 | UX flow and list mode | Partial | Q18 (infinite). Screens and flow come in `ui.md` (`feature-design`) |
+| C7 | UX flow and list mode | Clear | Q18 (infinite), D3, D4; `ui.md` → Screen flow, Elements, States |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB12; BR9, BR17, BR18 |
 | C9 | Integrations and background work | Clear | No integration API (`docs/product-context.md`); River escalation job (BR23); cache invalidation (BR34) |
 | C10 | Non-functional, privacy, compliance | Partial | Audit (BR19, BR20); cache freshness (BR34). Volume limits come in design |
@@ -325,12 +325,23 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR36.
 - ASSUMPTION: A pending change expires when its start date begins before approval (BR18) → the maker submits it again.
 - ASSUMPTION: This job seeds no business parameter; tests use fixture catalog entries (`test.*`) → the first business parameters come with their modules.
 - ASSUMPTION: A company has a code and a legal name only; tax and social security identifiers come with the payroll rows → the start bundle shows it.
-- ASSUMPTION: C7 screens, main path, and empty and error states → `ui.md` (SA, `feature-design` step 6 part A) defines them with the infinite list mode of Q18.
+- ASSUMPTION: C7 screens, main path, and empty and error states → defined in `ui.md` (2026-12-22) with the infinite list mode of Q18.
+- ASSUMPTION: A correction or a cancel of a future version of a sensitive parameter is also a pending change (BR14 reads "a change to a sensitive parameter") → `ui.md` labels these actions "Ajukan" and "Ajukan Pembatalan"; the start bundle shows it.
+- ASSUMPTION: A workflow belongs to one process that a module registers by seed, like the catalog (BR2). It applies to every company; a workflow per company is not in this job → the start bundle shows it.
+- ASSUMPTION: The location type of BR29 is a reference list kind (`location_type`), so its items are data, not code (Q17, user "no hardcode") → `ui.md` lists "Tipe Lokasi" under Data Master.
+- ASSUMPTION: A checker writes a note when it rejects a change; the note is required. An approval note is optional → the start bundle shows it.
+- ASSUMPTION: D2 names "the account assignment dialog". Struktur Organisasi has no such dialog: an account joins a Jabatan through a picker in the Jabatan side panel (`apps/web/src/features/rbac/role/components/account-assign-picker.tsx`). The company access dialog opens from the account row of that panel → `ui.md` → Company access dialog; the start bundle shows it.
 - ASSUMPTION: C10 volume limits (catalog size, versions per scope, page size of the infinite lists) → design sets them from the list rules of `frontend-ui`.
 
 ## Ready
 
 Ready: 2026-12-22, user — the Definition of Ready holds (`feature-discovery` step 7). The user kept one job for all of issue #11 (Q1).
+
+SA hand-off (2026-12-22, solo mode, one holder for all positions):
+- Self-review SA (`feature-design` step 6 part A): pass. D1–D4 are in the docs. Every screen has a Screen flow entry and an `Elements` table. No permission matrix cell is empty. The Screen design decisions table comes before `Elements`. Every AC with a screen names it. New assumptions are `ASSUMPTION` rows.
+- Open questions for `ARC`: the platform place of the settings reader, the workflow engine, and the notification producer (A08); the rate limit of the approval password check (AB9); the environment variable for the fallback time zone; the seeded first workflow version of the approval process, so a sensitive change can be approved at all.
+- SA executor: claude:opus (this session).
+- GitHub: milestone #10; phase issues SA #67, ARC #68, BE #69, FE #70, QA #71.
 
 ## Open questions
 
