@@ -48,26 +48,30 @@ func Register(mux *http.ServeMux, d deps.Deps) {
 	route("GET "+basePath+"/divisions/tree", h.divisionTree, read)
 	route("GET "+basePath+"/divisions/{id}", h.getDivision, read)
 	divisionManage := middleware.RequirePerm(rbac.SystemDivisionManage)
-	route("POST "+basePath+"/divisions", h.createDivision, divisionManage)
-	route("PATCH "+basePath+"/divisions/{id}", h.updateDivision, divisionManage)
-	route("PATCH "+basePath+"/divisions/{id}/visibility", h.changeDivisionVisibility, divisionManage)
-	route("DELETE "+basePath+"/divisions/{id}/hard", h.hardDeleteDivision, divisionManage)
+	// BR-R4: a write of Division, Position, Role, or Role permissions changes a global value, so it needs
+	// company:access:all after the manage key. The chain stays Authenticate, RequireActive, RequirePerm,
+	// RequirePerm, Validate. Assign and the company access list keep their own key (AC-R7).
+	allCompanies := middleware.RequirePerm(rbac.CompanyAccessAll)
+	route("POST "+basePath+"/divisions", h.createDivision, divisionManage, allCompanies)
+	route("PATCH "+basePath+"/divisions/{id}", h.updateDivision, divisionManage, allCompanies)
+	route("PATCH "+basePath+"/divisions/{id}/visibility", h.changeDivisionVisibility, divisionManage, allCompanies)
+	route("DELETE "+basePath+"/divisions/{id}/hard", h.hardDeleteDivision, divisionManage, allCompanies)
 
 	// Position. The Role form creates a Position inline, so role:manage may create (spec §8).
 	positionManage := middleware.RequirePerm(rbac.SystemPositionManage)
 	route("GET "+basePath+"/positions", h.listPositions, read)
-	route("POST "+basePath+"/positions", h.createPosition, middleware.RequireAnyPerm(rbac.SystemPositionManage, rbac.SystemRoleManage))
-	route("PUT "+basePath+"/positions/order", h.reorderPositions, positionManage, limit)
-	route("PATCH "+basePath+"/positions/{id}", h.updatePosition, positionManage)
-	route("DELETE "+basePath+"/positions/{id}", h.deletePosition, positionManage)
+	route("POST "+basePath+"/positions", h.createPosition, middleware.RequireAnyPerm(rbac.SystemPositionManage, rbac.SystemRoleManage), allCompanies)
+	route("PUT "+basePath+"/positions/order", h.reorderPositions, positionManage, allCompanies, limit)
+	route("PATCH "+basePath+"/positions/{id}", h.updatePosition, positionManage, allCompanies)
+	route("DELETE "+basePath+"/positions/{id}", h.deletePosition, positionManage, allCompanies)
 
 	// Role.
 	roleManage := middleware.RequirePerm(rbac.SystemRoleManage)
 	route("GET "+basePath+"/roles", h.listRoles, read)
 	route("GET "+basePath+"/roles/{id}", h.getRole, read)
-	route("POST "+basePath+"/roles", h.createRole, roleManage)
-	route("PUT "+basePath+"/roles/{id}/permissions", h.updateRolePermissions, roleManage, limit)
-	route("DELETE "+basePath+"/roles/{id}", h.deleteRole, roleManage)
+	route("POST "+basePath+"/roles", h.createRole, roleManage, allCompanies)
+	route("PUT "+basePath+"/roles/{id}/permissions", h.updateRolePermissions, roleManage, allCompanies, limit)
+	route("DELETE "+basePath+"/roles/{id}", h.deleteRole, roleManage, allCompanies)
 
 	route("GET "+basePath+"/permissions", h.listPermissions, read)
 

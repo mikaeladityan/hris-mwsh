@@ -5,7 +5,7 @@ info:
   description: |-
     The one contract source of the HRIS API (BR10, ADR 0032). It copies the behavior of the TypeScript API that it replaces: method, path, status codes, envelope, error codes, and permission check (BR1, H06).
     Every success body is `{ "status": "success", "data": ... }`. Every error body is `ErrorBody`.
-    Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin` (refuses a request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller), `forbid-act-as`, `act-as-capability`, `system-only`.
+    Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys opens the route (`requireAnyPerm`). `x-permission-also` names one more key that the route also needs, checked after `x-permission` (a second `RequirePerm`; ADR 0035). Today it is `company:access:all`. `x-guards` lists extra guards of the route: `origin` (refuses a request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller), `forbid-act-as`, `act-as-capability`, `system-only`.
 servers:
   - url: /
     description: The API origin. Every path in this file starts with `/api`.
@@ -307,6 +307,7 @@ paths:
       summary: Start the cleanup job of old logs
       description: Enqueues a BullMQ job. Only one cleanup runs at a time (409 otherwise).
       x-permission: activity_log:clean
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -354,6 +355,7 @@ paths:
         - activity-log
       summary: Read the state of a cleanup job
       x-permission: activity_log:clean
+      x-permission-also: company:access:all
       parameters:
         - name: jobId
           in: path
@@ -1552,6 +1554,11 @@ paths:
           in: query
           schema:
             $ref: '#/components/schemas/Status'
+        - name: without_company
+          in: query
+          description: When true, only accounts with an empty company list. A caller without the all-companies scope gets an empty page, because it never sees such an account.
+          schema:
+            type: boolean
         - name: page
           in: query
           schema:
@@ -1567,7 +1574,7 @@ paths:
             default: 25
       responses:
         '200':
-          description: A page of users.
+          description: A page of users inside the company access scope of the caller. An account is visible to a caller without the all-companies scope when its company list touches the caller scope.
           content:
             application/json:
               schema:
@@ -2175,6 +2182,7 @@ paths:
         - rbac
       summary: Create a Division
       x-permission: system:division:manage
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -2305,6 +2313,7 @@ paths:
         - rbac
       summary: Update a Division
       x-permission: system:division:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
@@ -2357,6 +2366,7 @@ paths:
       summary: Hide or show a Division
       description: The action is in the query, not in the body.
       x-permission: system:division:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
         - name: action
@@ -2408,6 +2418,7 @@ paths:
       summary: Delete a Division for good
       description: A Division with sub-divisions or Roles answers 409. The System Division answers 409.
       x-permission: system:division:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       responses:
@@ -2504,6 +2515,7 @@ paths:
       x-permission:
         - system:position:manage
         - system:role:manage
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -2552,6 +2564,7 @@ paths:
       summary: Set the rank order of the Positions
       description: The body limit is 64 KiB (413). A stale list answers 409 `POSITION_ORDER_STALE`.
       x-permission: system:position:manage
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -2602,6 +2615,7 @@ paths:
       summary: Update a Position
       description: A system Position answers 403.
       x-permission: system:position:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
@@ -2653,6 +2667,7 @@ paths:
       summary: Delete a Position
       description: A system Position answers 403. A Position used by a Role answers 409.
       x-permission: system:position:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       responses:
@@ -2762,6 +2777,7 @@ paths:
       summary: Create a Role
       description: A system Position answers 403. A duplicate Division and Position pair answers 409.
       x-permission: system:role:manage
+      x-permission-also: company:access:all
       requestBody:
         required: true
         content:
@@ -2854,6 +2870,7 @@ paths:
       summary: Delete a Role
       description: A system Role answers 403. A Role with accounts answers 409.
       x-permission: system:role:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       responses:
@@ -2898,6 +2915,7 @@ paths:
       summary: Replace the permission keys of a Role
       description: The body limit is 64 KiB (413). An unknown key answers 422. A system Role answers 422 (it has full access without keys).
       x-permission: system:role:manage
+      x-permission-also: company:access:all
       parameters:
         - $ref: '#/components/parameters/IdPath'
       requestBody:
@@ -7938,6 +7956,11 @@ components:
           $ref: '#/components/schemas/LogActivity'
         description:
           type: string
+        company_code:
+          type:
+            - string
+            - 'null'
+          description: The code of the company of the action. Null for an untagged row (a login, an old row, a global change) and for a row whose company no longer exists.
         created_at:
           type: string
           format: date-time
@@ -8574,6 +8597,13 @@ components:
             - $ref: '#/components/schemas/Guid'
             - type: 'null'
           description: The employee that owns the account. It is absent or null for other accounts.
+        company_all:
+          type: boolean
+          description: True for an account whose Jabatan holds `company:access:all` or whose Position is a system one. Absent on a response that does not read the company access list.
+        company_count:
+          type: integer
+          minimum: 0
+          description: The companies of the account inside the scope of the caller. A caller with the all-companies scope gets every company. With `company_all` false, 0 means an empty list; a caller without the all-companies scope never receives such an account.
         employee_number:
           type:
             - string
@@ -8647,6 +8677,13 @@ components:
             - 'null'
           maxLength: 100
           description: The API trims it and stores an empty string as null.
+        company_ids:
+          type: array
+          maxItems: 50
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Guid'
+          description: The company access list of the new account. A caller without the all-companies scope must send at least one id (422 on `company_ids` when empty); an id outside its scope answers 404 before 422. A caller with the all-companies scope may omit it or send an empty list.
     ResponseRoleOption:
       type: object
       required:

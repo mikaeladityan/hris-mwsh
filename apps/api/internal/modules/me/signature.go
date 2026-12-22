@@ -35,7 +35,7 @@ var signatureRules = imageRules{
 	tooLarge:   "Ukuran tanda tangan maksimal 2 MB",
 	dimensions: "Dimensi gambar tanda tangan terlalu besar",
 	maxSide:    800,
-	output:     formatPNG,
+	output:     formatWebPLossless,
 }
 
 func (s *service) toSignature(ctx context.Context, id, key string, created store.GetActiveSignatureRow) (contract.ResponseSignature, error) {

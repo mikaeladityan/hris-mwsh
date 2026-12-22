@@ -578,6 +578,54 @@
       "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
       "enforcement": "review",
       "message": "A headline that names the business object, one short description, and an action when the user may act."
+    },
+    {
+      "id": "DS-W06",
+      "title": "Indonesian words",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "UI text uses Indonesian words. Exception: a loanword in the DESIGN.md Glossary (Email, Status, Parameter, Notifikasi, NIK, BPJS). Do: 'Kata Sandi', 'Unggah Foto'. Don't: 'Password', 'Upload Foto', 'Email Address'."
+    },
+    {
+      "id": "DS-W07",
+      "title": "One term per meaning",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "One business meaning has one name in every label, title, toast, and message. Use the DESIGN.md Glossary term and add a new term to it first. Do: 'Akun' (login record), 'Pengguna' (profile of the person who uses an Akun, not the HR record), 'Karyawan' (HR record). Don't: 'User', 'Pegawai', 'Izin' for 'Hak Akses', 'Jabatan' for a Posisi, 'Posisi' for a Jabatan. A term in the Glossary keeps the meaning of docs/product-context.md."
+    },
+    {
+      "id": "DS-W08",
+      "title": "No developer words",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**", "packages/shared/src/**"],
+      "enforcement": "review",
+      "message": "User text shows no ID, UUID, null, payload, field, endpoint, token, request, server, HTTP status code, or API key name. Use the business word. Do: 'Isi nama depan atau nama belakang.' Don't: 'Minimal satu field harus diisi'."
+    },
+    {
+      "id": "DS-W09",
+      "title": "No generic message",
+      "severity": "error",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Each message names the object and the failed action. A fallback for an unknown error names that action and one next step. The UI never shows an API message that is not Indonesian or not reviewed. Do: 'Alamat tidak dapat disimpan. Coba lagi. Jika tetap gagal, hubungi administrator.' Don't: 'Terjadi kesalahan. Silakan coba lagi.', 'Tidak ada data ditemukan.'."
+    },
+    {
+      "id": "DS-W10",
+      "title": "Plain standard Indonesian",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**", "apps/web/src/components/**"],
+      "enforcement": "review",
+      "message": "Standard Indonesian (EYD V, KBBI). One idea per sentence: at most 20 words for an instruction, 25 for a description. Direct form. No 'Silakan', 'Mohon', slang, or English verb. Do: 'Isi email.', 'Ubah Alamat'. Don't: 'Silakan isi email.', 'Update Alamat'. 'Memperbarui data…' stays as refresh wait text."
+    },
+    {
+      "id": "DS-W11",
+      "title": "Same event, same wording",
+      "severity": "warning",
+      "scope": ["apps/web/src/features/**", "apps/web/src/app/**"],
+      "enforcement": "review",
+      "message": "The same event has the same wording on every screen. Covers titles and success toasts; an error message follows DS-W03 and DS-W09 ('Jenis kontrak tidak dapat dihapus karena dipakai kontrak. Pilih Nonaktifkan.'). Title is the action verb plus the object, toast is the object plus the passive verb with no 'berhasil' (Tambah/ditambahkan, Buat/dibuat, Ubah/diubah, Hapus/dihapus, Unggah/diunggah, Ajukan/diajukan, Setujui/disetujui, Tolak/ditolak, Batalkan/dibatalkan). Never 'Update' or 'Perbarui'. Do: 'Hapus Divisi' with 'Divisi dihapus'. Don't: 'Update Profil' with 'Profil berhasil diperbarui'; 'Hapus Permanen' (no object) with 'Divisi dihapus secara permanen'."
     }
   ]
 }

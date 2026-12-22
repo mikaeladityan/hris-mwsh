@@ -63,3 +63,17 @@ UPDATE accounts SET sessions_revoked_at = GREATEST(sessions_revoked_at, clock_ti
 -- The status is checked again in the statement: a parallel status change must not purge an account in another
 -- status (TOCTOU).
 DELETE FROM accounts WHERE id = sqlc.arg(id)::text AND status::text = ANY(sqlc.arg(statuses)::text[]);
+
+-- ── company access list (ADR 0035, plan N3) ───────────────────────────────────
+
+-- name: ListCompanyActiveByIds :many
+-- One row per known id, with its active flag. An id with no row is unknown.
+SELECT id, active FROM companies WHERE id = ANY(sqlc.arg(ids)::text[]);
+
+-- name: InsertAccountCompanies :exec
+-- Adds the ids to the company access list of one account. A link that exists stays once (the primary key
+-- is the pair), so the statement never answers 23505.
+INSERT INTO account_companies (account_id, company_id)
+SELECT sqlc.arg(account_id)::text, c.company_id
+FROM unnest(sqlc.arg(company_ids)::text[]) AS c(company_id)
+ON CONFLICT (account_id, company_id) DO NOTHING;

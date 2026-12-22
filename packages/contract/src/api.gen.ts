@@ -2442,6 +2442,8 @@ export interface components {
             email: string;
             activity: components["schemas"]["LogActivity"];
             description: string;
+            /** @description The code of the company of the action. Null for an untagged row (a login, an old row, a global change) and for a row whose company no longer exists. */
+            company_code?: string | null;
             /** Format: date-time */
             created_at: string;
         };
@@ -2670,6 +2672,10 @@ export interface components {
             };
             /** @description The employee that owns the account. It is absent or null for other accounts. */
             employee_id?: components["schemas"]["Guid"] | null;
+            /** @description True for an account whose Jabatan holds `company:access:all` or whose Position is a system one. Absent on a response that does not read the company access list. */
+            company_all?: boolean;
+            /** @description The companies of the account inside the scope of the caller. A caller with the all-companies scope gets every company. With `company_all` false, 0 means an empty list; a caller without the all-companies scope never receives such an account. */
+            company_count?: number;
             /** @description The employee number of the owning employee. It is absent or null for other accounts. */
             employee_number?: string | null;
             /** Format: date-time */
@@ -2700,6 +2706,8 @@ export interface components {
             first_name: string;
             /** @description The API trims it and stores an empty string as null. */
             last_name?: string | null;
+            /** @description The company access list of the new account. A caller without the all-companies scope must send at least one id (422 on `company_ids` when empty); an id outside its scope answers 404 before 422. A caller with the all-companies scope may omit it or send an empty list. */
+            company_ids?: components["schemas"]["Guid"][];
         };
         ResponseRoleOption: {
             id: components["schemas"]["Guid"];
@@ -5260,6 +5268,8 @@ export interface operations {
                 search?: string;
                 role_id?: components["schemas"]["Guid"];
                 status?: components["schemas"]["Status"];
+                /** @description When true, only accounts with an empty company list. A caller without the all-companies scope gets an empty page, because it never sees such an account. */
+                without_company?: boolean;
                 page?: number;
                 take?: number;
             };
@@ -5269,7 +5279,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A page of users. */
+            /** @description A page of users inside the company access scope of the caller. An account is visible to a caller without the all-companies scope when its company list touches the caller scope. */
             200: {
                 headers: {
                     [name: string]: unknown;

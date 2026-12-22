@@ -21,6 +21,17 @@ func (s Scope) Allows(companyID string) bool {
 	return s.All || slices.Contains(s.IDs, companyID)
 }
 
+// Outside returns the ids that the scope does not allow, in the order given. It is nil when every id is allowed.
+func (s Scope) Outside(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if !s.Allows(id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // CompanyScope returns the company scope of the user (ADR 0035 §2 to §4, BR28, S05).
 //
 // The key `company:access:all` gives the all scope with no query, so a company created later is

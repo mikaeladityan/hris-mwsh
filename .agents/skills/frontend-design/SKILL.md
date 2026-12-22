@@ -47,7 +47,8 @@ Do these in order. State each decision in one line in the module `ui.md` or the 
 6. **Define the states:** the empty cases, loading, error, busy, and the confirmations
    (DS-M01–M07). For an existing screen, grep `docs/DESIGN.md` → Known Deviations for its file;
    plan the listed adoption (L456).
-7. **Write the UI text** with `references/ux-writing.md` (DS-W01–W05).
+7. **Write the UI text** with `references/ux-writing.md` (DS-W01–W11). Use the glossary term of
+   `docs/DESIGN.md` → Glossary (UI terms).
 8. **Map each part to an HRIS block** (`references/component-map.md`). A missing block follows
    DS-N04.
 9. **Record it.** Write the screen in `docs/modules/<module>/ui.md` with a `wireframe` block
@@ -98,7 +99,8 @@ examples. Choose the floorplan with the decision table in `references/floorplans
 - [ ] The message channel fits the situation; confirmations only where data is lost; a lost answer shows the
       uncertain outcome (DS-M01–M03, DS-M07).
 - [ ] Required marks from the wrapper; controls chosen by option count (DS-O01, DS-O02).
-- [ ] UI text uses the standard action labels and message patterns (DS-W01–W05).
+- [ ] UI text uses the standard action labels and message patterns (DS-W01–W05), Indonesian words and
+      glossary terms, no developer word, no generic message (DS-W06–W11).
 - [ ] Every part maps to an HRIS block; no UI5 control and no new UI kit (DS-N04).
 - [ ] No visual target applied in a feature file.
 - [ ] The decisions are recorded in `ui.md` or the plan; a Fast-tier change states them in its
