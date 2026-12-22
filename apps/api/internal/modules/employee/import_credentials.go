@@ -48,7 +48,11 @@ func (s *Service) prepareImportPasswords(ctx context.Context, batchID string) (*
 				return nil, err
 			}
 		}
-		if pw.hashes, err = hashImportPasswords(ctx, pw.plain); err != nil {
+		hash := hashImportPasswords
+		if s.hashPasswords != nil {
+			hash = s.hashPasswords
+		}
+		if pw.hashes, err = hash(ctx, pw.plain); err != nil {
 			return nil, fmt.Errorf("employee import: hash the passwords: %w", err)
 		}
 	}

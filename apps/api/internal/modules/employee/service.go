@@ -42,6 +42,9 @@ type Service struct {
 	// credentialKey is the 32-byte key of the credential file of an import (BR55). It is nil when
 	// IMPORT_CREDENTIAL_KEY is not set. It never reaches a log, a database row, or an error.
 	credentialKey []byte
+	// hashPasswords hashes the initial passwords of an import. It is nil in production (the real pool of
+	// hashImportPasswords); a test sets a function that watches the state of the pool.
+	hashPasswords func(context.Context, []string) ([]string, error)
 }
 
 // newServiceFromDeps builds the Service of the API and of the worker, with the credential key of the configuration.

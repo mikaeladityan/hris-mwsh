@@ -86,6 +86,31 @@ func TestAC110_ThreeAccountsGetThreeDifferentHashesAndEachVerifiesItsOwnValue(t 
 	}
 }
 
+// AC110: the hash phase runs before the transaction begins. A fake hasher looks at the pool when it is called: no
+// connection may be checked out then, because an open transaction holds one.
+func TestAC110_TheHashPhaseRunsBeforeTheTransactionBegins(t *testing.T) {
+	e := newEnv(t)
+	e.seedUploader(rbac.EmployeeImport)
+	b := e.approvedBatch(fixtureRow{}, fixtureRow{})
+	calls, held := 0, -1
+	e.svc.SetPasswordHasherForTest(func(ctx context.Context, plain []string) ([]string, error) {
+		calls++
+		held = int(e.pool.Stat().AcquiredConns())
+		return employee.HashImportPasswordsReal(ctx, plain)
+	})
+
+	if err := e.runPublish(e.publishWorker(), b.id, 1); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+
+	if calls != 1 {
+		t.Fatalf("the hasher ran %d times, want 1", calls)
+	}
+	if held != 0 {
+		t.Fatalf("%d connections were checked out during the hash phase, want 0 (no open transaction)", held)
+	}
+}
+
 // A resign row gets no list entry and an unusable hash; a batch of resign rows alone has no credential file (BR53).
 func TestAC110_AResignRowHasNoEntryAndABatchOfResignRowsHasNoFile(t *testing.T) {
 	e := newEnv(t)
