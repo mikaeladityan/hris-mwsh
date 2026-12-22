@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -74,6 +75,59 @@ func TestN1CounterSeesAStatementPerRowOfALoop(t *testing.T) {
 	}
 	if got := counter.n.Load(); got != 7 {
 		t.Fatalf("counter = %d, want 7", got)
+	}
+}
+
+// expiryStatements submits n pending changes of one maker, moves the clock past their start date, runs the
+// expiry worker on a counted pool, and returns the statements of that run. It also checks that every
+// change expired and the maker got one notification for each.
+func expiryStatements(t *testing.T, n int) int64 {
+	t.Helper()
+	clock := newMovingClock(time.Date(2027, 3, 1, 10, 0, 0, 0, jakarta))
+	e := newEnvAt(t, clock.now)
+	e.defaultWorkflow()
+	maker := e.maker()
+	for i := 1; i <= n; i++ {
+		key := e.sensitive(fmt.Sprintf("test.n1_expiry_%02d", i), "global")
+		e.submitted(maker, key, e.versionBody("global", nil, 5.5, "2027-04-01", "N1"))
+	}
+	before := e.notificationsOf(maker.ID)
+	clock.set(time.Date(2027, 4, 2, 0, 30, 0, 0, jakarta))
+
+	cfg, err := pgxpool.ParseConfig(dbtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter := &statementCounter{}
+	cfg.ConnConfig.Tracer = counter
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	d := e.deps
+	d.Pool = pool
+
+	counter.n.Store(0)
+	if err := settings.NewExpireChangesWorker(d).Work(context.Background(), fakeJob(settings.ExpireChangesArgs{})); err != nil {
+		t.Fatal(err)
+	}
+	statements := counter.n.Load()
+	if got := e.notificationsOf(maker.ID) - before; got != n {
+		t.Fatalf("maker got %d expiry notifications, want %d", got, n)
+	}
+	return statements
+}
+
+func TestN1ExpiryRunsAFixedStatementCountForOneAndFiftyChanges(t *testing.T) { // D09
+	small := expiryStatements(t, 1)
+	big := expiryStatements(t, 50)
+	t.Logf("expiry: %d statements for 1 change, %d for 50", small, big)
+	if small < 1 {
+		t.Fatal("the counter saw no statement: the tracer is not attached")
+	}
+	if small != big {
+		t.Fatalf("expiry ran %d statements for 1 change and %d for 50; want a fixed count", small, big)
 	}
 }
 

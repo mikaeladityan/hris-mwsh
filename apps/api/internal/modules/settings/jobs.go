@@ -217,12 +217,27 @@ func (s *Service) expireBatch(ctx context.Context) (int, error) {
 			return fmt.Errorf("expire begun changes: %w", err)
 		}
 		expired = len(rows)
+		if expired == 0 {
+			return nil
+		}
+		// D09: one template read and one insert for the whole batch, whatever its size.
+		tpl, err := effectiveTemplate(ctx, q, TemplateChangeDecided, today)
+		if err != nil {
+			return err
+		}
+		batch := store.InsertNotificationBatchParams{
+			AccountIds: make([]string, 0, len(rows)), Titles: make([]string, 0, len(rows)),
+			Messages: make([]string, 0, len(rows)), Links: make([]string, 0, len(rows)),
+		}
 		for _, r := range rows {
-			if err := s.notifyTemplate(ctx, tx, q, TemplateChangeDecided, []string{r.MakerID},
-				map[string]string{"checker_name": "Sistem", "subject": r.TargetName, "decision": decisionExpired},
-				changeLink(r.ID), today); err != nil {
-				return err
-			}
+			vars := map[string]string{"checker_name": "Sistem", "subject": r.TargetName, "decision": decisionExpired}
+			batch.AccountIds = append(batch.AccountIds, r.MakerID)
+			batch.Titles = append(batch.Titles, truncateRunes(renderTemplate(tpl.Title, vars), 200))
+			batch.Messages = append(batch.Messages, renderTemplate(tpl.Body, vars))
+			batch.Links = append(batch.Links, changeLink(r.ID))
+		}
+		if err := q.InsertNotificationBatch(ctx, batch); err != nil {
+			return fmt.Errorf("insert expiry notifications: %w", err)
 		}
 		return nil
 	})

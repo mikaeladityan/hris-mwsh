@@ -984,6 +984,15 @@ FROM accounts a
 LEFT JOIN users u ON u.account_id = a.id
 WHERE a.id = @id;
 
+-- name: InsertNotificationBatch :exec
+-- BR25, D09: one statement writes one unread notification for each position of the four arrays. The
+-- arrays have the same length. An empty link is stored as no link. It runs in the caller's transaction.
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text,
+       (sqlc.arg(account_ids)::text[])[i], (sqlc.arg(titles)::text[])[i], (sqlc.arg(messages)::text[])[i],
+       NULLIF((sqlc.arg(links)::text[])[i], '')
+FROM generate_series(1, cardinality(sqlc.arg(account_ids)::text[])) AS i;
+
 -- name: GetEffectiveTemplateVersion :one
 SELECT title, body
 FROM template_versions

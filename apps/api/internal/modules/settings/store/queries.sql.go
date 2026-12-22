@@ -1430,6 +1430,33 @@ func (q *Queries) InsertLocation(ctx context.Context, arg InsertLocationParams) 
 	return id, err
 }
 
+const insertNotificationBatch = `-- name: InsertNotificationBatch :exec
+INSERT INTO notifications (id, slug, account_id, title, message, link)
+SELECT gen_random_uuid()::text, gen_random_uuid()::text,
+       ($1::text[])[i], ($2::text[])[i], ($3::text[])[i],
+       NULLIF(($4::text[])[i], '')
+FROM generate_series(1, cardinality($1::text[])) AS i
+`
+
+type InsertNotificationBatchParams struct {
+	AccountIds []string
+	Titles     []string
+	Messages   []string
+	Links      []string
+}
+
+// BR25, D09: one statement writes one unread notification for each position of the four arrays. The
+// arrays have the same length. An empty link is stored as no link. It runs in the caller's transaction.
+func (q *Queries) InsertNotificationBatch(ctx context.Context, arg InsertNotificationBatchParams) error {
+	_, err := q.db.Exec(ctx, insertNotificationBatch,
+		arg.AccountIds,
+		arg.Titles,
+		arg.Messages,
+		arg.Links,
+	)
+	return err
+}
+
 const insertParameterVersion = `-- name: InsertParameterVersion :one
 INSERT INTO settings_parameter_versions (
     parameter_key, scope_level, company_id, location_id, division_id, position_id, employee_type_id,

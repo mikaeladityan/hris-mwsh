@@ -156,15 +156,24 @@ func (s *Service) notifyTemplate(ctx context.Context, tx pgx.Tx, q *store.Querie
 	if len(accountIDs) == 0 {
 		return nil
 	}
-	tpl, err := q.GetEffectiveTemplateVersion(ctx, store.GetEffectiveTemplateVersionParams{TemplateKey: key, OnDate: dateArg(today)})
-	if isNoRows(err) {
-		return fmt.Errorf("notify: template %q has no effective version", key)
-	}
+	tpl, err := effectiveTemplate(ctx, q, key, today)
 	if err != nil {
-		return fmt.Errorf("notify: get template %q: %w", key, err)
+		return err
 	}
 	title := truncateRunes(renderTemplate(tpl.Title, vars), 200)
 	return notify.Insert(ctx, tx, accountIDs, title, renderTemplate(tpl.Body, vars), link)
+}
+
+// effectiveTemplate loads the notification template text that is in force on the business day.
+func effectiveTemplate(ctx context.Context, q *store.Queries, key string, today time.Time) (store.GetEffectiveTemplateVersionRow, error) {
+	tpl, err := q.GetEffectiveTemplateVersion(ctx, store.GetEffectiveTemplateVersionParams{TemplateKey: key, OnDate: dateArg(today)})
+	if isNoRows(err) {
+		return tpl, fmt.Errorf("notify: template %q has no effective version", key)
+	}
+	if err != nil {
+		return tpl, fmt.Errorf("notify: get template %q: %w", key, err)
+	}
+	return tpl, nil
 }
 
 // notifyHolders tells the holders of a step that a change waits for them (BR25). The maker is left out.
