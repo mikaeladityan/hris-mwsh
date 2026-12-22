@@ -29,7 +29,7 @@ Skill: frontend-security-review
 - Idempotency: n/a: sign-in has no `idempotency_key`; a repeated cache removal has no extra effect
 - Race conditions: not found: checked the in-flight case above and `applyMeAnswerAtom`
 - N+1: not found: checked that the guard sends one `/me` request (test assertion)
-- A01 Access control / API1 / API5 / API7: not found: guards, the `next` check, and the endpoints are unchanged
+- A01 Access control / API1 / API5 / API7: not found: guards, the `next` check, and the endpoints are unchanged. Tenant isolation: n/a (S09)
 - A02 Misconfiguration / API8: not found: CSRF, CSP, and cookie options are unchanged
 - A03 Supply chain: n/a: no dependency change
 - A04 Cryptography: not found: tokens stay in the BFF; the cache holds the account answer only

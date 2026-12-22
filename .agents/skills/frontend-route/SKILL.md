@@ -126,7 +126,7 @@ three modes. Code: `templates/list-route.md`.
 
 | Situation | Mechanism |
 |---|---|
-| Mutation succeeded | The `useForm<X>` / `useAction<X>` hook calls `qc.invalidateQueries({ queryKey: [X_KEY], type: "all" })` in `onSuccess` |
+| Mutation succeeded | The `useForm<X>` / `useAction<X>` hook calls `qc.invalidateQueries({ queryKey: [X_KEY], type: "all" })` in `onSuccess` (sign-in and logout remove `AUTH_ME_KEY` instead, FD05) |
 | Mutation, then navigate | Call `navigate(...)` after `mutateAsync` resolves. The target loader fetches again |
 | Cross-feature data changed | Invalidate the other feature's root key too, or use a shared helper in `src/lib/` (`frontend-api-client/references/client.md` → Cross-feature invalidation) |
 | "Refresh" button | `refetch` from `use<X>`; the hook gates list and detail with `skipToken` (FD10) |

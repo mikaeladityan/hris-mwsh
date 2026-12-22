@@ -47,7 +47,9 @@ Modules: [auth](../modules/auth/README.md)
 | browser | T1 | claude:opus-5.6 | 47b1204 | sign-in in headless Chrome, 3 runs | 0 | no error page; Dashboard after 0.4 to 0.6 s (before: 3 of 3 with the error, 3.5 s) |
 | verify | T1 | claude:opus-5.6 | ba1bee8 | `bun run --cwd apps/web gate` | 0 | 0 convention errors, arch 15 passed, typecheck clean, logic 1251 passed |
 | verify | T1 | claude:opus-5.6 | ba1bee8 | `bun run --cwd apps/web test:ui` | 0 | 755 passed |
-| review | CODE r1 | codex:gpt-6.3-astra high | ba1bee8 | `codex exec -s read-only` | 0 | REVISE, 4 findings, all accepted: `docs/reviews/2026-12-22-login-me-cache-code-branch-r1.md` |
+| review-CODE | r1 | codex:gpt-6.3-astra high | ba1bee8 → 37b7564 | `codex exec -s read-only` | REVISE, ba1bee8, 3 open high/medium | 4 findings, all accepted: `docs/reviews/2026-12-22-login-me-cache-code-branch-r1.md` |
+| verify | T1 | claude:opus-5.6 | 37b7564 | `bun run --cwd apps/web test src/test/auth`; `typecheck`; `verify-greps.ts` | 0 | 149 passed; typecheck clean; no hit |
+| review-CODE | r2 | codex:gpt-6.3-astra high | 37b7564 | `codex exec -s read-only` | REVISE, 37b7564, 1 open high/medium | 3 findings, all accepted: `docs/reviews/2026-12-22-login-me-cache-code-branch-r2.md` |
 
 ## Record
 
@@ -57,7 +59,7 @@ Fix: `removeQueries` instead of `invalidateQueries` for `AUTH_ME_KEY` (47b1204)
 Test: `use.auth.login-cache.test.tsx` — 2 tests failed before, pass after
 Verification: `test src/test/auth` 149 passed; `typecheck` exit 0; browser 3 of 3 clean. The web gate and `test:ui` ran on ba1bee8 (ledger). The full gate on the final commit waits for `branch-finish`.
 Security: none — checked: `docs/reviews/2026-12-22-login-me-cache-fe-security.md`; scan: `security-quality: PASS (10 changed files, 1 security scope(s))`
-Review: r1 REVISE, fixed; r2 PENDING
+Review: r1 REVISE, fixed; r2 REVISE, fixed; r3 PENDING
 Related risks: 4 modules also call `invalidateQueries` with `type: "all"`: `rbac/rbac-keys.ts`, `user/use.user.ts`, `user/act-as-grant/use.act-as-grant.ts`, and `me/notification/` (`use.push.ts`, `use.notification.ts`). A hydrated entry with no observer can fail there in the same way. No symptom was reproduced, so this job does not change them.
 QA report: n/a — Bug tier, not finished with `branch-finish` yet
 Lessons: L589
