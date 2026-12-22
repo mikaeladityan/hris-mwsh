@@ -54,7 +54,7 @@ a row (BR2).
 |---|---|---|---|---|---|---|
 | 17 | GET | `/` | Own announcements: versions PUBLISHED or EXPIRED of the own recipient rows, pending acknowledgement first, then `published_at` descending, then id descending; `cursor`, `take` (own list, infinite scroll; see "Own list query") | none: self-service (S01); own rows (BR20) | 200 | 401, 422 |
 | 18 | GET | `/{id}` | One own announcement with its current version and the own acknowledgement (own page) | same | 200 | 401, 404 |
-| 19 | POST | `/{id}/acknowledgements` | Acknowledge the exact version; body `version_id`, `content_hash` (button Saya Sudah Membaca) | same; `forbid-act-as`; `RateLimit` per account (S15) | 201 first, 200 repeat | 401, 403 `ACT_AS_BLOCKED`, 404, 409 `VERSION_NOT_CURRENT`, 422 |
+| 19 | POST | `/{id}/acknowledgements` | Acknowledge the exact version; body `version_id`, `content_hash` (button Saya Sudah Membaca) | same; `forbid-act-as`; `RateLimit` per account (S15) | 201 first, 200 repeat of the same recipient, version, and hash (also when a newer version exists) | 401, 403 `ACT_AS_BLOCKED`, 404, 409 `VERSION_NOT_CURRENT` (only when this recipient has no row for that version), 422 |
 
 The account is the token account. In act-as the two GET routes return the rows of the target, as the other `me` reads do. The POST route is refused. No route
 takes an employee id or an account id (BR17). An account without an employee, an employee who is not a recipient, a draft or archived announcement, and an unknown id
@@ -113,7 +113,7 @@ and attach the output, before the route is called done (data.md → Required pla
 | 409 | `NO_PUBLISHED_VERSION` | a correction for an announcement that has no published version | planned |
 | 409 | `INVALID_TRANSITION` | a transition outside the table of BR2, or a lost race for the same transition (BR14) | planned |
 | 409 | `IDEMPOTENCY_CONFLICT` | the same key with a different request body (S11, L393) | planned |
-| 409 | `VERSION_NOT_CURRENT` | an acknowledgement of an old version, an expired version, or a wrong hash; the body names the current version (BR15) | planned |
+| 409 | `VERSION_NOT_CURRENT` | an acknowledgement of an old version, an expired version, or a wrong hash, when this recipient has no row for that exact version; the body names the current version (BR15). A recipient that already acknowledged that version gets 200 and the existing row (BR16) | planned |
 | 422 | `VALIDATION_ERROR` | a limit of BR1 or BR26, an unknown or mixed audience field (BR6), `publish_at` not in the future, an unknown key | planned |
 | 422 | `NO_RECIPIENTS` | the audience matches no ACTIVE employee at the publish (BR8) | planned |
 | 422 | `AUDIENCE_TOO_LARGE` | the audience matches more than the safety limit of recipients, or a list of employees is over the cap (BR8, BR27, S22) | planned |

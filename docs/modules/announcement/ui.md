@@ -2,7 +2,8 @@
 
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/announcement/`. Routes:
 `apps/web/src/app/(application)/announcement/` (HR) and `apps/web/src/app/(application)/me/announcements/` (employee).
-All screens use the backoffice shell until the employee shell exists (ADR 0037 §4; README Q5). QA report (black box per AC):
+The HR screens use the backoffice shell. The two employee screens use the employee shell and are mobile-only: one column, no desktop layout
+(user decision 2026-12-23; README Q5 and Clarifications). The `schedule` pipeline owns the shell (see Dependency below). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-announcement.md`. Every item is `planned`.
 
 This file comes first (`feature-design` step 3). `api.md` lists the endpoints that the `Elements` tables name; `data.md` holds the
@@ -27,7 +28,7 @@ Recommendation: the create and edit form is one page, not a wizard and not a pan
 for the text and the audience together, and a wizard hides the audience while HR writes the text (Q4, user decision).
 
 Decisions without a question (accepted by the user, 2026-12-23):
-- The employee entry is the item "Pengumuman" in the account menu (`apps/web/src/components/layout/account-menu-items.tsx`) and the link of every notification. It is not a sidebar group: own-account pages live in the profile menu (DS-L06; `apps/web/src/components/layout/sidebar.config.ts` comment).
+- The employee entry is the item "Pengumuman" in the bottom navigation of the employee shell, and the link of every notification (it opens `/me/announcements/$id` in the shell). It is not in the backoffice account menu or sidebar. This replaces the earlier account-menu decision (user, 2026-12-23).
 - The HR entry is the item "Pengumuman" in the sidebar group "Karyawan", shown for `announcement:read`.
 - Terbitkan is a header action of the detail page. It opens a confirm dialog (data cannot be taken back: a published version never changes, BR3).
 
@@ -40,7 +41,7 @@ Decisions without a question (accepted by the user, 2026-12-23):
 | My announcements `/me/announcements` | infinite, with an opaque cursor | 10 per fetch (`take`, at most 20); no `page` | – | 30 s | 2026-12-23, user (Q3); cursor by design review a2-F1 |
 | Version history in the detail | full, no paging (a few rows) | – | – | 30 s | 2026-12-23, design (an announcement has few versions) |
 
-Reason for the infinite list of the employee: a phone reads a feed by scrolling, and the page is moved into the employee shell later (ADR 0037).
+Reason for the infinite list of the employee: a phone reads a feed by scrolling, and the page lives in the mobile-only employee shell (ADR 0037).
 The order is pending acknowledgement first, then `published_at` descending, then id descending (BR20).
 
 Continuation (design review a2-F1):
@@ -52,7 +53,7 @@ Continuation (design review a2-F1):
 
 ## Screen flow
 
-Entry points: HR — sidebar group "Karyawan" → "Pengumuman". Employee — account menu → "Pengumuman", the notification bell, or Web Push.
+Entry points: HR — sidebar group "Karyawan" → "Pengumuman". Employee — bottom navigation → "Pengumuman", the notification bell, or Web Push.
 
 ```mermaid
 flowchart LR
@@ -71,7 +72,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  menu(["Account menu: Pengumuman, bell, Web Push"]) --> mine["/me/announcements"]
+  menu(["Bottom nav: Pengumuman, bell, Web Push"]) --> mine["/me/announcements"]
   mine -->|"row"| one["/me/announcements/$id"]
   one -->|"Saya Sudah Membaca"| one
 ```
@@ -194,13 +195,14 @@ acknowledge. The second says that employees no longer see it and HR still reads 
 
 ### My announcements `/me/announcements`
 
-Floorplan: list report, infinite scroll.
+Floorplan: list report, infinite scroll, one column, mobile-only. The employee shell gives the top bar and the bottom navigation. Each row is a card, not a table row.
 
 ```wireframe
-Sidebar @sidebar | Pengumuman Saya @primary
-Belum Dikonfirmasi (badge) | Judul | Diterbitkan | Tenggat
-Judul pengumuman | Perlu konfirmasi | 15 Mar 2027 @table
+Top bar | Pengumuman Saya @primary
+Judul pengumuman | Perlu Konfirmasi (badge) @table
+Diterbitkan 15 Mar 2027 | Tenggat 20 Mar 2027 @muted
 (sentinel: memuat saat terlihat) @muted
+Bottom nav | Jadwal | Pengumuman @primary | Akun
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
@@ -211,12 +213,14 @@ The list shows the pending acknowledgements first, then the rest newest first. I
 
 ### My announcement `/me/announcements/$id`
 
-Floorplan: object page, display.
+Floorplan: object page, display, one column, mobile-only. The primary action sits at the bottom of the screen above the bottom navigation.
 
 ```wireframe
-Sidebar @sidebar | Judul pengumuman @primary | Saya Sudah Membaca @primary
+Top bar | Kembali | Judul pengumuman @primary
 Versi 2 | Diterbitkan 1 Mar 2027 | Tenggat 15 Mar 2027
 Isi: (teks polos)
+Saya Sudah Membaca @primary
+Bottom nav | Jadwal | Pengumuman @primary | Akun
 ```
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
@@ -227,6 +231,13 @@ Isi: (teks polos)
 
 The button shows only when the version requires acknowledgement, is PUBLISHED, and the row is pending. In an act-as session the page shows the text and
 no button (BR17).
+
+## Dependency: the employee shell
+
+The `schedule` pipeline owns the employee shell: the route group, the layout (top bar and bottom navigation), the landing rule, and the web app manifest (ADR 0037 amendment).
+The shell holds Jadwal Saya, Pengumuman Saya, Pemberitahuan Privasi, and Profil Saya. The URL `/me/announcements` does not change, because a route group is not part of the URL.
+The frontend track of this module depends on the shell being on staging. The plan states this. The backend and contract tracks do not depend on it.
+There is no service worker and no offline cache now; they come with attendance (#54). The screens must not rely on them.
 
 ## Permission matrix
 

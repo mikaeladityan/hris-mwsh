@@ -77,7 +77,7 @@ A correction does not resolve again and never changes the recipient list: it kee
 
 The current version of an announcement is its latest PUBLISHED version. A SCHEDULED or DRAFT correction is never current. Until the correction publishes, the own list and page show the PUBLISHED version,
 and the acknowledge route accepts that version (AC47). At the publish, `SupersedeCurrent` and the transition DRAFT or SCHEDULED → PUBLISHED run in one transaction, so there is no moment without a current
-version and no moment with two. A late acknowledgement of the old version then answers 409 `VERSION_NOT_CURRENT`, and the body names the new version.
+version and no moment with two. A late acknowledgement of the old version by a recipient with no row for it then answers 409 `VERSION_NOT_CURRENT`, and the body names the new version. A recipient that already acknowledged the old version gets 200 and the existing row.
 
 ### Settings reads in the publish
 
@@ -93,12 +93,13 @@ sequenceDiagram
     E->>W: Saya Sudah Membaca
     W->>A: POST /me/announcements/{id}/acknowledgements (version_id, content_hash)
     A->>A: db.InTx: employee of the token account, own recipient row, lock the latest PUBLISHED version FOR SHARE
-    A->>A: PUBLISHED, requires acknowledgement, hash equals the stored hash
+    A->>A: existing row for this recipient and version_id with the same hash? then 200 with that row
+    A->>A: else: version is the current PUBLISHED one, requires acknowledgement, hash equals the stored hash; if not, 409 VERSION_NOT_CURRENT
     A->>A: insert the acknowledgement (ON CONFLICT returns the existing row), activity log
     A-->>W: 201 first, 200 repeat
 ```
 
-The employee is read from the token account (`employees.account_id`). A missing employee, a missing recipient row, or a draft answers 404 (BR17, AC32). An old version, an expired one, or another hash answers 409 `VERSION_NOT_CURRENT` (BR15). Two parallel requests give one row by `UNIQUE (recipient_id, version_id)`; the loser re-reads and returns the existing row (AC28, L393).
+The employee is read from the token account (`employees.account_id`). A missing employee, a missing recipient row, or a draft answers 404 (BR17, AC32). The service first looks for an existing row of this recipient for the requested `version_id`. If the row exists and its hash equals the request hash, the answer is 200 with that row, even when the version is no longer current (BR16). If no row exists, an old version, an expired one, or another hash answers 409 `VERSION_NOT_CURRENT` (BR15). Two parallel requests give one row by `UNIQUE (recipient_id, version_id)`; the loser re-reads and returns the existing row (AC28, L393).
 
 ## Jobs and cross-module calls
 
@@ -140,4 +141,4 @@ writes the activity line "Penjadwalan dibatalkan: tidak ada penerima", and notif
 | The notify job fails or the push service fails | The publish and the rows stay; River retries the chunk; a push failure follows `notification` BR33 |
 | The expiry job runs twice, or the expire action and the job run together | One effect; the conditional `UPDATE` makes the second a no-op or a 409 |
 | An employee is SUSPENDED after the publish | The recipient row stays; the reminder job skips it; HR sees the state (A4) |
-| A correction publishes while an acknowledgement runs | The acknowledgement holds `FOR SHARE`; the publish waits, then the old version is SUPERSEDED and a late acknowledgement of it answers 409 |
+| A correction publishes while an acknowledgement runs | The acknowledgement holds `FOR SHARE`; the publish waits, then the old version is SUPERSEDED and a late acknowledgement of it answers 409, or 200 with the existing row when this recipient already acknowledged that version |
