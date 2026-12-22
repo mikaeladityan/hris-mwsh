@@ -299,7 +299,7 @@ Only the rules where the design makes a choice.
 | C1 | Problem and outcome | Clear | `Problem and impact`; issue #52 |
 | C2 | Actors, permissions, scope | Clear | `Actors and permissions`; ADR 0035; keys decided in A7 (user, 2026-12-23) |
 | C3 | Scope and non-goals | Clear | `Scope`; Q1–Q5 |
-| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC46 |
+| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC51 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR2, BR13, BR16; retention is A8 |
 | C6 | States and transitions | Clear | BR2; A2 (user, 2026-12-23); `flow.md` → Status lifecycle |
 | C7 | UX flow and list mode | Clear | `ui.md`; list modes decided on 2026-12-23 (Q1–Q3 of design batch 1) |
@@ -308,7 +308,7 @@ Only the rules where the design makes a choice.
 | C10 | Non-functional, privacy, compliance | Partial | The acknowledgement is proof of reading, not legal consent. The text is internal. Limits are [Menebak] (BR26, BR27). Retention is A8 |
 | C11 | Impact on modules and contract | Clear | `Codebase findings` → Affected |
 | C12 | Terminology | Partial | New terms (announcement, version, recipient, acknowledgement) go to `docs/product-context.md` in a plan task |
-| C13 | Completion signal | Clear | AC1–AC46 |
+| C13 | Completion signal | Clear | AC1–AC51 |
 
 ## Clarifications
 
