@@ -307,6 +307,80 @@ ResponseNotificationUnreadCount:
       type: integer
       minimum: 0
 
+PushEndpointHash:
+  type: string
+  description: Lower-case hex SHA-256 of the UTF-8 endpoint string.
+  pattern: "^[0-9a-f]{64}$"
+  minLength: 64
+  maxLength: 64
+
+ResponsePushConfig:
+  type: object
+  description: >-
+    `enabled` is true only when the VAPID keys are set and the Settings list of push types is not empty.
+    Otherwise `enabled` is false and `public_key` is null.
+  required: [enabled, public_key]
+  properties:
+    enabled:
+      type: boolean
+    public_key:
+      type: [string, "null"]
+      description: The VAPID public key, base64url.
+
+RequestPushSubscriptionKeys:
+  type: object
+  additionalProperties: false
+  required: [p256dh, auth]
+  properties:
+    p256dh:
+      type: string
+      description: base64url of the 65-byte uncompressed P-256 point.
+      minLength: 87
+      maxLength: 87
+    auth:
+      type: string
+      description: base64url of 16 bytes.
+      minLength: 22
+      maxLength: 22
+
+RequestPushSubscription:
+  type: object
+  additionalProperties: false
+  required: [endpoint, keys, application_server_key]
+  properties:
+    endpoint:
+      type: string
+      description: An `https` URL. A literal IP host that is not public is refused.
+      minLength: 1
+      maxLength: 2048
+    keys:
+      $ref: "#/RequestPushSubscriptionKeys"
+    application_server_key:
+      type: string
+      description: >-
+        base64url public key that the browser used (`subscription.options.applicationServerKey`).
+        It must equal the configured VAPID public key, else 422 `PUSH_KEY_MISMATCH`.
+      minLength: 1
+      maxLength: 256
+
+ResponsePushSubscription:
+  type: object
+  description: The summary of a subscription. It never carries the endpoint or a key.
+  required: [endpoint_hash, created_at]
+  properties:
+    endpoint_hash:
+      $ref: "#/PushEndpointHash"
+    created_at:
+      type: string
+      format: date-time
+
+ResponsePushSubscriptionDeleted:
+  type: object
+  required: [endpoint_hash]
+  properties:
+    endpoint_hash:
+      $ref: "#/PushEndpointHash"
+
 ResponseSignature:
   type: object
   required: [id, url, created_at]

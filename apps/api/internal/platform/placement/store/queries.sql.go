@@ -110,6 +110,55 @@ func (q *Queries) GetDivision(ctx context.Context, id string) (GetDivisionRow, e
 	return i, err
 }
 
+const getEffectivePlacement = `-- name: GetEffectivePlacement :one
+
+SELECT e.company_id,
+       COALESCE(a.location_id, '')::text AS location_id,
+       COALESCE(a.division_id, '')::text AS division_id,
+       COALESCE(a.position_id, '')::text AS position_id,
+       COALESCE(a.employee_type_id, '')::text AS employee_type_id
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT location_id, division_id, position_id, employee_type_id
+    FROM employee_assignments
+    WHERE employee_id = e.id
+      AND cancelled_at IS NULL
+      AND period @> $1::date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true
+WHERE e.id = $2::text
+`
+
+type GetEffectivePlacementParams struct {
+	BusinessDate pgtype.Date
+	ID           string
+}
+
+type GetEffectivePlacementRow struct {
+	CompanyID      string
+	LocationID     string
+	DivisionID     string
+	PositionID     string
+	EmployeeTypeID string
+}
+
+// ── effective placement (BR4, BR26, T15) ──────────────────────────────────────
+// The company of the employee and the live assignment that applies on the date. The highest priority wins (BR4);
+// the latest start breaks a tie. The assignment columns are empty strings when no row applies on the date.
+func (q *Queries) GetEffectivePlacement(ctx context.Context, arg GetEffectivePlacementParams) (GetEffectivePlacementRow, error) {
+	row := q.db.QueryRow(ctx, getEffectivePlacement, arg.BusinessDate, arg.ID)
+	var i GetEffectivePlacementRow
+	err := row.Scan(
+		&i.CompanyID,
+		&i.LocationID,
+		&i.DivisionID,
+		&i.PositionID,
+		&i.EmployeeTypeID,
+	)
+	return i, err
+}
+
 const getEmployeeAccountID = `-- name: GetEmployeeAccountID :one
 SELECT account_id FROM employees WHERE id = $1::text
 `
@@ -285,15 +334,15 @@ func (q *Queries) InsertAssignment(ctx context.Context, arg InsertAssignmentPara
 const lockCompany = `-- name: LockCompany :exec
 
 
-SELECT pg_advisory_xact_lock(7303001::int, hashtext($1::text))
+SELECT pg_advisory_xact_lock(7305001::int, hashtext($1::text))
 `
 
 // Queries of the shared assignment write code (plan N3, T13). The caller passes the DBTX, so every query runs
 // in the caller's transaction. Lock order (D14, employee/flow.md): company advisory lock (step 2), then the
 // employee row (step 3).
 // ── locks ─────────────────────────────────────────────────────────────────────
-// Lock step 2: one advisory lock per company serialises the manager cycle check (BR6). Namespace 7303001 is new
-// and does not collide with 7301001-7301003 (rbac) or 7302001 (account sessions).
+// Lock step 2: the company lock of the manager cycle check (BR6).
+// Advisory lock namespace 7_305_001: see the lock namespace registry (backend-database).
 func (q *Queries) LockCompany(ctx context.Context, companyID string) error {
 	_, err := q.db.Exec(ctx, lockCompany, companyID)
 	return err

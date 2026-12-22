@@ -5,9 +5,9 @@
 -- ── locks ─────────────────────────────────────────────────────────────────────
 
 -- name: LockCompany :exec
--- Lock step 2: one advisory lock per company serialises the manager cycle check (BR6). Namespace 7303001 is new
--- and does not collide with 7301001-7301003 (rbac) or 7302001 (account sessions).
-SELECT pg_advisory_xact_lock(7303001::int, hashtext(sqlc.arg(company_id)::text));
+-- Lock step 2: the company lock of the manager cycle check (BR6).
+-- Advisory lock namespace 7_305_001: see the lock namespace registry (backend-database).
+SELECT pg_advisory_xact_lock(7305001::int, hashtext(sqlc.arg(company_id)::text));
 
 -- name: GetEmployeeCompany :one
 -- A plain read of the company, to take step 2 before step 3. The company of an employee never changes (no transfer).
@@ -78,6 +78,28 @@ WITH RECURSIVE chain(manager_id, span, depth) AS (
       AND c.depth < 100
 )
 SELECT EXISTS (SELECT 1 FROM chain WHERE manager_id = sqlc.arg(employee_id)::text)::boolean AS cycle;
+
+-- ── effective placement (BR4, BR26, T15) ──────────────────────────────────────
+
+-- name: GetEffectivePlacement :one
+-- The company of the employee and the live assignment that applies on the date. The highest priority wins (BR4);
+-- the latest start breaks a tie. The assignment columns are empty strings when no row applies on the date.
+SELECT e.company_id,
+       COALESCE(a.location_id, '')::text AS location_id,
+       COALESCE(a.division_id, '')::text AS division_id,
+       COALESCE(a.position_id, '')::text AS position_id,
+       COALESCE(a.employee_type_id, '')::text AS employee_type_id
+FROM employees e
+LEFT JOIN LATERAL (
+    SELECT location_id, division_id, position_id, employee_type_id
+    FROM employee_assignments
+    WHERE employee_id = e.id
+      AND cancelled_at IS NULL
+      AND period @> sqlc.arg(business_date)::date
+    ORDER BY priority DESC, lower(period) DESC
+    LIMIT 1
+) a ON true
+WHERE e.id = sqlc.arg(id)::text;
 
 -- ── Jabatan (BR12, T14) ───────────────────────────────────────────────────────
 

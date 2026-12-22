@@ -18,6 +18,7 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/activitylog"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/auth"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/employee"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/master"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/me"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/organization"
@@ -31,8 +32,10 @@ import (
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/health"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx/middleware"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/notify"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/placement"
 	platformrbac "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/rbac"
+	platformsettings "github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/settings"
 )
 
 const (
@@ -96,6 +99,9 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	}
 	d := deps.Deps{
 		Pool: p.Pool, Redis: p.Redis, Config: cfg, Logger: p.Logger, Jobs: p.Jobs, Storage: p.Storage,
+		// One reader for the process: it keeps the cache of the Settings versions (ADR 0036 §4).
+		// Without VAPID keys the pusher is off and a notification write inserts rows only (BR42).
+		Pusher: &notify.Pusher{Jobs: p.Jobs, Reader: platformsettings.NewReader(), Enabled: cfg.PushEnabled()},
 		Tokens: tokens, Validate: validate, Now: time.Now,
 		Guard: middleware.NewGuard(middleware.GuardOptions{
 			DB: p.Pool, Tokens: tokens, ActAs: platformrbac.NewActAsStore(p.Redis),
@@ -111,6 +117,7 @@ func NewHandler(p ProcessDeps) (http.Handler, error) {
 	master.Register(router, d)
 	settings.Register(router, d)
 	organization.Register(router, d, failClosedPolicy{})
+	employee.Register(router, d)
 	activitylog.Register(router, d)
 
 	root := http.NewServeMux()

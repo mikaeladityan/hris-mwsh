@@ -8,6 +8,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 const router = vi.hoisted(() => ({ navigate: vi.fn() }));
 
 vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ history: { push: router.navigate } }) }));
+// The push footer has its own tests (push-device-control.test.tsx).
+vi.mock("@/features/me/notification/components/push-device-control", () => ({
+    PushDeviceControl: () => null,
+    PushShellSync: () => null,
+}));
 vi.mock("@/features/me/notification/notification.service", () => ({
     list: vi.fn(),
     unreadCount: vi.fn(),
