@@ -20,6 +20,7 @@
 | w3a | Records `44179b3`, `5749f80`: `docs/modules/employee` | 1 | REVISE (w3a-F1) |
 | w3b | Records: `docs/modules/organization`, `settings`, modules index, PRD | 1 | REVISE (w3b-F1, w3b-F2) |
 | w3c | Delta `5749f80..bdd052a` (fixes of w3b) | 2 | APPROVED |
+| w4 | Delta `b76034a..9a7b72e`: CI fix of the expected Go module list | 3 | APPROVED |
 
 ## Dispositions
 
