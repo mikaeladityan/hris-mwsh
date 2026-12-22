@@ -204,4 +204,4 @@ QA scope: black box AC-L2–AC-L9 (two companies, two readers, a group reader, a
 ### Clarifications and Ready
 
 Q4 → A: see [`user` → Clarifications](../user/README.md#clarifications) (user, 2026-12-22). ASSUMPTION A5 (one row per company) needs the user to see it at the Ready stop.
-Ready: pending (the user confirms at the Ready stop; see [`user` → Ready](../user/README.md#ready)).
+Ready: 2026-12-22, user (see [`user` → Ready](../user/README.md#ready)).

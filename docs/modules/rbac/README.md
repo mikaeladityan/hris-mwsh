@@ -199,4 +199,4 @@ QA scope: black box AC-R1–AC-R9; white box BR-R1–BR-R6. `feature-plan` copie
 ### Clarifications and Ready
 
 Q3 → A: see [`user` → Clarifications](../user/README.md#clarifications) (user, 2026-12-22).
-Ready: pending (the user confirms at the Ready stop; see [`user` → Ready](../user/README.md#ready)).
+Ready: 2026-12-22, user (see [`user` → Ready](../user/README.md#ready)).

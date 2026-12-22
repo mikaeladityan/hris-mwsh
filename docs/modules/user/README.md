@@ -244,4 +244,4 @@ Round 1 (user answered option 1 of each question, relayed by the coordinator):
 
 ## Ready
 
-Ready: pending (the user confirms at the Ready stop).
+Ready: 2026-12-22, user (answer "ya"; ASSUMPTION A1–A6 accepted, A5 seen).
