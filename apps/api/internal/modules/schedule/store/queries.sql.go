@@ -282,6 +282,22 @@ func (q *Queries) DeleteRosterEntries(ctx context.Context, rosterID string) erro
 	return err
 }
 
+const deleteRosterEntriesOf = `-- name: DeleteRosterEntriesOf :exec
+DELETE FROM schedule_roster_entries
+WHERE roster_id = $1::text AND employee_id = ANY($2::text[])
+`
+
+type DeleteRosterEntriesOfParams struct {
+	RosterID    string
+	EmployeeIds []string
+}
+
+// The scoped save (BR60) replaces the entries of the scoped employees only; every other row stays.
+func (q *Queries) DeleteRosterEntriesOf(ctx context.Context, arg DeleteRosterEntriesOfParams) error {
+	_, err := q.db.Exec(ctx, deleteRosterEntriesOf, arg.RosterID, arg.EmployeeIds)
+	return err
+}
+
 const deleteShift = `-- name: DeleteShift :exec
 DELETE FROM schedule_shifts WHERE id = $1::text
 `
@@ -1193,6 +1209,67 @@ func (q *Queries) ListEmployeeAccounts(ctx context.Context, employeeIds []string
 			return nil, err
 		}
 		items = append(items, account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmployeeVersionRows = `-- name: ListEmployeeVersionRows :many
+SELECT e.employee_id,
+       e.work_date::text AS work_date,
+       e.period_no::text AS period_no,
+       e.shift_id,
+       CASE WHEN e.is_day_off THEN 't' ELSE 'f' END::text AS is_day_off,
+       COALESCE(e.work_mode::text, '')::text AS work_mode,
+       e.wfa_area_id,
+       e.pattern_version_id
+FROM schedule_roster_entries e
+WHERE e.roster_id = $1::text AND e.employee_id = ANY($2::text[])
+ORDER BY e.employee_id, e.work_date, e.period_no
+`
+
+type ListEmployeeVersionRowsParams struct {
+	RosterID    string
+	EmployeeIds []string
+}
+
+type ListEmployeeVersionRowsRow struct {
+	EmployeeID       string
+	WorkDate         string
+	PeriodNo         string
+	ShiftID          pgtype.Text
+	IsDayOff         string
+	WorkMode         string
+	WfaAreaID        pgtype.Text
+	PatternVersionID pgtype.Text
+}
+
+// Every stored value of the entries of the employees in one roster, for the employee version (data.md → Employee
+// version, BR60). The text of a NULL column is NULL; the caller writes the marker.
+func (q *Queries) ListEmployeeVersionRows(ctx context.Context, arg ListEmployeeVersionRowsParams) ([]ListEmployeeVersionRowsRow, error) {
+	rows, err := q.db.Query(ctx, listEmployeeVersionRows, arg.RosterID, arg.EmployeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEmployeeVersionRowsRow{}
+	for rows.Next() {
+		var i ListEmployeeVersionRowsRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.WorkDate,
+			&i.PeriodNo,
+			&i.ShiftID,
+			&i.IsDayOff,
+			&i.WorkMode,
+			&i.WfaAreaID,
+			&i.PatternVersionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

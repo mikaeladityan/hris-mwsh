@@ -452,6 +452,26 @@ ORDER BY x.work_date, x.employee_id;
 -- name: DeleteRosterEntries :exec
 DELETE FROM schedule_roster_entries WHERE roster_id = sqlc.arg(roster_id)::text;
 
+-- name: DeleteRosterEntriesOf :exec
+-- The scoped save (BR60) replaces the entries of the scoped employees only; every other row stays.
+DELETE FROM schedule_roster_entries
+WHERE roster_id = sqlc.arg(roster_id)::text AND employee_id = ANY(sqlc.arg(employee_ids)::text[]);
+
+-- name: ListEmployeeVersionRows :many
+-- Every stored value of the entries of the employees in one roster, for the employee version (data.md → Employee
+-- version, BR60). The text of a NULL column is NULL; the caller writes the marker.
+SELECT e.employee_id,
+       e.work_date::text AS work_date,
+       e.period_no::text AS period_no,
+       e.shift_id,
+       CASE WHEN e.is_day_off THEN 't' ELSE 'f' END::text AS is_day_off,
+       COALESCE(e.work_mode::text, '')::text AS work_mode,
+       e.wfa_area_id,
+       e.pattern_version_id
+FROM schedule_roster_entries e
+WHERE e.roster_id = sqlc.arg(roster_id)::text AND e.employee_id = ANY(sqlc.arg(employee_ids)::text[])
+ORDER BY e.employee_id, e.work_date, e.period_no;
+
 -- ── entry save and findings (BR12, BR14, BR32, BR34) ──────────────────────────
 
 -- name: ListEntryEmployees :many

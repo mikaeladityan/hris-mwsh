@@ -59,10 +59,16 @@ func (s *Service) SaveEntries(ctx context.Context, rosterID string, in contract.
 	if err := s.authorizeLocation(ctx, store.New(s.pool), user, scope, head.CompanyID, head.LocationID); err != nil {
 		return contract.ResponseScheduleEntriesSaved{}, err
 	}
+	scoped, err := s.checkScope(ctx, store.New(s.pool), head, in)
+	if err != nil {
+		return contract.ResponseScheduleEntriesSaved{}, err
+	}
 	req, err := newRequest(user.ID, in.IdempotencyKey, "entries.save:"+rosterID, struct {
 		RowVersion int
 		Entries    []contract.ScheduleEntryInput
-	}{in.RowVersion, in.Entries})
+		Scope      []string
+		Versions   map[string]string
+	}{in.RowVersion, in.Entries, scoped.ids, scoped.sent})
 	if err != nil {
 		return contract.ResponseScheduleEntriesSaved{}, err
 	}
@@ -87,14 +93,24 @@ func (s *Service) SaveEntries(ctx context.Context, rosterID string, in contract.
 		if row.Status != statusDraft {
 			return httpx.Conflict("Hanya roster berstatus DRAFT yang dapat diisi", codeInvalidState, nil)
 		}
-		if int(row.RowVersion) != in.RowVersion {
+		if scoped.on {
+			// BR60: the version of each scoped employee guards the save, not the roster row version.
+			if err := scoped.verify(ctx, q, rosterID); err != nil {
+				return err
+			}
+		} else if int(row.RowVersion) != in.RowVersion {
 			return httpx.Conflict("Roster telah berubah; muat ulang halaman", codeStaleVersion, nil)
 		}
-		args, err := s.checkEntries(ctx, q, tx, row, head.CompanyID, in.Entries)
+		args, err := s.checkEntries(ctx, q, tx, row, head.CompanyID, in.Entries, scoped.ids)
 		if err != nil {
 			return err
 		}
-		if err := q.DeleteRosterEntries(ctx, rosterID); err != nil {
+		if scoped.on {
+			err = q.DeleteRosterEntriesOf(ctx, store.DeleteRosterEntriesOfParams{RosterID: rosterID, EmployeeIds: scoped.ids})
+		} else {
+			err = q.DeleteRosterEntries(ctx, rosterID)
+		}
+		if err != nil {
 			return fmt.Errorf("clear entries: %w", err)
 		}
 		args.RosterID, args.PatternVersionID = rosterID, row.PatternVersionID.String

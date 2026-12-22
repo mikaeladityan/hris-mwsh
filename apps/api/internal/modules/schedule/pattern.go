@@ -43,6 +43,14 @@ type Service struct {
 	attendance plannedwork.AttendancePort
 	// planned reads the pattern day and the arrangement of an employee for the work-mode findings (BR51).
 	planned *plannedwork.Reader
+	// calendar answers the calendar entries of a date for EMPTY_WORK_MODE (BR51). The default answers none (plan N6).
+	calendar plannedwork.Calendar
+}
+
+// WithCalendar replaces the default calendar port. internal/app wires the real reader when the calendar module exists.
+func (s *Service) WithCalendar(c plannedwork.Calendar) *Service {
+	s.calendar = c
+	return s
 }
 
 // defaultBusinessZone is the zone of platform/config when the variable is not set.
@@ -63,7 +71,8 @@ func NewService(pool *pgxpool.Pool, log *slog.Logger, now func() time.Time, zone
 	}
 	sr := platformsettings.NewReader()
 	return &Service{pool: pool, log: log, activity: activity.New(pool, log), now: now, zone: zone,
-		settings: sr, attendance: plannedwork.NoAttendance{}, planned: plannedwork.NewReader(plannedwork.WithSettings(sr))}
+		settings: sr, attendance: plannedwork.NoAttendance{}, planned: plannedwork.NewReader(plannedwork.WithSettings(sr)),
+		calendar: plannedwork.NoCalendar{}}
 }
 
 func (s *Service) scopeOf(ctx context.Context, user auth.User) (rbac.Scope, error) {

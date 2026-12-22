@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -156,10 +157,33 @@ func (s *Service) workModeFindings(ctx context.Context, d store.DBTX, head store
 			}
 		}
 	}
+	// EMPTY_WORK_MODE looks at every board employee, not only the ones that hold a mode entry.
+	var board []store.ListBoardEmployeesRow
+	if rules.enabled[contract.EMPTYWORKMODE] {
+		var err error
+		board, err = store.New(d).ListBoardEmployees(ctx, store.ListBoardEmployeesParams{
+			CompanyID: head.CompanyID, RosterID: head.ID, LocationID: head.LocationID, PeriodStart: head.PeriodStart, PeriodEnd: head.PeriodEnd,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("list board: %w", err)
+		}
+		for _, b := range board {
+			if !slices.Contains(withMode, b.ID) {
+				withMode = append(withMode, b.ID)
+			}
+		}
+	}
 	// One batched read of the pattern days of every employee and date of the roster (D09).
 	infos, err := s.planned.PatternInfoBoard(ctx, d, withMode, head.PeriodStart.Time, head.PeriodEnd.Time)
 	if err != nil {
 		return nil, fmt.Errorf("read pattern days: %w", err)
+	}
+	if rules.enabled[contract.EMPTYWORKMODE] {
+		empty, err := s.emptyWorkMode(ctx, d, head, board, byEmployee, infos)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, empty...)
 	}
 	for _, emp := range order {
 		for _, r := range byEmployee[emp] {
@@ -183,6 +207,47 @@ func (s *Service) workModeFindings(ctx context.Context, d store.DBTX, head store
 			if mismatch && rules.enabled[contract.MODEARRANGEMENTMISMATCH] {
 				out = append(out, finding(emp, contract.MODEARRANGEMENTMISMATCH, contract.WARN, "Tempat kerja berbeda dengan Mode Kerja pegawai", &day, nil))
 			}
+		}
+	}
+	return out, nil
+}
+
+// emptyWorkMode is EMPTY_WORK_MODE (WARN, BR51): an employee mapped SCHEDULED on a date with a planned pattern day, no
+// calendar OFF entry, and no Tempat Kerja in the cell. A day-off cell and a holiday cell give no finding (AC137).
+// The calendar port is read once for each date of the period, not for each employee.
+func (s *Service) emptyWorkMode(ctx context.Context, d store.DBTX, head store.GetRosterRow, board []store.ListBoardEmployeesRow,
+	byEmployee map[string][]store.ListFindingRowsRow, infos map[plannedwork.BoardKey]plannedwork.PatternInfo) ([]contract.ScheduleFinding, error) {
+	off := map[time.Time]bool{}
+	var out []contract.ScheduleFinding
+	for _, b := range board {
+		cells := map[time.Time]struct{ mode, dayOff bool }{}
+		for _, r := range byEmployee[b.ID] {
+			c := cells[r.WorkDate.Time]
+			c.mode, c.dayOff = c.mode || r.WorkMode != "", c.dayOff || r.IsDayOff
+			cells[r.WorkDate.Time] = c
+		}
+		for day := head.PeriodStart.Time; !day.After(head.PeriodEnd.Time); day = day.AddDate(0, 0, 1) {
+			info := infos[plannedwork.BoardKey{EmployeeID: b.ID, Date: day}]
+			if !info.Scheduled || !info.Hours || cells[day].mode || cells[day].dayOff {
+				continue
+			}
+			if _, read := off[day]; !read {
+				days, err := s.calendar.DayEntries(ctx, d, head.CompanyID, head.LocationID, day)
+				if err != nil {
+					return nil, fmt.Errorf("read calendar: %w", err)
+				}
+				off[day] = false
+				for _, c := range days {
+					if c.Effect == plannedwork.CalendarOff {
+						off[day] = true
+					}
+				}
+			}
+			if off[day] {
+				continue
+			}
+			date := day
+			out = append(out, finding(b.ID, contract.EMPTYWORKMODE, contract.WARN, "Tempat kerja belum diisi pada tanggal ini", &date, nil))
 		}
 	}
 	return out, nil

@@ -38,11 +38,16 @@ type periodItem struct {
 // code, mode, area, period), PERIOD_OVERLAP, NO_SHIFT_LIST, EMPLOYEE_COMPANY, 409 for a double assignment, and 422
 // ATTENDANCE_EXISTS.
 func (s *Service) checkEntries(ctx context.Context, q *store.Queries, d store.DBTX, row store.LockRosterRow, companyID string,
-	entries []contract.ScheduleEntryInput) (store.InsertRosterEntriesParams, error) {
+	entries []contract.ScheduleEntryInput, scope []string) (store.InsertRosterEntriesParams, error) {
 	var args store.InsertRosterEntriesParams
 	saved, err := q.ListRosterEntries(ctx, row.ID)
 	if err != nil {
 		return args, fmt.Errorf("list saved entries: %w", err)
+	}
+	if scope != nil {
+		// A scoped save replaces the entries of the scope only (BR60): the other rows are neither changed nor sent to
+		// the attendance port.
+		saved = slices.DeleteFunc(saved, func(e store.ListRosterEntriesRow) bool { return !slices.Contains(scope, e.EmployeeID) })
 	}
 	shiftOf := map[string]store.ListShiftsRow{}
 	if row.PatternVersionID.Valid {
