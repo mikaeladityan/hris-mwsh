@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -336,19 +337,19 @@ func (s *Service) AudienceCount(ctx context.Context, in AudienceCountInput) (cou
 			return 0, false, err
 		}
 	}
-	ids, err := s.resolveRecipients(ctx, s.pool, audience)
+	ids, err := s.resolveRecipients(ctx, s.pool, audience, s.businessDate())
 	return len(ids), false, err
 }
 
 // resolveRecipients resolves the audience to employee ids in one statement (D09). It asks for one row more than
 // `announcement.max_recipients`: a longer result answers 422 AUDIENCE_TOO_LARGE and returns no id.
-func (s *Service) resolveRecipients(ctx context.Context, d placement.DBTX, a Audience) ([]string, error) {
+func (s *Service) resolveRecipients(ctx context.Context, d placement.DBTX, a Audience, businessDate time.Time) ([]string, error) {
 	limit, err := s.settingInt(ctx, d, KeyMaxRecipients)
 	if err != nil {
 		return nil, err
 	}
 	ids, err := placement.ResolveAudience(ctx, d, placement.AudienceInput{
-		Mode: string(a.Mode), BusinessDate: s.businessDate(),
+		Mode: string(a.Mode), BusinessDate: businessDate,
 		CompanyIDs: a.CompanyIDs, EmployeeTypeIDs: a.EmployeeTypeIDs, DivisionIDs: a.DivisionIDs,
 		PositionIDs: a.PositionIDs, LocationIDs: a.LocationIDs, EmployeeIDs: a.EmployeeIDs,
 		Limit: int32(limit) + 1,

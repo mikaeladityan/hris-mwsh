@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/announcement/store"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
@@ -43,6 +44,14 @@ type Service struct {
 	now func() time.Time
 	// zone is the zone of the business date (BUSINESS_TIME_ZONE).
 	zone *time.Location
+	// jobs inserts the notify job in the transaction of a publish (BR21). WithJobs sets it.
+	jobs *river.Client[pgx.Tx]
+}
+
+// WithJobs sets the River client that a publish uses for InsertTx (ADR 0034) and returns the service.
+func (s *Service) WithJobs(client *river.Client[pgx.Tx]) *Service {
+	s.jobs = client
+	return s
 }
 
 const defaultBusinessZone = "Asia/Jakarta"
@@ -72,18 +81,24 @@ func (s *Service) businessDate() time.Time {
 // settingInt reads an integer Settings value. A key with no version answers 422 that names the key: the code holds
 // no default (Settings BR7, AC55).
 func (s *Service) settingInt(ctx context.Context, d dbstore.DBTX, key settings.Key) (int, error) {
+	n, _, err := s.settingIntVersion(ctx, d, key)
+	return n, err
+}
+
+// settingIntVersion is settingInt that also returns the id of the Settings version it read (BR23).
+func (s *Service) settingIntVersion(ctx context.Context, d dbstore.DBTX, key settings.Key) (int, string, error) {
 	got, err := s.reader.Resolve(ctx, d, key, settings.Subject{}, s.businessDate())
 	if errors.Is(err, settings.ErrNoValue) {
-		return 0, unprocessable(codeSettingMissing, fmt.Sprintf("Parameter %s belum diatur di Pengaturan", key))
+		return 0, "", unprocessable(codeSettingMissing, fmt.Sprintf("Parameter %s belum diatur di Pengaturan", key))
 	}
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	var n int
 	if err := json.Unmarshal(got.Value, &n); err != nil {
-		return 0, fmt.Errorf("announcement: read %s: %w", key, err)
+		return 0, "", fmt.Errorf("announcement: read %s: %w", key, err)
 	}
-	return n, nil
+	return n, got.VersionID, nil
 }
 
 func (s *Service) inTx(ctx context.Context, fn func(tx pgx.Tx, q *store.Queries) error) error {

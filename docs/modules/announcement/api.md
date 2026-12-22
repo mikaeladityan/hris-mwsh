@@ -125,6 +125,14 @@ and attach the output, before the route is called done (data.md → Required pla
 The acknowledge route answers `VERSION_NOT_CURRENT` and not 404 for an old version of an announcement that the employee received, so the screen can show the stale notice (AC25).
 A version of a company that the employee never received answers 404 (AC32).
 
+## Handler notes for the service (from T12 and T13)
+
+- The edit route (#5) tells "field not sent" from "field sent as null" for `due_date` and `display_ends_at`. The T17 handler decodes
+  both fields into `NullableTime` (`Set` false = not sent; `Set` true with a nil `Value` = clear).
+- A change of `audience.mode` replaces the whole audience. The service reads the new mode as a fresh audience: it keeps no list of the old mode.
+- A publish, a schedule, and a repeat of one with the same `idempotency_key` return the same version. The key is compared in lower case.
+- A SCHEDULED version cannot be published by hand: #8 answers 409 `INVALID_TRANSITION`. Cancel the schedule first.
+
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
