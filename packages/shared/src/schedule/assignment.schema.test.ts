@@ -4,6 +4,8 @@ import {
   RequestScheduleAssignmentCreateBaseSchema,
   RequestScheduleAssignmentCreateSchema,
   RequestScheduleAssignmentEndSchema,
+  ScheduleAssignmentFormBaseSchema,
+  ScheduleAssignmentFormSchema,
   toRequestScheduleAssignmentCreate,
 } from "./assignment.schema.js";
 
@@ -37,6 +39,16 @@ test("an end date that is not after the start date fails", () => {
 
 test("the unrefined base stays exported and extendable (FF02)", () => {
   expect(Object.keys(RequestScheduleAssignmentCreateBaseSchema.extend({ extra: RequestScheduleAssignmentCreateBaseSchema.shape.target_id }).shape)).toContain("extra");
+});
+
+test("the assignment form schema has no idempotency key and keeps the target and date checks", () => {
+  const form = { pattern_id: id, target_level: "LOCATION" as const, target_id: id, valid_from: "2027-03-11" };
+  expect("idempotency_key" in ScheduleAssignmentFormBaseSchema.shape).toBe(false);
+  expect(ScheduleAssignmentFormSchema.safeParse(form).success).toBe(true);
+  expect(ScheduleAssignmentFormSchema.safeParse({ ...form, target_id: "" }).success).toBe(false);
+  expect(ScheduleAssignmentFormSchema.safeParse({ ...form, valid_until: "2027-03-11" }).success).toBe(false);
+  expect(Object.keys(ScheduleAssignmentFormBaseSchema.extend({ extra: ScheduleAssignmentFormBaseSchema.shape.pattern_id }).shape)).toContain("extra");
+  expect(RequestScheduleAssignmentCreateSchema.safeParse(form).success).toBe(false);
 });
 
 test("end needs a date and cancel needs a reason", () => {

@@ -97,7 +97,7 @@ Shared platform that this feature uses (branch `feature/csv-import-platform`; na
 |---|---|---|
 | CSV reader (limits for bytes and rows, BOM, comma or semicolon, header check, formula-character check, row error list) | Go `apps/api/internal/platform/csvimport` | Preview step: the module passes the header list, the required headers, and the limits it reads from Settings |
 | Template writer (BOM, CRLF, header row and example rows) | Go `platform/csvimport` | `GET /assignments/import/template` |
-| Import run record and River job helper (state, progress, unique by import id, resume offset) | Go `platform/csvimport`, if the platform design makes it generic; else the pattern only and this module writes the job (T-import-be) | Execute and status |
+| Import run record and River job helper (state, progress, unique by import id, resume offset) | Go `platform/csvimport`, if the platform design makes it generic; else the pattern only and this module writes the job (plan task T46) | Execute and status |
 | `TemplateDownloadButton`, `CsvUploadPanel`, `ImportProgress`, `ImportRowErrors` | Web `apps/web/src/components/import/` | The screen of [ui.md](ui.md) |
 | Existing parts: `import-steps.tsx`, `import-run-alerts.tsx`, `csv-rules-alert.tsx`, `import-status-poll.ts` | Web `apps/web/src/components/import/`, `apps/web/src/lib/` | Steps, alerts, polling that stops on a terminal state and on 401, 403, 429 |
 
