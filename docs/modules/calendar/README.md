@@ -234,7 +234,7 @@ Delta 2026-12-23 (user requirement: "CSV import for every module that can use it
 | BR51 | The source CSV (BR31) follows the same pattern and uses the same platform parts as the entry import (reader, template writer, run helper, web parts), with the import type `source`. Its columns (`DATE`, `KIND`, `NAME`) and its 64 KiB cap stay. It has its own column list, mapper, and template, because its effect differs: a snapshot and the reconcile of BR34, not change requests. The header match ignores case, so the locked lower-case names still work. | User 2026-12-23 (Q-IMP8); DRY (`AGENTS.md` → Coding guidelines 3) | platform + service | planned |
 | BR52 | The import routes need `calendar:manage`; `calendar:read` alone answers 403. The execute writes one activity line with the import id and the counts of valid and error rows (S02). Each created request writes the activity line of BR20 in the same transaction as its items, with the calendar name, the item count, and `via = import`. No cell of the file goes into a log. | S01, S02; BR20 | service | planned |
 | BR53 | Each created request notifies the holders of its first step (BR17). The preview and execute routes are rate limited (S15) and the preview has a body limit (S06). A cell that starts with `=`, `@`, a tab, or a carriage return is the row issue `FORMULA_CHARACTER`. A cell that starts with `+` or `-` gets it too, because no calendar column is a number or a phone number. | BR17; S06, S15; platform BR7 | platform reader + middleware | planned |
-| BR54 | Review of the source CSV. The preview of the import type `source` shows the counts of days and years, the issues, and the check of BR30 for each year (at most 100 days a year, every date in a year of the file). The execute is allowed only when the preview has 0 error rows: a snapshot is a whole set, and a snapshot with missing days would make the reconcile (BR34) propose false REMOVE items. This is the one exception to the rule of BR44 (valid rows only) and it is open as Q-IMP9. The execute answers 409 `SYNC_RUNNING` while a worker run is `QUEUED` or `RUNNING` (BR33). | User 2026-12-23 (Q-IMP8); BR30, BR33, BR34; Q-IMP2 | service | planned |
+| BR54 | Review of the source CSV. The preview of the import type `source` shows the counts of days and years, the issues, and the check of BR30 for each year (at most 100 days a year, every date in a year of the file). The execute is allowed only when the preview has 0 error rows, and the screen disables "Jalankan Impor" while `error_rows` is above 0. Reason: the source CSV is a full snapshot of the covered years. The reconcile (BR34) compares the live entries with the whole snapshot. A run of the valid rows only would store a snapshot with missing days, and the reconcile would propose false REMOVE items for the entries of those days. The approvers would have to find each false REMOVE by hand. HR fixes the file and uploads it again. This is the one exception to the rule of BR44 (valid rows only), which fits the entry import because each row there is an independent ADD item. The execute answers 409 `SYNC_RUNNING` while a worker run is `QUEUED` or `RUNNING` (BR33). | ARC decision 2026-12-23 (Q-IMP9 = 1, closed; the user may change it); user 2026-12-23 (Q-IMP8); BR30, BR33, BR34; Q-IMP2 | service | planned |
 
 ## Acceptance criteria
 
@@ -404,7 +404,7 @@ Required: the module touches scoped data and approvals (AB4 mandatory).
 | C11 | Impact on modules and contract | Clear | `Codebase findings` → Affected; new OpenAPI paths and keys come in design |
 | C12 | Terminology | Partial | New terms (Kalender, Entri hari, Perubahan kalender, Penunjukan kalender) go to `docs/product-context.md` in a plan task |
 | C13 | Completion signal | Clear | AC1–AC86 |
-| C14 | CSV import of entries (delta 2026-12-23) | Partial | BR40–BR54, AC69–AC90. One open question: Q-IMP9 (the default is the design) |
+| C14 | CSV import of entries (delta 2026-12-23) | Partial | BR40–BR54, AC69–AC90. Q-IMP1 to Q-IMP9 are closed; none is open |
 
 ## Clarifications
 
@@ -450,7 +450,7 @@ Round 1 (agent, first draft): superseded by round 2 below where they differ. Rou
 - Decision (agent, `ARC`): no new permission key and no calendar table. `calendar:manage` already means "submit a request". The platform table `import_runs` holds the run (migration 00029 of the platform). The idempotency table `calendar_requests` and the activity log carry each request (BR48, BR52).
 - Decision (user, Q-IMP8, third round): the source CSV moves to the same pattern as the entry import: template, preview, review, execute in a job, status, with the import type `source`. The two imports share the platform reader, the run helper, the template writer, and the web parts. They do not share a column list or a mapper (BR51).
 - Decision (agent, `ARC`): the reason of the requests is a text field of the preview upload. It is stored in the run payload with the valid rows (the job args hold the import id and the actor only, J04).
-- Open: Q-IMP9 (Open questions).
+- Q-IMP9 (agent, `ARC`; the user may change it): a source CSV with error rows is never run. The execute stays blocked until the review shows 0 error rows (BR54). The file is a full snapshot, so a run of the valid rows only would store missing days and the reconcile would propose false REMOVE items. This is the one exception to Q-IMP2.
 
 #### Platform dependency
 
@@ -489,7 +489,7 @@ SA hand-off (2026-12-22, solo mode):
 - Open items for `ARC`: the place and shape of the shared approval-step package (one design for `calendar` and `privacy-notice`); the permission key names and levels (Decision A5); the exclusion that enforces BR10 for employee-type targets.
 - SA executor: claude:sonnet (this session).
 
-Ready delta (2026-12-23, CSV import): the user decided that every module with a possible CSV import gets it (`/tmp/next/import-common.md`). BR40–BR54 and AC69–AC90 are new; BR1–BR39 and AC1–AC68 are unchanged. Second round of the same day: the user decided the review step, the job, the valid-rows-only execute, the platform store, and the paged review table (`/tmp/next/import-common.md` → Decisions 2026-12-23). BR40–BR53 and AC69–AC86 were rewritten to match. Third round: the user moved the source CSV to the same pattern (Q-IMP8); BR31, BR37, BR51, and AC49, AC64, AC67, AC84 changed and BR54 and AC87–AC90 are new. One question stays open: Q-IMP9. The Ready of this delta is asked in the start bundle of the plan delta.
+Ready delta (2026-12-23, CSV import): the user decided that every module with a possible CSV import gets it (`/tmp/next/import-common.md`). BR40–BR54 and AC69–AC90 are new; BR1–BR39 and AC1–AC68 are unchanged. Second round of the same day: the user decided the review step, the job, the valid-rows-only execute, the platform store, and the paged review table (`/tmp/next/import-common.md` → Decisions 2026-12-23). BR40–BR53 and AC69–AC86 were rewritten to match. Third round: the user moved the source CSV to the same pattern (Q-IMP8); BR31, BR37, BR51, and AC49, AC64, AC67, AC84 changed and BR54 and AC87–AC90 are new. Q-IMP9 is closed by ARC (BR54: the source CSV is a full snapshot, so no run with error rows). No question stays open. The Ready of this delta is asked in the start bundle of the plan delta.
 
 Ready delta (2026-12-22): the user added the requirement "Indonesian holiday API with overrides" after the Ready stop, and answered design round 2. BR23–BR33 and AC34–AC53 are new (BR34–BR39 and AC54–AC66 were added by design review 1); BR1–BR22 and AC1–AC33 are unchanged. The orchestrator asks the user for the Ready of the delta in the start bundle.
 
@@ -497,8 +497,4 @@ Ready delta (2026-12-22): the user added the requirement "Indonesian holiday API
 
 - Place and shape of the shared approval-step package — owner: ARC (feature-design), blocks: plan.
 
-CSV import of entries (delta 2026-12-23). The questions Q-IMP1 to Q-IMP8 are closed (see Clarifications → Design session 2026-12-23, second and third round). One question stays open: Q-IMP9. The docs and the plan use the default until the user answers.
-
-| ID | Question | Options (first is the default) | Effect of another answer |
-|---|---|---|---|
-| Q-IMP9 | A source CSV with error rows (BR54) | 1 = block the execute until the preview has 0 error rows (default). 2 = run the valid rows only, as the entry import does | Option 2 stores a snapshot with missing days. The reconcile then proposes false REMOVE items, and the approvers must catch them. A snapshot is a whole set, so the default is an exception to the decision of Q-IMP2 |
+CSV import of entries (delta 2026-12-23). The questions Q-IMP1 to Q-IMP9 are closed (see Clarifications → Design session 2026-12-23). No question of this delta is open.
