@@ -10,7 +10,9 @@ info:
 
     Extensions: `x-permission` names the permission key of the operation (S01). It is `-` for a public
     route and for a self-service route that has no `requirePerm`. It is a list when any one of the keys
-    opens the route (`requireAnyPerm`). `x-guards` lists extra guards of the route: `origin` (refuses a
+    opens the route (`requireAnyPerm`). `x-permission-also` names one more key that the route also needs,
+    checked after `x-permission` (a second `RequirePerm`; ADR 0035). Today it is `company:access:all`.
+    `x-guards` lists extra guards of the route: `origin` (refuses a
     request whose `Origin` header is present and not allowed; the BFF credential authenticates the caller),
     `forbid-act-as`, `act-as-capability`, `system-only`.
 servers:
@@ -242,10 +244,18 @@ paths:
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1end"
   "/api/app/schedule/assignments/{id}/cancel":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1assignments~1{id}~1cancel"
+  "/api/app/schedule/lookups/start-date":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1start-date"
   "/api/app/schedule/lookups/employees":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1lookups~1employees"
   "/api/app/schedule/rosters":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters"
+  "/api/app/schedule/rosters/board":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1board"
+  "/api/app/schedule/cycles":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles"
+  "/api/app/schedule/cycles/{id}":
+    $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1cycles~1{id}"
   "/api/app/schedule/rosters/bulk-fill":
     $ref: "./paths/schedule.yaml#/~1api~1app~1schedule~1rosters~1bulk-fill"
   "/api/app/schedule/rosters/{id}":

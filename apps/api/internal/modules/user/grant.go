@@ -14,6 +14,7 @@ import (
 
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/contract"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/modules/user/store"
+	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/activity"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/db"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/httpx"
 	"github.com/mikaeladityan/hris-mwsh/apps/api/internal/platform/jsontime"
@@ -130,7 +131,7 @@ func getGrant(ctx context.Context, pool *pgxpool.Pool, accountID string, actor g
 
 // setGrant replaces the Division set of the grantee in one transaction after a row lock on the account (D13).
 // BR1 (system caller) is the guard of the route; the service refuses a system grantee (409).
-func setGrant(ctx context.Context, pool *pgxpool.Pool, accountID string, divisionIDs []string, actor grantActor) (grantChange, error) {
+func setGrant(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, accountID string, divisionIDs []string, actor grantActor) (grantChange, error) {
 	var out grantChange
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
@@ -183,13 +184,22 @@ func setGrant(ctx context.Context, pool *pgxpool.Pool, accountID string, divisio
 			return fmt.Errorf("user: read grant: %w", err)
 		}
 		out = grantChange{grant: toGrantDTO(accountID, after), targetEmail: grantee.Email, before: divisionNames(before)}
-		return nil
+		// S14: the Division set before and after, in the activity log, in this transaction (BR-L1). A failed row
+		// rolls the grant back.
+		const heading = "Act-as grant diatur:"
+		// The names keep the order of the response (sorted by name), as the log did before.
+		afterNames := make([]string, len(out.grant.Divisions))
+		for i, division := range out.grant.Divisions {
+			afterNames[i] = division.Name
+		}
+		lines := append(grantLogLines(heading, grantee.Email, "sebelum", out.before), grantLogLines(heading, grantee.Email, "sesudah", afterNames)...)
+		return logAccountLinesTx(ctx, tx, w, accountID, lines)
 	})
 	return out, err
 }
 
 // revokeGrant deletes every grant row of the account. 404 when it holds none, also on a repeat.
-func revokeGrant(ctx context.Context, pool *pgxpool.Pool, accountID string, actor grantActor) (grantChange, error) {
+func revokeGrant(ctx context.Context, pool *pgxpool.Pool, w *activity.Writer, accountID string, actor grantActor) (grantChange, error) {
 	var out grantChange
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		queries := store.New(tx)
@@ -211,7 +221,7 @@ func revokeGrant(ctx context.Context, pool *pgxpool.Pool, accountID string, acto
 			return fmt.Errorf("user: delete grant: %w", err)
 		}
 		out = grantChange{targetEmail: grantee.Email, before: divisionNames(before)}
-		return nil
+		return logAccountLinesTx(ctx, tx, w, accountID, grantLogLines("Act-as grant dicabut:", grantee.Email, "sebelum", out.before))
 	})
 	return out, err
 }

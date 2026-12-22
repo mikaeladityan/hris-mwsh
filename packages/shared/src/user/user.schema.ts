@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zQueryNumber, withListWindow, zListTake } from "../lib/boundary.js";
+import { zQueryNumber, zQueryBool, withListWindow, zListTake } from "../lib/boundary.js";
 import type { ContractQuery, ContractSchema } from "../lib/contract.ts";
 import { STATUS } from "../enums.js";
 
@@ -40,6 +40,13 @@ export const RequestUserSchema = z.object({
   status: z.enum(STATUS, {
     message: "Status tidak valid",
   }),
+  // Company access list of a new account (`POST /users` only). Required by the API for a caller without the
+  // all-companies scope; the create panel enforces it from the lookup.
+  company_ids: z
+    .array(z.string({ message: "Perusahaan tidak valid" }).guid("ID perusahaan tidak valid"))
+    .max(50, "Maksimal 50 perusahaan")
+    .refine((ids) => new Set(ids).size === ids.length, "Perusahaan tidak boleh duplikat")
+    .optional(),
 });
 export type RequestUserFormValues = z.input<typeof RequestUserSchema>;
 type RequestUserOutput = z.output<typeof RequestUserSchema>;
@@ -52,6 +59,7 @@ export const toRequestUserCreate = (values: Omit<RequestUserOutput, "status">) =
     role_id: values.role_id,
     first_name: values.first_name,
     last_name: values.last_name,
+    ...(values.company_ids !== undefined ? { company_ids: values.company_ids } : {}),
   }) satisfies ContractSchema<"RequestUserCreate">;
 
 /** `PATCH /users/:id/profile`. */
@@ -76,6 +84,7 @@ export const QueryUserSchema = withListWindow(z.object({
   status: z
     .enum(STATUS, { message: "Status tidak valid" })
     .optional(),
+  without_company: zQueryBool.optional(),
   page: zQueryNumber
     .pipe(z.number().int().min(1))
     .default(1)
@@ -90,6 +99,7 @@ export const toUserQuery = (filters: QueryUserDTO) =>
     search: filters.search,
     role_id: filters.role_id,
     status: filters.status,
+    without_company: filters.without_company,
     page: filters.page,
     take: filters.take,
   }) satisfies ContractQuery<"/api/app/users", "get">;

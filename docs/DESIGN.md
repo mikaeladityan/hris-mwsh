@@ -724,6 +724,96 @@ screen that differs is a Known Deviation.
   "Kembali". MUST NOT use "Ya", "Tidak", "OK", or "Apakah Anda yakin".
 - **DS-W05** An empty state MUST have a headline that names the business
   object, one short description, and an action when the user may act.
+- **DS-W06** UI text MUST use Indonesian words. Exception: a loanword in the
+  Glossary below (Email, Status, Parameter, Notifikasi, NIK, BPJS). Do: "Kata
+  Sandi", "Unggah Foto", label "Email". Don't: "Password", "Upload Foto",
+  "Email Address".
+- **DS-W07** One business meaning MUST have one name in every label, title,
+  toast, and message. Use the Glossary term. Add a new term to the Glossary
+  before you use it. Do: "Akun" for the login record, "Pengguna" for the
+  profile of the person who uses an Akun ("Profil Pengguna"), "Karyawan" for
+  the person employed ("Data Karyawan"). Don't: "User" or "Pegawai" beside
+  "Akun", "Pengguna", and "Karyawan". Pengguna is not Karyawan: one is the
+  login profile, the other is the HR record.
+- **DS-W08** User text MUST NOT show a developer word: ID, UUID, null,
+  payload, field, endpoint, token, request, server, an HTTP status code, or an
+  API key name. Use the business word. Do: "Isi nama depan atau nama belakang."
+  Don't: "Minimal satu field harus diisi", "Data contoh — endpoint backend belum
+  tersedia".
+- **DS-W09** A message MUST NOT be generic. Each case names the object and the
+  action that failed. A fallback for an unknown error names that action and one
+  next step. The UI MUST NOT show an API message that is not Indonesian or not
+  reviewed. Do: "Alamat tidak dapat disimpan. Coba lagi. Jika tetap gagal,
+  hubungi administrator." Don't: "Terjadi kesalahan. Silakan coba lagi.", a raw
+  `as_of must be a date YYYY-MM-DD`, "Tidak ada data ditemukan."
+- **DS-W10** Write plain standard Indonesian (EYD V, KBBI). One idea per
+  sentence: at most 20 words for an instruction and 25 for a description. Use
+  the direct form. MUST NOT use "Silakan", "Mohon", slang, or an English verb.
+  Do: "Isi email.", "Ubah Alamat". Don't: "Silakan isi email.", "Update Alamat".
+  **HRIS:** "Memperbarui data…" stays as wait text for a refresh; it is not an
+  edit label.
+- **DS-W11** The same event MUST have the same wording on every screen. This
+  rule covers titles and success toasts. An error message follows DS-W03 and
+  DS-W09: "<Objek> tidak dapat <kata kerja>. <Langkah berikutnya>", for example
+  "Jenis kontrak tidak dapat dihapus karena dipakai kontrak. Pilih
+  Nonaktifkan." (Source: `docs/modules/organization/README.md` AC23: a contract
+  type used by a contract returns 409 on delete, and deactivate succeeds.) The
+  title is the action verb plus the object ("Ubah Divisi"). The toast is the
+  object plus the verb in the passive form, with no "berhasil" ("Divisi
+  diubah"). Pairs: Tambah → "ditambahkan", Buat → "dibuat", Ubah → "diubah",
+  Hapus → "dihapus", Unggah → "diunggah", Ajukan → "diajukan", Setujui →
+  "disetujui", Tolak → "ditolak", Batalkan → "dibatalkan". The edit verb is
+  "Ubah", never "Update" or "Perbarui". Test: take the title, swap its verb
+  for the passive form, and you get the toast. Do: title "Hapus Divisi",
+  toast "Divisi dihapus". Don't: title "Update Profil" with toast "Profil
+  berhasil diperbarui"; title "Hapus Permanen" (no object) with toast "Divisi
+  dihapus secara permanen" (a second wording for the same event).
+
+#### Glossary (UI terms)
+
+One term per meaning. Where `docs/product-context.md` → Domain Vocabulary
+defines a meaning, this table repeats it and never changes it. A row for a
+term that vocabulary does not define yet (Hak Akses, Kata Sandi, Nonaktif,
+Unggah, Ubah, Log Aktivitas, Pengaturan, Persetujuan, Kontrak, Cuti, Absensi,
+Notifikasi) records the UI label in use; move it to the vocabulary when its
+module is designed. A term in "Do not write" violates DS-W07. Add a row when a
+module adds a term.
+
+Casing: the table shows the label form (title case, DS-W02). Inside a message
+sentence the same term uses sentence case: label "Kata Sandi", message "Kata
+sandi saat ini salah."
+
+| Meaning | UI term | Do not write |
+| --- | --- | --- |
+| Account (login record) | Akun | User, Account |
+| User (profile of the person who uses an Akun: name, photo, phone, address, signature; not the HR record) | Pengguna | User |
+| Employee | Karyawan | Pegawai, Staf |
+| Division (unit in the division tree) | Divisi | Departemen |
+| Position (level with a `rank`, can span divisions) | Posisi | Jabatan for a Posisi |
+| Role (unique Divisi + Posisi pair that holds permission keys) | Jabatan | Role, Posisi for a Jabatan |
+| Company (legal entity, one level of the organization structure; not a tenant) | Perusahaan | Company, Tenant |
+| Location (work place of one company) | Lokasi | Location, Cabang |
+| Employee type | Tipe Karyawan | Jenis Karyawan |
+| Permission key (the access a Jabatan holds) | Hak Akses | Permission, Izin |
+| Password | Kata Sandi | Password, Sandi |
+| Inactive (active flag off) | Nonaktif | Disabled, Mati |
+| Employee status SUSPENDED | Ditangguhkan (employee only) | Nonaktif for an employee |
+| Upload | Unggah | Upload |
+| Change saved data | Ubah (button); "<Objek> diubah" (toast) | Update, Edit, Perbarui |
+| Activity log | Log Aktivitas | Activity Log, Riwayat Aktivitas |
+| Settings | Pengaturan | Settings |
+| Approval | Persetujuan | Approval |
+| Contract / Leave / Attendance | Kontrak / Cuti / Absensi | Contract, Leave |
+| Notification | Notifikasi | Notification |
+| Weekly plan of a location (grid: employees × days; shifts or WFO/WFA) | Jadwal Mingguan | Roster, Jadwal Toko, Papan |
+| Named block of work hours (loanword) | Shift | Giliran, Sif |
+| Named weekly work hours that many people share | Pola Kerja | Pola, Template |
+| Link from a Pola Kerja to a target for a period | Penetapan Pola | Assignment |
+| Unsaved plan, not yet submitted | Konsep | Draft |
+| Repeating N-week template that fills Jadwal Mingguan | Siklus | Rotasi, Template Siklus |
+| Planned work place of one day: office or anywhere (abbreviations, like NIK) | Tempat Kerja: WFO, WFA | Lokasi Kerja, Work From Home |
+| Allowed area of a WFA day (list in Data Master) | Area WFA | Zona WFA |
+| Work arrangement of a person (Data Master list; not the day value) | Mode Kerja | Tempat Kerja for a Mode Kerja |
 
 ## Do's and Don'ts
 
@@ -881,7 +971,7 @@ Untuk setiap perubahan UI di `apps/web`:
 - [ ] Tabel ber-border penuh; layout full-width dan mobile-first.
 - [ ] Loading, empty, error, dan disabled state ditangani.
 - [ ] Screen patterns followed: floorplan, at most one primary action, message
-  channel, wording (DS-F, DS-G, DS-O, DS-B, DS-M, DS-W; skill
+  channel, wording and glossary terms (DS-F, DS-G, DS-O, DS-B, DS-M, DS-W; skill
   `frontend-design`).
 - [ ] Komponen ≤ 400 baris (F003, advisory; pakai `frontend-ui` → Splitting a large component).
 - [ ] Print base stays neutral grayscale.
@@ -903,11 +993,17 @@ jangan menambah yang baru.
 | DS-C06 `white/black` | `login-form.tsx`, `sidebar.tsx`, `sidebar-nav.tsx`, `signature-card.tsx` |
 | DS-A01 kontras input | `--input` light `#B8CCD9` di card = 1.66:1 (< 3:1) |
 | DS-F, DS-G, DS-O, DS-B, DS-M (screen patterns, added 2026-11-11) | Screens built before these rules were not audited. Check a screen against them when a change touches it |
-| DS-W03 "berhasil" in success toasts | About 70 strings under `features/**` |
-| DS-W04 confirm label "Ya, <aksi>" | About 29 `confirmLabel` values under `features/**` |
+| DS-W03 "berhasil" in success toasts (recount 2026-12-23) | 7 strings: `features/rbac/division/use.division.ts:43`, `:51`; `features/rbac/position/use.position.ts:45`; `features/user/use.user.ts:51`, `:64`, `:87`, `:97`. The "Berhasil memperbarui ..." toasts in `features/me/use.me.ts:28`, `:44`, `features/me/address/use.address.ts:35`, and `features/me/signature/use.signature.ts:22` use a capital "Berhasil" and fall under the same rule |
+| DS-W04 confirm label "Ya, <aksi>" (recount 2026-12-23) | No hit: every `confirmLabel` is a verb ("Hapus", "Buang"). "Ya" and "Tidak" remain only as boolean values in a table cell or fact (`features/settings/parameter/parameter-value.ts:167`) |
+| DS-W06 English words (added 2026-12-23) | `features/auth/components/login-form.tsx:69` ("Email Address"), `:79`; `features/settings/approval/components/approve-dialog.tsx:24`, `:117`; `features/me/components/index.tsx:278`, `:285`; `features/me/signature/components/signature-card.tsx:99` ("Upload"); `features/me/use.me.ts:44`; `features/me/signature/use.signature.ts:22` |
+| DS-W07 "User" and mixed terms (added 2026-12-23) | `features/user/use.user.ts:51`, `:112`; `features/user/components/index.tsx:49`, `:92`; `features/dashboard/components/dashboard-page.tsx:49`, `:57`, `:65`; `components/layout/sidebar.config.ts:72` ("Manajemen User"); "Password" vs "Kata Sandi" across `features/auth`, `features/me`, `features/settings/approval`; "izin" for "Hak Akses": `features/rbac/role/components/permission-scope-panel.tsx:35`, `features/rbac/role/components/permissions-dialog.tsx:77`; English "act-as": `features/me/act-as/components/act-as-target-table.tsx:94` |
+| DS-W08 developer words (added 2026-12-23) | `features/user/components/dialogs/edit-profile.tsx:26` ("field"); `components/dashboard/kpi-card.tsx:57` ("endpoint backend"); `packages/shared/src/settings/change.schema.ts:8` |
+| DS-W09 generic or unreviewed message (added 2026-12-23) | `lib/utils/error.ts:45`, `:55`; `features/me/components/index.tsx:312`; `features/me/address/components/index.tsx:305`; `components/route-error.tsx:11`, `:19`; `components/providers/error.tsx:31`; `components/table-load-error.tsx:10`; `components/ui/form/createable.combobox.tsx:203`; the raw API message in `components/providers/error.tsx:28` (the title at `:31` is generic too); English API message `apps/api/internal/modules/organization/assignment_handler.go:16` |
+| DS-W10 "Silakan", "Update" (added 2026-12-23) | "Silakan": `features/auth/components/login-page.tsx:29`, `:53`; `features/rbac/position/use.position.ts:68`; `components/table-load-error.tsx:10`; the two fallbacks of DS-W09. "Update": `features/user/use.user.ts:64`; `features/me/use.me.ts:28`; `features/me/address/use.address.ts:35` |
+| DS-W11 edit verb "Perbarui", title and toast mismatch (added 2026-12-23) | "diperbarui" toasts: `features/organization/use.organization.ts:170`; `features/rbac/role/use.role.ts:48`, `:51`; `features/rbac/position/use.position.ts:45`, `:48`; `features/rbac/division/use.division.ts:51`, `:54`; `features/employee/use.employee-form.ts:63`; `features/user/use.user.ts:64`; `features/me/use.me.ts:28`; `features/me/address/use.address.ts:35`. "Gagal memperbarui" error texts: `features/rbac/role/use.role.ts:51`, `features/rbac/position/use.position.ts:48`, `features/rbac/division/use.division.ts:54`. Title without object: `features/user/use.user.ts:112` ("Hapus Permanen"); title "Ganti Jabatan" with toast "diubah": `features/user/use.user.ts:87` |
 | DS-F02 create action in the filter row | List screens that place it there; not audited |
 | DS-E02 Tailwind `shadow-md` / `shadow-lg` in overlay primitives | `components/ui/dialog.tsx`, `sheet.tsx`, `popover.tsx`, `dropdown-menu.tsx`, `select.tsx`, `tooltip.tsx` (target: Fiori Visual Alignment) |
-| DS-G06 generic "Tidak ada data" | About 9 strings under `features/**` and `components/**` |
+| DS-G06 generic "Tidak ada data" (recount 2026-12-23) | `components/ui/table/data-table-grid.tsx:287`. Other "Tidak ada ..." strings name an object and stay |
 | DS-O05 no unsaved-change guard | Long page forms built before the rule drop changes silently |
 | DS-O02 mass edit in a `Dialog` (rule changed 2026-11-28) | `components/ui/dialog/bulk-others-dialog.tsx` and its callers. Move it to a side panel when touched |
 | DS-F04 create or edit in a `Dialog` (rule changed 2026-11-28) | Every create and edit dialog built before 2026-11-28. Move it to a side panel when its file is touched |

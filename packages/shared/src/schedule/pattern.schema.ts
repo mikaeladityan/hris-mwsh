@@ -97,7 +97,7 @@ export const toScheduleShift = (values: z.output<typeof ScheduleShiftSchema>) =>
   }) satisfies ContractSchema<"ScheduleShiftInput">;
 
 // ----- Version content (shared by the create, the version add, and the version edit) -----
-const versionContentIssues = (
+export const versionContentIssues = (
   value: {
     pattern_type?: (typeof SchedulePatternTypes)[number];
     days?: z.output<typeof ScheduleDayBaseSchema>[];

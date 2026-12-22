@@ -43,7 +43,7 @@ Lock order: idempotency request, then roster entries by company, then roster by 
 ## Revision and correction (BR16, BR18)
 
 1. `Buat Revisi`: the service takes the chain lock, checks the current LOCKED revision exists and no open DRAFT, SUBMITTED, or APPROVED revision exists, and copies the entries into a new DRAFT with `revision_no + 1` and `supersedes_id`. The old revision stays current until the new one locks (data.md → Roster chain).
-2. `Koreksi Entri`: the service takes the chain lock, checks no open revision exists (409 `REVISION_OPEN`), the date has begun and lies within the correction window (Settings key), and the date has no attendance (BR34). It copies the current LOCKED revision, changes one entry, writes the revision as LOCKED at once with the reason, and moves `is_current` in the same transaction.
+2. `Ubah Satu Hari` (the correction): the service takes the chain lock, checks no open revision exists (409 `REVISION_OPEN`), the date lies inside the period of the roster and at most N days back (Settings key; a date that has not begun is allowed, UX-Q6), a reason is given, and the date has no attendance (BR34). It copies the current LOCKED revision, changes one entry, writes the revision as LOCKED at once with the reason, and moves `is_current` in the same transaction.
 3. After a revision locks, an employee whose shift changed gets one notice per revision (BR23).
 
 ## Reader resolution (BR4 to BR10, BR19)
@@ -61,13 +61,98 @@ flowchart TD
   D -->|SHIFT| E["roster entry APPROVED or LOCKED"]
   E -->|none| N4["NO_SCHEDULE_MATCH, reason NO_ROSTER_ENTRY"]
   D -->|FIXED or FLEXIBLE| F["weekday row"]
-  E --> G["shift or day off"]
+  E --> G["shift, day off, or work-mode entry"]
   F --> G
+  G -->|"work-mode entry"| G2["hours from the weekday row of FIXED or FLEXIBLE; SHIFT or none: NO_SCHEDULE_MATCH NO_HOURS_FOR_MODE; day off row: DAY_OFF"]
   G --> H["calendar entry OFF, WORK, HALF"]
+  G2 --> H
   H --> I["PLANNED, DAY_OFF, or SUBSTITUTE_UNDEFINED, with ids"]
+  I --> J["work place: entry value, else arrangement mapping, else none (BR47)"]
 ```
 
 A roster entry (APPROVED or LOCKED) beats the pattern (BR5). The work date is the local start date of the shift (BR7). The reader never writes.
+
+## Work place resolution (BR47, BR48)
+
+```mermaid
+flowchart TD
+  A["PLANNED answer of the date"] --> B{"APPROVED or LOCKED entry with work_mode"}
+  B -->|yes| R["work_mode and area from the entry, source ROSTER_ENTRY"]
+  B -->|no| C["effective placement: Mode Kerja item"]
+  C --> D{"Settings mapping by_arrangement"}
+  D -->|ALWAYS_WFO| W1["WFO, source ARRANGEMENT"]
+  D -->|ALWAYS_WFA| W2["WFA, source ARRANGEMENT"]
+  D -->|"SCHEDULED or no mapping"| N["null, source NONE"]
+```
+
+Attendance reads `work_mode`. A DAY_OFF or NO_SCHEDULE_MATCH answer has `work_mode` null.
+
+## Weekly grid: open, edit, save (BR54)
+
+```mermaid
+sequenceDiagram
+  participant U as Team lead
+  participant W as Web server
+  participant S as Schedule service
+  U->>W: open Jadwal Mingguan (next period of the own location)
+  W->>S: GET /rosters/board (location, period start)
+  S-->>W: roster or blank board (no write)
+  Note over U,W: paint, cell menu, Salin dari Minggu Lain, Isi dari Siklus: local edits
+  U->>W: Simpan Konsep
+  alt the board has no roster id
+    W->>S: POST /rosters (idempotency key)
+    S-->>W: 201 row_version, or 409 ROSTER_EXISTS then reload
+  end
+  W->>S: PUT /rosters/{id}/entries (row_version, idempotency key)
+  S-->>W: new row_version and findings
+```
+
+The web server makes the two calls in order. A lost answer repeats with the same keys. Opening a period never creates a row.
+
+With a filter (Divisi or Siklus, BR60) the save is scoped: `PUT .../entries` carries `scope_employee_ids` and replaces only those employees' entries. The guard of a scoped save is a version per employee row: the board read returns `employee_versions`, the save sends `scope_versions`, and the service compares them under the company and chain locks. Two team leads who save different teams both succeed. A save that touches an employee whose row another lead changed since the board was read answers 409 `STALE_SCOPE` and saves nothing; the page reloads, keeps the local cells of the rows that did not clash, and shows the clashing rows with the saved values. `Ajukan` needs the current `row_version`, so it answers 409 after any later save and the page reloads (the submit covers the whole location roster). The version of an employee is a hash over every stored value of that employee's entries (data.md → Employee version). The same guard covers the scoped copy and the bulk fill: the fill preview returns a version for each `(period, employee)` pair, the real request sends them back, and any stale pair answers 409 `STALE_SCOPE` and rolls the whole request back.
+
+## Siklus generation (BR52, BR53)
+
+```mermaid
+flowchart TD
+  R["request: cycle_id, from period, until date, dry_run"] --> V{"cycle active and range within the limit"}
+  V -->|no| X["422, nothing saved"]
+  V -->|yes| P["per period, ascending: chain lock"]
+  P --> S{"chain state"}
+  S -->|"other than none or DRAFT"| K["skip and list the period"]
+  S -->|"none or DRAFT"| F["for each date: day_no = ((date - anchor) mod 7N) + 1"]
+  F --> M["for each member on the board: replace the entry with the cell, or remove it when no cell"]
+  M --> Q["skip and list: attendance, missing shift code, calendar OFF, not on board, not ACTIVE"]
+```
+
+A calendar OFF date is skipped with no entry; the board shows the holiday mark in that cell and gives no EMPTY_WORK_MODE warning. The next week continues by its date, so the holiday shifts nothing (BR53, AC137).
+
+One transaction for the whole range, as the bulk fill (flow "Bulk fill"). A dry run counts only.
+
+## Quick form "Atur Jam Kerja" (BR57)
+
+```mermaid
+sequenceDiagram
+  participant U as HR
+  participant W as Web server
+  participant S as Schedule service
+  U->>W: Simpan (groups, hours, break, targets, start date)
+  loop each group
+    W->>S: POST /patterns (key = form key + group)
+    S-->>W: 201 pattern with its first version
+    loop each target of the group
+      W->>S: POST /assignments (key = form key + group + target)
+      S-->>W: 201, or 409/422 with the cause
+    end
+  end
+  W-->>U: result per group and target; Terapkan Lagi repeats only the failed targets
+```
+
+No transaction spans the calls. A pattern without an assignment is a valid state and is reported as such. Same keys make a retry safe (S11).
+
+## Approval list and count (BR55)
+
+An account with `schedule:roster:manage` and a placement lands on the grid. Another account lands on the list with a default status by key: SUBMITTED for the approve key, APPROVED for the lock key only. The sidebar count is the `GET /rosters` total (`take=1`) for the same status, read with a 60 second stale time. Each step stays one action: `Setujui` and `Kunci Jadwal` are separate and each writes its own activity line.
 
 ## Bulk fill (BR36)
 
@@ -84,7 +169,7 @@ flowchart TD
   F --> Q["skip and count cells: attendance, missing shift code"]
 ```
 
-The whole request runs in one transaction: it takes the company lock first, then the chain locks in ascending order, and one failure in any period rolls back every period (AC83). A period in a state other than DRAFT or none is skipped, not failed (AC84). A dry run only counts and takes no write lock. "Ikut pola" removes the entry of the date (BR37).
+Before it writes a period, the request compares the `scope_versions` of that period with the stored employee versions (409 `STALE_SCOPE` rolls everything back). The whole request runs in one transaction: it takes the company lock first, then the chain locks in ascending order, and one failure in any period rolls back every period (AC83). A period in a state other than DRAFT or none is skipped, not failed (AC84). A dry run only counts and takes no write lock. "Ikut pola" removes the entry of the date (BR37).
 
 ## CSV import of assignments (BR40–BR45)
 
@@ -122,9 +207,9 @@ Rules of the flow:
 5. The previous live row of a target closes in the same chunk transaction as the insert of the new row (BR3).
 6. The job ends in `completed` or `failed`. `failed` keeps the written rows and shows a fixed message (E04).
 
-## Copy previous (BR11)
+## Copy previous and copy from another week (BR11, BR56)
 
-The service reads the entries of the previous period of the same location and maps each shift by its code to the shift of the new roster. A code with no match becomes an empty cell and a finding. The copy runs in the same transaction as the create or the replace.
+The source period is the previous period by default, or the `source_period_start` that the user picks (UX-Q4). Every entry kind is copied: shift, day off, and Tempat Kerja with its area. The service reads the entries of the source period of the same location and maps each shift by its code to the shift of the new roster. A code with no match becomes an empty cell and a finding. The copy runs in the same transaction as the create or the replace.
 
 ## Login landing and forced password change (BR26, BR30)
 

@@ -716,6 +716,7 @@ type LoggingActivity struct {
 	Activity    LogActivities
 	Description string
 	CreatedAt   pgtype.Timestamp
+	CompanyID   pgtype.Text
 }
 
 type Notification struct {

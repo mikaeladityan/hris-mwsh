@@ -100,3 +100,42 @@ always.
 Unchanged: processing (spinner and job state), completed (deleted count), and error toast.
 
 List footer: empty → "Menampilkan 0-0 dari 0" (unchanged); exact total → raw number; capped total → "10.000+" with the info text (AC21).
+
+## Delta: company access scope (implemented, design 2026-12-22)
+
+Screen: `/activity-log` (legacy list, paged, unchanged mode). Feature code: `apps/web/src/features/activity-log/`.
+User decision (design Q2, 2026-12-22): a column "Perusahaan", and no new filter. This design adds no list screen, so it asks
+no list-mode question.
+
+### Screen design decisions (company access scope)
+
+| Screen | Task (who, what, how often) | Floorplan | Create or edit | Primary action | Rule |
+|---|---|---|---|---|---|
+| List `/activity-log` | A reader checks what happened in own companies; a group reader tells twin rows of two companies apart; weekly | List report, paged (unchanged) | – | none (the clean button stays a secondary action) | DS-F02, DS-G03 |
+
+### Elements (company access scope)
+
+```wireframe
+Log Aktivitas @title
+[Filter bar] | Bersihkan Log (hanya administrator grup)
+| Email | Aktivitas | Deskripsi | Perusahaan | Waktu |
+MENAMPILKAN 1-20 DARI 10.000+ | Baris [20] | |< < 1 / 500 > >|
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Column "Perusahaan" (between Deskripsi and Waktu; text, left-aligned per DS-G03) | `company_code`; "-" when `null` | – | `activity_log:read` | AC-L14 |
+| Table rows | `email`, `activity`, `description`, `company_code`, `created_at` | `GET /api/app/activity-logs` | `activity_log:read` | AC-L2 |
+| Bersihkan Log | – | → Clean dialog; shown only with `activity_log:clean` and `company:access:all` (DS-O03) | `activity_log:clean` and `company:access:all` | AC-L9 |
+| Empty state | – | "Tidak ada log pada perusahaan Anda." when the scoped list is empty and no filter is active (DS-G06) | `activity_log:read` | AC-L2 |
+
+The column header has `meta.label` "Perusahaan" (FU09). The filter bar and the footer stay as in the sections above.
+
+### Permission matrix (company access scope)
+
+| Action (permission) | Reader in own companies | Group reader |
+|---|---|---|
+| read the list (`activity_log:read`) | allow (own companies only) | allow (every row) |
+| open the clean dialog and clean (`activity_log:clean` and `company:access:all`) | deny (hidden) | allow |
+
+States: loading, error, and the capped total text are unchanged (AC21 to AC25 of the base rules).

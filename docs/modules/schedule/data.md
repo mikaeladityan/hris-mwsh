@@ -2,7 +2,7 @@
 
 Source of truth after the build: the goose files in `apps/api/migrations/` and `apps/api/internal/modules/schedule/queries.sql`. This file shows tables, relations, and the decisions. It does not copy every column type. Rules: [README](README.md). Every item is `planned`.
 
-Planned migrations: four files, in this order: patterns, assignments, rosters, requests and notices (the plan assigns the numbers).
+Planned migrations: four files, in this order: patterns, assignments, rosters, requests and notices (the plan assigns the numbers; built as `00020`–`00023`). The UX delta adds a fifth file, `00024_schedule_work_mode_cycles.sql` (see "UX delta" below and open question UX2-Q4).
 
 ## ERD
 
@@ -90,6 +90,48 @@ Names only. The ledger assigns the numbers in the plan, from the registry in `.a
 Order (CHANGED, review d3-F1): idempotency first, then the company lock, then the chain locks. A chain lock is never taken before the company lock. Several chain locks are taken in ascending order of location and period start. Each side effect (insert, notify) comes after its locks.
 
 Every operation that writes entries, or reads entries or shifts to decide, takes the company lock first: entry save, bulk fill, roster create with `copy_previous`, submit, lock, revision, correction, and a version edit that touches a shift. A version edit takes the company lock of the pattern and no chain lock. The company lock already excludes every entry writer, because each of them takes it first, so no chain is relevant to the edit and no wait cycle is possible. A roster create without entries takes only the chain lock of its location and period.
+
+## UX delta: work mode, Siklus, roster without a shift list (migration `00024`)
+
+One file, `00024_schedule_work_mode_cycles.sql`. It changes the tables of `00022` and adds three tables and one list kind. It seeds no row. Its Down part reverses each step (a Down that finds rows in the new columns or tables is refused with a clear message, as the Down of `00009` keeps used rows). Rules: [README](README.md) BR46–BR53.
+
+```mermaid
+erDiagram
+  schedule_roster_entries }o--o| reference_list_items : "wfa_area_id (kind wfa_area)"
+  schedule_cycles ||--o{ schedule_cycle_members : "has"
+  schedule_cycle_members ||--o{ schedule_cycle_cells : "plans"
+  schedule_cycle_cells }o--o| reference_list_items : "wfa_area_id (kind wfa_area)"
+  locations ||--o{ schedule_cycles : "per location"
+  employees ||--o{ schedule_cycle_members : "member"
+```
+
+| Change | Detail | BR |
+|---|---|---|
+| Enum `schedule_work_mode` | New enum `WFO`, `WFA`. Same members as the spec enum `ScheduleWorkMode` (parity) | BR46 |
+| `schedule_roster_entries` new columns | `work_mode schedule_work_mode NULL`, `wfa_area_id TEXT NULL`, and a generated stored column `wfa_area_kind` that is `'wfa_area'` when the id is set and null otherwise. FK `(wfa_area_kind, wfa_area_id)` → `reference_list_items(kind, id)` (`ON DELETE RESTRICT ON UPDATE RESTRICT`: PostgreSQL refuses `ON UPDATE CASCADE` on a FK that holds a generated column, and an item id never changes; the unique key `(kind, id)` exists since `00003`), so an item of another list kind is refused (AB21) | BR46, BR49 |
+| `schedule_roster_entries` CHECK | The old `day_off_check` (`is_day_off = (shift_id IS NULL)`) is dropped. New: exactly one of shift, day off, work mode: `(shift_id IS NOT NULL)::int + is_day_off::int + (work_mode IS NOT NULL)::int = 1`; and `wfa_area_id IS NULL OR work_mode = 'WFA'` | BR46, BR49 |
+| `schedule_rosters.pattern_version_id`, `.pattern_type`, and `schedule_roster_entries.pattern_version_id` | `DROP NOT NULL`. The composite FKs stay (a null part skips them, MATCH SIMPLE). New CHECK on the roster: `pattern_version_id IS NULL OR pattern_type = 'SHIFT'`, and `(pattern_version_id IS NULL) = (pattern_type IS NULL)`. A shift entry needs a roster with a version: CHECK on the entry `shift_id IS NULL OR pattern_version_id IS NOT NULL` | BR50 |
+| Enum `schedule_rule_code` | The type is rebuilt with twelve members in one `CREATE TYPE` (the old type is renamed, the column `schedule_roster_warn_reasons.rule_code` is converted, the old type is dropped), not extended with `ALTER TYPE ... ADD VALUE`: the parity check reads only `CREATE TYPE`, and a new value of an extended type cannot be used in the same transaction. The new members are `MODE_WITHOUT_HOURS`, `MODE_ON_DAY_OFF`, `MODE_ARRANGEMENT_MISMATCH`, `EMPTY_WORK_MODE`. The Down part rebuilds the eight-member type with `format()`, so the last literal `CREATE TYPE` of the file stays the Up one. The CHECK of `schedule_roster_warn_reasons.rule_code` is replaced to allow the three WARN codes (not `MODE_WITHOUT_HOURS`, which is BLOCK and has no reason). The spec enum `ScheduleRuleCode` gets the same four members | BR51 |
+| Reference list kind | `INSERT INTO reference_list_kinds ('wfa_area') ON CONFLICT DO NOTHING`. Items are deployment data in Data Master (tab "Area WFA", submenu Penempatan). No item is seeded | BR49 |
+| `schedule_cycles` | Siklus header: `id`, `location_id` (FK RESTRICT), `name`, `weeks` (CHECK 1 to 52; the Settings maximum is checked in the service), `anchor_date`, `active`, `row_version`, `created_at`, `updated_at`, actor columns without FK (as `00022`). Unique `(location_id, lower(name))` | BR52 |
+| `schedule_cycle_members` | PK `(cycle_id, employee_id)`; FK to the cycle (ON DELETE CASCADE: the rows live and die with the cycle row, which is never deleted by the service) and to `employees` (RESTRICT) | BR52 |
+| `schedule_cycle_cells` | PK `(cycle_id, employee_id, day_no)`; FK `(cycle_id, employee_id)` to the members (CASCADE); `day_no` CHECK ≥ 1 (the upper bound 7 × weeks is checked in the service); `shift_code TEXT NULL`, `is_day_off BOOLEAN NOT NULL DEFAULT false`, `work_mode`, `wfa_area_id` (same `(kind, id)` FK as an entry). CHECK exactly one of shift code, day off, work mode; CHECK area only with WFA. A day with no row means "Ikut Pola Kerja". A shift cell stores the **code** because shifts belong to a pattern version, and a Siklus outlives versions | BR52 |
+
+Indexes: `schedule_cycles (location_id) WHERE active`; `schedule_cycle_members (employee_id)` (find the Siklus of an employee for the board); `schedule_roster_entries (work_date, work_mode) WHERE work_mode IS NOT NULL` is not added: a reader reads one employee and one date, which the unique key `(roster_id, employee_id, work_date)` and the existing employee-date index already serve.
+
+Normal form: a Siklus is one fact per cell. The employee, the cycle, and the day number are the key; no value repeats. The area is an id, never a name copy. The planned hours of a work-mode entry are not copied: the reader reads the pattern of the date (BR46), as it reads times through `shift_id`.
+
+Delete strategy (D11): a Siklus is deactivated, never deleted (AC129). A cell replace on save is `DELETE` of the cells of the cycle and a bulk `INSERT` in one transaction (the cells are template rows, not used records, so the delete strategy of used rows does not apply). Roster entries keep their rule: a DRAFT's entries are replaced as a set; no entry of another state is deleted.
+
+Locks (D14): a Siklus save takes no advisory lock beyond the unique name key; it touches no entry. A generation (BR53) takes the same locks as a bulk fill: idempotency, the company entries lock, then chain locks in ascending order. The registry rows of `7_309_001` to `7_309_003` cover it; no new namespace.
+
+Queries (all in `queries.sql`, `= ANY($1)` for batches): the cycle read with members and cells; the board read gains `work_mode` and `wfa_area_id` per entry and the area names; the generation reads the cells of the members for each date of the range, the board list, the calendar OFF dates (port), the attendance pairs (port), and the live roster chains of the periods, each as one batched read.
+
+No schema change for the filter and the scoped save (BR60): the unique key `(location_id, period_start, revision_no)` and the one-roster-per-chain rule stay. A scoped save is `DELETE` of the entries of the scoped employees and a bulk `INSERT` in one transaction under the company lock and the chain lock, and it bumps `row_version`. **Employee version (BR60).** The version of an employee is computed, not stored. It is a SHA-256 (lowercase hex) over the full row set of that employee's entries in one roster, ordered by `work_date`. For each row the canonical text is the stored values of these columns, in this order, each as text with the separator `0x1F` and a NULL written as the single marker `0x00`: `work_date` (ISO date), `shift_id`, `is_day_off` (`t` or `f`), `work_mode`, `wfa_area_id`, `pattern_version_id`; rows are joined with `0x1E`. These are **every column that a save can change or that decides what the reader returns** in `schedule_roster_entries` after migration `00024`. The columns left out on purpose are `id`, `roster_id`, `employee_id` (the key of the set), and `created_at` and `updated_at` (a rewrite of the same value would otherwise raise a false conflict). The table has no note, hours, or flag column: the hours come from the shift (`shift_id`), which BR38 locks once it is used, and the flags are `is_day_off` and `work_mode`. An employee with no row has the SHA-256 of the empty string. A test over the sqlc row struct fails when a column exists that is neither in this list nor in the excluded list, so a later column (a note, for example) cannot be forgotten. The service recomputes the version after it has taken the locks and compares it with the version that the client sent (409 `STALE_SCOPE`); the entries of the other employees are never read for writing or deleted.
+
+**Where a version is required.** A save of entries, a copy of a source period, and a bulk fill (value source or Siklus source) that carries `scope_employee_ids` or `employee_ids` also carries `scope_versions[]`. For the entries save and the copy, one version per scoped employee of the target roster. For a bulk fill, which can write many periods, one version for **every** `(period_start, employee_id)` pair in the scope that the fill reads, changes, or removes: each in-scope employee (selected employees, or the active Siklus members on the board, limited by the scope) in each period of the range that the fill writes (a DRAFT chain or a period with no roster; a skipped period has no pair). A pair is required even when the dry run counted no change for it, because the generation removes the entry of a date whose cycle cell is absent (BR53), and an entry that appears after the dry run must make the fill stale. The `dry_run` answer returns all these pairs with their versions (a period with no roster yet, or an employee with no row, has the empty-set version), and the real request sends them back. A pair that is missing from the request answers 422 `VALIDATION_ERROR`; a pair whose stored version differs answers 409 `STALE_SCOPE` with the pairs, and the whole request rolls back (as AC83).
+
+Settings keys added (BR59): `schedule.pattern.default_break`, `schedule.work_mode.by_arrangement`, `schedule.cycle.max_weeks`; `schedule.conflict.rules` gains `MODE_ON_DAY_OFF`, `MODE_ARRANGEMENT_MISMATCH`, `EMPTY_WORK_MODE`. The rows for the Settings README delta are in the plan (task T57).
 
 ## CSV import of assignments (BR40–BR45)
 
